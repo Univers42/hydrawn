@@ -18,7 +18,7 @@ RUN rustup target add wasm32-unknown-unknown
 # LLVM. Must match `wasm-bindgen = "=<version>"` in the crate; wasm-build.sh
 # asserts that rather than trusting this default.
 ARG WASM_BINDGEN_VERSION=0.2.128
-RUN curl -sSL "https://github.com/rustwasm/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+RUN curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
 	| tar -xz -C /usr/local/bin --strip-components=1 \
 	&& chmod +x /usr/local/bin/wasm-bindgen
 

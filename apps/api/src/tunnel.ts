@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import type { TunnelState } from "@drawnosaurus/contract";
 
 /**
@@ -41,8 +42,20 @@ export interface TunnelProcess {
 
 export type SpawnTunnel = (args: string[]) => TunnelProcess;
 
+const resolveCloudflared = (): string => {
+  if (process.env.CLOUDFLARED_PATH) return process.env.CLOUDFLARED_PATH;
+  for (const bin of [
+    "/usr/local/bin/cloudflared",
+    "/opt/homebrew/bin/cloudflared",
+    "/usr/bin/cloudflared",
+  ]) {
+    if (existsSync(bin)) return bin;
+  }
+  return "cloudflared";
+};
+
 const spawnCloudflared: SpawnTunnel = (args) =>
-  spawn("cloudflared", args, { stdio: ["ignore", "pipe", "pipe"] });
+  spawn(resolveCloudflared(), args, { stdio: ["ignore", "pipe", "pipe"] });
 
 /** Whether a name is published in DNS: true, false, or null when that cannot be told. */
 export type IsPublished = (hostname: string) => Promise<boolean | null>;
