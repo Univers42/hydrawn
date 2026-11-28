@@ -105,7 +105,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
 
 let minted = 0;
 const mint = (): string => `mermaid-${Date.now().toString(36)}-${(minted++).toString(36)}`;
-const nonce = (): number => Math.floor(Math.random() * 0x7fffffff);
+const nonce = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) & 0x7fffffff;
 
 function base(type: DrawElementDto["type"], skeleton: Skeleton): DrawElementDto {
   return {

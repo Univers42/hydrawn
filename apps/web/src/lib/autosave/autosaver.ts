@@ -52,7 +52,7 @@ const DEFAULT_DEBOUNCE_MS = 800;
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 
-const randomNonce = (): number => Math.floor(Math.random() * 0x7fffffff);
+const randomNonce = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) & 0x7fffffff;
 
 export class SceneAutosaver<T extends StampedElement> {
   readonly tracker = new SceneDiffTracker<T>();

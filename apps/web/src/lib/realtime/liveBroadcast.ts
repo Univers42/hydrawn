@@ -42,6 +42,8 @@ function isDelta(value: unknown): value is SceneDeltaEvent {
   );
 }
 
+const secureNonce = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) & 0x7fffffff;
+
 export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
   private readonly tracker = new SceneDiffTracker<T>();
   /**
@@ -66,11 +68,7 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
    * Fold an engine scene event into the mirror and return the patch peers need,
    * or null when nothing changed for collaboration purposes.
    */
-  ingest(
-    json: string,
-    now = Date.now(),
-    nonce: () => number = () => Math.floor(Math.random() * 0x7fffffff),
-  ): ScenePatch<T> | null {
+  ingest(json: string, now = Date.now(), nonce: () => number = secureNonce): ScenePatch<T> | null {
     if (!this.observe(json)) return null;
     return this.takePatch(now, nonce);
   }
@@ -117,10 +115,7 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
    * Without the pictures they already have: moving a photo sent the photo to everyone,
    * every time.
    */
-  takePatch(
-    now = Date.now(),
-    nonce: () => number = () => Math.floor(Math.random() * 0x7fffffff),
-  ): ScenePatch<T> | null {
+  takePatch(now = Date.now(), nonce: () => number = secureNonce): ScenePatch<T> | null {
     const patch = this.tracker.diff(this.live.elements, now, nonce, this.live.lookup);
     if (!patch) return null;
     this.tracker.acknowledge(patch);

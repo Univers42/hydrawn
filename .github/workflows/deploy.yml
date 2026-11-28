@@ -1,0 +1,77 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudflare-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  deploy:
+    name: Build & deploy to Cloudflare Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true
+
+      - name: Install Rust with the wasm target
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@f0deed1e0edfc6a9be95417288c0e1099b1eeec3 # v2.7.7
+        with:
+          workspaces: engine
+
+      - name: Install wasm-bindgen-cli
+        run: |
+          version=0.2.128
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" \
+            | sudo tar -xz -C /usr/local/bin --strip-components=1
+          sudo chmod +x /usr/local/bin/wasm-bindgen
+
+      - name: Build engine WASM
+        run: ENGINE_DIR=engine bash scripts/wasm-build.sh
+
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build public site
+        env:
+          VITE_HYDRAWN_MODE: browser
+          VITE_HYDRAWN_RELAY_URL: wss://hydrawn-relay.hydrawn.workers.dev/ws
+        run: |
+          export VITE_BUILD_APP_SHA=$(git rev-parse --short HEAD)
+          export VITE_BUILD_ENGINE_SHA=$(git -C engine rev-parse --short HEAD)
+          pnpm --filter @drawnosaurus/web build
+          sh scripts/check-public-build.sh apps/web/build
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "CLOUDFLARE_API_TOKEN is not configured in GitHub Secrets. Build succeeded, skipping deploy."
+            exit 0
+          fi
+          cd packages/store
+          npx -y wrangler@4.149.0 pages deploy --branch main --commit-hash "${GITHUB_SHA}"
