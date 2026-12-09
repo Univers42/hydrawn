@@ -119,6 +119,12 @@
     type Claims,
   } from "../realtime/peerClaims.ts";
   import { syncPeerLasers } from "../realtime/peerLaser.ts";
+  import { SMALL_ROOM, previewPace } from "../realtime/roomPacing.ts";
+  import {
+    keepChosenProfile,
+    profileStore,
+    type ChosenProfile,
+  } from "../realtime/collabProfile.ts";
   import { liveKeyFor } from "../realtime/liveRoom.ts";
   import { importRoomKey } from "../realtime/roomCrypto.ts";
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
@@ -154,6 +160,7 @@
   import "./fonts.css";
   import DrawModals from "./DrawModals.svelte";
   import PeerCursors from "./PeerCursors.svelte";
+  import CollabProfile from "./CollabProfile.svelte";
   import "./draw-chrome.css";
   import { eventOrigin } from "./shadowRoot.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
@@ -504,6 +511,29 @@
   // Realtime
   let peers = $state<PeerCursor[]>([]);
   let liveStatus = $state<ConnectionStatus>("disconnected");
+  /**
+   * Who this person is to the others, once the drawing is live: the chip and its card
+   * (`CollabProfile.svelte`). The card opens by itself for someone who has never chosen.
+   */
+  let ownProfile = $state<ChosenProfile | null>(null);
+  let profileOpen = $state(false);
+  /**
+   * Whether this page was opened from a shared link. Only then does the card open by
+   * itself: whoever presses "Share live" is in the middle of the Share dialog, and a card
+   * taking the focus from it would be in their way. They have the chip.
+   */
+  const arrivedByLink = typeof window !== "undefined" && /[#&]room=/.test(window.location.hash);
+
+  function onProfileDone(chosen: ChosenProfile | null): void {
+    if (!realtime) return;
+    if (chosen) {
+      realtime.setProfile(chosen);
+      const { name, color, shape } = realtime.profile;
+      ownProfile = { name, color, shape };
+    }
+    // Dismissed counts as chosen too: what they have is kept, and they are not asked again.
+    if (ownProfile) keepChosenProfile(profileStore(), ownProfile);
+  }
   let realtime: RealtimeChannel<StampedElement> | null = null;
   /** Whether the live link has ever come up, and ever failed — see `liveLabel`. */
   let liveHistory = $state({ everConnected: false, everFailed: false });
@@ -1506,7 +1536,8 @@
       if (!running) return;
     } else if (
       realtime.connectionStatus === "connected" &&
-      performance.now() - previewAt >= previewInterval(previewJson.length)
+      performance.now() - previewAt >=
+        Math.max(previewInterval(previewJson.length), previewPace(peers.length))
     ) {
       const elements = engine.gestureElements() as unknown as StampedElement[];
       const json = JSON.stringify(elements);
@@ -1569,14 +1600,33 @@
    */
   async function catchUp(): Promise<void> {
     if (!fetchLatest) return;
-    let elements: StampedElement[];
-    try {
-      elements = await fetchLatest();
-    } catch {
+    // One read at a time, and at most one more after it: in a crowded room several people
+    // say "the copy has it" within a moment of each other, and each is the same copy.
+    if (catchingUp) {
+      catchUpAgain = true;
       return;
     }
-    applyRemote({ elements });
+    catchingUp = true;
+    try {
+      do {
+        catchUpAgain = false;
+        let elements: StampedElement[];
+        try {
+          elements = await fetchLatest();
+        } catch {
+          return;
+        }
+        applyRemote({ elements });
+      } while (catchUpAgain);
+    } finally {
+      catchingUp = false;
+    }
   }
+
+  let catchingUp = false;
+  let catchUpAgain = false;
+  /** The crowded room's one late read of the online copy after joining — see `startLive`. */
+  let lateCatchUp: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * Presentation mode: the board's frames as slides, shown one at a time.
@@ -1926,6 +1976,7 @@
     return () => {
       liveCancelled = true;
       media.removeEventListener("change", onSystemThemeChange);
+      if (lateCatchUp) clearTimeout(lateCatchUp);
       unsubPeers?.();
       unsubPeerState?.();
       unsubStatus?.();
@@ -1976,6 +2027,11 @@
     const roomKey = await importRoomKey(raw);
     if (liveCancelled) return;
     realtime = new RealtimeChannel(slug, roomKey);
+    {
+      const { name, color, shape, chosen } = realtime.profile;
+      ownProfile = { name, color, shape };
+      profileOpen = !chosen && arrivedByLink;
+    }
     unsubPeers = realtime.onPeers((list) => {
       // Before `peers` is overwritten: this diffs against the outgoing list, so a
       // peer's laser trail gets its final `down: false` when they leave mid-stroke.
@@ -2012,13 +2068,22 @@
         // Ours first — what was drawn offline — then theirs, from the server.
         flushLive();
         if (reconnected) void catchUp();
+        // In a crowded room only a few of those here bring a newcomer up to date
+        // (`answersJoin`). What anyone else had not yet saved when this client joined
+        // reaches the online copy within its autosave, so the copy is read once more.
+        if (next === "connected" && !lateCatchUp) {
+          lateCatchUp = setTimeout(() => {
+            lateCatchUp = null;
+            if (peers.length > SMALL_ROOM) void catchUp();
+          }, 5_000);
+        }
       }
     });
     unsubPatch = realtime.onRemotePatch(applyRemote);
     // Someone joined: the online copy is written with what this client had, and the
     // newcomer is told to read it. A sync over the relay's 64 KiB never arrives, so
     // without this the newcomer would never see a drawing bigger than that.
-    unsubJoin = realtime.onJoin((clientId) => {
+    unsubJoin = realtime.onJoin((clientId, answers) => {
       if (!onPeerJoined) return;
       void (async () => {
         try {
@@ -2026,7 +2091,9 @@
         } catch {
           // The copy could not be written: the newcomer keeps what it has.
         }
-        realtime?.sendStored(clientId);
+        // Everyone writes what they had; in a crowded room only a few say so
+        // (`answersJoin`) — a hundred "read the copy" for one join are one too many each.
+        if (answers) realtime?.sendStored(clientId);
       })();
     });
     // The copy has what this client had: read it, and take what the newcomer lacks.
@@ -2694,6 +2761,15 @@
   {/if}
 
   <PeerCursors {peers} camera={currentCamera} />
+
+  {#if ownProfile && !presenting && !zenMode}
+    <CollabProfile
+      profile={ownProfile}
+      bind:open={profileOpen}
+      phone={formFactor === "phone"}
+      onDone={onProfileDone}
+    />
+  {/if}
 
   <!--
     The phone's dock: the compact style strip above the tool bar, both at the bottom,

@@ -3,6 +3,17 @@ import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
 import type { Inventory } from "./liveBroadcast.ts";
 import type { Claims, PeerState } from "./peerClaims.ts";
 import {
+  DEFAULT_SHAPE,
+  cleanColor,
+  cleanName,
+  cleanShape,
+  profileStore,
+  readChosenProfile,
+  type ChosenProfile,
+  type CursorShape,
+} from "./collabProfile.ts";
+import { SMALL_ROOM, answersJoin, cursorInterval, presenceReplyDelay } from "./roomPacing.ts";
+import {
   authFrame,
   collabPayloadFromServerFrame,
   isAuthOk,
@@ -20,6 +31,8 @@ export interface PeerCursor {
   clientId: string;
   name: string;
   color: string;
+  /** The cursor they chose; missing — an older peer — is drawn as the arrow. */
+  shape?: CursorShape;
   x: number;
   y: number;
   /**
@@ -57,6 +70,8 @@ export type RealtimeMessage<T extends StampedElement> =
       clientId: string;
       name: string;
       color: string;
+      /** Additive, and only when it is not the arrow — see `shapeField`. */
+      shape?: CursorShape;
       x: number;
       y: number;
       tool?: "laser" | "pointer";
@@ -69,6 +84,7 @@ export type RealtimeMessage<T extends StampedElement> =
       clientId: string;
       name: string;
       color: string;
+      shape?: CursorShape;
       socket?: string;
       have?: Inventory;
     }
@@ -79,6 +95,7 @@ export type RealtimeMessage<T extends StampedElement> =
       clientId: string;
       name: string;
       color: string;
+      shape?: CursorShape;
       claims: Claims;
       socket?: string;
     }
@@ -161,11 +178,25 @@ export interface SceneSync<T> {
  * page reloaded is a new id too; the server says when the old one's connection goes, so
  * nothing it held stays held (`gone`). The name is kept: it is the same person.
  */
-export function getCollaboratorProfile(): { clientId: string; name: string; color: string } {
+export interface CollaboratorProfile extends ChosenProfile {
+  clientId: string;
+  /** Whether the name, colour and shape are the person's own choice, kept from before. */
+  chosen: boolean;
+}
+
+export function getCollaboratorProfile(): CollaboratorProfile {
   if (typeof window === "undefined") {
-    return { clientId: "ssr", name: "Guest", color: "#1971c2" };
+    return {
+      clientId: "ssr",
+      name: "Guest",
+      color: "#1971c2",
+      shape: DEFAULT_SHAPE,
+      chosen: false,
+    };
   }
   const id = `user_${Math.random().toString(36).slice(2, 11)}`;
+  const kept = readChosenProfile(profileStore());
+  if (kept) return { clientId: id, ...kept, chosen: true };
   let name = sessionStorage.getItem("drawnosaurus:userName");
   if (!name) {
     const num = Math.floor(Math.random() * 900 + 100);
@@ -174,7 +205,34 @@ export function getCollaboratorProfile(): { clientId: string; name: string; colo
   }
   const colorIndex =
     Math.abs(id.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0)) % CURSOR_COLORS.length;
-  return { clientId: id, name, color: CURSOR_COLORS[colorIndex] ?? "#1971c2" };
+  return {
+    clientId: id,
+    name,
+    color: CURSOR_COLORS[colorIndex] ?? "#1971c2",
+    shape: DEFAULT_SHAPE,
+    chosen: false,
+  };
+}
+
+/**
+ * The shape as it goes on the wire: nothing at all for the arrow, so the frames of someone
+ * who never chose are byte for byte what they were before shapes existed.
+ */
+function shapeField(shape: CursorShape): { shape?: CursorShape } {
+  return shape === DEFAULT_SHAPE ? {} : { shape };
+}
+
+/** What a peer says of themselves, made safe to draw — see `collabProfile.ts`. */
+function identity(msg: { name?: unknown; color?: unknown; shape?: unknown }): {
+  name: string;
+  color: string;
+  shape: CursorShape;
+} {
+  return {
+    name: cleanName(msg.name) || "Guest",
+    color: cleanColor(msg.color, "#1971c2"),
+    shape: cleanShape(msg.shape),
+  };
 }
 
 /**
@@ -201,7 +259,7 @@ export class RealtimeChannel<T extends StampedElement> {
   private outbound: Promise<void> = Promise.resolve();
   private patchListeners: ((patch: ScenePatch<T>) => void)[] = [];
   private statusListeners: ((status: ConnectionStatus) => void)[] = [];
-  private joinListeners: ((clientId: string) => void)[] = [];
+  private joinListeners: ((clientId: string, answers: boolean) => void)[] = [];
   private storedListeners: ((from: string) => void)[] = [];
   /** True once AUTH+SUBSCRIBE have completed for the current socket. */
   private sessionReady = false;
@@ -223,6 +281,14 @@ export class RealtimeChannel<T extends StampedElement> {
   private answersPings = false;
   /** Outbound frames queued until AUTH+SUBSCRIBE completes. */
   private pendingOutbound: RealtimeMessage<T>[] = [];
+  /** Cursor pacing in a crowded room (`roomPacing.ts`): the last one sent, the one waiting. */
+  private cursorSentAt = 0;
+  private cursorWaiting: Extract<RealtimeMessage<T>, { type: "cursor" }> | null = null;
+  private cursorTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The answer to a join, waiting its turn in a crowded room. */
+  private presenceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Cursor moves heard since the page was last told, in a crowded room. */
+  private peersFrame: ReturnType<typeof setTimeout> | number | null = null;
 
   /**
    * @param roomKey When set, every frame is AES-GCM sealed and plaintext inbound is
@@ -348,6 +414,7 @@ export class RealtimeChannel<T extends StampedElement> {
         clientId: this.profile.clientId,
         name: this.profile.name,
         color: this.profile.color,
+        ...shapeField(this.profile.shape),
       };
       if (this.sync) join.have = this.sync.inventory();
       void this.send(join);
@@ -437,15 +504,55 @@ export class RealtimeChannel<T extends StampedElement> {
    * either existed, which is what keeps this additive rather than a format bump.
    */
   sendCursor(x: number, y: number, tool: "laser" | "pointer" = "pointer", down = false): void {
-    void this.send({
+    const cursor: Extract<RealtimeMessage<T>, { type: "cursor" }> = {
       type: "cursor",
       clientId: this.profile.clientId,
       name: this.profile.name,
       color: this.profile.color,
+      ...shapeField(this.profile.shape),
       x,
       y,
       ...(tool === "laser" ? { tool, down } : {}),
-    });
+    };
+    // The laser is one person showing something to everyone: never paced.
+    const wait =
+      tool === "laser" ? 0 : this.cursorSentAt + cursorInterval(this.peers.size) - Date.now();
+    if (wait <= 0) {
+      this.clearCursorTimer();
+      this.cursorSentAt = Date.now();
+      void this.send(cursor);
+      return;
+    }
+    // In a crowded room: the latest position waits for its turn, and replaces the one
+    // that was waiting — a cursor is superseded by the next.
+    this.cursorWaiting = cursor;
+    this.cursorTimer ??= setTimeout(() => {
+      this.cursorTimer = null;
+      const waiting = this.cursorWaiting;
+      this.cursorWaiting = null;
+      if (!waiting) return;
+      this.cursorSentAt = Date.now();
+      void this.send(waiting);
+    }, wait);
+  }
+
+  private clearCursorTimer(): void {
+    if (this.cursorTimer) clearTimeout(this.cursorTimer);
+    this.cursorTimer = null;
+    this.cursorWaiting = null;
+  }
+
+  /**
+   * The person renamed themselves, or chose another colour or cursor: the others are told
+   * at once, with presence, and every frame from here on carries it.
+   */
+  setProfile(chosen: ChosenProfile): void {
+    const mine = identity(chosen);
+    this.profile.name = mine.name;
+    this.profile.color = mine.color;
+    this.profile.shape = mine.shape;
+    this.profile.chosen = true;
+    this.sendPresence();
   }
 
   /** Tells `to`, who joined, that the online copy now has what this client had. */
@@ -472,11 +579,16 @@ export class RealtimeChannel<T extends StampedElement> {
   }
 
   private sendPresence(): void {
+    if (this.presenceTimer) {
+      clearTimeout(this.presenceTimer);
+      this.presenceTimer = null;
+    }
     const presence: Extract<RealtimeMessage<T>, { type: "presence" }> = {
       type: "presence",
       clientId: this.profile.clientId,
       name: this.profile.name,
       color: this.profile.color,
+      ...shapeField(this.profile.shape),
       claims: this.claims,
     };
     if (this.socketId) presence.socket = this.socketId;
@@ -654,28 +766,37 @@ export class RealtimeChannel<T extends StampedElement> {
   handleMessage(msg: RealtimeMessage<T>): void {
     if (msg.clientId === this.profile.clientId) return;
     if (msg.type === "cursor") {
+      const laser = msg.tool === "laser" || this.peers.get(msg.clientId)?.tool === "laser";
       this.upsertPeer(msg.clientId, {
-        name: msg.name,
-        color: msg.color,
+        ...identity(msg),
         x: msg.x,
         y: msg.y,
         pointed: true,
         tool: msg.tool ?? "pointer",
         down: msg.down ?? false,
       });
-      this.notifyPeers();
+      // A laser's every frame is part of its trail (`peerLaser.ts`); an ordinary cursor's
+      // is superseded by the next, so a crowded room's are shown once a frame.
+      if (laser || this.peers.size <= SMALL_ROOM) this.notifyPeers();
+      else this.notifyPeersSoon();
     } else if (msg.type === "join") {
-      this.upsertPeer(msg.clientId, withSocket({ name: msg.name, color: msg.color }, msg.socket));
+      // Before they are met: who answers is decided among those already here.
+      const answers = answersJoin(this.profile.clientId, msg.clientId, this.peers.keys());
+      this.upsertPeer(msg.clientId, withSocket(identity(msg), msg.socket));
       this.notifyPeers();
       this.notifyState();
       // Existing members answer so the newcomer sees them without waiting for a cursor —
       // and sees what they hold, so it cannot take it. Every join, not only a stranger's:
       // someone back from a dropped connection is still known here, but no longer knows
       // anyone. Answered with presence, which is never answered, so it cannot echo.
-      this.sendPresence();
+      // In a crowded room the answers are spread out, and one answers every join that
+      // arrived while it waited (`presenceReplyDelay`).
+      this.answerWithPresence();
       // And with what they lack, as Excalidraw sends its scene to whoever joins: the
       // server has only what has been saved, which is not yet everything on screen here.
-      if (msg.have && this.sync) {
+      // In a crowded room a few do, not everyone (`answersJoin`): a hundred copies of the
+      // same scene, each relayed to all hundred, bring the newcomer nothing the first did not.
+      if (answers && msg.have && this.sync) {
         void this.send({
           type: "sync",
           clientId: this.profile.clientId,
@@ -684,7 +805,7 @@ export class RealtimeChannel<T extends StampedElement> {
           have: this.sync.inventory(),
         });
       }
-      this.joinListeners.forEach((fn) => fn(msg.clientId));
+      this.joinListeners.forEach((fn) => fn(msg.clientId, answers));
     } else if (msg.type === "sync") {
       if (msg.to !== this.profile.clientId) return;
       if (Array.isArray(msg.elements) && msg.elements.length > 0) {
@@ -700,7 +821,7 @@ export class RealtimeChannel<T extends StampedElement> {
     } else if (msg.type === "presence") {
       this.upsertPeer(
         msg.clientId,
-        withSocket({ name: msg.name, color: msg.color, claims: msg.claims ?? {} }, msg.socket),
+        withSocket({ ...identity(msg), claims: msg.claims ?? {} }, msg.socket),
       );
       this.notifyPeers();
       this.notifyState();
@@ -715,7 +836,11 @@ export class RealtimeChannel<T extends StampedElement> {
       this.notifyState();
     } else if (msg.type === "present") {
       if (msg.frameId !== null && typeof msg.frameId !== "string") return;
-      this.upsertPeer(msg.clientId, { name: msg.name, color: msg.color, presenting: msg.frameId });
+      this.upsertPeer(msg.clientId, {
+        name: cleanName(msg.name) || "Guest",
+        color: cleanColor(msg.color, "#1971c2"),
+        presenting: msg.frameId,
+      });
       this.notifyState();
     } else if (msg.type === "present-end") {
       const peer = this.peers.get(msg.clientId);
@@ -791,8 +916,12 @@ export class RealtimeChannel<T extends StampedElement> {
     };
   }
 
-  /** Someone joined — not this client's own join, echoed back. */
-  onJoin(callback: (clientId: string) => void): () => void {
+  /**
+   * Someone joined — not this client's own join, echoed back. `answers`: whether this
+   * client is one of those that bring them up to date — everyone in a small room, a few in
+   * a crowded one (`answersJoin`).
+   */
+  onJoin(callback: (clientId: string, answers: boolean) => void): () => void {
     this.joinListeners.push(callback);
     return () => {
       this.joinListeners = this.joinListeners.filter((l) => l !== callback);
@@ -816,8 +945,45 @@ export class RealtimeChannel<T extends StampedElement> {
   }
 
   private notifyPeers(): void {
+    this.cancelPeersFrame();
     const list = Array.from(this.peers.values());
     this.listeners.forEach((fn) => fn(list));
+  }
+
+  /** Tells the page of cursor moves at most once a frame: a crowded room sends hundreds a second. */
+  private notifyPeersSoon(): void {
+    if (this.peersFrame !== null) return;
+    const run = (): void => {
+      this.peersFrame = null;
+      this.notifyPeers();
+    };
+    this.peersFrame =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame(run)
+        : setTimeout(run, 16);
+  }
+
+  private cancelPeersFrame(): void {
+    if (this.peersFrame === null) return;
+    if (typeof this.peersFrame === "number" && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.peersFrame);
+    } else {
+      clearTimeout(this.peersFrame as ReturnType<typeof setTimeout>);
+    }
+    this.peersFrame = null;
+  }
+
+  /** Presence, now in a small room; in a crowded one after a random wait, once for all who joined in it. */
+  private answerWithPresence(): void {
+    const delay = presenceReplyDelay(this.peers.size);
+    if (delay <= 0) {
+      this.sendPresence();
+      return;
+    }
+    this.presenceTimer ??= setTimeout(() => {
+      this.presenceTimer = null;
+      this.sendPresence();
+    }, delay);
   }
 
   private notifyState(): void {
@@ -843,6 +1009,11 @@ export class RealtimeChannel<T extends StampedElement> {
     if (this.linkTimer) {
       clearInterval(this.linkTimer);
       this.linkTimer = null;
+    }
+    this.clearCursorTimer();
+    if (this.presenceTimer) {
+      clearTimeout(this.presenceTimer);
+      this.presenceTimer = null;
     }
     if (this.ws) {
       const socket = this.ws;

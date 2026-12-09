@@ -103,6 +103,29 @@ heavily.
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.
 
+## Your name and cursor
+
+Someone who opens a shared link is shown a small card in the corner: a name, a cursor colour
+and a cursor shape. It is not a dialog — the board works around it — and what is chosen is
+kept in that browser and shown to everyone else beside their cursor. Afterwards the card is
+a chip with their name on it; pressing it opens the card again. Whoever pressed "Share live"
+gets the chip without the card, which would otherwise take the focus from the Share dialog.
+`CollabProfile.svelte`, `realtime/collabProfile.ts`.
+
+## A full room
+
+The relay copies every frame to everyone, so a room's traffic grows with the square of the
+people in it. Up to eight others, nothing is paced. Past that (`realtime/roomPacing.ts`):
+
+- each person's cursor is sent less often the fuller the room is — 8 ms a head, 800 ms at
+  most — and drawn gliding over the same interval, so it still reads as moving;
+- a join is answered with presence after a short random wait, once for every join that
+  arrived meanwhile, and only three of those present bring the newcomer up to date;
+- cursor moves reach the page once a frame, cursors off the screen are not drawn, and their
+  shadows are dropped.
+
+Edits are never paced: a patch goes out when it is made.
+
 ## Can it be fully automatic?
 
 Everything but the sending. Hydrawn finds your computer's name and addresses, builds
