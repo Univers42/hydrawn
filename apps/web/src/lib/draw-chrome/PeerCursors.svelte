@@ -13,9 +13,6 @@
     camera?: Camera;
   } = $props();
 
-  let width = $state(0);
-  let height = $state(0);
-
   /** How far outside the layer a cursor is still drawn, so one gliding in is seen arriving. */
   const MARGIN = 200;
 
@@ -23,19 +20,19 @@
    * Where each pointing peer is on screen, and only those on or near it: a hundred people
    * spread over a large board are mostly somewhere else, and an element that is clipped
    * anyway still costs a slow machine its layout and its layer.
+   *
+   * "On screen" is the window, read as each list arrives: the layer is never larger than
+   * it, so nothing visible is left out, and it needs neither a layout read nor an observer
+   * to keep — one that outlived the board is what `packages/board`'s mount spec catches.
    */
   const shown = $derived.by(() => {
     const list: { peer: PeerCursor; sx: number; sy: number }[] = [];
+    const width = typeof window === "undefined" ? Infinity : window.innerWidth;
+    const height = typeof window === "undefined" ? Infinity : window.innerHeight;
     for (const peer of peers) {
       if (!peer.pointed) continue;
       const { sx, sy } = toScreen(peer.x, peer.y);
-      const measured = width > 0 && height > 0;
-      if (
-        measured &&
-        (sx < -MARGIN || sy < -MARGIN || sx > width + MARGIN || sy > height + MARGIN)
-      ) {
-        continue;
-      }
+      if (sx < -MARGIN || sy < -MARGIN || sx > width + MARGIN || sy > height + MARGIN) continue;
       list.push({ peer, sx, sy });
     }
     return list;
@@ -59,14 +56,7 @@
   const glide = $derived(Math.max(80, cursorInterval(peers.length)));
 </script>
 
-<div
-  class="peer-cursors-layer"
-  class:crowded
-  aria-hidden="true"
-  style:--glide="{glide}ms"
-  bind:clientWidth={width}
-  bind:clientHeight={height}
->
+<div class="peer-cursors-layer" class:crowded aria-hidden="true" style:--glide="{glide}ms">
   {#each shown as { peer, sx, sy } (peer.clientId)}
     {@const art = CURSOR_SHAPES[peer.shape ?? DEFAULT_SHAPE]}
     <div
