@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openBoard, pickTool, sceneElements, type SceneElement } from "./board.ts";
+import { openBoard, pickTool, rectangleElement, sceneElements } from "./board.ts";
 
 /**
  * An empty board's welcome: grey, hand-written hints that say where to start, and that
@@ -12,30 +12,6 @@ import { openBoard, pickTool, sceneElements, type SceneElement } from "./board.t
 
 const welcome = (page: Page) => page.getByTestId("welcome");
 const github = (page: Page) => page.getByRole("link", { name: "Hydrawn on GitHub" });
-
-const rectangle = (id: string): SceneElement & Record<string, unknown> => ({
-  id,
-  type: "rectangle",
-  x: -400,
-  y: -300,
-  width: 120,
-  height: 80,
-  angle: 0,
-  strokeColor: "#1e1e1e",
-  backgroundColor: "transparent",
-  fillStyle: "solid",
-  strokeWidth: 2,
-  strokeStyle: "solid",
-  roughness: 0,
-  opacity: 100,
-  roundness: null,
-  seed: 1,
-  groupIds: [],
-  version: 1,
-  versionNonce: 1,
-  updated: 0,
-  isDeleted: false,
-});
 
 test("an empty board greets with hints, which a tool hides and the first drawing ends", async ({
   page,
@@ -69,7 +45,7 @@ test("an empty board greets with hints, which a tool hides and the first drawing
 });
 
 test("a board that already has a drawing shows no welcome", async ({ page }) => {
-  await openBoard(page, "welcomeful", { scene: [rectangle("r1")] });
+  await openBoard(page, "welcomeful", { scene: [rectangleElement("r1")] });
   await expect.poll(async () => (await sceneElements(page)).length).toBe(1);
   await expect(welcome(page)).toBeHidden();
 });

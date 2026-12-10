@@ -21,18 +21,23 @@
   } = $props();
 </script>
 
+<!-- The arrow that points up at the menu, and, turned round, at help. -->
+{#snippet upArrow()}
+  <svg viewBox="0 0 41 94" width="41" height="94" fill="none">
+    <path
+      d="M38.5 83.5c-14-2-17.833-10.473-21-22.5C14.333 48.984 12 22 12 12.5"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+    />
+    <path d="m12.005 10.478 7.905 14.423L6 25.75l6.005-15.273Z" fill="currentColor" />
+  </svg>
+{/snippet}
+
 <div class="welcome" aria-hidden="true" data-testid="welcome">
   {#if !phone}
     <div class="hint hint--menu">
-      <svg viewBox="0 0 41 94" width="41" height="94" fill="none">
-        <path
-          d="M38.5 83.5c-14-2-17.833-10.473-21-22.5C14.333 48.984 12 22 12 12.5"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-        />
-        <path d="m12.005 10.478 7.905 14.423L6 25.75l6.005-15.273Z" fill="currentColor" />
-      </svg>
+      {@render upArrow()}
       <span>Export, preferences, and more...</span>
     </div>
 
@@ -51,15 +56,7 @@
 
     <div class="hint hint--help">
       <span>Shortcuts &amp; help</span>
-      <svg viewBox="0 0 41 94" width="41" height="94" fill="none">
-        <path
-          d="M38.5 83.5c-14-2-17.833-10.473-21-22.5C14.333 48.984 12 22 12 12.5"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-        />
-        <path d="m12.005 10.478 7.905 14.423L6 25.75l6.005-15.273Z" fill="currentColor" />
-      </svg>
+      {@render upArrow()}
     </div>
   {/if}
 

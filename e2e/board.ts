@@ -722,3 +722,33 @@ export async function patchedElements(page: Page): Promise<SceneElement[]> {
   await Promise.resolve();
   return (patches.get(page) ?? []).flat();
 }
+
+/**
+ * A plain rectangle as a stored scene has it, every field filled — for `openBoard`'s
+ * `scene`, when a spec needs a board that already has a drawing.
+ */
+export function rectangleElement(id: string, x = -400, y = -300): SceneElement {
+  return {
+    id,
+    type: "rectangle",
+    x,
+    y,
+    width: 120,
+    height: 80,
+    angle: 0,
+    strokeColor: "#1e1e1e",
+    backgroundColor: "transparent",
+    fillStyle: "solid",
+    strokeWidth: 2,
+    strokeStyle: "solid",
+    roughness: 0,
+    opacity: 100,
+    roundness: null,
+    seed: 1,
+    groupIds: [],
+    version: 1,
+    versionNonce: 1,
+    updated: 0,
+    isDeleted: false,
+  } as SceneElement;
+}
