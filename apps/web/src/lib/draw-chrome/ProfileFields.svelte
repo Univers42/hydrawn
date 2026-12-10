@@ -6,6 +6,7 @@
     SHAPE_ORDER,
     type CursorShape,
   } from "../realtime/collabProfile.ts";
+  import CursorGlyph from "./CursorGlyph.svelte";
 
   /**
    * The three things a person chooses about themselves on a shared drawing — a name, a
@@ -108,9 +109,7 @@
             if (next) shape = next;
           }}
         >
-          <svg viewBox="0 0 16 16" width="18" height="18" fill={color} aria-hidden="true">
-            <path d={CURSOR_SHAPES[option].path} stroke="#ffffff" stroke-width="1.5" />
-          </svg>
+          <CursorGlyph shape={option} {color} size={22} />
         </button>
       {/each}
     </div>
@@ -202,7 +201,7 @@
 
   .shapes {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(8, 1fr);
     gap: 2px;
     padding: 2px;
     border-radius: 9px;
@@ -212,15 +211,11 @@
   .shape {
     display: grid;
     place-items: center;
-    height: 32px;
+    height: 36px;
     padding: 0;
     border: none;
     border-radius: 7px;
     background: transparent;
-  }
-
-  .shape svg {
-    overflow: visible;
   }
 
   .shape:hover:not(.selected) {

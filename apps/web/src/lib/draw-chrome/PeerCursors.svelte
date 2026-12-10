@@ -2,7 +2,8 @@
   import { onDestroy } from "svelte";
   import { worldToScreen } from "@osionos/draw-engine/cameraMath";
   import type { Camera } from "@osionos/draw-engine/types";
-  import { CURSOR_SHAPES, DEFAULT_SHAPE } from "../realtime/collabProfile.ts";
+  import { DEFAULT_SHAPE } from "../realtime/collabProfile.ts";
+  import CursorGlyph from "./CursorGlyph.svelte";
   import {
     glideTime,
     snapGlide,
@@ -144,18 +145,8 @@
 
 <div class="peer-cursors-layer" class:crowded aria-hidden="true">
   {#each shown as { peer, sx, sy } (peer.clientId)}
-    {@const art = CURSOR_SHAPES[peer.shape ?? DEFAULT_SHAPE]}
     <div class="cursor-wrapper" style:transform="translate({sx}px, {sy}px)">
-      <svg
-        class="cursor-icon"
-        class:centered={art.centered}
-        viewBox="0 0 16 16"
-        width="20"
-        height="20"
-        fill={peer.color}
-      >
-        <path d={art.path} stroke="#ffffff" stroke-width="1.5" />
-      </svg>
+      <CursorGlyph shape={peer.shape ?? DEFAULT_SHAPE} color={peer.color} size={22} pinned />
       <span class="cursor-tag" style:background={peer.color}>
         {peer.name}
       </span>
@@ -182,18 +173,11 @@
     will-change: transform;
   }
 
-  .cursor-icon {
-    flex: none;
-    overflow: visible;
+  .cursor-wrapper :global(.cursor-glyph) {
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
   }
 
-  /* A shape that sits around its point rather than pointing at it. */
-  .cursor-icon.centered {
-    margin: -10px 0 0 -10px;
-  }
-
-  .crowded .cursor-icon {
+  .crowded :global(.cursor-glyph) {
     filter: none;
   }
 

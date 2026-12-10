@@ -38,8 +38,39 @@ describe("collabProfile", () => {
     expect(cleanColor(undefined, "#1971c2")).toBe("#1971c2");
   });
 
+  it("offers cursors with some character, not plain geometric shapes", () => {
+    expect(SHAPE_ORDER).toEqual([
+      "arrow",
+      "bubble",
+      "kitty",
+      "pencil",
+      "wand",
+      "rocket",
+      "ghost",
+      "paw",
+    ]);
+    // Each one says where on it the pointer is, inside the box it is drawn in.
+    for (const shape of SHAPE_ORDER) {
+      const [x, y] = CURSOR_SHAPES[shape].hotspot;
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(24);
+      expect(y).toBeLessThanOrEqual(24);
+      expect(CURSOR_SHAPES[shape].body.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("reads a shape an earlier version offered as the cursor nearest it", () => {
+    // A stored choice, or a peer on an earlier version, still says one of these.
+    expect(cleanShape("star")).toBe("wand");
+    expect(cleanShape("heart")).toBe("kitty");
+    expect(cleanShape("circle")).toBe("bubble");
+    expect(cleanShape("triangle")).toBe("arrow");
+    expect(cleanShape("diamond")).toBe("arrow");
+  });
+
   it("reads an unknown shape, or a hostile key, as the arrow", () => {
-    expect(cleanShape("heart")).toBe("heart");
+    expect(cleanShape("rocket")).toBe("rocket");
     expect(cleanShape("hexagon")).toBe("arrow");
     expect(cleanShape("__proto__")).toBe("arrow");
     expect(cleanShape(undefined)).toBe("arrow");
@@ -48,8 +79,8 @@ describe("collabProfile", () => {
   it("keeps a choice and reads it back", () => {
     const store = memoryStore();
     expect(readChosenProfile(store)).toBeNull();
-    keepChosenProfile(store, { name: "Ada", color: "#e03131", shape: "star" });
-    expect(readChosenProfile(store)).toEqual({ name: "Ada", color: "#e03131", shape: "star" });
+    keepChosenProfile(store, { name: "Ada", color: "#e03131", shape: "ghost" });
+    expect(readChosenProfile(store)).toEqual({ name: "Ada", color: "#e03131", shape: "ghost" });
   });
 
   it("treats a damaged or incomplete stored choice as none", () => {

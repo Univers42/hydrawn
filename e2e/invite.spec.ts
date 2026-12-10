@@ -61,7 +61,7 @@ test("a shared link opens on an invitation, and the room is joined under the nam
     await expect(invite, "joined without a name").toBeVisible();
 
     await guest.page.keyboard.type("Ruth Okonkwo");
-    await invite.getByRole("radio", { name: "Star" }).click();
+    await invite.getByRole("radio", { name: "Rocket" }).click();
     // From a cursor button, where Enter would otherwise press that button again.
     await guest.page.keyboard.press("Enter");
     await expect(invite, "Enter did not join").toBeHidden();
@@ -71,6 +71,10 @@ test("a shared link opens on an invitation, and the room is joined under the nam
       board.page.locator(".cursor-tag"),
       "the host does not see the guest under the name they gave",
     ).toHaveText(["Ruth Okonkwo"]);
+    await expect(
+      board.page.locator(".cursor-wrapper .cursor-glyph"),
+      "the host does not draw the cursor the guest chose",
+    ).toHaveAttribute("data-shape", "rocket");
     await expect(
       guest.page.getByRole("button", { name: "Your name and cursor: Ruth Okonkwo" }),
       "the guest has no chip to change their mind from",
