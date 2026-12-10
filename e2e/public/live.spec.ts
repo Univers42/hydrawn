@@ -218,3 +218,36 @@ async function noisePng(page: Page): Promise<Buffer> {
   });
   return Buffer.from(base64, "base64");
 }
+
+test("what was drawn before the share, deleted after it, leaves the newcomer's board too", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  await openApp(page);
+
+  // Drawn while the drawing was the sharer's alone: no live link yet to tell anyone.
+  await load(page, rectangles(1));
+  await expect.poll(() => count(page)).toBe(1);
+  const link = await share(page);
+
+  const other = await openLink(browser, link, live);
+  await expect
+    .poll(() => count(other.page), { timeout: 30_000, message: "the newcomer never saw it" })
+    .toBe(1);
+
+  await page
+    .locator("canvas")
+    .first()
+    .click({ position: { x: 900, y: 600 } });
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => count(page)).toBe(0);
+  await expect
+    .poll(() => count(other.page), { timeout: 10_000, message: "the delete never reached them" })
+    .toBe(0);
+
+  await other.context.close();
+});
