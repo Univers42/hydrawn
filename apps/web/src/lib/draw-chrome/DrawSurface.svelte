@@ -2074,6 +2074,14 @@
     if (liveCancelled) return;
     const roomKey = await importRoomKey(raw);
     if (liveCancelled) return;
+    // Seeded again from the board as it is now. With no link, scene changes are not
+    // folded into the broadcaster (`handleSceneChange`), so on the public build — whose
+    // link starts at the share, not the load — whatever was drawn before the share was
+    // unknown to it, and deleting it afterwards sent the room no tombstone.
+    if (engine) {
+      const { elements } = JSON.parse(engine.exportJson()) as { elements: StampedElement[] };
+      liveBroadcast.reset(elements);
+    }
     realtime = new RealtimeChannel(slug, roomKey);
     // Said again rather than read back from the store: a browser that keeps nothing
     // would otherwise join under a made-up name.

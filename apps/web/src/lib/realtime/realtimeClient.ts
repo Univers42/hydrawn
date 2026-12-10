@@ -4,6 +4,7 @@ import type { Inventory } from "./liveBroadcast.ts";
 import type { Claims, PeerState } from "./peerClaims.ts";
 import {
   DEFAULT_SHAPE,
+  PROFILE_COLORS,
   cleanColor,
   cleanName,
   cleanShape,
@@ -125,7 +126,6 @@ export type RealtimeMessage<T extends StampedElement> =
    */
   | { type: "stored"; clientId: string; to: string };
 
-const CURSOR_COLORS = ["#e03131", "#2f9e44", "#1971c2", "#f08c00", "#9c36b5", "#0c8599"];
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 /** Drop peers that go silent without a leave (tab crash, network drop). */
@@ -203,12 +203,13 @@ export function getCollaboratorProfile(): CollaboratorProfile {
     name = `Dino ${num}`;
     sessionStorage.setItem("drawnosaurus:userName", name);
   }
+  // From the picker's own palette, so the Share dialog and the invitation show it chosen.
   const colorIndex =
-    Math.abs(id.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0)) % CURSOR_COLORS.length;
+    Math.abs(id.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0)) % PROFILE_COLORS.length;
   return {
     clientId: id,
     name,
-    color: CURSOR_COLORS[colorIndex] ?? "#1971c2",
+    color: PROFILE_COLORS[colorIndex] ?? "#1971c2",
     shape: DEFAULT_SHAPE,
     chosen: false,
   };

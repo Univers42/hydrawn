@@ -10,6 +10,7 @@ import {
   publishFrame,
   subscribeFrame,
 } from "./realtimeProtocol.ts";
+import { PROFILE_COLORS } from "./collabProfile.ts";
 import { RealtimeChannel, getCollaboratorProfile } from "./realtimeClient.ts";
 import { generateRoomKeyBytes, importRoomKey, isSealedEnvelope } from "./roomCrypto.ts";
 
@@ -104,6 +105,25 @@ describe("realtimeClient", () => {
     expect(profile.clientId).toBeTruthy();
     expect(profile.name).toBeTruthy();
     expect(profile.color).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+
+  it("makes up a colour the profile picker offers, so one of its swatches is the one in use", () => {
+    // In a browser, with nothing chosen before: the made-up identity, not the server's.
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    };
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("sessionStorage", storage);
+    vi.stubGlobal("localStorage", storage);
+    expect(getCollaboratorProfile().chosen).toBe(false);
+    expect(getCollaboratorProfile().clientId).not.toBe("ssr");
+    // Many draws: the colour is picked from the client id, which is random.
+    for (let i = 0; i < 200; i += 1) {
+      expect(PROFILE_COLORS).toContain(getCollaboratorProfile().color);
+    }
+    vi.unstubAllGlobals();
   });
 
   it("handles incoming peer cursors and notifies subscribers", () => {
