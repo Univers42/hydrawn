@@ -121,10 +121,14 @@
   import { syncPeerLasers } from "../realtime/peerLaser.ts";
   import { SMALL_ROOM, previewPace } from "../realtime/roomPacing.ts";
   import {
+    DEFAULT_SHAPE,
+    PROFILE_COLORS,
     keepChosenProfile,
     profileStore,
+    readChosenProfile,
     type ChosenProfile,
   } from "../realtime/collabProfile.ts";
+  import { isInvited, rememberJoined, tabStore } from "../realtime/invite.ts";
   import { liveKeyFor } from "../realtime/liveRoom.ts";
   import { importRoomKey } from "../realtime/roomCrypto.ts";
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
@@ -161,6 +165,7 @@
   import DrawModals from "./DrawModals.svelte";
   import PeerCursors from "./PeerCursors.svelte";
   import CollabProfile from "./CollabProfile.svelte";
+  import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
   import { eventOrigin } from "./shadowRoot.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
@@ -513,26 +518,53 @@
   let liveStatus = $state<ConnectionStatus>("disconnected");
   /**
    * Who this person is to the others, once the drawing is live: the chip and its card
-   * (`CollabProfile.svelte`). The card opens by itself for someone who has never chosen.
+   * (`CollabProfile.svelte`), where a name, a colour and a cursor are changed.
    */
   let ownProfile = $state<ChosenProfile | null>(null);
   let profileOpen = $state(false);
   /**
-   * Whether this page was opened from a shared link. Only then does the card open by
-   * itself: whoever presses "Share live" is in the middle of the Share dialog, and a card
-   * taking the focus from it would be in their way. They have the chip.
+   * Whether whoever opened this page was invited to it — came by a shared link, to a
+   * board this tab has not been on (`invite.ts`). Read once, from the address as it
+   * arrived: the Docker build writes a room key into every board's address afterwards.
+   *
+   * Someone invited is greeted (`CollabInvite.svelte`) and the room is not joined until
+   * they have said who they are, so nobody in it sees a made-up name arrive and change.
    */
-  const arrivedByLink = typeof window !== "undefined" && /[#&]room=/.test(window.location.hash);
+  // svelte-ignore state_referenced_locally
+  const invited =
+    typeof window !== "undefined" &&
+    collaboration &&
+    isInvited(tabStore(), slug, window.location.hash);
+  let inviteOpen = $state(invited);
+  /** What the invitation offers to start from: their last choice, or a colour and no name. */
+  const inviteDraft: ChosenProfile = (invited ? readChosenProfile(profileStore()) : null) ?? {
+    name: "",
+    color: PROFILE_COLORS[Math.floor(Math.random() * PROFILE_COLORS.length)] ?? "#1971c2",
+    shape: DEFAULT_SHAPE,
+  };
+  /** Who the invited person said they are, and the live link's wait for it. */
+  let invitedAs: ChosenProfile | null = null;
+  let admit: (() => void) | null = null;
+  const admitted: Promise<void> | null = invited
+    ? new Promise<void>((resolve) => {
+        admit = resolve;
+      })
+    : null;
+
+  function onInviteJoin(chosen: ChosenProfile): void {
+    invitedAs = chosen;
+    keepChosenProfile(profileStore(), chosen);
+    rememberJoined(tabStore(), slug);
+    inviteOpen = false;
+    admit?.();
+  }
 
   function onProfileDone(chosen: ChosenProfile | null): void {
-    if (!realtime) return;
-    if (chosen) {
-      realtime.setProfile(chosen);
-      const { name, color, shape } = realtime.profile;
-      ownProfile = { name, color, shape };
-    }
-    // Dismissed counts as chosen too: what they have is kept, and they are not asked again.
-    if (ownProfile) keepChosenProfile(profileStore(), ownProfile);
+    if (!realtime || !chosen) return;
+    realtime.setProfile(chosen);
+    const { name, color, shape } = realtime.profile;
+    ownProfile = { name, color, shape };
+    keepChosenProfile(profileStore(), ownProfile);
   }
   let realtime: RealtimeChannel<StampedElement> | null = null;
   /** Whether the live link has ever come up, and ever failed — see `liveLabel`. */
@@ -553,7 +585,8 @@
   let unsubJoin: (() => void) | undefined;
   let unsubStored: (() => void) | undefined;
   const liveText = $derived(
-    slug && collaboration && !unshared ? liveLabel(liveStatus, liveHistory) : null,
+    // Not while the invitation is open: the link is waiting to be asked for, not failing.
+    slug && collaboration && !unshared && !inviteOpen ? liveLabel(liveStatus, liveHistory) : null,
   );
   const liveBroadcast = new LiveSceneBroadcaster<StampedElement>();
   /** What peers hold and are doing, as the live link last said — see `syncPeers`. */
@@ -1947,6 +1980,9 @@
     media.addEventListener("change", onSystemThemeChange);
 
     if (slug) {
+      // Whoever opened the board without an invitation is on it: a reload, with the room
+      // key the page writes into the address by then, does not greet them as a guest.
+      if (collaboration && !invited) rememberJoined(tabStore(), slug);
       // Seed the broadcaster from the loaded scene so the first stroke is a diff.
       liveBroadcast.reset(scene.toArray() as StampedElement[]);
       // Fragment room key never leaves the browser. Mint one if the URL has none so
@@ -2024,13 +2060,18 @@
     // nobody is left to resolve.
     if (!engine) await whenEngineUp();
     if (liveCancelled) return;
+    // Someone invited joins once they have said who they are (`CollabInvite.svelte`).
+    if (admitted) await admitted;
+    if (liveCancelled) return;
     const roomKey = await importRoomKey(raw);
     if (liveCancelled) return;
     realtime = new RealtimeChannel(slug, roomKey);
+    // Said again rather than read back from the store: a browser that keeps nothing
+    // would otherwise join under a made-up name.
+    if (invitedAs) realtime.setProfile(invitedAs);
     {
-      const { name, color, shape, chosen } = realtime.profile;
+      const { name, color, shape } = realtime.profile;
       ownProfile = { name, color, shape };
-      profileOpen = !chosen && arrivedByLink;
     }
     unsubPeers = realtime.onPeers((list) => {
       // Before `peers` is overwritten: this diffs against the outgoing list, so a
@@ -2222,7 +2263,10 @@
       const next = cursorPending;
       cursorPending = null;
       if (!next || !realtime) return;
-      if (Math.abs(next.x - lastSent.x) < 1 && Math.abs(next.y - lastSent.y) < 1) return;
+      // Half a *screen* pixel. It was one board unit, which zoomed in is many pixels: the
+      // others saw this cursor move in steps the size of the zoom.
+      const least = 0.5 / (currentCamera?.scale || 1);
+      if (Math.abs(next.x - lastSent.x) < least && Math.abs(next.y - lastSent.y) < least) return;
       lastSent = next;
       realtime.sendCursor(next.x, next.y, tool === "laser" ? "laser" : "pointer", dragging);
     });
@@ -2762,6 +2806,10 @@
 
   <PeerCursors {peers} camera={currentCamera} />
 
+  {#if inviteOpen}
+    <CollabInvite {title} profile={inviteDraft} onJoin={onInviteJoin} />
+  {/if}
+
   {#if ownProfile && !presenting && !zenMode}
     <CollabProfile
       profile={ownProfile}
@@ -2967,6 +3015,8 @@
       {peers}
       connectionStatus={liveStatus}
       secret={roomSecret}
+      profile={ownProfile}
+      onProfile={onProfileDone}
       {onShareLive}
       bind:menu
       bind:showMainMenu

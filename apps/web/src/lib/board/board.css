@@ -87,7 +87,13 @@ button {
     box-shadow var(--transition);
 }
 
-button:hover:not(:disabled) {
+/*
+  Not inside the board's chrome: its buttons are mostly borderless, and the ones with a
+  border of their own keep it on hover. The chrome used to cancel this rule with a heavier
+  one of its own, which cancelled every component's hover border along with it. `:where()`
+  carries no weight, so this is (0,2,1) as it was for everything else.
+*/
+button:hover:not(:disabled):not(:where(.draw-chrome *)) {
   border-color: var(--accent);
 }
 

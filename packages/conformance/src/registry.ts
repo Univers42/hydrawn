@@ -3178,6 +3178,11 @@ export const RULES: readonly Rule[] = [
   // drawnosaurus:userName anywhere in the repo and it generates `Dino ${100-999}`. There is no
   // name field, no rename, no prompt. "the name the sharer typed" describes software that does
   // not exist yet; the test asserts the announced name is shown verbatim instead.
+  //
+  // Both are fixed since. A row is the person's own name and "(you)", whoever has the dialog
+  // open, and the characterization test is now the test of that. And a name is typed: a
+  // shared link opens on an invitation that asks for one (CollabInvite.svelte, pinned by
+  // e2e/invite.spec.ts), and whoever shared changes theirs from their own row in this dialog.
   {
     section: "40. Collaboration",
     text: /^Collaborator avatars$/,

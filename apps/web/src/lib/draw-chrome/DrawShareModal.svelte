@@ -5,19 +5,57 @@
   import { getShareInfo, startTunnel, stopTunnel } from "../api/client.ts";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
   import { copyText, describeLink, internetPrompt, shareLinks, type ShareLink } from "./share.ts";
+  import { cleanName, type ChosenProfile, type CursorShape } from "../realtime/collabProfile.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ProfileFields from "./ProfileFields.svelte";
 
   let {
     slug,
     peers = [],
     connectionStatus = "disconnected",
+    profile = null,
+    onProfile,
     onClose,
   }: {
     slug: string;
     peers: PeerCursor[];
     connectionStatus?: ConnectionStatus;
+    /** Who the person looking at this is to the others; null before the live link is up. */
+    profile?: ChosenProfile | null;
+    /** They changed their name, colour or cursor. Without it, their row cannot be edited. */
+    onProfile?: (chosen: ChosenProfile) => void;
     onClose: () => void;
   } = $props();
+
+  /**
+   * Their own row, being edited. Whoever shares a board was never asked who they are — the
+   * invitation asks the people they send the link to — so the place they come to share
+   * from is also where they say it.
+   */
+  let editing = $state(false);
+  let draftName = $state("");
+  let draftColor = $state("");
+  let draftShape = $state<CursorShape>("arrow");
+  let draftInput = $state<HTMLInputElement | null>(null);
+
+  function editProfile(): void {
+    if (!profile) return;
+    draftName = profile.name;
+    draftColor = profile.color;
+    draftShape = profile.shape;
+    editing = true;
+    queueMicrotask(() => draftInput?.select());
+  }
+
+  function saveProfile(): void {
+    if (!profile) return;
+    onProfile?.({
+      name: cleanName(draftName) || profile.name,
+      color: draftColor,
+      shape: draftShape,
+    });
+    editing = false;
+  }
 
   /** What the server says about where others can reach it; null until it answers. */
   let info = $state<ShareInfo | null>(null);
@@ -266,9 +304,52 @@
       </div>
       <div class="peers-list">
         <div class="peer-item me">
-          <div class="avatar" style:background="#6965db">You</div>
-          <span class="name">You (Host)</span>
+          <div class="avatar" style:background={profile?.color ?? "var(--accent)"}>You</div>
+          {#if profile}
+            <span class="name">{profile.name} <span class="you">(you)</span></span>
+          {:else}
+            <span class="name">You</span>
+          {/if}
+          {#if profile && onProfile && !editing}
+            <button type="button" class="text-btn edit" onclick={editProfile}
+              >Change name and cursor</button
+            >
+          {/if}
         </div>
+        {#if editing}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <form
+            class="me-edit"
+            aria-label="Your name and cursor"
+            onkeydown={(event) => {
+              // Escape leaves the editing, not the whole dialog.
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                editing = false;
+              }
+            }}
+            onsubmit={(event) => {
+              event.preventDefault();
+              saveProfile();
+            }}
+          >
+            <ProfileFields
+              bind:name={draftName}
+              bind:color={draftColor}
+              bind:shape={draftShape}
+              bind:nameInput={draftInput}
+              placeholder={profile?.name ?? "Your name"}
+              idPrefix="share-profile"
+            />
+            <div class="me-actions">
+              <button type="button" class="text-btn" onclick={() => (editing = false)}
+                >Cancel</button
+              >
+              <button type="submit" class="save-btn">Save</button>
+            </div>
+          </form>
+        {/if}
         {#each peers as peer (peer.clientId)}
           <div class="peer-item">
             <div class="avatar" style:background={peer.color}>
@@ -301,6 +382,9 @@
     padding: 24px;
     width: 460px;
     max-width: 90vw;
+    /* Taller than a small screen once its sections are open: it scrolls, not the page. */
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
     box-shadow: var(--shadow-lg);
   }
 
@@ -481,6 +565,11 @@
     padding: 2px;
   }
 
+  /* Open, the editor is taller than the list's cap: the dialog scrolls, not the list. */
+  .peers-list:has(.me-edit) {
+    max-height: none;
+  }
+
   .peer-item {
     display: flex;
     align-items: center;
@@ -505,6 +594,53 @@
   .name {
     color: var(--ink);
     font-weight: 500;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .you {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .peer-item .edit {
+    margin-left: auto;
+    flex: none;
+    font-size: 12px;
+  }
+
+  .me-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 2px 0 6px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+
+  .me-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .me-actions .text-btn {
+    font-size: 12px;
+  }
+
+  .save-btn {
+    padding: 6px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
   }
   .lead {
     font-size: 13px;

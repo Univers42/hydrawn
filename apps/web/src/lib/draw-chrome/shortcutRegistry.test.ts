@@ -18,7 +18,9 @@ import {
 import {
   SHORTCUT_REGISTRY,
   groupedShortcuts,
+  shortcutCaps,
   shortcutFor,
+  shortcutMatches,
   type ShortcutEntry,
 } from "./shortcutRegistry.ts";
 import { appShortcut, styleShortcut } from "./shortcuts.ts";
@@ -728,4 +730,40 @@ describe("the command palette prints this registry's own text", () => {
       expect(command?.shortcut).toBe(shortcutFor(registryId));
     });
   }
+});
+
+describe("the help dialog's key caps", () => {
+  it("draws each key of a chord by itself, with the platform's modifiers", () => {
+    expect(shortcutCaps("editor.delete", false)).toEqual([["Delete"], ["Backspace"]]);
+    expect(shortcutCaps("editor.redo", true)[0]).toEqual(["⌘", "⇧", "Z"]);
+    expect(shortcutCaps("editor.redo", false)[0]).toEqual(["Ctrl", "Shift", "Z"]);
+  });
+
+  it("says the same as the one-line label, key for key", () => {
+    // Off a Mac the label is the caps joined by "+", and the chords by " or ": the dialog
+    // and the palette cannot print two different chords for one entry.
+    for (const entry of SHORTCUT_REGISTRY) {
+      if (entry.chords.some((chord) => /Arrow|Escape/.test(chord))) continue;
+      const fromCaps = shortcutCaps(entry.id, false)
+        .map((keys) => keys.join("+"))
+        .join(" or ");
+      expect(fromCaps, entry.id).toBe(shortcutFor(entry.id, false));
+    }
+  });
+
+  it("draws the arrow keys as arrows", () => {
+    const arrows = SHORTCUT_REGISTRY.find((entry) => entry.chords.includes("ArrowUp"));
+    expect(arrows, "no entry takes a bare ArrowUp").toBeDefined();
+    expect(shortcutCaps(arrows!.id, false).flat()).toContain("↑");
+    expect(shortcutCaps(arrows!.id, false).flat().join(" ")).not.toMatch(/Arrow/);
+  });
+
+  it("filters by what an entry is called, where it is filed and what is pressed", () => {
+    const entry = SHORTCUT_REGISTRY.find((candidate) => candidate.id === "editor.delete")!;
+    expect(shortcutMatches(entry, "")).toBe(true);
+    expect(shortcutMatches(entry, "dele")).toBe(true);
+    expect(shortcutMatches(entry, "backspace")).toBe(true);
+    expect(shortcutMatches(entry, "editor delete")).toBe(true);
+    expect(shortcutMatches(entry, "zoom")).toBe(false);
+  });
 });

@@ -2,6 +2,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { DrawElementDto } from "@drawnosaurus/contract";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
+  import type { ChosenProfile } from "../realtime/collabProfile.ts";
   import type { MenuElementInfo } from "./menu.ts";
   import type { Command } from "./commandPalette.ts";
   import DrawExportModal from "./DrawExportModal.svelte";
@@ -22,6 +23,8 @@
     peers = [],
     connectionStatus = "disconnected",
     secret = null,
+    profile = null,
+    onProfile,
     onShareLive,
     menu = $bindable(null),
     showMainMenu = $bindable(false),
@@ -48,6 +51,9 @@
     connectionStatus?: ConnectionStatus;
     /** The public build's: the drawing's secret, when it is shared. */
     secret?: Uint8Array | null;
+    /** Who this person is to the others, and what to do when they change it. */
+    profile?: ChosenProfile | null;
+    onProfile?: (chosen: ChosenProfile) => void;
     /** The public build's: "Share live", which mints the secret and writes the first copy. */
     onShareLive?: () => Promise<string>;
     menu: { x: number; y: number; element: MenuElementInfo | null; unlockAll: boolean } | null;
@@ -126,7 +132,14 @@
       onClose={() => (showShare = false)}
     />
   {:else}
-    <DrawShareModal {slug} {peers} {connectionStatus} onClose={() => (showShare = false)} />
+    <DrawShareModal
+      {slug}
+      {peers}
+      {connectionStatus}
+      {profile}
+      {onProfile}
+      onClose={() => (showShare = false)}
+    />
   {/if}
 {/if}
 

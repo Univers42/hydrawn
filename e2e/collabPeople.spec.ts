@@ -13,8 +13,8 @@ import { openBoard, relay } from "./board.ts";
  * names were there, and nothing said what they should *be*. Four things a person can
  * check, each asserted here as a whole so no half-rendered block can satisfy it:
  *
- * - **who is listed, under what name** — the sharer's own row reads "You (Host)", and
- *   everyone else appears under the name they announced, not one the dialog made up;
+ * - **who is listed, under what name** — everyone's own row is their name and "(you)",
+ *   and everyone else appears under the name they gave, not one the dialog made up;
  * - **the avatars, and the boundary** — one per person including the sharer, every one
  *   rendered, and nothing folded into a "+N" (`DrawShareModal.svelte:272-279` renders
  *   every peer; the only boundary is the list's own `max-height: 150px`, so it scrolls);
@@ -44,19 +44,18 @@ import { openBoard, relay } from "./board.ts";
 
 const VIEWPORT = { width: 1280, height: 800 } as const;
 
-/** The name the sharer themselves is listed under — `DrawShareModal.svelte:268-270`. */
-const HOST_ROW = "You (Host)";
+/**
+ * The sharer's own name, put where `getCollaboratorProfile` reads a session's name from, so
+ * their row is predictable: left alone it is "Dino 417", a different number every run.
+ */
+const HOST_NAME = "Hana Sato";
+
+/** How anyone's own row reads: the name they go by, and that it is them. */
+const own = (name: string) => `${name} (you)`;
+const HOST_ROW = own(HOST_NAME);
 
 /** A "+N" the list folded its tail into, if it ever did. */
 const FOLDED = /(^|\D)\+\s*\d+/;
-
-/**
- * A name nobody typed. `getCollaboratorProfile` makes one per browser session and
- * writes it to `sessionStorage` (`realtimeClient.ts:157-171`); nothing in the app asks a
- * person for their own, so "Dino 417" is the whole of what a joiner announces.
- */
-const GENERATED_NAME = /^Dino \d{3}$/;
-const GENERATED = "<generated>";
 
 interface Joiner {
   context: BrowserContext;
@@ -81,6 +80,10 @@ async function hosting(page: Page) {
     if (joined === 1) host = socket;
     live.join(socket);
   };
+  await page.addInitScript(
+    (who) => sessionStorage.setItem("drawnosaurus:userName", who),
+    HOST_NAME,
+  );
   const board = await openBoard(page, "e2e", { live: join });
   const hash = new URL(page.url()).hash;
   expect(hash, "the sharer got no room key, so no colleague can ever reach them").toMatch(
@@ -92,9 +95,8 @@ async function hosting(page: Page) {
 }
 
 /**
- * A second person, in a context of their own — `getCollaboratorProfile` reads the name
- * from `sessionStorage` once and never asks again (`realtimeClient.ts:157-171`), so two
- * pages sharing a context would answer to the same name.
+ * A second person, in a context of their own, who answers the invitation with `name` —
+ * the only way a name reaches the room now (`CollabInvite.svelte`).
  */
 async function joining(
   browser: Browser,
@@ -103,11 +105,10 @@ async function joining(
   name: string,
 ): Promise<Joiner> {
   const context = await browser.newContext({ viewport: VIEWPORT });
-  await context.addInitScript((who) => sessionStorage.setItem("drawnosaurus:userName", who), name);
   const page = await context.newPage();
   const thrown: string[] = [];
   page.on("pageerror", (error) => thrown.push(error.message.split("\n")[0] ?? String(error)));
-  await openBoard(page, "e2e", { live: live.join, hash });
+  await openBoard(page, "e2e", { live: live.join, hash, joinAs: name });
   return { context, page, thrown };
 }
 
@@ -265,16 +266,15 @@ test("someone who leaves is dropped from the list, not left behind in it", async
 });
 
 /**
- * Pinned as it is, not as it should be.
+ * Everyone's own row is theirs: the name they gave, and "(you)".
  *
- * The block renders its first row as "You (Host)" for whoever has it open, with nothing
- * to tell the sharer from a guest (`DrawShareModal.svelte:268-270`), so a person who
- * arrived through a shared link is told they are the host while the actual host sits in
- * the list below them under a generated name. A test asserting the correct wording would
- * leave a red bar for whoever fixes it; this one records today's behaviour, so the fix
- * has to be a deliberate change rather than a silent one.
+ * It read "You (Host)" for whoever had the dialog open, so someone who arrived through a
+ * shared link was told they were the host while the actual host sat in the list below them
+ * under a generated name. That was pinned here "as it is, not as it should be", so that
+ * fixing it had to be deliberate. This is the fix: the row is the person's own name, and
+ * the host is listed under the name the host goes by.
  */
-test('a guest\'s own row says "You (Host)", and the host is listed beside them', async ({
+test("a guest's own row is their own name, and the host is listed beside them by name", async ({
   page,
   browser,
 }, testInfo) => {
@@ -283,35 +283,53 @@ test('a guest\'s own row says "You (Host)", and the host is listed beside them',
   try {
     await openShare(guest.page);
     // Polled rather than read once: the guest learns of the host from a frame that may
-    // still be in flight when the dialog opens. The host's name is masked, because it is
-    // generated per browser session and cannot be predicted.
-    const masked = () =>
-      peopleBlock(guest.page).then((block) => ({
-        ...block,
-        names: block.names.map((name, at) => (at === 0 ? name : GENERATED)),
-      }));
+    // still be in flight when the dialog opens.
     await expect
-      .poll(masked, {
+      .poll(() => peopleBlock(guest.page), {
         message: "the guest's list never reached one row for the host",
         timeout: 10_000,
       })
       .toEqual({
         rows: 2,
-        names: [HOST_ROW, GENERATED],
-        // "DI" — the initials of "Dino …", which is where they come from.
-        avatars: ["You", "DI"],
+        names: [own("Ruth Okonkwo"), HOST_NAME],
+        avatars: ["You", HOST_NAME.slice(0, 2).toUpperCase()],
         online: "2 online",
         folded: false,
       });
-    const seen = await peopleBlock(guest.page);
-    // The guest's own row reads "You (Host)"…
-    expect(seen.names[0], "the guest's own row").toBe(HOST_ROW);
-    // …while the host is in the list beside them, under the name the host announced —
-    // a generated one, because nothing in the app lets a person type their own.
-    expect(seen.names.slice(1), "the host, as the guest sees them").toHaveLength(1);
-    expect(seen.names[1], "the host is listed under a generated name").toMatch(GENERATED_NAME);
-    expect(seen.online).toBe("2 online");
     await guest.page.screenshot({ path: testInfo.outputPath("05-guest-view.png") });
+  } finally {
+    await guest.context.close();
+  }
+});
+
+/**
+ * Whoever shares a board is never sent an invitation, so the Share dialog is where they
+ * say who they are — and the people already there see it change.
+ */
+test("the sharer renames themselves from the dialog, and a guest sees the new name", async ({
+  page,
+  browser,
+}) => {
+  const { live, board, hash } = await hosting(page);
+  const guest = await joining(browser, live, hash, "Ruth Okonkwo");
+  try {
+    await openShare(board.page);
+    const dialog = board.page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Change name and cursor" }).click();
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Hana S.");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect
+      .poll(async () => (await peopleBlock(board.page)).names[0], {
+        message: "the sharer's own row did not take the new name",
+      })
+      .toBe(own("Hana S."));
+
+    await openShare(guest.page);
+    await expect
+      .poll(async () => (await peopleBlock(guest.page)).names, {
+        message: "the guest still sees the sharer under the old name",
+      })
+      .toEqual([own("Ruth Okonkwo"), "Hana S."]);
   } finally {
     await guest.context.close();
   }

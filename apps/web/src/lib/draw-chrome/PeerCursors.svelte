@@ -1,7 +1,15 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { worldToScreen } from "@osionos/draw-engine/cameraMath";
   import type { Camera } from "@osionos/draw-engine/types";
   import { CURSOR_SHAPES, DEFAULT_SHAPE } from "../realtime/collabProfile.ts";
+  import {
+    glideTime,
+    snapGlide,
+    startGlide,
+    stepGlide,
+    type Glide,
+  } from "../realtime/cursorGlide.ts";
   import { SMALL_ROOM, cursorInterval } from "../realtime/roomPacing.ts";
   import type { PeerCursor } from "../realtime/realtimeClient.ts";
 
@@ -17,6 +25,89 @@
   const MARGIN = 200;
 
   /**
+   * Where each cursor is drawn, in the board's coordinates, on its way to where its peer
+   * last said it was (`cursorGlide.ts`). Not reactive: it changes every frame, and `tick`
+   * says when.
+   *
+   * In the board's coordinates on purpose. The glide used to be a CSS transition on the
+   * screen position, so panning or zooming sent every cursor sliding after the board
+   * instead of staying on it; here the camera is applied to wherever the glide is, each
+   * time, and a pan moves a cursor exactly as it moves the drawing under it.
+   */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- stepped sixty times a second; `tick` is the one signal
+  const glides = new Map<string, Glide>();
+  let tick = $state(0);
+  let raf = 0;
+  let lastFrame = 0;
+
+  /** Someone who asked for less motion gets cursors that are simply where they are. */
+  function still(): boolean {
+    return (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  /**
+   * Whether this cursor travels. A laser's does not: its trail is drawn by the engine at
+   * every position as it arrives (`peerLaser.ts`), and a cursor trailing its own trail
+   * would read as two pointers.
+   */
+  function glided(peer: PeerCursor): boolean {
+    return peer.tool !== "laser";
+  }
+
+  $effect(() => {
+    const snap = still();
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local, gone when the effect returns
+    const here = new Set<string>();
+    for (const peer of peers) {
+      if (!peer.pointed) continue;
+      here.add(peer.clientId);
+      const glide = glides.get(peer.clientId);
+      if (!glide) {
+        glides.set(peer.clientId, startGlide(peer.x, peer.y));
+      } else if (snap || !glided(peer)) {
+        snapGlide(glide, peer.x, peer.y);
+      } else {
+        glide.tx = peer.x;
+        glide.ty = peer.y;
+      }
+    }
+    for (const id of glides.keys()) if (!here.has(id)) glides.delete(id);
+    wake();
+  });
+
+  function wake(): void {
+    if (raf || typeof requestAnimationFrame !== "function") return;
+    lastFrame = 0;
+    raf = requestAnimationFrame(frame);
+  }
+
+  /** One step for every cursor still travelling; the loop ends when none is. */
+  function frame(now: number): void {
+    raf = 0;
+    const dt = lastFrame ? now - lastFrame : 1000 / 60;
+    lastFrame = now;
+    const smooth = glideTime(cursorInterval(peers.length));
+    // A twentieth of a screen pixel: nearer than that, it has arrived.
+    const rest = 0.05 / (camera?.scale || 1);
+    let travelling = false;
+    for (const glide of glides.values()) {
+      if (stepGlide(glide, dt, smooth, rest)) travelling = true;
+    }
+    tick += 1;
+    if (travelling) raf = requestAnimationFrame(frame);
+  }
+
+  // A loop that outlived the board is what `packages/board`'s mount spec catches.
+  onDestroy(() => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  });
+
+  /**
    * Where each pointing peer is on screen, and only those on or near it: a hundred people
    * spread over a large board are mostly somewhere else, and an element that is clipped
    * anyway still costs a slow machine its layout and its layer.
@@ -26,12 +117,15 @@
    * to keep — one that outlived the board is what `packages/board`'s mount spec catches.
    */
   const shown = $derived.by(() => {
+    void tick;
     const list: { peer: PeerCursor; sx: number; sy: number }[] = [];
     const width = typeof window === "undefined" ? Infinity : window.innerWidth;
     const height = typeof window === "undefined" ? Infinity : window.innerHeight;
     for (const peer of peers) {
       if (!peer.pointed) continue;
-      const { sx, sy } = toScreen(peer.x, peer.y);
+      // Before its first step, and for one that does not travel: where it was said to be.
+      const glide = glided(peer) ? glides.get(peer.clientId) : undefined;
+      const { sx, sy } = toScreen(glide?.x ?? peer.x, glide?.y ?? peer.y);
       if (sx < -MARGIN || sy < -MARGIN || sx > width + MARGIN || sy > height + MARGIN) continue;
       list.push({ peer, sx, sy });
     }
@@ -46,24 +140,12 @@
     const { x: sx, y: sy } = worldToScreen(camera, x, y);
     return { sx, sy };
   }
-
-  /**
-   * How long a cursor takes to glide to where it was last said to be: the time until the
-   * next word of it. In a crowded room that is up to 800 ms (`cursorInterval`), and a
-   * cursor that jumped that far several times a second would read as broken; gliding over
-   * the same interval it reads as moving.
-   */
-  const glide = $derived(Math.max(80, cursorInterval(peers.length)));
 </script>
 
-<div class="peer-cursors-layer" class:crowded aria-hidden="true" style:--glide="{glide}ms">
+<div class="peer-cursors-layer" class:crowded aria-hidden="true">
   {#each shown as { peer, sx, sy } (peer.clientId)}
     {@const art = CURSOR_SHAPES[peer.shape ?? DEFAULT_SHAPE]}
-    <div
-      class="cursor-wrapper"
-      class:paced={glide > 80}
-      style:transform="translate({sx}px, {sy}px)"
-    >
+    <div class="cursor-wrapper" style:transform="translate({sx}px, {sy}px)">
       <svg
         class="cursor-icon"
         class:centered={art.centered}
@@ -96,19 +178,14 @@
     left: 0;
     display: flex;
     align-items: flex-start;
-    transition: transform var(--glide, 0.08s) ease-out;
+    /* No transition: the glide is stepped in the board's coordinates (`cursorGlide.ts`). */
     will-change: transform;
-  }
-
-  /* Between two far-apart positions an even speed reads as one movement. */
-  .cursor-wrapper.paced {
-    transition-timing-function: linear;
   }
 
   .cursor-icon {
     flex: none;
     overflow: visible;
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
   }
 
   /* A shape that sits around its point rather than pointing at it. */
@@ -124,22 +201,17 @@
     box-shadow: none;
   }
 
-  /* Someone who asked for less motion gets cursors that are simply where they are. */
-  @media (prefers-reduced-motion: reduce) {
-    .cursor-wrapper {
-      transition: none;
-    }
-  }
-
   .cursor-tag {
-    margin-left: 6px;
-    margin-top: 10px;
+    margin-left: 4px;
+    margin-top: 12px;
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: 999px;
     color: #ffffff;
     font-size: 11px;
     font-weight: 600;
+    line-height: 16px;
+    letter-spacing: 0.01em;
     white-space: nowrap;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   }
 </style>

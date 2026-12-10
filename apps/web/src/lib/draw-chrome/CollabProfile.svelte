@@ -1,20 +1,14 @@
 <script lang="ts">
-  import {
-    CURSOR_SHAPES,
-    NAME_MAX_LENGTH,
-    PROFILE_COLORS,
-    SHAPE_ORDER,
-    cleanName,
-    type ChosenProfile,
-    type CursorShape,
-  } from "../realtime/collabProfile.ts";
+  import { cleanName, type ChosenProfile, type CursorShape } from "../realtime/collabProfile.ts";
+  import CursorBadge from "./CursorBadge.svelte";
+  import ProfileFields from "./ProfileFields.svelte";
 
   /**
-   * Who this person is to the others on a shared drawing: a chip with their name and
-   * cursor, and behind it a small card to change the name, the colour and the cursor's
-   * shape. The card opens by itself the first time someone joins a shared drawing, and
-   * is not a dialog: the board stays usable around it, so a room of a hundred people is
-   * not a hundred people stuck behind a form.
+   * Who this person is to the others on a shared drawing, once they are on it: a chip with
+   * their cursor and name, and behind it a small card to change the name, the colour and
+   * the cursor's shape. Whoever arrives by a link chose all three in the invitation
+   * (`CollabInvite.svelte`); this is where they, and whoever shared the drawing, change
+   * their mind. Not a dialog: the board stays usable around it.
    *
    * What is chosen is the page's to keep and announce (`onDone`); this only edits a draft.
    */
@@ -35,44 +29,36 @@
   let color = $state("");
   let shape = $state<CursorShape>("arrow");
   let nameInput = $state<HTMLInputElement | null>(null);
+  let chip = $state<HTMLButtonElement | null>(null);
   let wasOpen = false;
-  /**
-   * Whether the person asked for the card. Opened by itself it takes no focus: someone
-   * who has just arrived may already be reaching for a shortcut, and a key meant for the
-   * board must not land in a name field they have not looked at yet.
-   */
-  let asked = false;
 
   $effect(() => {
     if (open && !wasOpen) {
       name = profile.name;
       color = profile.color;
       shape = profile.shape;
-      if (asked) queueMicrotask(() => nameInput?.select());
-      asked = false;
+      queueMicrotask(() => nameInput?.select());
     }
     wasOpen = open;
   });
 
-  function done(): void {
+  function close(chosen: ChosenProfile | null): void {
     open = false;
-    onDone({ name: cleanName(name) || profile.name, color, shape });
+    onDone(chosen);
+    // Back to where it was opened from, so the next key is not lost on `<body>`.
+    queueMicrotask(() => chip?.focus());
   }
 
-  function dismiss(): void {
-    open = false;
-    onDone(null);
+  function done(): void {
+    close({ name: cleanName(name) || profile.name, color, shape });
   }
 
   function onKeydown(event: KeyboardEvent): void {
     // The board's own shortcuts are single letters: nothing typed here may reach them.
     event.stopPropagation();
-    if (event.key === "Enter") {
+    if (event.key === "Escape") {
       event.preventDefault();
-      done();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      dismiss();
+      close(null);
     }
   }
 </script>
@@ -89,81 +75,38 @@
         done();
       }}
     >
-      <label class="field">
-        <span class="legend">Your name</span>
-        <input
-          bind:this={nameInput}
-          bind:value={name}
-          type="text"
-          maxlength={NAME_MAX_LENGTH}
-          autocomplete="nickname"
-          spellcheck="false"
-          placeholder={profile.name}
-        />
-      </label>
-
-      <div class="field">
-        <span class="legend" id="collab-profile-color">Cursor colour</span>
-        <div class="swatches" role="radiogroup" aria-labelledby="collab-profile-color">
-          {#each PROFILE_COLORS as option (option)}
-            <button
-              type="button"
-              class="swatch"
-              class:selected={option === color}
-              style:background={option}
-              role="radio"
-              aria-checked={option === color}
-              aria-label={option}
-              onclick={() => (color = option)}
-            ></button>
-          {/each}
-        </div>
+      <div class="card-head">
+        <span class="card-title">How others see you</span>
+        <CursorBadge {color} {shape} size={16} />
       </div>
 
-      <div class="field">
-        <span class="legend" id="collab-profile-shape">Cursor shape</span>
-        <div class="shapes" role="radiogroup" aria-labelledby="collab-profile-shape">
-          {#each SHAPE_ORDER as option (option)}
-            <button
-              type="button"
-              class="shape"
-              class:selected={option === shape}
-              role="radio"
-              aria-checked={option === shape}
-              aria-label={CURSOR_SHAPES[option].label}
-              title={CURSOR_SHAPES[option].label}
-              onclick={() => (shape = option)}
-            >
-              <svg viewBox="0 0 16 16" width="20" height="20" fill={color} aria-hidden="true">
-                <path d={CURSOR_SHAPES[option].path} stroke="#ffffff" stroke-width="1.5" />
-              </svg>
-            </button>
-          {/each}
-        </div>
-      </div>
+      <ProfileFields
+        bind:name
+        bind:color
+        bind:shape
+        bind:nameInput
+        placeholder={profile.name}
+        idPrefix="collab-profile"
+      />
 
       <div class="actions">
-        <button type="button" class="quiet" onclick={dismiss}>Not now</button>
+        <button type="button" class="quiet" onclick={() => close(null)}>Cancel</button>
         <button type="submit" class="primary">Done</button>
       </div>
     </form>
-  {:else}
-    <button
-      type="button"
-      class="chip"
-      aria-label="Your name and cursor: {profile.name}"
-      title="Change your name and cursor"
-      onclick={() => {
-        asked = true;
-        open = true;
-      }}
-    >
-      <svg viewBox="0 0 16 16" width="16" height="16" fill={profile.color} aria-hidden="true">
-        <path d={CURSOR_SHAPES[profile.shape].path} stroke="#ffffff" stroke-width="1.5" />
-      </svg>
-      <span class="chip-name">{profile.name}</span>
-    </button>
   {/if}
+  <button
+    bind:this={chip}
+    type="button"
+    class="chip"
+    hidden={open}
+    aria-label="Your name and cursor: {profile.name}"
+    title="Change your name and cursor"
+    onclick={() => (open = true)}
+  >
+    <CursorBadge color={profile.color} shape={profile.shape} size={14} />
+    <span class="chip-name">{profile.name}</span>
+  </button>
 </div>
 
 <style>
@@ -183,29 +126,33 @@
     bottom: auto;
   }
 
-  svg {
-    flex: none;
-    overflow: visible;
-  }
-
   .chip,
   .card {
     background: var(--surface);
     border: 1px solid var(--line);
     box-shadow: var(--shadow-md);
-    border-radius: var(--radius);
-    backdrop-filter: blur(12px);
   }
 
   .chip {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     max-width: 200px;
-    padding: 6px 10px;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    border-radius: var(--radius);
     color: inherit;
     font-size: 12px;
     font-weight: 600;
+  }
+
+  .chip[hidden] {
+    display: none;
+  }
+
+  .chip:hover {
+    background: var(--bg-hover);
+    border-color: var(--line);
   }
 
   .chip-name {
@@ -217,72 +164,29 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    width: min(264px, calc(100vw - 32px));
-    padding: 14px;
+    gap: 14px;
+    width: min(280px, calc(100vw - 32px));
+    padding: 16px;
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
   }
 
-  .field {
+  .card-head {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
-  .legend {
-    font-size: 11px;
-    font-weight: 600;
-    opacity: 0.7;
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fg-strong);
   }
 
-  input {
-    padding: 7px 9px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-  }
-
-  input:focus-visible,
   button:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-
-  .swatches {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
-  }
-
-  .swatch {
-    aspect-ratio: 1;
-    border-radius: 50%;
-    border: 2px solid transparent;
-  }
-
-  .swatch.selected {
-    border-color: var(--surface);
-    box-shadow: 0 0 0 2px var(--ink);
-  }
-
-  .shapes {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
-  }
-
-  .shape {
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-
-  .shape.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    outline-offset: 2px;
   }
 
   .actions {
@@ -292,19 +196,29 @@
   }
 
   .actions button {
-    padding: 6px 12px;
-    border-radius: 6px;
+    padding: 6px 14px;
+    border-radius: 8px;
     font-size: 12px;
     font-weight: 600;
     color: inherit;
   }
 
+  .actions .quiet {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .actions .quiet:hover {
+    background: var(--bg-hover);
+  }
+
   .actions .primary {
+    border-color: transparent;
     background: var(--accent);
     color: #ffffff;
   }
 
   .actions .primary:hover {
-    filter: brightness(1.08);
+    filter: brightness(1.06);
   }
 </style>
