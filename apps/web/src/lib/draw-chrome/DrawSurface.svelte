@@ -140,6 +140,10 @@
   import DrawMainMenu from "./DrawMainMenu.svelte";
   import { downloadBlob } from "./download.ts";
   import DrawToolbar from "./DrawToolbar.svelte";
+  import { getBoardHost } from "../board/host.ts";
+  import GitHubLink from "./GitHubLink.svelte";
+  import WelcomeHints from "./WelcomeHints.svelte";
+  import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
@@ -257,6 +261,13 @@
   let dynamicSize = $state(true);
   let ink = $state("#1e1e1e");
   let tool = $state<DrawTool>("select");
+  /**
+   * Something has been drawn on this board since it opened, here or by a peer: the welcome
+   * hints go for good (`welcomeHints.ts`).
+   */
+  let touched = $state(false);
+  /** The project's page, when the host is Hydrawn itself: `board/host.ts`. */
+  const { projectHref } = getBoardHost();
   let toolLocked = $state(false);
 
   /**
@@ -434,6 +445,17 @@
 
   // Presenting — see the block above `onMount` for the functions that drive this.
   let presenting = $state(false);
+  /** The empty board's hand-written hints: `welcomeHints.ts`. */
+  const welcome = $derived(
+    welcomeVisible({
+      ready: engine !== null,
+      touched,
+      emptyScene: scene.toArray().length === 0,
+      tool,
+      zenMode,
+      presenting,
+    }),
+  );
   let slides = $state<Slide[]>([]);
   let slideIndex = $state(0);
   const currentSlide = $derived<Slide | null>(slides[slideIndex] ?? null);
@@ -1386,6 +1408,7 @@
   });
 
   function handleSceneChange(json: string): void {
+    touched = true;
     refreshStyle();
     onSceneChange?.(json, "local");
     refreshEmbedFrames();
@@ -1622,6 +1645,7 @@
     };
     if (patch.order) payload.order = patch.order;
     if (!engine.applyRemotePatch(JSON.stringify(payload))) return;
+    touched = true;
     refreshStyle();
     liveBroadcast.adoptRemote(patch);
     // Order-only patches carry no elements; exportJson is the safe host sync.
@@ -2822,6 +2846,10 @@
     />
   {/if}
 
+  {#if welcome}
+    <WelcomeHints phone={formFactor === "phone"} {collaboration} />
+  {/if}
+
   <PeerCursors {peers} camera={currentCamera} />
 
   {#if inviteOpen}
@@ -2934,6 +2962,10 @@
 
   {#if !presenting && formFactor !== "phone"}
     <DrawZoomBar {engine} {zoom} {contentVisible} {zenMode} onFit={zoomToFit} />
+  {/if}
+
+  {#if projectHref && !presenting && !zenMode && formFactor !== "phone"}
+    <GitHubLink href={projectHref} />
   {/if}
 
   <!--
