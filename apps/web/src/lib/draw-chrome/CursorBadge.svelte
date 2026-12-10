@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { CURSOR_SHAPES, type CursorShape } from "../realtime/collabProfile.ts";
+  import type { CursorShape } from "../realtime/collabProfile.ts";
+  import CursorGlyph from "./CursorGlyph.svelte";
 
   /**
    * A cursor as the others see it: the shape in its colour, and the name beside it. The
@@ -20,9 +21,7 @@
 </script>
 
 <span class="cursor-badge" aria-hidden="true">
-  <svg viewBox="0 0 16 16" width={size} height={size} fill={color}>
-    <path d={CURSOR_SHAPES[shape].path} stroke="#ffffff" stroke-width="1.5" />
-  </svg>
+  <CursorGlyph {shape} {color} {size} />
   {#if name}
     <span class="tag" style:background={color}>{name}</span>
   {/if}
@@ -35,9 +34,7 @@
     min-width: 0;
   }
 
-  svg {
-    flex: none;
-    overflow: visible;
+  .cursor-badge :global(.cursor-glyph) {
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
   }
 

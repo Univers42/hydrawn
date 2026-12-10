@@ -158,21 +158,21 @@ describe("a crowded room", () => {
 describe("a chosen name, colour and cursor", () => {
   it("is announced at once, and carried by every cursor from then on", () => {
     const channel = new RealtimeChannel<El>("abc");
-    channel.setProfile({ name: "  Ada  Lovelace ", color: "#C2255C", shape: "star" });
+    channel.setProfile({ name: "  Ada  Lovelace ", color: "#C2255C", shape: "rocket" });
 
     expect(channel.profile).toMatchObject({
       name: "Ada Lovelace",
       color: "#c2255c",
-      shape: "star",
+      shape: "rocket",
       chosen: true,
     });
     expect(queued(channel).find((msg) => msg.type === "presence")).toMatchObject({
       name: "Ada Lovelace",
       color: "#c2255c",
-      shape: "star",
+      shape: "rocket",
     });
     channel.sendCursor(1, 2);
-    expect(cursorOf(channel)).toMatchObject({ name: "Ada Lovelace", shape: "star" });
+    expect(cursorOf(channel)).toMatchObject({ name: "Ada Lovelace", shape: "rocket" });
     channel.disconnect();
   });
 
@@ -195,11 +195,11 @@ describe("a chosen name, colour and cursor", () => {
       clientId: "ana",
       name: "Ana",
       color: "#2f9e44",
-      shape: "heart",
+      shape: "paw",
       x: 1,
       y: 1,
     });
-    expect(peers[0]).toMatchObject({ name: "Ana", color: "#2f9e44", shape: "heart" });
+    expect(peers[0]).toMatchObject({ name: "Ana", color: "#2f9e44", shape: "paw" });
 
     channel.handleMessage({
       type: "presence",
