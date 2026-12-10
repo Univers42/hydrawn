@@ -1,0 +1,52 @@
+name: 🎨 Confusing or looks wrong
+description: Something is hard to find, hard to understand, misaligned, unreadable or ugly.
+title: "[UX]: "
+labels: ["ux", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: For anything you can see, a screenshot says it best — please add one.
+  - type: textarea
+    id: what
+    attributes:
+      label: What is confusing or looks wrong?
+      placeholder: In dark mode the colour picker's labels are almost invisible.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or video
+      description: Drag and drop files here. Circle the problem if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would make it better?
+      description: How you expected it to look or work. Another app that does it well is a great example.
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme
+      options:
+        - Light
+        - Dark
+        - Both
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Screen
+      options:
+        - Desktop or laptop
+        - Tablet
+        - Phone
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Safari 18 on iPadOS 18
+    validations:
+      required: true

@@ -1,0 +1,40 @@
+name: 💡 Idea or feature request
+description: Something Hydrawn should do that it does not do yet.
+title: "[Idea]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Start from the problem, not the solution — what you wanted to achieve and what got in the way.
+      placeholder: I make flowcharts for my team and redraw the same arrow style every time.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like Hydrawn to do?
+      placeholder: Let me save a style and apply it with one click.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An example, a sketch, or another app that does it
+      description: Screenshots, a mock-up drawn in Hydrawn itself, or a link to an app that does it well (Excalidraw, Figma, tldraw, Miro…).
+  - type: dropdown
+    id: importance
+    attributes:
+      label: How much would it help you?
+      options:
+        - Nice to have
+        - It would save me a lot of time
+        - I can't use Hydrawn for my work without it
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and nobody has asked for this yet.
+          required: true
