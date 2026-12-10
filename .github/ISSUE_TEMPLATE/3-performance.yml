@@ -1,0 +1,75 @@
+name: 🐢 Slow or stuck
+description: The board lags, freezes, takes long to open, or the browser uses a lot of memory.
+title: "[Perf]: "
+labels: ["performance", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Speed depends on the board and the machine, so this form asks about both.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What is slow?
+      description: What you were doing, and how slow it felt (a short freeze, seconds, the tab crashed…).
+      placeholder: Moving the canvas with the trackpad stutters once the board has a few hundred shapes.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Open a board with ~500 shapes and 3 images
+        2. Zoom out to see everything
+        3. Pan around with two fingers
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Roughly how big is the board?
+      options:
+        - Under 100 shapes
+        - 100 to 1,000 shapes
+        - 1,000 to 5,000 shapes
+        - More than 5,000 shapes
+    validations:
+      required: true
+  - type: dropdown
+    id: extras
+    attributes:
+      label: Does it have…
+      multiple: true
+      options:
+        - Images
+        - A lot of hand-drawn (pencil) strokes
+        - A lot of text
+        - Embedded websites or videos
+        - Several people drawing at once
+  - type: textarea
+    id: machine
+    attributes:
+      label: Browser, version and computer
+      description: The computer's model or processor and memory if you know them.
+      placeholder: Firefox 133 on Windows 11, ThinkPad T14 (Ryzen 5, 16 GB)
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: A video, or a performance recording
+      description: |
+        A screen recording shows how it feels. For the brave: Chrome DevTools → Performance → record
+        while it is slow, then attach the saved file (zip it if GitHub refuses it).
+  - type: input
+    id: version
+    attributes:
+      label: Hydrawn version
+      description: Bottom of the ☰ menu.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and this one is not already there.
+          required: true

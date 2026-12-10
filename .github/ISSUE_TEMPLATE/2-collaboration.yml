@@ -1,0 +1,115 @@
+name: 👥 Live collaboration problem
+description: Drawing together went wrong — someone does not see the changes, cursors, names or the invitation.
+title: "[Collab]: "
+labels: ["bug", "collaboration", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Problems between several people are the hardest to reproduce, so this form asks who was
+        there and what each of you saw.
+
+        ⚠️ **Never paste the share link** — everything after `#room=` is the board's key.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and for whom.
+      placeholder: Ana erased a rectangle, it disappeared on her screen but stayed on mine.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Who did what, in which order. Include when the board was shared — before or after drawing.
+      placeholder: |
+        1. Ana draws a rectangle, then clicks Share → Share live
+        2. Ben opens the link on another computer and joins as "Ben"
+        3. Ana erases the rectangle
+        4. Ben still sees it
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: people
+    attributes:
+      label: How many people were on the board?
+      options:
+        - "2"
+        - 3 to 5
+        - 6 to 20
+        - More than 20
+    validations:
+      required: true
+  - type: textarea
+    id: participants
+    attributes:
+      label: Each person's browser and device
+      description: One line per person, as far as you know.
+      placeholder: |
+        Me (sharer): Chrome 131, macOS, laptop
+        Ben (guest): Safari 18, iPhone
+    validations:
+      required: true
+  - type: dropdown
+    id: status
+    attributes:
+      label: What did the connection badge at the top say?
+      multiple: true
+      options:
+        - Live
+        - Connecting / Reconnecting
+        - Offline
+        - I did not look
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      multiple: true
+      options:
+        - Home or office Wi-Fi
+        - Company network or VPN
+        - Mobile data
+        - Same computer, two windows
+        - I don't know
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were you using Hydrawn?
+      options:
+        - The live site (hydrawn-app.pages.dev)
+        - A self-hosted copy (Docker)
+        - Local development (make dev)
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or videos — from each side if you can
+      description: Two screenshots taken at the same moment, one per person, show the difference immediately. Drag and drop files here.
+  - type: input
+    id: version
+    attributes:
+      label: Hydrawn version
+      description: Bottom of the ☰ menu, e.g. "app 3f2a9c1 · engine 8d0e4b2".
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors in the browser console (optional)
+      description: F12 or ⌘ ⌥ I → Console, on the side where it went wrong.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues and this one is not already there.
+          required: true
+        - label: I did not paste a share link or anything private.
+          required: true

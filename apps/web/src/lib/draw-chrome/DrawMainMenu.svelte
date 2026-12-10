@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { BUILD, describeBuild } from "../build.ts";
+  import { reportIssueUrl } from "./reportIssue.ts";
   import { getBoardHost } from "../board/host.ts";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import { downloadBlob } from "./download.ts";
@@ -87,6 +88,19 @@
   } = $props();
 
   const { galleryHref } = getBoardHost();
+  /** Worked out as the menu opens: the window may have been resized since the page loaded. */
+  const reportHref = reportIssueUrl({
+    build: BUILD,
+    userAgent: typeof navigator === "undefined" ? "" : navigator.userAgent,
+    screen:
+      typeof window === "undefined"
+        ? { width: 0, height: 0, pixelRatio: 1 }
+        : {
+            width: window.innerWidth,
+            height: window.innerHeight,
+            pixelRatio: window.devicePixelRatio,
+          },
+  });
 
   let fileInput: HTMLInputElement;
   let root: HTMLDivElement | undefined;
@@ -329,12 +343,15 @@
       {/if}
     </button>
 
+    <!-- The bug form, with this build and this browser filled in (`reportIssue.ts`). Spread:
+         an address outside the app, which no-navigation-without-resolve cannot tell from a
+         route without resolve(). -->
     <a
       role="menuitem"
       class="dropdown-menu-item"
-      href="https://github.com/Univers42/hydrawn/issues/new"
+      {...{ href: reportHref }}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
     >
       <MainMenuIcon name="help" />
       <span class="dropdown-menu-item__text">Report an issue</span>
