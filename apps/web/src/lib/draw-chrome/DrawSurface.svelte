@@ -485,6 +485,8 @@
   /** What Share opens: the dialog of this build — `DrawModals` picks it by the mode. */
   const openShare = $derived(() => (showShare = true));
   let showShortcuts = $state(false);
+  /** The "Reset the canvas" question is open. */
+  let showClear = $state(false);
   let showPalette = $state(false);
   /**
    * The one command the palette remembers, kept here rather than in the dialog so it
@@ -521,6 +523,11 @@
    * (`CollabProfile.svelte`), where a name, a colour and a cursor are changed.
    */
   let ownProfile = $state<ChosenProfile | null>(null);
+  /** Whether this person ever chose a name — in the invitation or the Share dialog. Until
+   *  then the Share dialog asks, so whoever shares is not a made-up name to the others. */
+  let profileNamed = $state(
+    typeof window !== "undefined" && readChosenProfile(profileStore()) !== null,
+  );
   let profileOpen = $state(false);
   /**
    * Whether whoever opened this page was invited to it — came by a shared link, to a
@@ -554,6 +561,7 @@
   function onInviteJoin(chosen: ChosenProfile): void {
     invitedAs = chosen;
     keepChosenProfile(profileStore(), chosen);
+    profileNamed = true;
     rememberJoined(tabStore(), slug);
     inviteOpen = false;
     admit?.();
@@ -565,6 +573,7 @@
     const { name, color, shape } = realtime.profile;
     ownProfile = { name, color, shape };
     keepChosenProfile(profileStore(), ownProfile);
+    profileNamed = true;
   }
   let realtime: RealtimeChannel<StampedElement> | null = null;
   /** Whether the live link has ever come up, and ever failed — see `liveLabel`. */
@@ -2538,6 +2547,7 @@
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
             onOpenPath={openPath}
+            onOpenClear={() => (showClear = true)}
             onClose={() => (showMainMenu = false)}
           />
         {/if}
@@ -3016,6 +3026,7 @@
       connectionStatus={liveStatus}
       secret={roomSecret}
       profile={ownProfile}
+      named={profileNamed}
       onProfile={onProfileDone}
       {onShareLive}
       bind:menu
@@ -3025,6 +3036,7 @@
       bind:showTemplates
       bind:showShare
       bind:showShortcuts
+      bind:showClear
       bind:showPalette
       {paletteCommands}
       {paletteRecentId}

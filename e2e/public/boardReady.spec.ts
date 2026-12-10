@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures.ts";
-import { relay } from "../board.ts";
+import { acceptInvite, invitation, relay } from "../board.ts";
 import { openApp } from "./drawing.ts";
 
 /**
@@ -57,6 +57,10 @@ test("a newcomer whose engine is still loading waits: no board to draw on, no ro
 
   // The engine comes up: the board appears, and only then does the room get joined.
   await expect(theirs.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+  // They are invited, and the room is joined once they have said who they are.
+  await expect(invitation(theirs), "the newcomer was not invited").toBeVisible();
+  expect(joined, "the room was joined before the newcomer answered the invitation").toBe(0);
+  await acceptInvite(theirs, "Newcomer");
   await expect.poll(() => joined).toBe(1);
 
   await context.close();

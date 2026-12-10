@@ -210,6 +210,12 @@ jobs:
 
       - run: pnpm test:e2e
 
+      - name: The public build, which is what the live site serves
+        # `e2e/public/`, against `VITE_HYDRAWN_MODE=browser`. Left out of the gate, it went
+        # red without a word: guests on the live site were never greeted, and nothing failed.
+        # After `test:e2e`, never beside it: both runs write `apps/web/.svelte-kit`.
+        run: pnpm test:e2e:public
+
       - name: The board library, mounted in a host page under a strict CSP
         # Builds packages/board to dist/ and drives that build, not the source: what ships.
         run: pnpm --filter @hydrawn/board test:browser

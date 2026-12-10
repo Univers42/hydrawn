@@ -16,6 +16,7 @@
   import type { ClipboardFormatName } from "@osionos/draw-engine/types";
   import { BROWSER_MODE } from "../mode.ts";
   import VectorizeDialog from "./VectorizeDialog.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
 
   let {
     engine,
@@ -24,6 +25,7 @@
     connectionStatus = "disconnected",
     secret = null,
     profile = null,
+    named = true,
     onProfile,
     onShareLive,
     menu = $bindable(null),
@@ -33,6 +35,7 @@
     showTemplates = $bindable(false),
     showShare = $bindable(false),
     showShortcuts = $bindable(false),
+    showClear = $bindable(false),
     showPalette = $bindable(false),
     paletteCommands = [],
     paletteRecentId = null,
@@ -53,6 +56,8 @@
     secret?: Uint8Array | null;
     /** Who this person is to the others, and what to do when they change it. */
     profile?: ChosenProfile | null;
+    /** Whether they ever chose a name; until then the Share dialog asks for one. */
+    named?: boolean;
     onProfile?: (chosen: ChosenProfile) => void;
     /** The public build's: "Share live", which mints the secret and writes the first copy. */
     onShareLive?: () => Promise<string>;
@@ -63,6 +68,8 @@
     showTemplates: boolean;
     showShare: boolean;
     showShortcuts: boolean;
+    /** "Reset the canvas" is asking whether to. */
+    showClear?: boolean;
     showPalette: boolean;
     paletteCommands?: Command[];
     /** The one command the palette remembers, owned by the surface so it survives this
@@ -129,6 +136,9 @@
       {slug}
       {secret}
       onShare={onShareLive}
+      {profile}
+      {named}
+      {onProfile}
       onClose={() => (showShare = false)}
     />
   {:else}
@@ -137,6 +147,7 @@
       {peers}
       {connectionStatus}
       {profile}
+      {named}
       {onProfile}
       onClose={() => (showShare = false)}
     />
@@ -145,6 +156,19 @@
 
 {#if showShortcuts}
   <DrawShortcutsDialog onClose={() => (showShortcuts = false)} />
+{/if}
+
+{#if showClear}
+  <!-- `ActiveConfirmDialog.tsx@1118751f:20-31`, words from `locales/en.json@1118751f:272,487-489`. -->
+  <ConfirmDialog
+    title="Clear canvas"
+    message="This will clear the whole canvas. Are you sure?"
+    onCancel={() => (showClear = false)}
+    onConfirm={() => {
+      showClear = false;
+      engine?.clear();
+    }}
+  />
 {/if}
 
 {#if showPalette}

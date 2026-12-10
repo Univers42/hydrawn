@@ -1,6 +1,14 @@
 import { expect, test } from "../fixtures.ts";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { listenForPicker, pickTool, relay, sceneElements, type SceneElement } from "../board.ts";
+import {
+  acceptInvite,
+  invitation,
+  listenForPicker,
+  pickTool,
+  relay,
+  sceneElements,
+  type SceneElement,
+} from "../board.ts";
 import { drawingReady, openApp } from "./drawing.ts";
 
 /**
@@ -83,6 +91,10 @@ async function openLink(
   await page.routeWebSocket(/\/ws$/, live.join);
   await page.goto(link);
   await drawingReady(page);
+  // Whoever opens a shared link is greeted, and joins once they have said who they are
+  // (`CollabInvite.svelte`) — on the public build too, which is the live site.
+  await expect(invitation(page), "the newcomer was not invited").toBeVisible();
+  await acceptInvite(page, "Newcomer");
   expect(thrown, "the newcomer's page threw").toEqual([]);
   return { page, context };
 }

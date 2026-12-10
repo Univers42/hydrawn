@@ -77,10 +77,13 @@ test.describe("the Share dialog", () => {
 
     await stubShare(page, { lan: [BY_ADDRESS], public: null });
     await openShare(page);
-    await expect(
-      page.locator('[role="dialog"] .modal-card'),
-      "the dialog took the focus",
-    ).toBeFocused();
+    // Inside the dialog, not necessarily on the card: someone who has never chosen a name
+    // is asked for one there, and its field takes the focus (`OwnProfileRow.svelte`).
+    await expect
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), {
+        message: "the dialog took the focus",
+      })
+      .toBe(true);
 
     await page.keyboard.press("r");
 

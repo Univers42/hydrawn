@@ -4,11 +4,16 @@
   import { copyText } from "./share.ts";
   import { takeFocus } from "./focusHandback.ts";
   import { qrSource } from "./qr.ts";
+  import type { ChosenProfile } from "../realtime/collabProfile.ts";
+  import OwnProfileRow from "./OwnProfileRow.svelte";
 
   let {
     slug,
     secret = null,
     onShare,
+    profile = null,
+    named = true,
+    onProfile,
     onClose,
   }: {
     slug: string;
@@ -16,6 +21,11 @@
     secret?: Uint8Array | null;
     /** Mints the secret, writes the first copy, goes live, and answers with the link. */
     onShare?: () => Promise<string>;
+    /** Who the person sharing is to the others, once the drawing is live; and whether they
+     *  ever chose it. Until they have, their row asks (`OwnProfileRow.svelte`). */
+    profile?: ChosenProfile | null;
+    named?: boolean;
+    onProfile?: ((chosen: ChosenProfile) => void) | undefined;
     onClose: () => void;
   } = $props();
 
@@ -117,6 +127,12 @@
       <div class="qr" role="img" aria-label="QR code for collaboration link">
         <img src={qrSource(shown)} alt="QR code of the share link" />
       </div>
+      {#if profile}
+        <section class="me" aria-label="You">
+          <h4>You appear as</h4>
+          <OwnProfileRow {profile} {named} {onProfile} />
+        </section>
+      {/if}
       <p class="note">
         The link carries the drawing's secret, and it is never sent to a server: whoever has it can
         draw on this drawing, and nobody else can read what is there.
@@ -144,6 +160,19 @@
 </div>
 
 <style>
+  .me {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .me h4 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
   .modal-backdrop {
     position: fixed;
     inset: 0;

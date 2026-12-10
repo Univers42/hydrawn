@@ -65,7 +65,7 @@ interface Joiner {
 }
 
 /** The host's board, and the room key its fragment carries for anyone joining it. */
-async function hosting(page: Page) {
+async function hosting(page: Page, options: { named?: boolean } = {}) {
   const live = relay();
   // The host's own connection, kept so a departure can be announced to it. `relay()`
   // numbers its sockets in the order they join and says "gone" about one when it
@@ -80,9 +80,19 @@ async function hosting(page: Page) {
     if (joined === 1) host = socket;
     live.join(socket);
   };
+  // A sharer who has chosen their name before — unless the spec is about one who never
+  // has, whom the Share dialog asks (`OwnProfileRow.svelte`).
   await page.addInitScript(
-    (who) => sessionStorage.setItem("drawnosaurus:userName", who),
-    HOST_NAME,
+    ({ who, named }) => {
+      sessionStorage.setItem("drawnosaurus:userName", who);
+      if (named) {
+        localStorage.setItem(
+          "drawnosaurus:collabProfile",
+          JSON.stringify({ name: who, color: "#1971c2", shape: "arrow" }),
+        );
+      }
+    },
+    { who: HOST_NAME, named: options.named ?? true },
   );
   const board = await openBoard(page, "e2e", { live: join });
   const hash = new URL(page.url()).hash;
@@ -330,6 +340,46 @@ test("the sharer renames themselves from the dialog, and a guest sees the new na
         message: "the guest still sees the sharer under the old name",
       })
       .toEqual([own("Ruth Okonkwo"), "Hana S."]);
+  } finally {
+    await guest.context.close();
+  }
+});
+
+/**
+ * The invitation asks the people a link is sent to; whoever sends it was never asked, and
+ * went by a made-up "Dino 417" in everybody else's list. Until they choose, the Share
+ * dialog — where they come to share from — opens their row already asking.
+ */
+test("a sharer who never chose a name is asked for one in the Share dialog", async ({
+  page,
+  browser,
+}) => {
+  const { live, board, hash } = await hosting(page, { named: false });
+  const guest = await joining(browser, live, hash, "Ruth Okonkwo");
+  try {
+    await openShare(board.page);
+    const dialog = board.page.getByRole("dialog");
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    await expect(name, "the sharer's row did not ask for a name").toBeVisible();
+    await expect(name, "and it starts empty, not as the made-up one").toHaveValue("");
+    await expect(name).toBeFocused();
+    await name.fill("Hana S.");
+    await name.press("Enter");
+    await expect(name).toBeHidden();
+
+    await openShare(guest.page);
+    await expect
+      .poll(async () => (await peopleBlock(guest.page)).names, {
+        message: "the guest still sees the sharer under a made-up name",
+      })
+      .toEqual([own("Ruth Okonkwo"), "Hana S."]);
+
+    // Asked once: having said, the dialog opens on the list.
+    await board.page.keyboard.press("Escape");
+    await openShare(board.page);
+    await expect(
+      board.page.getByRole("dialog").getByRole("textbox", { name: "Name" }),
+    ).toBeHidden();
   } finally {
     await guest.context.close();
   }
