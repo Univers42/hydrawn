@@ -103,14 +103,37 @@ heavily.
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.
 
-## Your name and cursor
+## Being invited, and your name and cursor
 
-Someone who opens a shared link is shown a small card in the corner: a name, a cursor colour
-and a cursor shape. It is not a dialog — the board works around it — and what is chosen is
-kept in that browser and shown to everyone else beside their cursor. Afterwards the card is
-a chip with their name on it; pressing it opens the card again. Whoever pressed "Share live"
-gets the chip without the card, which would otherwise take the focus from the Share dialog.
-`CollabProfile.svelte`, `realtime/collabProfile.ts`.
+Someone who opens a shared link is greeted before they join: a dialog says they were
+invited, names the drawing, and asks for three things — a name, a cursor colour and a
+cursor shape — with their cursor shown as the others will see it. **Join the board** (or
+Enter) puts them in the room under that name. Until then they are not in it: nobody sees a
+made-up name arrive and rename itself, and the dialog has one way out, which is in. The
+drawing is visible behind it. What was chosen is kept in that browser and offered again
+next time. `CollabInvite.svelte`, `realtime/invite.ts`.
+
+The invitation is asked once per board in a tab: a reload does not ask again, a link opened
+in a new tab does. Whoever shared the board is never asked — they opened it without a link
+— so the Share dialog is where they say who they are: their own row there reads their name
+and "(you)", with **Change name and cursor** beside it.
+
+Afterwards everyone has a chip in the corner with their cursor and name; pressing it opens a
+small card with the same three fields. `CollabProfile.svelte`, `ProfileFields.svelte`,
+`realtime/collabProfile.ts`.
+
+## Cursors
+
+A cursor is a point on the board, drawn on its way to where its owner last said it was
+(`realtime/cursorGlide.ts`): a critically damped spring, so it neither overshoots nor
+changes speed abruptly, whatever rhythm the network delivers positions in. Because the
+glide is in the board's coordinates, panning or zooming moves a cursor exactly as it moves
+the drawing under it. A laser pointer's cursor does not glide — its trail is drawn at every
+position as it arrives, and a cursor behind its own trail would read as two pointers — and
+someone who asked their system for less motion gets cursors that are simply where they are.
+
+Live frames are handled in the order they arrived, even when a later one finishes
+decrypting first.
 
 ## A full room
 
@@ -118,7 +141,7 @@ The relay copies every frame to everyone, so a room's traffic grows with the squ
 people in it. Up to eight others, nothing is paced. Past that (`realtime/roomPacing.ts`):
 
 - each person's cursor is sent less often the fuller the room is — 8 ms a head, 800 ms at
-  most — and drawn gliding over the same interval, so it still reads as moving;
+  most — and the glide is lengthened to match, so it still reads as moving;
 - a join is answered with presence after a short random wait, once for every join that
   arrived meanwhile, and only three of those present bring the newcomer up to date;
 - cursor moves reach the page once a frame, cursors off the screen are not drawn, and their

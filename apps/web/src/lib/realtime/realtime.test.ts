@@ -290,6 +290,46 @@ describe("realtimeClient encrypted frames", () => {
     expect(receivedPatch).toEqual(patch);
   });
 
+  it("handles sealed frames in the order they arrived, whichever opens first", async () => {
+    // Opening is asynchronous, and nothing says two in flight finish in the order they
+    // started. Here the first is made to finish last — as a larger frame ahead of a small
+    // one does — and the cursor must still end where the *later* frame put it.
+    const key = await importRoomKey(generateRoomKeyBytes());
+    if (key.engine !== "webcrypto") throw new Error("this test needs Web Crypto");
+    const sender = new RealtimeChannel("secure-slug", key);
+    const cursor = (x: number) =>
+      sender.encodeOutbound({
+        type: "cursor",
+        clientId: "peer_remote",
+        name: "Remote",
+        color: "#1971c2",
+        x,
+        y: 0,
+      });
+    const first = JSON.parse((await cursor(1))!) as unknown;
+    const second = JSON.parse((await cursor(2))!) as unknown;
+
+    let calls = 0;
+    const real = key.subtle;
+    const slowFirst = {
+      decrypt: async (...args: Parameters<SubtleCrypto["decrypt"]>) => {
+        const mine = calls++;
+        const plain = await real.decrypt(...args);
+        if (mine === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+        return plain;
+      },
+    } as unknown as SubtleCrypto;
+    const receiver = new RealtimeChannel("secure-slug", { ...key, subtle: slowFirst });
+    const seen: number[] = [];
+    receiver.onPeers((peers) => {
+      const peer = peers.find((candidate) => candidate.clientId === "peer_remote");
+      if (peer?.pointed) seen.push(peer.x);
+    });
+
+    await Promise.all([receiver.receivePayload(first), receiver.receivePayload(second)]);
+    expect(seen).toEqual([1, 2]);
+  });
+
   it("rejects plaintext inbound when a room key is set", async () => {
     const key = await importRoomKey(generateRoomKeyBytes());
     const channel = new RealtimeChannel("secure-slug", key);

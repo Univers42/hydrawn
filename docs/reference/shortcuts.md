@@ -160,7 +160,7 @@ is the oracle's own pair — `document.activeElement` captured on mount and `.fo
 `onClose` (`Dialog.tsx@1118751f:52`, `:99-104`), matching its take
 (`Dialog.tsx@1118751f:63-68`, `Popover.tsx@1118751f:44-50`).
 
-Fourteen overlays in this app. Twelve focus themselves on open and hand it back:
+Sixteen overlays in this app. Fourteen focus themselves on open and hand it back:
 
 | overlay                | takes the focus on | the hand-back lands on                                                          |
 | ---------------------- | ------------------ | ------------------------------------------------------------------------------- |
@@ -176,6 +176,11 @@ Fourteen overlays in this app. Twelve focus themselves on open and hand it back:
 | `DrawPathPanel`        | the first stop     | the board or the menu's trigger — see below                                     |
 | `InspectorColorPicker` | the picker         | the text being typed, else the board                                            |
 | `InspectorFontPicker`  | the search field   | the text being typed, else the board                                            |
+| `CollabInvite`         | the name field     | the board — and it keeps the focus inside itself until it is answered           |
+| `ConfirmDialog`        | Cancel             | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
+
+Either Share dialog puts the focus in its name field instead, for someone who has never
+chosen a name (`OwnProfileRow.svelte`).
 
 The export, templates, share, mermaid and path overlays are opened from the main menu by
 `pick`, which runs the action and _then_ closes the menu (`:91-95`), so the menu is on its

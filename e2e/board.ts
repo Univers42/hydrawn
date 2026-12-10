@@ -311,6 +311,26 @@ export function relay(options: { payloadCap?: number } = {}) {
   return { join, frames, hold };
 }
 
+/** The invitation someone gets on opening a shared link — `CollabInvite.svelte`. */
+export function invitation(page: Page) {
+  return page.getByRole("dialog", { name: "You’re invited" });
+}
+
+/**
+ * Answers the invitation, if this page was given one: a name, and Join.
+ *
+ * "If", because a page is greeted once per board per tab (`invite.ts`): a reload, or a
+ * second visit in the same page, is not. The dialog is there from the board's first
+ * render or not at all, so one look after the engine is up is not a race.
+ */
+export async function acceptInvite(page: Page, name = "Colleague"): Promise<void> {
+  const invite = invitation(page);
+  if ((await invite.count()) === 0) return;
+  await invite.getByRole("textbox", { name: "Name" }).fill(name);
+  await invite.getByRole("button", { name: "Join the board" }).click();
+  await expect(invite, "the invitation did not close on Join").toBeHidden();
+}
+
 /** Navigates to a board with the API stubbed out, and waits for the engine to mount. */
 export async function openBoard(
   page: Page,
@@ -324,6 +344,12 @@ export async function openBoard(
      *  prove the real load path reconstructs the same scene through the app's own code,
      *  not a test-side `loadScene`. */
     scene?: SceneElement[];
+    /**
+     * Who to join as, when `hash` makes this page an invited guest: the board greets
+     * whoever opens a shared link and does not join the room until they have given a name
+     * (`CollabInvite.svelte`). `false` leaves the invitation open, for the spec about it.
+     */
+    joinAs?: string | false;
   } = {},
 ): Promise<Board> {
   // The realtime channel. Left unhandled it fails to connect and reconnects on a timer
@@ -388,6 +414,8 @@ export async function openBoard(
   // to go quiet and for one frame to pass closes it.
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+
+  if (options.hash && options.joinAs !== false) await acceptInvite(page, options.joinAs);
 
   const box = await canvas.boundingBox();
   if (!box) throw new Error("the canvas has no box to aim at");

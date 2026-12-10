@@ -257,6 +257,8 @@ export class RealtimeChannel<T extends StampedElement> {
    * would leave a shape frozen mid-move on everyone else's screen.
    */
   private outbound: Promise<void> = Promise.resolve();
+  /** And frames are handled in the order they arrived, for the same reason. */
+  private inbound: Promise<void> = Promise.resolve();
   private patchListeners: ((patch: ScenePatch<T>) => void)[] = [];
   private statusListeners: ((status: ConnectionStatus) => void)[] = [];
   private joinListeners: ((clientId: string, answers: boolean) => void)[] = [];
@@ -718,15 +720,22 @@ export class RealtimeChannel<T extends StampedElement> {
         // Keyed mode never accepts plaintext — blocks a server/network downgrade.
         return;
       }
-      const plain = await open(this.roomKey, parsed);
-      if (!plain) return;
-      try {
-        const msg = JSON.parse(textDecoder.decode(plain)) as RealtimeMessage<T>;
-        this.handleMessage(msg);
-      } catch {
-        // ignore malformed inner payload
-      }
-      return;
+      // Opened now, in parallel with whatever is ahead; handled only after it. Opening is
+      // asynchronous, and two frames in flight can finish in either order — a cursor's
+      // older position handled after its newer one sent it back where it had been.
+      const opened = open(this.roomKey, parsed).catch(() => null);
+      const turn = this.inbound.then(async () => {
+        const plain = await opened;
+        if (!plain) return;
+        try {
+          const msg = JSON.parse(textDecoder.decode(plain)) as RealtimeMessage<T>;
+          this.handleMessage(msg);
+        } catch {
+          // ignore malformed inner payload
+        }
+      });
+      this.inbound = turn;
+      return turn;
     }
 
     if (isSealedEnvelope(parsed)) {

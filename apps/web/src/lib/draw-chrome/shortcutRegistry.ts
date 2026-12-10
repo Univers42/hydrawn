@@ -377,3 +377,39 @@ export function shortcutFor(id: string, mac: boolean = IS_MAC): string {
   if (!entry) throw new Error(`shortcutRegistry: no entry "${id}"`);
   return entry.chords.map((chord) => shortcutLabel(chord, mac)).join(" or ");
 }
+
+/** Keys that read better as the glyph printed on them than as the name a browser gives them. */
+const KEY_CAPS: Readonly<Record<string, string>> = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Escape: "Esc",
+};
+
+/**
+ * The same chords as `shortcutFor`, key by key, for a dialog that draws each key as a cap:
+ * one list per chord a person can press, one label per key in it. Modifiers are the
+ * platform's (`⌘` on a Mac, `Ctrl` elsewhere), and the arrows are arrows.
+ */
+export function shortcutCaps(id: string, mac: boolean = IS_MAC): string[][] {
+  const entry = SHORTCUT_REGISTRY.find((candidate) => candidate.id === id);
+  if (!entry) throw new Error(`shortcutRegistry: no entry "${id}"`);
+  return entry.chords.map((chord) =>
+    chord.split("+").map((key) => {
+      const label = shortcutLabel(key, mac);
+      return KEY_CAPS[label] ?? label;
+    }),
+  );
+}
+
+/**
+ * Whether an entry answers what someone typed into the dialog's filter: any word of it in
+ * the label, the section or a key's name. An empty filter matches everything.
+ */
+export function shortcutMatches(entry: ShortcutEntry, filter: string): boolean {
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = [entry.label, entry.section, ...entry.chords].join(" ").toLowerCase();
+  return words.every((word) => text.includes(word));
+}

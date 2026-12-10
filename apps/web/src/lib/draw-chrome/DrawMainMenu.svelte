@@ -52,6 +52,7 @@
     onOpenShortcuts,
     onOpenPresent,
     onOpenPath,
+    onOpenClear,
     onClose,
   }: {
     engine: DrawEngine | null;
@@ -80,6 +81,8 @@
     onOpenShortcuts: () => void;
     onOpenPresent: () => void;
     onOpenPath: () => void;
+    /** "Reset the canvas": asks first, in the board's own dialog (`ConfirmDialog.svelte`). */
+    onOpenClear: () => void;
     onClose: () => void;
   } = $props();
 
@@ -141,12 +144,6 @@
   function saveToDisk(): void {
     if (!engine) return;
     downloadBlob("drawing.osidraw", new Blob([engine.exportJson()], { type: "application/json" }));
-  }
-
-  function resetCanvas(): void {
-    if (confirm("Reset the canvas? This clears the drawing and cannot be undone.")) {
-      engine?.clear();
-    }
   }
 
   /**
@@ -347,7 +344,7 @@
       type="button"
       role="menuitem"
       class="dropdown-menu-item"
-      onclick={() => pick(resetCanvas)}
+      onclick={() => pick(onOpenClear)}
     >
       <MainMenuIcon name="trash" />
       <span class="dropdown-menu-item__text">Reset the canvas</span>

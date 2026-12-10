@@ -5,17 +5,28 @@
   import { getShareInfo, startTunnel, stopTunnel } from "../api/client.ts";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
   import { copyText, describeLink, internetPrompt, shareLinks, type ShareLink } from "./share.ts";
+  import type { ChosenProfile } from "../realtime/collabProfile.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import OwnProfileRow from "./OwnProfileRow.svelte";
 
   let {
     slug,
     peers = [],
     connectionStatus = "disconnected",
+    profile = null,
+    named = true,
+    onProfile,
     onClose,
   }: {
     slug: string;
     peers: PeerCursor[];
     connectionStatus?: ConnectionStatus;
+    /** Who the person looking at this is to the others; null before the live link is up. */
+    profile?: ChosenProfile | null;
+    /** Whether they have ever chosen a name; until then their row asks for one. */
+    named?: boolean;
+    /** They changed their name, colour or cursor. Without it, their row cannot be edited. */
+    onProfile?: (chosen: ChosenProfile) => void;
     onClose: () => void;
   } = $props();
 
@@ -265,10 +276,14 @@
         <span class="count-badge">{peers.length + 1} online</span>
       </div>
       <div class="peers-list">
-        <div class="peer-item me">
-          <div class="avatar" style:background="#6965db">You</div>
-          <span class="name">You (Host)</span>
-        </div>
+        {#if profile}
+          <OwnProfileRow {profile} {named} {onProfile} />
+        {:else}
+          <div class="peer-item me">
+            <div class="avatar" style:background="var(--accent)">You</div>
+            <span class="name">You</span>
+          </div>
+        {/if}
         {#each peers as peer (peer.clientId)}
           <div class="peer-item">
             <div class="avatar" style:background={peer.color}>
@@ -301,6 +316,9 @@
     padding: 24px;
     width: 460px;
     max-width: 90vw;
+    /* Taller than a small screen once its sections are open: it scrolls, not the page. */
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
     box-shadow: var(--shadow-lg);
   }
 
@@ -481,6 +499,11 @@
     padding: 2px;
   }
 
+  /* Open, the editor is taller than the list's cap: the dialog scrolls, not the list. */
+  .peers-list:has(:global(.me-edit)) {
+    max-height: none;
+  }
+
   .peer-item {
     display: flex;
     align-items: center;
@@ -505,7 +528,12 @@
   .name {
     color: var(--ink);
     font-weight: 500;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+
   .lead {
     font-size: 13px;
     color: var(--ink);

@@ -14,8 +14,21 @@ describe("menuShortcuts", () => {
   });
 
   it("shows all of them on a tablet and on a desktop", () => {
-    expect(menuShortcuts("tablet")).toEqual(MENU_SHORTCUTS);
-    expect(menuShortcuts("desktop")).toEqual(MENU_SHORTCUTS);
+    expect(menuShortcuts("tablet", false)).toEqual(MENU_SHORTCUTS);
+    expect(menuShortcuts("desktop", false)).toEqual(MENU_SHORTCUTS);
+  });
+
+  it("writes them as a Mac does, on a Mac", () => {
+    // The toolbar and the shortcuts dialog print ⌘ there; the menu printed Ctrl beside them.
+    expect(menuShortcuts("desktop", true)).toEqual({
+      open: "⌘O",
+      save: "⌘S",
+      export: "⌘⇧E",
+      present: "⌘⌥P",
+      help: "?",
+      snap: "⌥S",
+    });
+    expect(menuShortcuts("phone", true)).toEqual({});
   });
 
   it("names the chords the menu's rows carry", () => {

@@ -7,7 +7,19 @@
   user-select: none;
 }
 
-.draw-chrome button {
+/*
+  The reset for every button in the chrome, weighted (0,0,2) on purpose: above the
+  app-wide `button` rule in `board.css` (0,0,1), which it undoes, and below anything a
+  component says about its own buttons — a scoped `button` is (0,1,1).
+
+  It was `.draw-chrome button`, (0,1,1): a tie with every component's scoped `button`
+  rule, settled by which stylesheet came last — and this file is imported after the
+  components, so it won. Some thirty rules in eighteen components lost that way without
+  anyone seeing it happen: the style panel's options drawn at body size with no outline,
+  where their own rule said 12px and a border. `:where()` carries no weight, and
+  `:not(html)` is true of every button and adds an element's worth.
+*/
+:where(.draw-chrome) button:not(html) {
   font: inherit;
   cursor: pointer;
   border: none;
@@ -19,10 +31,6 @@
     background var(--transition),
     transform var(--transition),
     color var(--transition);
-}
-
-.draw-chrome button:hover:not(:disabled) {
-  border-color: transparent;
 }
 
 .draw-chrome button:disabled {
@@ -62,14 +70,8 @@
   (`LayerUI.scss@1118751f:68-90`). Quiet on purpose: it is furniture, not a call to
   action, and it only exists while the flag is on — which is the whole of its job.
 
-  Scoped `.draw-chrome button.exit-zen-mode` at (0,2,1) because the reset above is
-  (0,1,1) and wins: a bare `.exit-zen-mode` loses `padding`, `background`, `border`,
-  `color`, and — through that rule's `font: inherit` shorthand — `font-size` and
-  `font-weight` as well, so the one control that has to be visible would have rendered
-  as bare body-size text with no panel and no padding. The hover is scoped for the same
-  reason, and by the same rule rather than by specificity: `.draw-chrome
-  button:hover:not(:disabled)` is also (0,3,1), so the two tie and the later one wins —
-  and scoping puts this rule later.
+  Scoped `.draw-chrome button.exit-zen-mode`, (0,2,1), from when the reset above was
+  (0,1,1) and won every tie. It no longer needs to be: the reset is (0,0,2) now.
 */
 .draw-chrome button.exit-zen-mode {
   position: absolute;

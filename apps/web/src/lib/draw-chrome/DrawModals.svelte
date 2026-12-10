@@ -2,6 +2,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { DrawElementDto } from "@drawnosaurus/contract";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
+  import type { ChosenProfile } from "../realtime/collabProfile.ts";
   import type { MenuElementInfo } from "./menu.ts";
   import type { Command } from "./commandPalette.ts";
   import DrawExportModal from "./DrawExportModal.svelte";
@@ -15,6 +16,7 @@
   import type { ClipboardFormatName } from "@osionos/draw-engine/types";
   import { BROWSER_MODE } from "../mode.ts";
   import VectorizeDialog from "./VectorizeDialog.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
 
   let {
     engine,
@@ -22,6 +24,9 @@
     peers = [],
     connectionStatus = "disconnected",
     secret = null,
+    profile = null,
+    named = true,
+    onProfile,
     onShareLive,
     menu = $bindable(null),
     showMainMenu = $bindable(false),
@@ -30,6 +35,7 @@
     showTemplates = $bindable(false),
     showShare = $bindable(false),
     showShortcuts = $bindable(false),
+    showClear = $bindable(false),
     showPalette = $bindable(false),
     paletteCommands = [],
     paletteRecentId = null,
@@ -48,6 +54,11 @@
     connectionStatus?: ConnectionStatus;
     /** The public build's: the drawing's secret, when it is shared. */
     secret?: Uint8Array | null;
+    /** Who this person is to the others, and what to do when they change it. */
+    profile?: ChosenProfile | null;
+    /** Whether they ever chose a name; until then the Share dialog asks for one. */
+    named?: boolean;
+    onProfile?: (chosen: ChosenProfile) => void;
     /** The public build's: "Share live", which mints the secret and writes the first copy. */
     onShareLive?: () => Promise<string>;
     menu: { x: number; y: number; element: MenuElementInfo | null; unlockAll: boolean } | null;
@@ -57,6 +68,8 @@
     showTemplates: boolean;
     showShare: boolean;
     showShortcuts: boolean;
+    /** "Reset the canvas" is asking whether to. */
+    showClear?: boolean;
     showPalette: boolean;
     paletteCommands?: Command[];
     /** The one command the palette remembers, owned by the surface so it survives this
@@ -123,15 +136,39 @@
       {slug}
       {secret}
       onShare={onShareLive}
+      {profile}
+      {named}
+      {onProfile}
       onClose={() => (showShare = false)}
     />
   {:else}
-    <DrawShareModal {slug} {peers} {connectionStatus} onClose={() => (showShare = false)} />
+    <DrawShareModal
+      {slug}
+      {peers}
+      {connectionStatus}
+      {profile}
+      {named}
+      {onProfile}
+      onClose={() => (showShare = false)}
+    />
   {/if}
 {/if}
 
 {#if showShortcuts}
   <DrawShortcutsDialog onClose={() => (showShortcuts = false)} />
+{/if}
+
+{#if showClear}
+  <!-- `ActiveConfirmDialog.tsx@1118751f:20-31`, words from `locales/en.json@1118751f:272,487-489`. -->
+  <ConfirmDialog
+    title="Clear canvas"
+    message="This will clear the whole canvas. Are you sure?"
+    onCancel={() => (showClear = false)}
+    onConfirm={() => {
+      showClear = false;
+      engine?.clear();
+    }}
+  />
 {/if}
 
 {#if showPalette}
