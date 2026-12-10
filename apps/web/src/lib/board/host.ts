@@ -11,6 +11,12 @@ export interface BoardHost {
   openBoard: ((slug: string) => Promise<void>) | undefined;
   /** Where "My drawings" goes; unset when the host has no gallery, and the item is not shown. */
   galleryHref: string | undefined;
+  /**
+   * Where the project behind the app lives, shown as a small GitHub mark in a corner
+   * (`GitHubLink.svelte`). Unset in someone else's page (`mountBoard`): their app is not ours
+   * to advertise in.
+   */
+  projectHref: string | undefined;
 }
 
 export const [getBoardHost, setBoardHost] = createContext<BoardHost>();

@@ -46,6 +46,7 @@
     readOnly = false,
     openBoard: openOther,
     galleryHref,
+    projectHref,
   }: {
     store: BoardStore;
     /** The public build's: where a shared drawing's secret is kept. */
@@ -69,6 +70,8 @@
     openBoard?: ((slug: string) => Promise<void>) | undefined;
     /** Where the main menu's "My drawings" goes; unset hides it. */
     galleryHref?: string | undefined;
+    /** The project's own page, a quiet mark in a corner; unset shows none. */
+    projectHref?: string | undefined;
   } = $props();
 
   // For the chrome deep in the tree that reaches the store itself (`DrawTemplatesModal`).
@@ -81,6 +84,9 @@
     },
     get galleryHref() {
       return galleryHref;
+    },
+    get projectHref() {
+      return projectHref;
     },
   });
 

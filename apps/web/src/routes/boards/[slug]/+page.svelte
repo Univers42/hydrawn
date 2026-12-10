@@ -58,6 +58,7 @@
     newTitle={HOST_MODE ? newBoardTitle(page.url.searchParams) : undefined}
     openBoard={open}
     galleryHref={resolve("/gallery")}
+    projectHref="https://github.com/Univers42/hydrawn"
   />
 </div>
 
