@@ -24,12 +24,15 @@
   } = $props();
 
   let editing = $state(false);
+  /** The row opened itself to ask, rather than being asked to: see the Escape below. */
+  let unasked = false;
   let draftName = $state("");
   let draftColor = $state("");
   let draftShape = $state<CursorShape>("arrow");
   let draftInput = $state<HTMLInputElement | null>(null);
 
   function edit(blank: boolean): void {
+    unasked = blank;
     draftName = blank ? "" : profile.name;
     draftColor = profile.color;
     draftShape = profile.shape;
@@ -70,8 +73,10 @@
     class="me-edit"
     aria-label="Your name and cursor"
     onkeydown={(event) => {
-      // Escape leaves the editing, not the whole dialog.
-      if (event.key === "Escape") {
+      // Escape leaves an editing someone opened, not the whole dialog. The question the
+      // row put by itself is not theirs to back out of: there, Escape closes the dialog as
+      // it would anywhere else in it.
+      if (event.key === "Escape" && !unasked) {
         event.preventDefault();
         event.stopPropagation();
         editing = false;
