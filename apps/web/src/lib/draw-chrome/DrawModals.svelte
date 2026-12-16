@@ -20,6 +20,7 @@
 
   let {
     engine,
+    darkInk = false,
     slug = "",
     peers = [],
     connectionStatus = "disconnected",
@@ -49,6 +50,8 @@
     onPaletteRun,
   }: {
     engine: DrawEngine | null;
+    /** The canvas draws its ink for a dark sheet (`ink.ts`): an export is the dark picture. */
+    darkInk?: boolean;
     slug?: string;
     peers?: PeerCursor[];
     connectionStatus?: ConnectionStatus;
@@ -116,7 +119,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if showExport}
-  <DrawExportModal {engine} onClose={() => (showExport = false)} />
+  <DrawExportModal {engine} {darkInk} onClose={() => (showExport = false)} />
 {/if}
 
 {#if showMermaid}

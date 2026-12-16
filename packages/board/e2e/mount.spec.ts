@@ -126,6 +126,62 @@ test("mounted in a shadow root, a drawn shape is saved, and destroy gives everyt
   ).toEqual([]);
 });
 
+/** The fixture's host at another width: a pane beside a split editor. The window stays 1280. */
+const hostWidth = (page: Page, width: number): Promise<void> =>
+  page.evaluate((px) => {
+    const host = document.getElementById("host");
+    if (!host) throw new Error("the fixture has no host");
+    host.style.width = `${px}px`;
+  }, width);
+
+// The chrome differs with the host's width, and each one has its own bars to give back.
+for (const [chrome, width] of [
+  ["desktop", 1280],
+  ["tablet", 760],
+  ["phone", 472],
+] as const) {
+  test(`destroy gives the page's nodes back, however often the board is mounted (${chrome} chrome)`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.waitForFunction(() => "__fixtureReady" in window);
+    await hostWidth(page, width);
+    const cdp = await page.context().newCDPSession(page);
+    /** The nodes alive in the page once the collector has run. */
+    const nodes = async (): Promise<number> => {
+      for (let pass = 0; pass < 3; pass++) {
+        await cdp.send("HeapProfiler.collectGarbage");
+        await page.waitForTimeout(50);
+      }
+      return (await cdp.send("Memory.getDOMCounters")).nodes;
+    };
+    // The chrome learns its width from an observer, a frame after it is mounted. The last
+    // board destroyed stays reachable until the next one is mounted, so one destroyed
+    // before that frame is counted with the desktop's bars (286 more nodes) and the
+    // count below would depend on the race: 5 runs of 12 at 472 px.
+    const laidOut =
+      chrome === "desktop" ? /^(?!.*\b(phone|tablet)\b)/ : new RegExp(`\\b${chrome}\\b`);
+    const cycle = async (): Promise<void> => {
+      await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+      await expect(page.locator("canvas").first()).toBeVisible();
+      await expect(page.locator(".draw-chrome")).toHaveClass(laidOut);
+      await page.evaluate(() =>
+        (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+      );
+      await expect(page.locator(".hydrawn-board")).toHaveCount(0);
+    };
+
+    // The first cycle loads the engine and the board's styles, which stay.
+    await cycle();
+    const warm = await nodes();
+    for (let mounted = 0; mounted < 10; mounted++) await cycle();
+
+    // A board is about 850 nodes. While the engine kept its canvas after destroy
+    // (Univers42/draw-engine#9), ten cycles left 8 480 of them behind.
+    expect(await nodes()).toBeLessThan(warm + 100);
+  });
+}
+
 test("setTheme repaints the mounted board without touching the host's document", async ({
   page,
 }) => {
@@ -143,6 +199,57 @@ test("setTheme repaints the mounted board without touching the host's document",
   expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(
     false,
   );
+  await page.evaluate(() =>
+    (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+  );
+});
+
+test("a host's --hydrawn-* properties restyle the chrome at once, and the canvas when told", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  await expect(page.getByRole("application")).toBeVisible();
+  const canvas = page.locator("canvas").first();
+  await expect(canvas).toBeVisible();
+  const root = page.locator(".hydrawn-board");
+  const surface = (): Promise<string> =>
+    root.evaluate((node) => getComputedStyle(node).getPropertyValue("--surface").trim());
+  /** The paper's colour off the canvas itself, at `drawRectangle`'s open point. */
+  const paper = (): Promise<number[]> =>
+    canvas.evaluate((node) => {
+      const surfaceCanvas = node as HTMLCanvasElement;
+      const context = surfaceCanvas.getContext("2d");
+      if (!context) throw new Error("no 2d context");
+      const box = surfaceCanvas.getBoundingClientRect();
+      const x = Math.round((1100 * surfaceCanvas.width) / box.width);
+      const y = Math.round((600 * surfaceCanvas.height) / box.height);
+      return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    });
+
+  expect(await surface()).toBe("#ffffff");
+  await expect.poll(paper).toEqual([255, 255, 255]);
+
+  await page.evaluate(() =>
+    document.getElementById("host")?.style.setProperty("--hydrawn-surface", "rgb(10, 20, 30)"),
+  );
+  // The chrome is CSS and has the host's colour already; the canvas has not been told.
+  expect(await surface()).toBe("rgb(10, 20, 30)");
+  expect(await paper()).toEqual([255, 255, 255]);
+
+  await page.evaluate(() =>
+    (window as never as { __board: { refreshTheme(): void } }).__board.refreshTheme(),
+  );
+  await expect.poll(paper).toEqual([10, 20, 30]);
+
+  // A theme change keeps the host's paper instead of going back to the engine's own.
+  await page.evaluate(() =>
+    (window as never as { __board: { setTheme(theme: string): void } }).__board.setTheme("dark"),
+  );
+  await expect(root).toHaveClass(/\bdark\b/);
+  await expect.poll(paper).toEqual([10, 20, 30]);
+
   await page.evaluate(() =>
     (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
   );
@@ -193,4 +300,81 @@ test("in a shadow root, a press inside an open menu leaves it open, and one outs
   await page.evaluate(() =>
     (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
   );
+});
+
+/** Whether two boxes share any area. */
+const overlap = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("in a host narrower than the window, the chrome is laid out for the board's own box", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await hostWidth(page, 472);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  await expect(page.getByRole("application")).toBeVisible();
+  const chrome = page.locator(".draw-chrome");
+  const tools = page.getByRole("toolbar", { name: "Drawing tools" });
+  const ends = [
+    page.locator(".draw-header .left-group"),
+    page.locator(".draw-header .right-group"),
+  ];
+  const toolsClearOfTheHeader = async (): Promise<boolean> => {
+    const bar = await tools.boundingBox();
+    if (!bar) return false;
+    for (const end of ends) {
+      const box = await end.boundingBox();
+      if (!box || overlap(bar, box)) return false;
+    }
+    return true;
+  };
+
+  // 472 px is a phone's width (`formFactor.ts`): the tools dock at the bottom.
+  await expect(chrome).toHaveClass(/\bphone\b/);
+  await expect.poll(toolsClearOfTheHeader).toBe(true);
+
+  // 760 px holds the top tool bar, and the header's ends give way to it or it takes its own row.
+  await hostWidth(page, 760);
+  await expect(chrome).not.toHaveClass(/\bphone\b/);
+  await expect.poll(toolsClearOfTheHeader).toBe(true);
+
+  // The pane widens again: the same mount goes back to the one-row layout.
+  await hostWidth(page, 1280);
+  await expect(chrome).not.toHaveClass(/\b(phone|tablet|toolbar-row)\b/);
+  await expect.poll(toolsClearOfTheHeader).toBe(true);
+
+  await page.evaluate(() =>
+    (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+  );
+});
+
+test("a board destroyed in a narrow host leaves the page's listeners and observers as they were", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await hostWidth(page, 472);
+  const cdp = await page.context().newCDPSession(page);
+  const before = { listeners: await globalListeners(cdp), live: await live(page) };
+
+  // The chrome starts from the window's width and is corrected to the host's: the bars it
+  // drew first are taken down again, and each one's listeners must go with it.
+  for (let mounted = 0; mounted < 3; mounted++) {
+    await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+    await expect(page.locator(".draw-chrome")).toHaveClass(/\bphone\b/);
+    await page.evaluate(() =>
+      (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+    );
+    await expect(page.locator(".hydrawn-board")).toHaveCount(0);
+  }
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+
+  expect(await globalListeners(cdp)).toEqual(before.listeners);
+  expect(await live(page)).toEqual(before.live);
 });

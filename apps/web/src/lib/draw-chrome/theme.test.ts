@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_GRID, LIGHT_THEME } from "@osionos/draw-engine/types";
+import { DARK_THEME, DEFAULT_GRID, LIGHT_THEME } from "@osionos/draw-engine/types";
 import {
+  chromeForMode,
   DEFAULT_GRID_PREFERENCE,
+  DEFAULT_INK,
   persistDynamicSizePreference,
   persistObjectsSnapPreference,
   persistThemePreference,
@@ -242,5 +244,56 @@ describe("dynamic size", () => {
       },
     };
     expect(readDynamicSizePreference(broken)).toBe(true);
+  });
+});
+
+describe("chromeForMode", () => {
+  const tokens = (values: Record<string, string>) => ({
+    getPropertyValue: (name: string): string => values[name] ?? "",
+  });
+
+  it("is the engine's own palette in the app, where no host restyled the tokens", () => {
+    expect(chromeForMode("light", null)).toEqual({ theme: LIGHT_THEME, ink: DEFAULT_INK.light });
+    expect(chromeForMode("dark", null)).toEqual({ theme: DARK_THEME, ink: DEFAULT_INK.dark });
+    expect(chromeForMode("dark", "#fffce8").theme).toEqual({
+      ...DARK_THEME,
+      background: "#fffce8",
+    });
+  });
+
+  it("is read off a host's tokens on every theme change, not only at first paint", () => {
+    const hosted = chromeForMode(
+      "dark",
+      null,
+      tokens({
+        "--surface": "rgb(10, 20, 30)",
+        "--line": "rgba(255, 255, 255, 0.1)",
+        "--accent": "rgb(0, 200, 120)",
+        "--ink": "rgb(240, 240, 240)",
+      }),
+    );
+    expect(hosted).toEqual({
+      theme: {
+        background: "rgb(10, 20, 30)",
+        grid: "rgba(255, 255, 255, 0.1)",
+        accent: "rgb(0, 200, 120)",
+        // The mode's, not the light theme's: nothing here is a host token.
+        bindingHighlight: DARK_THEME.bindingHighlight,
+        bindingMidpoint: DARK_THEME.bindingMidpoint,
+      },
+      ink: "rgb(240, 240, 240)",
+    });
+  });
+
+  it("falls back to the mode's palette and ink for what a host's tokens do not say", () => {
+    expect(chromeForMode("dark", null, tokens({ "--accent": "rgb(0, 200, 120)" }))).toEqual({
+      theme: { ...DARK_THEME, accent: "rgb(0, 200, 120)" },
+      ink: DEFAULT_INK.dark,
+    });
+  });
+
+  it("keeps the paper colour the user picked over a host's surface", () => {
+    const hosted = chromeForMode("light", "#fffce8", tokens({ "--surface": "rgb(10, 20, 30)" }));
+    expect(hosted.theme.background).toBe("#fffce8");
   });
 });

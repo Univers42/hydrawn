@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { onDestroy, onMount, setContext, tick, untrack } from "svelte";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
-  import { DARK_THEME, EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
+  import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
   import type {
     Camera,
     ClipboardFormatName,
@@ -46,8 +46,11 @@
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
+  import { INK_SHOWN, withOneInk } from "./ink.ts";
   import {
+    chromeForMode,
     DEFAULT_GRID_PREFERENCE,
+    DEFAULT_INK,
     persistCanvasBackground,
     persistThemePreference,
     persistGridPreference,
@@ -62,6 +65,7 @@
     resolveThemeMode,
     themeFromCss,
     toggleObjectsSnap,
+    type DrawChromeTheme,
     type GridPreference,
     type SnapModes,
     type ThemeMode,
@@ -193,6 +197,9 @@
     shared = null,
     theme: hostTheme,
     themeRoot,
+    themeRevision = 0,
+    oneInk = false,
+    keptInk = [],
   }: {
     scene: Scene;
     title?: string;
@@ -235,6 +242,18 @@
      */
     themeRoot?: HTMLElement | undefined;
     /**
+     * A count the host raises when it changed its own tokens under the same mode
+     * (`mountBoard`'s `refreshTheme`): the engine's colours are read off them again.
+     */
+    themeRevision?: number;
+    /**
+     * One ink for both themes (`ink.ts`): colours are stored for a light sheet and the
+     * canvas filters them under the dark theme.
+     */
+    oneInk?: boolean;
+    /** With `oneInk`: the host's own stored colours the dark theme draws as they are. */
+    keptInk?: readonly string[];
+    /**
      * The scene changed. `origin` says whose change it is: "local" for the person at the
      * board, "remote" for one that arrived from a peer. Each saves only their own.
      */
@@ -274,10 +293,12 @@
    * The form factor this chrome is drawn for.
    *
    * The class it puts on the root (`.draw-chrome.phone`) is what every phone rule keys
-   * off — the oracle's approach — and the client controls the whole page here, so the
-   * window's inner box is the editor's box (`formFactor.ts` for why that is the right
-   * pair of numbers to measure). Read once now, then again on every resize and rotation:
-   * a rotation is a resize the browser announces either way.
+   * off — the oracle's approach — and the box measured is the chrome's own, as the oracle
+   * measures its wrapper (`formFactor.ts`). In the app the chrome fills the page, so that
+   * box is the window's inner box. Mounted by a host in a pane it is the pane, and a wide
+   * window says nothing about a narrow pane: measured from the window, a 472 px pane got
+   * the desktop's bars, the tool bar over the title. The window stands in only until the
+   * root exists.
    */
   let formFactor = $state<FormFactor>(
     typeof window === "undefined"
@@ -286,15 +307,19 @@
   );
 
   $effect(() => {
-    const track = (): void => {
-      formFactor = formFactorFor(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener("resize", track);
-    window.addEventListener("orientationchange", track);
-    return () => {
-      window.removeEventListener("resize", track);
-      window.removeEventListener("orientationchange", track);
-    };
+    const root = chromeRoot;
+    if (!root) return;
+    // Measured by the observer alone, whose first report comes before the first paint. Read
+    // here as well, a root that disagrees with the window took the first bars down in the
+    // tick that drew them, and Svelte adds a `pointerdown` listener on the window one
+    // microtask after its owner is made: the bar's listener landed after its removal and
+    // kept the whole board alive, one more for every board closed in a narrow host.
+    // A rotation and a window resize both resize the root, so the observer hears them too.
+    const observer = new ResizeObserver(() => {
+      formFactor = formFactorFor(root.clientWidth, root.clientHeight);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
   });
 
   // The bars a form factor swap leaves behind are measured chrome: re-measure the room
@@ -783,19 +808,48 @@
    */
   function applyTheme(): void {
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
-    const base = themeMode === "dark" ? DARK_THEME : LIGHT_THEME;
-    theme = { ...base, background: canvasBackground ?? base.background };
-    ink = themeMode === "dark" ? "#f8f9fa" : "#1e1e1e";
-    engine?.setTheme(theme);
+    // Before the tokens are read: the class is what swaps them.
     if (typeof document !== "undefined") {
       themeHost().classList.toggle("dark", themeMode === "dark");
     }
+    const inkBefore = ink;
+    const chrome = inked(
+      chromeForMode(
+        themeMode,
+        canvasBackground,
+        themeRoot ? getComputedStyle(themeRoot) : undefined,
+      ),
+    );
+    theme = chrome.theme;
+    ink = chrome.ink;
+    engine?.setTheme(theme);
     const cur = engine?.getNextStyle();
-    if (cur && (cur.strokeColor === "#1e1e1e" || cur.strokeColor === "#f8f9fa")) {
+    const followsTheme =
+      cur?.strokeColor === DEFAULT_INK.light ||
+      cur?.strokeColor === DEFAULT_INK.dark ||
+      cur?.strokeColor === inkBefore;
+    if (cur && followsTheme) {
       engine?.setNextStyle({ strokeColor: ink });
       refreshStyle();
     }
   }
+
+  /** `chrome` as this board keeps its ink: one for both themes when the host asked. */
+  function inked(chrome: DrawChromeTheme): DrawChromeTheme {
+    return oneInk ? withOneInk(chrome, themeMode, keptInk) : chrome;
+  }
+
+  /**
+   * The quick picks' theme. With one ink they are the light sheet's under both themes: a
+   * pick is stored for a light sheet, and shown as the canvas will draw it (`inkShown`).
+   */
+  const picksMode = $derived<ThemeMode>(oneInk ? "light" : themeMode);
+
+  // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
+  // picker from the context, so the three inspectors between do not each hand it down.
+  setContext(INK_SHOWN, (color: string): string =>
+    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color,
+  );
 
   function pickTheme(preference: ThemePreference): void {
     themePreference = preference;
@@ -816,6 +870,14 @@
   $effect(() => {
     if (hostTheme === undefined || hostTheme === untrack(() => themePreference)) return;
     themePreference = hostTheme;
+    untrack(applyTheme);
+  });
+
+  // The host changed its tokens under the same theme (`mountBoard`'s `refreshTheme`).
+  let appliedThemeRevision = untrack(() => themeRevision);
+  $effect(() => {
+    if (themeRevision === appliedThemeRevision) return;
+    appliedThemeRevision = themeRevision;
     untrack(applyTheme);
   });
 
@@ -2000,7 +2062,9 @@
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
     themeHost().classList.toggle("dark", themeMode === "dark");
 
-    const resolved = themeFromCss(getComputedStyle(themeHost()), undefined, canvasBackground);
+    const resolved = inked(
+      themeFromCss(getComputedStyle(themeHost()), undefined, canvasBackground),
+    );
     theme = resolved.theme;
     ink = resolved.ink;
 
@@ -2884,7 +2948,7 @@
           {summary}
           can={shapeActions}
           {engine}
-          {themeMode}
+          themeMode={picksMode}
           onApply={applyStyle}
           onPreview={previewStyle}
           run={(action) => {
@@ -2926,7 +2990,7 @@
         {summary}
         can={shapeActions}
         {engine}
-        {themeMode}
+        themeMode={picksMode}
         onApply={applyStyle}
         onPreview={previewStyle}
         run={(action) => {
@@ -2940,7 +3004,7 @@
         {summary}
         can={shapeActions}
         {engine}
-        {themeMode}
+        themeMode={picksMode}
         {openPicker}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
@@ -3061,6 +3125,7 @@
   {#if !presenting}
     <DrawModals
       {engine}
+      darkInk={theme.darkInk === true}
       {slug}
       {peers}
       connectionStatus={liveStatus}
