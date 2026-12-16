@@ -274,10 +274,12 @@
    * The form factor this chrome is drawn for.
    *
    * The class it puts on the root (`.draw-chrome.phone`) is what every phone rule keys
-   * off — the oracle's approach — and the client controls the whole page here, so the
-   * window's inner box is the editor's box (`formFactor.ts` for why that is the right
-   * pair of numbers to measure). Read once now, then again on every resize and rotation:
-   * a rotation is a resize the browser announces either way.
+   * off — the oracle's approach — and the box measured is the chrome's own, as the oracle
+   * measures its wrapper (`formFactor.ts`). In the app the chrome fills the page, so that
+   * box is the window's inner box. Mounted by a host in a pane it is the pane, and a wide
+   * window says nothing about a narrow pane: measured from the window, a 472 px pane got
+   * the desktop's bars, the tool bar over the title. The window stands in only until the
+   * root exists.
    */
   let formFactor = $state<FormFactor>(
     typeof window === "undefined"
@@ -286,15 +288,19 @@
   );
 
   $effect(() => {
-    const track = (): void => {
-      formFactor = formFactorFor(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener("resize", track);
-    window.addEventListener("orientationchange", track);
-    return () => {
-      window.removeEventListener("resize", track);
-      window.removeEventListener("orientationchange", track);
-    };
+    const root = chromeRoot;
+    if (!root) return;
+    // Measured by the observer alone, whose first report comes before the first paint. Read
+    // here as well, a root that disagrees with the window took the first bars down in the
+    // tick that drew them, and Svelte adds a `pointerdown` listener on the window one
+    // microtask after its owner is made: the bar's listener landed after its removal and
+    // kept the whole board alive, one more for every board closed in a narrow host.
+    // A rotation and a window resize both resize the root, so the observer hears them too.
+    const observer = new ResizeObserver(() => {
+      formFactor = formFactorFor(root.clientWidth, root.clientHeight);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
   });
 
   // The bars a form factor swap leaves behind are measured chrome: re-measure the room

@@ -105,6 +105,15 @@
    * while they are open: when they are folded they are out of the flow and out of the
    * screen, but their width is still what it was.
    */
+  /**
+   * The box the header's row is laid out in: the chrome's root, which `root.offsetLeft` is
+   * measured from. It is the page in the app and a pane in a host, so the row's width is
+   * read here and never from the window.
+   */
+  function rowBox(): HTMLElement | null {
+    return root?.offsetParent instanceof HTMLElement ? root.offsetParent : null;
+  }
+
   function measure(): void {
     if (
       phone ||
@@ -131,13 +140,22 @@
       right: rightGroup.offsetWidth,
       gap,
       margin: root.offsetLeft,
-      viewport: window.innerWidth,
+      viewport: rowBox()?.clientWidth ?? window.innerWidth,
     });
     plan = next;
     onPlan?.(next);
   }
 
-  // The measurements follow the title, the statuses, the tool bar and the window.
+  // The row is as wide as its box, and the box resizes with the window or with the host's pane.
+  $effect(() => {
+    const box = rowBox();
+    if (!box) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  });
+
+  // The measurements follow the title, the statuses, the tool bar and the row's box.
   $effect(() => {
     void title;
     void status;
@@ -155,8 +173,6 @@
       .join(" · "),
   );
 </script>
-
-<svelte:window onresize={measure} />
 
 <header class="draw-header" aria-label="Canvas header" bind:this={root}>
   <div class="left-group" bind:this={leftGroup}>
