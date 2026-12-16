@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { onDestroy, onMount, setContext, tick, untrack } from "svelte";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
   import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
@@ -46,6 +46,7 @@
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
+  import { INK_SHOWN, withOneInk } from "./ink.ts";
   import {
     chromeForMode,
     DEFAULT_GRID_PREFERENCE,
@@ -64,6 +65,7 @@
     resolveThemeMode,
     themeFromCss,
     toggleObjectsSnap,
+    type DrawChromeTheme,
     type GridPreference,
     type SnapModes,
     type ThemeMode,
@@ -196,6 +198,8 @@
     theme: hostTheme,
     themeRoot,
     themeRevision = 0,
+    oneInk = false,
+    keptInk = [],
   }: {
     scene: Scene;
     title?: string;
@@ -242,6 +246,13 @@
      * (`mountBoard`'s `refreshTheme`): the engine's colours are read off them again.
      */
     themeRevision?: number;
+    /**
+     * One ink for both themes (`ink.ts`): colours are stored for a light sheet and the
+     * canvas filters them under the dark theme.
+     */
+    oneInk?: boolean;
+    /** With `oneInk`: the host's own stored colours the dark theme draws as they are. */
+    keptInk?: readonly string[];
     /**
      * The scene changed. `origin` says whose change it is: "local" for the person at the
      * board, "remote" for one that arrived from a peer. Each saves only their own.
@@ -802,10 +813,12 @@
       themeHost().classList.toggle("dark", themeMode === "dark");
     }
     const inkBefore = ink;
-    const chrome = chromeForMode(
-      themeMode,
-      canvasBackground,
-      themeRoot ? getComputedStyle(themeRoot) : undefined,
+    const chrome = inked(
+      chromeForMode(
+        themeMode,
+        canvasBackground,
+        themeRoot ? getComputedStyle(themeRoot) : undefined,
+      ),
     );
     theme = chrome.theme;
     ink = chrome.ink;
@@ -820,6 +833,23 @@
       refreshStyle();
     }
   }
+
+  /** `chrome` as this board keeps its ink: one for both themes when the host asked. */
+  function inked(chrome: DrawChromeTheme): DrawChromeTheme {
+    return oneInk ? withOneInk(chrome, themeMode, keptInk) : chrome;
+  }
+
+  /**
+   * The quick picks' theme. With one ink they are the light sheet's under both themes: a
+   * pick is stored for a light sheet, and shown as the canvas will draw it (`inkShown`).
+   */
+  const picksMode = $derived<ThemeMode>(oneInk ? "light" : themeMode);
+
+  // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
+  // picker from the context, so the three inspectors between do not each hand it down.
+  setContext(INK_SHOWN, (color: string): string =>
+    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color,
+  );
 
   function pickTheme(preference: ThemePreference): void {
     themePreference = preference;
@@ -2032,7 +2062,9 @@
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
     themeHost().classList.toggle("dark", themeMode === "dark");
 
-    const resolved = themeFromCss(getComputedStyle(themeHost()), undefined, canvasBackground);
+    const resolved = inked(
+      themeFromCss(getComputedStyle(themeHost()), undefined, canvasBackground),
+    );
     theme = resolved.theme;
     ink = resolved.ink;
 
@@ -2916,7 +2948,7 @@
           {summary}
           can={shapeActions}
           {engine}
-          {themeMode}
+          themeMode={picksMode}
           onApply={applyStyle}
           onPreview={previewStyle}
           run={(action) => {
@@ -2958,7 +2990,7 @@
         {summary}
         can={shapeActions}
         {engine}
-        {themeMode}
+        themeMode={picksMode}
         onApply={applyStyle}
         onPreview={previewStyle}
         run={(action) => {
@@ -2972,7 +3004,7 @@
         {summary}
         can={shapeActions}
         {engine}
-        {themeMode}
+        themeMode={picksMode}
         {openPicker}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
@@ -3093,6 +3125,7 @@
   {#if !presenting}
     <DrawModals
       {engine}
+      darkInk={theme.darkInk === true}
       {slug}
       {peers}
       connectionStatus={liveStatus}

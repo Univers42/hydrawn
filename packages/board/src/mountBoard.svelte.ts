@@ -42,6 +42,8 @@ export function mountBoard(
     theme: options.theme as BoardTheme | undefined,
     themeRoot: root,
     themeRevision: 0,
+    oneInk: options.oneInk ?? false,
+    keptInk: options.keptInk ?? [],
     readOnly: options.readOnly ?? false,
     browser: false,
     collaboration: false,

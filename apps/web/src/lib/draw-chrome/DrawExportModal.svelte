@@ -6,9 +6,15 @@
 
   let {
     engine,
+    darkInk = false,
     onClose,
   }: {
     engine: DrawEngine | null;
+    /**
+     * The canvas draws its ink for a dark sheet (`ink.ts`). The picture is then already
+     * the dark one, the engine does not consult the switch, and the switch is not shown.
+     */
+    darkInk?: boolean;
     onClose: () => void;
   } = $props();
 
@@ -117,10 +123,12 @@
         <span>Selection only</span>
         <input type="checkbox" bind:checked={selectionOnly} />
       </label>
-      <label class="option-row">
-        <span>Dark mode</span>
-        <input type="checkbox" bind:checked={darkMode} />
-      </label>
+      {#if !darkInk}
+        <label class="option-row">
+          <span>Dark mode</span>
+          <input type="checkbox" bind:checked={darkMode} />
+        </label>
+      {/if}
       <div class="option-row">
         <span>Export Scale</span>
         <div class="scale-chips">

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
-  import { tick, untrack } from "svelte";
+  import { getContext, tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import { takeFocus } from "./focusHandback.ts";
+  import { INK_SHOWN } from "./ink.ts";
   import {
     COLOR_HOTKEYS,
     COLOR_LABELS,
@@ -63,6 +64,13 @@
      */
     compact?: boolean;
   } = $props();
+
+  /**
+   * What the canvas draws a stored colour in (`ink.ts`): a swatch shows that, while the
+   * pick, the hex field and the labels stay the stored colour.
+   */
+  const shown =
+    getContext<((color: string) => string) | undefined>(INK_SHOWN) ?? ((color) => color);
 
   let trigger: HTMLButtonElement | undefined = $state();
   let dialog: HTMLDivElement | undefined = $state();
@@ -213,7 +221,7 @@
           class:on={value === color}
           aria-label={color}
           aria-pressed={value === color}
-          style:background={isTransparent(color) ? undefined : color}
+          style:background={isTransparent(color) ? undefined : shown(color)}
           onmousedown={holdFocus}
           onclick={() => onPick(color)}
         ></button>
@@ -233,7 +241,7 @@
     aria-haspopup="dialog"
     aria-expanded={open}
     title={value === null ? `${label}: mixed` : `${label}: ${value}`}
-    style:background={value !== null && !isTransparent(value) ? value : undefined}
+    style:background={value !== null && !isTransparent(value) ? shown(value) : undefined}
     onmousedown={holdFocus}
     onclick={() => onToggle(!open)}
   ></button>
@@ -261,7 +269,7 @@
             class:active={value === color}
             aria-label={`${color} — ${index + 1}`}
             title={color}
-            style:background={color}
+            style:background={shown(color)}
             onmousedown={holdFocus}
             onclick={() => pick(color, "custom")}><span class="hotkey">{index + 1}</span></button
           >
@@ -281,7 +289,7 @@
           class:active={current?.name === name}
           aria-label={`${COLOR_LABELS[name]} — ${COLOR_HOTKEYS[index]}`}
           title={`${COLOR_LABELS[name]}${color.startsWith("#") ? ` ${color}` : ""} — ${COLOR_HOTKEYS[index]}`}
-          style:background={isTransparent(color) ? undefined : color}
+          style:background={isTransparent(color) ? undefined : shown(color)}
           onmousedown={holdFocus}
           onclick={() => pick(color, "baseColors")}
           ><span class="hotkey">{COLOR_HOTKEYS[index]}</span></button
@@ -300,7 +308,7 @@
             class:active={index === current.shade}
             aria-label="Shade"
             title={`${current.name} - ${index + 1}`}
-            style:background={color}
+            style:background={shown(color)}
             onmousedown={holdFocus}
             onclick={() => pick(color, "shades")}><span class="hotkey">⇧{index + 1}</span></button
           >

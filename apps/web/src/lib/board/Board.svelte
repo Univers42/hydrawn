@@ -44,6 +44,8 @@
     theme: hostTheme,
     themeRoot,
     themeRevision = 0,
+    oneInk = false,
+    keptInk = [],
     readOnly = false,
     openBoard: openOther,
     galleryHref,
@@ -67,6 +69,10 @@
     themeRoot?: HTMLElement | undefined;
     /** Raised by the host when its tokens changed under the same theme. */
     themeRevision?: number;
+    /** One ink for both themes, stored for a light sheet (`draw-chrome/ink.ts`). */
+    oneInk?: boolean;
+    /** With `oneInk`: the host's own stored colours the dark theme draws as they are. */
+    keptInk?: readonly string[];
     /** Nothing is written to the store: no save, no draft, no picture. */
     readOnly?: boolean;
     /** Opens another board — a template picked here. Unset, a template is drawn into this one. */
@@ -493,6 +499,8 @@
         theme={hostTheme}
         {themeRoot}
         {themeRevision}
+        {oneInk}
+        {keptInk}
         {roomSecret}
         onShareLive={shareLive}
         {onPeerJoined}
