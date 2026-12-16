@@ -290,12 +290,15 @@
   $effect(() => {
     const root = chromeRoot;
     if (!root) return;
-    const track = (): void => {
+    // Measured by the observer alone, whose first report comes before the first paint. Read
+    // here as well, a root that disagrees with the window took the first bars down in the
+    // tick that drew them, and Svelte adds a `pointerdown` listener on the window one
+    // microtask after its owner is made: the bar's listener landed after its removal and
+    // kept the whole board alive, one more for every board closed in a narrow host.
+    // A rotation and a window resize both resize the root, so the observer hears them too.
+    const observer = new ResizeObserver(() => {
       formFactor = formFactorFor(root.clientWidth, root.clientHeight);
-    };
-    track();
-    // A rotation and a window resize both resize the root, so this hears them too.
-    const observer = new ResizeObserver(track);
+    });
     observer.observe(root);
     return () => observer.disconnect();
   });

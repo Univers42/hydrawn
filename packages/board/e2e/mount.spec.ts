@@ -252,3 +252,30 @@ test("in a host narrower than the window, the chrome is laid out for the board's
     (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
   );
 });
+
+test("a board destroyed in a narrow host leaves the page's listeners and observers as they were", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await hostWidth(page, 472);
+  const cdp = await page.context().newCDPSession(page);
+  const before = { listeners: await globalListeners(cdp), live: await live(page) };
+
+  // The chrome starts from the window's width and is corrected to the host's: the bars it
+  // drew first are taken down again, and each one's listeners must go with it.
+  for (let mounted = 0; mounted < 3; mounted++) {
+    await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+    await expect(page.locator(".draw-chrome")).toHaveClass(/\bphone\b/);
+    await page.evaluate(() =>
+      (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+    );
+    await expect(page.locator(".hydrawn-board")).toHaveCount(0);
+  }
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+
+  expect(await globalListeners(cdp)).toEqual(before.listeners);
+  expect(await live(page)).toEqual(before.live);
+});
