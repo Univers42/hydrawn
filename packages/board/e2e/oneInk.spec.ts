@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { element, openSeeded as openBoard, type MountOptions } from "./seeded.ts";
 
 /**
  * `mountBoard({ oneInk: true })`: a colour is stored for a light sheet and the canvas draws
@@ -48,36 +49,6 @@ const SOLID = "#9c36b5";
 const NOTE = "#ffec99";
 const KEPT = "#f8f9fa";
 const HOST_KEPT = "#e7e9ea";
-
-const element = (
-  id: string,
-  type: string,
-  box: [number, number, number, number],
-  extra: Record<string, unknown> = {},
-): Record<string, unknown> => ({
-  id,
-  type,
-  x: box[0],
-  y: box[1],
-  width: box[2],
-  height: box[3],
-  angle: 0,
-  strokeColor: INK,
-  backgroundColor: "transparent",
-  fillStyle: "solid",
-  strokeWidth: 4,
-  strokeStyle: "solid",
-  roughness: 0,
-  opacity: 100,
-  roundness: null,
-  seed: 1,
-  groupIds: [],
-  version: 1,
-  versionNonce: 1,
-  updated: 0,
-  isDeleted: false,
-  ...extra,
-});
 
 /** One element per kind of element colour the painter sets, each in a colour of its own. */
 const SCENE = [
@@ -129,15 +100,9 @@ const SCENE = [
   element("host-kept", "rectangle", [680, 120, 80, 80], { strokeColor: HOST_KEPT }),
 ];
 
-interface MountOptions {
-  theme: "light" | "dark";
-  oneInk?: boolean;
-  keptInk?: string[];
-}
-
 const css = ([r, g, b]: Rgb): string => `rgb(${r}, ${g}, ${b})`;
 
-/** Opens the fixture with `SCENE` already in its store, the grid on, and mounts the board. */
+/** Opens the fixture with `SCENE` in its store, the grid on and the theme's own colours. */
 async function openSeeded(page: Page, options: MountOptions): Promise<Locator> {
   await page.addInitScript(() =>
     localStorage.setItem(
@@ -145,37 +110,11 @@ async function openSeeded(page: Page, options: MountOptions): Promise<Locator> {
       JSON.stringify({ enabled: true, size: 20, step: 5, snap: false }),
     ),
   );
-  await page.goto("/");
-  await page.waitForFunction(() => "__fixtureReady" in window);
-  await page.evaluate(
-    ({ scene, mount, paper, grid, accent }) => {
-      const host = document.getElementById("host");
-      host?.style.setProperty("--hydrawn-surface", paper);
-      host?.style.setProperty("--hydrawn-line", grid);
-      host?.style.setProperty("--hydrawn-accent", accent);
-      const fixture = window as never as {
-        __store: { boards: Map<string, unknown> };
-        __mount: (options: unknown) => void;
-      };
-      const now = new Date().toISOString();
-      fixture.__store.boards.set("fixture", {
-        slug: "fixture",
-        title: "Fixture board",
-        rev: 1,
-        bounds: null,
-        createdAt: now,
-        updatedAt: now,
-        thumbnailAt: null,
-        scene: { type: "osidraw", version: 1, elements: scene },
-      });
-      fixture.__mount(mount);
-    },
-    { scene: SCENE, mount: options, paper: css(PAPER), grid: css(GRID), accent: css(ACCENT) },
-  );
-  await expect(page.getByRole("application")).toBeVisible();
-  const canvas = page.locator("canvas").first();
-  await expect(canvas).toBeVisible();
-  return canvas;
+  return openBoard(page, SCENE, options, {
+    "--hydrawn-surface": css(PAPER),
+    "--hydrawn-line": css(GRID),
+    "--hydrawn-accent": css(ACCENT),
+  });
 }
 
 /** How many of the canvas's pixels are each colour, to within `slack` a channel. */

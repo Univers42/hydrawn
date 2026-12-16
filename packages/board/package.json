@@ -20,7 +20,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:browser": "vite build && playwright test -c playwright.config.ts"
+    "test:browser": "vite build && playwright test -c playwright.config.ts",
+    "measure:browser": "vite build && playwright test -c playwright.measure.config.ts"
   },
   "dependencies": {
     "@drawnosaurus/contract": "workspace:*"
