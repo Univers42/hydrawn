@@ -278,3 +278,61 @@ test("in a shadow root, a press inside an open menu leaves it open, and one outs
     (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
   );
 });
+
+/** The fixture's host at another width: a pane beside a split editor. The window stays 1280. */
+const hostWidth = (page: Page, width: number): Promise<void> =>
+  page.evaluate((px) => {
+    const host = document.getElementById("host");
+    if (!host) throw new Error("the fixture has no host");
+    host.style.width = `${px}px`;
+  }, width);
+
+/** Whether two boxes share any area. */
+const overlap = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("in a host narrower than the window, the chrome is laid out for the board's own box", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await hostWidth(page, 472);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  await expect(page.getByRole("application")).toBeVisible();
+  const chrome = page.locator(".draw-chrome");
+  const tools = page.getByRole("toolbar", { name: "Drawing tools" });
+  const ends = [
+    page.locator(".draw-header .left-group"),
+    page.locator(".draw-header .right-group"),
+  ];
+  const toolsClearOfTheHeader = async (): Promise<boolean> => {
+    const bar = await tools.boundingBox();
+    if (!bar) return false;
+    for (const end of ends) {
+      const box = await end.boundingBox();
+      if (!box || overlap(bar, box)) return false;
+    }
+    return true;
+  };
+
+  // 472 px is a phone's width (`formFactor.ts`): the tools dock at the bottom.
+  await expect(chrome).toHaveClass(/\bphone\b/);
+  await expect.poll(toolsClearOfTheHeader).toBe(true);
+
+  // 760 px holds the top tool bar, and the header's ends give way to it or it takes its own row.
+  await hostWidth(page, 760);
+  await expect(chrome).not.toHaveClass(/\bphone\b/);
+  await expect.poll(toolsClearOfTheHeader).toBe(true);
+
+  // The pane widens again: the same mount goes back to the one-row layout.
+  await hostWidth(page, 1280);
+  await expect(chrome).not.toHaveClass(/\b(phone|tablet|toolbar-row)\b/);
+  await expect.poll(toolsClearOfTheHeader).toBe(true);
+
+  await page.evaluate(() =>
+    (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+  );
+});

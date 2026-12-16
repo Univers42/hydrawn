@@ -29,10 +29,11 @@ one is written down below.
 `.draw-chrome.tablet`), not a media query, because the oracle hangs its phone chrome off
 one too (`App.tsx@1118751f:2420-2424`, the `.excalidraw--mobile` class). A class survives
 the overlays, the popovers and the dialogs threaded with the same condition, and it
-cannot disagree with the bars about the width: every bar reads the one decision. The
-window's inner box is the editor's box here — the whole page is the editor — and the
-class is re-read on every resize and every rotation, because a rotation is a resize the
-browser announces either way.
+cannot disagree with the bars about the width: every bar reads the one decision. The box
+measured is the chrome's own root: the page in the app, and the pane a host mounts the
+board in (`@hydrawn/board`), where the window's width says nothing about the board's. The
+class is re-read whenever that box resizes, which a window resize and a rotation both do.
+The top bar's plan (`topBar.ts`) reads its row's width from the same box.
 
 **DESIGN** — the phone is the only form factor with a chrome of its own: a bottom dock
 instead of the desktop's bars. The tablet keeps the desktop's bars and the desktop's
