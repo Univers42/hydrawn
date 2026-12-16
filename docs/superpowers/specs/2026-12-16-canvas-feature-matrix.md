@@ -158,14 +158,15 @@ repository alone.
 | S1  | **Theme colours as names, not literals.** Six named slots (the JSON Canvas presets `"1"`–`"6"`, whose shades the specification leaves to the app) plus `ink` and `paper`, storable as `strokeColor` / `backgroundColor` beside literal colours, resolved from the host's tokens at paint time. Existing boards keep their literals; the palette offers the named slots first. | shapes that change with the theme; today a stored colour never follows it | M    | contract (a colour grammar), engine (resolve at paint) | spec: draw with slot 2, switch the host theme, the pixel changes; a literal colour does not |
 | S2  | **Fonts on demand.** The embedded library ships no fonts and falls back to the system face. Let the host name a font directory; load a family the first time an element uses it.                                                                                                                                                                                              | hand-drawn text in an embedded board                                      | S    | web                                                    | spec: a Virgil text draws in Virgil; no font request before the first such element          |
 
-### Speed and memory (measure first; these are suspects, not findings)
+### Speed and memory (R0 is measured; the rest are suspects to measure first)
 
-| ID  | Task                                                                                      | Why it is a suspect                                                                                                                                          | Size         | Done when                                                                 |
-| --- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------- |
-| R1  | Measure, then decide whether the engine module should be freed when the last board closes | `mountBoard` loads the module once and never unloads it (`mountBoard.svelte.ts`)                                                                             | S to measure | a table of heap and resident memory across 20 open/close cycles in a host |
-| R2  | No draft store when the host supplies a store                                             | `mountBoard` passes `browser:false, readOnly:false`, so `Board.svelte:128` opens an IndexedDB draft store beside the host's own: every edit is written twice | S            | spec: a host-store board opens no IndexedDB database                      |
-| R3  | Pause a board the host has hidden                                                         | only a tab-level `visibilitychange` flush exists; a board under `display:none` keeps its listeners and timers                                                | S            | spec: hidden for 10 s, no timer fires and no frame is drawn               |
-| R4  | Settings keys under the host's name                                                       | the embedded board writes `drawnosaurus:*` localStorage keys in the host's origin                                                                            | S            | a `storagePrefix` option; spec reads the keys                             |
+| ID  | Task                                                                                      | Why it is a suspect                                                                                                                                                                                                      | Size         | Done when                                                                 |
+| --- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------- |
+| R0  | Release the canvas and the host's callbacks on `destroy()` (Univers42/draw-engine#9)      | measured 2026-12-16 in `packages/board`'s fixture: ten mount/destroy cycles leave 8 480 DOM nodes, 120 listeners and about 1 MiB of JS heap, every time; the engine's reference table keeps the canvas and the callbacks |
+| R1  | Measure, then decide whether the engine module should be freed when the last board closes | `mountBoard` loads the module once and never unloads it (`mountBoard.svelte.ts`)                                                                                                                                         | S to measure | a table of heap and resident memory across 20 open/close cycles in a host |
+| R2  | No draft store when the host supplies a store                                             | `mountBoard` passes `browser:false, readOnly:false`, so `Board.svelte:128` opens an IndexedDB draft store beside the host's own: every edit is written twice                                                             | S            | spec: a host-store board opens no IndexedDB database                      |
+| R3  | Pause a board the host has hidden                                                         | only a tab-level `visibilitychange` flush exists; a board under `display:none` keeps its listeners and timers                                                                                                            | S            | spec: hidden for 10 s, no timer fires and no frame is drawn               |
+| R4  | Settings keys under the host's name                                                       | the embedded board writes `drawnosaurus:*` localStorage keys in the host's origin                                                                                                                                        | S            | a `storagePrefix` option; spec reads the keys                             |
 
 ### Later, or not at all
 
@@ -187,15 +188,16 @@ repository alone.
    a link goes" hook that C1 needs.
 3. **C1 → C2 → F1** — the card, then the format that is mostly cards.
 4. **S1** — after C1, so cards and shapes share one colour grammar.
-5. **N1, N4, G1, S2** as the board grows; **R1–R4** as soon as each has a measurement.
+5. **N1, N4, G1, S2** as the board grows; **R0** when the engine fix is pinned; **R1–R4** as
+   soon as each has a measurement.
 
 Each of C1, C3, F1 and S1 changes a stored format or a public surface and needs its own
 decision record before code.
 
 ## Not verified
 
-- Engine-side behaviour (resize, rotate, undo depth, what `destroy()` frees) is from this
-  repository's reference pages, not from running the engine.
+- Engine-side behaviour (resize, rotate, undo depth) is from this repository's reference
+  pages, not from running the engine. What `destroy()` frees was measured: see R0.
 - The mapping of a JSON Canvas side to a fixed point, and how Obsidian treats unknown fields,
   are not stated by the specification: F1 has to test both against Obsidian itself.
 - No number in this page is a measurement.
