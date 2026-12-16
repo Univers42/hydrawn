@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
-  import { DARK_THEME, EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
+  import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
   import type {
     Camera,
     ClipboardFormatName,
@@ -47,7 +47,9 @@
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import {
+    chromeForMode,
     DEFAULT_GRID_PREFERENCE,
+    DEFAULT_INK,
     persistCanvasBackground,
     persistThemePreference,
     persistGridPreference,
@@ -193,6 +195,7 @@
     shared = null,
     theme: hostTheme,
     themeRoot,
+    themeRevision = 0,
   }: {
     scene: Scene;
     title?: string;
@@ -234,6 +237,11 @@
      * to present: `<html>` in the app, the board's own root when mounted in a shadow root.
      */
     themeRoot?: HTMLElement | undefined;
+    /**
+     * A count the host raises when it changed its own tokens under the same mode
+     * (`mountBoard`'s `refreshTheme`): the engine's colours are read off them again.
+     */
+    themeRevision?: number;
     /**
      * The scene changed. `origin` says whose change it is: "local" for the person at the
      * board, "remote" for one that arrived from a peer. Each saves only their own.
@@ -783,15 +791,25 @@
    */
   function applyTheme(): void {
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
-    const base = themeMode === "dark" ? DARK_THEME : LIGHT_THEME;
-    theme = { ...base, background: canvasBackground ?? base.background };
-    ink = themeMode === "dark" ? "#f8f9fa" : "#1e1e1e";
-    engine?.setTheme(theme);
+    // Before the tokens are read: the class is what swaps them.
     if (typeof document !== "undefined") {
       themeHost().classList.toggle("dark", themeMode === "dark");
     }
+    const inkBefore = ink;
+    const chrome = chromeForMode(
+      themeMode,
+      canvasBackground,
+      themeRoot ? getComputedStyle(themeRoot) : undefined,
+    );
+    theme = chrome.theme;
+    ink = chrome.ink;
+    engine?.setTheme(theme);
     const cur = engine?.getNextStyle();
-    if (cur && (cur.strokeColor === "#1e1e1e" || cur.strokeColor === "#f8f9fa")) {
+    const followsTheme =
+      cur?.strokeColor === DEFAULT_INK.light ||
+      cur?.strokeColor === DEFAULT_INK.dark ||
+      cur?.strokeColor === inkBefore;
+    if (cur && followsTheme) {
       engine?.setNextStyle({ strokeColor: ink });
       refreshStyle();
     }
@@ -816,6 +834,14 @@
   $effect(() => {
     if (hostTheme === undefined || hostTheme === untrack(() => themePreference)) return;
     themePreference = hostTheme;
+    untrack(applyTheme);
+  });
+
+  // The host changed its tokens under the same theme (`mountBoard`'s `refreshTheme`).
+  let appliedThemeRevision = untrack(() => themeRevision);
+  $effect(() => {
+    if (themeRevision === appliedThemeRevision) return;
+    appliedThemeRevision = themeRevision;
     untrack(applyTheme);
   });
 
