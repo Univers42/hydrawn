@@ -5,6 +5,7 @@ import { BoardStoreError, boardCss, createHostedStore, mountBoard } from "/dist/
 const now = () => new Date().toISOString();
 const boards = new Map();
 const calls = [];
+const thumbnails = [];
 
 const summary = ({ scene, ...rest }) => ({
   ...rest,
@@ -46,6 +47,7 @@ const bridge = {
   },
   async putThumbnail(slug, blob) {
     calls.push(["putThumbnail", slug, blob.size]);
+    thumbnails.push(blob);
   },
 };
 
@@ -57,7 +59,7 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(boardCss);
 shadow.adoptedStyleSheets = [sheet];
 
-window.__store = { boards, calls };
+window.__store = { boards, calls, thumbnails };
 window.__mount = (options = {}) => {
   window.__board = mountBoard(shadow, {
     store,
