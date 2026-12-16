@@ -155,9 +155,16 @@ for (const [chrome, width] of [
       }
       return (await cdp.send("Memory.getDOMCounters")).nodes;
     };
+    // The chrome learns its width from an observer, a frame after it is mounted. The last
+    // board destroyed stays reachable until the next one is mounted, so one destroyed
+    // before that frame is counted with the desktop's bars (286 more nodes) and the
+    // count below would depend on the race: 5 runs of 12 at 472 px.
+    const laidOut =
+      chrome === "desktop" ? /^(?!.*\b(phone|tablet)\b)/ : new RegExp(`\\b${chrome}\\b`);
     const cycle = async (): Promise<void> => {
       await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
       await expect(page.locator("canvas").first()).toBeVisible();
+      await expect(page.locator(".draw-chrome")).toHaveClass(laidOut);
       await page.evaluate(() =>
         (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
       );
