@@ -1,0 +1,21 @@
+{
+  "name": "@hydrawn/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The bridge a board's owner runs beside their AI: an MCP server over stdio on one side, the sealed link to the open tab on the other. Built to one dependency-free file the public site serves at /connect/hydrawn-mcp.mjs.",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hydrawn/ai-link": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.12",
+    "vitest": "^3.2.4"
+  }
+}

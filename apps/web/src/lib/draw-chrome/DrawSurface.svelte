@@ -135,6 +135,11 @@
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
   import type { StampedElement, ScenePatch } from "../autosave/sceneDiff.ts";
   import { liveLabel, type SaveLine } from "./status.ts";
+  import type { AiLink, AiLinkState } from "../ai/aiLink.ts";
+  import { aiChip } from "./aiConnect.ts";
+  import { BROWSER_MODE } from "../mode.ts";
+  import { relayWsUrl } from "../config.ts";
+  import { liveSocketUrl } from "../realtime/realtimeProtocol.ts";
   import { sameSecret } from "../sharing/secret.ts";
   import type { SharedLine } from "../sharing/status.ts";
   import DrawHeader from "./DrawHeader.svelte";
@@ -534,6 +539,44 @@
   let showShare = $state(false);
   /** What Share opens: the dialog of this build — `DrawModals` picks it by the mode. */
   const openShare = $derived(() => (showShare = true));
+  /**
+   * "Connect your AI": its dialog, and the link to the person's own AI as it stands. The
+   * link and its tools (`ai/aiHost.ts`) are loaded when the dialog is first opened, and
+   * the link is off until it is turned on there — a board connects to nothing unasked.
+   */
+  let showAiConnect = $state(false);
+  let aiState = $state<AiLinkState>({ status: "off" });
+  let aiCode = $state("");
+  let aiLink: AiLink | null = null;
+  /** The public build's, and only where Share is offered: a framed board has no link of its own. */
+  const aiConnectOffered = $derived(BROWSER_MODE && collaboration);
+
+  async function openAiConnect(): Promise<void> {
+    showAiConnect = true;
+    if (aiLink) return;
+    const { startAiHost } = await import("../ai/aiHost.ts");
+    if (aiLink) return;
+    aiLink = startAiHost({
+      relay: liveSocketUrl(relayWsUrl(), window.location.href),
+      board: {
+        engine: () => engine,
+        viewSize: () => {
+          const rect = canvasHost?.getBoundingClientRect();
+          return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
+        },
+        gesturing: () => dragging || textEdit !== null,
+        beforeReveal: measureRoom,
+        mermaidToElements,
+      },
+      onState: (state) => {
+        aiState = state;
+        // An AI asking to connect is a question for the person: it is put in front of them.
+        if (state.status === "asking") showAiConnect = true;
+      },
+    });
+    aiCode = aiLink.code;
+  }
+
   let showShortcuts = $state(false);
   /** The "Reset the canvas" question is open. */
   let showClear = $state(false);
@@ -2429,6 +2472,7 @@
     realtime?.disconnect();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.dispose();
+    aiLink?.turnOff();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -2765,6 +2809,7 @@
       {status}
       live={liveText}
       {shared}
+      ai={aiChip(aiState)}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
@@ -2798,6 +2843,7 @@
             onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
             onOpenShare={collaboration ? openShare : undefined}
+            onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
             onOpenPath={openPath}
@@ -3327,6 +3373,16 @@
       bind:showAi
       bind:showTemplates
       bind:showShare
+      bind:showAiConnect
+      aiLink={aiState}
+      {aiCode}
+      onAiTurnOn={() => aiLink?.turnOn()}
+      onAiTurnOff={() => aiLink?.turnOff()}
+      onAiAllow={() => aiLink?.allow()}
+      onAiDeny={() => aiLink?.deny()}
+      onAiNewCode={() => {
+        if (aiLink) aiCode = aiLink.newCode();
+      }}
       bind:showShortcuts
       bind:showClear
       bind:showPalette

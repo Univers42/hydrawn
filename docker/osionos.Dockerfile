@@ -18,12 +18,16 @@ WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc tsconfig.base.json ./
 COPY packages/contract/package.json ./packages/contract/
 COPY packages/store/package.json ./packages/store/
+COPY packages/ai-link/package.json ./packages/ai-link/
 COPY apps/web/package.json ./apps/web/
 
 RUN pnpm install --frozen-lockfile --filter "@drawnosaurus/web..."
 
 COPY packages/contract ./packages/contract
 COPY packages/store ./packages/store
+# The link to a person's own AI (`lib/ai`). Only the public build offers it, but the web
+# app is one source tree and imports it in every build.
+COPY packages/ai-link ./packages/ai-link
 COPY apps/web ./apps/web
 COPY engine/src ./engine/src
 COPY engine/pkg ./engine/pkg

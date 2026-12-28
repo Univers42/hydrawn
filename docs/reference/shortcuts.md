@@ -159,7 +159,7 @@ is the oracle's own pair — `document.activeElement` captured on mount and `.fo
 `onClose` (`Dialog.tsx@1118751f:52`, `:99-104`), matching its take
 (`Dialog.tsx@1118751f:63-68`, `Popover.tsx@1118751f:44-50`).
 
-Sixteen overlays in this app. Fourteen focus themselves on open and hand it back:
+Seventeen overlays in this app. Fifteen focus themselves on open and hand it back:
 
 | overlay                | takes the focus on | the hand-back lands on                                                          |
 | ---------------------- | ------------------ | ------------------------------------------------------------------------------- |
@@ -170,6 +170,7 @@ Sixteen overlays in this app. Fourteen focus themselves on open and hand it back
 | `DrawShortcutsDialog`  | the card           | the board                                                                       |
 | `DrawTemplatesModal`   | the card           | the board or the menu's trigger — see below                                     |
 | `DrawShareModal`       | the card           | the board                                                                       |
+| `DrawAiConnectModal`   | its first button   | the board or the menu's trigger — see below                                     |
 | `DrawMermaidModal`     | the textarea       | the board                                                                       |
 | `VectorizeDialog`      | the card           | the board — whatever opened it (the canvas menu or the palette) is gone by then |
 | the panel's board tab  | the first scene    | the board or the menu's trigger — see below                                     |
@@ -181,7 +182,7 @@ Sixteen overlays in this app. Fourteen focus themselves on open and hand it back
 Either Share dialog puts the focus in its name field instead, for someone who has never
 chosen a name (`OwnProfileRow.svelte`).
 
-The export, templates, share, mermaid and path overlays are opened from the main menu by
+The export, templates, share, AI-connect, mermaid and path overlays are opened from the main menu by
 `pick`, which runs the action and _then_ closes the menu (`:91-95`), so the menu is on its
 way out as the dialog mounts. The captured element is either the departing menu item —
 which the fallback below sends to the board — or the trigger the menu's own hand-back just

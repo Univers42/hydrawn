@@ -67,5 +67,7 @@ describes and the reader does not take is a failing test.
 - **A frame is sized around its children.** A position or a size given to a frame is ignored.
 - **The terminal agents listed are a convenience.** Their package names and commands were
   read off the npm registry on 28 December 2026; each row links to its package's page.
-- **Not here yet:** an AI drawing live into a shared board from the terminal. That is a
-  separate piece, a local MCP server that joins the room as a peer.
+- **An AI drawing live from a terminal is the other entry**, "Connect your AI…": a bridge
+  the person's AI client runs, sealed to the open tab, with tools that read the board, draw
+  on it and look at the result (`docs/reference/ai-connect.md`). Its `add_elements` takes
+  the same skeleton a sketch is made of, less frames.

@@ -56,6 +56,7 @@ ledger.
 | `.claude/skills/canvas-engine/SKILL.md` | camera maths, the keyboard bindings, the frame budget                                                                 |
 | `docs/reference/shortcuts.md`           | which chord reaches the board, when an open overlay stops it, and where the focus goes when that overlay closes       |
 | `docs/reference/dynamic-size.md`        | the "Dynamic size" setting: invariant, sizeScale, what gets a scale, rendering, style panel keys, testing             |
+| `docs/reference/ai-connect.md`          | "Connect your AI": the sealed link, the bridge the site serves, the tools, and what a board's text may never become   |
 | `docs/reference/<area>.md`              | one page per area — camera, selection, text, resize, zorder, binding, mermaid, groups, images, palette…               |
 | `BUNNY.md`                              | the six laws in full, night mode, the task loop, the report templates                                                 |
 
