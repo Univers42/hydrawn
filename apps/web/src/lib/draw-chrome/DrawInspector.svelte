@@ -10,6 +10,9 @@
   import type { StylePreset } from "./stylePresets.ts";
   import PanelSection from "./PanelSection.svelte";
   import PanelScenes from "./PanelScenes.svelte";
+  import PanelVideo from "./PanelVideo.svelte";
+  import type { RecordingFormat } from "../recording/recorder.ts";
+  import type { RecordingState } from "../recording/session.ts";
   import { nextTab, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
   import type { Slide } from "./presentation.ts";
   import { takeFocus } from "./focusHandback.ts";
@@ -84,6 +87,12 @@
     onVisitStop = () => {},
     onReorderStops = () => {},
     onPresent = () => {},
+    recording = null,
+    onRecordToggle = () => {},
+    onRecordFormat = () => {},
+    onRecordMicrophone = () => {},
+    onRecordingDownload = () => {},
+    onRecordingRemove = () => {},
   }: {
     summary: SelectionStyle;
     /**
@@ -130,6 +139,13 @@
     onVisitStop?: (frameId: string) => void;
     onReorderStops?: (frameIds: string[]) => void;
     onPresent?: () => void;
+    /** The board tab's Video section: the recording session's state, and its buttons. */
+    recording?: RecordingState | null;
+    onRecordToggle?: () => void;
+    onRecordFormat?: (format: RecordingFormat) => void;
+    onRecordMicrophone?: (on: boolean) => void;
+    onRecordingDownload?: (id: string) => void;
+    onRecordingRemove?: (id: string) => void;
   } = $props();
 
   let tabRow = $state<HTMLElement>();
@@ -340,6 +356,23 @@
       >
         <PanelScenes {stops} onVisit={onVisitStop} onReorder={onReorderStops} {onPresent} />
       </PanelSection>
+      {#if recording}
+        <PanelSection
+          id="video"
+          title="Video"
+          collapsed={collapsed.includes("video")}
+          onToggle={onToggleSection}
+        >
+          <PanelVideo
+            {recording}
+            onToggle={onRecordToggle}
+            onFormat={onRecordFormat}
+            onMicrophone={onRecordMicrophone}
+            onDownload={onRecordingDownload}
+            onRemove={onRecordingRemove}
+          />
+        </PanelSection>
+      {/if}
     </div>
   {:else}
     <div id="panel-selection" role="tabpanel" aria-labelledby="panel-tab-selection">

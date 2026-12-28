@@ -149,6 +149,9 @@
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
+  import RecordingPill from "./RecordingPill.svelte";
+  import { browserRecordingSession } from "../recording/boardRecording.ts";
+  import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import {
     keepCollapsed,
     panelPlan,
@@ -562,6 +565,18 @@
   function pickPanelTab(tab: PanelTab): void {
     if (tab === "board") openPath();
     else showPath = false;
+  }
+
+  /**
+   * Recording the board to a video file (`docs/reference/recording.md`). The session
+   * decides everything; this holds its last state for the panel and the pill to draw.
+   */
+  let recordingSession: RecordingSession | null = null;
+  let recording = $state<RecordingState | null>(null);
+
+  async function downloadRecording(id: string): Promise<void> {
+    const file = await recordingSession?.file(id);
+    if (file) downloadBlob(file.name, file.blob);
   }
   /** Each stop's number, where its frame's corner is on screen, while the editor is open. */
   const pathBadges = $derived.by(() => {
@@ -2060,6 +2075,13 @@
     dynamicSize = readDynamicSizePreference(localStorage);
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
+    recordingSession = browserRecordingSession({
+      canvas: () => canvasHost?.querySelector("canvas") ?? null,
+      slug: () => slug,
+      title: () => title,
+      onChange: (state) => (recording = state),
+    });
+    void recordingSession.load();
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
@@ -2278,6 +2300,8 @@
     pathAnim?.cancel();
     eraserTrail.clear();
     realtime?.disconnect();
+    // Leaving mid-take ends the take and keeps it.
+    void recordingSession?.dispose();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -3026,6 +3050,12 @@
         onVisitStop={visitStop}
         onReorderStops={reorderPath}
         onPresent={() => void enterPresent()}
+        {recording}
+        onRecordToggle={() => void recordingSession?.toggle()}
+        onRecordFormat={(format) => recordingSession?.setFormat(format)}
+        onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
+        onRecordingDownload={(id) => void downloadRecording(id)}
+        onRecordingRemove={(id) => void recordingSession?.remove(id)}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(preset.style)}
@@ -3080,6 +3110,10 @@
     </button>
   {/if}
 
+  {#if recording?.status === "recording"}
+    <RecordingPill elapsedMs={recording.elapsedMs} onStop={() => void recordingSession?.stop()} />
+  {/if}
+
   {#if presenting && blank}
     <div
       class="present-blank"
@@ -3096,6 +3130,10 @@
       onPrev={() => stepPresent("prev")}
       onNext={() => stepPresent("next")}
       onExit={() => void exitPresent()}
+      recording={recording?.status === "recording"}
+      onToggleRecord={recording && recording.formats.length > 0
+        ? () => void recordingSession?.toggle()
+        : undefined}
     />
   {:else if presentingPeer}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
