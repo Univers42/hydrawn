@@ -63,8 +63,9 @@ mountBoard(target, { store, slug, theme, oneInk: true, keptInk: ["#e7e9ea"] });
 
 With `oneInk`:
 
-- a new stroke is stored as `#1e1e1e` under either theme, and the quick picks are the light
-  theme's under both;
+- the default colour of a new stroke is `#1e1e1e` under either theme — a colour picked for
+  the next element is stored as picked — and the quick picks are the light theme's under
+  both;
 - under the dark theme the canvas draws every stored colour through the dark filter
   (`invert(93%) hue-rotate(180deg)`, Excalidraw's own; the engine's `darkInk`). The paper,
   the grid, the accent, handles, peer marks and a note's shadow are not filtered;

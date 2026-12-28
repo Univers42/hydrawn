@@ -40,4 +40,15 @@ describe("one ink for both themes", () => {
     expect(capped).toHaveLength(KEPT_INK_LIMIT);
     expect(capped?.slice(0, LEGACY_DARK_INKS.length)).toEqual(LEGACY_DARK_INKS);
   });
+
+  it("counts a colour once whatever its case, as the engine matches it", () => {
+    // `render/ink.rs` compares with `eq_ignore_ascii_case`: "#F8F9FA" is a legacy ink
+    // already, and a second spelling of a host colour is the same colour.
+    const chrome = withOneInk(chromeForMode("dark", null), "dark", [
+      "#F8F9FA",
+      "#E7E9EA",
+      "#e7e9ea",
+    ]);
+    expect(chrome.theme.darkInkKeep).toEqual([...LEGACY_DARK_INKS, "#E7E9EA"]);
+  });
 });
