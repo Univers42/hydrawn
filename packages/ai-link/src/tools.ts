@@ -93,14 +93,22 @@ const element = {
     start: {
       type: "object",
       description:
-        "For an arrow: the `id` of the shape in this call it starts on. The board attaches the end and routes it to the shape's edge.",
+        "For an arrow: the `id` of the shape it starts on — a shape in this call, or with `exact`, a shape already on the board by the id get_board gives. The board attaches the end and routes it to the shape's edge.",
       properties: { id: { type: "string" } },
       required: ["id"],
       additionalProperties: false,
     },
     end: {
       type: "object",
-      description: "For an arrow: the `id` of the shape in this call it ends on.",
+      description: "For an arrow: the `id` of the shape it ends on, as for `start`.",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    container: {
+      type: "object",
+      description:
+        "For a text, with `exact`: the id of a shape already on the board that has no label. The text becomes its label, sized and centred by the board; its x and y are then ignored.",
       properties: { id: { type: "string" } },
       required: ["id"],
       additionalProperties: false,
@@ -145,11 +153,16 @@ export const TOOLS: readonly ToolDefinition[] = [
     name: "add_elements",
     title: "Draw shapes, text and arrows",
     description:
-      "Adds one batch of elements as a single undo step. Lay the batch out in coordinates of your own (x right, y down, in pixels at 100% zoom): the board keeps that layout and places the whole batch centred on `at`, or in the middle of what the person is looking at. Give shapes a `label` rather than a separate text. Connect shapes with arrows whose `start` and `end` name the shapes' `id`s in the same call. Returns the elements as the board made them, with their real ids and positions.",
+      "Adds one batch of elements as a single undo step. Two ways to place it. Without `exact`: lay the batch out in coordinates of your own (x right, y down, pixels at 100% zoom) and the board keeps that layout, centring the whole batch on `at` or in the middle of the person's view — right for a first drawing. With `exact: true`: every x and y is a board coordinate and each element lands exactly there — right for adding to a drawing, beside what get_board showed you; arrows may then start or end on shapes already on the board, and a text may become an existing shape's label. Give shapes a `label` rather than a separate text. Returns the elements as the board made them, and with `exact` which board id each of your ids got.",
     inputSchema: {
       type: "object",
       properties: {
         elements: { type: "array", items: element, minItems: 1, maxItems: MAX_ELEMENTS_PER_CALL },
+        exact: {
+          type: "boolean",
+          description:
+            "Place every element at its own x, y in board coordinates, and allow references to what is already on the board. Not with `at`.",
+        },
         at: {
           ...point,
           description:
@@ -182,6 +195,53 @@ export const TOOLS: readonly ToolDefinition[] = [
         },
       },
       required: ["code"],
+      additionalProperties: false,
+    },
+    mutates: true,
+  },
+  {
+    name: "edit_elements",
+    title: "Move, restyle and rewrite elements",
+    description:
+      "Changes elements already on the board, by the ids get_board or add_elements gave, all as one undo step. For each: `x` and `y` move its top-left corner there (its label comes along and its arrows are re-routed), `style` changes its look, `text` rewrites a text or a shape's label. Leaves the person's selection alone. Says which ids it changed and which it had to leave: not on the board, locked, or held by someone else. It does not resize: delete and add again for that.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        edits: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_ELEMENTS_PER_CALL,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              x: { type: "number", description: "Where its left edge goes, in board coordinates." },
+              y: { type: "number", description: "Where its top edge goes." },
+              style: {
+                type: "object",
+                properties: {
+                  strokeColor: colour,
+                  backgroundColor: colour,
+                  fillStyle: { enum: ["solid", "hachure", "cross-hatch", "zigzag"] },
+                  strokeWidth: { type: "number" },
+                  strokeStyle: { enum: ["solid", "dashed", "dotted"] },
+                  opacity: { type: "number", minimum: 0, maximum: 100 },
+                },
+                additionalProperties: false,
+              },
+              text: {
+                type: "string",
+                maxLength: MAX_TEXT_CHARS,
+                description:
+                  "What a text says, or what a shape's label says, from now on. Empty removes it.",
+              },
+            },
+            required: ["id"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["edits"],
       additionalProperties: false,
     },
     mutates: true,

@@ -176,7 +176,20 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   "end",
   "startArrowhead",
   "endArrowhead",
+  "container",
 ]);
+
+/**
+ * The shape on the board a text asks to become the label of. Read apart from the skeleton,
+ * which has no such field: only an exact insert can name what is already there.
+ */
+function containerOf(value: unknown, index: number): string | undefined {
+  const el = record(value, `elements[${index}]`);
+  if (el.container === undefined) return undefined;
+  const what = `elements[${index}].container`;
+  if (el.type !== "text") throw new BadArgs(`${what} is for a text: the label it becomes`);
+  return string(record(el.container, what).id, `${what}.id`, MAX_ID_CHARS);
+}
 
 /** One element of a call as the skeleton `skeletonToElements` reads, every field checked. */
 function skeleton(value: unknown, index: number): Skeleton {
@@ -269,7 +282,19 @@ function addElements(board: AiBoard, args: Json): ToolResult {
     throw new BadArgs(`at most ${MAX_ELEMENTS_PER_CALL} elements a call`);
   }
   const skeletons = args.elements.map((value: unknown, index) => skeleton(value, index));
+  const containers = args.elements.map((value: unknown, index) => containerOf(value, index));
   const at = args.at === undefined ? null : point(args.at, "at");
+  if (args.exact !== undefined && typeof args.exact !== "boolean") {
+    throw new BadArgs("exact must be true or false");
+  }
+  if (args.exact === true) {
+    if (at) throw new BadArgs("exact places each element where it says: it takes no `at`");
+    if (board.busy()) return refusal(BUSY);
+    return addExactly(board, skeletons, containers);
+  }
+  if (containers.some((container) => container !== undefined)) {
+    throw new BadArgs("a text can only name a `container` on the board with exact: true");
+  }
   if (board.busy()) return refusal(BUSY);
 
   const shapes = new Set(
@@ -297,6 +322,82 @@ function addElements(board: AiBoard, args: Json): ToolResult {
   const placed = place(board, elements, at ?? viewCentre(board));
   if (!placed) return refusal(REFUSED_BATCH);
   return content({ ...placed, ...(warnings.length > 0 ? { warnings } : {}) });
+}
+
+/** Ahead of an id this file gives a skeleton that came with none; no model writes one. */
+const UNNAMED = "\u0000unnamed-";
+
+/**
+ * The batch where its own coordinates say, attached to what is already on the board.
+ *
+ * The conversion is the same as the centred insert's. What differs is the engine call
+ * under it, `insertPlaced`, and two references only that call keeps: an arrow's end, and
+ * a text's container, that name an element already on the board. Whether either holds —
+ * the element is there, can take a label, is not someone else's — is the engine's to
+ * say; this passes the id on and reports what the board then has.
+ */
+function addExactly(
+  board: AiBoard,
+  skeletons: Skeleton[],
+  containers: (string | undefined)[],
+): ToolResult {
+  const authored = skeletons.map((el) => el.id);
+  // Every skeleton named, so each can be found again once converted.
+  const named = skeletons.map((el, index) => ({ ...el, id: el.id ?? `${UNNAMED}${index}` }));
+  const shapes = new Set(named.filter((el) => ATTACHABLE.has(el.type)).map((el) => el.id));
+  const there = new Set(sceneOf(board).map((element) => element.id));
+
+  const made = new Map<string, string>();
+  let elements: DrawElementDto[];
+  try {
+    elements = skeletonToElements({ elements: named }, { ids: made });
+  } catch (error) {
+    if (error instanceof SkeletonError) return refusal(`Nothing was drawn: ${error.message}.`);
+    throw error;
+  }
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const warnings: string[] = [];
+  named.forEach((el, index) => {
+    const element = byId.get(made.get(el.id) ?? "");
+    if (!element) return;
+    for (const [key, binding] of [
+      ["start", "startBinding"],
+      ["end", "endBinding"],
+    ] as const) {
+      const id = el[key]?.id;
+      if (id === undefined || shapes.has(id)) continue;
+      if (there.has(id)) element[binding] = id;
+      else {
+        warnings.push(
+          `elements[${index}].${key} names "${id}", which is no shape in this call or on the board: that end is not attached.`,
+        );
+      }
+    }
+    const container = containers[index];
+    if (container === undefined) return;
+    if (there.has(container)) element.containerId = container;
+    else {
+      warnings.push(
+        `elements[${index}].container names "${container}", which is not on the board: it is a text of its own.`,
+      );
+    }
+  });
+
+  const given = board.insertPlaced(sceneJson(elements));
+  if (!given) return refusal(REFUSED_BATCH);
+  const onBoard = new Map(given);
+  const ids: Record<string, string> = {};
+  for (const id of authored) {
+    const now = id === undefined ? undefined : onBoard.get(made.get(id) ?? "");
+    if (id !== undefined && now) ids[id] = now;
+  }
+  const added = listed(sceneOf(board), new Set(onBoard.values()));
+  return content({
+    added: added.slice(0, LISTED_ADDED),
+    total: added.length,
+    ids,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  });
 }
 
 async function addMermaid(board: AiBoard, args: Json): Promise<ToolResult> {
@@ -358,21 +459,88 @@ function deleteElements(board: AiBoard, args: Json): ToolResult {
     ...new Set(args.ids.map((id: unknown, at) => string(id, `ids[${at}]`, MAX_ID_CHARS))),
   ];
   if (board.busy()) return refusal(BUSY);
+  // One call to the engine, so one step of undo, and the selection is the engine's to
+  // leave alone. What it will not delete — not there, locked, someone else's — it says.
+  const done = board.editElements(
+    JSON.stringify({ edits: ids.map((id) => ({ id, delete: true })) }),
+  );
+  if (!done) return refusal(BUSY);
+  return content({ deleted: done.deleted, skipped: done.skipped });
+}
 
-  const there = new Set(sceneOf(board).map((element) => element.id));
-  const wanted = ids.filter((id) => there.has(id));
-  if (wanted.length === 0) return content({ deleted: [], skipped: ids });
+const FILL_STYLES = ["solid", "hachure", "cross-hatch", "zigzag"] as const;
+const STROKE_STYLES = ["solid", "dashed", "dotted"] as const;
+const EDIT_KEYS: ReadonlySet<string> = new Set(["id", "x", "y", "style", "text"]);
 
-  // Every edit the engine has works on the selection, so the person's is borrowed and
-  // given back. What the engine would not select — held by someone else in the room —
-  // is reported, not forced.
-  const theirs = board.getSelection();
-  board.select(wanted);
-  const picked = new Set(board.getSelection());
-  const deleted = wanted.filter((id) => picked.has(id));
-  if (deleted.length > 0) board.deleteSelection();
-  board.select(theirs.filter((id) => !picked.has(id)));
-  return content({ deleted, skipped: ids.filter((id) => !picked.has(id)) });
+/** The look an edit may give: an element's own, and nothing of a text's font. */
+function editStyle(value: unknown, what: string): Json {
+  const style = record(value, what);
+  const out: Json = {};
+  for (const [key, given] of Object.entries(style)) {
+    const at = `${what}.${key}`;
+    switch (key) {
+      case "strokeColor":
+      case "backgroundColor":
+        out[key] = string(given, at, MAX_COLOUR_CHARS);
+        break;
+      case "fillStyle":
+        if (!FILL_STYLES.some((known) => known === given)) {
+          throw new BadArgs(`${at} must be one of ${FILL_STYLES.join(", ")}`);
+        }
+        out[key] = given;
+        break;
+      case "strokeStyle":
+        if (!STROKE_STYLES.some((known) => known === given)) {
+          throw new BadArgs(`${at} must be one of ${STROKE_STYLES.join(", ")}`);
+        }
+        out[key] = given;
+        break;
+      case "strokeWidth":
+      case "opacity":
+        out[key] = finite(given, at);
+        break;
+      default:
+        throw new BadArgs(`${what} has a field this tool does not take: ${key}`);
+    }
+  }
+  if (Object.keys(out).length === 0) throw new BadArgs(`${what} changes nothing`);
+  return out;
+}
+
+function editElements(board: AiBoard, args: Json): ToolResult {
+  if (!Array.isArray(args.edits) || args.edits.length === 0) {
+    throw new BadArgs("edits must be a list of at least one edit");
+  }
+  if (args.edits.length > MAX_ELEMENTS_PER_CALL) {
+    throw new BadArgs(`at most ${MAX_ELEMENTS_PER_CALL} edits a call`);
+  }
+  const edits = args.edits.map((value: unknown, index) => {
+    const what = `edits[${index}]`;
+    const edit = record(value, what);
+    for (const key of Object.keys(edit)) {
+      if (key === "delete") throw new BadArgs(`${what}: to delete, use delete_elements`);
+      if (!EDIT_KEYS.has(key)) {
+        throw new BadArgs(`${what} has a field this tool does not take: ${key}`);
+      }
+    }
+    const out: Json = { id: string(edit.id, `${what}.id`, MAX_ID_CHARS) };
+    if (edit.x !== undefined) out.x = finite(edit.x, `${what}.x`);
+    if (edit.y !== undefined) out.y = finite(edit.y, `${what}.y`);
+    if (edit.style !== undefined) out.style = editStyle(edit.style, `${what}.style`);
+    if (edit.text !== undefined) out.text = string(edit.text, `${what}.text`, MAX_TEXT_CHARS);
+    if (Object.keys(out).length === 1) throw new BadArgs(`${what} changes nothing`);
+    return out;
+  });
+  if (board.busy()) return refusal(BUSY);
+  // All of them in one call: the engine makes them one step of undo, moves each label
+  // with its shape, re-routes the arrows, and leaves the person's selection alone.
+  const done = board.editElements(JSON.stringify({ edits }));
+  if (!done) return refusal(BUSY);
+  return content({
+    edited: done.edited,
+    skipped: done.skipped,
+    elements: listed(sceneOf(board), new Set(done.edited)),
+  });
 }
 
 /**
@@ -391,6 +559,8 @@ export async function runTool(board: AiBoard, tool: string, args: unknown): Prom
         return await addMermaid(board, given);
       case "screenshot":
         return await screenshot(board);
+      case "edit_elements":
+        return editElements(board, given);
       case "delete_elements":
         return deleteElements(board, given);
       default:

@@ -28,7 +28,8 @@ complete, sensible piece of work.
 2. **Draw** — add_mermaid for structure, add_elements for a layout of your own.
 3. **screenshot** — look at it. Numbers do not show a label that spills, two shapes that
    overlap, or arrows that cross.
-4. **Fix** — delete_elements what is wrong, add it again better. Repeat 3.
+4. **Fix** — edit_elements to move, recolour or reword what is off; delete_elements what
+   is wrong. Repeat 3.
 
 Do not stop at step 2. A drawing you have not looked at is a guess.
 
@@ -46,12 +47,15 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
 
 - x grows to the right, y grows **down**. One unit is one pixel at 100% zoom.
 - A shape's x, y is its top-left corner.
-- In one add_elements call, lay everything out relative to each other from any origin
-  (starting at 0, 0 is fine). The board keeps your layout and puts the whole batch
-  **centred on \`at\`**, or in the middle of the user's view when you give no \`at\`.
-- To put a new batch beside existing content, read positions from get_board and choose
-  \`at\` so the batch's centre lands in free space. The answer to add_elements gives the
-  real ids and positions of what was made.
+- **A first drawing, on an empty board:** lay everything out relative to each other from
+  any origin (starting at 0, 0 is fine). The board keeps your layout and puts the whole
+  batch in the middle of the user's view, or centred on \`at\` when you give one.
+- **Adding to a drawing: \`exact: true\`.** Every x and y is then a board coordinate and
+  each element lands exactly there. Read get_board first: it gives every element's
+  position and size, and the area the user is looking at (\`view\`). Put new things in
+  free space beside the old, and leave a gap.
+- The answer to add_elements gives what was made, with real ids and positions; with
+  \`exact\` it also says which board id each of your \`id\`s got (\`ids\`).
 
 ## Elements
 
@@ -74,6 +78,33 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
   \`points\` for bends.
 - \`id\` is a name you choose, used only inside one call so arrows can name shapes. The
   board assigns its own ids, which get_board and the tool answers report.
+
+### Joining what is already there (\`exact: true\`)
+
+- An arrow's \`start\` or \`end\` may name a shape **already on the board**, by the id
+  get_board gave. That is how you connect two existing shapes: one arrow, both ends named.
+- A text with \`"container": { "id": "<board id>" }\` becomes the label of that shape, if
+  it has none.
+
+## Changing what is there
+
+**edit_elements** takes a list of edits and applies them all as one undo step:
+
+\`\`\`json
+{ "edits": [
+  { "id": "el-12", "x": 640, "y": 120 },
+  { "id": "el-15", "style": { "backgroundColor": "#b2f2bb", "strokeColor": "#2f9e44" } },
+  { "id": "el-9", "text": "Auth service" }
+] }
+\`\`\`
+
+- \`x\`, \`y\` move its top-left corner there. Its label comes with it and its arrows are
+  re-routed. Give one of the two to move along one axis.
+- \`style\` takes strokeColor, backgroundColor, fillStyle, strokeWidth, strokeStyle,
+  opacity.
+- \`text\` rewrites a text, or a shape's label when you give the shape's id.
+- The answer lists what was \`edited\` and what was \`skipped\` (not there, locked, or held
+  by someone else in the room) — say so to the user rather than retrying blindly.
 
 Sizes that read well: boxes about 160–220 wide and 60–90 tall for a short label; leave
 60–120 between boxes that an arrow connects, more when the arrow has a label; align boxes
@@ -101,10 +132,8 @@ small legend when it is not obvious.
 
 ## What you cannot do yet
 
-- Move, resize or restyle something that is already on the board: delete it and add it
-  again. (Arrows attached to a deleted shape are let go, not deleted.)
-- Attach an arrow to a shape from an earlier call: only shapes in the same call. To
-  connect to existing shapes, redraw that part in one call.
+- Resize or rotate something that is already on the board: delete it and add it again at
+  the size you want. (Arrows attached to a deleted shape are let go, not deleted.)
 - Images, frames, freehand strokes.
 
 ## Manners

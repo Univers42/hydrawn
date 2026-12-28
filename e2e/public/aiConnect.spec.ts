@@ -132,6 +132,120 @@ test("an AI that asks is put to the person; allowed, it draws in one step and ca
   bridge.stop();
 });
 
+/** The JSON a tool's text answer carries after its preface. */
+function answer(result: { content: { type: string; text?: string }[] }): Record<string, unknown> {
+  const text = result.content.find((item) => item.type === "text")?.text ?? "";
+  return JSON.parse(text.slice(text.indexOf("{"))) as Record<string, unknown>;
+}
+
+test("it adds beside what is there, joins it and moves it, and the person's selection is theirs", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+  const first = bridge.call("add_elements", TWO_BOXES);
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  expect((await first).isError).toBe(false);
+  await page.keyboard.press("Escape");
+
+  // What the AI reads off the board is what it then builds on.
+  const board = answer(await bridge.call("get_board"));
+  const listed = board.elements as {
+    id: string;
+    type: string;
+    x: number;
+    y: number;
+    label?: string;
+  }[];
+  const browser = listed.find((el) => el.label === "Browser")!;
+  const relayBox = listed.find((el) => el.label === "Relay")!;
+  const held = await page.evaluate(() => window.__drawEngine!.getSelection().sort());
+
+  // A new shape exactly where it says, joined to one that was already there, and a label
+  // for nothing new: an arrow between the two old boxes' neighbour and the newcomer.
+  const added = await bridge.call("add_elements", {
+    exact: true,
+    elements: [
+      {
+        type: "ellipse",
+        id: "db",
+        x: browser.x,
+        y: browser.y + 300,
+        width: 160,
+        height: 80,
+        label: { text: "Store" },
+      },
+      {
+        type: "arrow",
+        x: browser.x + 80,
+        y: browser.y + 70,
+        width: 0,
+        height: 230,
+        start: { id: browser.id },
+        end: { id: "db" },
+      },
+      {
+        type: "arrow",
+        x: relayBox.x,
+        y: relayBox.y + 70,
+        width: -160,
+        height: 230,
+        start: { id: relayBox.id },
+        end: { id: "db" },
+      },
+    ],
+  });
+  expect(added.isError, JSON.stringify(added.content)).toBe(false);
+  const made = answer(added);
+  const db = (made.ids as Record<string, string>).db!;
+  expect(made.warnings).toBeUndefined();
+
+  let scene = await sceneElements(page);
+  const store = scene.find((el) => el.id === db)!;
+  expect([store.x, store.y], "placed where it said, not centred anywhere").toEqual([
+    browser.x,
+    browser.y + 300,
+  ]);
+  const arrows = scene.filter((el) => el.type === "arrow" && el.endBinding === db);
+  expect(arrows.map((el) => el.startBinding).sort()).toEqual([browser.id, relayBox.id].sort());
+  // The selection was the person's before, and is the same after.
+  expect(await page.evaluate(() => window.__drawEngine!.getSelection().sort())).toEqual(held);
+
+  // Moved and recoloured by id, in one step: the label goes with its shape.
+  const labelBefore = scene.find((el) => el.containerId === db)!;
+  const edited = answer(
+    await bridge.call("edit_elements", {
+      edits: [
+        { id: db, x: store.x + 400, style: { backgroundColor: "#b2f2bb" } },
+        { id: relayBox.id, text: "Relay Worker" },
+      ],
+    }),
+  );
+  expect(edited).toMatchObject({ edited: [db, relayBox.id], skipped: [] });
+  scene = await sceneElements(page);
+  const moved = scene.find((el) => el.id === db)!;
+  expect(moved.x).toBe(store.x + 400);
+  expect(moved.backgroundColor).toBe("#b2f2bb");
+  expect(scene.find((el) => el.containerId === db)!.x - labelBefore.x).toBeCloseTo(400, 1);
+  expect(scene.find((el) => el.containerId === relayBox.id)!.text).toBe("Relay Worker");
+  expect(await page.evaluate(() => window.__drawEngine!.getSelection().sort())).toEqual(held);
+
+  // One Ctrl+Z takes both edits back; a second takes the whole exact batch.
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect
+    .poll(async () => (await sceneElements(page)).find((el) => el.id === db)?.x)
+    .toBe(store.x);
+  expect((await sceneElements(page)).find((el) => el.containerId === relayBox.id)!.text).toBe(
+    "Relay",
+  );
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(async () => (await sceneElements(page)).some((el) => el.id === db)).toBe(false);
+  bridge.stop();
+});
+
 test("a stranger playing the link's frames back changes nothing", async ({ page }) => {
   const relay = await aiRelay(page);
   await openApp(page);

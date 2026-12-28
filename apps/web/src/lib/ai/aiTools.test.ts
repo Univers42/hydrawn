@@ -1,7 +1,7 @@
 import type { DrawElementDto } from "@drawnosaurus/contract";
 import { TOOLS, type ToolResult } from "@hydrawn/ai-link";
 import { describe, expect, it } from "vitest";
-import type { AiBoard } from "./aiBoard.ts";
+import type { AiBoard, EngineEdits } from "./aiBoard.ts";
 import { CONTENT_PREFACE, MAX_SHOT_BYTES, runTool } from "./aiTools.ts";
 
 /**
@@ -22,6 +22,14 @@ class FakeBoard implements AiBoard {
   shotScales: number[] = [];
   mermaid: (code: string) => DrawElementDto[] = () => [];
   revealed = 0;
+  /** What `insertPlaced` was handed, call by call, as it was sent. */
+  placed: DrawElementDto[][] = [];
+  /** What `editElements` was handed, call by call. */
+  edits: Record<string, unknown>[][] = [];
+  /** The engine itself is mid-gesture: it answers nothing. */
+  engineBusy = false;
+  /** Locked, or held by someone else in the room. */
+  untouchable = new Set<string>();
   private minted = 0;
 
   exportJson(): string {
@@ -30,16 +38,62 @@ class FakeBoard implements AiBoard {
   getSelection(): string[] {
     return [...this.selection];
   }
-  select(ids: string[]): void {
-    this.selection = ids.filter((id) => this.elements.some((el) => el.id === id));
+  /**
+   * As `DrawEngine.insertPlaced`: nothing moved, every id new, a reference kept when it
+   * names something in the payload or on the board, the selection left alone.
+   */
+  insertPlaced(json: string): [string, string][] | null {
+    if (this.refuseInsert) return null;
+    const incoming = (JSON.parse(json) as { elements: DrawElementDto[] }).elements;
+    const ids = new Map(incoming.map((el) => [el.id, `el-${(this.minted += 1)}`]));
+    const there = new Set(this.elements.map((el) => el.id));
+    const kept = (id: string | null | undefined) =>
+      id ? (ids.get(id) ?? (there.has(id) ? id : undefined)) : undefined;
+    for (const el of incoming) {
+      const out: DrawElementDto = { ...el, id: ids.get(el.id)! };
+      for (const key of ["containerId", "startBinding", "endBinding"] as const) {
+        const to = kept(el[key]);
+        if (to) out[key] = to;
+        else delete out[key];
+      }
+      const label = el.boundTextId ? ids.get(el.boundTextId) : undefined;
+      if (label) out.boundTextId = label;
+      else delete out.boundTextId;
+      if (out.containerId && there.has(out.containerId)) {
+        const shape = this.elements.find((candidate) => candidate.id === out.containerId)!;
+        shape.boundTextId = out.id;
+      }
+      this.elements.push(out);
+    }
+    this.log.push(`place:${incoming.length}`);
+    this.placed.push(incoming);
+    return [...ids.entries()];
   }
-  deleteSelection(): void {
-    this.log.push(`delete:${[...this.selection].sort().join(",")}`);
-    const gone = new Set(this.selection);
-    this.elements = this.elements.filter(
-      (el) => !gone.has(el.id) && !(el.containerId && gone.has(el.containerId)),
-    );
-    this.selection = [];
+  /** As `DrawEngine.editElements`: each edit applied, and what became of each id. */
+  editElements(json: string): EngineEdits | null {
+    if (this.engineBusy) return null;
+    const { edits } = JSON.parse(json) as { edits: Record<string, unknown>[] };
+    this.log.push(`edit:${edits.length}`);
+    this.edits.push(edits);
+    const outcome: EngineEdits = { edited: [], deleted: [], skipped: [] };
+    for (const edit of edits) {
+      const id = edit.id as string;
+      const element = this.elements.find((el) => el.id === id);
+      if (!element || this.untouchable.has(id)) {
+        outcome.skipped.push(id);
+      } else if (edit.delete) {
+        this.elements = this.elements.filter((el) => el.id !== id && el.containerId !== id);
+        this.selection = this.selection.filter((held) => held !== id);
+        outcome.deleted.push(id);
+      } else {
+        if (typeof edit.x === "number") element.x = edit.x;
+        if (typeof edit.y === "number") element.y = edit.y;
+        Object.assign(element, edit.style ?? {});
+        if (typeof edit.text === "string") element.text = edit.text;
+        outcome.edited.push(id);
+      }
+    }
+    return outcome;
   }
   insertJson(json: string, at: { x: number; y: number }): boolean {
     if (this.refuseInsert) return false;
@@ -333,28 +387,35 @@ describe("delete_elements", () => {
     return board;
   };
 
-  it("removes what it names in one step, and says what it could not", async () => {
+  it("removes what it names in one step of the engine's, and says what it could not", async () => {
     const board = board3();
-    const data = dataOf(await runTool(board, "delete_elements", { ids: ["a", "ghost", "c"] }));
-    expect(board.log).toEqual(["delete:a,c"]);
-    expect(data).toMatchObject({ deleted: ["a", "c"], skipped: ["ghost"] });
+    board.untouchable.add("b");
+    const data = dataOf(await runTool(board, "delete_elements", { ids: ["a", "ghost", "b", "c"] }));
+    // One call, so one step of undo: the engine's `editElements`, a delete for each id.
+    expect(board.log).toEqual(["edit:4"]);
+    expect(board.edits[0]).toEqual([
+      { id: "a", delete: true },
+      { id: "ghost", delete: true },
+      { id: "b", delete: true },
+      { id: "c", delete: true },
+    ]);
+    expect(data).toMatchObject({ deleted: ["a", "c"], skipped: ["ghost", "b"] });
     expect(board.elements.map((el) => el.id)).toEqual(["b"]);
   });
 
-  it("gives the person their selection back, less what is gone", async () => {
+  it("leaves the selection to the engine, which leaves it to the person", async () => {
     const board = board3();
     board.selection = ["b", "c"];
     await runTool(board, "delete_elements", { ids: ["c"] });
     expect(board.selection).toEqual(["b"]);
   });
 
-  it("does nothing, and says so, when it names nothing that is there", async () => {
+  it("is told to wait when the engine is in the middle of the person's gesture", async () => {
     const board = board3();
-    board.selection = ["b"];
-    const data = dataOf(await runTool(board, "delete_elements", { ids: ["ghost"] }));
-    expect(board.log).toEqual([]);
-    expect(data).toMatchObject({ deleted: [], skipped: ["ghost"] });
-    expect(board.selection).toEqual(["b"]);
+    board.engineBusy = true;
+    const result = await runTool(board, "delete_elements", { ids: ["a"] });
+    expect(!result.ok && result.error).toMatch(/busy/i);
+    expect(board.elements).toHaveLength(3);
   });
 
   it("is refused while the person is busy, and for ids that are not ids", async () => {
@@ -364,6 +425,208 @@ describe("delete_elements", () => {
     board.isBusy = false;
     expect((await runTool(board, "delete_elements", { ids: "a" })).ok).toBe(false);
     expect((await runTool(board, "delete_elements", { ids: [] })).ok).toBe(false);
+    expect(board.log).toEqual([]);
+  });
+});
+
+describe("add_elements, exactly", () => {
+  const onBoard = (): FakeBoard => {
+    const board = new FakeBoard();
+    board.elements = [stored("api"), stored("db", { x: 600 })];
+    return board;
+  };
+
+  it("puts each element where it says, through the engine's placed insert", async () => {
+    const board = onBoard();
+    const data = dataOf(
+      await runTool(board, "add_elements", {
+        exact: true,
+        elements: [{ type: "rectangle", id: "cache", x: 300, y: -40, width: 160, height: 70 }],
+      }),
+    );
+    expect(board.log).toEqual(["place:1"]);
+    expect(board.placed[0]![0]).toMatchObject({ type: "rectangle", x: 300, y: -40 });
+    // Nothing was centred anywhere: the paste's insert was not used.
+    expect(board.insertedAt).toEqual([]);
+    expect(data.ids).toEqual({ cache: (data.added as { id: string }[])[0]!.id });
+  });
+
+  it("joins shapes that are already there, by the ids the board gave them", async () => {
+    const board = onBoard();
+    const data = dataOf(
+      await runTool(board, "add_elements", {
+        exact: true,
+        elements: [
+          {
+            type: "arrow",
+            id: "wire",
+            x: 130,
+            y: 60,
+            width: 470,
+            height: 0,
+            start: { id: "api" },
+            end: { id: "db" },
+          },
+        ],
+      }),
+    );
+    expect(board.placed[0]![0]).toMatchObject({ startBinding: "api", endBinding: "db" });
+    const made = (data.added as Record<string, unknown>[])[0]!;
+    expect(made).toMatchObject({ type: "arrow", from: "api", to: "db" });
+    expect(data.warnings).toBeUndefined();
+  });
+
+  it("joins a new shape to an old one in the same call", async () => {
+    const board = onBoard();
+    const data = dataOf(
+      await runTool(board, "add_elements", {
+        exact: true,
+        elements: [
+          { type: "ellipse", id: "queue", x: 300, y: 300, width: 120, height: 60 },
+          {
+            type: "arrow",
+            x: 60,
+            y: 100,
+            width: 240,
+            height: 200,
+            start: { id: "api" },
+            end: { id: "queue" },
+          },
+        ],
+      }),
+    );
+    const [queue, arrow] = data.added as Record<string, unknown>[];
+    expect(arrow).toMatchObject({ from: "api", to: queue!.id });
+    expect(data.ids).toEqual({ queue: queue!.id });
+  });
+
+  it("labels a shape that is already there", async () => {
+    const board = onBoard();
+    await runTool(board, "add_elements", {
+      exact: true,
+      elements: [{ type: "text", x: 0, y: 0, text: "API gateway", container: { id: "api" } }],
+    });
+    expect(board.placed[0]![0]).toMatchObject({ type: "text", containerId: "api" });
+    const listed = dataOf(await runTool(board, "get_board", {})).elements as Record<
+      string,
+      unknown
+    >[];
+    expect(listed.find((el) => el.id === "api")).toMatchObject({ label: "API gateway" });
+  });
+
+  it("says so when an arrow names something that is nowhere", async () => {
+    const board = onBoard();
+    const data = dataOf(
+      await runTool(board, "add_elements", {
+        exact: true,
+        elements: [{ type: "arrow", x: 0, y: 0, width: 50, height: 0, end: { id: "nope" } }],
+      }),
+    );
+    expect(JSON.stringify(data.warnings)).toContain("nope");
+    expect(board.placed[0]![0]!.endBinding).toBeUndefined();
+  });
+
+  it("refuses to be both exact and centred somewhere, and a container outside exact", async () => {
+    const board = onBoard();
+    const box = { type: "rectangle", x: 0, y: 0, width: 10, height: 10 };
+    for (const args of [
+      { exact: true, at: { x: 0, y: 0 }, elements: [box] },
+      { exact: "yes", elements: [box] },
+      { elements: [{ type: "text", x: 0, y: 0, text: "x", container: { id: "api" } }] },
+      { exact: true, elements: [{ ...box, container: { id: "api" } }] },
+    ]) {
+      expect((await runTool(board, "add_elements", args)).ok, JSON.stringify(args)).toBe(false);
+    }
+    expect(board.log).toEqual([]);
+  });
+
+  it("says so when the board will not take it", async () => {
+    const board = onBoard();
+    board.refuseInsert = true;
+    const box = { type: "rectangle", x: 0, y: 0, width: 10, height: 10 };
+    expect((await runTool(board, "add_elements", { exact: true, elements: [box] })).ok).toBe(false);
+  });
+});
+
+describe("edit_elements", () => {
+  const onBoard = (): FakeBoard => {
+    const board = new FakeBoard();
+    board.elements = [
+      stored("api", { boundTextId: "api-label" }),
+      stored("api-label", { type: "text", containerId: "api", text: "API" }),
+      stored("db", { x: 600 }),
+    ];
+    return board;
+  };
+
+  it("hands the engine every edit at once, so they are one step of undo", async () => {
+    const board = onBoard();
+    const data = dataOf(
+      await runTool(board, "edit_elements", {
+        edits: [
+          { id: "api", x: 40, y: 80 },
+          {
+            id: "db",
+            style: { strokeColor: "#e03131", backgroundColor: "#ffc9c9" },
+            text: "Postgres",
+          },
+        ],
+      }),
+    );
+    expect(board.log).toEqual(["edit:2"]);
+    expect(board.edits[0]).toEqual([
+      { id: "api", x: 40, y: 80 },
+      { id: "db", style: { strokeColor: "#e03131", backgroundColor: "#ffc9c9" }, text: "Postgres" },
+    ]);
+    expect(data.edited).toEqual(["api", "db"]);
+    // And how each now stands, as the board has it.
+    expect((data.elements as Record<string, unknown>[]).map((el) => [el.id, el.x, el.y])).toEqual([
+      ["api", 40, 80],
+      ["db", 600, 20],
+    ]);
+  });
+
+  it("says which it had to leave alone", async () => {
+    const board = onBoard();
+    board.untouchable.add("db");
+    const data = dataOf(
+      await runTool(board, "edit_elements", {
+        edits: [
+          { id: "db", x: 0 },
+          { id: "ghost", x: 0 },
+          { id: "api", x: 5 },
+        ],
+      }),
+    );
+    expect(data).toMatchObject({ edited: ["api"], skipped: ["db", "ghost"] });
+  });
+
+  it("is refused while the person is busy, whoever notices first", async () => {
+    const board = onBoard();
+    board.isBusy = true;
+    expect((await runTool(board, "edit_elements", { edits: [{ id: "api", x: 1 }] })).ok).toBe(
+      false,
+    );
+    board.isBusy = false;
+    board.engineBusy = true;
+    const result = await runTool(board, "edit_elements", { edits: [{ id: "api", x: 1 }] });
+    expect(!result.ok && result.error).toMatch(/busy/i);
+    expect(board.elements.find((el) => el.id === "api")!.x).toBeCloseTo(10.123456);
+  });
+
+  it.each([
+    ["no edits", {}],
+    ["an empty list", { edits: [] }],
+    ["an edit with no id", { edits: [{ x: 1 }] }],
+    ["an edit that asks for nothing", { edits: [{ id: "api" }] }],
+    ["a place that is no number", { edits: [{ id: "api", x: "1" }] }],
+    ["a field it does not know", { edits: [{ id: "api", width: 10 }] }],
+    ["a style it does not know", { edits: [{ id: "api", style: { fontFamily: 5 } }] }],
+    ["a delete, which is another tool's", { edits: [{ id: "api", delete: true }] }],
+    ["more than the cap", { edits: Array.from({ length: 501 }, () => ({ id: "api", x: 1 })) }],
+  ])("refuses %s, and touches nothing", async (_what, args) => {
+    const board = onBoard();
+    expect((await runTool(board, "edit_elements", args)).ok).toBe(false);
     expect(board.log).toEqual([]);
   });
 });

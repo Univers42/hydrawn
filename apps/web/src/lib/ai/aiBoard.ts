@@ -6,18 +6,36 @@
  */
 import type { DrawElementDto } from "@drawnosaurus/contract";
 
+/** What the engine did with each id an edit named, in the order given. */
+export interface EngineEdits {
+  edited: string[];
+  deleted: string[];
+  /** Left as they were: not there, locked, held by someone else, or asked the impossible. */
+  skipped: string[];
+}
+
 export interface AiBoard {
   /** The scene as `.osidraw` JSON (`DrawEngine.exportJson`). */
   exportJson(): string;
   getSelection(): string[];
-  /** Exactly these ids, as `DrawEngine.select`: no group grown, what a peer holds left out. */
-  select(ids: string[]): void;
-  deleteSelection(): void;
   /**
    * Places a scene centred on a board point, texts laid out and arrow ends attached, as
    * one undo step; what it placed is then the selection (`DrawEngine.insertJson`).
    */
   insertJson(json: string, at: { x: number; y: number }): boolean;
+  /**
+   * Places a scene exactly where its coordinates say, attached to what is already on the
+   * board, as one undo step, the selection left alone. The id each element was given,
+   * paired with the one it came with; null when nothing was placed
+   * (`DrawEngine.insertPlaced`).
+   */
+  insertPlaced(json: string): [authored: string, given: string][] | null;
+  /**
+   * Edits by id — moves, restyles, rewrites, deletes — as one undo step, the selection
+   * left alone. Null while the person is in the middle of something
+   * (`DrawEngine.editElements`).
+   */
+  editElements(json: string): EngineEdits | null;
   /** A point of the canvas, in screen pixels, as a point of the board. */
   screenToWorld(sx: number, sy: number): { x: number; y: number };
   /** The canvas's size on screen. */
@@ -36,9 +54,9 @@ export interface AiBoard {
 export interface BoardEngine {
   exportJson(): string;
   getSelection(): string[];
-  select(ids: string[]): void;
-  deleteSelection(): void;
   insertJson(json: string, at?: { x: number; y: number }): boolean;
+  insertPlaced(json: string): [string, string][] | null;
+  editElements(json: string): EngineEdits | null;
   screenToWorld(sx: number, sy: number): { x: number; y: number };
   exportPng(options?: { scale?: number }): Promise<Blob | null>;
   zoomToFitSelectionInViewport(): void;
@@ -69,9 +87,9 @@ export function engineBoard(deps: BoardDeps): AiBoard {
   return {
     exportJson: () => engine().exportJson(),
     getSelection: () => engine().getSelection(),
-    select: (ids) => engine().select(ids),
-    deleteSelection: () => engine().deleteSelection(),
     insertJson: (json, at) => engine().insertJson(json, at),
+    insertPlaced: (json) => engine().insertPlaced(json),
+    editElements: (json) => engine().editElements(json),
     screenToWorld: (sx, sy) => engine().screenToWorld(sx, sy),
     viewSize: () => deps.viewSize(),
     busy: () =>

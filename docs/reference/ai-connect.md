@@ -112,19 +112,46 @@ into a file people commit, with the code in it).
 
 ## The tools
 
-| tool              | engine calls                                                         |
-| ----------------- | -------------------------------------------------------------------- |
-| `read_guide`      | none — the bridge answers                                            |
-| `get_board`       | `exportJson`, `getSelection`, `screenToWorld` for the view's corners |
-| `add_elements`    | `skeletonToElements` → `insertJson`                                  |
-| `add_mermaid`     | `mermaidToElements` → `insertJson` → `zoomToFitSelectionInViewport`  |
-| `screenshot`      | `exportPng`, at the first scale whose file is small enough           |
-| `delete_elements` | `select` + `deleteSelection`, the person's selection put back        |
+| tool              | engine calls                                                                    |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `read_guide`      | none — the bridge answers                                                       |
+| `get_board`       | `exportJson`, `getSelection`, `screenToWorld` for the view's corners            |
+| `add_elements`    | `skeletonToElements` → `insertJson` (centred), or → `insertPlaced` with `exact` |
+| `add_mermaid`     | `mermaidToElements` → `insertJson` → `zoomToFitSelectionInViewport`             |
+| `edit_elements`   | `editElements`: every edit in one call                                          |
+| `screenshot`      | `exportPng`, at the first scale whose file is small enough                      |
+| `delete_elements` | `editElements`, a delete for each id                                            |
 
 **The engine law holds.** A tool places nothing and measures nothing: a batch is centred
-on a point by `insertJson`, a label is laid out by it, an arrow's ends are attached by it,
-and the view is read through `screenToWorld`. The picture's scale is chosen by the file's
-size, not by the scene's bounds.
+on a point by `insertJson` or put where it says by `insertPlaced`, a label is laid out by
+it, an arrow's ends are attached by it, a move carries its label and re-routes its arrows
+in `editElements`, and the view is read through `screenToWorld`. The picture's scale is
+chosen by the file's size, not by the scene's bounds.
+
+### Two engine methods made for this
+
+`insertJson` is a paste and every other edit works on the selection, one undo step a
+call. Both are right for a hand and wrong for a program that read ids and coordinates off
+the board a moment ago, so the engine has two calls for that caller
+(`engine/crates/draw-engine/src/engine/clipboard.rs`, `edit_by_id.rs`; no oracle —
+Excalidraw has neither):
+
+- **`insertPlaced(json)`** — the paste's insert, three things the other way: nothing is
+  offset, a reference that leaves the payload is kept when it names an element on the
+  board (an arrow's end; a text's container, which then becomes that shape's label), and
+  the selection and the tool stay the person's. It answers with the id each authored
+  element was given. `ci_insert_placed.rs`.
+- **`editElements(json)`** — edits by id as **one** step of undo. Nothing is done a second
+  way: each edit is the selection's own (`nudge_selection`, `apply_style`,
+  `set_element_text`, `delete_selection`) run with that one element selected, the steps
+  held until the last and committed once, the next style and the selection put back. It
+  refuses while a gesture, a path, a line's points or a text is in hand, and says which ids
+  it skipped: not there, locked, held by someone else. `ci_edit_elements.rs`.
+
+**VERIFIED** — in a browser, with the real engine: a shape placed at the coordinates
+given, two arrows joined to boxes that were already there, a move that carried its label,
+a relabel through the shape's id, the person's selection the same before and after, and
+one Ctrl+Z for each call (`e2e/public/aiConnect.spec.ts` › "it adds beside what is there").
 
 **OBSERVED**, 2026-12-28 — the real chain, on this machine: the built file started with
 Node 26 and spoken to over stdio; `wrangler dev` running the relay Worker; a Chromium tab
@@ -142,12 +169,13 @@ because the stack is the person's.
 
 ## Open
 
-**OPEN** — a batch lands as a whole, centred on a point. `insertJson` re-mints ids and
-returns no map, keeps a binding only when both ends are in the payload, and every other
-edit works on the selection, one undo step a call. Placing one element exactly, connecting
-two shapes that are already there, and moving or restyling by id each need an engine
-method (the five steps, `docs/reference/engine.md`). They are the next slice, and the
-owner's to start.
+**OPEN** — resizing and rotating by id. Both exist only as a gesture on a handle
+(`selection/transform.rs`), and the oracle's own exact form is its Stats panel, which this
+engine does not have. Until then an AI deletes and adds again at the size it wants.
+
+**OPEN** — a label for a shape that has none can be added (`add_elements`, a text with a
+`container`), but `edit_elements` cannot give one to a shape that never had it: its `text`
+rewrites what is there.
 
 **OPEN** — two tabs with the link on both answer a bridge, and it takes whichever answers
 first. One hosting tab at a time wants `navigator.locks`.
@@ -157,3 +185,11 @@ typed into the dialog would keep any secret out of it.
 
 **OPEN** — the server (Docker) build, the AI as a named cursor in a live room, and
 WebMCP's `document.modelContext` once Chrome ships it.
+
+## What the site tells an AI that fetches it
+
+`apps/web/static/llms.txt`: what Hydrawn is, the two ways an AI draws on it, where the
+bridge and the guide are served, and every tool by name. `aiConnect.test.ts` holds it to
+the bridge's path, the guide's path, the tool list and the menu's own spelling, so it
+cannot fall behind any of them. `static/ai-guide.md` — the text-only path's guide — ends
+with a paragraph pointing an agent with tools at this one.

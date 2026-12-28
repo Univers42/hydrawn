@@ -249,7 +249,11 @@ const NAMED_ENTITIES: Record<string, string> = {
  */
 export function skeletonToElements(
   result: SkeletonResult,
-  options: { lifelines?: boolean } = {},
+  options: {
+    lifelines?: boolean;
+    /** Filled with the id of the element each named skeleton became, first come first kept. */
+    ids?: Map<string, string>;
+  } = {},
 ): DrawElementDto[] {
   const out: DrawElementDto[] = [];
   // Every skeleton that has an id, first come first kept: what a frame lists, and what an
@@ -339,7 +343,10 @@ export function skeletonToElements(
       refused ??= error;
       continue;
     }
-    if (skeleton.id && !byId.has(skeleton.id)) byId.set(skeleton.id, elements[0]!);
+    if (skeleton.id && !byId.has(skeleton.id)) {
+      byId.set(skeleton.id, elements[0]!);
+      options.ids?.set(skeleton.id, elements[0]!.id);
+    }
     out.push(...elements);
   }
   if (out.length === 0 && refused) throw refused;
