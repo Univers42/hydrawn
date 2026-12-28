@@ -140,6 +140,11 @@ Every matrix is in **world** space and goes in front of the element's own transf
 thing that bobs rises up the page whichever way it is turned, and every member of a group
 that moves as one is handed the very same matrix.
 
+**An element that was given a joint turns and scales about it, whatever the kind**: the
+pivots in the table are for one nobody gave a joint (`docs/reference/rig.md` › "The joint
+is the pivot"). What it is pinned to, and what it does once, are on that page too; what
+follows here is one thing moving by itself.
+
 ### A mouth and an eye
 
 Both are a change of height and nothing else — as wide as it was, about the middle of its
@@ -284,7 +289,8 @@ left in the air.
   next scene at 0 while the camera flies. At the end of a play the last scene stands
   still: the show is over.
 - **Every motion is a loop.** A thing does the same thing for as long as its scene is held.
-  Nothing happens once — a head that turns, a hand that rises and stays.
+  What happens once — a head that turns, a hand that rises and stays — is an **act**
+  (`docs/reference/rig.md`), which the engine has and the panel does not yet.
 - **A grown group scales each member about its own base, and a popped one each about its
   own middle.** There is no box of the group in the reveal.
 - **One thing moving repaints the whole picture at every new moment.** A new picture is a
@@ -295,15 +301,17 @@ left in the air.
 - **A built piece passes in front of the one below it** on its way up: that is z-order.
 - **Culling uses the box at rest.** A thing that rests off screen is not painted even when
   its motion or its entrance would bring it on.
-- **`sway` turns about the bottom of the element's own box.** A leaf that sways by itself
-  comes off its branch: give it a `swing`, which turns about its first point, or sway the
+- **`sway` turns about the bottom of the element's own box** unless it has a joint. A leaf
+  that sways by itself comes off its branch: give it a joint where it grows from
+  (`docs/reference/rig.md`), a `swing`, which turns about its first point, or sway the
   group.
 - **Amount does nothing for `spin` or `blink`**, and the panel offers `wave` and `boil` on
   shapes they fall back on, and "as one" beside them on a group, where a wave is a bob and
   a boil nothing. The panel does not know the fallbacks.
 - **The panel has no row for `offset`.** A script or an AI writes it; the rows keep it.
-- **A mouth shuts towards its middle.** `talk` and `blink` scale about the middle of the
-  box, so a mouth drawn as a smile flattens rather than drops its jaw.
+- **A mouth shuts towards its middle** unless it has a joint. `talk` and `blink` scale
+  about the middle of the box, so a mouth drawn as a smile flattens rather than drops its
+  jaw; given a joint at its hinge, it shuts towards that.
 - **An element in no frame keeps a motion it was given and never plays it.** The panel
   shows it; nothing moves. The story's pen writes none there (`pen.ts`).
 - **A phone and a tablet have no Animate rows**, as for the entrances.

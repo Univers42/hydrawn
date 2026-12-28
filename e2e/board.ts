@@ -164,6 +164,21 @@ export interface SceneElement {
     /** A share of the motion's cycle it starts at, 0 to 1; absent is 0. */
     offset?: number;
   }[];
+  /** The point it turns about, in its own coordinates, and the id of what it is pinned to. */
+  joint?: { x: number; y: number; to?: string; loose?: number };
+  /** What it does once, at a time (ms) after it has arrived. */
+  acts?: {
+    at: number;
+    over?: number;
+    turn?: number;
+    dx?: number;
+    dy?: number;
+    scale?: number;
+    seen?: boolean;
+    ease?: string;
+  }[];
+  /** Milliseconds after which its acts start over. */
+  actsEvery?: number;
   scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;

@@ -250,6 +250,60 @@ const motionSchema = z.object({
   offset: finite.min(0).max(1).optional(),
 });
 
+/**
+ * Rig (`engine/crates/draw-engine/src/scene/rig.rs`, `docs/reference/rig.md`): the point
+ * an element turns about, what it is pinned to, and what it does once. No oracle. The
+ * limits mirror the engine's, which reads a value outside them as the nearest inside and
+ * never writes one.
+ */
+export const ACT_EASES = ["bounce"] as const;
+/** The most acts one element has. */
+export const MAX_ACTS = 8;
+/** The latest an act begins after its element arrived, and the longest it takes, in ms. */
+export const MAX_ACT_AT_MS = 600_000;
+export const MAX_ACT_OVER_MS = 60_000;
+/** The furthest an act turns a thing either way, in degrees: four times round. */
+export const MAX_ACT_TURN = 1440;
+export const MIN_ACT_SCALE = 0.05;
+export const MAX_ACT_SCALE = 20;
+/** The longest a thing trails behind what it is pinned to, in ms. */
+export const MAX_LOOSE_MS = 1000;
+/** How often acts may start over: from a fifth of a second to the longest list there is. */
+export const MIN_ACTS_EVERY_MS = 200;
+export const MAX_ACTS_EVERY_MS = MAX_ACT_AT_MS + MAX_ACT_OVER_MS;
+
+/**
+ * A joint: `x`, `y` in the element's own unrotated coordinates, as its points are; `to`
+ * the id of the element it is pinned to; `loose` how many milliseconds it trails behind
+ * that. Only the place is required. `to` is an id and nothing more is asked of it here:
+ * one that names nothing is read as pinned to nothing, which is how a pinned thing
+ * outlives what it was pinned to.
+ */
+const jointSchema = z.object({
+  x: finite,
+  y: finite,
+  to: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+  loose: finite.min(0).max(MAX_LOOSE_MS).optional(),
+});
+
+/**
+ * One act: `at` is required — an act with no time happens never — and the rest are
+ * optional and undefaulted, as the engine stores them: an absent `over` is 400 ms, an
+ * absent `turn`, `dx` or `dy` is 0, an absent `scale` is 1, an absent `seen` is true, and
+ * an absent `ease` is the smooth step. `dx` and `dy` are lengths like `x` and `y`: any
+ * finite number.
+ */
+const actSchema = z.object({
+  at: finite.min(0).max(MAX_ACT_AT_MS),
+  over: finite.min(0).max(MAX_ACT_OVER_MS).optional(),
+  turn: finite.min(-MAX_ACT_TURN).max(MAX_ACT_TURN).optional(),
+  dx: finite.optional(),
+  dy: finite.optional(),
+  scale: finite.min(MIN_ACT_SCALE).max(MAX_ACT_SCALE).optional(),
+  seen: z.boolean().optional(),
+  ease: z.enum(ACT_EASES).optional(),
+});
+
 const sceneTimingSchema = z.object({
   hold: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
   transition: z.enum(SCENE_TRANSITIONS).optional(),
@@ -380,6 +434,13 @@ export const drawElementSchema = z.object({
   // exactly as it did, and declared, or the schema would strip it and everything set
   // moving would be still after a reload.
   motion: z.array(motionSchema).max(MAX_MOTIONS).optional(),
+  // Where an element turns about and what it is pinned to, what it does once, and how
+  // often that starts over. Once more: optional and undefaulted, so a board saved before
+  // a rig existed reads exactly as it did, and declared, or the schema would strip them
+  // and every arm would hang still from the middle of its box after a reload.
+  joint: jointSchema.optional(),
+  acts: z.array(actSchema).max(MAX_ACTS).optional(),
+  actsEvery: finite.min(MIN_ACTS_EVERY_MS).max(MAX_ACTS_EVERY_MS).optional(),
   // The picture an image element shows. Without it here zod stripped it on the way in,
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.
