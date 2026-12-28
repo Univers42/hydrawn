@@ -3,6 +3,9 @@ node_modules
 .pnpm-store
 build
 dist
+# The AI bridge as built (`make mcp-bridge`), and what `wrangler dev` leaves behind.
+apps/web/static/connect
+.wrangler
 .svelte-kit
 coverage
 pnpm-lock.yaml

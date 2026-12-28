@@ -163,6 +163,14 @@ export interface ShapeActions {
   group: boolean;
   align: boolean;
   distribute: boolean;
+  /**
+   * The Animate section: how the selection enters when its scene is played. Ours — the
+   * oracle animates nothing — and the engine's answer, not a rule of this file: it is on
+   * whenever something selected can enter (`selectionStyle().enter`).
+   */
+  animate: boolean;
+  /** The Scene section: the selection is frames and nothing else (`selectionStyle().scene`). */
+  scene: boolean;
 }
 
 /**
@@ -206,6 +214,10 @@ export interface SelectionFacts {
    *  nothing selected) has a sides stepper or a ratio slider at all. */
   figureHasSides: boolean;
   figureHasRatio: boolean;
+  /** How the selection enters, or null when nothing selected can — the engine's own answer. */
+  enter?: object | null;
+  /** The selection's timing as scenes, or null unless it is frames alone. */
+  scene?: object | null;
 }
 
 export function getShapeActions(
@@ -269,5 +281,7 @@ export function getShapeActions(
     group: hasSelection,
     align: selection.canAlign,
     distribute: selection.canDistribute,
+    animate: (selection.enter ?? null) !== null,
+    scene: (selection.scene ?? null) !== null,
   };
 }

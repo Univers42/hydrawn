@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // A browser tab and Node 22 both: WebSocket, crypto.subtle, TextEncoder and timers are
+    // the WebWorker lib's, and nothing here may reach for a DOM or for `node:`.
+    "lib": ["ES2022", "WebWorker"],
+    "types": [],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"]
+}

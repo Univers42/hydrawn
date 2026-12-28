@@ -136,6 +136,15 @@ The dialog tells them why in a sentence. The usual causes:
 - **"Shape N … is not a shape"**: an entry in `elements` has no `"type"`.
 - **"unknown skeleton type"**: you used a type this page does not list.
 
+## If you can run tools
+
+Everything above is for an assistant that can only answer in text. If you run as an agent
+with MCP tools, the person can connect you to their board instead: they open **Connect your
+AI** in the board's main menu and follow the two steps it shows. You then read the board,
+draw on it and look at the result yourself, with no copying in between. The tools carry
+their own guide; nothing on this page applies to them except the sketch's element fields,
+which are the same.
+
 ## Limits
 
 - 5,000 elements in one sketch.

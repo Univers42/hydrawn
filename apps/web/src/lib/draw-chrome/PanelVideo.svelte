@@ -18,6 +18,7 @@
     onMicrophone,
     onDownload,
     onRemove,
+    onRecordVideo,
   }: {
     recording: RecordingState;
     onToggle: () => void;
@@ -25,6 +26,11 @@
     onMicrophone: (on: boolean) => void;
     onDownload: (id: string) => void;
     onRemove: (id: string) => void;
+    /**
+     * Plays the board scene by scene and records it, stopping when the last scene has
+     * been held. Unset on a board with no scenes: there is nothing to play.
+     */
+    onRecordVideo?: (() => void) | undefined;
   } = $props();
 
   const FORMAT_LABEL: Record<RecordingFormat, string> = { mp4: "MP4", webm: "WebM" };
@@ -80,7 +86,23 @@
     <span class="dot" aria-hidden="true"></span>
     {recordLabel}
   </button>
-  <p class="hint">Records what the board shows, without the buttons around it.</p>
+  {#if onRecordVideo}
+    <button
+      type="button"
+      class="record"
+      disabled={recording.status !== "idle"}
+      onclick={onRecordVideo}
+    >
+      <span class="dot" aria-hidden="true"></span>
+      Record the video
+    </button>
+    <p class="hint">
+      "The video" plays every scene, drawn in and held, and stops by itself. "The board" records
+      whatever it shows until you stop it.
+    </p>
+  {:else}
+    <p class="hint">Records what the board shows, without the buttons around it.</p>
+  {/if}
 {/if}
 
 <!-- Said aloud as it changes: a refused microphone and a full disk both arrive here. -->

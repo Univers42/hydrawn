@@ -289,6 +289,54 @@ describe("a frame's step on the presentation path", () => {
   });
 });
 
+describe("playback: an element's entrance and a frame's timing as a scene", () => {
+  const shape = element({ type: "rectangle" });
+  const frame = element({ type: "frame", name: "Intro" });
+
+  it("carries an entrance through, whole or in part", () => {
+    const whole = { kind: "fade", speed: "slow", with: true };
+    expect(drawElementSchema.parse({ ...shape, enter: whole }).enter).toEqual(whole);
+    expect(drawElementSchema.parse({ ...shape, enter: { kind: "pop" } }).enter).toEqual({
+      kind: "pop",
+    });
+    for (const kind of ["draw", "fade", "pop", "none"]) {
+      expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(true);
+    }
+  });
+
+  it("carries a scene's hold and transition through", () => {
+    const timing = { hold: 2500, transition: "cut" };
+    expect(drawElementSchema.parse({ ...frame, scene: timing }).scene).toEqual(timing);
+    expect(drawElementSchema.parse({ ...frame, scene: { hold: 0 } }).scene).toEqual({ hold: 0 });
+  });
+
+  it("adds neither to an element nobody animated", () => {
+    const parsed = drawElementSchema.parse(shape);
+    expect(parsed).not.toHaveProperty("enter");
+    expect(parsed).not.toHaveProperty("scene");
+    expect(parsed).toEqual(shape);
+  });
+
+  it("refuses a kind, a speed or a transition it does not know, and a hold out of range", () => {
+    const bad = [
+      { enter: { kind: "spin" } },
+      { enter: { speed: "warp" } },
+      { enter: { with: "yes" } },
+      { enter: "fade" },
+      { scene: { transition: "wipe" } },
+      { scene: { hold: -1 } },
+      { scene: { hold: 1.5 } },
+      { scene: { hold: 600_001 } },
+    ];
+    for (const fields of bad) {
+      expect(
+        drawElementSchema.safeParse({ ...frame, ...fields }).success,
+        JSON.stringify(fields),
+      ).toBe(false);
+    }
+  });
+});
+
 describe("an elbow arrow's fields", () => {
   const routed = element({
     type: "arrow",

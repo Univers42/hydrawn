@@ -42,6 +42,23 @@ describe("skeletonToElements", () => {
     expect([label!.width, label!.height]).toEqual([0, 0]);
   });
 
+  it("says which element each named skeleton became, when asked", () => {
+    // For a caller that has to find its own shapes afterwards: the AI's exact insert
+    // (`ai/aiTools.ts`) names shapes already on the board beside ones it is adding.
+    const ids = new Map<string, string>();
+    const elements = skeletonToElements(
+      {
+        elements: [node("A", 0, "Start"), node("B", 200), { type: "text", x: 0, y: 0, text: "t" }],
+      },
+      { ids },
+    );
+    const [a, b] = byType(elements, "rectangle");
+    expect([...ids.entries()]).toEqual([
+      ["A", a!.id],
+      ["B", b!.id],
+    ]);
+  });
+
   it("binds an arrow to the shapes its start and end name, label and points kept", () => {
     const elements = skeletonToElements({
       elements: [

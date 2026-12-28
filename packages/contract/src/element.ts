@@ -162,6 +162,29 @@ const figureSchema = z.object({
   ratio: finite.min(0.05).max(0.95).optional(),
 });
 
+/**
+ * Playback (`engine/crates/draw-engine/src/scene/playback.rs`): how an element comes in
+ * when its scene is played, and a frame's timing as a scene. No oracle — Excalidraw has no
+ * animation. The lists mirror the engine's `ENTER_KINDS`, `ENTER_SPEEDS` and
+ * `SCENE_TRANSITIONS` (`engine/src/types.ts`).
+ */
+export const ENTER_KINDS = ["draw", "fade", "pop", "none"] as const;
+export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
+export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
+/** The longest a scene can be told to stay: ten minutes, the engine's `MAX_HOLD_MS`. */
+export const MAX_SCENE_HOLD_MS = 600_000;
+
+const entranceSchema = z.object({
+  kind: z.enum(ENTER_KINDS).optional(),
+  speed: z.enum(ENTER_SPEEDS).optional(),
+  with: z.boolean().optional(),
+});
+
+const sceneTimingSchema = z.object({
+  hold: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
+  transition: z.enum(SCENE_TRANSITIONS).optional(),
+});
+
 export const drawElementSchema = z.object({
   id: z.string().min(1).max(MAX_ID_LENGTH),
   type: z.enum(DRAW_ELEMENT_TYPES),
@@ -272,6 +295,12 @@ export const drawElementSchema = z.object({
   // and undefaulted: a frame nobody placed carries none, and is presented after the placed
   // ones in the order it was made — how every frame was presented before the path existed.
   pathStep: finiteInt.min(0).max(MAX_ELEMENTS_PER_BOARD).optional(),
+  // How an element comes in when its scene is played, and a frame's timing as a scene.
+  // Optional and undefaulted like every field beside them: an element nobody animated
+  // carries neither. Absent from this schema they would be stripped on the way in, as
+  // `dataUrl` once was, and every animation would be gone after a reload.
+  enter: entranceSchema.optional(),
+  scene: sceneTimingSchema.optional(),
   // The picture an image element shows. Without it here zod stripped it on the way in,
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.

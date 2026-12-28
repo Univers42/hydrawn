@@ -2,6 +2,9 @@
   import type {
     Arrowhead,
     DrawElementStyle,
+    EnterKind,
+    EnterSpeed,
+    SceneTransition,
     SelectionStyle,
     StylePatch,
   } from "@osionos/draw-engine/types";
@@ -31,6 +34,14 @@
   import {
     ARROW_TYPES,
     EDGES,
+    ENTER_KIND_OPTIONS,
+    ENTER_SPEED_OPTIONS,
+    ENTER_START_OPTIONS,
+    SCENE_HOLD_RANGE,
+    SCENE_TRANSITION_OPTIONS,
+    enterStart,
+    holdSeconds,
+    readHold,
     FIGURE_KIND_OPTIONS,
     FIGURE_RATIO_RANGE,
     FIGURE_SIDES_RANGE,
@@ -101,6 +112,8 @@
     onRecordMicrophone = () => {},
     onRecordingDownload = () => {},
     onRecordingRemove = () => {},
+    onPlayScenes,
+    onRecordVideo,
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
@@ -167,6 +180,13 @@
     onRecordMicrophone?: (on: boolean) => void;
     onRecordingDownload?: (id: string) => void;
     onRecordingRemove?: (id: string) => void;
+    /**
+     * Plays the board as a video: from the selected scene (`true`) or from the first.
+     * Unset where there is nothing to play it with.
+     */
+    onPlayScenes?: ((fromSelection: boolean) => void) | undefined;
+    /** Plays the board from its first scene and records it; unset with no scene to play. */
+    onRecordVideo?: (() => void) | undefined;
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
@@ -383,7 +403,13 @@
         collapsed={collapsed.includes("scenes")}
         onToggle={onToggleSection}
       >
-        <PanelScenes {stops} onVisit={onVisitStop} onReorder={onReorderStops} {onPresent} />
+        <PanelScenes
+          {stops}
+          onVisit={onVisitStop}
+          onReorder={onReorderStops}
+          {onPresent}
+          onPlay={onPlayScenes ? () => onPlayScenes(false) : undefined}
+        />
       </PanelSection>
       {#if recording}
         <PanelSection
@@ -399,6 +425,7 @@
             onMicrophone={onRecordMicrophone}
             onDownload={onRecordingDownload}
             onRemove={onRecordingRemove}
+            {onRecordVideo}
           />
         </PanelSection>
       {/if}
@@ -799,6 +826,88 @@
           </InspectorRow>
         {/if}
       </PanelSection>
+      <!--
+        Ours: how the selection enters when its scene is played, and a scene's own timing
+        (`docs/reference/playback.md`). The oracle animates nothing. Each row writes through
+        the engine as one step, and reads `summary` back like every row above.
+      -->
+      {#if can.animate && summary.enter}
+        <PanelSection
+          id="animate"
+          title="Animate"
+          collapsed={collapsed.includes("animate")}
+          onToggle={onToggleSection}
+        >
+          <InspectorRow label="Enter">
+            <InspectorSegmented
+              ariaLabel="How it enters"
+              options={ENTER_KIND_OPTIONS}
+              value={summary.enter.kind}
+              onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
+            />
+          </InspectorRow>
+          <InspectorRow label="Start">
+            <InspectorSegmented
+              ariaLabel="When it starts"
+              options={ENTER_START_OPTIONS}
+              value={enterStart(summary.enter.with)}
+              onPick={(v) => run((e) => e.setEntrance({ with: v === "with" }))}
+            />
+          </InspectorRow>
+          <InspectorRow label="Speed">
+            <InspectorSegmented
+              ariaLabel="How fast it enters"
+              options={ENTER_SPEED_OPTIONS}
+              value={summary.enter.speed}
+              onPick={(v) => run((e) => e.setEntrance({ speed: v as EnterSpeed }))}
+            />
+          </InspectorRow>
+          <p class="section-hint">Elements enter in the order they were drawn.</p>
+        </PanelSection>
+      {/if}
+      {#if can.scene && summary.scene}
+        <PanelSection
+          id="scene"
+          title="Scene"
+          collapsed={collapsed.includes("scene")}
+          onToggle={onToggleSection}
+        >
+          <InspectorRow label="Stays for (seconds)">
+            <input
+              type="number"
+              class="hold"
+              min={SCENE_HOLD_RANGE.min}
+              max={SCENE_HOLD_RANGE.max}
+              step={SCENE_HOLD_RANGE.step}
+              aria-label="How long the finished scene stays, in seconds"
+              placeholder="mixed"
+              value={holdSeconds(summary.scene.hold) ?? ""}
+              onchange={(event) => {
+                const hold = readHold(event.currentTarget.value);
+                if (hold !== null) run((e) => e.setSceneTiming({ hold }));
+              }}
+            />
+          </InspectorRow>
+          <InspectorRow label="Then">
+            <InspectorSegmented
+              ariaLabel="How it gives way to the next scene"
+              options={SCENE_TRANSITION_OPTIONS}
+              value={summary.scene.transition}
+              onPick={(v) => run((e) => e.setSceneTiming({ transition: v as SceneTransition }))}
+            />
+          </InspectorRow>
+          {#if onPlayScenes}
+            <button
+              type="button"
+              class="play-here"
+              onmousedown={(event) => event.preventDefault()}
+              onclick={() => onPlayScenes(true)}
+            >
+              ▶ Play from here
+            </button>
+          {/if}
+        </PanelSection>
+      {/if}
       {#if hasArrange}
         <PanelSection
           id="arrange"
@@ -1027,6 +1136,50 @@
   input[type="range"] {
     width: 100%;
     accent-color: var(--accent);
+  }
+
+  .section-hint {
+    margin: 0 0 12px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  .hold {
+    height: 28px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .play-here {
+    width: 100%;
+    height: 28px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .play-here:hover {
+    background: var(--bg-hover);
+  }
+
+  .hold:focus-visible,
+  .play-here:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .arrowheads {

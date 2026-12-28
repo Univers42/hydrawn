@@ -11,6 +11,8 @@
   import DrawTemplatesModal from "./DrawTemplatesModal.svelte";
   import DrawShareModal from "./DrawShareModal.svelte";
   import DrawPublicShareModal from "./DrawPublicShareModal.svelte";
+  import DrawAiConnectModal from "./DrawAiConnectModal.svelte";
+  import type { AiLinkState } from "../ai/aiLink.ts";
   import DrawShortcutsDialog from "./DrawShortcutsDialog.svelte";
   import DrawCommandPalette from "./DrawCommandPalette.svelte";
   import DrawContextMenu from "./DrawContextMenu.svelte";
@@ -36,6 +38,14 @@
     showAi = $bindable(false),
     showTemplates = $bindable(false),
     showShare = $bindable(false),
+    showAiConnect = $bindable(false),
+    aiLink = { status: "off" },
+    aiCode = "",
+    onAiTurnOn = () => {},
+    onAiTurnOff = () => {},
+    onAiAllow = () => {},
+    onAiDeny = () => {},
+    onAiNewCode = () => {},
     showShortcuts = $bindable(false),
     showClear = $bindable(false),
     showPalette = $bindable(false),
@@ -72,6 +82,15 @@
     showAi: boolean;
     showTemplates: boolean;
     showShare: boolean;
+    /** "Connect your AI": the dialog, the link as it stands, and what its buttons do. */
+    showAiConnect?: boolean;
+    aiLink?: AiLinkState;
+    aiCode?: string;
+    onAiTurnOn?: () => void;
+    onAiTurnOff?: () => void;
+    onAiAllow?: () => void;
+    onAiDeny?: () => void;
+    onAiNewCode?: () => void;
     showShortcuts: boolean;
     /** "Reset the canvas" is asking whether to. */
     showClear?: boolean;
@@ -113,6 +132,7 @@
     else if (showAi) showAi = false;
     else if (showTemplates) showTemplates = false;
     else if (showShare) showShare = false;
+    else if (showAiConnect) showAiConnect = false;
     else if (showShortcuts) showShortcuts = false;
     else if (showMainMenu) showMainMenu = false;
     else return;
@@ -164,6 +184,19 @@
       onClose={() => (showShare = false)}
     />
   {/if}
+{/if}
+
+{#if showAiConnect}
+  <DrawAiConnectModal
+    link={aiLink}
+    code={aiCode}
+    onTurnOn={onAiTurnOn}
+    onTurnOff={onAiTurnOff}
+    onAllow={onAiAllow}
+    onDeny={onAiDeny}
+    onNewCode={onAiNewCode}
+    onClose={() => (showAiConnect = false)}
+  />
 {/if}
 
 {#if showShortcuts}

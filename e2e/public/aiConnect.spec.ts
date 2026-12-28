@@ -1,0 +1,340 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "../fixtures.ts";
+import { activeTool, sceneElements } from "../board.ts";
+import { aiRelay } from "./aiLink.ts";
+import { openApp } from "./drawing.ts";
+
+/**
+ * "Connect your AI": a person's own AI, in their terminal, drawing on the board they
+ * have open — and nothing of the board leaving the browser until they say so.
+ *
+ * `packages/ai-link` holds the link's own rules (a frame played again, a stranger on the
+ * relay, a refusal), `packages/mcp` the protocol an AI client speaks, and
+ * `apps/web/src/lib/ai/aiTools.test.ts` each tool against a fake board. This file is what
+ * a person sees, with the real page and the real engine at one end and the bridge's own
+ * code at the other (`aiLink.ts`).
+ */
+
+const dialogOf = (page: Page): Locator => page.getByRole("dialog", { name: "Connect your AI" });
+
+async function openDialog(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: /^Connect your AI/ }).click();
+  const dialog = dialogOf(page);
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** This browser's pairing code, read where a person copies it from. */
+async function codeIn(dialog: Locator): Promise<string> {
+  const setup = dialog.locator(".cmd code").nth(1);
+  await expect(setup).toContainText("hydrawn1-");
+  const code = /hydrawn1-[A-Za-z0-9_-]+/.exec((await setup.textContent()) ?? "")?.[0];
+  if (!code) throw new Error("no pairing code in the dialog");
+  return code;
+}
+
+const status = (dialog: Locator): Locator => dialog.getByRole("status");
+
+const TWO_BOXES = {
+  elements: [
+    { type: "rectangle", id: "a", x: 0, y: 0, width: 160, height: 70, label: { text: "Browser" } },
+    { type: "rectangle", id: "b", x: 320, y: 0, width: 160, height: 70, label: { text: "Relay" } },
+    { type: "arrow", x: 160, y: 35, width: 160, height: 0, start: { id: "a" }, end: { id: "b" } },
+  ],
+};
+
+test("the board connects to nothing until the link is turned on, and says so once it is", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+
+  await expect(status(dialog)).toHaveText("Off");
+  await expect(page.getByLabel("AI link", { exact: true })).toHaveCount(0);
+  // The dialog is open and has shown the code: still no socket.
+  await codeIn(dialog);
+  expect(relay.pageSockets()).toEqual({ opened: 0, open: 0 });
+
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await expect(status(dialog)).toHaveText("Waiting for your AI…");
+  expect(relay.pageSockets()).toEqual({ opened: 1, open: 1 });
+
+  // The dialog holds the keys while it is open: a tool's key is not the board's.
+  await page.keyboard.press("2");
+  expect(await activeTool(page)).toBe("select");
+
+  // And with the dialog closed, the board still says the link is on. (Where the focus
+  // lands after a dialog opened from the main menu is `docs/reference/shortcuts.md`'s
+  // known limit, the same for every such dialog, and not asserted here.)
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("AI link", { exact: true })).toHaveText("AI link on");
+});
+
+test("an AI that asks is put to the person; allowed, it draws in one step and can look at it", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const code = await codeIn(dialog);
+  // Closed: the question has to come and find the person.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  const bridge = relay.bridge(code, "Spec Client");
+  const drawing = bridge.call("add_elements", TWO_BOXES);
+
+  await expect(dialog).toBeVisible();
+  await expect(status(dialog)).toHaveText("Spec Client is asking to connect");
+  expect(await sceneElements(page), "nothing is drawn while the person is being asked").toEqual([]);
+
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  const drawn = await drawing;
+  expect(drawn.isError, JSON.stringify(drawn.content)).toBe(false);
+  await expect(status(dialog)).toHaveText("Connected: Spec Client");
+
+  // Two boxes, their two labels and the arrow between them — the arrow attached, and the
+  // labels laid out by the engine, not by what the AI sent.
+  const scene = await sceneElements(page);
+  expect(scene.map((element) => element.type).sort()).toEqual(
+    ["arrow", "rectangle", "rectangle", "text", "text"].sort(),
+  );
+  const arrow = scene.find((element) => element.type === "arrow");
+  if (!arrow) throw new Error("no arrow on the board");
+  const boxes = scene.filter((element) => element.type === "rectangle").map((el) => el.id);
+  expect(boxes).toContain(arrow.startBinding);
+  expect(boxes).toContain(arrow.endBinding);
+  const label = scene.find((element) => element.type === "text");
+  expect(label?.width, "the engine measured the label").toBeGreaterThan(0);
+
+  // It can read what it drew, under the board's ids…
+  const read = await bridge.call("get_board");
+  const text = read.content[0]?.type === "text" ? read.content[0].text : "";
+  expect(text).toContain('"label":"Browser"');
+  expect(text).toContain(String(arrow.startBinding));
+
+  // …and look at it: a PNG, whole, across the link in parts.
+  const shot = await bridge.call("screenshot");
+  const image = shot.content.find((item) => item.type === "image");
+  if (image?.type !== "image") throw new Error("the screenshot carried no picture");
+  const png = Buffer.from(image.data, "base64");
+  expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  expect(png.subarray(-8, -4).toString("latin1"), "its last chunk is there too").toBe("IEND");
+
+  // The whole batch is one step of the person's undo.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => sceneElements(page)).toEqual([]);
+  bridge.stop();
+});
+
+/** The JSON a tool's text answer carries after its preface. */
+function answer(result: { content: { type: string; text?: string }[] }): Record<string, unknown> {
+  const text = result.content.find((item) => item.type === "text")?.text ?? "";
+  return JSON.parse(text.slice(text.indexOf("{"))) as Record<string, unknown>;
+}
+
+test("it adds beside what is there, joins it and moves it, and the person's selection is theirs", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+  const first = bridge.call("add_elements", TWO_BOXES);
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  expect((await first).isError).toBe(false);
+  await page.keyboard.press("Escape");
+
+  // What the AI reads off the board is what it then builds on.
+  const board = answer(await bridge.call("get_board"));
+  const listed = board.elements as {
+    id: string;
+    type: string;
+    x: number;
+    y: number;
+    label?: string;
+  }[];
+  const browser = listed.find((el) => el.label === "Browser")!;
+  const relayBox = listed.find((el) => el.label === "Relay")!;
+  const held = await page.evaluate(() => window.__drawEngine!.getSelection().sort());
+
+  // A new shape exactly where it says, joined to one that was already there, and a label
+  // for nothing new: an arrow between the two old boxes' neighbour and the newcomer.
+  const added = await bridge.call("add_elements", {
+    exact: true,
+    elements: [
+      {
+        type: "ellipse",
+        id: "db",
+        x: browser.x,
+        y: browser.y + 300,
+        width: 160,
+        height: 80,
+        label: { text: "Store" },
+      },
+      {
+        type: "arrow",
+        x: browser.x + 80,
+        y: browser.y + 70,
+        width: 0,
+        height: 230,
+        start: { id: browser.id },
+        end: { id: "db" },
+      },
+      {
+        type: "arrow",
+        x: relayBox.x,
+        y: relayBox.y + 70,
+        width: -160,
+        height: 230,
+        start: { id: relayBox.id },
+        end: { id: "db" },
+      },
+    ],
+  });
+  expect(added.isError, JSON.stringify(added.content)).toBe(false);
+  const made = answer(added);
+  const db = (made.ids as Record<string, string>).db!;
+  expect(made.warnings).toBeUndefined();
+
+  let scene = await sceneElements(page);
+  const store = scene.find((el) => el.id === db)!;
+  expect([store.x, store.y], "placed where it said, not centred anywhere").toEqual([
+    browser.x,
+    browser.y + 300,
+  ]);
+  const arrows = scene.filter((el) => el.type === "arrow" && el.endBinding === db);
+  expect(arrows.map((el) => el.startBinding).sort()).toEqual([browser.id, relayBox.id].sort());
+  // The selection was the person's before, and is the same after.
+  expect(await page.evaluate(() => window.__drawEngine!.getSelection().sort())).toEqual(held);
+
+  // Moved and recoloured by id, in one step: the label goes with its shape.
+  const labelBefore = scene.find((el) => el.containerId === db)!;
+  const edited = answer(
+    await bridge.call("edit_elements", {
+      edits: [
+        { id: db, x: store.x + 400, style: { backgroundColor: "#b2f2bb" } },
+        { id: relayBox.id, text: "Relay Worker" },
+      ],
+    }),
+  );
+  expect(edited).toMatchObject({ edited: [db, relayBox.id], skipped: [] });
+  scene = await sceneElements(page);
+  const moved = scene.find((el) => el.id === db)!;
+  expect(moved.x).toBe(store.x + 400);
+  expect(moved.backgroundColor).toBe("#b2f2bb");
+  expect(scene.find((el) => el.containerId === db)!.x - labelBefore.x).toBeCloseTo(400, 1);
+  expect(scene.find((el) => el.containerId === relayBox.id)!.text).toBe("Relay Worker");
+  expect(await page.evaluate(() => window.__drawEngine!.getSelection().sort())).toEqual(held);
+
+  // One Ctrl+Z takes both edits back; a second takes the whole exact batch.
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect
+    .poll(async () => (await sceneElements(page)).find((el) => el.id === db)?.x)
+    .toBe(store.x);
+  expect((await sceneElements(page)).find((el) => el.containerId === relayBox.id)!.text).toBe(
+    "Relay",
+  );
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(async () => (await sceneElements(page)).some((el) => el.id === db)).toBe(false);
+  bridge.stop();
+});
+
+test("a stranger playing the link's frames back changes nothing", async ({ page }) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+  const drawing = bridge.call("add_elements", TWO_BOXES);
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  expect((await drawing).isError).toBe(false);
+  const before = (await sceneElements(page)).length;
+
+  expect(relay.replayAll()).toBeGreaterThan(3);
+  // Long enough for a replayed call to have run, had the page read it.
+  await page.waitForTimeout(400);
+  expect(await sceneElements(page)).toHaveLength(before);
+
+  // And the link is none the worse: the next real call still lands.
+  expect((await bridge.call("add_elements", TWO_BOXES)).isError).toBe(false);
+  expect(await sceneElements(page)).toHaveLength(before * 2);
+  bridge.stop();
+});
+
+test("turning the link off closes the socket, and the AI is told nobody is there", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+  const first = bridge.call("get_board");
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  expect((await first).isError).toBe(false);
+
+  await dialog.getByRole("button", { name: "Turn off" }).click();
+  await expect(status(dialog)).toHaveText("Off");
+  await expect.poll(() => relay.pageSockets().open).toBe(0);
+
+  const after = await bridge.call("add_elements", TWO_BOXES);
+  expect(after.isError).toBe(true);
+  const said = after.content[0]?.type === "text" ? after.content[0].text : "";
+  // What the AI is given to tell its person: where to turn it back on.
+  expect(said).toContain("Connect your AI");
+  expect(await sceneElements(page)).toEqual([]);
+  bridge.stop();
+});
+
+test("a new code replaces the old one, and the old one reaches nothing", async ({ page }) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const old = await codeIn(dialog);
+
+  await dialog.getByRole("button", { name: "New code…" }).click();
+  await dialog.getByRole("button", { name: "Make a new code" }).click();
+  await expect.poll(() => codeIn(dialog)).not.toBe(old);
+  // The link was on, and is on again — for the new code's channel.
+  await expect(status(dialog)).toHaveText("Waiting for your AI…");
+
+  const stale = relay.bridge(old);
+  const refused = await stale.call("get_board");
+  expect(refused.isError).toBe(true);
+  await expect(status(dialog)).toHaveText("Waiting for your AI…");
+  stale.stop();
+});
+
+test("the dialog fits a phone, and copies what it shows", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openApp(page);
+  const dialog = await openDialog(page);
+
+  const card = await dialog.locator(".modal-card").boundingBox();
+  expect(card?.height ?? 0).toBeLessThanOrEqual(640);
+  expect(card?.width ?? 0).toBeLessThanOrEqual(360);
+
+  // The download line is the site's own file, and Copy puts exactly it on the clipboard.
+  const download = (await dialog.locator(".cmd code").first().textContent()) ?? "";
+  expect(download).toMatch(/\/connect\/hydrawn-mcp\.mjs$/);
+  await dialog.getByRole("button", { name: "Copy", exact: true }).first().click();
+  await expect(dialog.getByRole("button", { name: "Copied!" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(download);
+
+  // Each client has its own text; a settings-file client gets a block that parses.
+  await dialog.getByRole("button", { name: "Cursor" }).click();
+  const block = (await dialog.locator(".cmd code").nth(1).textContent()) ?? "";
+  expect(Object.keys(JSON.parse(block) as object)).toEqual(["mcpServers"]);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
