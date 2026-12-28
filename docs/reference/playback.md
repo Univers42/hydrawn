@@ -77,6 +77,38 @@ it. A step by hand (an arrow key, Next) takes the show back from the player.
 **Record the video**, in the Video section, plays from the first scene, records, and stops
 by itself when the last scene has had its hold.
 
+## Export, frame by frame
+
+The recorder films the board as it plays, so a slow computer makes a slow video. The export
+does not film: it **steps**. `planShots` (`export/videoExport.ts`) lists every picture of the
+video — a moment of a scene, or a point on the camera's flight between two — and
+`renderVideo` puts each on the board, waits for it to be painted, and takes it, however long
+that takes. Every frame is exactly `1/fps` apart, and the file is the same on every machine.
+
+| what                                                                | where                   |
+| ------------------------------------------------------------------- | ----------------------- |
+| every picture of the video, and the loop that takes them            | `export/videoExport.ts` |
+| frames to a `.webm`: EBML, clusters, cues                           | `export/webm.ts`        |
+| frames to a `.gif`: a palette, LZW                                  | `export/gif.ts`         |
+| the browser's side: a mirror canvas, `VideoEncoder`, `getImageData` | `export/boardExport.ts` |
+
+- **WebM** is encoded by the browser (`VideoEncoder`, VP9 or VP8) at the board's own size and
+  30 frames a second, and put in its container here. Every length in the file is known when
+  it is written and it has a `Duration` and cues, so any player can seek in it — which the
+  live recorder's WebM cannot promise (`docs/reference/recording.md`).
+- **GIF** is 10 frames a second and at most 480 wide. It is rendered twice — once to count the
+  colours, once to write the frames with them — so a long video is never held in memory as
+  pixels.
+- **After the camera moves, a shot waits.** The engine paints a moving camera quickly and
+  comes back for the full picture once it is still (`docs/reference/rendering.md`), so a
+  shot after a move waits for that second paint.
+- The file is kept with the takes, under the drawing's name, and downloads like one.
+
+The two encoders are this project's own, not packages: the repo holds every dependency for
+seven days and a new one needs the owner's word, and a GIF and a video-only WebM are small,
+old and fully specified. Each is tested against a reader written from its format, and against
+the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that matters.
+
 ## Known limits
 
 - **A stroke is traced at an even speed.** A freehand element stores its points and not when
@@ -89,8 +121,15 @@ by itself when the last scene has had its hold.
 - **A phone and a tablet have no Animate or Scene rows yet.** Their compact style chrome
   (`docs/reference/mobile.md`) does not carry them; a board animated on a desktop still
   plays there.
-- **The recording is the live recorder's**: a slow computer records a slow video. A
-  frame-exact export is not here yet.
+- **Record the video is the live recorder's**: a slow computer records a slow video. The
+  export above is the one that is the same everywhere.
+- **No MP4 from the export.** A browser's `VideoEncoder` gives H.264 frames, but an MP4's
+  container is not written here. MP4 comes from the live recorder, where the browser
+  records it.
+- **A GIF has 256 colours**, the most used of the video's. An antialiased edge can come out
+  a shade off; a photograph on the board will band.
+- **An export needs the tab in front.** A tab in the background is given no frames to draw,
+  and the export waits.
 - **An arrow with a label shows the gap for its label** before the label has faded in.
 
 ## Tests
@@ -101,6 +140,12 @@ by itself when the last scene has had its hold.
   stroked sets in order, a stroke between its samples, a text never cut inside a letter.
 - `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added.
 - `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock.
+- `apps/web/…/export/*.test.ts` — the plan of shots, the loop's order and its cancelling;
+  a GIF read back pixel for pixel through a full code table; a WebM walked as the tree it
+  claims to be, its cues pointing at its clusters.
+- `e2e/videoExport.spec.ts` — a `<video>` plays the WebM at the length its scenes say and
+  seeks to its middle; the browser's `ImageDecoder` counts the GIF's frames; a cancelled
+  export keeps nothing.
 - `e2e/playback.spec.ts` — the rows write and read back; while paused an element that has
   not begun has no ink on the canvas; the drawing is untouched by a play; Record the video
   ends by itself with a take kept.

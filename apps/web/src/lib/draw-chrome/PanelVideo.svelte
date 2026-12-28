@@ -4,6 +4,7 @@
   import { formatBytes, formatElapsed, type RecordingFormat } from "../recording/recorder.ts";
   import { totalBytes } from "../recording/recordingStore.ts";
   import { UNSAVED, type RecordingState } from "../recording/session.ts";
+  import { EXPORT_LABEL, type ExportFormat } from "../export/boardExport.ts";
 
   /**
    * The board tab's Video section: record the board, and keep, download or delete what
@@ -19,6 +20,8 @@
     onDownload,
     onRemove,
     onRecordVideo,
+    exportFormats = [],
+    onExport = () => {},
   }: {
     recording: RecordingState;
     onToggle: () => void;
@@ -31,6 +34,9 @@
      * been held. Unset on a board with no scenes: there is nothing to play.
      */
     onRecordVideo?: (() => void) | undefined;
+    /** The formats the board can be exported in, frame by frame. Empty: no such row. */
+    exportFormats?: readonly ExportFormat[];
+    onExport?: (format: ExportFormat) => void;
   } = $props();
 
   const FORMAT_LABEL: Record<RecordingFormat, string> = { mp4: "MP4", webm: "WebM" };
@@ -103,6 +109,29 @@
   {:else}
     <p class="hint">Records what the board shows, without the buttons around it.</p>
   {/if}
+{/if}
+
+<!--
+  The other way to a video: not filmed as it plays, but rendered a frame at a time
+  (`export/videoExport.ts`). Offered whatever the browser records, since it records nothing.
+-->
+{#if exportFormats.length > 0}
+  <div class="export">
+    <span class="label">Export, frame by frame</span>
+    <div class="formats">
+      {#each exportFormats as format (format)}
+        <button
+          type="button"
+          class="record"
+          disabled={recording.status !== "idle"}
+          onclick={() => onExport(format)}
+        >
+          Export as {EXPORT_LABEL[format]}
+        </button>
+      {/each}
+    </div>
+    <p class="hint">Every frame is rendered, so the video is smooth on any computer.</p>
+  </div>
 {/if}
 
 <!-- Said aloud as it changes: a refused microphone and a full disk both arrive here. -->
@@ -255,6 +284,30 @@
     .record.active .dot {
       animation: none;
     }
+  }
+
+  .export {
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .formats {
+    display: flex;
+    gap: 4px;
+  }
+
+  .formats .record {
+    flex: 1;
+    padding: 0 4px;
   }
 
   .takes {
