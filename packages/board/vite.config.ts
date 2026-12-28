@@ -2,7 +2,7 @@ import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import { inlineCss } from "./src/inlineCss.ts";
+import { inlineCssInChunks } from "./src/inlineCss.ts";
 
 const engineSrc = fileURLToPath(new URL("../../engine/src", import.meta.url));
 
@@ -20,9 +20,11 @@ function boardCss(): Plugin {
         throw new Error(`expected one stylesheet in the library build, found ${sheets.length}`);
       }
       const css = String(sheets[0].source);
-      const entry = Object.values(bundle).find((file) => file.type === "chunk" && file.isEntry);
-      if (entry?.type !== "chunk") throw new Error("the library build has no entry chunk");
-      entry.code = inlineCss(entry.code, css);
+      // Every chunk, not the entry alone: which one holds the placeholder is the
+      // bundler's choice (`inlineCssInChunks`). The chunks are the bundle's own objects,
+      // so writing `code` on one is writing the file.
+      const chunks = Object.values(bundle).filter((file) => file.type === "chunk");
+      inlineCssInChunks(chunks, css);
     },
   };
 }
