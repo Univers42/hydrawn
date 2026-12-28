@@ -41,6 +41,14 @@ that broke: red tests, wrong geometry on the canvas, a fix that "didn't work". B
 debugging behaviour in a worktree, run `make stale` — and if the engine moved, `make wasm`
 and re-run, rather than reading the failures as a product bug.
 
+**The rule itself has a check: `bash scripts/assert-wasm-freshness.sh`.** It asks `make -n`
+whether a crate newer than the pkg plans a rebuild, and whether an up-to-date pkg is left
+alone — the dependency graph, not a build, so it takes a second. CI runs it ("Stale WASM
+cannot ship"), and it runs on a Mac as well as on Linux: it sets timestamps with `touch -t`
+rather than GNU's `touch -d '1 hour ago'`. It answers by moving the timestamps of the pkg
+and of one crate file, and puts both back as it found them, so running it on a working
+checkout does not make the next gate rebuild the engine or miss a stale one.
+
 `make wasm` is also how you recover a `Permission denied` on `engine/pkg`: it was left
 root-owned. Fix it with
 `docker run --rm -v "$W/engine":/e alpine chown -R 1000:1000 /e/pkg` and rebuild. Never
