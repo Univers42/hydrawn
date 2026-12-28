@@ -85,8 +85,8 @@ const PINNED: ReadonlyArray<{ what: string; pattern: RegExp; line: number }> = [
     pattern: /^pub const DEFAULT_EXPORT_PADDING: f64 = /,
     line: 18,
   },
-  { what: "pixel_width", pattern: /\(self\.width \* self\.scale\)\.trunc\(\) as u32/, line: 207 },
-  { what: "pixel_height", pattern: /\(self\.height \* self\.scale\)\.trunc\(\) as u32/, line: 212 },
+  { what: "pixel_width", pattern: /\(self\.width \* self\.scale\)\.trunc\(\) as u32/, line: 244 },
+  { what: "pixel_height", pattern: /\(self\.height \* self\.scale\)\.trunc\(\) as u32/, line: 249 },
 ];
 
 /**

@@ -25,10 +25,11 @@
     fitCamera,
     flight,
     focusCamera,
+    naturalZoom,
     persistFocusModePreference,
     readFocusModePreference,
     setCameraExact,
-    zoomPercent,
+    zoomReadout,
     type CameraAnimation,
     type CameraLike,
   } from "./camera.ts";
@@ -152,8 +153,10 @@
   import type { StampedElement, ScenePatch } from "../autosave/sceneDiff.ts";
   import { liveLabel, type SaveLine } from "./status.ts";
   import type { AiLink, AiLinkState } from "../ai/aiLink.ts";
-  import { aiChip } from "./aiConnect.ts";
-  import { BROWSER_MODE } from "../mode.ts";
+  import type { AiPointer } from "../ai/aiPointer.ts";
+  import type { WebToolsSwitch } from "../ai/webTools.ts";
+  import { readWebToolsPreference } from "../ai/webToolsPreference.ts";
+  import { aiChip, aiConnectOffered as aiConnectIsOffered } from "./aiConnect.ts";
   import { relayWsUrl } from "../config.ts";
   import { liveSocketUrl } from "../realtime/realtimeProtocol.ts";
   import { sameSecret } from "../sharing/secret.ts";
@@ -490,7 +493,7 @@
       editorRevision += 1;
     });
   });
-  let zoom = $state(100);
+  let zoom = $state(zoomReadout(1));
   let contentVisible = $state(true);
   let currentCamera = $state<Camera | undefined>(undefined);
   let menu = $state<{
@@ -617,31 +620,110 @@
   let aiState = $state<AiLinkState>({ status: "off" });
   let aiCode = $state("");
   let aiLink: AiLink | null = null;
-  /** The public build's, and only where Share is offered: a framed board has no link of its own. */
-  const aiConnectOffered = $derived(BROWSER_MODE && collaboration);
+  /** The connected AI's cursor, where it last changed something (`ai/aiPointer.ts`). */
+  let aiCursor = $state<PeerCursor | null>(null);
+  let aiPointer: AiPointer | null = null;
+  /** What the AI is to the room, after this person's own id (`guestId`). */
+  const AI_GUEST = "ai";
+  /**
+   * WebMCP (`ai/webTools.ts`): whether the board's tools are offered to this browser's own
+   * agent — null where the browser has none, and nothing of it is shown. The switch is
+   * made on first use; `webToolsGone` is the page going before it was.
+   */
+  let aiWebTools = $state<{ on: boolean } | null>(null);
+  let webToolsSwitch: WebToolsSwitch | null = null;
+  let webToolsGone = false;
+  /** Where Share is offered and the page can seal a link: see `aiConnectOffered`. */
+  const aiConnectOffered = $derived(
+    aiConnectIsOffered({
+      collaboration,
+      canSeal: typeof crypto !== "undefined" && crypto.subtle !== undefined,
+    }),
+  );
+
+  /** The board as the AI's tools reach it (`ai/aiBoard.ts`): the engine's, and no more. */
+  const aiBoard = {
+    engine: () => engine,
+    viewSize: () => {
+      const rect = canvasHost?.getBoundingClientRect();
+      return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
+    },
+    gesturing: () => dragging || textEdit !== null,
+    beforeReveal: measureRoom,
+    mermaidToElements,
+  };
+
+  /** The AI's cursor: shown here beside the room's, and to the room as a collaborator. */
+  async function aiPointerNow(): Promise<AiPointer> {
+    if (aiPointer) return aiPointer;
+    const { AiPointer } = await import("../ai/aiHost.ts");
+    aiPointer ??= new AiPointer(AI_GUEST, (cursor) => {
+      // Drawn by the component that draws everyone's, as one more of them.
+      aiCursor = cursor ? { ...cursor, pointed: true, lastActive: Date.now() } : null;
+      if (cursor) realtime?.sendGuestCursor({ what: AI_GUEST, ...cursor }, cursor.x, cursor.y);
+      else realtime?.sendGuestLeave(AI_GUEST);
+    });
+    return aiPointer;
+  }
+
+  /**
+   * Offers the board's tools to this browser's own agent, or takes them back. The
+   * person's switch, kept per browser; nothing is registered until it is on.
+   */
+  async function setWebTools(on: boolean): Promise<void> {
+    const host = await import("../ai/aiHost.ts");
+    const manager = host.toolManagerOf(window);
+    if (!manager) return;
+    // One switch for the page's life, and whose turn it is settled inside it
+    // (`webToolsSwitch`): thrown on and off before the board was ready, off stands.
+    webToolsSwitch ??= host.webToolsSwitch(manager, async () => {
+      const pointer = await aiPointerNow();
+      return host.boardTools({ board: aiBoard, onPoint: (at) => pointer.at(at) });
+    });
+    if (webToolsGone) {
+      webToolsSwitch.stop();
+      return;
+    }
+    try {
+      host.persistWebToolsPreference(window.localStorage, on);
+    } catch {
+      // Private browsing: the choice lasts as long as the page.
+    }
+    aiWebTools = { on };
+    await webToolsSwitch.set(on);
+  }
+
+  /** At start-up: the switch is offered where the browser has an agent, and kept on. */
+  function offerWebTools(): void {
+    if (!aiConnectOffered || !("toolManager" in window)) return;
+    aiWebTools = { on: false };
+    let storage: Storage | null = null;
+    try {
+      storage = window.localStorage;
+    } catch {
+      // Private browsing: nothing was kept, and the switch starts off.
+    }
+    if (readWebToolsPreference(storage)) void setWebTools(true);
+  }
 
   async function openAiConnect(): Promise<void> {
     showAiConnect = true;
     if (aiLink) return;
     const { startAiHost } = await import("../ai/aiHost.ts");
+    const pointer = await aiPointerNow();
     if (aiLink) return;
     aiLink = startAiHost({
       relay: liveSocketUrl(relayWsUrl(), window.location.href),
-      board: {
-        engine: () => engine,
-        viewSize: () => {
-          const rect = canvasHost?.getBoundingClientRect();
-          return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
-        },
-        gesturing: () => dragging || textEdit !== null,
-        beforeReveal: measureRoom,
-        mermaidToElements,
-      },
+      board: aiBoard,
       onState: (state) => {
         aiState = state;
         // An AI asking to connect is a question for the person: it is put in front of them.
         if (state.status === "asking") showAiConnect = true;
+        // Its cursor carries the name it connected under, and goes when it does.
+        if (state.status === "connected") pointer.named(state.client);
+        else pointer.leave();
       },
+      onPoint: (at) => pointer.at(at),
     });
     aiCode = aiLink.code;
   }
@@ -2004,12 +2086,15 @@
   /** Eases the camera in on the shape just entered from the keyboard. */
   function enterFocusMode(): void {
     if (!engine) return;
-    const bounds = boundsOf(engine.getSelectedElements());
+    const entered = engine.getSelectedElements();
+    const bounds = boundsOf(entered);
     if (!bounds) return;
     // Where the camera is headed, not where it is: Enter pressed while a reveal still
     // eases would otherwise come back to a camera halfway there.
     cameraBeforeFocus = engine.cameraTarget;
-    const target = focusCamera(bounds, viewportSize(), engine.camera);
+    const target = focusCamera(bounds, viewportSize(), engine.camera, {
+      natural: naturalZoom(entered),
+    });
     focusAnim?.cancel();
     focusAnim = animateCamera(engine.camera, target, (camera) => setCameraExact(engine!, camera), {
       reducedMotion: prefersReducedMotion(),
@@ -2678,6 +2763,9 @@
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.dispose();
     aiLink?.turnOff();
+    aiPointer?.leave();
+    webToolsGone = true;
+    webToolsSwitch?.stop();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -2695,7 +2783,7 @@
       const latest = pending;
       pending = null;
       if (!latest) return;
-      zoom = zoomPercent(latest.scale);
+      zoom = zoomReadout(latest.scale);
       contentVisible = engine?.contentInView() ?? true;
       // An `<iframe>` is a real element over the canvas; it has to keep up with the
       // rectangle drawn under it or it slides away as soon as anyone pans.
@@ -3095,7 +3183,7 @@
         // the peers' cursors we draw are both placed with it, and without it ours was
         // never sent and theirs sat at the corner until someone moved the camera.
         currentCamera = next.camera;
-        zoom = zoomPercent(next.camera.scale);
+        zoom = zoomReadout(next.camera.scale);
         next.setGrid(grid);
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
@@ -3106,6 +3194,7 @@
         refreshEmbedFrames();
         toldEngine = "";
         syncPeers();
+        offerWebTools();
         onReady?.(next);
       }}
       onToolChange={(next: DrawTool) => {
@@ -3345,7 +3434,7 @@
     <WelcomeHints phone={formFactor === "phone"} {collaboration} />
   {/if}
 
-  <PeerCursors {peers} camera={currentCamera} />
+  <PeerCursors peers={aiCursor ? [...peers, aiCursor] : peers} camera={currentCamera} />
 
   {#if inviteOpen}
     <CollabInvite {title} profile={inviteDraft} onJoin={onInviteJoin} />
@@ -3653,6 +3742,8 @@
       onAiNewCode={() => {
         if (aiLink) aiCode = aiLink.newCode();
       }}
+      {aiWebTools}
+      onAiWebTools={(on) => void setWebTools(on)}
       bind:showShortcuts
       bind:showClear
       bind:showPalette

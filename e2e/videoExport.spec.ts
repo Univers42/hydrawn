@@ -17,7 +17,7 @@ const inspector = (page: Page) => page.getByRole("complementary", { name: "Style
 const takes = (page: Page) => inspector(page).getByRole("list", { name: "Recordings" });
 const progress = (page: Page) => page.getByRole("dialog", { name: /^Exporting the video as / });
 
-/** One scene: a box drawn in over 0.7 s, then held `holdMs`. */
+/** One scene: a box drawn in over 0.45 s, then held `holdMs`. */
 function scene(holdMs: number): SceneElement[] {
   const frame = {
     ...rectangleElement("scene", 420, 200),
@@ -57,8 +57,8 @@ async function exportAs(page: Page, format: "WebM" | "GIF"): Promise<Buffer> {
 test("a WebM is as long as its scenes say, to the frame, and a player can seek in it", async ({
   page,
 }) => {
-  // 0.7 s of drawing and 0.3 s of hold: one second, thirty frames.
-  await openBoard(page, "export", { scene: scene(300) });
+  // 0.45 s of drawing and 0.55 s of hold: one second, thirty frames.
+  await openBoard(page, "export", { scene: scene(550) });
   const bytes = await exportAs(page, "WebM");
   expect(bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe(true);
 
@@ -99,7 +99,7 @@ test("a WebM is as long as its scenes say, to the frame, and a player can seek i
 test("a GIF has a frame for every tenth of a second, and a browser decodes every one", async ({
   page,
 }) => {
-  await openBoard(page, "export", { scene: scene(300) });
+  await openBoard(page, "export", { scene: scene(550) });
   const bytes = await exportAs(page, "GIF");
   expect(bytes.subarray(0, 6).toString("latin1")).toBe("GIF89a");
 

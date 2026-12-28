@@ -9,10 +9,12 @@ import {
   flight,
   focusCamera,
   lerpCamera,
+  naturalZoom,
   persistFocusModePreference,
   readFocusModePreference,
   setCameraExact,
   zoomPercent,
+  zoomReadout,
   type Box,
   type CameraSetter,
 } from "./camera.ts";
@@ -25,6 +27,44 @@ describe("zoomPercent", () => {
   it("rounds a fractional camera scale", () => {
     expect(zoomPercent(1.256)).toBe(126);
     expect(zoomPercent(0.333)).toBe(33);
+  });
+});
+
+describe("zoomReadout", () => {
+  it("is the whole percentage anywhere a percentage is a number worth reading", () => {
+    expect(zoomReadout(1)).toEqual({ text: "100%", spoken: "100 percent" });
+    expect(zoomReadout(1.256)).toEqual({ text: "126%", spoken: "126 percent" });
+    expect(zoomReadout(0.1)).toEqual({ text: "10%", spoken: "10 percent" });
+    expect(zoomReadout(30)).toEqual({ text: "3000%", spoken: "3000 percent" });
+    expect(zoomReadout(999.994)).toEqual({ text: "99999%", spoken: "99999 percent" });
+  });
+
+  it("keeps a decimal under 10%, where a whole number says too little", () => {
+    expect(zoomReadout(0.0533)).toEqual({ text: "5.3%", spoken: "5.3 percent" });
+    expect(zoomReadout(0.01)).toEqual({ text: "1%", spoken: "1 percent" });
+    // Never "0%": the board is not at nothing.
+    expect(zoomReadout(0.00001).text).not.toBe("0%");
+  });
+
+  it("says how many times over, past where a percentage has too many digits", () => {
+    expect(zoomReadout(1000)).toEqual({ text: "×1k", spoken: "1 thousand times" });
+    expect(zoomReadout(1234)).toEqual({ text: "×1.2k", spoken: "1.2 thousand times" });
+    expect(zoomReadout(100_000)).toEqual({ text: "×100k", spoken: "100 thousand times" });
+    expect(zoomReadout(2_540_000)).toEqual({ text: "×2.5M", spoken: "2.5 million times" });
+    expect(zoomReadout(1e10)).toEqual({ text: "×10G", spoken: "10 billion times" });
+  });
+
+  it("and how many times under, the same way", () => {
+    expect(zoomReadout(0.005)).toEqual({ text: "÷200", spoken: "1 over 200" });
+    expect(zoomReadout(0.00001)).toEqual({ text: "÷100k", spoken: "1 over 100 thousand" });
+    expect(zoomReadout(4e-7)).toEqual({ text: "÷2.5M", spoken: "1 over 2.5 million" });
+    expect(zoomReadout(1e-10)).toEqual({ text: "÷10G", spoken: "1 over 10 billion" });
+  });
+
+  it("has an answer for what is not a zoom", () => {
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(zoomReadout(bad)).toEqual({ text: "100%", spoken: "100 percent" });
+    }
   });
 });
 
@@ -69,16 +109,40 @@ describe("fitCamera", () => {
   });
 
   it("clamps to the engine's own zoom limits", () => {
-    // Asserted against what the engine answers rather than 0.1/30 written out
-    // again here: a host that re-declared its own pair would drift silently, because
+    // Asserted against what the engine answers rather than a pair written out again
+    // here: a host that re-declared its own would drift silently, because
     // `setCameraExact` re-clamps through the engine's own `zoomAt` and hides it.
-    const tiny = fitCamera({ minX: 0, minY: 0, maxX: 1, maxY: 1 }, { width: 1000, height: 1000 });
-    expect(tiny.scale).toBe(maxZoom());
-    const huge = fitCamera(
-      { minX: 0, minY: 0, maxX: 1_000_000, maxY: 1_000_000 },
+    const speck = fitCamera(
+      { minX: 0, minY: 0, maxX: 1e-12, maxY: 1e-12 },
+      { width: 1000, height: 1000 },
+    );
+    expect(speck.scale).toBe(maxZoom());
+    const cosmos = fitCamera(
+      { minX: 0, minY: 0, maxX: 1e18, maxY: 1e18 },
       { width: 100, height: 100 },
     );
-    expect(huge.scale).toBe(minZoom());
+    expect(cosmos.scale).toBe(minZoom());
+  });
+
+  it("frames a slide drawn at depth as closely as one drawn at 100%", () => {
+    // A frame a thousandth of a unit across, drawn at 100,000%: it used to be framed as
+    // if it were a unit across — a thousand times too far out, a speck on the slide.
+    const deep = fitCamera(
+      { minX: 3, minY: 4, maxX: 3.002, maxY: 4.001 },
+      { width: 1000, height: 1000 },
+      0,
+    );
+    expect(deep.scale).toBeCloseTo(1000 / 0.002, 3);
+    expect(deep.x).toBeCloseTo(500 - 3.001 * deep.scale, 3);
+  });
+
+  it("fits a box with no extent one way by the other, and a point at 100%", () => {
+    const viewport = { width: 1000, height: 500 };
+    const line = fitCamera({ minX: 0, minY: 7, maxX: 250, maxY: 7 }, viewport, 0);
+    expect(line.scale).toBeCloseTo(4, 5);
+    const point = fitCamera({ minX: 9, minY: 7, maxX: 9, maxY: 7 }, viewport, 0);
+    expect(point.scale).toBe(1);
+    expect(point).toMatchObject({ x: 500 - 9, y: 250 - 7 });
   });
 });
 
@@ -343,6 +407,19 @@ describe("flight", () => {
     }
   });
 
+  it("takes longer to go deeper, and never so long that it is a wait", () => {
+    // From a slide at 100% into a detail drawn a million times in: the old ceiling of
+    // 1800ms was a jump cut across six decades.
+    const from = frame(0, 0, 3000, 2000);
+    const six = flight(from, frame(1500, 1000, 3e-3, 2e-3), viewport).durationMs;
+    const twelve = flight(from, frame(1500, 1000, 3e-9, 2e-9), viewport).durationMs;
+    expect(six).toBeGreaterThan(1800);
+    expect(twelve).toBeGreaterThan(six);
+    expect(twelve).toBeLessThanOrEqual(6000);
+    // Anything the old range could hold flies exactly as it did.
+    expect(flight(from, frame(1350, 900, 300, 200), viewport).durationMs).toBeLessThanOrEqual(1800);
+  });
+
   it("stays finite where the formula's terms grow huge: a hair's offset, a vast zoom", () => {
     const at = (x: number, y: number, scale: number) => ({
       scale,
@@ -528,7 +605,53 @@ describe("boundsOf", () => {
   });
 });
 
+describe("a flight far in, to somewhere off-centre", () => {
+  // A PIN, green on arrival, and labelled so. Review of the change that let the camera
+  // this far in said the path — a difference of two numbers a hundred thousand million
+  // across — would be tens of pixels out for the last of the way, then snap home. Measured
+  // here it is under a thousandth of a pixel: `Math.cosh` and `Math.sinh` come from the
+  // same exponential, and their difference is exact. Nothing in the language promises
+  // that, so this holds the measurement; if it ever fails, the path wants writing as
+  // `sinh(ρs) / cosh(ρs + r0)`, which is the same number with nothing to cancel.
+  const viewport = { width: 1000, height: 800 };
+  const wide = { x: 0, y: 0, scale: 1 };
+  const deep = fitCamera(
+    { minX: 0.001 - 5e-8, minY: -5e-8, maxX: 0.001 + 5e-8, maxY: 5e-8 },
+    viewport,
+  );
+  /** How far the destination's centre is from the middle of the screen, in pixels. */
+  const off = (camera: { x: number; y: number; scale: number }) =>
+    Math.hypot(0.001 * camera.scale + camera.x - 500, camera.y - 400);
+
+  it("is on its path to a hundredth of a pixel as it lands, and as it leaves", () => {
+    expect(deep.scale).toBeCloseTo(8e9, -6);
+    const landing = flight(wide, deep, viewport);
+    for (const t of [0.99, 0.999, 0.9999, 0.99999, 0.999999]) {
+      expect(off(landing.at(t)), `landing, ${t} of the way`).toBeLessThan(0.01);
+    }
+    const leaving = flight(deep, wide, viewport);
+    for (const t of [0.000001, 0.00001, 0.0001]) {
+      expect(off(leaving.at(t)), `leaving, ${t} of the way`).toBeLessThan(0.01);
+    }
+  });
+});
+
 describe("focusCamera", () => {
+  it("never asks for a zoom the camera does not have", () => {
+    // A shape 100px wide made at the deepest zoom, entered from there: twice its own
+    // size is past the limit, and offsets worked out for a scale the engine then clamps
+    // put the shape somewhere else.
+    const bounds = { x: 0, y: 0, width: 1e-8, height: 1e-8 };
+    const camera = focusCamera(
+      bounds,
+      { width: 1000, height: 800 },
+      { x: 0, y: 0, scale: 1e10 },
+      { natural: 1e10 },
+    );
+    expect(camera.scale).toBe(1e10);
+    expect(camera.x).toBeCloseTo(500 - 0.5e-8 * 1e10, 6);
+  });
+
   const viewport = { width: 1000, height: 800 };
 
   it("zooms in so the shape fills the viewport width, minus the margin", () => {
@@ -558,6 +681,34 @@ describe("focusCamera", () => {
     const bounds = { x: 0, y: 0, width: 5000, height: 100 };
     const camera = focusCamera(bounds, viewport, { x: 0, y: 0, scale: 1.5 });
     expect(camera.scale).toBeCloseTo(1.5, 5);
+  });
+
+  it("caps at twice the size a shape made at depth was made at, not twice the board's", () => {
+    // A shape drawn at 0.001%: twenty-six million units across, 260px when it was made.
+    // Capped at the board's 200% the camera flew a hundred times in, onto its label.
+    const made = { x: 0, y: 0, width: 26_000_000, height: 13_000_000 };
+    const out = focusCamera(made, viewport, { x: 0, y: 0, scale: 0.00001 }, { natural: 0.00001 });
+    expect(out.scale).toBeLessThanOrEqual(2 * 0.00001);
+    const label = { x: 0, y: 0, width: 970_000, height: 2_500_000 };
+    const onLabel = focusCamera(
+      label,
+      viewport,
+      { x: 0, y: 0, scale: 0.00001 },
+      { natural: 0.00001 },
+    );
+    expect(onLabel.scale).toBeCloseTo(2 * 0.00001, 12);
+    // And a shape drawn at 100,000% is brought in as far as one drawn at 100% is.
+    const deep = { x: 5, y: 5, width: 0.0005, height: 0.0002 };
+    const inn = focusCamera(deep, viewport, { x: 0, y: 0, scale: 100_000 }, { natural: 100_000 });
+    expect(inn.scale).toBeCloseTo(200_000, 6);
+  });
+
+  it("reads the size a selection was made at off the largest thing in it", () => {
+    expect(naturalZoom([])).toBe(1);
+    expect(naturalZoom([{}, { sizeScale: undefined }])).toBe(1);
+    expect(naturalZoom([{ sizeScale: 0.001 }, { sizeScale: 0.002 }])).toBe(500);
+    expect(naturalZoom([{ sizeScale: 1000 }, {}])).toBe(0.001);
+    expect(naturalZoom([{ sizeScale: Number.NaN }, { sizeScale: -3 }])).toBe(1);
   });
 
   it("a custom maxScale overrides the default 2x cap", () => {

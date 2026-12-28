@@ -24,10 +24,33 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
 
 ## The story: "Mia & Pip go around the world"
 
-Seven scenes on one sheet, about two minutes. The first scene is the whole sheet — a title
+Seven scenes on one sheet, about 45 seconds. The first scene is the whole sheet — a title
 and the route — each country is a scene somewhere on it that the camera flies into, and the
 last pulls back to show every stop drawn. Scenes not reached yet are blank paper while it
 plays, which is what makes the overview work.
+
+### What the episode does
+
+The story was first cut by guess — full-page decors, sentences typed in bubbles, every
+stroke in its turn — and ran two minutes, slow. So one episode of the series
+("Comment on fait une carte de géographie ?", 102 s, from the producer's own site) was
+taken apart at five frames a second, in a scratch folder and nowhere else, and this is
+what it does:
+
+|                         | the episode                                   | the story as first cut      | now                                    |
+| ----------------------- | --------------------------------------------- | --------------------------- | -------------------------------------- |
+| a scene                 | about 14, of 4 to 8 s each                    | 7, of 18 to 25 s            | 7, of 6 to 8 s                         |
+| building it             | 1 to 2 s                                      | 15 to 20 s                  | 4 to 6 s                               |
+| holding it              | 3 to 6 s, the voice over it                   | 2.6 s                       | 2.4 s                                  |
+| one drawing arrives in  | 0.2 to 0.5 s, line and colour together        | up to 6 s, stroke by stroke | 0.45 s, as one group                   |
+| the drawing on the page | a vignette a third of the frame, on white     | the whole frame             | two thirds of the page, on white       |
+| what is written         | a keyword in red capitals, a word in a bubble | whole sentences             | a keyword, a word or two               |
+| between scenes          | a cut to a clean page                         | a flight                    | a flight (the sheet is the point here) |
+
+Three things followed in the app, not only in this story: the engine's default pace is
+the episode's, a group is one entrance, and a wash is laid in from the first moment
+(`docs/reference/playback.md` › "The pace"). The pen (`pen.ts`) has `tag`, the keyword on
+a stroke of highlighter, and a vignette scale.
 
 **The look** is a felt-tip drawing made in front of you, after the French children's series
 _1 jour, 1 question_: white paper, a black line that wobbles a little, flat marker colours
@@ -91,7 +114,17 @@ and add the story to `STORIES`. Or have an AI draw one: a closed `freedraw` with
 
 ## Not there, against the reference
 
-- **No voice.** The series is narrated; here the words are written in bubbles. A voice is
-  recorded over a play with the recorder's microphone.
-- **Nothing moves once drawn**, and no hand holds the pen.
+Compared frame for frame (the sheets are made the same way: eight seconds at five frames
+a second), what is still theirs and not ours:
+
+- **No voice.** The series is narrated, and its long holds are the voice's; here the words
+  are written. A voice is recorded over a play with the recorder's microphone.
+- **Nothing moves once drawn.** In the episode a held scene is alive: a line of sight
+  sweeps, water glints. Here a held scene is still.
+- **Line, then colour.** Theirs arrive together; here a member's line is traced and its
+  colour laid in after it, inside the same half second.
+- **A scene is built from eleven drawings, theirs from three or four**, so ours still
+  takes twice as long to build.
+- **The drawing itself.** Theirs is an illustrator's; ours is a script's circles and
+  polygons with a wobble.
 - **One story.** The collection is a list of one.

@@ -21,6 +21,7 @@ export {
   type PageLinkOptions,
   type PageState,
 } from "./link.ts";
+export { GUIDE, INSTRUCTIONS } from "./guide.ts";
 export type { Who } from "./session.ts";
 export {
   systemSocket,

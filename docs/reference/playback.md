@@ -68,6 +68,37 @@ strength, a part at a time.
   fades or pops in, it does as its shape does.
 - **A picture, a page, a note**: nothing to trace, so Draw fades them in.
 
+### The pace
+
+**Measured, not chosen.** The timings are the ones of the series the look is modelled on,
+read off one episode at five frames a second (`docs/reference/stories.md` › "What the
+episode does"): a drawing is on the page in a fifth to a half of a second, a keyword is
+written in under half of one, and a scene is built in a second or two and then held. The
+first numbers here were a guess at "drawn by hand", and a scene spent five sixths of its
+time being built — the wrong way round.
+
+| what                              | how long (`scene/playback.rs`)                    |
+| --------------------------------- | ------------------------------------------------- |
+| a shape, outline and fill         | 450 ms                                            |
+| a stroke, a line, an arrow        | 0.6 ms a unit of length, between 150 and 1,200 ms |
+| a text                            | 30 ms a character                                 |
+| **a group, the whole of it**      | **450 ms**                                        |
+| a fade, a pop                     | 350 ms, 280 ms                                    |
+| between one entrance and the next | 90 ms                                             |
+| Slow, Fast                        | 1.8 times, half                                   |
+
+**A group is one entrance.** A drawing is many strokes and arrives as one thing: a run of
+a scene's children that share their outermost group is drawn end to end with no pause, each
+member for the share of the time its own length is of the whole, the lot in 450 ms — and
+never slower than its members one after another would be. The first member says how the
+group enters (its kind, its speed, whether it waits); a group that fades or pops does so
+as one. A label is written inside its shape's group. So a figure of twenty strokes she
+draws and groups (Ctrl+G) arrives like one of theirs does, in half a second, where stroke
+by stroke it took six.
+
+**A colour with no line** — a wash — is laid in from the first moment of its entrance: it
+has no outline to wait for (`render/reveal.rs` › `laying_in`).
+
 ### A freehand loop with a colour is filled
 
 Ported from the oracle, which this project had left out: a `freedraw` whose last point is

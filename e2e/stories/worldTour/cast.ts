@@ -3,30 +3,11 @@ import type { Pen, Pt } from "./pen.ts";
 /**
  * The two travellers. Each is drawn the way a hand would: what is behind first, the body,
  * then the head, and the face last — which is also the order they appear in when a scene
- * is played. Small things are drawn fast and in pairs, so a face does not take a minute.
+ * is played. Each is one group, so each arrives as one drawing: twenty strokes end to end
+ * in a little over half a second (`docs/reference/playback.md` › "The pace").
  *
  * Both stand on `(x, y)`: the ground under their feet. `facing` is 1 to look right, -1 left.
  */
-
-const FAST = { speed: "fast" } as const;
-const PAIR = { speed: "fast", with: true } as const;
-
-/**
- * How a character comes in. `"part by part"`, the first time they are met: each piece in
- * its turn. `"all at once"` afterwards: every piece begins with the first, so somebody the
- * story already knows is sketched in a moment rather than introduced again.
- */
-export type Arrival = "part by part" | "all at once";
-
-/** The pen, made to start every stroke with the one before it. */
-function allAtOnce(pen: Pen): () => void {
-  const from = pen.elements.length;
-  return () => {
-    pen.elements.slice(from + 1).forEach((element) => {
-      element["enter"] = { ...(element["enter"] as object | undefined), with: true };
-    });
-  };
-}
 
 const SKIN = "#ffd8a8";
 const HAIR = "#7f4f24";
@@ -45,14 +26,12 @@ export function mia(
   facing: 1 | -1,
   pose: MiaPose,
   speaking = false,
-  arrival: Arrival = "all at once",
 ): void {
   const at = (lx: number, ly: number): Pt => [x + lx * facing, y + ly];
   const all = (points: readonly Pt[]): Pt[] => points.map(([lx, ly]) => at(lx, ly));
-  const settle = arrival === "all at once" ? allAtOnce(pen) : () => {};
   pen.together("mia", () => {
     // The backpack, behind her.
-    pen.round(...at(-36, -150), 22, 36, { fill: PACK, enter: FAST });
+    pen.round(...at(-36, -150), 22, 36, { fill: PACK });
     // Legs and shoes.
     pen.line(
       all([
@@ -60,7 +39,6 @@ export function mia(
         [-15, -36],
         [-16, -4],
       ]),
-      { enter: FAST },
     );
     pen.line(
       all([
@@ -68,10 +46,9 @@ export function mia(
         [15, -36],
         [16, -4],
       ]),
-      { enter: PAIR },
     );
-    pen.round(...at(-9, 0), 17, 8, { fill: SHOE, width: 3, enter: FAST });
-    pen.round(...at(23, 0), 17, 8, { fill: SHOE, width: 3, enter: PAIR });
+    pen.round(...at(-9, 0), 17, 8, { fill: SHOE, width: 3 });
+    pen.round(...at(23, 0), 17, 8, { fill: SHOE, width: 3 });
     // The arm behind.
     pen.line(
       all([
@@ -79,7 +56,6 @@ export function mia(
         [-42, -128],
         [-38, -98],
       ]),
-      { enter: FAST },
     );
     // The dress.
     pen.shape(
@@ -118,9 +94,9 @@ export function mia(
         [40, -236],
       ],
     };
-    pen.line(all(arm[pose]), { enter: FAST });
+    pen.line(all(arm[pose]));
     const hand = arm[pose][2]!;
-    pen.round(...at(hand[0], hand[1]), 8, 8, { fill: SKIN, width: 3, enter: FAST });
+    pen.round(...at(hand[0], hand[1]), 8, 8, { fill: SKIN, width: 3 });
     if (pose === "cheer") {
       pen.line(
         all([
@@ -128,13 +104,12 @@ export function mia(
           [-44, -196],
           [-40, -236],
         ]),
-        { enter: PAIR },
       );
-      pen.round(...at(-40, -236), 8, 8, { fill: SKIN, width: 3, enter: FAST });
+      pen.round(...at(-40, -236), 8, 8, { fill: SKIN, width: 3 });
     }
     // Her bunches, then her head over them, then her hair over that.
-    pen.round(...at(-56, -204), 16, 18, { fill: HAIR, enter: FAST });
-    pen.round(...at(56, -204), 16, 18, { fill: HAIR, enter: PAIR });
+    pen.round(...at(-56, -204), 16, 18, { fill: HAIR });
+    pen.round(...at(56, -204), 16, 18, { fill: HAIR });
     pen.round(...at(0, -214), 46, 44, { fill: SKIN });
     pen.shape(
       all([
@@ -148,7 +123,7 @@ export function mia(
         [2, -242],
         [-26, -234],
       ]),
-      { fill: HAIR, enter: FAST },
+      { fill: HAIR },
     );
     // Her face.
     pen.wash(
@@ -159,7 +134,6 @@ export function mia(
         [-27, -190],
       ]),
       CHEEK,
-      { enter: FAST },
     );
     pen.wash(
       all([
@@ -169,12 +143,11 @@ export function mia(
         [31, -190],
       ]),
       CHEEK,
-      { enter: PAIR },
     );
-    pen.dot(...at(-12, -212), 4.5, { enter: FAST });
-    pen.dot(...at(18, -212), 4.5, { enter: PAIR });
+    pen.dot(...at(-12, -212), 4.5);
+    pen.dot(...at(18, -212), 4.5);
     if (speaking) {
-      pen.round(...at(4, -188), 9, 7, { fill: "#c92a2a", width: 3, enter: FAST });
+      pen.round(...at(4, -188), 9, 7, { fill: "#c92a2a", width: 3 });
     } else {
       pen.line(
         all([
@@ -182,11 +155,10 @@ export function mia(
           [3, -182],
           [17, -190],
         ]),
-        { width: 3, enter: FAST },
+        { width: 3 },
       );
     }
   });
-  settle();
 }
 
 const FEATHER = "#ffd43b";
@@ -204,11 +176,9 @@ export function pip(
   facing: 1 | -1,
   pose: PipPose,
   speaking = false,
-  arrival: Arrival = "all at once",
 ): void {
   const at = (lx: number, ly: number): Pt => [x + lx * facing, y + ly];
   const all = (points: readonly Pt[]): Pt[] => points.map(([lx, ly]) => at(lx, ly));
-  const settle = arrival === "all at once" ? allAtOnce(pen) : () => {};
   pen.together("pip", () => {
     // Its legs and feet.
     pen.line(
@@ -217,7 +187,7 @@ export function pip(
         [-9, -2],
         [-18, 0],
       ]),
-      { width: 3, stroke: BEAK, enter: FAST },
+      { width: 3, stroke: BEAK },
     );
     pen.line(
       all([
@@ -225,7 +195,7 @@ export function pip(
         [9, -2],
         [18, 0],
       ]),
-      { width: 3, stroke: BEAK, enter: PAIR },
+      { width: 3, stroke: BEAK },
     );
     // Its tail.
     pen.line(
@@ -233,14 +203,12 @@ export function pip(
         [-34, -50],
         [-58, -66],
       ]),
-      { enter: FAST },
     );
     pen.line(
       all([
         [-36, -42],
         [-62, -46],
       ]),
-      { enter: PAIR },
     );
     // Its body, and the pale front of it.
     pen.round(...at(0, -50), 40, 34, { fill: FEATHER });
@@ -253,7 +221,6 @@ export function pip(
         [0, -24],
       ]),
       BELLY,
-      { enter: FAST },
     );
     // Its wing: folded, or up in the air.
     pen.shape(
@@ -270,7 +237,7 @@ export function pip(
             [-22, -32],
             [-4, -46],
           ]),
-      { fill: WING, enter: FAST },
+      { fill: WING },
     );
     // The tuft on its head.
     pen.line(
@@ -278,14 +245,12 @@ export function pip(
         [4, -82],
         [0, -98],
       ]),
-      { enter: FAST },
     );
     pen.line(
       all([
         [12, -82],
         [18, -100],
       ]),
-      { enter: PAIR },
     );
     // Its beak — open when it speaks — and its eye.
     if (speaking) {
@@ -295,7 +260,7 @@ export function pip(
           [60, -64],
           [36, -52],
         ]),
-        { fill: BEAK, width: 3, sharp: true, enter: FAST },
+        { fill: BEAK, width: 3, sharp: true },
       );
       pen.shape(
         all([
@@ -303,7 +268,7 @@ export function pip(
           [56, -40],
           [34, -42],
         ]),
-        { fill: BEAK, width: 3, sharp: true, enter: PAIR },
+        { fill: BEAK, width: 3, sharp: true },
       );
     } else {
       pen.shape(
@@ -312,11 +277,10 @@ export function pip(
           [60, -52],
           [34, -44],
         ]),
-        { fill: BEAK, width: 3, sharp: true, enter: FAST },
+        { fill: BEAK, width: 3, sharp: true },
       );
     }
-    pen.round(...at(18, -64), 10, 10, { fill: "#ffffff", width: 3, enter: FAST });
-    pen.dot(...at(21, -64), 4, { enter: FAST });
+    pen.round(...at(18, -64), 10, 10, { fill: "#ffffff", width: 3 });
+    pen.dot(...at(21, -64), 4);
   });
-  settle();
 }

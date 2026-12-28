@@ -348,6 +348,136 @@ test("it resizes and turns what is there by id: the label stays in its shape, an
   bridge.stop();
 });
 
+test("the AI has a cursor of its own, with its name on it, where it is working", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog), "Spec Client/1.2");
+  const cursor = page.locator(".cursor-tag", { hasText: "Spec Client (AI)" });
+  await expect(cursor, "no cursor for an AI that has done nothing").toHaveCount(0);
+
+  const drawing = bridge.call("add_elements", { exact: true, ...TWO_BOXES });
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  expect((await drawing).isError).toBe(false);
+  await page.keyboard.press("Escape");
+
+  // At the first thing it placed: the box it was told to put at the origin.
+  await expect(cursor).toBeVisible();
+  const at = async (): Promise<{ x: number; y: number }> => {
+    const box = (await cursor.locator("..").boundingBox())!;
+    return { x: box.x, y: box.y };
+  };
+  const origin = await page.evaluate(() => {
+    const camera = window.__drawEngine!.camera;
+    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+    return { x: canvas.x + camera.x, y: canvas.y + camera.y };
+  });
+  await expect.poll(async () => Math.abs((await at()).x - origin.x)).toBeLessThan(40);
+  expect(Math.abs((await at()).y - origin.y)).toBeLessThan(40);
+
+  // It goes where the AI works next: the box it moves four hundred to the right.
+  const ids = answer(await drawing).ids as Record<string, string>;
+  const before = await at();
+  await bridge.call("edit_elements", { edits: [{ id: ids.b, x: 720, y: 0 }] });
+  await expect.poll(async () => (await at()).x - before.x).toBeGreaterThan(300);
+
+  // And leaves with it.
+  await openDialog(page);
+  await dialogOf(page).getByRole("button", { name: "Turn off" }).click();
+  await expect(cursor).toHaveCount(0);
+  bridge.stop();
+});
+
+test("a browser with an agent of its own is offered the board's tools, and only when asked", async ({
+  page,
+}) => {
+  // A stand-in for WebMCP's `window.toolManager`, as its explainer has it: no browser
+  // these specs run in ships one. Registered once by name, gone when its signal aborts.
+  await page.addInitScript(() => {
+    const tools = new Map<string, { execute(input: unknown): Promise<unknown> }>();
+    Object.assign(window, {
+      __webTools: tools,
+      toolManager: {
+        registerTool(
+          tool: { name: string; execute(input: unknown): Promise<unknown> },
+          options?: { signal?: AbortSignal },
+        ) {
+          if (tools.has(tool.name)) return Promise.reject(new Error("duplicate"));
+          tools.set(tool.name, tool);
+          options?.signal?.addEventListener("abort", () => tools.delete(tool.name));
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+  const registered = (): Promise<string[]> =>
+    page.evaluate(() => [
+      ...(window as unknown as { __webTools: Map<string, unknown> }).__webTools.keys(),
+    ]);
+
+  await openApp(page);
+  expect(await registered(), "nothing is offered before the person says so").toEqual([]);
+  const dialog = await openDialog(page);
+  const allow = dialog.getByRole("switch", { name: "Let this browser's own AI use the board" });
+  await expect(allow).toHaveAttribute("aria-checked", "false");
+  expect(await registered()).toEqual([]);
+
+  await allow.click();
+  await expect(allow).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(registered)
+    .toEqual([
+      "read_guide",
+      "get_board",
+      "add_elements",
+      "add_mermaid",
+      "edit_elements",
+      "screenshot",
+      "delete_elements",
+    ]);
+  await page.keyboard.press("Escape");
+
+  // The agent calls one, and the board is drawn on: the same tool the link runs.
+  const said = await page.evaluate(async (elements) => {
+    const tools = (
+      window as unknown as {
+        __webTools: Map<string, { execute(input: unknown): Promise<{ text: string }> }>;
+      }
+    ).__webTools;
+    const guide = await tools.get("read_guide")!.execute({});
+    const added = await tools.get("add_elements")!.execute({ exact: true, elements });
+    return { guide: guide.text.slice(0, 40), added: added.text };
+  }, TWO_BOXES.elements);
+  expect(said.guide).toContain("Drawing on Hydrawn");
+  expect(said.added).toContain('"ids"');
+  expect((await sceneElements(page)).map((element) => element.type).sort()).toEqual([
+    "arrow",
+    "rectangle",
+    "rectangle",
+    "text",
+    "text",
+  ]);
+  // No link was turned on for it: the call never left the browser.
+  await expect(page.getByRole("status", { name: "AI link" })).toHaveCount(0);
+
+  // The choice is kept across a reload, and taken back the moment it is switched off.
+  await page.reload();
+  await expect.poll(registered).toHaveLength(7);
+  const again = await openDialog(page);
+  await again.getByRole("switch", { name: "Let this browser's own AI use the board" }).click();
+  await expect.poll(registered).toEqual([]);
+});
+
+test("a browser with no agent of its own is offered nothing of the kind", async ({ page }) => {
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await expect(dialog.getByRole("switch")).toHaveCount(0);
+  await expect(dialog.getByText("This browser's own AI")).toHaveCount(0);
+});
+
 test("a stranger playing the link's frames back changes nothing", async ({ page }) => {
   const relay = await aiRelay(page);
   await openApp(page);
@@ -432,10 +562,15 @@ test("the dialog fits a phone, and copies what it shows", async ({ page }) => {
   await expect(dialog.getByRole("button", { name: "Copied!" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(download);
 
+  // The code is in the line that pairs this computer, and in no client's settings.
+  const pair = (await dialog.locator(".cmd code").nth(1).textContent()) ?? "";
+  expect(pair).toMatch(/\.hydrawn-mcp\.mjs pair hydrawn1-[A-Za-z0-9_-]+$/);
+
   // Each client has its own text; a settings-file client gets a block that parses.
   await dialog.getByRole("button", { name: "Cursor" }).click();
-  const block = (await dialog.locator(".cmd code").nth(1).textContent()) ?? "";
+  const block = (await dialog.locator(".cmd code").nth(2).textContent()) ?? "";
   expect(Object.keys(JSON.parse(block) as object)).toEqual(["mcpServers"]);
+  expect(block).not.toContain("hydrawn1-");
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
