@@ -147,15 +147,22 @@ test.describe("wheel zoom", () => {
     const board = await openBoard(page);
     const middle = { x: board.box.width / 2, y: board.box.height / 2 };
 
+    // 10,000% and 1% (`camera.rs` › `MIN_ZOOM`): forty-nine notches up from 100%, and
+    // ninety-seven back down across the four decades between the two.
     for (let tick = 0; tick < 60; tick += 1) {
       await wheelAt(board, middle, { y: -FLING }, { ctrl: true });
     }
-    expect((await camera(page)).scale).toBeCloseTo(30, 5);
+    expect((await camera(page)).scale).toBeCloseTo(100, 5);
 
-    for (let tick = 0; tick < 90; tick += 1) {
+    for (let tick = 0; tick < 110; tick += 1) {
       await wheelAt(board, middle, { y: FLING }, { ctrl: true });
     }
-    expect((await camera(page)).scale).toBeCloseTo(0.1, 5);
+    expect((await camera(page)).scale).toBeCloseTo(0.01, 5);
+    await expect.poll(() => shownZoomPercent(page)).toBe(1);
+
+    // And the floor is not a trap: one notch back in is a tenth more picture, as anywhere.
+    await wheelAt(board, middle, { y: -FLING }, { ctrl: true });
+    expect((await camera(page)).scale).toBeCloseTo(0.011, 6);
   });
 });
 

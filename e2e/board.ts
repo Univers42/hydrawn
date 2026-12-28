@@ -139,6 +139,8 @@ export interface SceneElement {
   /** An arrow routed square between the shapes it binds: absent reads as false. */
   elbowed?: boolean;
   text?: string;
+  /** A text's size, stored already multiplied by `sizeScale`. */
+  fontSize?: number;
   /** What was typed, before wrapping put line breaks in `text`. */
   originalText?: string;
   /** Absent means nothing chose one, which the engine resolves from the element's role. */

@@ -28,8 +28,9 @@ world  = (screen - (x, y)) / scale     screen_to_world
 - **Zoom at a point** (`zoom_to`): keep the world point under `(sx, sy)` fixed:
   `x' = sx - (sx - x) * s'/s`, same for `y`. Pinned by `tests/ci_zoom_wheel.rs` and
   `e2e/zoom.spec.ts` ("the point under the cursor stays").
-- **Limits**: `normalize_zoom` = the oracle's `getNormalizedZoom`: round to 6 places, clamp
-  to `MIN_ZOOM` 0.1 … `MAX_ZOOM` 30.
+- **Limits**: `MIN_ZOOM` 0.01 … `MAX_ZOOM` 100 — 1% to 10,000%, beyond the oracle's 10% to
+  3,000% by the owner's decision (`docs/reference/camera.md` › "Limits"). `normalize_zoom`
+  is the oracle's `getNormalizedZoom` — round to 6 places, clamp — with 8 places below 10%.
 - **Steps**: the wheel steps geometrically (`ZOOM_STEP`, a proportion of the current scale)
   where the oracle adds a flat tenth. This divergence is deliberate and documented in situ.
   Ctrl +/- step ×1.2, and Ctrl 0 resets to 1.
