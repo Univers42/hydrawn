@@ -7,6 +7,7 @@
     aiStatus,
     clientSetup,
     downloadCommand,
+    pairCommand,
     osOf,
     type AiClientId,
   } from "./aiConnect.ts";
@@ -29,6 +30,8 @@
     onAllow,
     onDeny,
     onNewCode,
+    webTools = null,
+    onWebTools = () => {},
     onClose,
   }: {
     /** The link as it stands. */
@@ -42,6 +45,13 @@
     onDeny: () => void;
     /** Replaces the pairing: every AI set up with the old code stops reaching this browser. */
     onNewCode: () => void;
+    /**
+     * Whether the board's tools are offered to this browser's own agent (WebMCP,
+     * `ai/webTools.ts`) — or null where the browser has no such thing to offer them to,
+     * and nothing of it is shown.
+     */
+    webTools?: { on: boolean } | null;
+    onWebTools?: (on: boolean) => void;
     onClose: () => void;
   } = $props();
 
@@ -52,14 +62,15 @@
 
   let client = $state<AiClientId>("claude-code");
   /** Which block was copied last, for its button's word — or that one did not copy. */
-  let copied = $state<"download" | "setup" | null>(null);
+  let copied = $state<"download" | "pair" | "setup" | null>(null);
   let copyFailed = $state(false);
   /** "New code" is asking whether to. */
   let confirmingCode = $state(false);
 
   const status = $derived(aiStatus(link));
   const download = $derived(downloadCommand(origin, os));
-  const setup = $derived(clientSetup(client, code, os));
+  const pair = $derived(pairCommand(code, os));
+  const setup = $derived(clientSetup(client, os));
   const on = $derived(link.status !== "off");
 
   onMount(() => {
@@ -69,7 +80,7 @@
     return handBack;
   });
 
-  async function copy(which: "download" | "setup", text: string): Promise<void> {
+  async function copy(which: "download" | "pair" | "setup", text: string): Promise<void> {
     if (await copyText(text)) {
       copied = which;
       copyFailed = false;
@@ -133,6 +144,19 @@
         </div>
       </li>
       <li>
+        <h4>Pair this computer <span class="once">once, and after a new code</span></h4>
+        <p>
+          Saves this browser's code on your computer, in a file only you can read. Your AI's own
+          settings never hold it.
+        </p>
+        <div class="cmd">
+          <pre><code>{pair}</code></pre>
+          <button type="button" class="copy-btn" onclick={() => void copy("pair", pair)}>
+            {copied === "pair" ? "Copied!" : "Copy"}
+          </button>
+        </div>
+      </li>
+      <li>
         <h4>Tell your AI about it <span class="once">once per AI</span></h4>
         <div class="clients" role="group" aria-label="Your AI">
           {#each AI_CLIENTS as option (option.id)}
@@ -171,13 +195,35 @@
     {/if}
 
     <p class="note">
-      The code in the command is this browser's key to the link: keep it to yourself. What your AI
-      reads goes to whoever runs that AI; the relay in between carries only sealed data it cannot
-      read. Everything the AI draws is yours to undo, one Ctrl+Z a step.
+      The code in the second command is this browser's key to the link: keep it to yourself. What
+      your AI reads goes to whoever runs that AI; the relay in between carries only sealed data it
+      cannot read. Everything the AI draws is yours to undo, one Ctrl+Z a step.
     </p>
+    {#if webTools}
+      <section class="browser-ai" aria-label="This browser's own AI">
+        <div>
+          <h4>This browser's own AI</h4>
+          <p>
+            Your browser can let its built-in assistant use this board directly, with nothing to
+            install and no code. It reads and draws through the same tools, and what it reads goes
+            to whoever runs it.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="switch"
+          role="switch"
+          aria-checked={webTools.on}
+          aria-label="Let this browser's own AI use the board"
+          onclick={() => onWebTools(!webTools.on)}
+        >
+          {webTools.on ? "On" : "Off"}
+        </button>
+      </section>
+    {/if}
     <div class="recode">
       {#if confirmingCode}
-        <span>Every AI set up with the current code stops reaching this browser.</span>
+        <span>Every AI stops reaching this browser until you pair this computer again.</span>
         <button
           type="button"
           class="quiet danger"
@@ -353,6 +399,46 @@
     font-size: 12px;
     line-height: 1.5;
     color: var(--danger);
+  }
+
+  .browser-ai {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .browser-ai h4 {
+    margin: 0 0 2px;
+    font-size: 13px;
+  }
+
+  .browser-ai p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .switch {
+    flex: none;
+    min-width: 52px;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .switch[aria-checked="true"] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #ffffff;
   }
 
   .steps {

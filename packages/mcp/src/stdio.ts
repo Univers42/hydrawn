@@ -14,8 +14,7 @@
  * Results carry the newer revision's fields (`resultType`, and `ttlMs`/`cacheScope` on
  * what may be cached) either way: an older client ignores what it does not know.
  */
-import { TOOLS, toolNamed, type ToolResult } from "@hydrawn/ai-link";
-import { GUIDE, INSTRUCTIONS } from "./guide.ts";
+import { GUIDE, INSTRUCTIONS, TOOLS, toolNamed, type ToolResult } from "@hydrawn/ai-link";
 
 /** Where a tool call goes: the board, through the link. */
 export interface Backend {

@@ -1,6 +1,6 @@
 import { formatCode, newPairing } from "@hydrawn/ai-link";
 import { describe, expect, it } from "vitest";
-import { backendFor } from "../src/backend.ts";
+import { backendFor, pairedBackend } from "../src/backend.ts";
 
 /** A runtime with a socket that never opens: enough to make a link, not to use one. */
 const runtime = {
@@ -44,5 +44,75 @@ describe("the bridge's way to a board", () => {
     made.named("Claude Code");
     expect(made.who.client).toBe("Claude Code");
     expect(made.who.inst).toMatch(/^[A-Za-z0-9_-]{16,}$/);
+  });
+});
+
+describe("a bridge whose code is saved on the machine", () => {
+  /** A runtime that counts the sockets it was asked to open. */
+  function counting() {
+    let opened = 0;
+    return {
+      runtime: {
+        ...runtime,
+        open: () => {
+          opened += 1;
+          return runtime.open();
+        },
+      },
+      opened: () => opened,
+    };
+  }
+
+  it("answers with how to pair until there is a code, then uses it with no restart", async () => {
+    // The file `pair` writes: nothing in it yet.
+    const file: { code?: string } = {};
+    const { runtime: watched, opened } = counting();
+    const made = pairedBackend(() => file.code, watched);
+    made.named("Claude Code");
+    made.start();
+    const before = await made.backend.call("get_board", {});
+    expect(!before.ok && before.error).toMatch(/Pair this computer/);
+    expect(made.link).toBeNull();
+    expect(opened()).toBe(0);
+
+    // The person runs `pair` in a terminal while the client, and so this bridge, is up.
+    file.code = formatCode(newPairing("wss://relay.example/ws"));
+    void made.backend.call("get_board", {});
+    expect(made.link).not.toBeNull();
+    expect(made.who.client, "the client's name is kept").toBe("Claude Code");
+    expect(opened(), "and it went looking for the board at once").toBe(1);
+  });
+
+  it("drops the link made with the old code when the board is given a new one", async () => {
+    let saved: string | undefined = formatCode(newPairing("wss://relay.example/ws"));
+    const { runtime: watched, opened } = counting();
+    const made = pairedBackend(() => saved, watched);
+    made.named("Cursor");
+    made.start();
+    const first = made.link;
+    const inst = made.who.inst;
+    expect(first).not.toBeNull();
+    expect(opened()).toBe(1);
+
+    saved = formatCode(newPairing("wss://relay.example/ws"));
+    void made.backend.call("get_board", {});
+    expect(made.link).not.toBe(first);
+    expect(opened()).toBe(2);
+    // The same program to the board's owner, asking again with the new code.
+    expect(made.who.inst).toBe(inst);
+
+    // And a call with nothing changed makes nothing new.
+    void made.backend.call("get_board", {});
+    expect(opened()).toBe(2);
+  });
+
+  it("looks for nothing before the client has said who it is", () => {
+    const saved = formatCode(newPairing("wss://relay.example/ws"));
+    const { runtime: watched, opened } = counting();
+    const made = pairedBackend(() => saved, watched);
+    expect(opened()).toBe(0);
+    made.start();
+    expect(opened()).toBe(1);
+    made.stop();
   });
 });

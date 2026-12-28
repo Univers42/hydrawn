@@ -28,8 +28,12 @@ world  = (screen - (x, y)) / scale     screen_to_world
 - **Zoom at a point** (`zoom_to`): keep the world point under `(sx, sy)` fixed:
   `x' = sx - (sx - x) * s'/s`, same for `y`. Pinned by `tests/ci_zoom_wheel.rs` and
   `e2e/zoom.spec.ts` ("the point under the cursor stays").
-- **Limits**: `normalize_zoom` = the oracle's `getNormalizedZoom`: round to 6 places, clamp
-  to `MIN_ZOOM` 0.1 … `MAX_ZOOM` 30.
+- **Limits**: `normalize_zoom` = the oracle's `getNormalizedZoom` — 6 places at 10% and
+  over, 6 figures under it — clamped to `MIN_ZOOM` 1e-10 … `MAX_ZOOM` 1e10. The oracle's
+  own range, 0.1 … 30, is `ORACLE_MIN_ZOOM` … `ORACLE_MAX_ZOOM`: inside it every constant
+  is the oracle's, and past it every world-unit threshold is multiplied by `depth_unit`
+  (a gesture's) or the element's `unit()` (an element's). `docs/reference/depth.md` —
+  **read it before adding a threshold in world units.**
 - **Steps**: the wheel steps geometrically (`ZOOM_STEP`, a proportion of the current scale)
   where the oracle adds a flat tenth. This divergence is deliberate and documented in situ.
   Ctrl +/- step ×1.2, and Ctrl 0 resets to 1.

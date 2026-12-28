@@ -3,6 +3,10 @@
  * `read_guide` returns. Fixed text, shipped in the bridge — nothing from a board is ever
  * put in either, so a drawing cannot rewrite the AI's instructions.
  *
+ * Here, beside the tool list, because both ends hand it out: the bridge to an AI client
+ * over MCP (`packages/mcp`), and the page to a browser's own agent over WebMCP
+ * (`apps/web/src/lib/ai/webTools.ts`).
+ *
  * Every claim here is the engine's behaviour as `apps/web/src/lib/ai/aiTools.ts` drives
  * it; when a tool changes, this changes with it and `LINK_PROTO` says so.
  */

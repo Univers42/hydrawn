@@ -23,10 +23,12 @@ length multiplied by ten.
 
 One optional element field, `sizeScale` (`size_scale` in Rust).
 
-- It is `1/zoom` at creation, clamped to `[0.1, 10]`, and absent at 100% or with the
-  setting off. The clamp keeps a key's width and font size inside the contract's limits
-  (`strokeWidth ≤ 100`, `1 ≤ fontSize ≤ 1000`, `packages/contract/src/element.ts`), which
-  declares the field so the schema does not strip it.
+- It is `1/zoom` at creation, at any zoom, and absent at 100%. With the setting off it
+  is absent anywhere the oracle goes (10% to 3000%), and past that it is the scale that
+  makes the element look as it would at the oracle's limit (`docs/reference/depth.md`).
+  It was clamped to `[0.1, 10]` until the contract's own limits on a width and a font
+  size were lifted (`packages/contract/src/element.ts`, which declares the field so the
+  schema does not strip it): the clamp broke the invariant above past 1000% and under 10%.
 - `strokeWidth` and `fontSize` are stored **already multiplied**. A reader that ignores
   `sizeScale`, Excalidraw included, still draws the right thickness and text size.
 - **An element with no `sizeScale` draws exactly as before.** Every existing drawing keeps
@@ -76,8 +78,10 @@ keys between scales. This is the engine's work (`selection_style.rs`); the panel
 
 ## Not covered
 
-- A note's label padding and fit are in drawing units, so a scaled note's label lays out on
-  the 100% rules at its own size. The look test covers a one-line label.
+- ~~A note's label padding and fit are in drawing units.~~ They are in the note's own
+  units since the depth work: a note is laid out as the note it is at 100% and scaled
+  (`sticky_layout`), and so are a label's padding, the gap an arrow keeps and an elbow
+  arrow's route (`docs/reference/depth.md`, "What had to learn the scale").
 - The canvas sketches an arrow's head (`paint_arrowhead_primitive`) with rough options
   that are not scaled. Its size and place follow the scale; its wobble does not, so a head
   drawn at 10% is a little cleaner than at 100%. The SVG export draws heads without rough,

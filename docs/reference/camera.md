@@ -128,8 +128,8 @@ own zoom pair, and `DrawSurface.svelte` did `screen_to_world` by hand at two cal
 That read against law 3's "the front must never re-implement an engine formula in
 TypeScript", so it is worth being exact about what replaced it.
 
-**The four values are WASM exports of `camera.rs`.** `world_to_screen` (`camera.rs:147`),
-`screen_to_world` (`:154`) and the zoom limits (`:5-6`) are bound in
+**The four values are WASM exports of `camera.rs`.** `world_to_screen`, `screen_to_world`
+and the zoom limits `MIN_ZOOM` and `MAX_ZOOM` are bound in
 `engine/crates/draw-engine/src/wasm/camera_api.rs` and reach the host through
 `engine/src/cameraMath.ts`, which computes nothing: each function forwards to the glue and
 returns what it says. `engine/src/camera.ts` — the hand-kept mirror that stood here until
@@ -155,7 +155,9 @@ with the file and the line, and both commutations of each sum are matched, as is
 hoisted into a local, so reordering the arithmetic does not get past it either. The two zoom
 limits are matched **by name**: that one cannot be done by shape without flagging every
 `0.1` and every `30` in the tree, so renaming them escapes it — and the test says so rather
-than implying otherwise. The test also pins the four Rust values to the lines cited above,
+than implying otherwise. (`0.1` and `30` were the limits until the camera was let past the
+oracle's range; the engine's own are `1e-10` and `1e10`, and the test hunts both pairs.
+`docs/reference/depth.md`.) The test also pins the four Rust values to the lines cited above,
 so moving one is a deliberate edit rather than a silent drift, and it excludes `*.test.ts`
 for a measured reason: `apps/web/src/lib/draw-chrome/camera.test.ts:423` asserts the very
 shape it hunts. The arithmetic as _behaviour_ is pinned in Rust, in

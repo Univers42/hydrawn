@@ -58,10 +58,10 @@ const TS_ROOTS = ["engine/src", "apps/web/src"] as const;
 
 /** Where the four live, pinned. A move is a deliberate edit to this file, not a surprise. */
 const PINNED: ReadonlyArray<{ what: string; pattern: RegExp; line: number }> = [
-  { what: "MIN_ZOOM", pattern: /^pub const MIN_ZOOM: f64 = /, line: 5 },
-  { what: "MAX_ZOOM", pattern: /^pub const MAX_ZOOM: f64 = /, line: 6 },
-  { what: "world_to_screen", pattern: /^pub fn world_to_screen\(/, line: 147 },
-  { what: "screen_to_world", pattern: /^pub fn screen_to_world\(/, line: 154 },
+  { what: "MIN_ZOOM", pattern: /^pub const MIN_ZOOM: f64 = /, line: 21 },
+  { what: "MAX_ZOOM", pattern: /^pub const MAX_ZOOM: f64 = /, line: 22 },
+  { what: "world_to_screen", pattern: /^pub fn world_to_screen\(/, line: 238 },
+  { what: "screen_to_world", pattern: /^pub fn screen_to_world\(/, line: 245 },
 ];
 
 /** The four names the host is given, and the Rust each one comes from. */
@@ -99,8 +99,10 @@ const EXPRESSIONS: ReadonlyArray<{ what: string; pattern: RegExp }> = [
   // the bare numbers would flag every `0.1` and every `30` in the tree, which is a guard
   // that cries wolf and gets deleted. So renaming `MIN_ZOOM` escapes this, and only
   // this — see "known limit" in the report.
-  { what: "MIN_ZOOM", pattern: /MIN_ZOOM\s*=\s*0\.1\b/ },
-  { what: "MAX_ZOOM", pattern: /MAX_ZOOM\s*=\s*30\b/ },
+  // The engine's own pair, and the oracle's 0.1 and 30 that were the pair until the
+  // camera was let past them (`docs/reference/depth.md`): either, copied out, is a copy.
+  { what: "MIN_ZOOM", pattern: /MIN_ZOOM\s*=\s*(0\.1|1e-10)\b/ },
+  { what: "MAX_ZOOM", pattern: /MAX_ZOOM\s*=\s*(30|1e10)\b/ },
 ];
 
 /** Comments dropped: a test that trips over prose about a deleted copy is noise. */

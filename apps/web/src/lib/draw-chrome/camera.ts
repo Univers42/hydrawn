@@ -6,6 +6,55 @@ export function zoomPercent(scale: number): number {
   return Math.round(scale * 100);
 }
 
+/** A zoom as it is shown, and as it is read out. */
+export interface ZoomReadout {
+  text: string;
+  spoken: string;
+}
+
+const THOUSANDS: readonly (readonly [number, string, string])[] = [
+  [1e9, "G", "billion"],
+  [1e6, "M", "million"],
+  [1e3, "k", "thousand"],
+];
+
+/** `n` in at most three figures, with the word for its thousands: 1234 is "1.2", "k". */
+function inThousands(n: number): { figures: string; letter: string; word: string } {
+  const [size, letter, word] = THOUSANDS.find(([size]) => n >= size) ?? [1, "", ""];
+  const part = n / size;
+  // One decimal under ten, none over: three figures is as many as the readout has room
+  // for, and as many as anyone reads.
+  const figures = part < 9.95 ? String(Math.round(part * 10) / 10) : String(Math.round(part));
+  return { figures, letter, word: word ? ` ${word}` : "" };
+}
+
+/**
+ * What the zoom control says for a camera `scale`.
+ *
+ * A percentage wherever one is a number worth reading — 10% to 99,999%, whole, as it has
+ * always been, with a decimal from 1% to 10%. Past those the camera goes on for another
+ * seven decades each way (`docs/reference/depth.md`), where a percentage is `0%` on one
+ * side and a ten-digit number on the other: there it says how many times over, `×2.5M`,
+ * or under, `÷2.5M`.
+ */
+export function zoomReadout(scale: number): ZoomReadout {
+  if (!(Number.isFinite(scale) && scale > 0)) return zoomReadout(1);
+  const percent = scale * 100;
+  if (percent >= 9.95 && percent < 99_999.5) {
+    return { text: `${Math.round(percent)}%`, spoken: `${Math.round(percent)} percent` };
+  }
+  if (percent >= 0.995 && percent < 9.95) {
+    const tenths = Math.round(percent * 10) / 10;
+    return { text: `${tenths}%`, spoken: `${tenths} percent` };
+  }
+  if (scale > 1) {
+    const { figures, letter, word } = inThousands(scale);
+    return { text: `×${figures}${letter}`, spoken: `${figures}${word} times` };
+  }
+  const { figures, letter, word } = inThousands(1 / scale);
+  return { text: `÷${figures}${letter}`, spoken: `1 over ${figures}${word}` };
+}
+
 export interface Box {
   x: number;
   y: number;
@@ -69,13 +118,18 @@ export function fitCamera(
   viewport: Viewport,
   padding = 0,
 ): { x: number; y: number; scale: number } {
-  const worldW = Math.max(bounds.maxX - bounds.minX, 1);
-  const worldH = Math.max(bounds.maxY - bounds.minY, 1);
-  const scale = clamp(
-    Math.min((viewport.width - padding * 2) / worldW, (viewport.height - padding * 2) / worldH),
-    minZoom(),
-    maxZoom(),
+  // A box with no extent one way is fitted by the other, and a point at 100% — the
+  // engine's own `fit_bounds`. Both used to be floored at one world unit, which framed a
+  // slide drawn at 100,000% a thousand times too far out.
+  const roomW = viewport.width - padding * 2;
+  const roomH = viewport.height - padding * 2;
+  const worldW = bounds.maxX - bounds.minX;
+  const worldH = bounds.maxY - bounds.minY;
+  const fits = Math.min(
+    worldW > 0 ? roomW / worldW : Infinity,
+    worldH > 0 ? roomH / worldH : Infinity,
   );
+  const scale = clamp(Number.isFinite(fits) ? fits : 1, minZoom(), maxZoom());
   const centerX = (bounds.minX + bounds.maxX) / 2;
   const centerY = (bounds.minY + bounds.maxY) / 2;
   return {
@@ -226,6 +280,25 @@ const RHO = Math.SQRT2;
 const FLIGHT_MS_PER_UNIT = 700;
 const FLIGHT_MIN_MS = 400;
 const FLIGHT_MAX_MS = 1800;
+/**
+ * What a flight is given on top of that for the depth it crosses. The oracle's whole zoom
+ * range is two and a half decades, and 1800ms carries the camera across it; a slide drawn
+ * a million times further in is six, and held to the same 1800ms the flight was a jump
+ * cut. Each decade past the old range's own buys half a second, up to six seconds in all.
+ * A flight that changes zoom by less than the old range could — every flight there was
+ * before, however far it pans — takes exactly what it took.
+ */
+const OLD_RANGE_DECADES = 2.5;
+const DEEP_FLIGHT_MS_PER_DECADE = 500;
+const DEEP_FLIGHT_MAX_MS = 6000;
+
+function flightMs(length: number, from: CameraLike, to: CameraLike): number {
+  const plain = clamp(length * FLIGHT_MS_PER_UNIT, FLIGHT_MIN_MS, FLIGHT_MAX_MS);
+  const decades = Math.abs(Math.log10(to.scale / from.scale));
+  if (!(decades > OLD_RANGE_DECADES)) return plain;
+  const deeper = (decades - OLD_RANGE_DECADES) * DEEP_FLIGHT_MS_PER_DECADE;
+  return Math.min(plain + deeper, DEEP_FLIGHT_MAX_MS);
+}
 
 export interface Flight {
   /** The camera `t` of the way along, `t` in [0, 1]: exactly `from` at 0 and `to` at 1. */
@@ -284,7 +357,7 @@ export function flight(from: CameraLike, to: CameraLike, viewport: Viewport): Fl
   }
   return {
     at: (t) => (t <= 0 ? from : t >= 1 ? to : along(t)),
-    durationMs: clamp(length * FLIGHT_MS_PER_UNIT, FLIGHT_MIN_MS, FLIGHT_MAX_MS),
+    durationMs: flightMs(length, from, to),
   };
 }
 
@@ -300,11 +373,14 @@ export function focusCamera(
   bounds: Box,
   viewport: Viewport,
   current: CameraLike,
-  options: { marginRatio?: number; maxScale?: number } = {},
+  options: { marginRatio?: number; maxScale?: number; natural?: number } = {},
 ): CameraLike {
   const marginRatio = options.marginRatio ?? 0.8;
-  const maxScale = options.maxScale ?? 2;
-  const fitScale = (viewport.width * marginRatio) / Math.max(bounds.width, 1);
+  // "2x" is twice the size the shape was made at (`naturalZoom`): 200% for anything
+  // drawn at 100%, and for a shape drawn at 0.001% a hundred-thousandth of that — where
+  // the board's 200% is a hundred thousand times too close.
+  const maxScale = (options.maxScale ?? 2) * (options.natural ?? 1);
+  const fitScale = bounds.width > 0 ? (viewport.width * marginRatio) / bounds.width : maxScale;
   const scale = Math.max(current.scale, Math.min(fitScale, maxScale));
   const centerX = bounds.x + bounds.width / 2;
   const centerY = bounds.y + bounds.height / 2;
@@ -313,6 +389,20 @@ export function focusCamera(
     x: viewport.width / 2 - centerX * scale,
     y: viewport.height / 2 - centerY * scale,
   };
+}
+
+/**
+ * The zoom at which `elements` are the size they were made at: 1 for anything drawn at
+ * 100%, and for what was drawn at depth one over the largest scale among them — the
+ * engine's own `natural_zoom` (`engine/style.rs`), which its fits stop at.
+ */
+export function naturalZoom(elements: readonly { sizeScale?: number | null }[]): number {
+  let largest = 0;
+  for (const { sizeScale } of elements) {
+    const unit = sizeScale ?? 1;
+    largest = Math.max(largest, Number.isFinite(unit) && unit > 0 ? unit : 1);
+  }
+  return largest > 0 ? 1 / largest : 1;
 }
 
 const FOCUS_MODE_STORAGE_KEY = "drawnosaurus:focus-mode";

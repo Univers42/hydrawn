@@ -1,6 +1,6 @@
 import { TOOLS, refusal, type ToolResult } from "@hydrawn/ai-link";
 import { describe, expect, it } from "vitest";
-import { GUIDE } from "../src/guide.ts";
+import { GUIDE } from "@hydrawn/ai-link";
 import { createServer, lineReader, type Backend } from "../src/stdio.ts";
 
 const MODERN = "2026-07-28";

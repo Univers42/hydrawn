@@ -22,8 +22,11 @@ AI client ──stdio MCP──▶ hydrawn-mcp.mjs ──wss, sealed──▶ re
 | what a person is told    | `apps/web/src/lib/draw-chrome/aiConnect.ts`       | each client's command, the status words                             |
 | the dialog               | `apps/web/src/lib/draw-chrome/DrawAiConnectModal` | shows and asks; decides nothing                                     |
 
-Public build only (`BROWSER_MODE`), and only where Share is offered: a framed board and
-the board library have no link of their own.
+In both builds, wherever Share is offered — a framed board and the board library have no
+link of their own — and only where the page can seal what it sends
+(`aiConnect.ts` › `aiConnectOffered`). The link is WebCrypto, which a browser withholds
+off `https://` and `localhost`: on a plain `http://` address of the local network the
+entry is not there. See [The Docker build](#the-docker-build).
 
 It is the second of two ways to draw with an AI. The first, "Draw with your AI…"
 (`docs/reference/ai.md`), needs nothing set up: a prompt to copy and an answer to paste.
@@ -108,7 +111,40 @@ WebSocket) still starts and lists its tools, and answers its first call with wha
 Not `npx`: npm 12 refuses a remote tarball by default, and a cold install can outlast an
 AI client's start-up timeout. The dialog gives a `curl` line and each client's own
 command, for the person's account and never a project (a project-scoped server is written
-into a file people commit, with the code in it).
+into a file people commit).
+
+### The code is kept on the machine, not in the AI client's settings
+
+The code is a key: whoever holds it can read and draw on the board it pairs with. It was
+given to the bridge on its command line, which is to say written into each client's
+settings — `claude mcp add … <code>`, a block in `mcp.json`. Those files are synced
+between machines, pasted into bug reports, and for some clients committed.
+
+So the dialog has three steps where it had two:
+
+1. **Get the bridge** — the `curl` line, once.
+2. **Pair this computer** — `node ~/.hydrawn-mcp.mjs pair <code>`, once and after a new
+   code. The bridge saves it to `~/.config/hydrawn/link` (`$XDG_CONFIG_HOME` where set,
+   `%APPDATA%\hydrawn\link` on Windows), mode `0600` in a folder of `0700`
+   (`packages/mcp/src/store.ts`). A code that is not one is refused there, at the
+   terminal.
+3. **Tell your AI about it** — `claude mcp add --scope user hydrawn -- node
+~/.hydrawn-mcp.mjs`, the same line for everyone, with no secret in it.
+
+**VERIFIED** — the built file, run by hand: no code yet answers the first call with how to
+pair; a bad code exits 1 and saves nothing; `pair` writes `-rw-------` in `drwx------`;
+`unpair` removes it. `packages/mcp/tests/store.test.ts`.
+
+**IMPLEMENTATION DETAIL** — the bridge reads the file again before every call
+(`backend.ts` › `pairedBackend`). An AI client starts its bridge once and keeps it, so a
+bridge that read the file at start-up would be deaf to both things a person does next:
+pairing after the client was already open, and "New code". When the file says something
+else, the link made with the old code is dropped and one made with the new; the client's
+name and the bridge's instance id are kept, so the owner is asked about the same program.
+Neither needs a restart. `bridge.test.ts` › "a bridge whose code is saved on the machine".
+
+The code as the one argument, or as `HYDRAWN_LINK`, still works, and is then fixed for the
+life of the process.
 
 ## The tools
 
@@ -176,7 +212,7 @@ Node 26 and spoken to over stdio; `wrangler dev` running the relay Worker; a Chr
 on the public dev build. `add_mermaid` 182 ms including the owner's Allow, `add_elements`
 7 ms, `get_board` 5 ms, `screenshot` 31 ms for an 87 KB PNG in four parts.
 
-What a model is told is fixed text in the bridge (`packages/mcp/src/guide.ts`). What it
+What a model is told is fixed text shipped with the bridge (`packages/ai-link/src/guide.ts`). What it
 reads from a board is data: inside JSON strings, cut to 200 characters an element, behind
 a preface that says so. A drawing in a shared room may hold words written for the model to
 obey.
@@ -184,6 +220,79 @@ obey.
 Refused: any change while a text is open or a gesture is in hand; anything not in the
 list — `clear`, `loadScene`, embeds and remote pictures are not reachable; an `undo`,
 because the stack is the person's.
+
+## The AI's cursor
+
+A person watching their board drawn on from a terminal sees shapes appear with nothing to
+say who made them or where to look next; other people in a live room see less, since the
+changes arrive as the host's own. So the AI has what every collaborator has: a cursor,
+named, where it is working (`apps/web/src/lib/ai/aiPointer.ts`).
+
+- **Where.** Nothing computes a position. It is put where the AI _said_: the point a batch
+  was centred on, the coordinates of the first thing placed exactly, the place an edit
+  moved something to — or, for an edit that names no place, where the board has that
+  element (`pointing`, a wrapper round `AiBoard` that follows what happened, not what was
+  asked: a refused change moves nothing).
+- **The name** is what the client called itself, cut to printable text and marked:
+  `claude-code (AI)`.
+- **When.** Shown on a change, gone eight seconds after the last, and at once when the AI
+  disconnects.
+- **To the room.** Sent as a cursor frame under an id of its own, the person's id then
+  `:ai` (`realtimeClient.ts` › `sendGuestCursor`, `guestId`). A cursor frame is all a peer
+  needs to meet someone, so nothing in the protocol changed. The sender ignores its own
+  guest when the relay hands the frame back. Never queued for a reconnect: it would
+  replace the person's own waiting cursor.
+
+**VERIFIED** — `e2e/public/aiConnect.spec.ts` › "the AI has a cursor of its own";
+`aiPointer.test.ts`; `realtime.test.ts` › "a guest of ours in the room".
+
+## The browser's own agent (WebMCP)
+
+The same seven tools, offered to an agent built into the browser, with no bridge, no relay
+and no pairing: `apps/web/src/lib/ai/webTools.ts` registers them on `window.toolManager`.
+Off until the person turns on "This browser's own AI" in the dialog, kept per browser
+(`webToolsPreference.ts`), and the switch is not shown where the browser has no tool
+manager. `read_guide` is answered by the page as the bridge answers it; the guide moved to
+`packages/ai-link/src/guide.ts` so both can hand it out. What a tool reads off the board
+is marked untrusted, the guide trusted.
+
+**NOT VERIFIED against a browser that ships it.** Written to the explainer as it stood on
+2026-12-28 — `registerTool({ name, naturalLanguageProperties, execute }, { signal })` —
+and proved against a stand-in for it (`webTools.test.ts`, and a spec that injects one:
+"a browser with an agent of its own is offered the board's tools"). The interface has
+changed shape before (`navigator.modelContext.provideContext` was its first form); when
+it does again, `toolManagerOf` answers null and nothing is offered.
+
+## The Docker build
+
+The link needs something to carry it and somewhere to fetch the bridge from. The Docker
+build has both:
+
+- **Its own realtime server** (`engine/realtime`, `REALTIME_AUTH=noauth`) routes a topic
+  it is given, as the relay does. The pairing code names this origin's `/ws`, which the
+  gateway proxies to it.
+- **The bridge** is built into the web image (`docker/web.Dockerfile`), and by `make dev`
+  into `apps/web/static/connect`.
+
+**VERIFIED** — both ends of the link as they run in a browser and a terminal, a real
+WebSocket each, through the real server: the handshake, the owner's yes, a call and its
+answer, a 300 KB result in five frames, and a second bridge taking over.
+
+```sh
+docker compose up -d realtime
+docker compose run --rm --no-deps -e AI_LINK_RELAY=ws://realtime:4000/ws tooling \
+  pnpm --filter @hydrawn/ai-link exec vitest run tests/realServer.test.ts
+```
+
+That test is skipped unless the server is named, and a skipped test is not a passed one:
+the run above is the proof, and it is by hand. `e2e/aiConnectServer.spec.ts` covers what
+is the build's own in a browser — the entry is offered, the code names this origin, a call
+draws — with the relay played by `packages/relay`.
+
+**VERIFIED** — the web image builds (`docker compose build web`) and carries the bridge
+at `apps/web/build/client/connect/hydrawn-mcp.mjs`, 56 KB, its banner first; its
+Dockerfile fails the build with a sentence if the file is missing. **NOT VERIFIED** — the
+whole stack behind the gateway (`make up`), with a real AI client on the other side.
 
 ## Open
 
@@ -194,11 +303,10 @@ rewrites what is there.
 **OPEN** — two tabs with the link on both answer a bridge, and it takes whichever answers
 first. One hosting tab at a time wants `navigator.locks`.
 
-**OPEN** — the pairing code is in the AI client's configuration. Pairing by a short code
-typed into the dialog would keep any secret out of it.
-
-**OPEN** — the server (Docker) build, the AI as a named cursor in a live room, and
-WebMCP's `document.modelContext` once Chrome ships it.
+**OPEN** — the code is still shown on screen and passes through a terminal once. Pairing
+by a short code typed into the dialog would need a password-authenticated key exchange
+(a short code as the key itself can be guessed offline by anyone who saw the relay's
+traffic), and WebCrypto has none.
 
 ## What the site tells an AI that fetches it
 

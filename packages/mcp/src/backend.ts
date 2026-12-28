@@ -28,14 +28,13 @@ export interface Runtime {
 }
 
 export const NO_CODE =
-  "This bridge was started without a pairing code. In Hydrawn, open the main menu → " +
-  '"Connect your AI…", copy the command it shows for this AI client, run it, and restart ' +
-  "the client.";
+  "This bridge has no pairing code yet. In Hydrawn, open the main menu → " +
+  '"Connect your AI…" and run the command it shows under "Pair this computer" in a ' +
+  "terminal. Then ask again: there is nothing to restart.";
 
 export const BAD_CODE =
-  "The pairing code this bridge was started with is not a valid one. In Hydrawn, open " +
-  'the main menu → "Connect your AI…", copy the command again, run it, and restart this ' +
-  "AI client.";
+  "The pairing code this bridge has is not a valid one. In Hydrawn, open the main menu → " +
+  '"Connect your AI…" and run the command it shows under "Pair this computer" again.';
 
 export const OLD_NODE =
   "The Hydrawn bridge needs Node.js 22 or newer (this one has no WebSocket). Update " +
@@ -48,6 +47,73 @@ export interface Made {
   who: Who;
   /** The client's own name for itself, once it has given one. */
   named(client: string): void;
+}
+
+/** A bridge whose pairing code can change under it: see [`pairedBackend`]. */
+export interface Paired {
+  backend: Backend;
+  who: Who;
+  /** The link in use now; null when there is nothing to connect with. */
+  readonly link: BridgeLink | null;
+  /** The client's own name for itself, once it has given one. */
+  named(client: string): void;
+  /** Looks for a board, with whatever code there is now. */
+  start(): void;
+  stop(): void;
+}
+
+/**
+ * [`backendFor`], reading its code afresh at every call.
+ *
+ * The code is saved to a file by `pair` (`store.ts`), and an AI client starts its bridge
+ * once and keeps it for as long as it runs. A bridge that read the file at start-up would
+ * be deaf to both things a person does next: pairing for the first time after the client
+ * was already open, and asking the board for a new code. So the file is read again before
+ * each call — it is forty bytes — and when it says something else, the link made with
+ * the old code is dropped and one made with the new.
+ *
+ * The client keeps the name it gave and the bridge its instance id across the change, so
+ * the board's owner is asked "this AI again?" and not "a stranger?".
+ */
+export function pairedBackend(code: () => string | undefined, runtime: Runtime): Paired {
+  let read = code();
+  let made = backendFor(read, runtime);
+  let client: string | null = null;
+  let started = false;
+  const current = (): Made => {
+    const now = code();
+    if (now !== read) {
+      made.link?.stop();
+      const inst = made.who.inst;
+      read = now;
+      made = backendFor(read, runtime);
+      made.who.inst = inst;
+      if (client !== null) made.named(client);
+      if (started) made.link?.start();
+    }
+    return made;
+  };
+  return {
+    backend: { call: (tool, args) => current().backend.call(tool, args) },
+    get who() {
+      return made.who;
+    },
+    get link() {
+      return made.link;
+    },
+    named(name) {
+      client = name;
+      made.named(name);
+    },
+    start() {
+      started = true;
+      current().link?.start();
+    },
+    stop() {
+      started = false;
+      made.link?.stop();
+    },
+  };
 }
 
 export function backendFor(code: string | undefined, runtime: Runtime): Made {

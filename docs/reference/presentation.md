@@ -91,7 +91,9 @@ The camera travels van Wijk & Nuij's path, "Smooth and efficient zooming and pan
   while the camera travels, then zooms back in to land.
 - Into a frame nested in the one on screen, it is a zoom about their shared centre.
 - A flight takes 700ms per unit of its length (ρ = √2, zoom counted in e-folds), held
-  between 400 and 1800ms.
+  between 400 and 1800ms — and, for one that changes zoom by more than the oracle's whole
+  range (two and a half decades), half a second more for each further decade, up to six
+  seconds in all (`flightMs`, `docs/reference/depth.md`).
 - It is eased at both ends, and lands with `setCameraExact`. Follow flies the same way.
 - `e2e/presentationPath.spec.ts` walks a 10-frame nested path and checks:
   - each stop lands within 1px of its fit;
