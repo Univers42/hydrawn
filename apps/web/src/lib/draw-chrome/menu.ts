@@ -193,3 +193,6 @@ export function menuElementFromSelection(
  * all open it under — so the three cannot come to call one thing three things.
  */
 export const SCENES_LABEL = "Scenes…";
+
+/** The AI dialog, by the one name the main menu and the palette open it under. */
+export const AI_LABEL = "Draw with your AI…";

@@ -7,7 +7,7 @@
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
   import MainMenuIcon from "./MainMenuIcon.svelte";
-  import { SCENES_LABEL } from "./menu.ts";
+  import { AI_LABEL, SCENES_LABEL } from "./menu.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
   import { openDrawing } from "./openFile.ts";
   import { menuShortcuts } from "./mainMenu.ts";
@@ -49,6 +49,7 @@
     onToggleFocusMode,
     onOpenExport,
     onOpenMermaid,
+    onOpenAi,
     onOpenTemplates,
     onOpenShare,
     onOpenShortcuts,
@@ -77,6 +78,8 @@
     onToggleFocusMode: () => void;
     onOpenExport: () => void;
     onOpenMermaid: () => void;
+    /** "Draw with your AI…": the prompt to give an AI, and where its answer is pasted. */
+    onOpenAi: () => void;
     onOpenTemplates: () => void;
     /** Opens the Share dialog. Without it there is no "Live collaboration…" item. */
     onOpenShare?: (() => void) | undefined;
@@ -283,6 +286,11 @@
     >
       <MainMenuIcon name="diagram" />
       <span class="dropdown-menu-item__text">Mermaid to diagram…</span>
+    </button>
+
+    <button type="button" role="menuitem" class="dropdown-menu-item" onclick={() => pick(onOpenAi)}>
+      <MainMenuIcon name="spark" />
+      <span class="dropdown-menu-item__text">{AI_LABEL}</span>
     </button>
 
     <button

@@ -526,6 +526,7 @@
   let showMainMenu = $state(false);
   let showExport = $state(false);
   let showMermaid = $state(false);
+  let showAi = $state(false);
   let showTemplates = $state(false);
   let showShare = $state(false);
   /** What Share opens: the dialog of this build — `DrawModals` picks it by the mode. */
@@ -2585,6 +2586,7 @@
     openExport: () => (showExport = true),
     openTemplates: () => (showTemplates = true),
     openMermaid: () => (showMermaid = true),
+    openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
     openPath,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
@@ -2666,6 +2668,7 @@
             onToggleFocusMode={toggleFocusMode}
             onOpenExport={() => (showExport = true)}
             onOpenMermaid={() => (showMermaid = true)}
+            onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
             onOpenShare={collaboration ? openShare : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
@@ -3185,6 +3188,7 @@
       bind:showMainMenu
       bind:showExport
       bind:showMermaid
+      bind:showAi
       bind:showTemplates
       bind:showShare
       bind:showShortcuts

@@ -48,6 +48,7 @@
     openBoard: openOther,
     galleryHref,
     projectHref,
+    aiGuideHref,
   }: {
     store: BoardStore;
     /** The public build's: where a shared drawing's secret is kept. */
@@ -75,6 +76,8 @@
     galleryHref?: string | undefined;
     /** The project's own page, a quiet mark in a corner; unset shows none. */
     projectHref?: string | undefined;
+    /** Where the AI guide is served, for the prompt the AI dialog hands out; unset names none. */
+    aiGuideHref?: string | undefined;
   } = $props();
 
   // For the chrome deep in the tree that reaches the store itself (`DrawTemplatesModal`).
@@ -90,6 +93,9 @@
     },
     get projectHref() {
       return projectHref;
+    },
+    get aiGuideHref() {
+      return aiGuideHref;
     },
   });
 

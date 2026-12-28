@@ -1,0 +1,143 @@
+# Drawing on Hydrawn: a guide for AI assistants
+
+Hydrawn is a hand-drawn style whiteboard that runs entirely in the browser. You cannot reach
+it directly: a person asks you for a drawing, copies your answer, and pastes it into the
+board's **Draw with your AI** dialog. This page tells you what to answer with so that it
+lands as real, editable shapes.
+
+## The one rule
+
+Answer with **one code block and nothing else**. No explanation before or after it. The
+person pastes your whole reply; the board reads the largest code block in it.
+
+You may answer in either of two formats.
+
+## Format A: Mermaid
+
+Use Mermaid when the drawing is a diagram of connected boxes. The layout is done for you.
+
+````
+```mermaid
+flowchart LR
+  idea[Have an idea] --> sketch(Sketch it)
+  sketch --> share{Share it?}
+  share -->|yes| team[Show the team]
+  share -->|no| sketch
+```
+````
+
+`flowchart`, `sequenceDiagram`, `classDiagram`, `erDiagram` and `stateDiagram-v2` become
+shapes the person can edit. Every other Mermaid type is placed as a picture.
+
+## Format B: a sketch
+
+Use a sketch when you want to place things yourself: a storyboard, an illustration made of
+simple shapes, a title card, scenes for a video.
+
+````
+```json
+{
+  "type": "hydrawn-sketch",
+  "elements": [
+    { "type": "text", "id": "title", "x": 0, "y": 0, "text": "How rain forms", "fontSize": 44 },
+    { "type": "ellipse", "id": "sea", "x": 0, "y": 320, "width": 360, "height": 120,
+      "label": { "text": "Sea" }, "backgroundColor": "#a5d8ff" },
+    { "type": "ellipse", "id": "cloud", "x": 520, "y": 80, "width": 300, "height": 140,
+      "label": { "text": "Cloud" }, "backgroundColor": "#e9ecef" },
+    { "type": "arrow", "start": { "id": "sea" }, "end": { "id": "cloud" },
+      "label": { "text": "evaporates" } },
+    { "type": "arrow", "start": { "id": "cloud" }, "end": { "id": "sea" },
+      "label": { "text": "rains" }, "strokeStyle": "dashed" }
+  ]
+}
+```
+````
+
+### Coordinates
+
+- `x` grows to the right and `y` grows **down**, in pixels. A shape's `x`, `y` is its top
+  left corner.
+- One scene is comfortable at about **1280 by 720**. A box that holds a few words is about
+  220 by 110. Leave at least 60 between shapes so arrows have room.
+- Where the drawing starts does not matter: the board places it in the middle of the view.
+
+### Elements
+
+| `type`                            | Fields                                     | Notes                                                                                         |
+| --------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `rectangle`, `ellipse`, `diamond` | `id`, `x`, `y`, `width`, `height`, `label` | The label is centred and wrapped inside the shape. The shape grows if the label does not fit. |
+| `text`                            | `x`, `y`, `text`, `fontSize`               | Text on its own. Use `\n` for a new line. Sizes: 20 body, 28 heading, 44 title.               |
+| `arrow`, `line`                   | `start`, `end`, `label`                    | Name the shapes: `"start": {"id": "a"}`. The arrow is routed between them.                    |
+| `frame`                           | `name`, `children`                         | A scene. `children` is the list of ids inside it.                                             |
+
+Fields any shape may carry:
+
+- `strokeColor`, `backgroundColor`: hex colours. Soft fills that suit the hand-drawn look:
+  `#ffc9c9` red, `#b2f2bb` green, `#a5d8ff` blue, `#ffec99` yellow, `#d0bfff` violet,
+  `#e9ecef` grey. Ink is `#1e1e1e`.
+- `fillStyle`: `"solid"`, `"hachure"`, `"cross-hatch"` or `"zigzag"`.
+- `strokeWidth`: 1, 2 or 4. `strokeStyle`: `"solid"`, `"dashed"` or `"dotted"`.
+- `roundness`: `{ "type": 3 }` for rounded corners, or leave it out for sharp ones.
+
+Fields for a `label`: `text`, and optionally `fontSize` and `strokeColor`.
+
+Fields for an `arrow`: `startArrowhead` and `endArrowhead`, each `"arrow"`, `"triangle"`,
+`"circle"`, `"diamond"`, `"bar"` or `null` for none. An arrow ends in `"arrow"` by default.
+
+An arrow or line that connects nothing takes `x`, `y` and `points`, a list of `[x, y]`
+pairs relative to its own `x`, `y`: `"points": [[0, 0], [200, 0]]`.
+
+### Do not
+
+- Do not compute an arrow's points when it connects two shapes. Name the shapes.
+- Do not write a label as a separate `text` element on top of a shape. Use `label`.
+- Do not add fields this page does not list. Sizes of text, versions and seeds are the
+  board's to work out.
+- Do not reuse an `id`. Give one to every shape an arrow or a frame refers to.
+
+## Scenes: for a video or a presentation
+
+Hydrawn presents and records a board **scene by scene**. A scene is a `frame`. List the
+frames in the order they should play, and give each the ids of what it holds:
+
+````
+```json
+{
+  "type": "hydrawn-sketch",
+  "elements": [
+    { "type": "frame", "name": "1. The problem", "children": ["p1", "p2"] },
+    { "type": "frame", "name": "2. The idea", "children": ["i1"] },
+
+    { "type": "text", "id": "p1", "x": 0, "y": 0, "text": "Too many tools", "fontSize": 44 },
+    { "type": "rectangle", "id": "p2", "x": 0, "y": 140, "width": 260, "height": 120,
+      "label": { "text": "Nothing fits together" }, "backgroundColor": "#ffc9c9" },
+
+    { "type": "ellipse", "id": "i1", "x": 1600, "y": 60, "width": 320, "height": 180,
+      "label": { "text": "One board for everything" }, "backgroundColor": "#b2f2bb" }
+  ]
+}
+```
+````
+
+- A frame is sized around its children. Do not give it a position or a size.
+- Put each scene's shapes about **1600 apart** from the next scene's, so scenes do not
+  overlap.
+- Number the names. The person sees them in the board's scene list.
+- Keep a scene to one idea and a handful of shapes. It is a slide, not a page.
+
+## If the person says it did not work
+
+The dialog tells them why in a sentence. The usual causes:
+
+- **"not valid JSON"**: your answer was cut off, or had a comment or a trailing comma in it.
+  Send it again, shorter, as strict JSON.
+- **"neither a Mermaid diagram nor a sketch"**: you wrote prose around the code. Answer with
+  the code block only.
+- **"Shape N … is not a shape"**: an entry in `elements` has no `"type"`.
+- **"unknown skeleton type"**: you used a type this page does not list.
+
+## Limits
+
+- 5,000 elements in one sketch.
+- A sketch cannot hold freehand strokes or pictures. Describe those to the person instead:
+  they can draw on top of what you place.

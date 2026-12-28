@@ -54,6 +54,8 @@ describe("law 3: a pasted text is built by the engine", () => {
     // Every file that calls a paste method, listed: a new one is added here as it appears,
     // which is the moment to notice it is a place the four decisions could leak into.
     expect(PASTE_SITES.map(label).sort()).toEqual([
+      // The AI dialog's preview: an AI's sketch placed by `insertJson`, as Mermaid's is.
+      "apps/web/src/lib/draw-chrome/DrawAiModal.svelte",
       "apps/web/src/lib/draw-chrome/DrawContextMenu.svelte",
       "apps/web/src/lib/draw-chrome/DrawMermaidModal.svelte",
       "apps/web/src/lib/draw-chrome/DrawSurface.svelte",
