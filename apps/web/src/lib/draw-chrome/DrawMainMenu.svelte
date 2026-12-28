@@ -6,6 +6,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import { AI_CONNECT_LABEL } from "./aiConnect.ts";
   import MainMenuIcon from "./MainMenuIcon.svelte";
   import { AI_LABEL, SCENES_LABEL } from "./menu.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
@@ -52,6 +53,7 @@
     onOpenAi,
     onOpenTemplates,
     onOpenShare,
+    onOpenAiConnect,
     onOpenShortcuts,
     onOpenPresent,
     onOpenPath,
@@ -83,6 +85,8 @@
     onOpenTemplates: () => void;
     /** Opens the Share dialog. Without it there is no "Live collaboration…" item. */
     onOpenShare?: (() => void) | undefined;
+    /** Opens the dialog that connects the person's own AI. Without it there is no such item. */
+    onOpenAiConnect?: (() => void) | undefined;
     onOpenShortcuts: () => void;
     onOpenPresent: () => void;
     onOpenPath: () => void;
@@ -313,6 +317,19 @@
       >
         <MainMenuIcon name="collab" />
         <span class="dropdown-menu-item__text">Live collaboration…</span>
+      </button>
+    {/if}
+
+    {#if onOpenAiConnect}
+      {@const openAiConnect = onOpenAiConnect}
+      <button
+        type="button"
+        role="menuitem"
+        class="dropdown-menu-item"
+        onclick={() => pick(openAiConnect)}
+      >
+        <MainMenuIcon name="plug" />
+        <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
       </button>
     {/if}
 

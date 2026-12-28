@@ -9,6 +9,7 @@
     status = "idle",
     live = null,
     shared = null,
+    ai = null,
     onToggleMenu,
     onOpenShare,
     onOpenBoard,
@@ -32,6 +33,8 @@
     live?: string | null;
     /** What to say about a shared drawing's online copy, or null when there is none. */
     shared?: SharedLine | null;
+    /** What to say about the link to the person's own AI, or null while it is off. */
+    ai?: string | null;
     onToggleMenu: () => void;
     /** Opens the Share dialog. Without it there is no Share button: see `DrawSurface`. */
     onOpenShare?: (() => void) | undefined;
@@ -169,6 +172,7 @@
     void status;
     void live;
     void shared;
+    void ai;
     void toolbarWidth;
     void phone;
     measure();
@@ -176,7 +180,7 @@
 
   /** Every status, in one line: what the folded chip says and what it is named. */
   const foldedLabel = $derived(
-    [statusText, live, shared ? SHARED_LABELS[shared] : null]
+    [statusText, live, shared ? SHARED_LABELS[shared] : null, ai]
       .filter((part): part is string => !!part)
       .join(" · "),
   );
@@ -271,6 +275,9 @@
         <span class="save-status shared-status" aria-live="polite" aria-label="Shared copy">
           {SHARED_LABELS[shared]}
         </span>
+      {/if}
+      {#if ai}
+        <span class="save-status ai-status" aria-live="polite" aria-label="AI link">{ai}</span>
       {/if}
     </div>
 

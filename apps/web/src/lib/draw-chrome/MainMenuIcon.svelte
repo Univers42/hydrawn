@@ -14,6 +14,7 @@
     | "image"
     | "diagram"
     | "collab"
+    | "plug"
     | "help"
     | "trash"
     | "sun"
@@ -74,6 +75,19 @@
         "M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2",
         "M16 3.13a4 4 0 0 1 0 7.75",
         "M21 21v-2a4 4 0 0 0 -3 -3.85",
+      ],
+    },
+    // Tabler's `plug-connected`, the family the rest of this set is from. The oracle has
+    // no entry like "Connect your AI", so there is no icon of its own to transcribe.
+    plug: {
+      width: 1.5,
+      paths: [
+        "M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5z",
+        "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5z",
+        "M3 21l2.5 -2.5",
+        "M18.5 5.5l2.5 -2.5",
+        "M10 11l-2 2",
+        "M13 14l-2 2",
       ],
     },
     help: {
