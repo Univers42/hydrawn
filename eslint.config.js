@@ -16,6 +16,10 @@ export default ts.config(
       ".superpowers/**",
       "**/build/**",
       "**/dist/**",
+      // The AI bridge as built (`make mcp-bridge`); its source is packages/mcp.
+      "apps/web/static/connect/**",
+      // What `wrangler dev` leaves beside a Worker it ran.
+      "**/.wrangler/**",
       "**/.svelte-kit/**",
       "**/coverage/**",
       "**/node_modules/**",

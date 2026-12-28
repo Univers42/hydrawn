@@ -248,7 +248,13 @@ dev: $(ENGINE_PKG) ## Vite dev server + API with hot reload, on DEV_WEB_PORT and
 		-e VITE_USE_POLLING=1 \
 		tooling pnpm --filter @drawnosaurus/web dev
 
-dev-public: $(ENGINE_PKG) ## Vite dev server of the public build (boards in this browser), on DEV_WEB_PORT
+# The AI bridge ("Connect your AI"): packages/mcp as one file in the web app's static
+# folder, where the public site serves it from. Gitignored, so every public build and
+# dev server makes its own, and it can never be older than the page that names it.
+mcp-bridge: ## Build the AI bridge into apps/web/static/connect/hydrawn-mcp.mjs
+	$(TOOLING) pnpm --filter @hydrawn/mcp build
+
+dev-public: $(ENGINE_PKG) mcp-bridge ## Vite dev server of the public build (boards in this browser), on DEV_WEB_PORT
 	$(RUN) $(RUN_AS_HOST) --no-deps -p $(DEV_WEB_PORT):5173 -e VITE_HYDRAWN_MODE=browser -e VITE_USE_POLLING=1 tooling pnpm --filter @drawnosaurus/web dev
 
 build: $(ENGINE_PKG) ## Build the api, web, and realtime images
@@ -259,7 +265,7 @@ build: $(ENGINE_PKG) ## Build the api, web, and realtime images
 # start (Ruling 23). Baked into the bundle, so the build's socket points at it.
 RELAY_URL ?= wss://hydrawn-relay.hydrawn.workers.dev/ws
 
-build-public: $(ENGINE_PKG) ## Build the browser-only public site into apps/web/build and check its shape
+build-public: $(ENGINE_PKG) mcp-bridge ## Build the browser-only public site into apps/web/build and check its shape
 	$(TOOLING) sh -c 'VITE_HYDRAWN_MODE=browser VITE_HYDRAWN_RELAY_URL=$(RELAY_URL) VITE_BUILD_APP_SHA=$(BUILD_APP_SHA) VITE_BUILD_ENGINE_SHA=$(BUILD_ENGINE_SHA) pnpm --filter @drawnosaurus/web build'
 	VITE_HYDRAWN_RELAY_URL=$(RELAY_URL) sh scripts/check-public-build.sh apps/web/build
 
@@ -401,5 +407,5 @@ clean: ## Remove containers, volumes, images, and build output
 
 .PHONY: all help submodules wasm install lock typecheck lint format test build-public osionos-image \
 	test-integration test-e2e test-e2e-public fuzz-mermaid reclaim-host-files conformance parity parity-deps quality verify \
-	dev dev-public build up down logs shell clean \
+	dev dev-public mcp-bridge build up down logs shell clean \
 	oracle oracle-fixtures bench inspector-smoke stale

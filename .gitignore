@@ -8,6 +8,9 @@ build
 coverage
 *.tsbuildinfo
 
+# What `wrangler dev` leaves beside a Worker it ran (packages/relay, packages/store).
+.wrangler
+
 # The AI bridge, built from packages/mcp into the site's static files
 # (`pnpm --filter @hydrawn/mcp build`). The source is the artefact; this is its output.
 apps/web/static/connect/
