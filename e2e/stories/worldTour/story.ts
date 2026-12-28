@@ -153,7 +153,10 @@ function world(): StoryElement[] {
     [edge("brazil", -0.04, 0.5), [SHEET.x + 1300, 3000], edge("home", 0.4, 1.08)],
   ];
   legs.forEach((leg) => pen.route(leg, { stroke: "#868e96", width: 22 }));
-  // A name over each stop, popped onto the sheet.
+  // A name over each stop, popped onto the sheet. Well above it: the camera fits a scene
+  // with what is round it dimmed in the margins, and on a window taller than the scene a
+  // name just over the frame was in the film as a caption nobody wrote.
+  const NAME_ABOVE = 400;
   const names: [Stop, string][] = [
     ["home", "1. Home"],
     ["france", "2. France"],
@@ -162,7 +165,7 @@ function world(): StoryElement[] {
     ["brazil", "5. Brazil"],
   ];
   names.forEach(([stop, name], index) => {
-    pen.write(STOPS[stop].x + 20, STOPS[stop].y - 170, name, 110, {
+    pen.write(STOPS[stop].x + 20, STOPS[stop].y - NAME_ABOVE, name, 110, {
       stroke: "#1971c2",
       enter: index === 0 ? POP : POP_WITH,
     });
