@@ -11,6 +11,9 @@
   import PanelSection from "./PanelSection.svelte";
   import PanelScenes from "./PanelScenes.svelte";
   import PanelVideo from "./PanelVideo.svelte";
+  import PanelChat from "./PanelChat.svelte";
+  import type { ChatMessage } from "../chat/chat.ts";
+  import type { ChatState } from "../chat/session.ts";
   import type { RecordingFormat } from "../recording/recorder.ts";
   import type { RecordingState } from "../recording/session.ts";
   import { nextTab, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
@@ -93,6 +96,11 @@
     onRecordMicrophone = () => {},
     onRecordingDownload = () => {},
     onRecordingRemove = () => {},
+    chat = null,
+    isOwnMessage = () => false,
+    onSay = () => false,
+    onShare,
+    onChatReading = () => {},
   }: {
     summary: SelectionStyle;
     /**
@@ -146,6 +154,13 @@
     onRecordMicrophone?: (on: boolean) => void;
     onRecordingDownload?: (id: string) => void;
     onRecordingRemove?: (id: string) => void;
+    /** The board tab's Chat section: the room's conversation, and what its box does. */
+    chat?: ChatState | null;
+    isOwnMessage?: (message: ChatMessage) => boolean;
+    onSay?: (text: string) => boolean;
+    /** Opens the Share dialog from a drawing with no room yet; unset where there is none. */
+    onShare?: (() => void) | undefined;
+    onChatReading?: (reading: boolean) => void;
   } = $props();
 
   let tabRow = $state<HTMLElement>();
@@ -370,6 +385,23 @@
             onMicrophone={onRecordMicrophone}
             onDownload={onRecordingDownload}
             onRemove={onRecordingRemove}
+          />
+        </PanelSection>
+      {/if}
+      {#if chat}
+        <PanelSection
+          id="chat"
+          title={chat.unread > 0 ? `Chat (${chat.unread})` : "Chat"}
+          collapsed={collapsed.includes("chat")}
+          onToggle={onToggleSection}
+        >
+          <PanelChat
+            {chat}
+            isOwn={isOwnMessage}
+            {onSay}
+            {onShare}
+            onReading={onChatReading}
+            visible={!collapsed.includes("chat")}
           />
         </PanelSection>
       {/if}

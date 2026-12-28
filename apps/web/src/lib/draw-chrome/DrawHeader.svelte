@@ -13,6 +13,7 @@
     onOpenShare,
     onOpenBoard,
     boardOpen = false,
+    boardUnread = 0,
     onOpenShortcuts,
     onRename,
     menu,
@@ -41,6 +42,8 @@
      */
     onOpenBoard?: (() => void) | undefined;
     boardOpen?: boolean;
+    /** Chat messages not yet read: a mark on the button, and a count in its name. */
+    boardUnread?: number;
     onOpenShortcuts: () => void;
     onRename?: (nextTitle: string) => void;
     /**
@@ -327,9 +330,11 @@
         class="help-btn board-btn"
         class:on={boardOpen}
         onclick={onOpenBoard}
-        aria-label="Board panel"
+        aria-label={boardUnread > 0
+          ? `Board panel, ${boardUnread} unread ${boardUnread === 1 ? "message" : "messages"}`
+          : "Board panel"}
         aria-pressed={boardOpen}
-        title="Board panel — scenes"
+        title="Board panel — scenes, video, chat"
       >
         <svg
           viewBox="0 0 24 24"
@@ -345,6 +350,9 @@
           <rect x="3" y="5" width="14" height="10" rx="2" />
           <path d="M7 19h12a2 2 0 0 0 2-2V9" />
         </svg>
+        {#if boardUnread > 0}
+          <span class="unread" aria-hidden="true"></span>
+        {/if}
       </button>
     {/if}
 
@@ -594,7 +602,19 @@
   }
 
   .board-btn {
+    position: relative;
     padding: 0;
+  }
+
+  .unread {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid var(--surface);
+    background: var(--danger);
   }
 
   .board-btn.on {

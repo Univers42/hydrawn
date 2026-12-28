@@ -124,7 +124,15 @@ export type RealtimeMessage<T extends StampedElement> =
    * build, `sharing/storedCopy.ts`). Additive, like `present`: an old peer never sends it,
    * and ignores it.
    */
-  | { type: "stored"; clientId: string; to: string };
+  | { type: "stored"; clientId: string; to: string }
+  /**
+   * A chat message for the room (`chat/chat.ts`). Additive, like `present`: an old peer
+   * never sends it, and ignores it. `message` is read as untrusted where it lands
+   * (`cleanChatMessage`), so its shape is not this file's to know.
+   */
+  | { type: "chat"; clientId: string; message: unknown }
+  /** For `to`, who joined: what was said before they came — see `ChatSession.joined`. */
+  | { type: "chat-sync"; clientId: string; to: string; messages: unknown[] };
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -264,6 +272,8 @@ export class RealtimeChannel<T extends StampedElement> {
   private statusListeners: ((status: ConnectionStatus) => void)[] = [];
   private joinListeners: ((clientId: string, answers: boolean) => void)[] = [];
   private storedListeners: ((from: string) => void)[] = [];
+  private chatListeners: ((message: unknown) => void)[] = [];
+  private chatSyncListeners: ((messages: unknown) => void)[] = [];
   /** True once AUTH+SUBSCRIBE have completed for the current socket. */
   private sessionReady = false;
   private roomKey: RoomKey | null;
@@ -561,6 +571,16 @@ export class RealtimeChannel<T extends StampedElement> {
   /** Tells `to`, who joined, that the online copy now has what this client had. */
   sendStored(to: string): void {
     void this.send({ type: "stored", clientId: this.profile.clientId, to });
+  }
+
+  /** Says `message` to the room. Sealed like every frame; the relay sees only its kind. */
+  sendChat(message: unknown): void {
+    void this.send({ type: "chat", clientId: this.profile.clientId, message });
+  }
+
+  /** Sends `to`, who joined, what was said before they came. */
+  sendChatSync(to: string, messages: unknown[]): void {
+    void this.send({ type: "chat-sync", clientId: this.profile.clientId, to, messages });
   }
 
   sendPatch(patch: ScenePatch<T>): void {
@@ -861,6 +881,11 @@ export class RealtimeChannel<T extends StampedElement> {
       this.patchListeners.forEach((fn) => fn(msg.patch));
     } else if (msg.type === "stored") {
       if (msg.to === this.profile.clientId) this.storedListeners.forEach((fn) => fn(msg.clientId));
+    } else if (msg.type === "chat") {
+      this.chatListeners.forEach((fn) => fn(msg.message));
+    } else if (msg.type === "chat-sync") {
+      if (msg.to === this.profile.clientId)
+        this.chatSyncListeners.forEach((fn) => fn(msg.messages));
     } else if (msg.type === "leave") {
       this.peers.delete(msg.clientId);
       this.notifyPeers();
@@ -943,6 +968,22 @@ export class RealtimeChannel<T extends StampedElement> {
     this.storedListeners.push(callback);
     return () => {
       this.storedListeners = this.storedListeners.filter((l) => l !== callback);
+    };
+  }
+
+  /** A chat message from the room, as it arrived: untrusted, for `cleanChatMessage`. */
+  onChat(callback: (message: unknown) => void): () => void {
+    this.chatListeners.push(callback);
+    return () => {
+      this.chatListeners = this.chatListeners.filter((l) => l !== callback);
+    };
+  }
+
+  /** What was said before this client came, from someone already there. Untrusted. */
+  onChatSync(callback: (messages: unknown) => void): () => void {
+    this.chatSyncListeners.push(callback);
+    return () => {
+      this.chatSyncListeners = this.chatSyncListeners.filter((l) => l !== callback);
     };
   }
 

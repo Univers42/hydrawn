@@ -152,6 +152,8 @@
   import RecordingPill from "./RecordingPill.svelte";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
+  import { browserChatSession } from "../chat/boardChat.ts";
+  import type { ChatSession, ChatState } from "../chat/session.ts";
   import {
     keepCollapsed,
     panelPlan,
@@ -575,6 +577,14 @@
   let recordingSession: RecordingSession | null = null;
   let recording = $state<RecordingState | null>(null);
 
+  /**
+   * The room's chat (`docs/reference/chat.md`). The session decides everything; this
+   * holds its last state for the panel and the top bar's unread mark, and lends it the
+   * live link while there is one (`startLive`).
+   */
+  let chatSession: ChatSession | null = null;
+  let chat = $state<ChatState | null>(null);
+
   async function downloadRecording(id: string): Promise<void> {
     const file = await recordingSession?.file(id);
     if (file) downloadBlob(file.name, file.blob);
@@ -671,6 +681,7 @@
   let unsubPatch: (() => void) | undefined;
   let unsubJoin: (() => void) | undefined;
   let unsubStored: (() => void) | undefined;
+  let unsubChat: (() => void)[] = [];
   const liveText = $derived(
     // Not while the invitation is open: the link is waiting to be asked for, not failing.
     slug && collaboration && !unshared && !inviteOpen ? liveLabel(liveStatus, liveHistory) : null,
@@ -2083,6 +2094,18 @@
       onChange: (state) => (recording = state),
     });
     void recordingSession.load();
+    chatSession = browserChatSession({
+      slug: () => slug,
+      who: () => {
+        const mine = realtime?.profile ?? ownProfile;
+        return { name: mine?.name ?? "", color: mine?.color ?? "" };
+      },
+      send: (message) => realtime?.sendChat(message),
+      sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
+      onChange: (state) => (chat = state),
+    });
+    chat = chatSession.current;
+    void chatSession.load();
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
@@ -2141,6 +2164,7 @@
       unsubPatch?.();
       unsubJoin?.();
       unsubStored?.();
+      unsubChat.forEach((off) => off());
       realtime?.disconnect();
     };
   });
@@ -2271,6 +2295,13 @@
     unsubStored = realtime.onStored(() => {
       void catchUp();
     });
+    // The chat rides the same link: what the room says, what a newcomer is told.
+    unsubChat = [
+      realtime.onChat((message) => chatSession?.hear(message)),
+      realtime.onChatSync((messages) => chatSession?.hearSync(messages)),
+      realtime.onJoin((clientId, answers) => chatSession?.joined(clientId, answers)),
+    ];
+    chatSession?.setAvailable(true);
     realtime.connect();
   }
 
@@ -2643,6 +2674,7 @@
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
       boardOpen={showPath}
+      boardUnread={chat?.unread ?? 0}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}
@@ -3059,6 +3091,11 @@
         onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
         onRecordingDownload={(id) => void downloadRecording(id)}
         onRecordingRemove={(id) => void recordingSession?.remove(id)}
+        {chat}
+        isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
+        onSay={(text) => chatSession?.say(text) ?? false}
+        onShare={collaboration ? openShare : undefined}
+        onChatReading={(reading) => chatSession?.setReading(reading)}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(preset.style)}
