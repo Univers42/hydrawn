@@ -25,6 +25,12 @@ AI client ──stdio MCP──▶ hydrawn-mcp.mjs ──wss, sealed──▶ re
 Public build only (`BROWSER_MODE`), and only where Share is offered: a framed board and
 the board library have no link of their own.
 
+It is the second of two ways to draw with an AI. The first, "Draw with your AI…"
+(`docs/reference/ai.md`), needs nothing set up: a prompt to copy and an answer to paste.
+This one is for an AI that can run tools — it reads the board, draws, looks at what it
+drew and fixes it, without the person carrying text between the two. Both speak the same
+element skeleton (`mermaid/skeleton.ts`), so what an AI learns for one holds for the other.
+
 ## The ruling it stands on
 
 The public build's spec had as an anti-goal "a drawing connects to nothing until it has

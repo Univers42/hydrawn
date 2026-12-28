@@ -297,6 +297,19 @@
       <span class="dropdown-menu-item__text">{AI_LABEL}</span>
     </button>
 
+    {#if onOpenAiConnect}
+      {@const openAiConnect = onOpenAiConnect}
+      <button
+        type="button"
+        role="menuitem"
+        class="dropdown-menu-item"
+        onclick={() => pick(openAiConnect)}
+      >
+        <MainMenuIcon name="plug" />
+        <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
+      </button>
+    {/if}
+
     <button
       type="button"
       role="menuitem"
@@ -317,19 +330,6 @@
       >
         <MainMenuIcon name="collab" />
         <span class="dropdown-menu-item__text">Live collaboration…</span>
-      </button>
-    {/if}
-
-    {#if onOpenAiConnect}
-      {@const openAiConnect = onOpenAiConnect}
-      <button
-        type="button"
-        role="menuitem"
-        class="dropdown-menu-item"
-        onclick={() => pick(openAiConnect)}
-      >
-        <MainMenuIcon name="plug" />
-        <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
       </button>
     {/if}
 
