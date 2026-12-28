@@ -89,7 +89,10 @@ The camera travels van Wijk & Nuij's path, "Smooth and efficient zooming and pan
 
 - Between stops far apart, it zooms out on the way, so the next stop comes into view
   while the camera travels, then zooms back in to land.
-- Into a frame nested in the one on screen, it is a zoom about their shared centre.
+- Into a frame nested in the one on screen, it is a zoom about their shared centre. How
+  deep that can go is the zoom's range, 1% to 10,000% (`docs/reference/camera.md` ›
+  "Limits"): a scene can sit in a detail of a scene, several levels down, and be drawn
+  there with the same pen (`docs/reference/dynamic-size.md` › "Depth").
 - A flight takes 700ms per unit of its length (ρ = √2, zoom counted in e-folds), held
   between 400 and 1800ms.
 - It is eased at both ends, and lands with `setCameraExact`. Follow flies the same way.

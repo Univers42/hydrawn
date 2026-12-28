@@ -4,6 +4,27 @@ Two additions, both eased camera moves, both landing exactly where the instant v
 would (see `apps/web/src/lib/draw-chrome/camera.test.ts` and
 `engine/crates/draw-engine/tests/ci_style.rs`).
 
+## Limits: 1% to 10,000%
+
+`MIN_ZOOM` is 0.01 and `MAX_ZOOM` is 100 (`engine/crates/draw-engine/src/camera.rs`).
+**Beyond the oracle, by the owner's decision**: Excalidraw stops at 10% and 3,000%, a
+ratio of 300 between the widest view and the closest. A board that is flown through — a
+scene inside a detail of a scene (`docs/reference/presentation.md`) — needs more room;
+these are 10,000 apart.
+
+- **Why 10,000% and not further.** A hundredth of a unit is one pixel there, and a
+  hundredth is the grain the SVG export writes in (`render/path_data.rs` › `number`). Past
+  it, what is drawn at the closest zoom could not be exported as drawn.
+- **Why 1%.** Nothing forces it: it is the same two decades the other way, which keeps
+  dynamic size's scale, `[0.01, 100]`, and the contract's limits round.
+- **The rounding.** `normalize_zoom` keeps six decimal places over the oracle's range, as
+  the oracle does, and eight below 10%. The rounding is an absolute correction, so at 1%
+  six places bent a wheel notch from 1.1 to 1.10002 and a notch back no longer undid a
+  notch (`tests/ci_zoom_wheel.rs`).
+- **What had to follow.** Every rule written in drawing units, which at 10,000% is a
+  hundred times too much: `docs/reference/dynamic-size.md` › "Depth".
+- **Proof.** `e2e/zoom.spec.ts` › "the zoom stops at its limits", `e2e/deepZoom.spec.ts`.
+
 ## Zoom and fit now animate
 
 `Shift+1` (fit all), `Shift+2` (fit selection), zoom in/out/reset (`Ctrl/Cmd +`/`-`/`0`) and
@@ -128,12 +149,12 @@ own zoom pair, and `DrawSurface.svelte` did `screen_to_world` by hand at two cal
 That read against law 3's "the front must never re-implement an engine formula in
 TypeScript", so it is worth being exact about what replaced it.
 
-**The four values are WASM exports of `camera.rs`.** `world_to_screen` (`camera.rs:147`),
-`screen_to_world` (`:154`) and the zoom limits (`:5-6`) are bound in
+**The four values are WASM exports of `camera.rs`.** `world_to_screen`,
+`screen_to_world` and the zoom limits (`MIN_ZOOM`, `MAX_ZOOM`) are bound in
 `engine/crates/draw-engine/src/wasm/camera_api.rs` and reach the host through
 `engine/src/cameraMath.ts`, which computes nothing: each function forwards to the glue and
 returns what it says. `engine/src/camera.ts` — the hand-kept mirror that stood here until
-this commit, and `MIN_ZOOM`/`MAX_ZOOM` as the literals `0.1` and `30` in
+this commit, and `MIN_ZOOM`/`MAX_ZOOM` as literals (`0.1` and `30`, the limits then) in
 `engine/src/types.ts` — are gone, and `DrawEngine.screenToWorld`
 (`engine/src/engine.ts:177`) no longer writes the expression out a third time either: it
 forwards to the same WASM export now, through `cameraMath.ts`.
@@ -153,10 +174,11 @@ took a hand-written `screen_to_world` out of `DrawSurface.svelte` itself. A copy
 under any local names (which is how the old mirror hid itself, returning `{sx, sy}`) fails
 with the file and the line, and both commutations of each sum are matched, as is a division
 hoisted into a local, so reordering the arithmetic does not get past it either. The two zoom
-limits are matched **by name**: that one cannot be done by shape without flagging every
-`0.1` and every `30` in the tree, so renaming them escapes it — and the test says so rather
+limits are matched **by name**, with any number after it: that one cannot be done by shape
+without flagging every `0.01` and every `100` in the tree, so renaming them escapes it — and the test says so rather
 than implying otherwise. The test also pins the four Rust values to the lines cited above,
-so moving one is a deliberate edit rather than a silent drift, and it excludes `*.test.ts`
+so moving one is a deliberate edit rather than a silent drift (the lines are in the test,
+not here: a line number in prose is a claim about a past state), and it excludes `*.test.ts`
 for a measured reason: `apps/web/src/lib/draw-chrome/camera.test.ts:423` asserts the very
 shape it hunts. The arithmetic as _behaviour_ is pinned in Rust, in
 `engine/crates/draw-engine/tests/ci_camera.rs`.

@@ -35,10 +35,38 @@ describe("drawElementSchema", () => {
   });
 
   it("keeps a dynamic-size scale in range, and refuses one outside it", () => {
-    expect(drawElementSchema.parse({ ...element(), sizeScale: 10 }).sizeScale).toBe(10);
-    expect(drawElementSchema.parse({ ...element(), sizeScale: 0.1 }).sizeScale).toBe(0.1);
-    for (const bad of [0.05, 11, Number.NaN, Number.POSITIVE_INFINITY]) {
+    // The zoom goes from 1% to 10,000%, and the scale is one over it.
+    expect(drawElementSchema.parse({ ...element(), sizeScale: 100 }).sizeScale).toBe(100);
+    expect(drawElementSchema.parse({ ...element(), sizeScale: 0.01 }).sizeScale).toBe(0.01);
+    for (const bad of [0.005, 101, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(drawElementSchema.safeParse({ ...element(), sizeScale: bad }).success).toBe(false);
+    }
+  });
+
+  it("holds what is drawn at either end of the zoom: the 100% limits, at the scale", () => {
+    // Drawn at 1%: extra bold is 4 × 100 wide, and the largest size 36 × 100.
+    const far = { ...element(), type: "text", sizeScale: 100, strokeWidth: 400, fontSize: 3600 };
+    expect(drawElementSchema.safeParse(far).success).toBe(true);
+    // Drawn at 10,000%: the small size is 16 / 100, and a text may be dragged down to the
+    // floor a resize has at 100% — one unit — at its scale.
+    for (const fontSize of [0.16, 0.01]) {
+      const near = { ...element(), type: "text", sizeScale: 0.01, strokeWidth: 0.01, fontSize };
+      expect(drawElementSchema.safeParse(near).success).toBe(true);
+    }
+    // A note's label keeps the size it was given as its ceiling, at the same scale.
+    const label = {
+      ...element(),
+      type: "text",
+      sizeScale: 0.01,
+      fontSize: 0.16,
+      baseFontSize: 0.2,
+    };
+    expect(drawElementSchema.safeParse(label).success).toBe(true);
+    // And the limits are still limits.
+    for (const bad of [{ strokeWidth: 10_001 }, { fontSize: 0.001 }, { fontSize: 100_001 }]) {
+      expect(drawElementSchema.safeParse({ ...element(), type: "text", ...bad }).success).toBe(
+        false,
+      );
     }
   });
 
@@ -227,7 +255,8 @@ describe("a sticky note's fields", () => {
       { created: Number.NaN },
       { created: "2025-09-24" },
       { baseFontSize: 0 },
-      { baseFontSize: 1001 },
+      // Past the largest size at 100% — 1000 — at the widest zoom's scale.
+      { baseFontSize: 100_001 },
       { baseFontSize: Number.NaN },
     ]) {
       expect(

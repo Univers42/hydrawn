@@ -23,10 +23,13 @@ length multiplied by ten.
 
 One optional element field, `sizeScale` (`size_scale` in Rust).
 
-- It is `1/zoom` at creation, clamped to `[0.1, 10]`, and absent at 100% or with the
-  setting off. The clamp keeps a key's width and font size inside the contract's limits
-  (`strokeWidth ≤ 100`, `1 ≤ fontSize ≤ 1000`, `packages/contract/src/element.ts`), which
-  declares the field so the schema does not strip it.
+- It is `1/zoom` at creation, and absent at 100% or with the setting off. It stops where
+  the zoom does — `[0.01, 100]`, for 10,000% and 1% (`camera.rs` › `SIZE_SCALE_MIN`,
+  `SIZE_SCALE_MAX`) — so what is drawn at either end is still the 100% drawing on screen.
+- The contract's limits on a width and a font size are the limits an element has at 100%,
+  at either end of that scale: `strokeWidth ≤ 10 000`, `0.01 ≤ fontSize ≤ 100 000`
+  (`packages/contract/src/element.ts`), which declares the field so the schema does not
+  strip it.
 - `strokeWidth` and `fontSize` are stored **already multiplied**. A reader that ignores
   `sizeScale`, Excalidraw included, still draws the right thickness and text size.
 - **An element with no `sizeScale` draws exactly as before.** Every existing drawing keeps
@@ -74,10 +77,40 @@ keys between scales. This is the engine's work (`selection_style.rs`); the panel
   **on** unless the word `"false"` is stored, and hands it to the engine when it is ready and
   whenever the switch changes.
 
+## Depth: every rule in drawing units follows the scale
+
+Excalidraw's rules of thumb are in drawing units — the least a drag must be to keep a
+shape, the air round a label, the smallest a text may be made. Over its zoom range, 10% to
+3,000%, that is harmless. Over this one it is not: at 10,000% two drawing units are two
+hundred pixels of drag. So each of them is the 100% element's, at the element's scale, and
+`engine/crates/draw-engine/tests/ci_deep_zoom.rs` asks the invariant of whole gestures:
+the scene a run of gestures makes at zoom `z` is the scene they make at 100%, `1/z` times
+over — the same elements, kept or thrown away alike.
+
+| Rule                                                                                                                                                   | Where it follows the scale                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A drag too small to be a shape (2 units), a frame (16) or a text column (12)                                                                           | `engine/pointer_end.rs` › `end_draft`, `end_text`                                                                                                                                                 |
+| A label in a shape: its padding, the whole unit its box is rounded to, how far the shape grows for it                                                  | `text/layout.rs`: a container with a scale is laid out **as the container it stands for at 100%**, and the answer scaled back (`depth`, `to_unit`, `from_unit`)                                   |
+| A note: its floor (75), its font grid (16 to 512, in steps of 2), its paddings                                                                         | the same, in `sticky_layout`; and `normalize_sticky_font_size_at`                                                                                                                                 |
+| The smallest a resize may make a text (1)                                                                                                              | `selection/group_transform.rs`, `engine/pointer_move.rs`                                                                                                                                          |
+| The gap an arrow keeps from a shape (5 + half its stroke), and the diagonal inset                                                                      | `scene/binding.rs` › `binding_gap`, `projection_lines`                                                                                                                                            |
+| How near a shape an arrow's end attaches (15)                                                                                                          | `engine/pointer_move.rs` › `binding_tolerance`: with the setting on, fifteen pixels of screen at any zoom                                                                                         |
+| A freehand stroke: the nib's taper (a speed in units a sample), its simplification (a third of a pixel at 100%), the hundredths its path is written in | `render/path_data.rs` › `freehand_outline`: the outline of the 100% stroke, and the canvas scales it                                                                                              |
+| A text's font, measured and painted                                                                                                                    | `text/font.rs` › `shaped`: the font the text has at 100%, scaled. A canvas asked for a font of a fifth of a pixel — a text typed at 10,000% — measures nothing and paints every glyph on one spot |
+
+Two of those were wrong before the zoom was widened, at the old ends: a freehand stroke
+drawn at 10% was the thin end of the nib at any pace over a pixel and a half a sample, and
+a shape under 60 pixels drawn at 3,000% was thrown away.
+
 ## Not covered
 
-- A note's label padding and fit are in drawing units, so a scaled note's label lays out on
-  the 100% rules at its own size. The look test covers a one-line label.
+- **An elbow arrow's route** is in drawing units: its detours round a shape, and how near
+  one its ends attach (`scene/elbow/`). At depth it routes as wide as it would at 100%.
+- **Grid snap** is the grid's own size, 20 units. With it on, nothing drawn at 10,000% can
+  be smaller than two thousand pixels; turn it off to draw at depth.
+- **Editing a text made at 100% from very far in.** The editor is a DOM box at the text's
+  size times the zoom: a 20-unit text at 10,000% asks the browser for a 2,000-pixel font.
+  Not measured; a text made at depth asks for 20.
 - The canvas sketches an arrow's head (`paint_arrowhead_primitive`) with rough options
   that are not scaled. Its size and place follow the scale; its wobble does not, so a head
   drawn at 10% is a little cleaner than at 100%. The SVG export draws heads without rough,
@@ -86,8 +119,14 @@ keys between scales. This is the engine's work (`selection_style.rs`); the panel
 ## Tests
 
 - **Engine:** `tests/ci_dynamic_size.rs`, red first (`4c8f282`), then green (`325651b`);
-  pictures and embeds red (`e1e30b8`), then green (`812a03c`).
+  pictures and embeds red (`e1e30b8`), then green (`812a03c`). Both ends of the zoom:
+  `every_kind_keeps_the_invariant_at_both_ends_of_the_zoom` there, and
+  `tests/ci_deep_zoom.rs` for whole gestures, text a browser cannot shape and the
+  freehand outline.
 - **Unit:** `theme.test.ts` (the preference), `packages/contract/tests/element.test.ts` (the
   field's range).
 - **Browser:** `e2e/dynamicSize.spec.ts` — a stroke at 10% is ten times its key, the switch
-  turns it off at once, and a reload keeps the choice.
+  turns it off at once, and a reload keeps the choice. `e2e/deepZoom.spec.ts` — a box is
+  as big and as thick on screen at 1% and at 10,000%, a small box drawn deep is kept, a
+  label leaves its box its size, and a text and a freehand wave are **painted** the same
+  (read off the canvas: the engine's tests measure text with a stand-in).
