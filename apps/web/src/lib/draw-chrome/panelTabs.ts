@@ -81,7 +81,15 @@ export function nextTab(
 }
 
 /** Every section the panel has. A new one is added here, and to the tab that draws it. */
-export const PANEL_SECTIONS = ["style", "arrange", "scenes", "video", "chat"] as const;
+export const PANEL_SECTIONS = [
+  "style",
+  "animate",
+  "scene",
+  "arrange",
+  "scenes",
+  "video",
+  "chat",
+] as const;
 
 export type PanelSectionId = (typeof PANEL_SECTIONS)[number];
 

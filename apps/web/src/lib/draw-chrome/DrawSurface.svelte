@@ -153,6 +153,7 @@
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
+  import { ScenePlayer, scenesToPlay, type PlayerState } from "./scenePlayer.ts";
   import type { ChatSession, ChatState } from "../chat/session.ts";
   import {
     keepCollapsed,
@@ -1878,7 +1879,10 @@
   /** Animates (or, for reduced motion, jumps) the camera to `index`, and tells the live
    *  link — a peer's `sendPresent` in `enterPresent`, this component's own on every
    *  later move. Clamped, so a stale index from a resize never goes out of range. */
-  function showSlide(index: number, options: { instant?: boolean } = {}): void {
+  function showSlide(
+    index: number,
+    options: { instant?: boolean; onDone?: () => void } = {},
+  ): void {
     if (!engine) return;
     slideIndex = Math.min(Math.max(index, 0), Math.max(slides.length - 1, 0));
     const slide = slides[slideIndex];
@@ -1886,9 +1890,84 @@
     if (slide?.bounds) {
       presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
         instant: options.instant,
+        onDone: options.onDone,
       });
+    } else {
+      options.onDone?.();
     }
     if (realtime) realtime.sendPresent(slide?.frameId ?? null);
+  }
+
+  /**
+   * Playing the board as a video (`scenePlayer.ts`, `docs/reference/playback.md`): the
+   * presentation, with each scene drawn in and held and the next one followed on its own.
+   * The player owns the clock; what a scene looks like at a moment is the engine's.
+   */
+  let scenePlayer: ScenePlayer | null = null;
+  let play = $state<PlayerState>({ status: "idle", index: 0 });
+  /** The scenes being played, so a scene's index is turned back into its slide. */
+  let playing: { frameId: string }[] = [];
+  /** A recording that was started to capture this play, and ends when it does. */
+  let recordingThePlay = false;
+
+  /** Starts playing from the slide at `from`. Presenting already. */
+  function beginPlay(from: number): void {
+    if (!engine || !scenePlayer) return;
+    const scenes = scenesToPlay(slides, engine.scenePlan());
+    playing = scenes;
+    const frameId = slides[from]?.frameId;
+    scenePlayer.play(
+      scenes,
+      Math.max(
+        0,
+        scenes.findIndex((scene) => scene.frameId === frameId),
+      ),
+    );
+  }
+
+  /** Presents, and plays: from the selected scene when asked and there is one, else the first. */
+  async function playScenes(fromSelection: boolean): Promise<void> {
+    if (!engine) return;
+    const selected = fromSelection
+      ? engine.getSelectedElements().find((element) => element.type === "frame")?.id
+      : undefined;
+    if (!presenting) await enterPresent();
+    beginPlay(
+      Math.max(
+        0,
+        slides.findIndex((slide) => slide.frameId === selected),
+      ),
+    );
+  }
+
+  /** The presentation bar's Play: pauses and resumes a play, or starts one from this slide. */
+  function togglePlay(): void {
+    if (play.status === "playing" || play.status === "paused") scenePlayer?.toggle();
+    else beginPlay(slideIndex);
+  }
+
+  /** Records the whole board as a video: plays it from the first scene, and stops with it. */
+  async function recordVideo(): Promise<void> {
+    if (!engine || !recordingSession || recording?.status !== "idle") return;
+    if (!presenting) await enterPresent();
+    // The chrome has left and the canvas has its presenting size: now it is the picture.
+    await tick();
+    await recordingSession.start();
+    if (recordingSession.current.status !== "recording") return;
+    recordingThePlay = true;
+    beginPlay(0);
+  }
+
+  function onPlayChange(state: PlayerState): void {
+    play = state;
+    if (state.status === "idle") recordingThePlay = false;
+    if (state.status !== "ended" || !recordingThePlay) return;
+    recordingThePlay = false;
+    // The last scene has had its hold: the recording ends with it, and so does the show.
+    void (async () => {
+      await recordingSession?.stop();
+      await exitPresent();
+    })();
   }
 
   /**
@@ -1938,6 +2017,8 @@
   }
 
   function stepPresent(step: "next" | "prev" | "home" | "end"): void {
+    // A step by hand takes the show back from the player.
+    scenePlayer?.stop();
     showSlide(stepSlideIndex(step, slideIndex, slides.length));
   }
 
@@ -1979,6 +2060,7 @@
 
   async function exitPresent(): Promise<void> {
     if (!presenting) return;
+    scenePlayer?.stop();
     presentAnim?.cancel();
     presenting = false;
     slides = [];
@@ -2106,6 +2188,19 @@
     });
     chat = chatSession.current;
     void chatSession.load();
+    scenePlayer = new ScenePlayer({
+      now: () => performance.now(),
+      raf: (run) => requestAnimationFrame(run),
+      caf: (handle) => cancelAnimationFrame(handle),
+      goTo: (index, cut, landed) => {
+        const frameId = playing[index]?.frameId;
+        const slide = slides.findIndex((each) => each.frameId === frameId);
+        showSlide(Math.max(0, slide), { instant: cut, onDone: landed });
+      },
+      show: (frameId, tMs) => engine?.setPlayback(frameId, tMs),
+      clear: () => engine?.clearPlayback(),
+      onChange: onPlayChange,
+    });
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
@@ -3085,6 +3180,8 @@
         onVisitStop={visitStop}
         onReorderStops={reorderPath}
         onPresent={() => void enterPresent()}
+        onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
+        onRecordVideo={pathStops.length > 0 ? () => void recordVideo() : undefined}
         {recording}
         onRecordToggle={() => void recordingSession?.toggle()}
         onRecordFormat={(format) => recordingSession?.setFormat(format)}
@@ -3174,6 +3271,8 @@
       onToggleRecord={recording && recording.formats.length > 0
         ? () => void recordingSession?.toggle()
         : undefined}
+      playing={play.status}
+      onTogglePlay={slides.some((slide) => slide.frameId) ? togglePlay : undefined}
     />
   {:else if presentingPeer}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />

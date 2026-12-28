@@ -88,6 +88,8 @@ upgrade of the one every open board holds.
 
 - **A slow computer records a slow video.** The recorder cannot produce a frame the board
   did not paint. That is what the frame-exact export is for.
+- **Record the video** plays the board scene by scene and stops by itself
+  (`docs/reference/playback.md`). It is the same recorder: it records the play as it runs.
 - **A background tab records fewer frames.** The copying runs on a browser timer. The recording
   keeps its real length and gets less smooth.
 - **Chromium's WebM has no duration in its header**, so some players cannot seek in it

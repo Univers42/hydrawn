@@ -14,11 +14,14 @@
     onVisit,
     onReorder,
     onPresent,
+    onPlay,
   }: {
     stops: Slide[];
     onVisit: (frameId: string) => void;
     onReorder: (frameIds: string[]) => void;
     onPresent: () => void;
+    /** Plays the scenes as a video, each drawn in and held. Unset: there is no such button. */
+    onPlay?: (() => void) | undefined;
   } = $props();
 
   let list = $state<HTMLOListElement>();
@@ -108,7 +111,14 @@
       </li>
     {/each}
   </ol>
-  <button type="button" class="present" onclick={onPresent}>Present</button>
+  <div class="go">
+    {#if onPlay}
+      <button type="button" class="present" onclick={onPlay}>▶ Play</button>
+    {/if}
+    <button type="button" class="present" class:quiet={onPlay !== undefined} onclick={onPresent}
+      >Present</button
+    >
+  </div>
 {/if}
 
 <style>
@@ -207,7 +217,24 @@
     font-size: 13px;
   }
 
+  .go {
+    display: flex;
+    gap: 4px;
+  }
+
+  .present.quiet {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg-strong);
+  }
+
+  .present.quiet:hover:not(:disabled) {
+    background: var(--bg-hover);
+    filter: none;
+  }
+
   .present {
+    flex: 1;
     width: 100%;
     font-size: 12px;
     font-weight: 600;

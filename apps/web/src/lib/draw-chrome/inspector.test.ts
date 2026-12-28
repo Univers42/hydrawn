@@ -5,6 +5,8 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  ENTER_KIND_OPTIONS,
+  ENTER_SPEED_OPTIONS,
   FIGURE_KIND_OPTIONS,
   FIGURE_RATIO_RANGE,
   FIGURE_SIDES_RANGE,
@@ -12,12 +14,18 @@ import {
   GRID_SIZES,
   LIGHT_FILL_SWATCHES,
   LIGHT_STROKE_SWATCHES,
+  SCENE_HOLD_RANGE,
+  SCENE_TRANSITION_OPTIONS,
   STICKY_NOTE_BACKGROUND_PICKS,
   colorRow,
+  enterStart,
   getFillSwatches,
   getStrokeSwatches,
+  holdSeconds,
+  readHold,
   textWrap,
 } from "./inspector.ts";
+import { ENTER_KINDS, ENTER_SPEEDS, SCENE_TRANSITIONS } from "@osionos/draw-engine/types";
 import { ICONS } from "./icons.ts";
 
 describe("quick colour picks", () => {
@@ -216,5 +224,42 @@ describe("the wrap row", () => {
     expect(textWrap(both)).toBeNull();
     expect(textWrap({ ...both, labelWrap: false })).toBe("grow");
     expect(textWrap(facts)).toBeNull();
+  });
+});
+
+describe("the playback rows", () => {
+  it("offers every entrance and speed the engine has, by the engine's own words", () => {
+    expect(ENTER_KIND_OPTIONS.map((option) => option.value)).toEqual([...ENTER_KINDS]);
+    expect(ENTER_SPEED_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
+  });
+
+  it("offers only the transitions that play as they are named", () => {
+    // The engine stores `fade` too; nothing blends two scenes yet, so it is not offered.
+    expect(SCENE_TRANSITION_OPTIONS.map((option) => option.value)).toEqual(["fly", "cut"]);
+    for (const option of SCENE_TRANSITION_OPTIONS) {
+      expect(SCENE_TRANSITIONS).toContain(option.value);
+    }
+  });
+
+  it("reads the Start row off the engine's `with`, mixed as mixed", () => {
+    expect(enterStart(false)).toBe("after");
+    expect(enterStart(true)).toBe("with");
+    expect(enterStart(null)).toBeNull();
+  });
+
+  it("shows a hold in seconds and keeps it in milliseconds", () => {
+    expect(holdSeconds(1200)).toBe(1.2);
+    expect(holdSeconds(0)).toBe(0);
+    expect(holdSeconds(null)).toBeNull();
+    expect(readHold("2.5")).toBe(2500);
+    expect(readHold("2,5"), "a comma is a decimal point to half the world").toBe(2500);
+    expect(readHold("0")).toBe(0);
+  });
+
+  it("holds a typed time to what a scene can be told, and refuses what is not a time", () => {
+    expect(readHold("-3")).toBe(0);
+    expect(readHold("99999")).toBe(SCENE_HOLD_RANGE.max * 1000);
+    expect(readHold("")).toBeNull();
+    expect(readHold("soon")).toBeNull();
   });
 });
