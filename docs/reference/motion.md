@@ -227,9 +227,11 @@ left in the air.
   own middle.** There is no box of the group in the reveal.
 - **One thing moving repaints the whole picture at every new moment.** A new picture is a
   full repaint of everything on screen: nothing like the layers a drag keeps is kept for
-  what stands still beside a mover. `e2e/motionBudget.spec.ts` holds the cost inside a 60 Hz
-  frame for 2,000 elements with one of them bobbing; it is many times a pan of the same
-  board all the same.
+  what stands still beside a mover. For 2,000 elements with one of them bobbing that is
+  about 7 ms a frame (p95) on a developer's machine and 18 to 28 ms on CI's shared runner,
+  measured over three runs on 2026-12-28 — so not inside a 60 Hz frame there, and many times
+  a pan of the same board everywhere. `e2e/motionBudget.spec.ts` holds it to one frame off
+  CI and to three on it.
 - **A built piece passes in front of the one below it** on its way up: that is z-order.
 - **Culling uses the box at rest.** A thing that rests off screen is not painted even when
   its motion or its entrance would bring it on.
@@ -273,6 +275,6 @@ left in the air.
   a coloured loop that swings takes its colour with its line; a line that waves leaves
   nothing in the path cache.
 - `e2e/motionBudget.spec.ts` — 2,000 elements held in a scene with one of them bobbing:
-  every moment a full repaint, and inside a 60 Hz frame.
+  every moment a full repaint, inside one 60 Hz frame off CI and three on it.
 - `e2e/stories/worldTour.spec.ts` — a held Brazil is a different picture a moment later;
   the pyramid's first stone is laid before its cap.
