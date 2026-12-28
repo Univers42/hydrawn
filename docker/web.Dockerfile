@@ -15,15 +15,18 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc tsconfig.base.json .
 COPY packages/contract/package.json ./packages/contract/
 COPY packages/store/package.json ./packages/store/
 COPY packages/ai-link/package.json ./packages/ai-link/
+COPY packages/mcp/package.json ./packages/mcp/
 COPY apps/web/package.json ./apps/web/
 
-RUN pnpm install --frozen-lockfile --filter "@drawnosaurus/web..."
+RUN pnpm install --frozen-lockfile --filter "@drawnosaurus/web..." --filter "@hydrawn/mcp..."
 
 COPY packages/contract ./packages/contract
 COPY packages/store ./packages/store
-# The link to a person's own AI (`lib/ai`). Only the public build offers it, but the web
-# app is one source tree and imports it in every build.
+# The link to a person's own AI (`lib/ai`), and the bridge their AI client starts: one
+# file the app serves at /connect/hydrawn-mcp.mjs ("Connect your AI"), built below into
+# apps/web/static so it is in the image whatever the build context held.
 COPY packages/ai-link ./packages/ai-link
+COPY packages/mcp ./packages/mcp
 COPY apps/web ./apps/web
 COPY engine/src ./engine/src
 COPY engine/pkg ./engine/pkg
@@ -38,6 +41,10 @@ ARG BUILD_APP_SHA=unknown
 ARG BUILD_ENGINE_SHA=unknown
 ENV VITE_BUILD_APP_SHA=$BUILD_APP_SHA
 ENV VITE_BUILD_ENGINE_SHA=$BUILD_ENGINE_SHA
+
+RUN pnpm --filter @hydrawn/mcp build \
+	&& test -s apps/web/static/connect/hydrawn-mcp.mjs \
+	|| (echo "the AI bridge did not build: apps/web/static/connect/hydrawn-mcp.mjs is missing" >&2 && exit 1)
 
 RUN pnpm --filter @drawnosaurus/web build
 

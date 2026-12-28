@@ -143,26 +143,40 @@ test.describe("wheel zoom", () => {
     }
   });
 
-  test("the zoom stops at its limits instead of running away", async ({ page }) => {
+  test("the wheel goes on past 3000% and under 10%, and stops at the engine's limits", async ({
+    page,
+  }) => {
     const board = await openBoard(page);
     const middle = { x: board.box.width / 2, y: board.box.height / 2 };
 
-    // 10,000% and 1% (`camera.rs` › `MIN_ZOOM`): forty-nine notches up from 100%, and
-    // ninety-seven back down across the four decades between the two.
+    // Sixty flings in used to end against 3000%. A fling is a tenth more picture, so
+    // sixty of them are three hundred times: the old limit is passed like any other zoom.
     for (let tick = 0; tick < 60; tick += 1) {
       await wheelAt(board, middle, { y: -FLING }, { ctrl: true });
     }
-    expect((await camera(page)).scale).toBeCloseTo(100, 5);
+    const deep = (await camera(page)).scale;
+    expect(deep).toBeGreaterThan(300);
+    expect(deep).toBeLessThan(310);
 
-    for (let tick = 0; tick < 110; tick += 1) {
-      await wheelAt(board, middle, { y: FLING }, { ctrl: true });
-    }
-    expect((await camera(page)).scale).toBeCloseTo(0.01, 5);
-    await expect.poll(() => shownZoomPercent(page)).toBe(1);
-
-    // And the floor is not a trap: one notch back in is a tenth more picture, as anywhere.
-    await wheelAt(board, middle, { y: -FLING }, { ctrl: true });
-    expect((await camera(page)).scale).toBeCloseTo(0.011, 6);
+    // The limits are ten decades each way — hundreds of flings — so each is approached
+    // by the engine's own zoom and the last of the way is the wheel's.
+    const limit = (near: number, delta: number) =>
+      page
+        .evaluate(
+          ([sx, sy, to]) => {
+            const engine = window.__drawEngine!;
+            engine.zoomAt(sx, sy, to / engine.camera.scale);
+          },
+          [board.box.x + middle.x, board.box.y + middle.y, near] as const,
+        )
+        .then(async () => {
+          for (let tick = 0; tick < 12; tick += 1) {
+            await wheelAt(board, middle, { y: delta }, { ctrl: true });
+          }
+          return (await camera(page)).scale;
+        });
+    expect(await limit(5e9, -FLING)).toBeCloseTo(1e10, -3);
+    expect(await limit(2e-10, FLING)).toBeCloseTo(1e-10, 16);
   });
 });
 
