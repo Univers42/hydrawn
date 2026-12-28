@@ -232,13 +232,15 @@ layouts, which arrives as Ctrl+Alt and lands on the z-order chords; and the orac
 
 Per browser, in `localStorage` under `drawnosaurus:eraser` as `{ "size": n, "mode": m }`
 (`apps/web/src/lib/eraser/eraserOptions.ts`), the mechanism the grid and Dynamic size use.
-Each half stands on its own.
+Each half stands on its own, and a pick writes its own half only: the key is the origin's,
+so with two boards open neither puts back what the other has changed.
 
 - With nothing stored the engine is told nothing: its defaults are the defaults, and the
   web app holds no copy of them.
 - A stored size that is not a positive number, or a mode the engine does not list, is
-  ignored. Whether a size is in range is the engine's to say — what is stored back is the
-  engine's answer.
+  ignored. Whether a size is in range is the engine's to say: a stored size out of range is
+  used as the engine clamps it and is not written back on mount. Storage changes on a pick
+  only, and what a pick stores is the engine's answer.
 - `bootEraser` runs where `setDynamicSize` does: on mount, and when an engine is ready.
 
 Every build has it — `server`, `browser`, `osionos`, and the board library — through the

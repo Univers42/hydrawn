@@ -99,8 +99,9 @@ colour rows act on the _next_ shape — the engine's own next style, the way Exc
 canvas properties work — so a thumb can pick a look before it draws one.
 
 **The eraser's row** (`DrawEraserOptions.svelte`, `layout="strip"`) takes the strip's place
-while the eraser is in hand: its sizes, and nothing else. The eraser clears the selection
-and is not a drawing tool, so the style strip is never there with it. `eraser.md`.
+while the eraser is in hand: its modes, then its sizes, and nothing else. The eraser clears
+the selection and is not a drawing tool, so the style strip is never there with it.
+`eraser.md`.
 
 ## The header
 
