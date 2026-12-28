@@ -8,6 +8,10 @@ build
 coverage
 *.tsbuildinfo
 
+# The AI bridge, built from packages/mcp into the site's static files
+# (`pnpm --filter @hydrawn/mcp build`). The source is the artefact; this is its output.
+apps/web/static/connect/
+
 # WASM build output inside the engine submodule (produced by `make wasm`).
 engine/pkg
 engine/target
