@@ -5,12 +5,18 @@
     options,
     value,
     ariaLabel,
+    columns,
     onPick,
   }: {
     options: Array<{ label: string; value: Option }>;
     /** `null` for a mixed selection: nothing is pressed, as nothing is true of all of it. */
     value: Option | null;
     ariaLabel: string;
+    /**
+     * How many choices to a line, for a row with more than one line holds: they wrap on a
+     * grid, each line under the one above. Left out, the choices share one line.
+     */
+    columns?: number;
     onPick: (value: Option) => void;
   } = $props();
 
@@ -19,7 +25,13 @@
   }
 </script>
 
-<div class="seg" role="group" aria-label={ariaLabel}>
+<div
+  class="seg"
+  class:wrapped={columns !== undefined}
+  style:--columns={columns}
+  role="group"
+  aria-label={ariaLabel}
+>
   {#each options as option (String(option.value))}
     <button
       type="button"
@@ -37,6 +49,16 @@
   .seg {
     display: flex;
     gap: 4px;
+  }
+
+  .seg.wrapped {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  }
+
+  /* A word is never wider than its cell: the panel has no sideways scroll to give it. */
+  .seg.wrapped button {
+    min-width: 0;
   }
 
   button {

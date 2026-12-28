@@ -16,6 +16,9 @@ import {
   GRID_SIZES,
   LIGHT_FILL_SWATCHES,
   LIGHT_STROKE_SWATCHES,
+  MOTION_AMOUNT_OPTIONS,
+  MOTION_KIND_OPTIONS,
+  MOTION_PACE_OPTIONS,
   SCENE_HOLD_RANGE,
   SCENE_SHOWS_OPTIONS,
   SCENE_TRANSITION_OPTIONS,
@@ -25,6 +28,8 @@ import {
   getFillSwatches,
   getStrokeSwatches,
   holdSeconds,
+  motionChoice,
+  motionKind,
   readHold,
   sceneShows,
   textWrap,
@@ -33,6 +38,8 @@ import {
   ENTER_KINDS,
   ENTER_SPEEDS,
   ERASER_MODES,
+  MOTION_AMOUNTS,
+  MOTION_KINDS,
   SCENE_TRANSITIONS,
 } from "@osionos/draw-engine/types";
 import { ICONS } from "./icons.ts";
@@ -257,6 +264,19 @@ describe("the playback rows", () => {
     expect(ENTER_SPEED_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
   });
 
+  it("names the eight entrances as the design does, the four that move a thing in last", () => {
+    expect(ENTER_KIND_OPTIONS.map((option) => option.label)).toEqual([
+      "Draw",
+      "Fade",
+      "Pop",
+      "None",
+      "Build",
+      "Drop",
+      "Slide",
+      "Grow",
+    ]);
+  });
+
   it("offers only the transitions that play as they are named", () => {
     // The engine stores `fade` too; nothing blends two scenes yet, so it is not offered.
     expect(SCENE_TRANSITION_OPTIONS.map((option) => option.value)).toEqual(["fly", "cut"]);
@@ -292,5 +312,50 @@ describe("the playback rows", () => {
     expect(readHold("99999")).toBe(SCENE_HOLD_RANGE.max * 1000);
     expect(readHold("")).toBeNull();
     expect(readHold("soon")).toBeNull();
+  });
+});
+
+describe("the motion rows", () => {
+  // Ours, and the engine's words (`scene/motion.rs`): no oracle, Excalidraw moves nothing.
+  const still = { motion: null, motionMixed: false };
+
+  it("offers Still first, then every motion the engine has, in the engine's order", () => {
+    expect(MOTION_KIND_OPTIONS.map((option) => option.value)).toEqual(["still", ...MOTION_KINDS]);
+    expect(MOTION_KIND_OPTIONS.map((option) => option.label)).toEqual([
+      "Still",
+      "Sway",
+      "Bob",
+      "Drift",
+      "Wave",
+      "Swing",
+      "Flap",
+      "Dance",
+      "Spin",
+      "Pulse",
+      "Boil",
+    ]);
+  });
+
+  it("offers the engine's three paces and three amounts, by the engine's own words", () => {
+    expect(MOTION_PACE_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
+    expect(MOTION_PACE_OPTIONS.map((option) => option.label)).toEqual(["Slow", "Normal", "Fast"]);
+    expect(MOTION_AMOUNT_OPTIONS.map((option) => option.value)).toEqual([...MOTION_AMOUNTS]);
+    expect(MOTION_AMOUNT_OPTIONS.map((option) => option.label)).toEqual(["Small", "Normal", "Big"]);
+  });
+
+  it("presses Still when nothing selected moves, and the motion when all of it shares one", () => {
+    expect(motionChoice(still)).toBe("still");
+    expect(motionChoice({ motion: "bob", motionMixed: false })).toBe("bob");
+  });
+
+  it("presses nothing for a selection that moves in more than one way", () => {
+    // The engine says `motion: null` for both a still selection and a mixed one; only
+    // `motionMixed` tells them apart, and Still pressed over a moving thing would be a lie.
+    expect(motionChoice({ motion: null, motionMixed: true })).toBeNull();
+  });
+
+  it("turns a pick back into what the engine is told: a kind, or nothing for Still", () => {
+    expect(motionKind("still")).toBeNull();
+    for (const kind of MOTION_KINDS) expect(motionKind(kind), kind).toBe(kind);
   });
 });

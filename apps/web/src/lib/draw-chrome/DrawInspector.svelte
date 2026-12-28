@@ -4,6 +4,7 @@
     DrawElementStyle,
     EnterKind,
     EnterSpeed,
+    MotionAmount,
     SceneTransition,
     SelectionStyle,
     StylePatch,
@@ -33,11 +34,18 @@
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
   import {
+    ANIMATE_COLUMNS,
     ARROW_TYPES,
     EDGES,
     ENTER_KIND_OPTIONS,
     ENTER_SPEED_OPTIONS,
     ENTER_START_OPTIONS,
+    MOTION_AMOUNT_OPTIONS,
+    MOTION_KIND_OPTIONS,
+    MOTION_PACE_OPTIONS,
+    motionChoice,
+    motionKind,
+    type MotionChoice,
     SCENE_HOLD_RANGE,
     SCENE_SHOWS_OPTIONS,
     SCENE_TRANSITION_OPTIONS,
@@ -371,6 +379,24 @@
   // holding both is one step of undo (`engine/style.rs` › `set_text_wrap`).
   function setWrap(next: TextWrap): void {
     run((e) => e.setTextWrap(next === "wrap"));
+  }
+
+  /**
+   * Sets one thing about how the selection moves and leaves the rest as it is. The engine
+   * takes the motion's kind with every write, so this says again the one the selection
+   * shares; with none to say (still, or moving in more than one way) there is nothing to
+   * set, and the rows that call this are not shown (`shapeActions.ts`).
+   */
+  function tuneMotion(patch: {
+    speed?: EnterSpeed;
+    amount?: MotionAmount;
+    together?: boolean;
+  }): void {
+    const kind = summary.enter?.motion ?? null;
+    if (kind === null) return;
+    run((e) =>
+      e.setMotion(kind, patch.speed ?? null, patch.amount ?? null, patch.together ?? null),
+    );
   }
 </script>
 
@@ -849,9 +875,10 @@
         {/if}
       </PanelSection>
       <!--
-        Ours: how the selection enters when its scene is played, and a scene's own timing
-        (`docs/reference/playback.md`). The oracle animates nothing. Each row writes through
-        the engine as one step, and reads `summary` back like every row above.
+        Ours: how the selection enters when its scene is played, how it keeps moving once
+        it has, and a scene's own timing (`docs/reference/playback.md`). The oracle animates
+        nothing. Each row writes through the engine as one step, and reads `summary` back
+        like every row above.
       -->
       {#if can.animate && summary.enter}
         <PanelSection
@@ -864,6 +891,7 @@
             <InspectorSegmented
               ariaLabel="How it enters"
               options={ENTER_KIND_OPTIONS}
+              columns={ANIMATE_COLUMNS}
               value={summary.enter.kind}
               onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
             />
@@ -885,6 +913,53 @@
             />
           </InspectorRow>
           <p class="section-hint">Elements enter in the order they were drawn.</p>
+          <!--
+            What it keeps doing once it has arrived (`docs/reference/motion.md`). Still is
+            the absence of a motion, so it is pressed when nothing is set; a pace, an
+            amount and moving as one are a motion's own, and are there only when it moves.
+          -->
+          <InspectorRow label="Moves">
+            <InspectorSegmented
+              ariaLabel="How it moves"
+              options={MOTION_KIND_OPTIONS}
+              columns={ANIMATE_COLUMNS}
+              value={motionChoice(summary.enter)}
+              onPick={(v) => run((e) => e.setMotion(motionKind(v as MotionChoice)))}
+            />
+          </InspectorRow>
+          {#if can.motionPace}
+            <InspectorRow label="Pace">
+              <InspectorSegmented
+                ariaLabel="How fast it moves"
+                options={MOTION_PACE_OPTIONS}
+                value={summary.enter.motionSpeed}
+                onPick={(v) => tuneMotion({ speed: v as EnterSpeed })}
+              />
+            </InspectorRow>
+          {/if}
+          {#if can.motionAmount}
+            <InspectorRow label="Amount">
+              <InspectorSegmented
+                ariaLabel="How much it moves"
+                options={MOTION_AMOUNT_OPTIONS}
+                value={summary.enter.motionAmount}
+                onPick={(v) => tuneMotion({ amount: v as MotionAmount })}
+              />
+            </InspectorRow>
+          {/if}
+          {#if can.motionTogether}
+            <!-- Neither ticked nor clear when some of the group move as one and some alone. -->
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={summary.enter.motionTogether === true}
+                indeterminate={summary.enter.motionTogether === null}
+                onchange={(event) => tuneMotion({ together: event.currentTarget.checked })}
+              />
+              <span>The whole group moves as one</span>
+            </label>
+          {/if}
+          <p class="section-hint">It moves once it has arrived, while its scene is played.</p>
         </PanelSection>
       {/if}
       {#if can.scene && summary.scene}
@@ -947,7 +1022,7 @@
               </div>
             </InspectorRow>
           {/if}
-          <label class="onion">
+          <label class="check">
             <input
               type="checkbox"
               checked={onionSkin}
@@ -1252,7 +1327,7 @@
     cursor: pointer;
   }
 
-  .onion {
+  .check {
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -1263,7 +1338,7 @@
     cursor: pointer;
   }
 
-  .onion input {
+  .check input {
     flex: none;
     width: 14px;
     height: 14px;
@@ -1272,7 +1347,7 @@
   }
 
   .flip button:focus-visible,
-  .onion input:focus-visible {
+  .check input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }

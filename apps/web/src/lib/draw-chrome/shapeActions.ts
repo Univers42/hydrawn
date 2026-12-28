@@ -169,6 +169,15 @@ export interface ShapeActions {
    * whenever something selected can enter (`selectionStyle().enter`).
    */
   animate: boolean;
+  /**
+   * The motion's own rows, under the Moves row of the Animate section: how fast and how
+   * much. Only for a selection that moves, and all of it the same way — the engine sets a
+   * pace with a kind, so a still or a mixed selection has nothing to set one on.
+   */
+  motionPace: boolean;
+  motionAmount: boolean;
+  /** "The whole group moves as one": a selection that moves and is one whole group. */
+  motionTogether: boolean;
   /** The Scene section: the selection is frames and nothing else (`selectionStyle().scene`). */
   scene: boolean;
 }
@@ -214,8 +223,17 @@ export interface SelectionFacts {
    *  nothing selected) has a sides stepper or a ratio slider at all. */
   figureHasSides: boolean;
   figureHasRatio: boolean;
-  /** How the selection enters, or null when nothing selected can — the engine's own answer. */
-  enter?: object | null;
+  /**
+   * How the selection enters, or null when nothing selected can — the engine's own answer.
+   * `motion` is the way all of it moves once it has arrived: null when it is still, and
+   * when it moves in more than one way.
+   */
+  enter?: { motion: string | null } | null;
+  /**
+   * The selection is exactly one group (`engine.selectionIsGroup()`). Not `isGroup` of
+   * the style summary, which is only asked for a single element.
+   */
+  wholeGroup?: boolean;
   /** The selection's timing as scenes, or null unless it is frames alone. */
   scene?: object | null;
 }
@@ -239,6 +257,11 @@ export function getShapeActions(
   // be set before drawing, or something is selected. The select tool over an empty
   // canvas shows nothing — there is nothing for the controls to act on.
   const visible = isDrawingTool(activeTool) || hasSelection;
+
+  // The engine's answers, not rules of this file: whether anything selected can enter,
+  // and the one way all of it moves.
+  const animate = (selection.enter ?? null) !== null;
+  const moving = (selection.enter?.motion ?? null) !== null;
 
   return {
     visible,
@@ -281,7 +304,10 @@ export function getShapeActions(
     group: hasSelection,
     align: selection.canAlign,
     distribute: selection.canDistribute,
-    animate: (selection.enter ?? null) !== null,
+    animate,
+    motionPace: moving,
+    motionAmount: moving,
+    motionTogether: moving && selection.wholeGroup === true,
     scene: (selection.scene ?? null) !== null,
   };
 }

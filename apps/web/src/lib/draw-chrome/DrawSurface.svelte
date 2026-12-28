@@ -446,8 +446,15 @@
     void styleRevision;
     return engine?.selectionStyle() ?? EMPTY_SELECTION_STYLE;
   });
+  /**
+   * Whether the selection is one whole group, for the panel's "moves as one". The engine's
+   * answer, and asked only of a selection that moves: nothing else reads it.
+   */
+  const wholeGroup = $derived(
+    (summary.enter?.motion ?? null) !== null && (engine?.selectionIsGroup() ?? false),
+  );
   const shapeActions = $derived(
-    getShapeActions(tool, summary, summary.backgroundColor ?? "transparent"),
+    getShapeActions(tool, { ...summary, wholeGroup }, summary.backgroundColor ?? "transparent"),
   );
 
   $effect(() => {
