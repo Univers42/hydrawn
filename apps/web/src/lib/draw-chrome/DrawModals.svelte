@@ -46,6 +46,7 @@
     onCopyStyles,
     onCopyToClipboard,
     onFit,
+    onOpenBoard,
     onPaletteRun,
   }: {
     engine: DrawEngine | null;
@@ -86,6 +87,8 @@
     onCopyToClipboard: (format: ClipboardFormatName) => void;
     /** Shift+1, measured against the chrome where it is now. */
     onFit: () => void;
+    /** The canvas menu's "Scenes…": the panel's board tab. */
+    onOpenBoard: () => void;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -213,6 +216,10 @@
     onFit={() => {
       menu = null;
       onFit();
+    }}
+    onOpenBoard={() => {
+      menu = null;
+      onOpenBoard();
     }}
     onEditLink={(id) => {
       menu = null;

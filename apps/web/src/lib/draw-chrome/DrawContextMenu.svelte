@@ -2,7 +2,12 @@
   import { onMount, tick } from "svelte";
   import type { Arrowhead } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import { clampMenuPosition, vectorizeAction, type MenuElementInfo } from "./menu.ts";
+  import {
+    SCENES_LABEL,
+    clampMenuPosition,
+    vectorizeAction,
+    type MenuElementInfo,
+  } from "./menu.ts";
   import { shortcutLabel, zOrderShortcut } from "./shortcuts.ts";
   import { takeFocus } from "./focusHandback.ts";
   import DrawMenuExtremity from "./DrawMenuExtremity.svelte";
@@ -18,6 +23,7 @@
     onCopyStyles,
     onCopyToClipboard,
     onFit,
+    onOpenBoard,
     onEditLink,
     onVectorize,
     onClose,
@@ -38,6 +44,8 @@
      */
     onCopyToClipboard: (format: ClipboardFormatName) => void;
     onFit: () => void;
+    /** Opens the panel's board tab: the scenes of this board. */
+    onOpenBoard: () => void;
     onEditLink: (id: string) => void;
     onVectorize: (id: string) => void;
     onClose: () => void;
@@ -300,6 +308,12 @@
     {/if}
     <button type="button" role="menuitem" onclick={onFit}>
       <span>Zoom to fit</span><span class="hint">⇧1</span>
+    </button>
+    <!-- Ours: the board's own settings open from the board's own menu. The oracle's canvas
+         menu ends at its view toggles (`App.tsx@1118751f:13727-13733`). -->
+    <div class="rule"></div>
+    <button type="button" role="menuitem" onclick={onOpenBoard}>
+      <span>{SCENES_LABEL}</span>
     </button>
   {/if}
 </div>

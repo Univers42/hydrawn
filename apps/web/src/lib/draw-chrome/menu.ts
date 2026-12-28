@@ -187,3 +187,9 @@ export function menuElementFromSelection(
     text: style ? textMenu(style) : NO_TEXT_MENU,
   };
 }
+
+/**
+ * The panel's board tab, by the one name the main menu, the canvas menu and the palette
+ * all open it under — so the three cannot come to call one thing three things.
+ */
+export const SCENES_LABEL = "Scenes…";

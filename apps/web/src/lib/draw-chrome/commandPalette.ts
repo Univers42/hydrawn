@@ -19,7 +19,7 @@ import {
   VERTICAL_ALIGNS,
 } from "./inspector.ts";
 import { FONT_CHOICES } from "./fonts.ts";
-import { vectorizeAction, type MenuElementInfo } from "./menu.ts";
+import { SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
 
@@ -681,9 +681,9 @@ export function buildCommands(host: PaletteHost): Command[] {
     },
     {
       id: "view:path",
-      label: "Presentation path…",
+      label: SCENES_LABEL,
       category: "View",
-      keywords: ["path", "order", "slides", "frames", "prezi", "stops"],
+      keywords: ["presentation", "path", "order", "slides", "frames", "prezi", "stops", "board"],
       run: host.openPath,
     },
   );

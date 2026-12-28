@@ -14,7 +14,7 @@
  * `into` is what the overlay focuses. The oracle focuses the first focusable *control*;
  * this app focuses the card, as `VectorizeDialog.svelte` does here, or a named control
  * where there is one worth landing on (`DrawMermaidModal.svelte`'s textarea,
- * `DrawPathPanel.svelte`'s first stop).
+ * the board tab's first scene in `DrawInspector.svelte`).
  *
  * One divergence from the oracle, and it is this app's own rule rather than a new one:
  * when there is nowhere to go back to — the focus was on `<body>`, or on a control that

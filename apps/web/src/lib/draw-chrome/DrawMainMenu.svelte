@@ -7,6 +7,7 @@
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
   import MainMenuIcon from "./MainMenuIcon.svelte";
+  import { SCENES_LABEL } from "./menu.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
   import { openDrawing } from "./openFile.ts";
   import { menuShortcuts } from "./mainMenu.ts";
@@ -327,7 +328,7 @@
       onclick={() => pick(onOpenPath)}
     >
       <MainMenuIcon name="route" />
-      <span class="dropdown-menu-item__text">Presentation path…</span>
+      <span class="dropdown-menu-item__text">{SCENES_LABEL}</span>
     </button>
 
     <button

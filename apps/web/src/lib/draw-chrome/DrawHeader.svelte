@@ -11,6 +11,8 @@
     shared = null,
     onToggleMenu,
     onOpenShare,
+    onOpenBoard,
+    boardOpen = false,
     onOpenShortcuts,
     onRename,
     menu,
@@ -33,6 +35,12 @@
     onToggleMenu: () => void;
     /** Opens the Share dialog. Without it there is no Share button: see `DrawSurface`. */
     onOpenShare?: (() => void) | undefined;
+    /**
+     * Opens or closes the panel's board tab — the scenes. The one way into it that is on
+     * screen with nothing selected, when the panel itself is not.
+     */
+    onOpenBoard?: (() => void) | undefined;
+    boardOpen?: boolean;
     onOpenShortcuts: () => void;
     onRename?: (nextTitle: string) => void;
     /**
@@ -297,6 +305,33 @@
       </button>
     {/if}
 
+    {#if onOpenBoard}
+      <button
+        type="button"
+        class="help-btn board-btn"
+        class:on={boardOpen}
+        onclick={onOpenBoard}
+        aria-label="Board panel"
+        aria-pressed={boardOpen}
+        title="Board panel — scenes"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect x="3" y="5" width="14" height="10" rx="2" />
+          <path d="M7 19h12a2 2 0 0 0 2-2V9" />
+        </svg>
+      </button>
+    {/if}
+
     <button
       type="button"
       class="help-btn"
@@ -540,5 +575,15 @@
     font-size: 14px;
     font-weight: 700;
     width: 38px;
+  }
+
+  .board-btn {
+    padding: 0;
+  }
+
+  .board-btn.on {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-subtle);
   }
 </style>

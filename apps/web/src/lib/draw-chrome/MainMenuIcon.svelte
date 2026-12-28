@@ -93,7 +93,7 @@
     // Tabler's `player-play`, for "Present" — not from the oracle, which has no such
     // feature; picked because it is the shape every presentation tool already uses.
     play: { width: 1.5, paths: ["M7 4v16l13 -8z"] },
-    // Tabler's `route`, for "Presentation path": two stops and the way between them.
+    // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.
     route: {
       width: 1.5,
       paths: [

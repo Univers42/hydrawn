@@ -41,7 +41,6 @@
     type SlideElement,
   } from "./presentation.ts";
   import DrawPresentBar from "./DrawPresentBar.svelte";
-  import DrawPathPanel from "./DrawPathPanel.svelte";
   import DrawFollowNotice from "./DrawFollowNotice.svelte";
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
@@ -148,6 +147,14 @@
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
+  import {
+    keepCollapsed,
+    panelPlan,
+    readCollapsed,
+    toggleSection,
+    type PanelSectionId,
+    type PanelTab,
+  } from "./panelTabs.ts";
   import { getShapeActions } from "./shapeActions.ts";
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
@@ -520,9 +527,28 @@
   /** The image the Vectorize dialog is open for — the palette's command as well as the
    *  canvas menu's row opens it. */
   let vectorizeId = $state<string | null>(null);
-  /** The presentation path editor, and the stops it lists — read while it is open. */
+  /**
+   * The panel's board tab — the scenes, and the stops it lists, read while it is open.
+   * Which tab the panel shows, and whether it shows at all, is `panelPlan`'s answer.
+   */
   let showPath = $state(false);
   let pathStops = $state<Slide[]>([]);
+  const panel = $derived(
+    panelPlan({ selectionVisible: panelVisible, boardOpen: showPath, formFactor }),
+  );
+  let collapsedSections = $state<PanelSectionId[]>(
+    readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
+  );
+
+  function toggleSectionFold(section: PanelSectionId): void {
+    collapsedSections = toggleSection(collapsedSections, section);
+    keepCollapsed(typeof localStorage === "undefined" ? null : localStorage, collapsedSections);
+  }
+
+  function pickPanelTab(tab: PanelTab): void {
+    if (tab === "board") openPath();
+    else showPath = false;
+  }
   /** Each stop's number, where its frame's corner is on screen, while the editor is open. */
   const pathBadges = $derived.by(() => {
     const camera = currentCamera;
@@ -1285,7 +1311,15 @@
     eraserTrail.addPoint(point.x, point.y);
   }
 
-  function handleCanvasPointerUp(point: { x: number; y: number }): void {
+  function handleCanvasPointerUp(point: { x: number; y: number }, event?: PointerEvent): void {
+    // The engine's host ends a gesture whose release never reached the canvas, on the
+    // event that showed it (`engine/src/host/pointerInput.ts`). That is the end of a
+    // gesture and not a click: no page is handed the pointer for it, and the canvas
+    // host's own `pointerup`, which is what lets the style panel move again, is not coming.
+    if (event && event.type !== "pointerup") {
+      embedPress = null;
+      dragging = false;
+    }
     activateEmbedAt(point);
     if (tool === "eraser") eraserTrail.stop();
   }
@@ -1818,7 +1852,7 @@
     });
   }
 
-  /** The stops the path editor lists: the frames, in path order. */
+  /** The scenes the board tab lists: the frames, in path order. */
   function refreshPathStops(): void {
     if (showPath) pathStops = slidesFromScene(currentSlideElements()).filter((s) => s.frameId);
   }
@@ -1828,7 +1862,7 @@
     refreshPathStops();
   }
 
-  /** A click on a stop in the path editor: the camera flies to its frame, as it will
+  /** A click on a scene in the board tab: the camera flies to its frame, as it will
    *  when presenting. */
   let pathAnim: CameraAnimation | null = null;
   function visitStop(frameId: string): void {
@@ -2549,6 +2583,8 @@
       {shared}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
+      onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
+      boardOpen={showPath}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}
@@ -2920,8 +2956,8 @@
     for a panel (`editorInterface.ts@1118751f:152-164`, `deriveStylesPanelMode`: a tablet
     is `compact`). The full inspector is not drawn there at all.
   -->
-  {#if panelVisible && !presenting && chromeVisible("inspector", zenMode) && formFactor !== "phone"}
-    {#if formFactor === "tablet"}
+  {#if !presenting && chromeVisible("inspector", zenMode)}
+    {#if panelVisible && formFactor === "tablet"}
       <DrawTabletActions
         {summary}
         can={shapeActions}
@@ -2935,13 +2971,29 @@
           refreshStyle();
         }}
       />
-    {:else}
+    {/if}
+    <!--
+      The one panel (`panelTabs.ts`). A desktop draws it for either tab; a tablet and a
+      phone only for the board tab, on the right, since the left is their style chrome's.
+    -->
+    {#if panel.visible}
       <DrawInspector
         {summary}
         can={shapeActions}
         {engine}
         {themeMode}
         {openPicker}
+        tab={panel.tab}
+        tabs={panel.tabs}
+        side={formFactor === "desktop" ? "left" : "right"}
+        collapsed={collapsedSections}
+        onToggleSection={toggleSectionFold}
+        onTab={pickPanelTab}
+        onCloseBoard={() => (showPath = false)}
+        stops={pathStops}
+        onVisitStop={visitStop}
+        onReorderStops={reorderPath}
+        onPresent={() => void enterPresent()}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(preset.style)}
@@ -2994,16 +3046,6 @@
     >
       Exit zen mode
     </button>
-  {/if}
-
-  {#if showPath && !presenting && chromeVisible("pathPanel", zenMode)}
-    <DrawPathPanel
-      stops={pathStops}
-      onVisit={visitStop}
-      onReorder={reorderPath}
-      onPresent={() => void enterPresent()}
-      onClose={() => (showPath = false)}
-    />
   {/if}
 
   {#if presenting && blank}
@@ -3085,6 +3127,7 @@
       onCopyStyles={copyStyles}
       onCopyToClipboard={(format) => void copyToClipboard(format)}
       onFit={zoomToFit}
+      onOpenBoard={openPath}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };
