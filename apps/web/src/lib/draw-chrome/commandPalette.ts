@@ -19,7 +19,7 @@ import {
   VERTICAL_ALIGNS,
 } from "./inspector.ts";
 import { FONT_CHOICES } from "./fonts.ts";
-import { vectorizeAction, type MenuElementInfo } from "./menu.ts";
+import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
 
@@ -191,6 +191,7 @@ export interface PaletteHost {
   openExport: () => void;
   openTemplates: () => void;
   openMermaid: () => void;
+  openAi: () => void;
   enterPresent: () => void;
   openPath: () => void;
   presets: readonly PresetSummary[];
@@ -570,6 +571,14 @@ export function buildCommands(host: PaletteHost): Command[] {
       keywords: ["mermaid", "flowchart", "sequence", "import"],
       run: host.openMermaid,
     },
+    // Ours, beside the dialog it is a sibling of: an AI's answer is placed as Mermaid's is.
+    {
+      id: "tool:ai",
+      label: AI_LABEL,
+      category: "Tools",
+      keywords: ["ai", "assistant", "prompt", "generate", "chatgpt", "claude", "gemini", "sketch"],
+      run: host.openAi,
+    },
   );
 
   commands.push(
@@ -681,9 +690,9 @@ export function buildCommands(host: PaletteHost): Command[] {
     },
     {
       id: "view:path",
-      label: "Presentation path…",
+      label: SCENES_LABEL,
       category: "View",
-      keywords: ["path", "order", "slides", "frames", "prezi", "stops"],
+      keywords: ["presentation", "path", "order", "slides", "frames", "prezi", "stops", "board"],
       run: host.openPath,
     },
   );

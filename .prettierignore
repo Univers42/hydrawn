@@ -3,6 +3,9 @@ node_modules
 .pnpm-store
 build
 dist
+# The AI bridge as built (`make mcp-bridge`), and what `wrangler dev` leaves behind.
+apps/web/static/connect
+.wrangler
 .svelte-kit
 coverage
 pnpm-lock.yaml
@@ -31,3 +34,7 @@ prompts.md
 # — that is the point, since a template is "what a story built", not a reformatting of
 # it. Its arrays land one element per line, which Prettier collapses short ones out of.
 apps/web/src/lib/templates/*.osidraw.json
+
+# A story is one line on purpose: it is fetched when somebody opens it, and twelve thousand
+# points pretty-printed are three times the bytes (`docs/reference/stories.md`).
+apps/web/src/lib/stories/*.osidraw.json

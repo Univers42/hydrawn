@@ -4,10 +4,10 @@
  * Ported numbers from the oracle's breakpoints and its form-factor pick, both commented
  * with the lines of `packages/common/src/editorInterface.ts@1118751f` they come from. The
  * rule is deliberately *not* a media query on the window: Excalidraw measures the editor
- * (`App.tsx@1118751f:2420-2424` measures `excalidrawWrapper` before asking), and in this
- * chrome the whole page is the editor, so the window's inner box is the editor's box. The
- * caller passes the two numbers, which keeps this module pure and testable — and lets the
- * resize/rotation wiring live in the one component that owns the chrome.
+ * (`App.tsx@1118751f:2420-2424` measures `excalidrawWrapper` before asking), and this
+ * chrome measures its own root the same way: the page in the app, a pane in a host that
+ * mounts the board. The caller passes the two numbers, which keeps this module pure and
+ * testable — and lets the resize wiring live in the one component that owns the chrome.
  *
  * Why form factor rather than `@media`: Excalidraw hangs its phone chrome off a
  * `.excalidraw--mobile` root class it computes on every render

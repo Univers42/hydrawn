@@ -14,6 +14,47 @@ a shape leaves it; one that encloses it takes it.
 same patch reads 1. `ci_repaint.rs` now checks every gesture asks for a frame on move —
 that is a class of bug, and state-reading tests cannot see it.
 
+**VERIFIED** — the band selects **as it grows**, button held, and lets go of what it no
+longer encloses: the oracle resolves it on every move (`App.tsx@1118751f:11307-11353`).
+`ci_pointer.rs` › `pointer_marquee_selects_objects_before_pointerup`.
+
+## A hover
+
+**VERIFIED** — with no button held the selection tool changes the **cursor** and nothing on
+the board. Over an element the oracle sets `CURSOR_TYPE.MOVE` (`App.tsx@1118751f:8302-8327`);
+`hoveredElementIds` is written only while the element-link dialog is open (`:8342-8367`).
+
+**OBSERVED**, 2026-12-28 — since engine `2dff730` (2026-11-10) a hover drew the selection's
+own frame around the shape under it. Issue #18 asked for shapes to light up "as soon as the
+cursor hovers over them during the selection process", which is the live band above; it was
+built twice, once as that and once as a frame on every hover. Reported as "it selects
+everything we hover". `prompt/design.md`'s "Draw hover" is still an open box: the oracle
+has no such paint for this tool, so filling it is a design decision and not a port.
+`ci_pointer.rs` › `pointer_hover_with_the_select_tool_paints_nothing`,
+`e2e/selectHover.spec.ts`.
+
+## A release that never arrives
+
+**OBSERVED**, 2026-12-28 — the same report's other half, and the one that really selected.
+A press was ended by its `pointerup` and by nothing else, and the platform does not owe
+one: it cancels pointers, takes captures away, lets a button go over another window, and
+ends a left-then-right chord on a release that names the _right_ button. The press stayed
+open, every later hover was its drag, and with this tool the drag is the live band — the
+board held whatever the pointer passed over, no button down. Before the band was live the
+same stuck press only drew a rectangle, which is why it went unseen.
+
+**VERIFIED** — the oracle closes a press nobody released: its `pointerup` listener is on the
+window, the next press runs it first (`App.tsx@1118751f:8574`), and so does the window
+taking the focus back (`:4027`; `maybeCleanupAfterMissingPointerUp`, `:9113-9122`).
+
+**IMPLEMENTATION DETAIL** — here it is the pointer's own events that show it
+(`engine/src/host/pointerInput.ts`, `settleMissedRelease`): its cancel, its capture going,
+a move with no button held, its next press. Each ends the gesture as its release would —
+committed, not dropped — and a right-button session the same way, with no menu owed. The
+host is told through `onPointerUp` with the event that showed it, so `event.type` is not
+`"pointerup"`; `DrawSurface` reads that as the end of a gesture and not a click.
+`pointerInput.test.ts` › "a release the canvas never hears of".
+
 ## Shift
 
 **VERIFIED** — shift-click adds; shift-click on a held element removes it on the

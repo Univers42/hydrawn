@@ -5,6 +5,10 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  ENTER_KIND_OPTIONS,
+  ENTER_SPEED_OPTIONS,
+  ERASER_MODE_OPTIONS,
+  ERASER_SIZES,
   FIGURE_KIND_OPTIONS,
   FIGURE_RATIO_RANGE,
   FIGURE_SIDES_RANGE,
@@ -12,12 +16,25 @@ import {
   GRID_SIZES,
   LIGHT_FILL_SWATCHES,
   LIGHT_STROKE_SWATCHES,
+  SCENE_HOLD_RANGE,
+  SCENE_SHOWS_OPTIONS,
+  SCENE_TRANSITION_OPTIONS,
   STICKY_NOTE_BACKGROUND_PICKS,
   colorRow,
+  enterStart,
   getFillSwatches,
   getStrokeSwatches,
+  holdSeconds,
+  readHold,
+  sceneShows,
   textWrap,
 } from "./inspector.ts";
+import {
+  ENTER_KINDS,
+  ENTER_SPEEDS,
+  ERASER_MODES,
+  SCENE_TRANSITIONS,
+} from "@osionos/draw-engine/types";
 import { ICONS } from "./icons.ts";
 
 describe("quick colour picks", () => {
@@ -121,6 +138,21 @@ describe("a note's colour rows", () => {
 });
 
 describe("the other option rows", () => {
+  it("offers every mode the engine's eraser has, the default first", () => {
+    // The engine's own list: a mode it gains has to be offered, or the panel hides it.
+    expect(ERASER_MODE_OPTIONS.map((mode) => mode.value)).toEqual(ERASER_MODES);
+    expect(ERASER_MODE_OPTIONS[0]?.value).toBe("object");
+  });
+
+  it("offers eraser sizes that grow, with the old fixed reach among them", () => {
+    // 20 is the eraser before it had a size: a board erases as it did when M is picked.
+    const values = ERASER_SIZES.map((size) => size.value);
+    expect(values).toContain(20);
+    expect([...values].sort((a, b) => a - b)).toEqual(values);
+    expect(new Set(values).size).toBe(values.length);
+    expect(new Set(ERASER_SIZES.map((size) => size.label)).size).toBe(ERASER_SIZES.length);
+  });
+
   it("offers sharp and round edges, and nothing between", () => {
     // Excalidraw's roundness is a mode, not a radius: their elements carry
     // `roundness: {type: 3}` with no value at all.
@@ -216,5 +248,49 @@ describe("the wrap row", () => {
     expect(textWrap(both)).toBeNull();
     expect(textWrap({ ...both, labelWrap: false })).toBe("grow");
     expect(textWrap(facts)).toBeNull();
+  });
+});
+
+describe("the playback rows", () => {
+  it("offers every entrance and speed the engine has, by the engine's own words", () => {
+    expect(ENTER_KIND_OPTIONS.map((option) => option.value)).toEqual([...ENTER_KINDS]);
+    expect(ENTER_SPEED_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
+  });
+
+  it("offers only the transitions that play as they are named", () => {
+    // The engine stores `fade` too; nothing blends two scenes yet, so it is not offered.
+    expect(SCENE_TRANSITION_OPTIONS.map((option) => option.value)).toEqual(["fly", "cut"]);
+    for (const option of SCENE_TRANSITION_OPTIONS) {
+      expect(SCENE_TRANSITIONS).toContain(option.value);
+    }
+  });
+
+  it("reads the Start row off the engine's `with`, mixed as mixed", () => {
+    expect(enterStart(false)).toBe("after");
+    expect(enterStart(true)).toBe("with");
+    expect(enterStart(null)).toBeNull();
+  });
+
+  it("reads the Shows row off the engine's `instant`, mixed as mixed", () => {
+    expect(sceneShows(false)).toBe("drawn");
+    expect(sceneShows(true)).toBe("instant");
+    expect(sceneShows(null)).toBeNull();
+    expect(SCENE_SHOWS_OPTIONS.map((option) => option.value)).toEqual(["drawn", "instant"]);
+  });
+
+  it("shows a hold in seconds and keeps it in milliseconds", () => {
+    expect(holdSeconds(1200)).toBe(1.2);
+    expect(holdSeconds(0)).toBe(0);
+    expect(holdSeconds(null)).toBeNull();
+    expect(readHold("2.5")).toBe(2500);
+    expect(readHold("2,5"), "a comma is a decimal point to half the world").toBe(2500);
+    expect(readHold("0")).toBe(0);
+  });
+
+  it("holds a typed time to what a scene can be told, and refuses what is not a time", () => {
+    expect(readHold("-3")).toBe(0);
+    expect(readHold("99999")).toBe(SCENE_HOLD_RANGE.max * 1000);
+    expect(readHold("")).toBeNull();
+    expect(readHold("soon")).toBeNull();
   });
 });

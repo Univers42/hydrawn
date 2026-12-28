@@ -17,6 +17,32 @@ describe("EraserTrail", () => {
     expect(path).toContain("a ");
   });
 
+  it("is as wide as the size it is given", () => {
+    // One point is drawn as a circle `size` across: `a r,r` with r = size / 2. Frozen at
+    // the moment of the press, so the decay has taken nothing off it yet.
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const trail = new EraserTrail({ decayTime: 1e9 });
+    trail.setSize(40);
+    trail.start(100, 100);
+    expect(trail.computePath(1000)).toContain("a 20,20 ");
+
+    // And a size set mid-sweep is the size of the very next frame.
+    trail.setSize(80);
+    expect(trail.computePath(1000)).toContain("a 40,40 ");
+    now.mockRestore();
+  });
+
+  it("ignores a size that is not one", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const trail = new EraserTrail({ decayTime: 1e9, size: 40 });
+    trail.setSize(Number.NaN);
+    trail.setSize(0);
+    trail.setSize(-3);
+    trail.start(100, 100);
+    expect(trail.computePath(1000)).toContain("a 20,20 ");
+    now.mockRestore();
+  });
+
   it("ignores points once the stroke has stopped, or before it starts", () => {
     // After Escape, or during a pan with the eraser chosen, moves keep coming; a trail
     // drawn from them looks like erasing that is not happening.

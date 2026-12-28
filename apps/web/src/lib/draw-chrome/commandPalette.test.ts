@@ -276,6 +276,7 @@ describe("buildCommands", () => {
       openExport: vi.fn(),
       openTemplates: vi.fn(),
       openMermaid: vi.fn(),
+      openAi: vi.fn(),
       enterPresent: vi.fn(),
       openPath: vi.fn(),
       presets: [],
@@ -349,6 +350,17 @@ describe("buildCommands", () => {
       command!.run();
       expect(h.setTool).toHaveBeenCalledWith(tool.tool);
     }
+  });
+
+  it("opens the AI dialog from the tools, found by 'ai' or by an assistant's name", () => {
+    const h = host();
+    const commands = buildCommands(h);
+    const command = commands.find((c) => c.id === "tool:ai")!;
+    expect(command.label).toBe("Draw with your AI…");
+    expect(filterCommands(commands, "claude").map((c) => c.id)).toContain("tool:ai");
+    expect(filterCommands(commands, "prompt").map((c) => c.id)).toContain("tool:ai");
+    command.run();
+    expect(h.openAi).toHaveBeenCalledOnce();
   });
 
   it("opens the Mermaid dialog from the tools, found by 'mermaid' or 'flowchart'", () => {

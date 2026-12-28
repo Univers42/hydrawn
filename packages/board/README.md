@@ -14,6 +14,8 @@ shadow.adoptedStyleSheets = [sheet];
 
 const board = mountBoard(shadow, { store, slug, title, theme: "dark", engineUrl });
 board.setTheme("light");
+host.style.setProperty("--hydrawn-accent", "rgb(0, 122, 255)");
+board.refreshTheme();
 await board.destroy();
 ```
 
@@ -31,6 +33,12 @@ That is `e2e/fixture/fixture.js`, which the browser test drives.
   so the chrome falls back to the system UI font.
 - **`dist/index.js` is not minified** (Vite's library mode keeps ES output readable so a
   host's bundler can tree-shake it). The host's own build minifies it.
+
+## The host's look
+
+A host restyles the board by setting `--hydrawn-*` properties on the element it mounts into:
+the chrome follows at once, the canvas on `setTheme` or `refreshTheme()`. The properties, and
+what they do not cover, are `docs/reference/theme.md`.
 
 ## What the host provides
 

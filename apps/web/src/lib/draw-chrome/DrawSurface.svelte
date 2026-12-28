@@ -2,12 +2,13 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
-  import { DARK_THEME, EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
+  import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
   import type {
     Camera,
     ClipboardFormatName,
     DrawTheme,
     DrawTool,
+    EraserMode,
     FigureParams,
     FrameRenameRequest,
     Scene,
@@ -41,13 +42,14 @@
     type SlideElement,
   } from "./presentation.ts";
   import DrawPresentBar from "./DrawPresentBar.svelte";
-  import DrawPathPanel from "./DrawPathPanel.svelte";
   import DrawFollowNotice from "./DrawFollowNotice.svelte";
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import {
+    chromeForMode,
     DEFAULT_GRID_PREFERENCE,
+    DEFAULT_INK,
     persistCanvasBackground,
     persistThemePreference,
     persistGridPreference,
@@ -58,6 +60,8 @@
     readDynamicSizePreference,
     readGridPreference,
     readObjectsSnapPreference,
+    readOnionSkinPreference,
+    persistOnionSkinPreference,
     readThemePreference,
     resolveThemeMode,
     themeFromCss,
@@ -84,6 +88,15 @@
   import { migrateLegacyStickyJson } from "../notes/stickyNotes.ts";
   import { EraserTrail } from "../eraser/eraserTrail.ts";
   import {
+    bootEraser,
+    eraserPanelVisible,
+    pickEraserMode,
+    pickEraserSize,
+    readEraserPrefs,
+    type EraserPrefs,
+    type EraserState,
+  } from "../eraser/eraserOptions.ts";
+  import {
     EMBED_ALLOW,
     EMBED_REFERRER_POLICY,
     frameInnerStyle,
@@ -95,6 +108,8 @@
     parseEmbedFrames,
     playMessage,
     sandboxFor,
+    CHAT_PANEL_URL,
+    hostPanelOf,
     type EmbedFrame,
   } from "./embed.ts";
   import DrawEmbedModal from "./DrawEmbedModal.svelte";
@@ -134,6 +149,11 @@
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
   import type { StampedElement, ScenePatch } from "../autosave/sceneDiff.ts";
   import { liveLabel, type SaveLine } from "./status.ts";
+  import type { AiLink, AiLinkState } from "../ai/aiLink.ts";
+  import { aiChip } from "./aiConnect.ts";
+  import { BROWSER_MODE } from "../mode.ts";
+  import { relayWsUrl } from "../config.ts";
+  import { liveSocketUrl } from "../realtime/realtimeProtocol.ts";
   import { sameSecret } from "../sharing/secret.ts";
   import type { SharedLine } from "../sharing/status.ts";
   import DrawHeader from "./DrawHeader.svelte";
@@ -145,9 +165,32 @@
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
+  import DrawEraserOptions from "./DrawEraserOptions.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
+  import RecordingPill from "./RecordingPill.svelte";
+  import PanelChat from "./PanelChat.svelte";
+  import ExportProgress from "./ExportProgress.svelte";
+  import {
+    EXPORT_LABEL,
+    exportBoard,
+    exportFormats,
+    type ExportFormat,
+  } from "../export/boardExport.ts";
+  import { browserRecordingSession } from "../recording/boardRecording.ts";
+  import type { RecordingSession, RecordingState } from "../recording/session.ts";
+  import { browserChatSession } from "../chat/boardChat.ts";
+  import { ScenePlayer, scenesToPlay, type PlayerState } from "./scenePlayer.ts";
+  import type { ChatSession, ChatState } from "../chat/session.ts";
+  import {
+    keepCollapsed,
+    panelPlan,
+    readCollapsed,
+    toggleSection,
+    type PanelSectionId,
+    type PanelTab,
+  } from "./panelTabs.ts";
   import { getShapeActions } from "./shapeActions.ts";
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
@@ -193,6 +236,7 @@
     shared = null,
     theme: hostTheme,
     themeRoot,
+    themeRevision = 0,
   }: {
     scene: Scene;
     title?: string;
@@ -235,6 +279,11 @@
      */
     themeRoot?: HTMLElement | undefined;
     /**
+     * A count the host raises when it changed its own tokens under the same mode
+     * (`mountBoard`'s `refreshTheme`): the engine's colours are read off them again.
+     */
+    themeRevision?: number;
+    /**
      * The scene changed. `origin` says whose change it is: "local" for the person at the
      * board, "remote" for one that arrived from a peer. Each saves only their own.
      */
@@ -274,10 +323,12 @@
    * The form factor this chrome is drawn for.
    *
    * The class it puts on the root (`.draw-chrome.phone`) is what every phone rule keys
-   * off — the oracle's approach — and the client controls the whole page here, so the
-   * window's inner box is the editor's box (`formFactor.ts` for why that is the right
-   * pair of numbers to measure). Read once now, then again on every resize and rotation:
-   * a rotation is a resize the browser announces either way.
+   * off — the oracle's approach — and the box measured is the chrome's own, as the oracle
+   * measures its wrapper (`formFactor.ts`). In the app the chrome fills the page, so that
+   * box is the window's inner box. Mounted by a host in a pane it is the pane, and a wide
+   * window says nothing about a narrow pane: measured from the window, a 472 px pane got
+   * the desktop's bars, the tool bar over the title. The window stands in only until the
+   * root exists.
    */
   let formFactor = $state<FormFactor>(
     typeof window === "undefined"
@@ -286,15 +337,19 @@
   );
 
   $effect(() => {
-    const track = (): void => {
-      formFactor = formFactorFor(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener("resize", track);
-    window.addEventListener("orientationchange", track);
-    return () => {
-      window.removeEventListener("resize", track);
-      window.removeEventListener("orientationchange", track);
-    };
+    const root = chromeRoot;
+    if (!root) return;
+    // Measured by the observer alone, whose first report comes before the first paint. Read
+    // here as well, a root that disagrees with the window took the first bars down in the
+    // tick that drew them, and Svelte adds a `pointerdown` listener on the window one
+    // microtask after its owner is made: the bar's listener landed after its removal and
+    // kept the whole board alive, one more for every board closed in a narrow host.
+    // A rotation and a window resize both resize the root, so the observer hears them too.
+    const observer = new ResizeObserver(() => {
+      formFactor = formFactorFor(root.clientWidth, root.clientHeight);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
   });
 
   // The bars a form factor swap leaves behind are measured chrome: re-measure the room
@@ -434,17 +489,52 @@
     unlockAll: boolean;
   } | null>(null);
   let eraserTrailSvgPath = $state("");
+  // No size here: the trail is as wide as the eraser, and the eraser's size is the
+  // engine's (`bootEraser`, `pickEraserSize`).
   const eraserTrail = new EraserTrail({
     decayTime: 220,
-    size: 16,
     streamline: 0.25,
     onUpdate: (pathD) => {
       eraserTrailSvgPath = pathD;
     },
   });
+  /** What this browser stored for the eraser; read on mount, handed to each engine. */
+  let eraserPrefs: EraserPrefs = { size: null, mode: null };
+  /** The eraser's options as the engine has them, or null before there is an engine. */
+  let eraser = $state<EraserState | null>(null);
+  /** The eraser's options panel; held still during a gesture, as the style panel is. */
+  let eraserOptionsVisible = $state(false);
+
+  function handleEraserSize(size: number): void {
+    if (!engine) return;
+    eraser = pickEraserSize(
+      engine,
+      size,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
+
+  function handleEraserMode(mode: EraserMode): void {
+    if (!engine) return;
+    eraser = pickEraserMode(
+      engine,
+      mode,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
 
   // Presenting — see the block above `onMount` for the functions that drive this.
   let presenting = $state(false);
+
+  // An effect and not a `$derived`: what it shows during a gesture is what it showed
+  // before the gesture, and a derived value has no "before".
+  $effect(() => {
+    const shown = untrack(() => eraserOptionsVisible);
+    const want = eraserPanelVisible({ tool, dragging, presenting, previous: shown });
+    if (want !== shown) eraserOptionsVisible = want;
+  });
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
     welcomeVisible({
@@ -502,10 +592,49 @@
   let showMainMenu = $state(false);
   let showExport = $state(false);
   let showMermaid = $state(false);
+  let showAi = $state(false);
   let showTemplates = $state(false);
   let showShare = $state(false);
   /** What Share opens: the dialog of this build — `DrawModals` picks it by the mode. */
   const openShare = $derived(() => (showShare = true));
+  /**
+   * "Connect your AI": its dialog, and the link to the person's own AI as it stands. The
+   * link and its tools (`ai/aiHost.ts`) are loaded when the dialog is first opened, and
+   * the link is off until it is turned on there — a board connects to nothing unasked.
+   */
+  let showAiConnect = $state(false);
+  let aiState = $state<AiLinkState>({ status: "off" });
+  let aiCode = $state("");
+  let aiLink: AiLink | null = null;
+  /** The public build's, and only where Share is offered: a framed board has no link of its own. */
+  const aiConnectOffered = $derived(BROWSER_MODE && collaboration);
+
+  async function openAiConnect(): Promise<void> {
+    showAiConnect = true;
+    if (aiLink) return;
+    const { startAiHost } = await import("../ai/aiHost.ts");
+    if (aiLink) return;
+    aiLink = startAiHost({
+      relay: liveSocketUrl(relayWsUrl(), window.location.href),
+      board: {
+        engine: () => engine,
+        viewSize: () => {
+          const rect = canvasHost?.getBoundingClientRect();
+          return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
+        },
+        gesturing: () => dragging || textEdit !== null,
+        beforeReveal: measureRoom,
+        mermaidToElements,
+      },
+      onState: (state) => {
+        aiState = state;
+        // An AI asking to connect is a question for the person: it is put in front of them.
+        if (state.status === "asking") showAiConnect = true;
+      },
+    });
+    aiCode = aiLink.code;
+  }
+
   let showShortcuts = $state(false);
   /** The "Reset the canvas" question is open. */
   let showClear = $state(false);
@@ -520,9 +649,77 @@
   /** The image the Vectorize dialog is open for — the palette's command as well as the
    *  canvas menu's row opens it. */
   let vectorizeId = $state<string | null>(null);
-  /** The presentation path editor, and the stops it lists — read while it is open. */
+  /**
+   * The panel's board tab — the scenes, and the stops it lists, read while it is open.
+   * Which tab the panel shows, and whether it shows at all, is `panelPlan`'s answer.
+   */
   let showPath = $state(false);
   let pathStops = $state<Slide[]>([]);
+  /**
+   * On a desktop the eraser's options are a section of the one panel, in the selection
+   * tab's place: the eraser clears the selection, so there is never both. A tablet and a
+   * phone have no such panel on their left and show the options in chrome of their own.
+   */
+  const eraserInPanel = $derived(eraserOptionsVisible && formFactor === "desktop");
+  const panel = $derived(
+    panelPlan({
+      selectionVisible: panelVisible || eraserInPanel,
+      boardOpen: showPath,
+      formFactor,
+    }),
+  );
+  let collapsedSections = $state<PanelSectionId[]>(
+    readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
+  );
+
+  function toggleSectionFold(section: PanelSectionId): void {
+    collapsedSections = toggleSection(collapsedSections, section);
+    keepCollapsed(typeof localStorage === "undefined" ? null : localStorage, collapsedSections);
+  }
+
+  function pickPanelTab(tab: PanelTab): void {
+    if (tab === "board") openPath();
+    else showPath = false;
+  }
+
+  /**
+   * Recording the board to a video file (`docs/reference/recording.md`). The session
+   * decides everything; this holds its last state for the panel and the pill to draw.
+   */
+  let recordingSession: RecordingSession | null = null;
+  let recording = $state<RecordingState | null>(null);
+
+  /**
+   * The room's chat (`docs/reference/chat.md`). The session decides everything; this
+   * holds its last state for the panel and the top bar's unread mark, and lends it the
+   * live link while there is one (`startLive`).
+   */
+  let chatSession: ChatSession | null = null;
+  let chat = $state<ChatState | null>(null);
+
+  /**
+   * How many places the chat is on screen: the panel's section, and each box of it pinned
+   * on the board. It is being read while there is at least one.
+   */
+  let chatReaders = 0;
+  function readingChat(reading: boolean): void {
+    chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
+    chatSession?.setReading(chatReaders > 0);
+  }
+
+  /** Puts the chat on the board as a box of its own, in the middle of the view. */
+  function pinChat(): void {
+    if (!engine) return;
+    const centre = viewportCentre();
+    if (engine.insertEmbed(CHAT_PANEL_URL, centre.x, centre.y) === null) return;
+    refreshEmbedFrames();
+    refreshStyle();
+  }
+
+  async function downloadRecording(id: string): Promise<void> {
+    const file = await recordingSession?.file(id);
+    if (file) downloadBlob(file.name, file.blob);
+  }
   /** Each stop's number, where its frame's corner is on screen, while the editor is open. */
   const pathBadges = $derived.by(() => {
     const camera = currentCamera;
@@ -615,6 +812,7 @@
   let unsubPatch: (() => void) | undefined;
   let unsubJoin: (() => void) | undefined;
   let unsubStored: (() => void) | undefined;
+  let unsubChat: (() => void)[] = [];
   const liveText = $derived(
     // Not while the invitation is open: the link is waiting to be asked for, not failing.
     slug && collaboration && !unshared && !inviteOpen ? liveLabel(liveStatus, liveHistory) : null,
@@ -783,15 +981,25 @@
    */
   function applyTheme(): void {
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
-    const base = themeMode === "dark" ? DARK_THEME : LIGHT_THEME;
-    theme = { ...base, background: canvasBackground ?? base.background };
-    ink = themeMode === "dark" ? "#f8f9fa" : "#1e1e1e";
-    engine?.setTheme(theme);
+    // Before the tokens are read: the class is what swaps them.
     if (typeof document !== "undefined") {
       themeHost().classList.toggle("dark", themeMode === "dark");
     }
+    const inkBefore = ink;
+    const chrome = chromeForMode(
+      themeMode,
+      canvasBackground,
+      themeRoot ? getComputedStyle(themeRoot) : undefined,
+    );
+    theme = chrome.theme;
+    ink = chrome.ink;
+    engine?.setTheme(theme);
     const cur = engine?.getNextStyle();
-    if (cur && (cur.strokeColor === "#1e1e1e" || cur.strokeColor === "#f8f9fa")) {
+    const followsTheme =
+      cur?.strokeColor === DEFAULT_INK.light ||
+      cur?.strokeColor === DEFAULT_INK.dark ||
+      cur?.strokeColor === inkBefore;
+    if (cur && followsTheme) {
       engine?.setNextStyle({ strokeColor: ink });
       refreshStyle();
     }
@@ -816,6 +1024,14 @@
   $effect(() => {
     if (hostTheme === undefined || hostTheme === untrack(() => themePreference)) return;
     themePreference = hostTheme;
+    untrack(applyTheme);
+  });
+
+  // The host changed its tokens under the same theme (`mountBoard`'s `refreshTheme`).
+  let appliedThemeRevision = untrack(() => themeRevision);
+  $effect(() => {
+    if (themeRevision === appliedThemeRevision) return;
+    appliedThemeRevision = themeRevision;
     untrack(applyTheme);
   });
 
@@ -1285,7 +1501,15 @@
     eraserTrail.addPoint(point.x, point.y);
   }
 
-  function handleCanvasPointerUp(point: { x: number; y: number }): void {
+  function handleCanvasPointerUp(point: { x: number; y: number }, event?: PointerEvent): void {
+    // The engine's host ends a gesture whose release never reached the canvas, on the
+    // event that showed it (`engine/src/host/pointerInput.ts`). That is the end of a
+    // gesture and not a click: no page is handed the pointer for it, and the canvas
+    // host's own `pointerup`, which is what lets the style panel move again, is not coming.
+    if (event && event.type !== "pointerup") {
+      embedPress = null;
+      dragging = false;
+    }
     activateEmbedAt(point);
     if (tool === "eraser") eraserTrail.stop();
   }
@@ -1785,7 +2009,10 @@
   /** Animates (or, for reduced motion, jumps) the camera to `index`, and tells the live
    *  link — a peer's `sendPresent` in `enterPresent`, this component's own on every
    *  later move. Clamped, so a stale index from a resize never goes out of range. */
-  function showSlide(index: number, options: { instant?: boolean } = {}): void {
+  function showSlide(
+    index: number,
+    options: { instant?: boolean; onDone?: () => void } = {},
+  ): void {
     if (!engine) return;
     slideIndex = Math.min(Math.max(index, 0), Math.max(slides.length - 1, 0));
     const slide = slides[slideIndex];
@@ -1793,9 +2020,157 @@
     if (slide?.bounds) {
       presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
         instant: options.instant,
+        onDone: options.onDone,
       });
+    } else {
+      options.onDone?.();
     }
     if (realtime) realtime.sendPresent(slide?.frameId ?? null);
+  }
+
+  /**
+   * Playing the board as a video (`scenePlayer.ts`, `docs/reference/playback.md`): the
+   * presentation, with each scene drawn in and held and the next one followed on its own.
+   * The player owns the clock; what a scene looks like at a moment is the engine's.
+   */
+  let scenePlayer: ScenePlayer | null = null;
+  let play = $state<PlayerState>({ status: "idle", index: 0 });
+  /** The scenes being played, so a scene's index is turned back into its slide. */
+  let playing: { frameId: string }[] = [];
+  /** A recording that was started to capture this play, and ends when it does. */
+  let recordingThePlay = false;
+
+  /** Starts playing from the slide at `from`. Presenting already. */
+  function beginPlay(from: number): void {
+    if (!engine || !scenePlayer) return;
+    const scenes = scenesToPlay(slides, engine.scenePlan());
+    playing = scenes;
+    const frameId = slides[from]?.frameId;
+    scenePlayer.play(
+      scenes,
+      Math.max(
+        0,
+        scenes.findIndex((scene) => scene.frameId === frameId),
+      ),
+    );
+  }
+
+  /** Presents, and plays: from the selected scene when asked and there is one, else the first. */
+  async function playScenes(fromSelection: boolean): Promise<void> {
+    if (!engine) return;
+    const selected = fromSelection
+      ? engine.getSelectedElements().find((element) => element.type === "frame")?.id
+      : undefined;
+    if (!presenting) await enterPresent();
+    beginPlay(
+      Math.max(
+        0,
+        slides.findIndex((slide) => slide.frameId === selected),
+      ),
+    );
+  }
+
+  /** The presentation bar's Play: pauses and resumes a play, or starts one from this slide. */
+  function togglePlay(): void {
+    if (play.status === "playing" || play.status === "paused") scenePlayer?.toggle();
+    else beginPlay(slideIndex);
+  }
+
+  /** Records the whole board as a video: plays it from the first scene, and stops with it. */
+  async function recordVideo(): Promise<void> {
+    if (!engine || !recordingSession || recording?.status !== "idle") return;
+    if (!presenting) await enterPresent();
+    // The chrome has left and the canvas has its presenting size: now it is the picture.
+    await tick();
+    await recordingSession.start();
+    if (recordingSession.current.status !== "recording") return;
+    recordingThePlay = true;
+    beginPlay(0);
+  }
+
+  /**
+   * The flipbook's onion skin (`docs/reference/playback.md` › Flipbook): the frame before,
+   * ghosted under each flipbook frame to draw over. A way of looking, kept per browser.
+   */
+  let onionSkin = $state(true);
+
+  function setOnionSkin(on: boolean): void {
+    onionSkin = on;
+    persistOnionSkinPreference(typeof localStorage === "undefined" ? undefined : localStorage, on);
+    engine?.setOnionSkin(on);
+  }
+
+  /** Adds the flipbook frame after the selected one, and brings it into view. */
+  function addNextFrame(copy: boolean): void {
+    if (!engine || engine.addNextFrame(copy) === null) return;
+    refreshStyle();
+    measureRoom();
+    engine.zoomToFitSelectionInViewport();
+  }
+
+  /**
+   * Exporting the board as a video, frame by frame (`export/videoExport.ts`,
+   * `docs/reference/playback.md` › Export). It presents, steps the board through every
+   * picture of the video, and keeps the file with the takes.
+   */
+  let exportable = $state<ExportFormat[]>([]);
+  let exporting = $state<{ format: ExportFormat; fraction: number } | null>(null);
+  let exportCancelled = false;
+
+  async function exportVideo(format: ExportFormat): Promise<void> {
+    if (!engine || !recordingSession || exporting || recording?.status !== "idle") return;
+    if (!presenting) await enterPresent();
+    // The chrome has left and the canvas has its presenting size: now it is the picture.
+    await tick();
+    scenePlayer?.stop();
+    presentAnim?.cancel();
+    const canvas = canvasHost?.querySelector("canvas");
+    const scenes = scenesToPlay(slides, engine.scenePlan());
+    const cameras = scenes.map((scene) => {
+      const bounds = slides.find((slide) => slide.frameId === scene.frameId)?.bounds;
+      return bounds ? fitCamera(bounds, viewportSize(), PRESENT_MARGIN) : engine!.camera;
+    });
+    if (!canvas || scenes.length === 0) {
+      await exitPresent();
+      return;
+    }
+    exportCancelled = false;
+    exporting = { format, fraction: 0 };
+    try {
+      const made = await exportBoard({
+        format,
+        scenes,
+        canvas,
+        deps: {
+          cameraFor: (index) => cameras[index]!,
+          viewport: viewportSize,
+          setCamera: (camera) => engine && setCameraExact(engine, camera),
+          show: (frameId, tMs) => engine?.setPlayback(frameId, tMs),
+          clear: () => engine?.clearPlayback(),
+        },
+        onProgress: (fraction) => (exporting = { format, fraction }),
+        cancelled: () => exportCancelled,
+      });
+      if (made) await recordingSession.keep(made.blob, made.ext, made.durationMs);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : "something went wrong";
+      notify(`The video could not be exported: ${why}.`);
+    } finally {
+      exporting = null;
+      await exitPresent();
+    }
+  }
+
+  function onPlayChange(state: PlayerState): void {
+    play = state;
+    if (state.status === "idle") recordingThePlay = false;
+    if (state.status !== "ended" || !recordingThePlay) return;
+    recordingThePlay = false;
+    // The last scene has had its hold: the recording ends with it, and so does the show.
+    void (async () => {
+      await recordingSession?.stop();
+      await exitPresent();
+    })();
   }
 
   /**
@@ -1818,7 +2193,7 @@
     });
   }
 
-  /** The stops the path editor lists: the frames, in path order. */
+  /** The scenes the board tab lists: the frames, in path order. */
   function refreshPathStops(): void {
     if (showPath) pathStops = slidesFromScene(currentSlideElements()).filter((s) => s.frameId);
   }
@@ -1828,7 +2203,7 @@
     refreshPathStops();
   }
 
-  /** A click on a stop in the path editor: the camera flies to its frame, as it will
+  /** A click on a scene in the board tab: the camera flies to its frame, as it will
    *  when presenting. */
   let pathAnim: CameraAnimation | null = null;
   function visitStop(frameId: string): void {
@@ -1845,6 +2220,8 @@
   }
 
   function stepPresent(step: "next" | "prev" | "home" | "end"): void {
+    // A step by hand takes the show back from the player.
+    scenePlayer?.stop();
     showSlide(stepSlideIndex(step, slideIndex, slides.length));
   }
 
@@ -1886,6 +2263,7 @@
 
   async function exitPresent(): Promise<void> {
     if (!presenting) return;
+    scenePlayer?.stop();
     presentAnim?.cancel();
     presenting = false;
     slides = [];
@@ -1956,6 +2334,14 @@
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") return false;
+    // An export is stepping the board through the video: a key must not step it too.
+    // Escape cancels, and nothing else does anything.
+    if (exporting) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") exportCancelled = true;
+      return true;
+    }
     if (presenting) {
       const { action, typed } = presentKey(event.key, typedSlide);
       typedSlide = typed;
@@ -1994,9 +2380,46 @@
     dynamicSize = readDynamicSizePreference(localStorage);
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
+    eraserPrefs = readEraserPrefs(localStorage);
+    onionSkin = readOnionSkinPreference(localStorage);
+    engine?.setOnionSkin(onionSkin);
+    recordingSession = browserRecordingSession({
+      canvas: () => canvasHost?.querySelector("canvas") ?? null,
+      slug: () => slug,
+      title: () => title,
+      onChange: (state) => (recording = state),
+    });
+    void recordingSession.load();
+    chatSession = browserChatSession({
+      slug: () => slug,
+      who: () => {
+        const mine = realtime?.profile ?? ownProfile;
+        return { name: mine?.name ?? "", color: mine?.color ?? "" };
+      },
+      send: (message) => realtime?.sendChat(message),
+      sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
+      onChange: (state) => (chat = state),
+    });
+    chat = chatSession.current;
+    void chatSession.load();
+    void exportFormats().then((formats) => (exportable = formats));
+    scenePlayer = new ScenePlayer({
+      now: () => performance.now(),
+      raf: (run) => requestAnimationFrame(run),
+      caf: (handle) => cancelAnimationFrame(handle),
+      goTo: (index, cut, landed) => {
+        const frameId = playing[index]?.frameId;
+        const slide = slides.findIndex((each) => each.frameId === frameId);
+        showSlide(Math.max(0, slide), { instant: cut, onDone: landed });
+      },
+      show: (frameId, tMs) => engine?.setPlayback(frameId, tMs),
+      clear: () => engine?.clearPlayback(),
+      onChange: onPlayChange,
+    });
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
+    if (engine) eraser = bootEraser(engine, eraserPrefs, eraserTrail);
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
     themeHost().classList.toggle("dark", themeMode === "dark");
 
@@ -2052,6 +2475,7 @@
       unsubPatch?.();
       unsubJoin?.();
       unsubStored?.();
+      unsubChat.forEach((off) => off());
       realtime?.disconnect();
     };
   });
@@ -2182,6 +2606,13 @@
     unsubStored = realtime.onStored(() => {
       void catchUp();
     });
+    // The chat rides the same link: what the room says, what a newcomer is told.
+    unsubChat = [
+      realtime.onChat((message) => chatSession?.hear(message)),
+      realtime.onChatSync((messages) => chatSession?.hearSync(messages)),
+      realtime.onJoin((clientId, answers) => chatSession?.joined(clientId, answers)),
+    ];
+    chatSession?.setAvailable(true);
     realtime.connect();
   }
 
@@ -2212,6 +2643,9 @@
     pathAnim?.cancel();
     eraserTrail.clear();
     realtime?.disconnect();
+    // Leaving mid-take ends the take and keeps it.
+    void recordingSession?.dispose();
+    aiLink?.turnOff();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -2495,6 +2929,7 @@
     openExport: () => (showExport = true),
     openTemplates: () => (showTemplates = true),
     openMermaid: () => (showMermaid = true),
+    openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
     openPath,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
@@ -2547,8 +2982,12 @@
       {status}
       live={liveText}
       {shared}
+      ai={aiChip(aiState)}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
+      onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
+      boardOpen={showPath}
+      boardUnread={chat?.unread ?? 0}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}
@@ -2574,8 +3013,10 @@
             onToggleFocusMode={toggleFocusMode}
             onOpenExport={() => (showExport = true)}
             onOpenMermaid={() => (showMermaid = true)}
+            onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
             onOpenShare={collaboration ? openShare : undefined}
+            onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
             onOpenPath={openPath}
@@ -2626,6 +3067,8 @@
         next.setGrid(grid);
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
+        eraser = bootEraser(next, eraserPrefs, eraserTrail);
+        next.setOnionSkin(onionSkin);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
         refreshEmbedFrames();
@@ -2795,18 +3238,38 @@
       class:active={frame.id === activeEmbed}
       style={`${frameStyle(frame)};--embed-scale:${frame.scale}`}
     >
-      <iframe
-        use:trackEmbed={frame.id}
-        title="Embedded page"
-        src={frame.srcdoc ? undefined : frameSrc(frame, pageHostname)}
-        srcdoc={frame.srcdoc}
-        sandbox={sandboxFor(frame)}
-        referrerpolicy={EMBED_REFERRER_POLICY}
-        allow={EMBED_ALLOW}
-        allowfullscreen
-        loading="lazy"
-        style={frameInnerStyle(frame)}
-      ></iframe>
+      <!--
+        A host panel is the chat, in the box: nothing is framed for it. One this build
+        does not know is an empty box, and never a page (`embed.ts` › `hostPanelOf`).
+      -->
+      {#if frame.kind === "host"}
+        {#if hostPanelOf(frame) === "chat" && chat}
+          <div class="pinned" data-panel="chat" style={frameInnerStyle(frame)}>
+            <h4>Chat</h4>
+            <PanelChat
+              {chat}
+              isOwn={(message) => chatSession?.isOwn(message) ?? false}
+              onSay={(text) => chatSession?.say(text) ?? false}
+              onShare={collaboration ? openShare : undefined}
+              onReading={readingChat}
+              visible={frame.visible !== false}
+            />
+          </div>
+        {/if}
+      {:else}
+        <iframe
+          use:trackEmbed={frame.id}
+          title="Embedded page"
+          src={frame.srcdoc ? undefined : frameSrc(frame, pageHostname)}
+          srcdoc={frame.srcdoc}
+          sandbox={sandboxFor(frame)}
+          referrerpolicy={EMBED_REFERRER_POLICY}
+          allow={EMBED_ALLOW}
+          allowfullscreen
+          loading="lazy"
+          style={frameInnerStyle(frame)}
+        ></iframe>
+      {/if}
     </div>
     {#if frame.id === hoverEmbed}
       <span
@@ -2894,6 +3357,15 @@
           }}
         />
       {/if}
+      {#if eraserOptionsVisible && eraser}
+        <DrawEraserOptions
+          layout="strip"
+          size={eraser.size}
+          mode={eraser.mode}
+          onPickSize={handleEraserSize}
+          onPickMode={handleEraserMode}
+        />
+      {/if}
       <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
     </div>
   {/if}
@@ -2914,14 +3386,30 @@
   {/if}
 
   <!--
+    The eraser's options on a tablet, where its compact style column goes — the two never
+    show together: the column is hidden for the eraser (`isDrawingTool`), and the eraser
+    clears the selection. A desktop has them as a section of the one panel, below; a phone
+    as a row of its dock, above.
+  -->
+  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor === "tablet"}
+    <DrawEraserOptions
+      layout="panel"
+      size={eraser.size}
+      mode={eraser.mode}
+      onPickSize={handleEraserSize}
+      onPickMode={handleEraserMode}
+    />
+  {/if}
+
+  <!--
     The style panel. On a tablet it is the oracle's compact column of icon buttons and
     popovers, not the desktop's panel of rows: the panel is 216px wide and as tall as the
     screen, over the drawing, and a tablet has room for a column where a desktop has room
     for a panel (`editorInterface.ts@1118751f:152-164`, `deriveStylesPanelMode`: a tablet
     is `compact`). The full inspector is not drawn there at all.
   -->
-  {#if panelVisible && !presenting && chromeVisible("inspector", zenMode) && formFactor !== "phone"}
-    {#if formFactor === "tablet"}
+  {#if !presenting && chromeVisible("inspector", zenMode)}
+    {#if panelVisible && formFactor === "tablet"}
       <DrawTabletActions
         {summary}
         can={shapeActions}
@@ -2935,13 +3423,51 @@
           refreshStyle();
         }}
       />
-    {:else}
+    {/if}
+    <!--
+      The one panel (`panelTabs.ts`). A desktop draws it for either tab; a tablet and a
+      phone only for the board tab, on the right, since the left is their style chrome's.
+    -->
+    {#if panel.visible}
       <DrawInspector
         {summary}
         can={shapeActions}
         {engine}
         {themeMode}
         {openPicker}
+        tab={panel.tab}
+        tabs={panel.tabs}
+        side={formFactor === "desktop" ? "left" : "right"}
+        eraser={eraserInPanel ? eraser : null}
+        onEraserSize={handleEraserSize}
+        onEraserMode={handleEraserMode}
+        collapsed={collapsedSections}
+        onToggleSection={toggleSectionFold}
+        onTab={pickPanelTab}
+        onCloseBoard={() => (showPath = false)}
+        stops={pathStops}
+        onVisitStop={visitStop}
+        onReorderStops={reorderPath}
+        onPresent={() => void enterPresent()}
+        onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
+        {onionSkin}
+        onToggleOnionSkin={setOnionSkin}
+        onNextFrame={addNextFrame}
+        onRecordVideo={pathStops.length > 0 ? () => void recordVideo() : undefined}
+        exportFormats={pathStops.length > 0 ? exportable : []}
+        onExportVideo={(format) => void exportVideo(format)}
+        {recording}
+        onRecordToggle={() => void recordingSession?.toggle()}
+        onRecordFormat={(format) => recordingSession?.setFormat(format)}
+        onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
+        onRecordingDownload={(id) => void downloadRecording(id)}
+        onRecordingRemove={(id) => void recordingSession?.remove(id)}
+        {chat}
+        isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
+        onSay={(text) => chatSession?.say(text) ?? false}
+        onShare={collaboration ? openShare : undefined}
+        onChatReading={readingChat}
+        onPinChat={pinChat}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(preset.style)}
@@ -2996,13 +3522,15 @@
     </button>
   {/if}
 
-  {#if showPath && !presenting && chromeVisible("pathPanel", zenMode)}
-    <DrawPathPanel
-      stops={pathStops}
-      onVisit={visitStop}
-      onReorder={reorderPath}
-      onPresent={() => void enterPresent()}
-      onClose={() => (showPath = false)}
+  {#if recording?.status === "recording"}
+    <RecordingPill elapsedMs={recording.elapsedMs} onStop={() => void recordingSession?.stop()} />
+  {/if}
+
+  {#if exporting}
+    <ExportProgress
+      fraction={exporting.fraction}
+      label={EXPORT_LABEL[exporting.format]}
+      onCancel={() => (exportCancelled = true)}
     />
   {/if}
 
@@ -3022,6 +3550,12 @@
       onPrev={() => stepPresent("prev")}
       onNext={() => stepPresent("next")}
       onExit={() => void exitPresent()}
+      recording={recording?.status === "recording"}
+      onToggleRecord={recording && recording.formats.length > 0
+        ? () => void recordingSession?.toggle()
+        : undefined}
+      playing={play.status}
+      onTogglePlay={slides.some((slide) => slide.frameId) ? togglePlay : undefined}
     />
   {:else if presentingPeer}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
@@ -3073,8 +3607,19 @@
       bind:showMainMenu
       bind:showExport
       bind:showMermaid
+      bind:showAi
       bind:showTemplates
       bind:showShare
+      bind:showAiConnect
+      aiLink={aiState}
+      {aiCode}
+      onAiTurnOn={() => aiLink?.turnOn()}
+      onAiTurnOff={() => aiLink?.turnOff()}
+      onAiAllow={() => aiLink?.allow()}
+      onAiDeny={() => aiLink?.deny()}
+      onAiNewCode={() => {
+        if (aiLink) aiCode = aiLink.newCode();
+      }}
       bind:showShortcuts
       bind:showClear
       bind:showPalette
@@ -3085,6 +3630,7 @@
       onCopyStyles={copyStyles}
       onCopyToClipboard={(format) => void copyToClipboard(format)}
       onFit={zoomToFit}
+      onOpenBoard={openPath}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };

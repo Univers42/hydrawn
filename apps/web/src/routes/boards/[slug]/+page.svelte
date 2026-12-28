@@ -1,6 +1,6 @@
 <script lang="ts">
   import { beforeNavigate, goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
+  import { asset, resolve } from "$app/paths";
   import { page } from "$app/state";
   import Board from "$lib/board/Board.svelte";
   import { holdForSave } from "$lib/boards/holdForSave.ts";
@@ -59,6 +59,7 @@
     openBoard={open}
     galleryHref={resolve("/gallery")}
     projectHref="https://github.com/Univers42/hydrawn"
+    aiGuideHref={asset("/ai-guide.md")}
   />
 </div>
 

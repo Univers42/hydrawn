@@ -71,12 +71,13 @@ function scene(frames: Frame[]) {
   ];
 }
 
-const panel = (page: Page) => page.getByRole("dialog", { name: "Presentation path" });
+/** The board tab of the one panel: the scene list lives there, not in a panel of its own. */
+const panel = (page: Page) => page.getByRole("dialog", { name: "Board" });
 
 async function openPathEditor(board: Board): Promise<void> {
   await focusBoard(board);
   await board.page.keyboard.press("Control+/");
-  await board.page.keyboard.type("presentation path");
+  await board.page.keyboard.type("scenes");
   await board.page.keyboard.press("Enter");
   await expect(panel(board.page)).toBeVisible();
 }
@@ -218,11 +219,11 @@ test("Alt+↑/↓ and the arrow buttons move a stop, the focus goes with it, one
   const board = await openBoard(page, "prezi", { scene: scene(three) });
   await openPathEditor(board);
   expect(await stopNames(page)).toEqual(["Act 1", "Scene 1", "Detail 1"]);
-  await expect(panel(page).getByRole("button", { name: "Stop 1: Act 1" })).toBeFocused();
+  await expect(panel(page).getByRole("button", { name: "Scene 1: Act 1" })).toBeFocused();
 
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(() => stopNames(page)).toEqual(["Scene 1", "Act 1", "Detail 1"]);
-  await expect(panel(page).getByRole("button", { name: "Stop 2: Act 1" })).toBeFocused();
+  await expect(panel(page).getByRole("button", { name: "Scene 2: Act 1" })).toBeFocused();
 
   await panel(page).getByRole("button", { name: "Move Detail 1 earlier" }).click();
   await expect.poll(() => stopNames(page)).toEqual(["Scene 1", "Detail 1", "Act 1"]);
@@ -232,7 +233,7 @@ test("Alt+↑/↓ and the arrow buttons move a stop, the focus goes with it, one
   await expect.poll(() => stopNames(page)).toEqual(["Scene 1", "Act 1", "Detail 1"]);
 
   // Escape closes it, and the numbers on the board go with it.
-  await panel(page).getByRole("button", { name: "Stop 1: Scene 1" }).focus();
+  await panel(page).getByRole("button", { name: "Scene 1: Scene 1" }).focus();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(page.locator(".path-badge")).toHaveCount(0);

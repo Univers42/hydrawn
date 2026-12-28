@@ -74,7 +74,10 @@ The two builds do not talk to each other: a link from one does not open in the o
 - A drawing lost without the person being told: every failure to save, locally or
   online, is shown.
 - An unshared drawing that leaves the browser. A drawing connects to nothing until it
-  has been shared.
+  has been shared, or its owner has connected their AI to it. _(Amended 2026-12-28, the
+  owner's ruling: "Connect your AI" is a second, deliberate way out — to the person's own
+  AI, when they turn the link on, sealed so that no server reads it.
+  `docs/reference/ai-connect.md`.)_
 - The Docker build behaving differently (beyond the two additive items above).
 - Any change under `engine/**`, `third_party/**`, `prompt/*.md`, or `BUNNY.md`. If the
   builder finds the work needs an engine change, stop and bring it back to the owner.

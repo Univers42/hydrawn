@@ -35,10 +35,38 @@ describe("drawElementSchema", () => {
   });
 
   it("keeps a dynamic-size scale in range, and refuses one outside it", () => {
-    expect(drawElementSchema.parse({ ...element(), sizeScale: 10 }).sizeScale).toBe(10);
-    expect(drawElementSchema.parse({ ...element(), sizeScale: 0.1 }).sizeScale).toBe(0.1);
-    for (const bad of [0.05, 11, Number.NaN, Number.POSITIVE_INFINITY]) {
+    // The zoom goes from 1% to 10,000%, and the scale is one over it.
+    expect(drawElementSchema.parse({ ...element(), sizeScale: 100 }).sizeScale).toBe(100);
+    expect(drawElementSchema.parse({ ...element(), sizeScale: 0.01 }).sizeScale).toBe(0.01);
+    for (const bad of [0.005, 101, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(drawElementSchema.safeParse({ ...element(), sizeScale: bad }).success).toBe(false);
+    }
+  });
+
+  it("holds what is drawn at either end of the zoom: the 100% limits, at the scale", () => {
+    // Drawn at 1%: extra bold is 4 × 100 wide, and the largest size 36 × 100.
+    const far = { ...element(), type: "text", sizeScale: 100, strokeWidth: 400, fontSize: 3600 };
+    expect(drawElementSchema.safeParse(far).success).toBe(true);
+    // Drawn at 10,000%: the small size is 16 / 100, and a text may be dragged down to the
+    // floor a resize has at 100% — one unit — at its scale.
+    for (const fontSize of [0.16, 0.01]) {
+      const near = { ...element(), type: "text", sizeScale: 0.01, strokeWidth: 0.01, fontSize };
+      expect(drawElementSchema.safeParse(near).success).toBe(true);
+    }
+    // A note's label keeps the size it was given as its ceiling, at the same scale.
+    const label = {
+      ...element(),
+      type: "text",
+      sizeScale: 0.01,
+      fontSize: 0.16,
+      baseFontSize: 0.2,
+    };
+    expect(drawElementSchema.safeParse(label).success).toBe(true);
+    // And the limits are still limits.
+    for (const bad of [{ strokeWidth: 10_001 }, { fontSize: 0.001 }, { fontSize: 100_001 }]) {
+      expect(drawElementSchema.safeParse({ ...element(), type: "text", ...bad }).success).toBe(
+        false,
+      );
     }
   });
 
@@ -227,7 +255,8 @@ describe("a sticky note's fields", () => {
       { created: Number.NaN },
       { created: "2025-09-24" },
       { baseFontSize: 0 },
-      { baseFontSize: 1001 },
+      // Past the largest size at 100% — 1000 — at the widest zoom's scale.
+      { baseFontSize: 100_001 },
       { baseFontSize: Number.NaN },
     ]) {
       expect(
@@ -285,6 +314,64 @@ describe("a frame's step on the presentation path", () => {
       expect(drawElementSchema.safeParse({ ...frame, pathStep }).success, String(pathStep)).toBe(
         false,
       );
+    }
+  });
+});
+
+describe("playback: an element's entrance and a frame's timing as a scene", () => {
+  const shape = element({ type: "rectangle" });
+  const frame = element({ type: "frame", name: "Intro" });
+
+  it("carries an entrance through, whole or in part", () => {
+    const whole = { kind: "fade", speed: "slow", with: true };
+    expect(drawElementSchema.parse({ ...shape, enter: whole }).enter).toEqual(whole);
+    expect(drawElementSchema.parse({ ...shape, enter: { kind: "pop" } }).enter).toEqual({
+      kind: "pop",
+    });
+    for (const kind of ["draw", "fade", "pop", "none"]) {
+      expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(true);
+    }
+  });
+
+  it("carries a scene's hold and transition through", () => {
+    const timing = { hold: 2500, transition: "cut" };
+    expect(drawElementSchema.parse({ ...frame, scene: timing }).scene).toEqual(timing);
+    expect(drawElementSchema.parse({ ...frame, scene: { hold: 0 } }).scene).toEqual({ hold: 0 });
+  });
+
+  it("carries a flipbook cel's own fields through", () => {
+    const cel = { hold: 125, transition: "cut", instant: true, after: "frame-1" };
+    expect(drawElementSchema.parse({ ...frame, scene: cel }).scene).toEqual(cel);
+    for (const scene of [{ instant: "yes" }, { after: "" }, { after: 7 }]) {
+      expect(drawElementSchema.safeParse({ ...frame, scene }).success, JSON.stringify(scene)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("adds neither to an element nobody animated", () => {
+    const parsed = drawElementSchema.parse(shape);
+    expect(parsed).not.toHaveProperty("enter");
+    expect(parsed).not.toHaveProperty("scene");
+    expect(parsed).toEqual(shape);
+  });
+
+  it("refuses a kind, a speed or a transition it does not know, and a hold out of range", () => {
+    const bad = [
+      { enter: { kind: "spin" } },
+      { enter: { speed: "warp" } },
+      { enter: { with: "yes" } },
+      { enter: "fade" },
+      { scene: { transition: "wipe" } },
+      { scene: { hold: -1 } },
+      { scene: { hold: 1.5 } },
+      { scene: { hold: 600_001 } },
+    ];
+    for (const fields of bad) {
+      expect(
+        drawElementSchema.safeParse({ ...frame, ...fields }).success,
+        JSON.stringify(fields),
+      ).toBe(false);
     }
   });
 });

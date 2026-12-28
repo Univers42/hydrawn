@@ -38,6 +38,8 @@ describe("tabletActionPlan", () => {
     group: true,
     align: true,
     distribute: true,
+    animate: true,
+    scene: true,
   };
 
   const rectangle: ShapeActions = {

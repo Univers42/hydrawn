@@ -14,6 +14,8 @@ import {
   sandboxFor,
   viewportScale,
   type EmbedFrame,
+  CHAT_PANEL_URL,
+  hostPanelOf,
 } from "./embed.ts";
 
 const frame = (over: Partial<EmbedFrame> = {}): EmbedFrame => ({
@@ -213,5 +215,16 @@ describe("framesToMount", () => {
 
   it("mounts every frame from an engine that does not say", () => {
     expect(framesToMount([frame()], new Set())).toHaveLength(1);
+  });
+});
+
+describe("a host panel", () => {
+  it("is named by its address, and a page is not one", () => {
+    expect(hostPanelOf({ kind: "host", url: "hydrawn:chat" })).toBe("chat");
+    expect(hostPanelOf({ kind: "host", url: CHAT_PANEL_URL })).toBe("chat");
+    expect(hostPanelOf({ kind: "generic", url: "https://example.test/" })).toBeNull();
+    // Only the engine's word makes a panel: a page whose address merely looks like one is a page.
+    expect(hostPanelOf({ kind: "generic", url: "hydrawn:chat" })).toBeNull();
+    expect(hostPanelOf({ kind: "host", url: "https://example.test/" })).toBeNull();
   });
 });

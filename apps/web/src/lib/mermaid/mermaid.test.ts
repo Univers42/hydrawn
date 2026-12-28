@@ -42,6 +42,60 @@ describe("skeletonToElements", () => {
     expect([label!.width, label!.height]).toEqual([0, 0]);
   });
 
+  it("keeps a freehand stroke's points as they were drawn, and sizes it by them", () => {
+    // Not a thing Mermaid makes: the AI's tools draw with it (`ai/aiTools.ts`).
+    const [stroke] = skeletonToElements({
+      elements: [
+        {
+          type: "freedraw",
+          x: 100,
+          y: 50,
+          strokeColor: "#e03131",
+          points: [
+            [0, 0],
+            [10, -20],
+            [40, 5],
+          ],
+        },
+      ],
+    });
+    expect(stroke).toMatchObject({
+      type: "freedraw",
+      x: 100,
+      y: 50,
+      width: 40,
+      height: 25,
+      strokeColor: "#e03131",
+      points: [
+        [0, 0],
+        [10, -20],
+        [40, 5],
+      ],
+    });
+    // A stroke is a path, never an arrow: no heads, nothing to attach.
+    expect(stroke!.endArrowhead).toBeUndefined();
+    expect(() => skeletonToElements({ elements: [{ type: "freedraw", x: 0, y: 0 }] })).toThrow(
+      SkeletonError,
+    );
+  });
+
+  it("says which element each named skeleton became, when asked", () => {
+    // For a caller that has to find its own shapes afterwards: the AI's exact insert
+    // (`ai/aiTools.ts`) names shapes already on the board beside ones it is adding.
+    const ids = new Map<string, string>();
+    const elements = skeletonToElements(
+      {
+        elements: [node("A", 0, "Start"), node("B", 200), { type: "text", x: 0, y: 0, text: "t" }],
+      },
+      { ids },
+    );
+    const [a, b] = byType(elements, "rectangle");
+    expect([...ids.entries()]).toEqual([
+      ["A", a!.id],
+      ["B", b!.id],
+    ]);
+  });
+
   it("binds an arrow to the shapes its start and end name, label and points kept", () => {
     const elements = skeletonToElements({
       elements: [

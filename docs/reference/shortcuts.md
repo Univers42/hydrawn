@@ -103,10 +103,9 @@ difference is worth stating plainly because `shortkey.md:384` reads the other wa
 | the top bar — menu trigger, title, Share                         | **kept**    | never takes a zen class (`LayerUI.tsx@1118751f:241-244`)                                                 |
 | the tool strip                                                   | **kept**    | the container takes `zen-mode` but the rule hides only two things inside it (`Toolbar.tsx@1118751f:250`) |
 | the tools' key hints                                             | **hidden**  | `.ToolIcon__keybinding` and `.HintViewer` (`Toolbar.scss@1118751f:5-10`)                                 |
-| the style panel                                                  | **hidden**  | `transition-left` → `translate(-999px, 0)` (`LayerUI.tsx@1118751f:253-255`)                              |
+| the panel — the style rows, and its board tab (ours)             | **hidden**  | `transition-left` → `translate(-999px, 0)` (`LayerUI.tsx@1118751f:253-255`)                              |
 | the zoom controls                                                | **kept**    | see the dangling class below (`Footer.tsx@1118751f:40-42`)                                               |
 | the undo and redo buttons                                        | **hidden**  | `--transition-bottom` → `translate(0, 92px)` (`Footer.tsx@1118751f:56-58`)                               |
-| the path panel                                                   | **hidden**  | ours; the oracle has no presentation mode, and it is the same kind of side panel                         |
 | the canvas, the text being edited, the canvas menu, every dialog | **kept**    | sibling containers, outside every zen rule (`App.tsx@1118751f:2529-2531`)                                |
 | the "Exit zen mode" button                                       | **shown**   | `disable-zen-mode`, hidden until `disable-zen-mode--visible` (`Actions.tsx@1118751f:915-931`)            |
 
@@ -160,7 +159,7 @@ is the oracle's own pair — `document.activeElement` captured on mount and `.fo
 `onClose` (`Dialog.tsx@1118751f:52`, `:99-104`), matching its take
 (`Dialog.tsx@1118751f:63-68`, `Popover.tsx@1118751f:44-50`).
 
-Sixteen overlays in this app. Fourteen focus themselves on open and hand it back:
+Seventeen overlays in this app. Fifteen focus themselves on open and hand it back:
 
 | overlay                | takes the focus on | the hand-back lands on                                                          |
 | ---------------------- | ------------------ | ------------------------------------------------------------------------------- |
@@ -171,9 +170,10 @@ Sixteen overlays in this app. Fourteen focus themselves on open and hand it back
 | `DrawShortcutsDialog`  | the card           | the board                                                                       |
 | `DrawTemplatesModal`   | the card           | the board or the menu's trigger — see below                                     |
 | `DrawShareModal`       | the card           | the board                                                                       |
+| `DrawAiConnectModal`   | its first button   | the board or the menu's trigger — see below                                     |
 | `DrawMermaidModal`     | the textarea       | the board                                                                       |
 | `VectorizeDialog`      | the card           | the board — whatever opened it (the canvas menu or the palette) is gone by then |
-| `DrawPathPanel`        | the first stop     | the board or the menu's trigger — see below                                     |
+| the panel's board tab  | the first scene    | the board or the menu's trigger — see below                                     |
 | `InspectorColorPicker` | the picker         | the text being typed, else the board                                            |
 | `InspectorFontPicker`  | the search field   | the text being typed, else the board                                            |
 | `CollabInvite`         | the name field     | the board — and it keeps the focus inside itself until it is answered           |
@@ -182,7 +182,7 @@ Sixteen overlays in this app. Fourteen focus themselves on open and hand it back
 Either Share dialog puts the focus in its name field instead, for someone who has never
 chosen a name (`OwnProfileRow.svelte`).
 
-The export, templates, share, mermaid and path overlays are opened from the main menu by
+The export, templates, share, AI-connect, mermaid and path overlays are opened from the main menu by
 `pick`, which runs the action and _then_ closes the menu (`:91-95`), so the menu is on its
 way out as the dialog mounts. The captured element is either the departing menu item —
 which the fallback below sends to the board — or the trigger the menu's own hand-back just
@@ -268,7 +268,7 @@ role="dialog">`, its own Escape is one handler in `DrawModals.svelte` rather tha
   per dialog, and the focus pair (`takeFocus`) is what ten of the eleven dialogs now
   share, with nothing else factored out. The eleven independent
   `role="dialog"` sites are `DrawCommandPalette`, `DrawEmbedModal`, `DrawExportModal`,
-  `DrawMermaidModal`, `DrawPathPanel`, `DrawShareModal`, `DrawShortcutsDialog`,
+  `DrawMermaidModal`, `DrawInspector` (its board tab), `DrawShareModal`, `DrawShortcutsDialog`,
   `DrawTemplatesModal`, `InspectorColorPicker`, `InspectorFontPicker` and
   `VectorizeDialog`.
   So "the dialog" is never a single thing to fix, and an overlay added in a new place

@@ -375,8 +375,32 @@
   pointer-events: none;
 }
 
-.embed-frame.active iframe {
+.embed-frame.active iframe,
+.embed-frame.active .pinned {
   pointer-events: auto;
+}
+
+/* A host panel: the host's own chat in the box, not a page (`embed.ts` › `hostPanelOf`). */
+.embed-frame .pinned {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  overflow: auto;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.embed-frame .pinned > h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-strong);
 }
 
 /* Which page has the pointer. Divided by the zoom, so it is two pixels on screen. */

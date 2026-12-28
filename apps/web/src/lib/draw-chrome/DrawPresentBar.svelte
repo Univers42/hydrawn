@@ -22,12 +22,22 @@
     onPrev,
     onNext,
     onExit,
+    recording = false,
+    onToggleRecord,
+    playing = "idle",
+    onTogglePlay,
   }: {
     index: number;
     count: number;
     onPrev: () => void;
     onNext: () => void;
     onExit: () => void;
+    /** Whether the board is being recorded, and the button that starts and stops it. */
+    recording?: boolean;
+    onToggleRecord?: (() => void) | undefined;
+    /** Whether the scenes are being played as a video, and the button that plays and pauses. */
+    playing?: "idle" | "playing" | "paused" | "ended";
+    onTogglePlay?: (() => void) | undefined;
   } = $props();
 
   const FADE_AFTER_MS = 2000;
@@ -79,6 +89,31 @@
   <span class="counter" aria-live="polite">{slideCounterText(index, count)}</span>
   <button type="button" aria-label="Next slide" title="Next — →" onclick={onNext}>›</button>
   <span class="rule" aria-hidden="true"></span>
+  {#if onTogglePlay}
+    <button
+      type="button"
+      class="play"
+      aria-label={playing === "playing" ? "Pause the video" : "Play the video"}
+      title={playing === "playing" ? "Pause" : "Play — each scene drawn in, then the next"}
+      onclick={onTogglePlay}
+    >
+      {playing === "playing" ? "❚❚" : "▶"}
+    </button>
+  {/if}
+  {#if onToggleRecord}
+    <button
+      type="button"
+      class="record"
+      class:on={recording}
+      aria-pressed={recording}
+      aria-label={recording ? "Stop recording" : "Record the presentation"}
+      title={recording ? "Stop recording" : "Record"}
+      onclick={onToggleRecord}
+    >
+      <span class="record-dot" aria-hidden="true"></span>
+    </button>
+    <span class="rule" aria-hidden="true"></span>
+  {/if}
   <button
     type="button"
     class="exit"
@@ -144,5 +179,26 @@
 
   .exit {
     color: var(--danger, #e03131);
+  }
+
+  .record {
+    display: grid;
+    place-items: center;
+  }
+
+  .play {
+    font-size: 11px;
+  }
+
+  .record-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--danger, #e03131);
+  }
+
+  /* Recording: the dot becomes the square every recorder stops with. */
+  .record.on .record-dot {
+    border-radius: 2px;
   }
 </style>

@@ -1,8 +1,12 @@
 import type {
   ArrowType,
   ColorDomain,
+  EnterKind,
+  EnterSpeed,
+  EraserMode,
   FigureKind,
   FillStyle,
+  SceneTransition,
   SelectionStyle,
   StrokeStyle,
   TextAlign,
@@ -93,6 +97,28 @@ export const WIDTHS: Array<{ label: string; value: number }> = [
   { label: "S", value: 1 },
   { label: "M", value: 2 },
   { label: "L", value: 4 },
+];
+
+/**
+ * The eraser's sizes on offer: diameters in screen pixels, handed to the engine as they
+ * are (`engine.setEraserSize`). M is the reach the eraser had before it had a size. What
+ * each one reaches, and the clamp on it, are the engine's — these are only the choices.
+ */
+/**
+ * What a sweep of the eraser does, as the panel offers it. `object` first: it is the
+ * default, and Excalidraw's eraser. What each does is the engine's (`engine.setEraserMode`).
+ */
+export const ERASER_MODE_OPTIONS: Array<{ label: string; value: EraserMode }> = [
+  { label: "Object", value: "object" },
+  { label: "Cut", value: "cut" },
+  { label: "Trim", value: "trim" },
+];
+
+export const ERASER_SIZES: Array<{ label: string; value: number }> = [
+  { label: "S", value: 10 },
+  { label: "M", value: 20 },
+  { label: "L", value: 40 },
+  { label: "XL", value: 80 },
 ];
 
 export const STROKE_STYLES: Array<{ label: string; value: StrokeStyle }> = [
@@ -232,4 +258,76 @@ export function textWrap(style: WrapFacts): TextWrap | null {
     return null;
   }
   return first ? "wrap" : "grow";
+}
+
+/**
+ * Playback: how an element enters when its scene is played, and a scene's timing
+ * (`engine/crates/draw-engine/src/scene/playback.rs`). No oracle. The values are the
+ * engine's own words; only the labels are this file's.
+ */
+export const ENTER_KIND_OPTIONS: Array<{ label: string; value: EnterKind }> = [
+  { label: "Draw", value: "draw" },
+  { label: "Fade", value: "fade" },
+  { label: "Pop", value: "pop" },
+  { label: "None", value: "none" },
+];
+
+export const ENTER_SPEED_OPTIONS: Array<{ label: string; value: EnterSpeed }> = [
+  { label: "Slow", value: "slow" },
+  { label: "Normal", value: "normal" },
+  { label: "Fast", value: "fast" },
+];
+
+/** Whether an element waits for the one before it: the engine's `with`, as two words. */
+export type EnterStart = "after" | "with";
+
+export const ENTER_START_OPTIONS: Array<{ label: string; value: EnterStart }> = [
+  { label: "After", value: "after" },
+  { label: "With", value: "with" },
+];
+
+/** The Start row's value: `null` for a mixed selection, as every row's is. */
+export function enterStart(withPrevious: boolean | null): EnterStart | null {
+  return withPrevious === null ? null : withPrevious ? "with" : "after";
+}
+
+/**
+ * How a scene gives way to the next. The engine also stores `fade`; it is not offered
+ * until something blends two scenes, since until then it plays as a cut.
+ */
+export const SCENE_TRANSITION_OPTIONS: Array<{ label: string; value: SceneTransition }> = [
+  { label: "Fly", value: "fly" },
+  { label: "Cut", value: "cut" },
+];
+
+/** A scene's hold, in the seconds the panel shows: the engine keeps milliseconds. */
+export const SCENE_HOLD_RANGE = { min: 0, max: 600, step: 0.5 } as const;
+
+export function holdSeconds(ms: number | null): number | null {
+  return ms === null ? null : Math.round(ms / 100) / 10;
+}
+
+/** What was typed as a hold, in milliseconds — or null when it is not a time. */
+export function readHold(typed: string): number | null {
+  const seconds = Number(typed.replace(",", "."));
+  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
+  const clamped = Math.min(Math.max(seconds, SCENE_HOLD_RANGE.min), SCENE_HOLD_RANGE.max);
+  return Math.round(clamped * 1000);
+}
+
+/**
+ * Whether a scene's children are drawn in, or are all there at once: a flipbook's cel is
+ * a picture, not a scene being drawn (`engine/…/engine/flipbook.rs`). The engine's
+ * `instant`, as two words.
+ */
+export type SceneShows = "drawn" | "instant";
+
+export const SCENE_SHOWS_OPTIONS: Array<{ label: string; value: SceneShows }> = [
+  { label: "Drawn in", value: "drawn" },
+  { label: "At once", value: "instant" },
+];
+
+/** The Shows row's value: `null` for a mixed selection. */
+export function sceneShows(instant: boolean | null): SceneShows | null {
+  return instant === null ? null : instant ? "instant" : "drawn";
 }
