@@ -9,13 +9,37 @@ already has. The history is what each browser heard and kept.
 
 ## Where it is
 
-The **Chat** section of the panel's board tab (`PanelChat.svelte`, inside
-`DrawInspector.svelte` — the one panel, `panelTabs.ts`). The top bar's Board panel button
-carries a mark, and a count in its name, while there are messages nobody on this screen has
-read.
+Two places, and both are the same conversation:
+
+- The **Chat** section of the panel's board tab (`PanelChat.svelte`, inside
+  `DrawInspector.svelte` — the one panel, `panelTabs.ts`).
+- **Pinned on the board**, as a box she can move and resize like any shape. "Pin the chat to
+  the board", under the box she types in, puts one in the middle of the view.
+
+The top bar's Board panel button carries a mark, and a count in its name, while there are
+messages nobody on this screen has read. The chat is being read while it is on screen in
+either place.
 
 A drawing that is not shared has no room: the section says so and offers Share. Nothing is
 connected to offer it (`e2e/public/chat.spec.ts`).
+
+## Pinned on the board: a host panel
+
+A pinned chat is not a new kind of element. It is an **embed** whose address is
+`hydrawn:chat`, which the engine resolves to a kind of its own, `host`: a box on the board
+that the host fills with a panel of its own (`engine/…/src/scene/embed.rs` › `host_panel`).
+The engine keeps the box, says where it is on screen (`embedFrames`), and moves, resizes
+and saves it like any embed. What is in it is the web app's: where an embed gets an
+`<iframe>`, a host panel gets the chat (`DrawSurface.svelte`, `embed.ts` › `hostPanelOf`).
+
+- **Nothing is ever framed from such an address.** The engine's allow-list is a security
+  boundary (`ci_embed.rs`), so a panel's address is as tight as it: `hydrawn:` and a bare
+  lowercase name, no slash, no dot, no query. `hydrawn://evil.test/x` is not a panel.
+- **It is the drawing's, so everyone in the room has the box**, each showing the room's
+  chat from their own side. Someone on an older build sees an empty box.
+- **It is clicked into like an embed**: a click in its middle hands it the pointer, and a
+  click on the board takes it back, so the box can still be dragged by its edge.
+- A panel this build does not know is an empty box, never a page.
 
 ## Which module owns what
 
@@ -81,12 +105,12 @@ it was sent.
 - **A newcomer gets the newest 100 messages**, not the whole conversation.
 - **Messages typed while the link is down are sent when it comes back**, but the link keeps
   at most 64 frames waiting, of every kind.
-- **Not here yet:** the chat pinned on the board as a box of its own.
 
 ## Tests
 
 - `chat/*.test.ts` — composing, cleaning a peer's message, merging, the history slice and
   its byte cap, and every path of the session.
+- `engine/…/tests/ci_embed.rs` — what may be a host panel's address, and that nothing else is.
 - `e2e/chat.spec.ts` — two people talk and the unread count follows; a third who joins
   later is told what was said; a reload keeps it; the relay's frames carry none of the text.
 - `e2e/public/chat.spec.ts` — an unshared drawing offers Share, and connects to nothing.

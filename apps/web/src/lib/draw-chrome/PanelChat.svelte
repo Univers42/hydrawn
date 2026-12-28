@@ -18,6 +18,7 @@
     onShare,
     onReading,
     visible,
+    onPin,
   }: {
     chat: ChatState;
     /** Whether a message is this browser's own: it sits on the other side. */
@@ -29,13 +30,18 @@
     onReading: (reading: boolean) => void;
     /** Whether the section is unfolded: a folded chat is mounted, and not being read. */
     visible: boolean;
+    /** Puts the chat on the board as a box of its own. Unset where it already is one. */
+    onPin?: (() => void) | undefined;
   } = $props();
 
   let draft = $state("");
   let list = $state<HTMLOListElement>();
 
+  // Said only when it is true, and unsaid when it stops being: the chat can be on screen
+  // twice — in the panel and pinned on the board — and each counts for itself.
   $effect(() => {
-    onReading(visible);
+    if (!visible) return;
+    onReading(true);
     return () => onReading(false);
   });
 
@@ -132,6 +138,9 @@
   <p class="hint small">
     Sealed for the people in this room. Kept in each browser, not on a server.
   </p>
+  {#if onPin}
+    <button type="button" class="pin" onclick={onPin}>Pin the chat to the board</button>
+  {/if}
 {/if}
 
 <p class="notice" role="status" aria-live="polite" hidden={!chat.notice}>{chat.notice ?? ""}</p>
@@ -174,6 +183,28 @@
 
   .share {
     width: 100%;
+  }
+
+  .pin {
+    width: 100%;
+    height: 28px;
+    margin-top: 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .pin:hover {
+    background: var(--bg-hover);
+  }
+
+  .pin:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .messages {
