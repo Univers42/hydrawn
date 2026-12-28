@@ -8,22 +8,24 @@ how a thing arrives, a motion is what it does once it has.
 ## The one idea
 
 **A motion is a way of looking, exactly as playback is.** It is a word on an element —
-`sway`, `flap`, `wave` — and a function of the scene's clock. It writes nothing: no element
-changes, no step of undo, no event, nothing synced or saved. It is shown only while a scene
-is played (`setPlayback`). At rest, in the editor, nothing moves, and bounds, hit testing and
+`sway`, `flap`, `wave` — and a function of a clock. It writes nothing: no element changes,
+no step of undo, no event, nothing synced or saved. It is shown only while a scene is
+played (`setPlayback`). At rest, in the editor, nothing moves, and bounds, hit testing and
 selection never see it.
 
-The clock is the scene's own time, the `tMs` that `setPlayback(frameId, tMs)` is already
-given. So a moment is a picture: the same on every machine, and the same in a frame of an
-export as on screen.
+The clock is the host's, handed in with every moment: `setPlayback(frameId, tMs, showMs?)`
+("Two clocks", below). So a moment is a picture: the same on every machine, and the same in
+a frame of an export as on screen.
 
 ```
 motion?: Motion[]            // at most three; absent on everything nobody set moving
 Motion = {
-  kind:      "sway" | "bob" | "drift" | "wave" | "swing" | "flap" | "dance" | "spin" | "pulse" | "boil"
+  kind:      "sway" | "bob" | "drift" | "wave" | "swing" | "flap" | "dance" | "spin" | "pulse"
+             | "boil" | "talk" | "blink"
   speed?:    "slow" | "normal" | "fast"    // slow is 1.8 times the period, fast half: the entrance's factors
   amount?:   "small" | "normal" | "big"
   together?: boolean                       // the whole group moves as one body
+  offset?:   number                        // 0 … 1: the share of its cycle it starts at
 }
 ```
 
@@ -50,8 +52,30 @@ curve in time.
 `engine.setMotion(kind, speed, amount, together)` sets the selection's motion as one step of
 undo. A `null` kind takes it away; a `null` speed, amount or together leaves that one as it
 is. It **replaces** the element's list with one motion: the panel sets one, and a script or
-an AI may write up to three in the document. `selectionStyle().enter` reads it back
+an AI may write up to three in the document. It says nothing of the `offset` and takes none
+away: the one the motion it replaces had is kept. `selectionStyle().enter` reads it back
 (`motion`, `motionSpeed`, `motionAmount`, `motionTogether`, `motionMixed`).
+
+## Two clocks
+
+`setPlayback(frameId, tMs, showMs?)` is given two times, for two questions.
+
+- **`tMs`, the scene's clock**: the time since this scene began. It says what has been
+  drawn, who has arrived and how long ago — every entrance, and how far a thing has taken
+  its motion up (`taken_up`). It starts at 0 with every scene.
+- **`showMs`, the show's clock**: the time since Play, running on through every scene and
+  every flight between two. It is what the **phase** of every looping motion runs from, so
+  a cloud that was drifting in the scene before is where it had got to when the next one
+  begins, and has not gone back to where its drift starts.
+
+`showMs` is optional. Left out — and when it is not a number — the scene's clock is used
+for both, which is how every motion ran before there were two: it starts again with each
+scene. `motion_clock_ms()` reads back the clock the phases are on.
+
+In Rust the two-argument `set_playback(frame_id, t_ms)` stands, and
+`set_playback_at(frame_id, t_ms, show_ms: Option<f64>)` is the one that takes both
+(`engine/playback.rs`). The same two clocks twice are one picture, painted once; the same
+`tMs` at another `showMs` is another picture as soon as something on screen loops.
 
 ## What moves, and when
 
@@ -67,9 +91,9 @@ an AI may write up to three in the document. `selectionStyle().enter` reads it b
   long been there and moves in full.
 - **Only what is in a scene.** An element in no frame never moves. What belongs to the scene
   being played or to an earlier one does; a later scene is blank paper.
-- **The phase runs from the scene's clock, not from the arrival**, all through taking it
+- **The phase runs from the show's clock, not from the arrival**, all through taking it
   up too, so two things with the same motion move together — and the two dancers land on
-  the same beat.
+  the same beat. (The scene's own clock, when the host gives no other: "Two clocks".)
 - **A group waits for its last member.** A body does not bob away from a wing that is still
   being drawn.
 - **A label rides its shape.** It takes its shape's matrix, even while it is still being
@@ -81,26 +105,61 @@ an AI may write up to three in the document. `selectionStyle().enter` reads it b
   player costs nothing, and the 150 ms a boil holds one set, which is nine moments of one
   picture at sixty a second.
 
+## On the other beat: `offset`
+
+A motion's `offset` is the share of its cycle it is already through when the clock starts:
+the engine reads `turns(motion, t) + offset` wherever it read `turns(motion, t)`. Two legs
+with the same `swing`, one of them with `offset: 0.5`, step: where one is forward the other
+is as far back. It is a share of one **cycle** — a sway there and back, one hop of a dance,
+one set of a boil, one syllable, one blink — and of the cycle of what the motion is made
+into: a wave on a box is a bob, on the bob's clock.
+
+From 0 to 1; what is outside that is read as the nearest that is, and 0 is never stored.
+`setMotion` does not set it (the panel's own row for it is to come), and keeps it.
+
 Every length below is in drawing units for an element with no `sizeScale` and is multiplied
 by the element's unit (`docs/reference/dynamic-size.md` › "Depth"). An angle and a
 percentage are not lengths and are not scaled.
 
 ## Rigid motions: a transform about a pivot
 
-| kind    | what                                                                                                                | pivot                                                                   | small / normal / big                                 | period at normal |
-| ------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------- | ---------------- |
-| `sway`  | turns back and forth, a sine                                                                                        | the middle of the bottom of its box                                     | 3° / 6° / 12°                                        | 2,400 ms         |
-| `bob`   | rises and falls, a sine                                                                                             | —                                                                       | 3 / 6 / 12 units                                     | 1,400 ms         |
-| `drift` | travels sideways and back, a sine                                                                                   | —                                                                       | 20 / 40 / 80 units                                   | 9,000 ms         |
-| `spin`  | turns round, steadily                                                                                               | the middle of its box                                                   | — (a turn is a turn)                                 | 8,000 ms a turn  |
-| `pulse` | grows and shrinks, a sine                                                                                           | the middle of its box                                                   | 3% / 6% / 12%                                        | 1,600 ms         |
-| `swing` | turns back and forth about its joint                                                                                | a stroke, line or arrow: its **first point**. Anything else: top-centre | 10° / 20° / 35°                                      | 900 ms           |
-| `flap`  | like a swing, quicker; 35% of the beat going down, the rest coming up                                               | as `swing`                                                              | 16° / 28° / 44°                                      | 360 ms           |
-| `dance` | hops (`-\|sin\|`, never below the ground), leans one way on one hop and the other on the next, squashes as it lands | the middle of the bottom of its box                                     | hop 6 / 12 / 22 units, lean 4° / 8° / 14°, squash 4% | 640 ms a hop     |
+| kind    | what                                                                                                                | pivot                                                                   | small / normal / big                                 | period at normal  |
+| ------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------- | ----------------- |
+| `sway`  | turns back and forth, a sine                                                                                        | the middle of the bottom of its box                                     | 3° / 6° / 12°                                        | 2,400 ms          |
+| `bob`   | rises and falls, a sine                                                                                             | —                                                                       | 3 / 6 / 12 units                                     | 1,400 ms          |
+| `drift` | travels sideways and back, a sine                                                                                   | —                                                                       | 20 / 40 / 80 units                                   | 9,000 ms          |
+| `spin`  | turns round, steadily                                                                                               | the middle of its box                                                   | — (a turn is a turn)                                 | 8,000 ms a turn   |
+| `pulse` | grows and shrinks, a sine                                                                                           | the middle of its box                                                   | 3% / 6% / 12%                                        | 1,600 ms          |
+| `swing` | turns back and forth about its joint                                                                                | a stroke, line or arrow: its **first point**. Anything else: top-centre | 10° / 20° / 35°                                      | 900 ms            |
+| `flap`  | like a swing, quicker; 35% of the beat going down, the rest coming up                                               | as `swing`                                                              | 16° / 28° / 44°                                      | 360 ms            |
+| `dance` | hops (`-\|sin\|`, never below the ground), leans one way on one hop and the other on the next, squashes as it lands | the middle of the bottom of its box                                     | hop 6 / 12 / 22 units, lean 4° / 8° / 14°, squash 4% | 640 ms a hop      |
+| `talk`  | a mouth: shuts and opens along its own upright, a syllable at a time, in bursts                                     | the middle of its box                                                   | 35% / 60% / 80% of its height                        | 170 ms a syllable |
+| `blink` | an eye: as drawn, and shut for the last 160 ms of each cycle                                                        | the middle of its box                                                   | — (an eye shuts or it does not)                      | 3,600 ms          |
 
 Every matrix is in **world** space and goes in front of the element's own transform, so a
 thing that bobs rises up the page whichever way it is turned, and every member of a group
 that moves as one is handed the very same matrix.
+
+### A mouth and an eye
+
+Both are a change of height and nothing else — as wide as it was, about the middle of its
+box, **along its own upright**, so a mouth on a head that is turned shuts the way the head
+is turned. Both are stiff on anything, a stroke included (no point is moved), both are
+something to a group that moves as one, and both are taken up like any other motion.
+
+- **`talk`**: `scale_y = 1 − A · open(t)`, with `A` 0.35 / 0.6 / 0.8 by amount and
+  `open(t) = |sin(π · turns)| · said(⌊turns / 3⌋)`. One turn is a syllable: shut, open,
+  shut. Syllables come three to a **burst**, and a burst is said or it is a pause:
+  `said(n)` is 1 for about five bursts in seven and 0 for the rest, by a hash of the
+  element's `seed` and `n` (`talk_said`). So it speaks and pauses as speech does, a pause
+  begins and ends on a shut mouth, and the same mouth says the same bursts every time it
+  is played. For a group that talks as one the seed is its first member's.
+  `period_ms` gives the syllable, after which a mouth is shut again; which bursts it says
+  never comes round.
+- **`blink`**: `scale_y` is 1 but for the last 160 ms of each cycle, where it goes down to
+  0.08 and back along half a sine. Slow and Fast change how often, not how long: the 160 ms
+  are the same at every speed. Amount does nothing. The other eye, given an `offset`,
+  blinks at another time.
 
 ## Deforming motions: the line itself changes shape
 
@@ -195,7 +254,7 @@ In the Animate section, under the entrance rows (`docs/reference/playback.md`):
 
 | row                            | what                                                                |
 | ------------------------------ | ------------------------------------------------------------------- |
-| Moves ("How it moves")         | Still, then the ten kinds. Still is pressed when nothing is set     |
+| Moves ("How it moves")         | Still, then the twelve kinds. Still is pressed when nothing is set  |
 | Pace ("How fast it moves")     | Slow, Normal, Fast. Only when it moves                              |
 | Amount ("How much it moves")   | Small, Normal, Big. Only when it moves                              |
 | "The whole group moves as one" | a checkbox. Only when it moves and the selection is one whole group |
@@ -217,10 +276,13 @@ left in the air.
 
 ## Known limits
 
-- **The clock starts again with every scene, and stops between them.** The player shows
-  each scene from 0 and does not tick during a flight (`scenePlayer.ts`), so what is still
-  moving from an earlier scene jumps back to where its motion begins. At the end of a play
-  the last scene stands still: the show is over.
+- **The player does not pass the show's clock yet.** The engine takes it ("Two clocks"),
+  and with it nothing starts again when a scene does. But `scenePlayer.ts` and the video
+  export still call `setPlayback(frameId, tMs)` with the scene's clock alone, and do not
+  tick during a flight — so on screen what is still moving from an earlier scene still
+  jumps back to where its motion begins, until they hand `showMs` on and keep showing the
+  next scene at 0 while the camera flies. At the end of a play the last scene stands
+  still: the show is over.
 - **Every motion is a loop.** A thing does the same thing for as long as its scene is held.
   Nothing happens once — a head that turns, a hand that rises and stays.
 - **A grown group scales each member about its own base, and a popped one each about its
@@ -236,9 +298,12 @@ left in the air.
 - **`sway` turns about the bottom of the element's own box.** A leaf that sways by itself
   comes off its branch: give it a `swing`, which turns about its first point, or sway the
   group.
-- **Amount does nothing for `spin`**, and the panel offers `wave` and `boil` on shapes they
-  fall back on, and "as one" beside them on a group, where a wave is a bob and a boil
-  nothing. The panel does not know the fallbacks.
+- **Amount does nothing for `spin` or `blink`**, and the panel offers `wave` and `boil` on
+  shapes they fall back on, and "as one" beside them on a group, where a wave is a bob and
+  a boil nothing. The panel does not know the fallbacks.
+- **The panel has no row for `offset`.** A script or an AI writes it; the rows keep it.
+- **A mouth shuts towards its middle.** `talk` and `blink` scale about the middle of the
+  box, so a mouth drawn as a smile flattens rather than drops its jaw.
 - **An element in no frame keeps a motion it was given and never plays it.** The panel
   shows it; nothing moves. The story's pen writes none there (`pen.ts`).
 - **A phone and a tablet have no Animate rows**, as for the entrances.
@@ -257,7 +322,12 @@ left in the air.
   the fill's reading never changed by a motion; nothing at rest, nothing before arrival;
   at rest the moment it arrives and taken up along the smooth step, a bend by its angle,
   a group from its last member;
-  two moments are two pictures, and two moments of one boil set are one.
+  two moments are two pictures, and two moments of one boil set are one; an offset as that
+  share of a cycle on, for every kind at every speed, written only when said and kept by
+  `set_motion`; a mouth open by its table through a burst it says and shut through one it
+  does not, five bursts in seven; an eye shut for the last 160 ms of each cycle; the show's
+  clock running the loops while the scene's draws things in and has them take their
+  motion up.
 - `engine/…/tests/ci_motion_paint.rs` — which entrances travel; one placement from a motion
   and an entrance, in that order; the frame's edge.
 - `engine/…/tests/ci_playback.rs`, `ci_reveal.rs` — the four entrances' durations, a built
@@ -272,6 +342,9 @@ left in the air.
   piece rises from below; a swinging stroke's joint stays put while its tip crosses over;
   a coloured loop that swings takes its colour with its line; a line that waves leaves
   nothing in the path cache.
+  And the show's clock: the same moment of a scene at another moment of the show is
+  another picture for what bobs, the same one for what is still, and the same two clocks
+  again are the same picture.
 - `e2e/motionBudget.spec.ts` — 2,000 elements held in a scene with one of them bobbing:
   every moment a full repaint, and inside a 60 Hz frame.
 - `e2e/stories/worldTour.spec.ts` — a held Brazil is a different picture a moment later;

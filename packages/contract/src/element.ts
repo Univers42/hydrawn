@@ -176,8 +176,10 @@ const figureSchema = z.object({
  * animation. The lists mirror the engine's `ENTER_KINDS`, `ENTER_SPEEDS` and
  * `SCENE_TRANSITIONS` (`engine/src/types.ts`).
  *
- * The last four entrances move a thing into its place rather than drawing it: it is built
- * up from below, dropped from above, slid in from the side, or grown from its base.
+ * Four entrances move a thing into its place rather than drawing it: it is built up from
+ * below, dropped from above, slid in from the side, or grown from its base. And `scratch`
+ * neither draws nor moves it: it is whole from the first moment and covered, and a scribble
+ * uncovers it.
  */
 export const ENTER_KINDS = [
   "draw",
@@ -188,6 +190,7 @@ export const ENTER_KINDS = [
   "drop",
   "slide",
   "grow",
+  "scratch",
 ] as const;
 export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
 export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
@@ -215,6 +218,8 @@ export const MOTION_KINDS = [
   "spin",
   "pulse",
   "boil",
+  "talk",
+  "blink",
 ] as const;
 export const MOTION_AMOUNTS = ["small", "normal", "big"] as const;
 /** The most motions one element carries: the panel writes one, a script may write three. */
@@ -230,13 +235,19 @@ const entranceSchema = z.object({
  * One motion. `kind` is required — a motion with none says nothing — and the rest are
  * optional and undefaulted, as the engine stores them: an absent speed or amount is
  * `normal`, an absent `together` is `false` (the element moves by itself, not its group as
- * one body), and none of them is written for an element that left it at that.
+ * one body), an absent `offset` is 0, and none of them is written for an element that left
+ * it at that.
+ *
+ * `offset` is how far into its cycle the motion already is when the clock starts, as a
+ * share of one cycle: two legs with the same swing, one of them at 0.5, step. Declared, or
+ * the schema would strip it and they would swing together after a reload.
  */
 const motionSchema = z.object({
   kind: z.enum(MOTION_KINDS),
   speed: z.enum(ENTER_SPEEDS).optional(),
   amount: z.enum(MOTION_AMOUNTS).optional(),
   together: z.boolean().optional(),
+  offset: finite.min(0).max(1).optional(),
 });
 
 const sceneTimingSchema = z.object({

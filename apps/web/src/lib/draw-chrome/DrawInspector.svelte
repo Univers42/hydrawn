@@ -35,6 +35,7 @@
     ANIMATE_COLUMNS,
     ARROW_TYPES,
     EDGES,
+    ENTER_COLUMNS,
     ENTER_KIND_OPTIONS,
     ENTER_SPEED_OPTIONS,
     ENTER_START_OPTIONS,
@@ -857,7 +858,7 @@
             <InspectorSegmented
               ariaLabel="How it enters"
               options={ENTER_KIND_OPTIONS}
-              columns={ANIMATE_COLUMNS}
+              columns={ENTER_COLUMNS}
               value={summary.enter.kind}
               onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
             />

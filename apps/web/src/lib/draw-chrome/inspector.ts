@@ -254,14 +254,21 @@ export const ENTER_KIND_OPTIONS: Array<{ label: string; value: EnterKind }> = [
   { label: "Drop", value: "drop" },
   { label: "Slide", value: "slide" },
   { label: "Grow", value: "grow" },
+  { label: "Scratch", value: "scratch" },
 ];
 
 /**
- * How many choices the Animate section puts on one line. Eight entrances and eleven ways
+ * How many choices the Animate section puts on one line. Nine entrances and thirteen ways
  * of moving do not fit one row of the panel, so they wrap, and they wrap on a grid so the
  * second line sits under the first. Four is what a five-letter word still fits in.
  */
 export const ANIMATE_COLUMNS = 4;
+
+/**
+ * And for the entrances, three: "Scratch" is seven letters, and wider than a quarter of
+ * the panel. Nine entrances are three lines either way, so three to a line costs no height.
+ */
+export const ENTER_COLUMNS = 3;
 
 export const ENTER_SPEED_OPTIONS: Array<{ label: string; value: EnterSpeed }> = [
   { label: "Slow", value: "slow" },
@@ -301,6 +308,8 @@ export const MOTION_KIND_OPTIONS: Array<{ label: string; value: MotionChoice }> 
   { label: "Spin", value: "spin" },
   { label: "Pulse", value: "pulse" },
   { label: "Boil", value: "boil" },
+  { label: "Talk", value: "talk" },
+  { label: "Blink", value: "blink" },
 ];
 
 /** A motion's pace is an entrance's speed: the same three words and the same factors. */

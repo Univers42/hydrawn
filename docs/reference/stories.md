@@ -175,11 +175,11 @@ a second), what is still theirs and not ours:
   takes three times as long to build: four to six seconds against one or two. The pyramid
   alone is two.
 - **The drawing itself.** Theirs is an illustrator's; ours is a script's circles and
-  polygons with a wobble. And a straight side is drawn badly: the engine fills a freehand
-  line from an outline it simplifies and then rounds between what is left
-  (`render/path_data.rs` › `freehand_outline`, `smooth_closed_outline`), which is right for
-  a line a hand drew and turns a brick into a cushion with black in its corners. The
-  pyramids and the flag are `block`s, whose sides bow by a hair so that their corners are
-  kept; the house, the suitcase and the gate, among others, are still `sharp` shapes and
-  still show it.
+  polygons with a wobble. A straight side used to be drawn badly — a brick came out a
+  cushion with black in its corners — and the engine now keeps a corner where two straight
+  runs meet (`docs/reference/playback.md` › "A freehand line keeps its corners"), so the
+  house, the suitcase and the gate have theirs. The pyramids and the flag are still
+  `block`s, whose sides bow by a hair: that was the way round it, and is no longer needed.
+  What is left is the pen's own: a loop is closed by putting its last sample on its
+  first, which leaves a small kink one sample before the corner it began at.
 - **One story.** The collection is a list of one.

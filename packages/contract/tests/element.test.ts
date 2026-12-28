@@ -396,7 +396,22 @@ describe("the entrances that move a thing into its place", () => {
       "drop",
       "slide",
       "grow",
+      "scratch",
     ]);
+  });
+
+  it("accepts scratch, the entrance that uncovers a thing, and carries it through", () => {
+    // Whole from the first moment and covered, then scratched out: it draws nothing and
+    // moves nothing, so it is the last word of the list and not one of the four above.
+    for (const enter of [{ kind: "scratch" }, { kind: "scratch", speed: "slow", with: true }]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, enter });
+      expect(parsed.success, JSON.stringify(enter)).toBe(true);
+      if (parsed.success) expect(parsed.data.enter).toEqual(enter);
+    }
+    expect(contract.ENTER_KINDS.at(-1)).toBe("scratch");
+    for (const kind of ["Scratch", "scratched", "scribble"]) {
+      expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(false);
+    }
   });
 
   it("still refuses a way of arriving it does not know", () => {
@@ -409,7 +424,20 @@ describe("the entrances that move a thing into its place", () => {
 
 describe("motion: what has arrived can keep moving", () => {
   const shape = element({ type: "freedraw", points: [[0, 0] as [number, number], [40, 10]] });
-  const KINDS = ["sway", "bob", "drift", "wave", "swing", "flap", "dance", "spin", "pulse", "boil"];
+  const KINDS = [
+    "sway",
+    "bob",
+    "drift",
+    "wave",
+    "swing",
+    "flap",
+    "dance",
+    "spin",
+    "pulse",
+    "boil",
+    "talk",
+    "blink",
+  ];
   const AMOUNTS = ["small", "normal", "big"];
 
   it("exports its lists beside the entrance's, in the design's order", () => {
@@ -502,6 +530,36 @@ describe("motion: what has arrived can keep moving", () => {
     }
   });
 
+  it("carries an offset through: a share of the motion's cycle, from 0 to 1", () => {
+    // Stripped, two legs told to step would swing together after a reload.
+    for (const offset of [0, 0.25, 0.5, 1]) {
+      const motion = [{ kind: "swing", offset }];
+      const parsed = drawElementSchema.safeParse({ ...shape, motion });
+      expect(parsed.success, String(offset)).toBe(true);
+      if (parsed.success) expect(parsed.data.motion, String(offset)).toEqual(motion);
+    }
+    const whole = [{ kind: "blink", speed: "slow", amount: "big", together: true, offset: 0.5 }];
+    expect(drawElementSchema.parse({ ...shape, motion: whole }).motion).toEqual(whole);
+  });
+
+  it("refuses an offset that is not a share of a cycle", () => {
+    for (const offset of [
+      -0.01,
+      1.01,
+      2,
+      "0.5",
+      true,
+      null,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, motion: [{ kind: "swing", offset }] }).success,
+        String(offset),
+      ).toBe(false);
+    }
+  });
+
   it("refuses a together that is not a boolean", () => {
     for (const together of ["true", 1, 0, null, "yes"]) {
       expect(
@@ -525,6 +583,11 @@ describe("motion: what has arrived can keep moving", () => {
   it("adds no default to a motion either: only what was written is stored", () => {
     const parsed = drawElementSchema.parse({ ...shape, motion: [{ kind: "wave" }] });
     expect(Object.keys(parsed.motion?.[0] ?? {})).toEqual(["kind"]);
+    // An offset least of all: a motion nobody put on another beat carries none.
+    for (const kind of ["talk", "blink", "swing"]) {
+      const one = drawElementSchema.parse({ ...shape, motion: [{ kind }] });
+      expect(one.motion?.[0], kind).not.toHaveProperty("offset");
+    }
   });
 });
 

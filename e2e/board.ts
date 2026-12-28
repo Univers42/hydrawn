@@ -156,7 +156,14 @@ export interface SceneElement {
   pathStep?: number;
   enter?: { kind?: string; speed?: string; with?: boolean };
   /** How it keeps moving once it has arrived; absent on what nobody set moving. */
-  motion?: { kind: string; speed?: string; amount?: string; together?: boolean }[];
+  motion?: {
+    kind: string;
+    speed?: string;
+    amount?: string;
+    together?: boolean;
+    /** A share of the motion's cycle it starts at, 0 to 1; absent is 0. */
+    offset?: number;
+  }[];
   scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;

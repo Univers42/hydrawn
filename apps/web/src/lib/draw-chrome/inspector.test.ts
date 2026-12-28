@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANIMATE_COLUMNS,
   ARROW_TYPES,
   CANVAS_BACKGROUNDS,
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  ENTER_COLUMNS,
   ENTER_KIND_OPTIONS,
   ENTER_SPEED_OPTIONS,
   FIGURE_KIND_OPTIONS,
@@ -246,7 +248,7 @@ describe("the playback rows", () => {
     expect(ENTER_SPEED_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
   });
 
-  it("names the eight entrances as the design does, the four that move a thing in last", () => {
+  it("names the nine entrances as the design does: the four that move a thing in, then Scratch", () => {
     expect(ENTER_KIND_OPTIONS.map((option) => option.label)).toEqual([
       "Draw",
       "Fade",
@@ -256,7 +258,17 @@ describe("the playback rows", () => {
       "Drop",
       "Slide",
       "Grow",
+      "Scratch",
     ]);
+  });
+
+  it("puts the entrances three to a line, in as many lines as four to a line would take", () => {
+    // "Scratch" does not fit a quarter of the panel (`e2e/motionPanel.spec.ts` measures
+    // it); a third costs no height while nine entrances are three lines either way.
+    expect(ENTER_COLUMNS).toBe(3);
+    expect(Math.ceil(ENTER_KIND_OPTIONS.length / ENTER_COLUMNS)).toBe(
+      Math.ceil(ENTER_KIND_OPTIONS.length / ANIMATE_COLUMNS),
+    );
   });
 
   it("offers only the transitions that play as they are named", () => {
@@ -315,6 +327,8 @@ describe("the motion rows", () => {
       "Spin",
       "Pulse",
       "Boil",
+      "Talk",
+      "Blink",
     ]);
   });
 

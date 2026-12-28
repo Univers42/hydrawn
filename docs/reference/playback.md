@@ -17,6 +17,7 @@ nothing set. The settings are the three ways to depart from that.
 | ------------------------------- | ---------- | ---------------------------------------------------------------------------- |
 | Enter: Draw, Fade, Pop, None    | an element | how it comes in. Draw traces it; None is there from the scene's first moment |
 | Enter: Build, Drop, Slide, Grow | an element | it arrives whole, and moves into its place (below)                           |
+| Enter: Scratch                  | an element | it is there whole and covered, and a scribble uncovers it (below)            |
 | Start: After, With              | an element | whether it waits for the one before it, or starts with it                    |
 | Speed: Slow, Normal, Fast       | an element | how long its entrance takes                                                  |
 | Stays for                       | a frame    | how long the finished scene is held before the next                          |
@@ -31,18 +32,21 @@ The law holds: **the engine owns the render data**. What a scene looks like at a
 how long an element takes, and how long a scene lasts are all Rust. The web app owns the
 clock and nothing else, as it does for the presentation's flight.
 
-| what                                                                         | where                                                    |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`        |
-| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                          |
-| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`    |
-| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                        |
-| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced` |
-| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`    |
-| the clock: play, pause, on to the next scene                                 | `apps/web/src/lib/draw-chrome/scenePlayer.ts`            |
-| the rows                                                                     | `DrawInspector.svelte` › Animate, Scene; `inspector.ts`  |
+| what                                                                         | where                                                              |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`                  |
+| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                    |
+| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`              |
+| what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes` |
+| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
+| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
+| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
+| the clock: play, pause, on to the next scene                                 | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
+| the rows                                                                     | `DrawInspector.svelte` › Animate, Scene; `inspector.ts`            |
 
-`engine.setPlayback(frameId, tMs)` shows a scene as it looks `tMs` after it began.
+`engine.setPlayback(frameId, tMs)` shows a scene as it looks `tMs` after it began. (A third
+argument, `showMs`, is the show's own clock: it runs what loops and draws nothing in —
+`docs/reference/motion.md` › "Two clocks".)
 **It writes nothing**: no element changes, no step of undo, no event, nothing synced or
 saved. It is session state like the eraser's marks, and painted the same way: a revision
 the cached layer is keyed on (`render/scroll.rs` › `chrome_digest`). `clearPlayback()` ends
@@ -89,8 +93,8 @@ finished thing, not tracings of one.
   the whole of it in 1,100 ms (`GROUP_BUILD_MS`) and never slower than its members one by
   one. The same for a group that drops.
 - **A group that slides or grows goes together**, every member over the same moment, as a
-  group that fades does. Each member grows about its own base: the reveal carries no box of
-  the group.
+  group that fades does. Each member grows about its own base: for these the reveal
+  carries no box of the group (a scratch has one: "Scratched out").
 - **"Its box" is the box as it stands**, for the height a built thing rises by and for the
   base a grown one grows from alike (`render/reveal.rs` › `arriving`). A thing turned on its
   side or on its head still comes up from the ground under it. A motion's pivot is the
@@ -105,6 +109,31 @@ finished thing, not tracings of one.
 Where the thing is at each moment is `render/reveal.rs` › `arrival`, pure and tested
 natively. The painter asks `placed` for one matrix, the entrance's with any motion in front
 of it (`docs/reference/motion.md`).
+
+### Scratched out
+
+**Scratch** is neither a tracing nor a journey. The whole thing — its line, its colour, its
+label — is there from the first moment, at full strength, and **covered**; a scribble going
+back and forth across it uncovers it, as a coin does a scratch card.
+
+- **Nine passes**, slanted, side by side across the thing's box from its top left to its
+  bottom right: the first going out and the next coming back, each a ninth of the way
+  across and a tenth of that over, so no paper shows between two. The pass under way
+  reaches as far as it has got. `render/reveal.rs` › `scratch_marks(width, height, progress)`
+  gives the four-cornered marks so far, pure and tested natively, as `brush_sweeps` gives a
+  marker's.
+- **The painter clips the thing to the marks** (`wasm/paint.rs` › `paint_elements_faded`)
+  and changes nothing else about it: what a pass has crossed is the drawing as it is, and
+  what none has is paper. Never a tint: a strength is a fade.
+- **700 ms** (`SCRATCH_MS`), whatever is scratched and however long its line; Slow and Fast
+  as for every entrance.
+- **A group is scratched out as one.** Every member, and a label on one, comes in over the
+  same moment, and the scribble crosses **the box of all of it** — `scratch_boxes` gives
+  each member that one box — so one scribble uncovers the whole drawing, not nine small
+  ones a stroke of it each. This is the one entrance whose reveal has a box of the group.
+- **The box is the one it rests in**, turned or not, and six units and a line's width over
+  on every side, so the last pass leaves no edge of a line still covered. It does not
+  travel (`travels` is false for it), and its motion does not begin until it has arrived.
 
 ### The pace
 
@@ -123,6 +152,7 @@ time being built — the wrong way round.
 | **a group, the whole of it**      | **450 ms**                                        |
 | a fade, a pop                     | 350 ms, 280 ms                                    |
 | a build, a slide, a grow; a drop  | 420 ms; 520 ms                                    |
+| a scratch                         | 700 ms                                            |
 | a group that is built or dropped  | 1,100 ms, the whole of it                         |
 | between one entrance and the next | 90 ms                                             |
 | Slow, Fast                        | 1.8 times, half                                   |
@@ -147,6 +177,51 @@ on its first and that has a `backgroundColor` is filled, under its ink
 points simplified to 0.75, with `stroke: "none"`). It is what puts a flat colour under a
 hand-drawn outline: a face, a dress, a wash of sky. `render/shape.rs` › `unit_drawable`;
 the SVG export writes the same points as a `<polygon>` under the `<polyline>`.
+
+### A freehand line keeps its corners
+
+**Where ours departs from the oracle, and why.** The oracle fills a freedraw from the
+outline `perfect-freehand` gives it, smoothed through the half-way points of that outline
+(`getStroke` and `getSvgPathFromStroke`,
+`packages/element/src/shape.ts@1118751f:1236-1244, 1323-1344`). That outline is dense — a
+point every half a nib or so (`smoothing: 0.5`) — so the smoothing rounds a corner off by a
+pixel. Ours is **simplified first**, to a third of a device pixel at the zoom it is drawn
+for (`render/path_data.rs` › `freehand_outline`), which is what keeps a board of
+thousands of strokes inside a frame; and a curve through the half-way points of a simplified
+outline rounds each point off by as much as its neighbours are far. A line a hand drew is
+never straight, keeps its points, and comes out as it should. A loop made of straight runs
+— a house, a door, a gate — was reduced to its corners, and each was cut off from the
+middle of one side to the middle of the next; the two sides of the line, simplified apart,
+kept different points, so the line was thick here and thin there; and the colour, rough's
+spline through the same few points, bulged past it.
+
+So a corner is found, kept, and gone through:
+
+- **A corner** (`freehand.rs` › `corners`) is a sample where the line turns by more than
+  50° (and by no more than 170°: past that it is doubling back on itself), comes in
+  straight or goes out straight (the sample next to it on one side turns by no more than
+  5°), and turns at least twice as far as the sample on its other side. The last two are
+  what tell it from **a curve drawn with few samples** — a small circle is six samples
+  turning 60° each — which is most of what turns that sharply, and which stays the curve
+  it was.
+- **On both sides of the line.** A corner's two outline points, one each side, are never
+  simplified away (`simplify_keeping`), and the path runs straight into each and straight
+  out (`smooth_closed_corners_at`; `render/deep.rs` › `smooth_closed_steps_cornered` for a
+  stroke far larger than the canvas). A loop that begins on a corner goes round that one
+  as it goes round the others: its two ends are the same two points.
+- **In the colour's curve alike** (`render/shape.rs` › `cornered_fill`): the same corners
+  are kept through the oracle's simplifying to 0.75, and the colour is laid along one
+  rough curve for each run between two of them, joined at the corner.
+- **A stroke with no corner is untouched**: the same outline point for point, the same
+  path character for character, the same fill. A corner a hand draws is spread over two or
+  three samples by the streamline and is seldom one — this finds the corners of a line
+  written with its samples on the runs, which is what a script's pen writes.
+
+What it does not do: two corners one step apart — a box narrower than its samples are
+spaced — are each other's turning neighbour and are rounded as before; the ends of an
+**open** stroke are rounded from the last point kept, as before; and a sketched colour
+(`roughness` above 0) still strays a unit or two either side of the line, as rough's fill
+does on every shape.
 
 ### While a scene is played
 
@@ -306,6 +381,17 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   hatching by length, a coloured freehand loop filled and an open one never, at depth, and
   in the SVG. `ci_playback.rs` — a label written after its shape, the path's order, later
   scenes blank and frames out of the picture.
+- `engine/…/tests/ci_playback.rs`, `ci_reveal.rs` — a scratch's 700 ms and its word, a
+  group over the same moment; nine passes back and forth, growing and never a block, the
+  whole box at the end; the box of a group and its labels. `e2e/motion.spec.ts` — read off
+  the canvas: covered before the first pass, whole colour and line where the scribble has
+  been and paper where it has not with almost nothing in between, and a group's left piece
+  uncovered while its right one is not.
+- `engine/…/tests/ci_freehand_corners.rs` — a stroke with no corner drawn exactly as it
+  was, against the outline as it stood; what is a corner and what is a curve with few
+  samples; a square's corners on its outline and its sides one width from corner to corner,
+  at three zooms and at depth; the colour of a cornered loop inside its line, and of a
+  loop with none laid as it was.
 - `e2e/drawnIn.spec.ts` — read off the canvas: a colour part-way is whole colour and paper
   with almost nothing in between (the same test on a box told to fade fails), a label has
   no ink before its shape is drawn, and a played scene has no frame border, no name and
