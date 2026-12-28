@@ -2,7 +2,7 @@ import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import { CSS_PLACEHOLDER, inlineCss } from "./src/inlineCss.ts";
+import { inlineCssInChunks } from "./src/inlineCss.ts";
 
 const engineSrc = fileURLToPath(new URL("../../engine/src", import.meta.url));
 
@@ -20,20 +20,11 @@ function boardCss(): Plugin {
         throw new Error(`expected one stylesheet in the library build, found ${sheets.length}`);
       }
       const css = String(sheets[0].source);
-      // The chunk that holds the placeholder, which is not always the entry: once anything
-      // is imported lazily and shares code with the entry, Rollup moves the entry's own
-      // modules into a chunk and leaves the entry re-exporting from it.
-      const literal = JSON.stringify(CSS_PLACEHOLDER);
-      const holders = Object.values(bundle).filter(
-        (file) => file.type === "chunk" && file.code.includes(literal),
-      );
-      const holder = holders[0];
-      if (holders.length !== 1 || holder?.type !== "chunk") {
-        throw new Error(
-          `expected the CSS placeholder ${literal} in one chunk of the library build, found it in ${holders.length}`,
-        );
-      }
-      holder.code = inlineCss(holder.code, css);
+      // Every chunk, not the entry alone: which one holds the placeholder is the
+      // bundler's choice (`inlineCssInChunks`). The chunks are the bundle's own objects,
+      // so writing `code` on one is writing the file.
+      const chunks = Object.values(bundle).filter((file) => file.type === "chunk");
+      inlineCssInChunks(chunks, css);
     },
   };
 }
