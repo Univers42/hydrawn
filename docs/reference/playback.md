@@ -48,13 +48,46 @@ scene at its end is the scene, byte for byte.
 
 ## How a thing is drawn in
 
-- **A shape**: its outline traced first, as a hand would, and its fill coming in under the
+**Drawn in, never faded in.** A colour that brightens from nothing is a fade, and a fade is
+the one thing a hand cannot do. Everything Draw can trace or lay down, it does at full
+strength, a part at a time.
+
+- **A shape**: its outline traced first, as a hand would, and its fill laid in under the
   end of that, so a shape is never a block of colour with no edge.
+- **A colour** (a solid fill): brushed in with a marker — six slanted sweeps across the
+  shape, the first going out and the next coming back, each at full strength where it has
+  been (`render/reveal.rs` › `brush_sweeps`). The painter clips the fill to the sweeps.
+- **A hatching** (hachure, cross-hatch, zigzag): drawn stroke by stroke, in the order rough
+  laid them (`sketch_so_far`).
 - **A stroke, a line, an arrow**: along its length. An arrow's head goes on once its line is
-  drawn.
+  drawn. **A freehand loop with a colour** is a shape: its line is traced, then its colour
+  is brushed in under it (below).
 - **A text**: letter by letter.
-- **A picture, a page, a note, a frame**: nothing to trace, so Draw fades them in.
-- **A label**: with its shape, fading in as the shape finishes. Never a step of its own.
+- **A label**: written letter by letter **once its shape is drawn** — a speech bubble, then
+  what is said in it — and what comes next waits for its last letter. Under a shape that
+  fades or pops in, it does as its shape does.
+- **A picture, a page, a note**: nothing to trace, so Draw fades them in.
+
+### A freehand loop with a colour is filled
+
+Ported from the oracle, which this project had left out: a `freedraw` whose last point is
+on its first and that has a `backgroundColor` is filled, under its ink
+(`packages/element/src/shape.ts@1118751f:245-251, 978-989` — a rough curve through the
+points simplified to 0.75, with `stroke: "none"`). It is what puts a flat colour under a
+hand-drawn outline: a face, a dress, a wash of sky. `render/shape.rs` › `unit_drawable`;
+the SVG export writes the same points as a `<polygon>` under the `<polyline>`.
+
+### While a scene is played
+
+- **A frame is a camera, not a drawing.** No frame has a border or a name while a scene is
+  played, recorded or exported (`engine/playback.rs` › `set_playback`, `frame.rs` ›
+  `frame_chrome`). At rest they are back.
+- **The scenes after this one are blank paper.** What belongs to a scene later on the path
+  is not drawn until the story gets there; what belongs to an earlier one is whole; what is
+  in no scene is always there. So a story can open on an overview of a sheet that fills as
+  it is told, and a scene nested in another is not there before the camera goes to it.
+  The order is the path's (`scene/playback.rs` › `scene_order`, the host's
+  `slidesFromScene`).
 
 A path is cut **by length, not by operation**: a rectangle's side is one curve and its
 corner another a tenth as long, and tracing an operation at a time would crawl round the
@@ -145,9 +178,13 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 
 - **A stroke is traced at an even speed.** A freehand element stores its points and not when
   each was drawn, so the tracing is not in her original rhythm.
-- **Only the scene being played is animated.** A later scene that is already in view, in a
-  frame nested inside this one say, is drawn whole.
-- **A frame's border and its name are part of the picture**, as they are when presenting.
+- **Stepping by hand shows everything.** Presenting without Play is the board as it is:
+  frames with their borders, later scenes drawn. Only a played scene hides them.
+- **No pen and no hand.** Nothing follows the tip of the line being drawn.
+- **A character does not move.** An entrance is how a thing arrives; once drawn it is
+  still. Movement is a flipbook, a frame at a time.
+- **No sound.** A voice is recorded over a play with the recorder's microphone
+  (`docs/reference/recording.md`), not stored with the scenes.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
   plays as a cut, and the panel offers Fly and Cut.
 - **The scene list shows every flipbook frame as a scene of its own.** A run of them is
@@ -188,3 +225,11 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - `e2e/playback.spec.ts` — the rows write and read back; while paused an element that has
   not begun has no ink on the canvas; the drawing is untouched by a play; Record the video
   ends by itself with a take kept.
+- `engine/…/tests/ci_drawn_in.rs` — the marker's sweeps (nothing, growing, all), a
+  hatching by length, a coloured freehand loop filled and an open one never, at depth, and
+  in the SVG. `ci_playback.rs` — a label written after its shape, the path's order, later
+  scenes blank and frames out of the picture.
+- `e2e/drawnIn.spec.ts` — read off the canvas: a colour part-way is whole colour and paper
+  with almost nothing in between (the same test on a box told to fade fails), a label has
+  no ink before its shape is drawn, and a played scene has no frame border, no name and
+  nothing of the scene after it.

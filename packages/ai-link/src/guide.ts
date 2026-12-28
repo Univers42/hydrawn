@@ -85,7 +85,10 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
   relative to them and starting at [0, 0]; the stroke passes through every point in
   order, so a smooth curve wants a point every 5–15 units and a sharp corner wants one
   exactly on it. One stroke is one continuous line: lift the pen by starting another
-  element. \`strokeColor\` and \`strokeWidth\` apply; a stroke has no fill and no label.
+  element. \`strokeColor\` and \`strokeWidth\` apply; a stroke has no label. One that
+  ends exactly where it began (last point equal to its first) and has a
+  \`backgroundColor\` is filled with it, under its line: that is how a drawing is
+  coloured in. Draw what is behind first.
 - \`id\` is a name you choose, used only inside one call so arrows can name shapes. The
   board assigns its own ids, which get_board and the tool answers report.
 

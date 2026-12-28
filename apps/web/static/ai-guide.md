@@ -110,7 +110,12 @@ wants a point every 5 to 15 pixels, and a sharp corner wants a point exactly on 
 ````
 
 Work the points out (a circle is cosine and sine, a wave is a sine) rather than guessing
-them one at a time. A stroke has no fill and no label. At most 5,000 points a stroke.
+them one at a time. A stroke has no label. At most 5,000 points a stroke.
+
+**Colour a drawing in.** A stroke that ends exactly where it began — its last point equal
+to its first — and has a `backgroundColor` is filled with it, under its line: a face, a
+roof, a patch of sea. Draw what is behind first. When the scene is played, the line is
+traced and then the colour is laid in with a marker.
 
 ### Do not
 
