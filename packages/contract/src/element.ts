@@ -183,6 +183,10 @@ const entranceSchema = z.object({
 const sceneTimingSchema = z.object({
   hold: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
   transition: z.enum(SCENE_TRANSITIONS).optional(),
+  // A flipbook's cel (`engine/…/engine/flipbook.rs`): what it holds is there at once, and
+  // the frame it follows, whose content is ghosted under it while it is drawn on.
+  instant: z.boolean().optional(),
+  after: z.string().min(1).max(MAX_ID_LENGTH).optional(),
 });
 
 export const drawElementSchema = z.object({

@@ -59,6 +59,8 @@
     readDynamicSizePreference,
     readGridPreference,
     readObjectsSnapPreference,
+    readOnionSkinPreference,
+    persistOnionSkinPreference,
     readThemePreference,
     resolveThemeMode,
     themeFromCss,
@@ -2009,6 +2011,26 @@
   }
 
   /**
+   * The flipbook's onion skin (`docs/reference/playback.md` › Flipbook): the frame before,
+   * ghosted under each flipbook frame to draw over. A way of looking, kept per browser.
+   */
+  let onionSkin = $state(true);
+
+  function setOnionSkin(on: boolean): void {
+    onionSkin = on;
+    persistOnionSkinPreference(typeof localStorage === "undefined" ? undefined : localStorage, on);
+    engine?.setOnionSkin(on);
+  }
+
+  /** Adds the flipbook frame after the selected one, and brings it into view. */
+  function addNextFrame(copy: boolean): void {
+    if (!engine || engine.addNextFrame(copy) === null) return;
+    refreshStyle();
+    measureRoom();
+    engine.zoomToFitSelectionInViewport();
+  }
+
+  /**
    * Exporting the board as a video, frame by frame (`export/videoExport.ts`,
    * `docs/reference/playback.md` › Export). It presents, steps the board through every
    * picture of the video, and keeps the file with the takes.
@@ -2280,6 +2302,8 @@
     dynamicSize = readDynamicSizePreference(localStorage);
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
+    onionSkin = readOnionSkinPreference(localStorage);
+    engine?.setOnionSkin(onionSkin);
     recordingSession = browserRecordingSession({
       canvas: () => canvasHost?.querySelector("canvas") ?? null,
       slug: () => slug,
@@ -2963,6 +2987,7 @@
         next.setGrid(grid);
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
+        next.setOnionSkin(onionSkin);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
         refreshEmbedFrames();
@@ -3296,6 +3321,9 @@
         onReorderStops={reorderPath}
         onPresent={() => void enterPresent()}
         onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
+        {onionSkin}
+        onToggleOnionSkin={setOnionSkin}
+        onNextFrame={addNextFrame}
         onRecordVideo={pathStops.length > 0 ? () => void recordVideo() : undefined}
         exportFormats={pathStops.length > 0 ? exportable : []}
         onExportVideo={(format) => void exportVideo(format)}

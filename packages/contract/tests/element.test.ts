@@ -310,6 +310,16 @@ describe("playback: an element's entrance and a frame's timing as a scene", () =
     expect(drawElementSchema.parse({ ...frame, scene: { hold: 0 } }).scene).toEqual({ hold: 0 });
   });
 
+  it("carries a flipbook cel's own fields through", () => {
+    const cel = { hold: 125, transition: "cut", instant: true, after: "frame-1" };
+    expect(drawElementSchema.parse({ ...frame, scene: cel }).scene).toEqual(cel);
+    for (const scene of [{ instant: "yes" }, { after: "" }, { after: 7 }]) {
+      expect(drawElementSchema.safeParse({ ...frame, scene }).success, JSON.stringify(scene)).toBe(
+        false,
+      );
+    }
+  });
+
   it("adds neither to an element nobody animated", () => {
     const parsed = drawElementSchema.parse(shape);
     expect(parsed).not.toHaveProperty("enter");
