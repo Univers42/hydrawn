@@ -135,4 +135,47 @@ export async function registerWebTools(
   return taken.filter(Boolean).length;
 }
 
+/** The person's switch over [`registerWebTools`]. */
+export interface WebToolsSwitch {
+  /** Offers the tools, or takes them back. The last call is the one that stands. */
+  set(on: boolean): Promise<void>;
+  /** Takes them back for good: the page is going. */
+  stop(): void;
+}
+
+/**
+ * The switch, for a board that is not ready the moment it is thrown: `prepare` is the
+ * wait for the board's runner (its imports, the AI's cursor).
+ *
+ * Whose turn it is is settled **before** that wait. Settled after it, a switch thrown on
+ * and straight off again left the tools registered — "off" found nothing yet to take
+ * back, and "on" then finished what it had started. So did a page closed while it waited.
+ */
+export function webToolsSwitch(
+  manager: ToolManagerLike,
+  prepare: () => Promise<RunTool>,
+): WebToolsSwitch {
+  let offered: AbortController | null = null;
+  let stopped = false;
+  const takeBack = (): void => {
+    offered?.abort();
+    offered = null;
+  };
+  return {
+    async set(on) {
+      takeBack();
+      if (!on || stopped) return;
+      const mine = new AbortController();
+      offered = mine;
+      const run = await prepare();
+      if (mine.signal.aborted) return;
+      await registerWebTools(manager, run, mine.signal);
+    },
+    stop() {
+      stopped = true;
+      takeBack();
+    },
+  };
+}
+
 export { persistWebToolsPreference, readWebToolsPreference } from "./webToolsPreference.ts";

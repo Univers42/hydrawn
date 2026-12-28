@@ -16,6 +16,8 @@ export {
   readWebToolsPreference,
   registerWebTools,
   toolManagerOf,
+  webToolsSwitch,
+  type WebToolsSwitch,
 } from "./webTools.ts";
 
 export interface AiHostDeps {

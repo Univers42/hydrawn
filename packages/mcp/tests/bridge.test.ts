@@ -106,6 +106,20 @@ describe("a bridge whose code is saved on the machine", () => {
     expect(opened()).toBe(2);
   });
 
+  it("tells whoever gave a bad code outright to change what they gave, not to pair", async () => {
+    const { runtime: watched } = counting();
+    // Saved by `pair`: pairing again is what mends it.
+    const saved = pairedBackend(() => "nonsense", watched);
+    const from_file = await saved.backend.call("get_board", {});
+    expect(!from_file.ok && from_file.error).toMatch(/Pair this computer/);
+    // On the command line or in HYDRAWN_LINK: `pair` writes a file this bridge never reads.
+    const given = pairedBackend(() => "nonsense", watched, "given");
+    const from_config = await given.backend.call("get_board", {});
+    expect(!from_config.ok && from_config.error).toMatch(/HYDRAWN_LINK/);
+    expect(!from_config.ok && from_config.error).toMatch(/restart/);
+    expect(!from_config.ok && from_config.error).not.toMatch(/there is nothing to restart/);
+  });
+
   it("looks for nothing before the client has said who it is", () => {
     const saved = formatCode(newPairing("wss://relay.example/ws"));
     const { runtime: watched, opened } = counting();

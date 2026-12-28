@@ -606,6 +606,21 @@ describe("boundsOf", () => {
 });
 
 describe("focusCamera", () => {
+  it("never asks for a zoom the camera does not have", () => {
+    // A shape 100px wide made at the deepest zoom, entered from there: twice its own
+    // size is past the limit, and offsets worked out for a scale the engine then clamps
+    // put the shape somewhere else.
+    const bounds = { x: 0, y: 0, width: 1e-8, height: 1e-8 };
+    const camera = focusCamera(
+      bounds,
+      { width: 1000, height: 800 },
+      { x: 0, y: 0, scale: 1e10 },
+      { natural: 1e10 },
+    );
+    expect(camera.scale).toBe(1e10);
+    expect(camera.x).toBeCloseTo(500 - 0.5e-8 * 1e10, 6);
+  });
+
   const viewport = { width: 1000, height: 800 };
 
   it("zooms in so the shape fills the viewport width, minus the margin", () => {

@@ -142,6 +142,7 @@
   import { liveLabel, type SaveLine } from "./status.ts";
   import type { AiLink, AiLinkState } from "../ai/aiLink.ts";
   import type { AiPointer } from "../ai/aiPointer.ts";
+  import type { WebToolsSwitch } from "../ai/webTools.ts";
   import { readWebToolsPreference } from "../ai/webToolsPreference.ts";
   import { aiChip, aiConnectOffered as aiConnectIsOffered } from "./aiConnect.ts";
   import { relayWsUrl } from "../config.ts";
@@ -569,11 +570,12 @@
   const AI_GUEST = "ai";
   /**
    * WebMCP (`ai/webTools.ts`): whether the board's tools are offered to this browser's own
-   * agent — null where the browser has none, and nothing of it is shown. `webToolsOff`
-   * takes them back.
+   * agent — null where the browser has none, and nothing of it is shown. The switch is
+   * made on first use; `webToolsGone` is the page going before it was.
    */
   let aiWebTools = $state<{ on: boolean } | null>(null);
-  let webToolsOff: AbortController | null = null;
+  let webToolsSwitch: WebToolsSwitch | null = null;
+  let webToolsGone = false;
   /** Where Share is offered and the page can seal a link: see `aiConnectOffered`. */
   const aiConnectOffered = $derived(
     aiConnectIsOffered({
@@ -615,20 +617,23 @@
     const host = await import("../ai/aiHost.ts");
     const manager = host.toolManagerOf(window);
     if (!manager) return;
-    webToolsOff?.abort();
-    webToolsOff = null;
+    // One switch for the page's life, and whose turn it is settled inside it
+    // (`webToolsSwitch`): thrown on and off before the board was ready, off stands.
+    webToolsSwitch ??= host.webToolsSwitch(manager, async () => {
+      const pointer = await aiPointerNow();
+      return host.boardTools({ board: aiBoard, onPoint: (at) => pointer.at(at) });
+    });
+    if (webToolsGone) {
+      webToolsSwitch.stop();
+      return;
+    }
     try {
       host.persistWebToolsPreference(window.localStorage, on);
     } catch {
       // Private browsing: the choice lasts as long as the page.
     }
     aiWebTools = { on };
-    if (!on) return;
-    const pointer = await aiPointerNow();
-    const off = new AbortController();
-    webToolsOff = off;
-    const run = host.boardTools({ board: aiBoard, onPoint: (at) => pointer.at(at) });
-    await host.registerWebTools(manager, run, off.signal);
+    await webToolsSwitch.set(on);
   }
 
   /** At start-up: the switch is offered where the browser has an agent, and kept on. */
@@ -2669,7 +2674,8 @@
     void recordingSession?.dispose();
     aiLink?.turnOff();
     aiPointer?.leave();
-    webToolsOff?.abort();
+    webToolsGone = true;
+    webToolsSwitch?.stop();
   });
 
   function onCameraChange(camera: Camera): void {

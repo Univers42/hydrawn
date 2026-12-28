@@ -223,7 +223,10 @@
     {/if}
     <div class="recode">
       {#if confirmingCode}
-        <span>Every AI stops reaching this browser until you pair this computer again.</span>
+        <span
+          >Every paired AI client stops reaching this browser until you pair this computer again.{#if webTools?.on}
+            This browser's own AI is a separate switch, above.{/if}</span
+        >
         <button
           type="button"
           class="quiet danger"

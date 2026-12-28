@@ -110,9 +110,22 @@ describe("the saved code", () => {
 
   it("is forgotten when asked, and says whether there was one", () => {
     const files = disk();
-    expect(forgetCode(files, mac)).toBe(false);
+    expect(forgetCode(files, mac)).toEqual({ ok: true, had: false });
     saveCode(files, mac, CODE);
-    expect(forgetCode(files, mac)).toBe(true);
+    expect(forgetCode(files, mac)).toEqual({ ok: true, had: true });
     expect(savedCode(files, mac)).toBeUndefined();
+  });
+
+  it("says so when it could not be forgotten, and not that there was none", () => {
+    // A folder that cannot be written to: the code is still there, still readable.
+    const files = disk();
+    saveCode(files, mac, CODE);
+    files.remove = () => {
+      throw new Error("EACCES: permission denied");
+    };
+    const forgot = forgetCode(files, mac);
+    expect(forgot.ok).toBe(false);
+    expect(!forgot.ok && forgot.why).toMatch(/could not be removed.*EACCES/);
+    expect(savedCode(files, mac)).toBe(CODE);
   });
 });

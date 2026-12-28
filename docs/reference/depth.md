@@ -163,6 +163,14 @@ decade. `ci_depth.rs` checks the polygons against the sketch's own geometry meas
 slow way, on and beside an outline, at 1,000×, 10,000× and 10,000,000×;
 `e2e/depth.spec.ts` checks the seed above in a browser.
 
+**What it costs** (measured natively, release build, 2026-12-28: a 100-unit ellipse with
+a stroke of 2, the view on its outline): 0.25 ms at a million times, 1.4 ms at a hundred
+million, 14 ms at `1e10`. The cost is the curve followed to a fifth of a pixel through
+everything the stroke's width could reach, and it grows with the square root of the zoom.
+At the very end of the range, with the view on the edge of a stroke made at 100%, that is
+most of a frame for each such shape. Not bounded further: doing it needs the stroke's
+envelope, not its centre line, to decide what to follow.
+
 **Not through it, so still lost when they are themselves far larger than the view:** an
 arrow's head, a note's edge shading and its date, a picture — and text, below.
 
@@ -179,8 +187,10 @@ browser from glyph outlines of the same size. Not measured past 1000×, where it
   coarse for an element made at 1,000,000%. Nothing has been seen to go wrong; nothing
   proves it cannot.
 - **Embeds** are scaled with CSS by the camera's zoom (`embed.ts`). Not looked at.
-- **The SVG export** of what is made past 10,000% or under 1%. `ci_dynamic_size.rs` holds
-  it at those two scales; nothing does further out.
+- **The SVG export** of what is made past 10,000% or under 1%: its declared size is the
+  picture's (`scene_to_svg`, `ci_depth.rs` › `an_svg_of_what_was_drawn_at_depth…`), and
+  `ci_dynamic_size.rs` holds its content at those two scales. Its content further out is
+  not checked by anything.
 - **A mixed export**: a picture of a board that holds both ordinary elements and ones made
   far in is taken at the board's scale, and the deep ones are under a pixel in it.
 - **`BUNNY.md` law 4** says the oracle is the spec. This page is where the exception is

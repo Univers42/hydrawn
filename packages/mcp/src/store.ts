@@ -23,7 +23,7 @@ export interface Files {
   write(path: string, text: string): void;
   /** Makes the folder, and any above it, for its owner alone. */
   makeDir(path: string): void;
-  /** Removes the file. Whether there was one. */
+  /** Removes the file. Whether there was one; throws when there is one it cannot remove. */
   remove(path: string): boolean;
 }
 
@@ -97,10 +97,15 @@ export function savedCode(files: Files, machine: Machine): string | undefined {
 }
 
 /** Forgets the saved code. Whether there was one to forget. */
-export function forgetCode(files: Files, machine: Machine): boolean {
+export type Forgotten = { ok: true; had: boolean } | { ok: false; why: string };
+
+export function forgetCode(files: Files, machine: Machine): Forgotten {
+  const path = linkFile(machine);
   try {
-    return files.remove(linkFile(machine));
-  } catch {
-    return false;
+    return { ok: true, had: files.remove(path) };
+  } catch (error) {
+    // Not "there was none": the code is still there, and still pairs this computer.
+    const why = error instanceof Error ? error.message : "it could not be removed";
+    return { ok: false, why: `The code in ${path} could not be removed: ${why}` };
   }
 }

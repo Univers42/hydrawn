@@ -11,6 +11,7 @@
  * it moved something to — or, for an edit that names no place, where the engine has that
  * element. It is a pointer to "here", not a measure of anything.
  */
+import { NAME_MAX_LENGTH } from "../realtime/collabProfile.ts";
 import type { AiBoard, EngineEdits } from "./aiBoard.ts";
 
 export interface BoardPoint {
@@ -33,7 +34,9 @@ export const AI_CURSOR_COLOR = "#7048e8";
 /** How long the cursor stays after the AI's last change before it leaves. */
 export const AI_CURSOR_LINGER_MS = 8_000;
 
-const NAME_CHARS = 40;
+const AI_MARK = " (AI)";
+/** The room cuts a name at `NAME_MAX_LENGTH` (`cleanName`); the mark has to be inside it. */
+const NAME_CHARS = NAME_MAX_LENGTH - AI_MARK.length;
 
 /**
  * The name on the cursor, from what the AI client called itself when it connected
@@ -45,9 +48,11 @@ export function aiCursorName(client: string): string {
   // Printable characters only: a name is drawn on a board other people are looking at.
   const said = (client.split("/")[0] ?? "")
     .replace(/[^\p{L}\p{N} ._-]/gu, "")
-    .trim()
-    .slice(0, NAME_CHARS);
-  return said ? `${said} (AI)` : "AI";
+    .replace(/\s+/g, " ")
+    .trim();
+  // Cut by character, as the room cuts it, and trimmed again: a cut can end on a space.
+  const cut = Array.from(said).slice(0, NAME_CHARS).join("").trim();
+  return cut ? `${cut}${AI_MARK}` : "AI";
 }
 
 function record(value: unknown): Record<string, unknown> | null {

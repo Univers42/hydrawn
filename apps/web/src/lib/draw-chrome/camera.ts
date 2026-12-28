@@ -381,7 +381,9 @@ export function focusCamera(
   // the board's 200% is a hundred thousand times too close.
   const maxScale = (options.maxScale ?? 2) * (options.natural ?? 1);
   const fitScale = bounds.width > 0 ? (viewport.width * marginRatio) / bounds.width : maxScale;
-  const scale = Math.max(current.scale, Math.min(fitScale, maxScale));
+  // Within what the camera has: the offsets below are for this scale, and the engine
+  // would clamp a scale past its limits without moving them.
+  const scale = clamp(Math.max(current.scale, Math.min(fitScale, maxScale)), minZoom(), maxZoom());
   const centerX = bounds.x + bounds.width / 2;
   const centerY = bounds.y + bounds.height / 2;
   return {

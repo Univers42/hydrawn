@@ -40,6 +40,11 @@ export function guestId(owner: string, what: string): string {
   return `${owner}${GUEST_MARK}${what}`;
 }
 
+/** Whether `id` is a guest's and not a person's: a person's id has no mark in it. */
+function isGuest(id: string): boolean {
+  return id.includes(GUEST_MARK);
+}
+
 export interface PeerCursor {
   clientId: string;
   name: string;
@@ -828,7 +833,7 @@ export class RealtimeChannel<T extends StampedElement> {
       let changed = false;
       for (const [id, peer] of this.peers) {
         if (peer.socket === socket) {
-          this.peers.delete(id);
+          this.forget(id);
           changed = true;
         }
       }
@@ -866,7 +871,10 @@ export class RealtimeChannel<T extends StampedElement> {
       else this.notifyPeersSoon();
     } else if (msg.type === "join") {
       // Before they are met: who answers is decided among those already here.
-      const answers = answersJoin(this.profile.clientId, msg.clientId, this.peers.keys());
+      // Among the people: a guest's cursor is in the list beside them, and counted as one
+      // it made a small room a crowded one in which nobody thought it their turn.
+      const people = [...this.peers.keys()].filter((id) => !isGuest(id));
+      const answers = answersJoin(this.profile.clientId, msg.clientId, people);
       this.upsertPeer(msg.clientId, withSocket(identity(msg), msg.socket));
       this.notifyPeers();
       this.notifyState();
@@ -942,9 +950,23 @@ export class RealtimeChannel<T extends StampedElement> {
       if (msg.to === this.profile.clientId)
         this.chatSyncListeners.forEach((fn) => fn(msg.messages));
     } else if (msg.type === "leave") {
-      this.peers.delete(msg.clientId);
+      this.forget(msg.clientId);
       this.notifyPeers();
       this.notifyState();
+    }
+  }
+
+  /**
+   * Forgets a peer who has gone, and any guest of theirs with them. A guest says its own
+   * goodbye only while its owner is still connected to say it (`sendGuestLeave`), and its
+   * frames carry no connection of their own for `gone` to find it by.
+   */
+  private forget(clientId: string): void {
+    this.peers.delete(clientId);
+    if (isGuest(clientId)) return;
+    const theirs = `${clientId}${GUEST_MARK}`;
+    for (const id of this.peers.keys()) {
+      if (id.startsWith(theirs)) this.peers.delete(id);
     }
   }
 

@@ -55,8 +55,10 @@ const files: Files = {
     try {
       rmSync(path);
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      // No such file is an answer; anything else is a file that is still there.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
     }
   },
 };
@@ -64,9 +66,15 @@ const files: Files = {
 /** `pair` and `unpair`: for a person at a terminal, so they talk on stdout. */
 function pairing(command: string, code: string | undefined): number {
   if (command === "unpair") {
-    const had = forgetCode(files, machine);
+    const forgot = forgetCode(files, machine);
+    if (!forgot.ok) {
+      process.stderr.write(`${forgot.why}\n`);
+      return 1;
+    }
     process.stdout.write(
-      had ? "This computer's pairing code is forgotten.\n" : "There was no code to forget.\n",
+      forgot.had
+        ? "This computer's pairing code is forgotten.\n"
+        : "There was no code to forget.\n",
     );
     return 0;
   }
@@ -104,11 +112,15 @@ function main(): void {
 
   // Given outright it is fixed for the life of the process; saved, it is read each time.
   const given = words[0] ?? process.env.HYDRAWN_LINK;
-  const made = pairedBackend(() => given ?? savedCode(files, machine), {
-    open: systemSocket,
-    timers: systemTimers,
-    hasSocket: typeof WebSocket === "function",
-  });
+  const made = pairedBackend(
+    () => given ?? savedCode(files, machine),
+    {
+      open: systemSocket,
+      timers: systemTimers,
+      hasSocket: typeof WebSocket === "function",
+    },
+    given === undefined ? "saved" : "given",
+  );
   const server = createServer({
     version: pkg.version,
     backend: made.backend,

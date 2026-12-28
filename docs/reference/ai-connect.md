@@ -133,7 +133,11 @@ So the dialog has three steps where it had two:
 
 **VERIFIED** — the built file, run by hand: no code yet answers the first call with how to
 pair; a bad code exits 1 and saves nothing; `pair` writes `-rw-------` in `drwx------`;
-`unpair` removes it. `packages/mcp/tests/store.test.ts`.
+`unpair` removes it, and says so and exits 1 when it could not (a folder it cannot write
+to) rather than "there was none". A bad code given in the client's own configuration —
+an argument, or `HYDRAWN_LINK` — is answered with "change it there and restart", since
+`pair` writes a file such a bridge never reads. `packages/mcp/tests/store.test.ts`,
+`bridge.test.ts`.
 
 **IMPLEMENTATION DETAIL** — the bridge reads the file again before every call
 (`backend.ts` › `pairedBackend`). An AI client starts its bridge once and keeps it, so a
@@ -234,7 +238,8 @@ named, where it is working (`apps/web/src/lib/ai/aiPointer.ts`).
   element (`pointing`, a wrapper round `AiBoard` that follows what happened, not what was
   asked: a refused change moves nothing).
 - **The name** is what the client called itself, cut to printable text and marked:
-  `claude-code (AI)`.
+  `claude-code (AI)`. Cut so the mark fits inside the 24 characters a room shows of any
+  name (`cleanName`): cut after it, a long name arrived as a person's.
 - **When.** Shown on a change, gone eight seconds after the last, and at once when the AI
   disconnects.
 - **To the room.** Sent as a cursor frame under an id of its own, the person's id then
@@ -242,6 +247,11 @@ named, where it is working (`apps/web/src/lib/ai/aiPointer.ts`).
   needs to meet someone, so nothing in the protocol changed. The sender ignores its own
   guest when the relay hands the frame back. Never queued for a reconnect: it would
   replace the person's own waiting cursor.
+- **A guest is not a person.** It leaves with its owner — on their `leave`, and when
+  their connection drops — because its own goodbye is sent only while the owner is there
+  to send it. And it is not counted when a room works out who brings a newcomer up to
+  date (`answersJoin`): counted, a few AI cursors made a small room a crowded one in which
+  nobody answered.
 
 **VERIFIED** — `e2e/public/aiConnect.spec.ts` › "the AI has a cursor of its own";
 `aiPointer.test.ts`; `realtime.test.ts` › "a guest of ours in the room".

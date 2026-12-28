@@ -5,6 +5,7 @@ import {
   readWebToolsPreference,
   registerWebTools,
   toolManagerOf,
+  webToolsSwitch,
   webTools,
   type ToolManagerLike,
   type WebTool,
@@ -119,6 +120,58 @@ describe("offering them to the browser", () => {
     expect(toolManagerOf({ toolManager: { registerTool: "soon" } })).toBeNull();
     const { like } = manager();
     expect(toolManagerOf({ toolManager: like })).toBe(like);
+  });
+});
+
+describe("the switch", () => {
+  /** A runner that is ready when the test says so, as the board's is after its imports. */
+  function slow() {
+    type Run = typeof run;
+    let ready: (runner: Run) => void = () => undefined;
+    const prepared = new Promise<Run>((resolve) => (ready = resolve));
+    return { prepare: () => prepared, ready: () => ready(run) };
+  }
+
+  it("offers the tools when on, and takes them back when off", async () => {
+    const { like, registered } = manager();
+    const tools = webToolsSwitch(like, () => Promise.resolve(run));
+    await tools.set(true);
+    expect(registered.size).toBe(TOOLS.length);
+    await tools.set(false);
+    expect(registered.size).toBe(0);
+  });
+
+  it("offers nothing when turned off before it was ready", async () => {
+    const { like, registered } = manager();
+    const board = slow();
+    const tools = webToolsSwitch(like, board.prepare);
+    const on = tools.set(true);
+    const off = tools.set(false);
+    board.ready();
+    await Promise.all([on, off]);
+    expect(registered.size, "off was the last word").toBe(0);
+  });
+
+  it("offers nothing once stopped, whatever was on its way", async () => {
+    const { like, registered } = manager();
+    const board = slow();
+    const tools = webToolsSwitch(like, board.prepare);
+    const on = tools.set(true);
+    tools.stop();
+    board.ready();
+    await on;
+    expect(registered.size).toBe(0);
+    await tools.set(true);
+    expect(registered.size, "and stopped is stopped").toBe(0);
+  });
+
+  it("is offered once when turned on twice", async () => {
+    const { like, registered } = manager();
+    const tools = webToolsSwitch(like, () => Promise.resolve(run));
+    await Promise.all([tools.set(true), tools.set(true)]);
+    expect(registered.size).toBe(TOOLS.length);
+    tools.stop();
+    expect(registered.size).toBe(0);
   });
 });
 

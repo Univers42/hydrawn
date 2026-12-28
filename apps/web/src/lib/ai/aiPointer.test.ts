@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cleanName } from "../realtime/collabProfile.ts";
 import type { AiBoard, EngineEdits } from "./aiBoard.ts";
 import {
   AI_CURSOR_COLOR,
@@ -131,8 +132,14 @@ describe("the name on the cursor", () => {
   });
 
   it("is plain text of a length a flag holds, whatever was said", () => {
-    expect(aiCursorName("<img src=x onerror=alert(1)>/9")).toBe("img srcx onerroralert1 (AI)");
-    expect(aiCursorName("a".repeat(200)).length).toBeLessThanOrEqual(45);
+    expect(aiCursorName("<img src=x onerror=alert(1)>/9")).toBe("img srcx onerrorale (AI)");
+    // A room cuts every name to `NAME_MAX_LENGTH` (`cleanName`), and a name cut there
+    // had lost the mark that says it is not a person.
+    for (const long of ["a".repeat(200), "abcdefghijklmnopqrstuvwx/1.0"]) {
+      const name = aiCursorName(long);
+      expect(name.endsWith(" (AI)"), name).toBe(true);
+      expect(cleanName(name), "as the room shows it").toBe(name);
+    }
     expect(aiCursorName("\u202Eevil\u0000")).toBe("evil (AI)");
   });
 
