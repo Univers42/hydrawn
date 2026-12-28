@@ -28,7 +28,7 @@ function fakeEngine(initial = 20): EraserEngine & { asked: number[]; askedModes:
     setEraserMode(next: EraserMode): EraserMode {
       askedModes.push(next);
       // A name the engine does not know changes nothing, as the real one's does.
-      if (next === "object" || next === "cut") mode = next;
+      if (next === "object" || next === "cut" || next === "trim") mode = next;
       return mode;
     },
     eraserMode: () => mode,
@@ -75,6 +75,7 @@ describe("readEraserPrefs", () => {
       size: null,
       mode: "cut",
     });
+    expect(readEraserPrefs(fakeStorage({ [KEY]: '{"mode":"trim"}' })).mode).toBe("trim");
   });
 
   it("ignores a mode that is not one the engine has", () => {

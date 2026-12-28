@@ -2570,6 +2570,7 @@ export const RULES: readonly Rule[] = [
       `${ENGINE}/ci_eraser_size.rs`,
       `${ENGINE}/ci_eraser_cut_shapes.rs`,
       `${ENGINE}/ci_eraser_carve.rs`,
+      `${ENGINE}/ci_eraser_trim.rs`,
       "e2e/eraser.spec.ts",
       "e2e/eraserOptions.spec.ts",
       `${WEB}/eraser/eraserTrail.test.ts`,

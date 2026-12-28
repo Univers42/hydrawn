@@ -108,6 +108,7 @@ export const WIDTHS: Array<{ label: string; value: number }> = [
 export const ERASER_MODE_OPTIONS: Array<{ label: string; value: EraserMode }> = [
   { label: "Object", value: "object" },
   { label: "Cut", value: "cut" },
+  { label: "Trim", value: "trim" },
 ];
 
 export const ERASER_SIZES: Array<{ label: string; value: number }> = [

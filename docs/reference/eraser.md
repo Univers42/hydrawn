@@ -6,7 +6,9 @@ The eraser marks what a sweep touches and deletes it on release, as Excalidraw's
 
 - it has a **size**, and a ring on the canvas that shows what that size reaches;
 - it has a **mode**: Object, the oracle's and the default, takes every element a sweep
-  touches, whole; **Cut** takes only what is under the ring and leaves the rest as pieces.
+  touches, whole; **Cut** takes only what is under the ring and leaves the rest as pieces;
+  **Trim** takes the stretch of a stroke between the crossings either side of where it was
+  touched.
 
 The oracle's eraser has none of it — its options are hard-coded
 (`eraser/index.ts@1118751f:45-66`), its cursor is a picture unrelated to its reach
@@ -166,6 +168,38 @@ A circle at the pointer, as wide as the size, painted by the engine in the overl
 
 The debug snapshot carries `eraserSize` and `eraserRing` (`[x, y, radius]` or `null`).
 
+## Trim mode
+
+`setEraserMode("trim")`. Cut is for rubbing something out; Trim is for tidying: the bit of a
+line that overshoots the line it was meant to stop at goes with one click, and stops at the
+crossing by itself. Written the way a cut is — the same session beside the scene
+(`trim_along` in `engine/cut.rs`), the same pieces handed to the painter, one history step
+at the release, nothing in the document until then.
+
+- **What goes** is the stretch that was touched, from the nearest crossing on one side of
+  the touch to the nearest on the other (`trimmed_ranges` in `scene/path_cut.rs`). With
+  nothing met on a side it runs to that end; a stroke nothing crosses goes whole. A loop
+  has no ends: it is trimmed between two crossings, and with fewer than two it goes whole.
+- **What a stroke meets** is another stroke, the edge of a filled area, and itself
+  (`crossings`, `self_crossings`). A line drawn up to another ends on its ink, short of its
+  centre line, so the **end** of a stroke within the two half-widths and a pixel of
+  another counts as meeting it.
+- **What bounds is not what is trimmed.** Anything drawn stops a trim — a locked line, one
+  a peer holds, a fill. Only strokes and the outlines of hollow shapes are trimmed, the
+  shape becoming lines as in Cut mode; a fill is never trimmed, having no stretch between
+  crossings to take. Text, images, frames and notes neither bound nor are trimmed.
+
+Known approximations:
+
+- **One reading of the board per pointer move.** Two strokes trimmed by the same move each
+  see the other whole, so a stretch can end at a crossing with something that move took
+  away. The next move sees what is left.
+- **Only an end is given the ink's allowance.** A stroke that runs alongside another within
+  its width without crossing it meets it nowhere.
+- **Every stroke on the board is read on every move** of a trim, where a cut reads only
+  what is near the ring. Fine for a diagram; on a board of thousands of long strokes a
+  trim sweep will be slower than a cut.
+
 ## The options on screen
 
 `apps/web/src/lib/draw-chrome/DrawEraserOptions.svelte`, there while the eraser is the tool:
@@ -182,7 +216,7 @@ them as a section. Hidden in zen mode with the style panel, and while presenting
 during a gesture (`eraserPanelVisible`): the pen's eraser end makes the eraser the tool for
 one stroke, and the panel does not flash in for it.
 
-Two rows. **Mode** — Object, Cut — is `ERASER_MODE_OPTIONS` in `inspector.ts`, which a unit
+Two rows. **Mode** — Object, Cut, Trim — is `ERASER_MODE_OPTIONS` in `inspector.ts`, which a unit
 test holds to the engine's own list. **Size** — S, M, L, XL — is `ERASER_SIZES`, where M is
 the default. They are only the choices; a stored size that is none of them shows no button
 pressed.
@@ -257,10 +291,15 @@ default.
   and without a stroke, a second cut, undo, a filled ellipse, a filled closed line, a
   stored fill's hole kept, the label and the arrow, a long scribble with no carve refused.
   The geometry's own tests, the property test among them, are in `scene/clip.rs`.
+- `engine/crates/draw-engine/tests/ci_eraser_trim.rs` — an overhang, a span between two
+  crossings, a stroke nothing crosses, an end that stops on another's ink, a sweep over
+  several, a locked line and a fill as bounds, a hollow shape's side, a stroke's own
+  crossings, undo.
 - `e2e/eraserCut.spec.ts` — the mode in the panel, a stroke cut in two and undone, the
   pieces on the glass while the button is down with the document untouched, Escape, an
   arrow's hold on a shape, a hollow shape of each kind opened into a line, a filled
-  rectangle bitten and holed with the fill still painted, the mode across a reload.
+  rectangle bitten and holed with the fill still painted, an overhang trimmed back to a
+  crossing, the mode across a reload.
 - `apps/web/src/lib/eraser/eraserOptions.test.ts` — reading and storing, booting with and
   without a stored size, a pick, the panel's visibility.
 - `apps/web/src/lib/eraser/eraserTrail.test.ts` — the trail is as wide as the size given.

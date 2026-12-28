@@ -18,7 +18,8 @@ import {
  * the engine; while the button is down the pieces are what is on the glass and the
  * document is untouched; the release writes them, Escape does not, and one undo puts the
  * stroke back. A hollow shape is cut as the strokes it is (`ci_eraser_cut_shapes.rs`), and a
- * filled one is carved and stays filled (`ci_eraser_carve.rs`).
+ * filled one is carved and stays filled (`ci_eraser_carve.rs`). Trim, the third mode, takes a
+ * stroke back to what it crosses (`ci_eraser_trim.rs`).
  */
 
 const modeButton = (page: Page, label: string) =>
@@ -355,6 +356,46 @@ test.describe("the eraser's cut mode", () => {
     expect(back[0]!.id).toBe(shape.id);
     expect(back[0]!.type).toBe("rectangle");
     await expect.poll(() => patch(page, 700, 400), "the hole, undone").toBeGreaterThan(0.9);
+  });
+
+  test("trim takes a line back to the line it crosses, and leaves that one alone", async ({
+    page,
+  }) => {
+    const board = await openBoard(page);
+    await drawLine(page, board);
+    // An upright through it at x = 800, a hundred short of its right-hand end.
+    await pickTool(page, "Line");
+    await page.mouse.move(board.box.x + 800, board.box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(board.box.x + 800, board.box.y + 500, { steps: 6 });
+    await page.mouse.up();
+    const [across, upright] = await sceneElements(page);
+
+    await pickTool(page, "Eraser");
+    await modeButton(page, "Trim").click();
+    expect(await engineMode(page)).toBe("trim");
+    // One click on the overhang, between the upright and the end.
+    await page.mouse.move(board.box.x + 850, board.box.y + LINE.y);
+    await page.mouse.down();
+    await page.mouse.up();
+
+    const after = await sceneElements(page);
+    expect(after, "a trim made or took an element").toHaveLength(2);
+    const trimmed = after.find((el) => el.id === across!.id)!;
+    expect(trimmed.width, "the overhang is still there").toBeLessThan(across!.width - 50);
+    expect(after.find((el) => el.id === upright!.id)!.points, "what bounds was cut").toEqual(
+      upright!.points,
+    );
+
+    // On the glass: the overhang is gone, and the line up to the upright is not.
+    await page.mouse.move(board.box.x + 460, board.box.y + 250);
+    await expect.poll(() => inkBetween(page, 830, 890), "the overhang").toBe(0);
+    expect(await inkBetween(page, LINE.from + 20, 760), "the rest of the line").toBeGreaterThan(0);
+
+    await focusBoard(board);
+    await page.keyboard.press("Control+z");
+    const back = (await sceneElements(page)).find((el) => el.id === across!.id)!;
+    expect(back.points).toEqual(across!.points);
   });
 
   test("the mode is kept across a reload, and Object still takes the line whole", async ({
