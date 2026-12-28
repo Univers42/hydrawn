@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
+import { TOOLS } from "@hydrawn/ai-link";
 import { describe, expect, it } from "vitest";
+import { GUIDE_PATH } from "../ai/prompt.ts";
+import { AI_LABEL } from "./menu.ts";
 import {
   AI_CLIENTS,
   AI_CONNECT_LABEL,
@@ -129,6 +132,32 @@ describe("what the header says of the link", () => {
     expect(aiChip({ status: "connected", client: "Claude Code" })).toBe(
       "AI connected: Claude Code",
     );
+  });
+});
+
+describe("llms.txt, what the site tells an AI that fetches it", () => {
+  const read = (file: string): string => readFileSync(new URL(file, import.meta.url), "utf8");
+  const llms = (): string => read("../../../static/llms.txt");
+
+  it("points at the bridge and the guide where the site serves them", () => {
+    expect(llms()).toContain(BRIDGE_PATH);
+    expect(llms()).toContain(GUIDE_PATH);
+    // Both are files the site ships: a link to nothing teaches an AI to trust nothing.
+    expect(read(`../../../static${GUIDE_PATH}`).length).toBeGreaterThan(0);
+  });
+
+  it("names every tool the bridge offers, so the list cannot fall behind it", () => {
+    for (const tool of TOOLS) expect(llms(), tool.name).toContain(`\`${tool.name}\``);
+  });
+
+  it("names the menu entries a person is told to open, as the app spells them", () => {
+    expect(llms()).toContain(AI_CONNECT_LABEL);
+    expect(llms()).toContain(AI_LABEL.replace("…", ""));
+  });
+
+  it("holds nothing the public build's check refuses", () => {
+    // `scripts/check-public-build.sh` fails a build with the API's board paths in any file.
+    expect(llms()).not.toContain("/v1/boards");
   });
 });
 
