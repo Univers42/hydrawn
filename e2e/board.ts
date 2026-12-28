@@ -45,8 +45,15 @@ declare global {
       getObjectsSnap(): boolean;
       dynamicSize(): boolean;
       applyRemotePatch(json: string): boolean;
+      /** The eraser's size: a diameter in screen pixels. */
+      eraserSize(): number;
       debugSnapshot(): {
-        interaction: { markedForErasure: string[] };
+        interaction: {
+          markedForErasure: string[];
+          eraserSize: number;
+          /** The eraser's ring as painted, `[x, y, radius]` in screen pixels, or null. */
+          eraserRing: [number, number, number] | null;
+        };
         rendering: { redraws: number; scrolls: number; dirty: boolean };
       };
       /** Replaces the whole scene — used to place geometry too small to draw by hand. */

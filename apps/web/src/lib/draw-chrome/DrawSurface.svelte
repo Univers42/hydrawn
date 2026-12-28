@@ -84,6 +84,14 @@
   import { migrateLegacyStickyJson } from "../notes/stickyNotes.ts";
   import { EraserTrail } from "../eraser/eraserTrail.ts";
   import {
+    bootEraser,
+    eraserPanelVisible,
+    pickEraserSize,
+    readEraserPrefs,
+    type EraserPrefs,
+    type EraserState,
+  } from "../eraser/eraserOptions.ts";
+  import {
     EMBED_ALLOW,
     EMBED_REFERRER_POLICY,
     frameInnerStyle,
@@ -145,6 +153,7 @@
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
+  import DrawEraserOptions from "./DrawEraserOptions.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
@@ -434,17 +443,42 @@
     unlockAll: boolean;
   } | null>(null);
   let eraserTrailSvgPath = $state("");
+  // No size here: the trail is as wide as the eraser, and the eraser's size is the
+  // engine's (`bootEraser`, `pickEraserSize`).
   const eraserTrail = new EraserTrail({
     decayTime: 220,
-    size: 16,
     streamline: 0.25,
     onUpdate: (pathD) => {
       eraserTrailSvgPath = pathD;
     },
   });
+  /** What this browser stored for the eraser; read on mount, handed to each engine. */
+  let eraserPrefs: EraserPrefs = { size: null };
+  /** The eraser's options as the engine has them, or null before there is an engine. */
+  let eraser = $state<EraserState | null>(null);
+  /** The eraser's options panel; held still during a gesture, as the style panel is. */
+  let eraserOptionsVisible = $state(false);
+
+  function handleEraserSize(size: number): void {
+    if (!engine) return;
+    eraser = pickEraserSize(
+      engine,
+      size,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
 
   // Presenting — see the block above `onMount` for the functions that drive this.
   let presenting = $state(false);
+
+  // An effect and not a `$derived`: what it shows during a gesture is what it showed
+  // before the gesture, and a derived value has no "before".
+  $effect(() => {
+    const shown = untrack(() => eraserOptionsVisible);
+    const want = eraserPanelVisible({ tool, dragging, presenting, previous: shown });
+    if (want !== shown) eraserOptionsVisible = want;
+  });
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
     welcomeVisible({
@@ -2002,9 +2036,11 @@
     dynamicSize = readDynamicSizePreference(localStorage);
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
+    eraserPrefs = readEraserPrefs(localStorage);
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
+    if (engine) eraser = bootEraser(engine, eraserPrefs, eraserTrail);
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
     themeHost().classList.toggle("dark", themeMode === "dark");
 
@@ -2634,6 +2670,7 @@
         next.setGrid(grid);
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
+        eraser = bootEraser(next, eraserPrefs, eraserTrail);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
         refreshEmbedFrames();
@@ -2902,6 +2939,9 @@
           }}
         />
       {/if}
+      {#if eraserOptionsVisible && eraser}
+        <DrawEraserOptions layout="strip" size={eraser.size} onPickSize={handleEraserSize} />
+      {/if}
       <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
     </div>
   {/if}
@@ -2919,6 +2959,15 @@
         toolLocked = engine.getToolLocked();
       }}
     />
+  {/if}
+
+  <!--
+    The eraser's options, where the style panel goes. The two never show together: the
+    style panel is hidden for the eraser (`isDrawingTool`), and the eraser clears the
+    selection. A block of its own, not a branch of the style panel's.
+  -->
+  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor !== "phone"}
+    <DrawEraserOptions layout="panel" size={eraser.size} onPickSize={handleEraserSize} />
   {/if}
 
   <!--

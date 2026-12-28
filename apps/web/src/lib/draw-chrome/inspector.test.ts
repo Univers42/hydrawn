@@ -5,6 +5,7 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  ERASER_SIZES,
   FIGURE_KIND_OPTIONS,
   FIGURE_RATIO_RANGE,
   FIGURE_SIDES_RANGE,
@@ -121,6 +122,15 @@ describe("a note's colour rows", () => {
 });
 
 describe("the other option rows", () => {
+  it("offers eraser sizes that grow, with the old fixed reach among them", () => {
+    // 20 is the eraser before it had a size: a board erases as it did when M is picked.
+    const values = ERASER_SIZES.map((size) => size.value);
+    expect(values).toContain(20);
+    expect([...values].sort((a, b) => a - b)).toEqual(values);
+    expect(new Set(values).size).toBe(values.length);
+    expect(new Set(ERASER_SIZES.map((size) => size.label)).size).toBe(ERASER_SIZES.length);
+  });
+
   it("offers sharp and round edges, and nothing between", () => {
     // Excalidraw's roundness is a mode, not a radius: their elements carry
     // `roundness: {type: 3}` with no value at all.

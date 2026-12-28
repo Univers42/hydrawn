@@ -2566,8 +2566,11 @@ export const RULES: readonly Rule[] = [
     status: "covered",
     tests: [
       `${ENGINE}/ci_eraser.rs`,
+      `${ENGINE}/ci_eraser_size.rs`,
       "e2e/eraser.spec.ts",
+      "e2e/eraserOptions.spec.ts",
       `${WEB}/eraser/eraserTrail.test.ts`,
+      `${WEB}/eraser/eraserOptions.test.ts`,
       `${ENGINE}/ci_pointer.rs`,
       `${ENGINE}/ci_history.rs`,
     ],

@@ -95,6 +95,18 @@ export const WIDTHS: Array<{ label: string; value: number }> = [
   { label: "L", value: 4 },
 ];
 
+/**
+ * The eraser's sizes on offer: diameters in screen pixels, handed to the engine as they
+ * are (`engine.setEraserSize`). M is the reach the eraser had before it had a size. What
+ * each one reaches, and the clamp on it, are the engine's — these are only the choices.
+ */
+export const ERASER_SIZES: Array<{ label: string; value: number }> = [
+  { label: "S", value: 10 },
+  { label: "M", value: 20 },
+  { label: "L", value: 40 },
+  { label: "XL", value: 80 },
+];
+
 export const STROKE_STYLES: Array<{ label: string; value: StrokeStyle }> = [
   { label: "──", value: "solid" },
   { label: "– –", value: "dashed" },
