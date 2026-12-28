@@ -21,6 +21,19 @@ export interface MountBoardOptions {
   /** Shown, and given to the board, while `store.get` answers 404 for it. */
   title?: string;
   theme?: BoardTheme;
+  /**
+   * One ink for both themes: a colour is stored for a light sheet, and under the dark theme
+   * the canvas draws it through the dark filter, so a board drawn under one theme reads
+   * under the other (`docs/reference/theme.md`). Unset, a stroke is stored in the ink of the
+   * theme it was drawn under, as the app does.
+   */
+  oneInk?: boolean;
+  /**
+   * With `oneInk`: stored colours the dark theme draws as they are, added to the board's
+   * own former dark picks. For a host whose boards hold an ink it chose for its dark page.
+   * Whole strings, ASCII case aside.
+   */
+  keptInk?: readonly string[];
   /** Nothing is written to `store`: no save, no draft, no thumbnail. */
   readOnly?: boolean;
   /**

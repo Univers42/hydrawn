@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { onDestroy, onMount, setContext, tick, untrack } from "svelte";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
   import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
@@ -8,6 +8,7 @@
     ClipboardFormatName,
     DrawTheme,
     DrawTool,
+    EraserMode,
     FigureParams,
     FrameRenameRequest,
     Scene,
@@ -46,6 +47,7 @@
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
+  import { INK_SHOWN, withOneInk } from "./ink.ts";
   import {
     chromeForMode,
     DEFAULT_GRID_PREFERENCE,
@@ -66,6 +68,7 @@
     resolveThemeMode,
     themeFromCss,
     toggleObjectsSnap,
+    type DrawChromeTheme,
     type GridPreference,
     type SnapModes,
     type ThemeMode,
@@ -87,6 +90,15 @@
   } from "./stylePresets.ts";
   import { migrateLegacyStickyJson } from "../notes/stickyNotes.ts";
   import { EraserTrail } from "../eraser/eraserTrail.ts";
+  import {
+    bootEraser,
+    eraserPanelVisible,
+    pickEraserMode,
+    pickEraserSize,
+    readEraserPrefs,
+    type EraserPrefs,
+    type EraserState,
+  } from "../eraser/eraserOptions.ts";
   import {
     EMBED_ALLOW,
     EMBED_REFERRER_POLICY,
@@ -158,6 +170,7 @@
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
+  import DrawEraserOptions from "./DrawEraserOptions.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
@@ -229,6 +242,8 @@
     theme: hostTheme,
     themeRoot,
     themeRevision = 0,
+    oneInk = false,
+    keptInk = [],
   }: {
     scene: Scene;
     title?: string;
@@ -275,6 +290,13 @@
      * (`mountBoard`'s `refreshTheme`): the engine's colours are read off them again.
      */
     themeRevision?: number;
+    /**
+     * One ink for both themes (`ink.ts`): colours are stored for a light sheet and the
+     * canvas filters them under the dark theme.
+     */
+    oneInk?: boolean;
+    /** With `oneInk`: the host's own stored colours the dark theme draws as they are. */
+    keptInk?: readonly string[];
     /**
      * The scene changed. `origin` says whose change it is: "local" for the person at the
      * board, "remote" for one that arrived from a peer. Each saves only their own.
@@ -488,17 +510,52 @@
     unlockAll: boolean;
   } | null>(null);
   let eraserTrailSvgPath = $state("");
+  // No size here: the trail is as wide as the eraser, and the eraser's size is the
+  // engine's (`bootEraser`, `pickEraserSize`).
   const eraserTrail = new EraserTrail({
     decayTime: 220,
-    size: 16,
     streamline: 0.25,
     onUpdate: (pathD) => {
       eraserTrailSvgPath = pathD;
     },
   });
+  /** What this browser stored for the eraser; read on mount, handed to each engine. */
+  let eraserPrefs: EraserPrefs = { size: null, mode: null };
+  /** The eraser's options as the engine has them, or null before there is an engine. */
+  let eraser = $state<EraserState | null>(null);
+  /** The eraser's options panel; held still during a gesture, as the style panel is. */
+  let eraserOptionsVisible = $state(false);
+
+  function handleEraserSize(size: number): void {
+    if (!engine) return;
+    eraser = pickEraserSize(
+      engine,
+      size,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
+
+  function handleEraserMode(mode: EraserMode): void {
+    if (!engine) return;
+    eraser = pickEraserMode(
+      engine,
+      mode,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
 
   // Presenting — see the block above `onMount` for the functions that drive this.
   let presenting = $state(false);
+
+  // An effect and not a `$derived`: what it shows during a gesture is what it showed
+  // before the gesture, and a derived value has no "before".
+  $effect(() => {
+    const shown = untrack(() => eraserOptionsVisible);
+    const want = eraserPanelVisible({ tool, dragging, presenting, previous: shown });
+    if (want !== shown) eraserOptionsVisible = want;
+  });
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
     welcomeVisible({
@@ -698,8 +755,18 @@
    */
   let showPath = $state(false);
   let pathStops = $state<Slide[]>([]);
+  /**
+   * On a desktop the eraser's options are a section of the one panel, in the selection
+   * tab's place: the eraser clears the selection, so there is never both. A tablet and a
+   * phone have no such panel on their left and show the options in chrome of their own.
+   */
+  const eraserInPanel = $derived(eraserOptionsVisible && formFactor === "desktop");
   const panel = $derived(
-    panelPlan({ selectionVisible: panelVisible, boardOpen: showPath, formFactor }),
+    panelPlan({
+      selectionVisible: panelVisible || eraserInPanel,
+      boardOpen: showPath,
+      formFactor,
+    }),
   );
   let collapsedSections = $state<PanelSectionId[]>(
     readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
@@ -1019,10 +1086,12 @@
       themeHost().classList.toggle("dark", themeMode === "dark");
     }
     const inkBefore = ink;
-    const chrome = chromeForMode(
-      themeMode,
-      canvasBackground,
-      themeRoot ? getComputedStyle(themeRoot) : undefined,
+    const chrome = inked(
+      chromeForMode(
+        themeMode,
+        canvasBackground,
+        themeRoot ? getComputedStyle(themeRoot) : undefined,
+      ),
     );
     theme = chrome.theme;
     ink = chrome.ink;
@@ -1037,6 +1106,23 @@
       refreshStyle();
     }
   }
+
+  /** `chrome` as this board keeps its ink: one for both themes when the host asked. */
+  function inked(chrome: DrawChromeTheme): DrawChromeTheme {
+    return oneInk ? withOneInk(chrome, themeMode, keptInk) : chrome;
+  }
+
+  /**
+   * The quick picks' theme. With one ink they are the light sheet's under both themes: a
+   * pick is stored for a light sheet, and shown as the canvas will draw it (`inkShown`).
+   */
+  const picksMode = $derived<ThemeMode>(oneInk ? "light" : themeMode);
+
+  // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
+  // picker from the context, so the three inspectors between do not each hand it down.
+  setContext(INK_SHOWN, (color: string): string =>
+    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color,
+  );
 
   function pickTheme(preference: ThemePreference): void {
     themePreference = preference;
@@ -2416,6 +2502,7 @@
     dynamicSize = readDynamicSizePreference(localStorage);
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
+    eraserPrefs = readEraserPrefs(localStorage);
     onionSkin = readOnionSkinPreference(localStorage);
     engine?.setOnionSkin(onionSkin);
     recordingSession = browserRecordingSession({
@@ -2454,10 +2541,13 @@
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
+    if (engine) eraser = bootEraser(engine, eraserPrefs, eraserTrail);
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
     themeHost().classList.toggle("dark", themeMode === "dark");
 
-    const resolved = themeFromCss(getComputedStyle(themeHost()), undefined, canvasBackground);
+    const resolved = inked(
+      themeFromCss(getComputedStyle(themeHost()), undefined, canvasBackground),
+    );
     theme = resolved.theme;
     ink = resolved.ink;
 
@@ -3104,6 +3194,7 @@
         next.setGrid(grid);
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
+        eraser = bootEraser(next, eraserPrefs, eraserTrail);
         next.setOnionSkin(onionSkin);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
@@ -3384,7 +3475,7 @@
           {summary}
           can={shapeActions}
           {engine}
-          {themeMode}
+          themeMode={picksMode}
           onApply={applyStyle}
           onPreview={previewStyle}
           run={(action) => {
@@ -3392,6 +3483,15 @@
             action(engine);
             refreshStyle();
           }}
+        />
+      {/if}
+      {#if eraserOptionsVisible && eraser}
+        <DrawEraserOptions
+          layout="strip"
+          size={eraser.size}
+          mode={eraser.mode}
+          onPickSize={handleEraserSize}
+          onPickMode={handleEraserMode}
         />
       {/if}
       <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
@@ -3414,6 +3514,22 @@
   {/if}
 
   <!--
+    The eraser's options on a tablet, where its compact style column goes — the two never
+    show together: the column is hidden for the eraser (`isDrawingTool`), and the eraser
+    clears the selection. A desktop has them as a section of the one panel, below; a phone
+    as a row of its dock, above.
+  -->
+  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor === "tablet"}
+    <DrawEraserOptions
+      layout="panel"
+      size={eraser.size}
+      mode={eraser.mode}
+      onPickSize={handleEraserSize}
+      onPickMode={handleEraserMode}
+    />
+  {/if}
+
+  <!--
     The style panel. On a tablet it is the oracle's compact column of icon buttons and
     popovers, not the desktop's panel of rows: the panel is 216px wide and as tall as the
     screen, over the drawing, and a tablet has room for a column where a desktop has room
@@ -3426,7 +3542,7 @@
         {summary}
         can={shapeActions}
         {engine}
-        {themeMode}
+        themeMode={picksMode}
         onApply={applyStyle}
         onPreview={previewStyle}
         run={(action) => {
@@ -3445,11 +3561,14 @@
         {summary}
         can={shapeActions}
         {engine}
-        {themeMode}
+        themeMode={picksMode}
         {openPicker}
         tab={panel.tab}
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
+        eraser={eraserInPanel ? eraser : null}
+        onEraserSize={handleEraserSize}
+        onEraserMode={handleEraserMode}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onTab={pickPanelTab}
@@ -3604,6 +3723,7 @@
   {#if !presenting}
     <DrawModals
       {engine}
+      darkInk={theme.darkInk === true}
       {slug}
       {peers}
       connectionStatus={liveStatus}

@@ -7,6 +7,8 @@ import {
   EDGES,
   ENTER_KIND_OPTIONS,
   ENTER_SPEED_OPTIONS,
+  ERASER_MODE_OPTIONS,
+  ERASER_SIZES,
   FIGURE_KIND_OPTIONS,
   FIGURE_RATIO_RANGE,
   FIGURE_SIDES_RANGE,
@@ -35,6 +37,7 @@ import {
 import {
   ENTER_KINDS,
   ENTER_SPEEDS,
+  ERASER_MODES,
   MOTION_AMOUNTS,
   MOTION_KINDS,
   SCENE_TRANSITIONS,
@@ -142,6 +145,21 @@ describe("a note's colour rows", () => {
 });
 
 describe("the other option rows", () => {
+  it("offers every mode the engine's eraser has, the default first", () => {
+    // The engine's own list: a mode it gains has to be offered, or the panel hides it.
+    expect(ERASER_MODE_OPTIONS.map((mode) => mode.value)).toEqual(ERASER_MODES);
+    expect(ERASER_MODE_OPTIONS[0]?.value).toBe("object");
+  });
+
+  it("offers eraser sizes that grow, with the old fixed reach among them", () => {
+    // 20 is the eraser before it had a size: a board erases as it did when M is picked.
+    const values = ERASER_SIZES.map((size) => size.value);
+    expect(values).toContain(20);
+    expect([...values].sort((a, b) => a - b)).toEqual(values);
+    expect(new Set(values).size).toBe(values.length);
+    expect(new Set(ERASER_SIZES.map((size) => size.label)).size).toBe(ERASER_SIZES.length);
+  });
+
   it("offers sharp and round edges, and nothing between", () => {
     // Excalidraw's roundness is a mode, not a radius: their elements carry
     // `roundness: {type: 3}` with no value at all.
