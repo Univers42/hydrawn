@@ -35,8 +35,26 @@ const around = (x: number, y: number) => ({
   bottom: y + 100,
 });
 
+/**
+ * Who the host is: a name and a colour the tests can see.
+ *
+ * Left alone, a person's colour is one of twelve picked at random (`initialProfile`,
+ * `realtimeClient.ts`), and one of the twelve is a grey, `#495057`. These tests look for
+ * the host's colour on the other screen with `chromaInk`, which counts pixels whose
+ * channels spread wide — a grey has no spread, so whenever the host drew the grey there
+ * was "no outline" and "no laser trail" where there plainly was one. One time in twelve
+ * for each of the four tests that look: nearly a third of full runs, red for no reason.
+ *
+ * So the host is chosen, the way a returning person's is — from this browser's storage,
+ * before the page loads.
+ */
+const HOST = { name: "Host", color: "#e03131" } as const;
+
 async function together(page: Page, browser: Browser) {
   const live = relay();
+  await page.addInitScript((profile) => {
+    localStorage.setItem("drawnosaurus:collabProfile", JSON.stringify(profile));
+  }, HOST);
   const host = await openBoard(page, "e2e", { live: live.join });
   const hash = new URL(page.url()).hash;
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
