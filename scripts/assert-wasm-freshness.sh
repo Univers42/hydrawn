@@ -49,11 +49,28 @@ if [ ! -f "${PKG}" ]; then
 	created_stub=1
 fi
 
+# The check works by moving two files' timestamps about, and on a checkout somebody is
+# working in those timestamps are the real ones: left as the check leaves them, the pkg
+# looks an hour older than the crate and the next `make quality` rebuilds the engine for
+# nothing — or, the other way round, does not rebuild one that is stale. So both are put
+# back as they were found. `touch -r` copies a timestamp from a reference file, and is
+# the same on GNU and on BSD (macOS).
+STAMPS="$(mktemp -d "${TMPDIR:-/tmp}/wasm-freshness.XXXXXX")"
+touch -r "${PROBE}" "${STAMPS}/probe"
+if [ "${created_stub}" = "0" ]; then
+	touch -r "${PKG}" "${STAMPS}/pkg"
+fi
+
 cleanup() {
+	touch -r "${STAMPS}/probe" "${PROBE}" 2>/dev/null || true
 	if [ "${created_stub}" = "1" ]; then
 		rm -f "${PKG}"
 		rmdir "$(dirname "${PKG}")" 2>/dev/null || true
+	else
+		touch -r "${STAMPS}/pkg" "${PKG}" 2>/dev/null || true
 	fi
+	rm -f "${STAMPS}/probe" "${STAMPS}/pkg"
+	rmdir "${STAMPS}" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -64,9 +81,11 @@ plans_a_rebuild() {
 	# Captured before grepping rather than piped into `grep -q`. Under `pipefail` that
 	# pipeline inverts its own answer: grep exits at the first match, make dies of
 	# SIGPIPE, and the non-zero status says "no match" on exactly the runs that matched.
+	# Handed to grep as a here-string for the same reason: a `printf | grep -q` is the
+	# same race with a shorter writer (shellcheck SC2337).
 	local plan
 	plan="$(make -n typecheck 2>/dev/null || true)"
-	printf '%s' "${plan}" | grep -qi 'wasm'
+	grep -qi 'wasm' <<<"${plan}"
 }
 
 # Timestamps set explicitly, an hour apart, rather than by touching one file and then
@@ -74,8 +93,17 @@ plans_a_rebuild() {
 # coarse enough that two touches in the same second compare EQUAL — and make treats a
 # prerequisite that is not strictly newer as up to date, so the honest version of this
 # check reported the bug it was written to catch on a Makefile that was already fixed.
-older() { touch -d '1 hour ago' "$1"; }
-newer() { touch -d 'now' "$1"; }
+#
+# `touch -t` and not `touch -d '1 hour ago'`: the relative form is GNU's alone, and on
+# macOS it stopped the check at its first line with "illegal time specification" — so
+# the one machine this bug is most often met on could not run the check for it. The
+# hour is worked out by `date`, whose flag for it differs too (`-d` on GNU, `-v` on BSD);
+# `touch -t` itself reads the same stamp on both.
+an_hour_ago() {
+	date -d '1 hour ago' '+%Y%m%d%H%M.%S' 2>/dev/null || date -v-1H '+%Y%m%d%H%M.%S'
+}
+older() { touch -t "$(an_hour_ago)" "$1"; }
+newer() { touch "$1"; }
 
 failures=0
 
