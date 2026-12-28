@@ -118,19 +118,59 @@ export class Pen {
   private readonly left: number;
   private readonly top: number;
 
-  constructor(frameId: string | null, left: number, top: number, seed: number) {
+  /**
+   * A vignette: everything drawn is made `by` times its size about `about`, lines and
+   * letters with it — a small drawing in the middle of a white page, as the series this is
+   * modelled on composes every one of its pictures.
+   */
+  private readonly vignette: { about: Pt; by: number } | null;
+  private groups = 0;
+
+  constructor(
+    frameId: string | null,
+    left: number,
+    top: number,
+    seed: number,
+    vignette: { about: Pt; by: number } | null = null,
+  ) {
     this.frameId = frameId;
     this.left = left;
     this.top = top;
     this.random = generator(seed);
+    this.vignette = vignette;
   }
 
-  /** Everything drawn inside `draw` moves as one thing when it is picked up. */
-  together(name: string, draw: () => void): void {
-    const before = this.group;
-    this.group = `${this.name}-${name}`;
+  /** A length, at the vignette's scale. */
+  private sized(length: number): number {
+    return length * (this.vignette?.by ?? 1);
+  }
+
+  /** A place, moved to where the vignette's scale puts it. */
+  private placed(point: readonly [number, number]): [number, number] {
+    if (!this.vignette) return [point[0], point[1]];
+    const { about, by } = this.vignette;
+    return [about[0] + (point[0] - about[0]) * by, about[1] + (point[1] - about[1]) * by];
+  }
+
+  /**
+   * Everything drawn inside `draw` is one thing: it moves as one when it is picked up, and
+   * when the scene is played it arrives as one drawing, its strokes end to end in a single
+   * short entrance — `enter` says how, when it is not simply drawn in its turn. A group
+   * inside a group belongs to the outer one.
+   */
+  together(name: string, draw: () => void, enter?: Entrance): void {
+    if (this.group !== null) {
+      draw();
+      return;
+    }
+    this.groups += 1;
+    this.group = `${this.name}-${name}-${this.groups}`;
+    const first = this.elements.length;
     draw();
-    this.group = before;
+    this.group = null;
+    // A group enters the way its first member says.
+    const leader = this.elements[first];
+    if (enter && leader) leader["enter"] = enter;
   }
 
   private add(type: string, x: number, y: number, width: number, height: number, ink: Ink) {
@@ -146,7 +186,7 @@ export class Pen {
       strokeColor: ink.stroke ?? INK,
       backgroundColor: ink.fill ?? "transparent",
       fillStyle: "solid",
-      strokeWidth: ink.width ?? 4,
+      strokeWidth: this.sized(ink.width ?? 4),
       strokeStyle: "solid",
       // The marker is a little off the line, as a hand's is.
       roughness: 1,
@@ -181,6 +221,9 @@ export class Pen {
     });
     // A loop ends exactly where it began, or it is not one and takes no colour.
     if (closed) samples[samples.length - 1] = [samples[0]![0], samples[0]![1]];
+    samples.forEach((point, index) => {
+      samples[index] = this.placed(point);
+    });
     const xs = samples.map((point) => point[0]);
     const ys = samples.map((point) => point[1]);
     const [minX, minY] = [Math.min(...xs), Math.min(...ys)];
@@ -270,14 +313,16 @@ export class Pen {
     ink: Ink & { align?: "left" | "center" } = {},
   ): StoryElement {
     const lines = words.split("\n");
-    const width = Math.max(...lines.map((line) => line.length)) * size * 0.55;
-    const height = lines.length * size * 1.25;
-    const left = ink.align === "center" ? x - width / 2 : x;
-    const element = this.add("text", left, y, width, height, { ...ink, width: 2 });
+    const fontSize = this.sized(size);
+    const width = Math.max(...lines.map((line) => line.length)) * fontSize * 0.55;
+    const height = lines.length * fontSize * 1.25;
+    const [px, py] = this.placed([x, y]);
+    const left = ink.align === "center" ? px - width / 2 : px;
+    const element = this.add("text", left, py, width, height, { ...ink, width: 2 });
     Object.assign(element, {
       text: words,
       originalText: words,
-      fontSize: size,
+      fontSize,
       // Excalifont: the hand-written face.
       fontFamily: 5,
       lineHeight: 1.25,
@@ -309,14 +354,31 @@ export class Pen {
         fill: "#ffffff",
         width: 3,
         sharp: true,
-        enter: { speed: "fast" },
       });
-      this.round(cx, cy, rx, ry, {
-        fill: "#ffffff",
-        width: 3,
-        enter: { speed: "fast", with: true },
-      });
+      this.round(cx, cy, rx, ry, { fill: "#ffffff", width: 3 });
       this.write(cx, cy - textHeight / 2, words, size, { align: "center" });
+    });
+  }
+
+  /**
+   * A keyword: a few words in red capitals on a stroke of highlighter, the way the series
+   * names what it is showing. One thing to read at a glance; the picture says the rest.
+   */
+  tag(x: number, y: number, words: string, size = 26, ink: { enter?: Entrance } = {}): void {
+    const width = words.length * size * 0.6 + 28;
+    const height = size * 1.25 + 14;
+    this.together("tag", () => {
+      this.wash(
+        [
+          [x, y + 4],
+          [x + width, y],
+          [x + width - 4, y + height],
+          [x + 6, y + height - 3],
+        ],
+        "#fff3bf",
+        { sharp: true, ...ink },
+      );
+      this.write(x + 14, y + 7, words.toUpperCase(), size, { stroke: "#e03131" });
     });
   }
 }

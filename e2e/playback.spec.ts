@@ -162,7 +162,7 @@ test("Record the video plays every scene and stops by itself, with the take kept
   await expect(bar(page), "it presents while it records").toBeVisible();
   await expect(page.getByRole("status", { name: /^Recording, / })).toBeVisible();
 
-  // One box (0.7 s) and the scene's hold (1.2 s): then the recording and the show end.
+  // One box (0.45 s) and the scene's hold (1.2 s): then the recording and the show end.
   await expect(bar(page)).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByRole("status", { name: /^Recording, / })).toHaveCount(0);
   const takes = inspector(page).getByRole("list", { name: "Recordings" });
