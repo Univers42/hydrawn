@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { osidrawFileSchema, patchElementsSchema } from "../src/board.ts";
 import { drawElementSchema } from "../src/element.ts";
+import * as contract from "../src/index.ts";
 import {
   MAX_IMAGE_DATA_URL_LENGTH,
   MAX_POINTS_PER_ELEMENT,
@@ -373,6 +374,159 @@ describe("playback: an element's entrance and a frame's timing as a scene", () =
         JSON.stringify(fields),
       ).toBe(false);
     }
+  });
+});
+
+describe("the entrances that move a thing into its place", () => {
+  const shape = element({ type: "rectangle" });
+
+  it("accepts build, drop, slide and grow, and carries each through", () => {
+    for (const kind of ["build", "drop", "slide", "grow"]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, enter: { kind, speed: "fast" } });
+      expect(parsed.success, kind).toBe(true);
+      if (parsed.success) expect(parsed.data.enter, kind).toEqual({ kind, speed: "fast" });
+    }
+  });
+
+  it("lists them after the four it had, so the list is the engine's", () => {
+    expect([...contract.ENTER_KINDS]).toEqual([
+      "draw",
+      "fade",
+      "pop",
+      "none",
+      "build",
+      "drop",
+      "slide",
+      "grow",
+    ]);
+  });
+
+  it("still refuses a way of arriving it does not know", () => {
+    // A motion's word is not an entrance's: `spin` is how a thing keeps moving.
+    for (const kind of ["spin", "rise", "Build", ""]) {
+      expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(false);
+    }
+  });
+});
+
+describe("motion: what has arrived can keep moving", () => {
+  const shape = element({ type: "freedraw", points: [[0, 0] as [number, number], [40, 10]] });
+  const KINDS = ["sway", "bob", "drift", "wave", "swing", "flap", "dance", "spin", "pulse", "boil"];
+  const AMOUNTS = ["small", "normal", "big"];
+
+  it("exports its lists beside the entrance's, in the design's order", () => {
+    expect(contract.MOTION_KINDS, "MOTION_KINDS").toEqual(KINDS);
+    expect(contract.MOTION_AMOUNTS, "MOTION_AMOUNTS").toEqual(AMOUNTS);
+    expect(contract.MAX_MOTIONS, "MAX_MOTIONS").toBe(3);
+  });
+
+  it("carries one motion through, whole or as its kind alone", () => {
+    // Stripped, as an unknown key is, a saved board would come back still.
+    const whole = [{ kind: "flap", speed: "fast", amount: "big", together: true }];
+    expect(drawElementSchema.parse({ ...shape, motion: whole }).motion).toEqual(whole);
+    const bare = [{ kind: "bob" }];
+    expect(drawElementSchema.parse({ ...shape, motion: bare }).motion).toEqual(bare);
+  });
+
+  it("carries three motions through in the order they were written", () => {
+    // The order is the order they are applied in: it is part of what is stored.
+    const three = [
+      { kind: "flap", amount: "small" },
+      { kind: "bob", together: true },
+      { kind: "drift", speed: "slow", together: false },
+    ];
+    expect(drawElementSchema.parse({ ...shape, motion: three }).motion).toEqual(three);
+  });
+
+  it("accepts every kind", () => {
+    for (const kind of KINDS) {
+      const parsed = drawElementSchema.safeParse({ ...shape, motion: [{ kind }] });
+      expect(parsed.success, kind).toBe(true);
+      if (parsed.success) expect(parsed.data.motion, kind).toEqual([{ kind }]);
+    }
+  });
+
+  it("accepts every amount and every speed", () => {
+    for (const amount of AMOUNTS) {
+      const motion = [{ kind: "sway", amount }];
+      expect(drawElementSchema.parse({ ...shape, motion }).motion, amount).toEqual(motion);
+    }
+    for (const speed of ["slow", "normal", "fast"]) {
+      const motion = [{ kind: "sway", speed }];
+      expect(drawElementSchema.parse({ ...shape, motion }).motion, speed).toEqual(motion);
+    }
+  });
+
+  it("accepts together as either boolean", () => {
+    for (const together of [true, false]) {
+      const motion = [{ kind: "dance", together }];
+      expect(drawElementSchema.parse({ ...shape, motion }).motion, String(together)).toEqual(
+        motion,
+      );
+    }
+  });
+
+  it("refuses a kind, a speed or an amount it does not know, and a motion with no kind", () => {
+    for (const motion of [
+      [{ kind: "wobble" }],
+      // An entrance's word is not a motion's.
+      [{ kind: "fade" }],
+      [{ kind: "Sway" }],
+      [{ kind: 3 }],
+      [{}],
+      [{ speed: "fast" }],
+      [{ kind: "bob", speed: "warp" }],
+      [{ kind: "bob", amount: "huge" }],
+      [{ kind: "bob", amount: 2 }],
+      // One bad motion refuses the list, wherever it is in it.
+      [{ kind: "bob" }, { kind: "wobble" }],
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, motion }).success,
+        JSON.stringify(motion),
+      ).toBe(false);
+    }
+  });
+
+  it("refuses four motions", () => {
+    const four = [{ kind: "sway" }, { kind: "bob" }, { kind: "drift" }, { kind: "pulse" }];
+    expect(drawElementSchema.safeParse({ ...shape, motion: four }).success).toBe(false);
+    // And three of the same four are fine: it is the count that is refused.
+    expect(drawElementSchema.safeParse({ ...shape, motion: four.slice(0, 3) }).success).toBe(true);
+  });
+
+  it("refuses what is not a list", () => {
+    for (const motion of [{ kind: "bob" }, "bob", true, 1, null, ["bob"], [null], [["bob"]]]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, motion }).success,
+        JSON.stringify(motion),
+      ).toBe(false);
+    }
+  });
+
+  it("refuses a together that is not a boolean", () => {
+    for (const together of ["true", 1, 0, null, "yes"]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, motion: [{ kind: "bob", together }] }).success,
+        JSON.stringify(together),
+      ).toBe(false);
+    }
+  });
+
+  it("adds nothing to an element nobody set moving", () => {
+    // A default here would write a list onto every element passing through the server,
+    // and a board saved before motion existed would no longer read as it did.
+    for (const still of [shape, element(), element({ type: "frame", name: "Intro" })]) {
+      const parsed = drawElementSchema.parse(still);
+      expect(parsed).not.toHaveProperty("motion");
+      expect(Object.keys(parsed)).not.toContain("motion");
+      expect(parsed).toEqual(still);
+    }
+  });
+
+  it("adds no default to a motion either: only what was written is stored", () => {
+    const parsed = drawElementSchema.parse({ ...shape, motion: [{ kind: "wave" }] });
+    expect(Object.keys(parsed.motion?.[0] ?? {})).toEqual(["kind"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Pen, Pt } from "./pen.ts";
+import type { Motion, Pen, Pt } from "./pen.ts";
 
 /**
  * The two travellers. Each is drawn the way a hand would: what is behind first, the body,
@@ -7,7 +7,20 @@ import type { Pen, Pt } from "./pen.ts";
  * in a little over half a second (`docs/reference/playback.md` › "The pace").
  *
  * Both stand on `(x, y)`: the ground under their feet. `facing` is 1 to look right, -1 left.
+ *
+ * **And both move once they are drawn** (`docs/reference/motion.md`). A motion of the whole
+ * of one — a bob, a dance — is the group's, so a bird bobs as a bird; a limb's is its own,
+ * and a limb is drawn from where it is jointed, so that is what it turns about. Here it is
+ * only said; the engine works out where everything is.
  */
+
+/** Both dance to the same beat, so they land together. */
+const DANCE: Motion = { kind: "dance" };
+const BOB: Motion = { kind: "bob" };
+const FLAP: Motion = { kind: "flap" };
+/** An arm that waves, and one thrown about in a dance. */
+const SWING: Motion = { kind: "swing" };
+const SWING_WIDE: Motion = { kind: "swing", amount: "big" };
 
 const SKIN = "#ffd8a8";
 const HAIR = "#7f4f24";
@@ -18,7 +31,12 @@ const CHEEK = "#ffa8a8";
 
 export type MiaPose = "wave" | "point" | "stand" | "cheer";
 
-/** Mia: a girl with two bunches, a red dress and a blue backpack. About 270 tall. */
+/**
+ * Mia: a girl with two bunches, a red dress and a blue backpack. About 270 tall.
+ *
+ * The arm she waves with swings from the shoulder. `dancing`, the whole of her hops and
+ * leans, and her arms swing wide.
+ */
 export function mia(
   pen: Pen,
   x: number,
@@ -26,10 +44,14 @@ export function mia(
   facing: 1 | -1,
   pose: MiaPose,
   speaking = false,
+  dancing = false,
 ): void {
   const at = (lx: number, ly: number): Pt => [x + lx * facing, y + ly];
   const all = (points: readonly Pt[]): Pt[] => points.map(([lx, ly]) => at(lx, ly));
-  pen.together("mia", () => {
+  // What an arm does: nothing, unless she is waving it or dancing.
+  const waved = pose === "wave" ? { motion: SWING } : {};
+  const swing: { motion?: Motion } = dancing ? { motion: SWING_WIDE } : waved;
+  const draw = () => {
     // The backpack, behind her.
     pen.round(...at(-36, -150), 22, 36, { fill: PACK });
     // Legs and shoes.
@@ -71,42 +93,6 @@ export function mia(
       ]),
       { fill: DRESS },
     );
-    // The arm in front says what she is doing.
-    const arm: Record<MiaPose, Pt[]> = {
-      wave: [
-        [22, -160],
-        [50, -182],
-        [60, -216],
-      ],
-      point: [
-        [22, -160],
-        [58, -154],
-        [92, -166],
-      ],
-      stand: [
-        [22, -160],
-        [42, -128],
-        [38, -98],
-      ],
-      cheer: [
-        [22, -162],
-        [44, -196],
-        [40, -236],
-      ],
-    };
-    pen.line(all(arm[pose]));
-    const hand = arm[pose][2]!;
-    pen.round(...at(hand[0], hand[1]), 8, 8, { fill: SKIN, width: 3 });
-    if (pose === "cheer") {
-      pen.line(
-        all([
-          [-22, -162],
-          [-44, -196],
-          [-40, -236],
-        ]),
-      );
-      pen.round(...at(-40, -236), 8, 8, { fill: SKIN, width: 3 });
-    }
     // Her bunches, then her head over them, then her hair over that.
     pen.round(...at(-56, -204), 16, 18, { fill: HAIR });
     pen.round(...at(56, -204), 16, 18, { fill: HAIR });
@@ -125,6 +111,44 @@ export function mia(
       ]),
       { fill: HAIR },
     );
+    // The arm in front says what she is doing. Drawn over her hair, and reaching past it:
+    // a hand that is waved goes where her bunches are, and would be lost behind them.
+    const arm: Record<MiaPose, Pt[]> = {
+      wave: [
+        [22, -160],
+        [54, -178],
+        [82, -214],
+      ],
+      point: [
+        [22, -160],
+        [58, -154],
+        [92, -166],
+      ],
+      stand: [
+        [22, -160],
+        [42, -128],
+        [38, -98],
+      ],
+      cheer: [
+        [22, -162],
+        [56, -176],
+        [86, -206],
+      ],
+    };
+    // An arm and its hand are one stroke, from the shoulder: a hand drawn apart would be
+    // left behind by an arm that swings.
+    pen.limb(all(arm[pose]), 8, { fill: SKIN, ...swing });
+    if (pose === "cheer") {
+      pen.limb(
+        all([
+          [-22, -162],
+          [-56, -176],
+          [-86, -206],
+        ]),
+        8,
+        { fill: SKIN, ...swing },
+      );
+    }
     // Her face.
     pen.wash(
       all([
@@ -158,7 +182,8 @@ export function mia(
         { width: 3 },
       );
     }
-  });
+  };
+  pen.together("mia", draw, undefined, dancing ? DANCE : undefined);
 }
 
 const FEATHER = "#ffd43b";
@@ -168,7 +193,13 @@ const BELLY = "#fff3bf";
 
 export type PipPose = "stand" | "flap";
 
-/** Pip: a small round yellow bird. About 100 tall. */
+/**
+ * Pip: a small round yellow bird. About 100 tall.
+ *
+ * A bird is never quite still: the whole of it bobs, or dances when `dancing`, and a wing
+ * that is up flaps — on the body that bobs, since the wing's motion is its own and the
+ * body's is the group's.
+ */
 export function pip(
   pen: Pen,
   x: number,
@@ -176,10 +207,11 @@ export function pip(
   facing: 1 | -1,
   pose: PipPose,
   speaking = false,
+  dancing = false,
 ): void {
   const at = (lx: number, ly: number): Pt => [x + lx * facing, y + ly];
   const all = (points: readonly Pt[]): Pt[] => points.map(([lx, ly]) => at(lx, ly));
-  pen.together("pip", () => {
+  const draw = () => {
     // Its legs and feet.
     pen.line(
       all([
@@ -222,7 +254,8 @@ export function pip(
       ]),
       BELLY,
     );
-    // Its wing: folded, or up in the air.
+    // Its wing: folded, or up in the air and flapping. Drawn from where it joins the body,
+    // which is what it turns about.
     pen.shape(
       pose === "flap"
         ? all([
@@ -237,7 +270,7 @@ export function pip(
             [-22, -32],
             [-4, -46],
           ]),
-      { fill: WING },
+      { fill: WING, ...(pose === "flap" ? { motion: FLAP } : {}) },
     );
     // The tuft on its head.
     pen.line(
@@ -282,5 +315,6 @@ export function pip(
     }
     pen.round(...at(18, -64), 10, 10, { fill: "#ffffff", width: 3 });
     pen.dot(...at(21, -64), 4);
-  });
+  };
+  pen.together("pip", draw, undefined, dancing ? DANCE : BOB);
 }

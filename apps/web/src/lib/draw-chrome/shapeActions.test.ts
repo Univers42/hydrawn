@@ -552,7 +552,7 @@ describe("the Animate and Scene sections", () => {
   // Ours: the oracle animates nothing. Whether a selection can enter, and whether it is
   // scenes, is the engine's answer (`selectionStyle().enter` / `.scene`), and these two
   // flags are that answer and nothing more.
-  const entering = { kind: "draw", speed: "normal", with: false };
+  const entering = { kind: "draw", speed: "normal", with: false, motion: null, motionMixed: false };
   const timed = { hold: 1200, transition: "fly" };
 
   it("offers Animate exactly when the engine says something selected can enter", () => {
@@ -563,6 +563,42 @@ describe("the Animate and Scene sections", () => {
       getShapeActions("select", { ...factsOf([el("rectangle")]), enter: null }, "").animate,
     ).toBe(false);
     expect(actions("rectangle").animate, "a tool has nothing to animate yet").toBe(false);
+  });
+
+  it("offers a pace and an amount only for a selection that moves", () => {
+    const of = (enter: SelectionFacts["enter"]) =>
+      getShapeActions("select", { ...factsOf([el("freedraw")]), enter }, "");
+    const moving = of({ ...entering, motion: "bob" });
+    expect([moving.motionPace, moving.motionAmount]).toEqual([true, true]);
+    const still = of(entering);
+    expect([still.motionPace, still.motionAmount], "still: nothing to pace").toEqual([
+      false,
+      false,
+    ]);
+    // A selection that moves in more than one way reads `motion: null` too: the engine
+    // sets a pace only with a kind, and there is no one kind to say.
+    const differing = { ...entering, motionMixed: true };
+    const mixed = of(differing);
+    expect([mixed.motionPace, mixed.motionAmount], "mixed").toEqual([false, false]);
+    const nothing = of(null);
+    expect([nothing.motionPace, nothing.motionAmount], "nothing can enter").toEqual([false, false]);
+  });
+
+  it("offers moving as one only for a whole group that moves", () => {
+    const of = (motion: string | null, wholeGroup?: boolean) =>
+      getShapeActions(
+        "select",
+        {
+          ...factsOf([el("freedraw"), el("freedraw")]),
+          enter: { ...entering, motion },
+          ...(wholeGroup === undefined ? {} : { wholeGroup }),
+        },
+        "",
+      ).motionTogether;
+    expect(of("bob", true)).toBe(true);
+    expect(of("bob", false), "two loose things are not one body").toBe(false);
+    expect(of("bob"), "nobody asked the engine: not a group").toBe(false);
+    expect(of(null, true), "a still group has nothing to do as one").toBe(false);
   });
 
   it("offers Scene exactly when the engine says the selection is scenes", () => {

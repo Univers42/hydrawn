@@ -181,17 +181,68 @@ const figureSchema = z.object({
  * when its scene is played, and a frame's timing as a scene. No oracle — Excalidraw has no
  * animation. The lists mirror the engine's `ENTER_KINDS`, `ENTER_SPEEDS` and
  * `SCENE_TRANSITIONS` (`engine/src/types.ts`).
+ *
+ * The last four entrances move a thing into its place rather than drawing it: it is built
+ * up from below, dropped from above, slid in from the side, or grown from its base.
  */
-export const ENTER_KINDS = ["draw", "fade", "pop", "none"] as const;
+export const ENTER_KINDS = [
+  "draw",
+  "fade",
+  "pop",
+  "none",
+  "build",
+  "drop",
+  "slide",
+  "grow",
+] as const;
 export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
 export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
 /** The longest a scene can be told to stay: ten minutes, the engine's `MAX_HOLD_MS`. */
 export const MAX_SCENE_HOLD_MS = 600_000;
 
+/**
+ * Motion (`engine/crates/draw-engine/src/scene/motion.rs`): how an element that has
+ * arrived keeps moving while its scene is played. No oracle — Excalidraw has no
+ * animation. The lists mirror the engine's `MOTION_KINDS` and `MOTION_AMOUNTS`
+ * (`engine/src/types.ts`); a motion's speed is an entrance's, `ENTER_SPEEDS`.
+ *
+ * Only the words are checked here. What each one does — the pivot, the period, how far —
+ * is the engine's, and a kind that cannot apply to an element (a `wave` on a rectangle) is
+ * the engine's to fall back from, not this schema's to refuse.
+ */
+export const MOTION_KINDS = [
+  "sway",
+  "bob",
+  "drift",
+  "wave",
+  "swing",
+  "flap",
+  "dance",
+  "spin",
+  "pulse",
+  "boil",
+] as const;
+export const MOTION_AMOUNTS = ["small", "normal", "big"] as const;
+/** The most motions one element carries: the panel writes one, a script may write three. */
+export const MAX_MOTIONS = 3;
+
 const entranceSchema = z.object({
   kind: z.enum(ENTER_KINDS).optional(),
   speed: z.enum(ENTER_SPEEDS).optional(),
   with: z.boolean().optional(),
+});
+
+/**
+ * One motion. `kind` is required — a motion with none says nothing — and the rest are
+ * optional and undefaulted, as the engine stores them: an absent speed or amount is
+ * `normal`, an absent `together` is `false` (the element moves by itself, not its group as
+ * one body), and none of them is written for an element that left it at that.
+ */
+const motionSchema = z.object({
+  kind: z.enum(MOTION_KINDS),
+  speed: z.enum(ENTER_SPEEDS).optional(),
+  amount: z.enum(MOTION_AMOUNTS).optional(),
+  together: z.boolean().optional(),
 });
 
 const sceneTimingSchema = z.object({
@@ -319,6 +370,11 @@ export const drawElementSchema = z.object({
   // `dataUrl` once was, and every animation would be gone after a reload.
   enter: entranceSchema.optional(),
   scene: sceneTimingSchema.optional(),
+  // How an element keeps moving once it has arrived, applied in the order listed. The same
+  // story again: optional and undefaulted, so a board saved before motion existed reads
+  // exactly as it did, and declared, or the schema would strip it and everything set
+  // moving would be still after a reload.
+  motion: z.array(motionSchema).max(MAX_MOTIONS).optional(),
   // The picture an image element shows. Without it here zod stripped it on the way in,
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.

@@ -37,6 +37,9 @@ describe("mobileActionBarPlan", () => {
     align: true,
     distribute: true,
     animate: true,
+    motionPace: true,
+    motionAmount: true,
+    motionTogether: true,
     scene: true,
   };
 

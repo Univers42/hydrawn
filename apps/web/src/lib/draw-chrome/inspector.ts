@@ -1,10 +1,13 @@
 import type {
   ArrowType,
   ColorDomain,
+  EnterFacts,
   EnterKind,
   EnterSpeed,
   FigureKind,
   FillStyle,
+  MotionAmount,
+  MotionKind,
   SceneTransition,
   SelectionStyle,
   StrokeStyle,
@@ -247,7 +250,18 @@ export const ENTER_KIND_OPTIONS: Array<{ label: string; value: EnterKind }> = [
   { label: "Fade", value: "fade" },
   { label: "Pop", value: "pop" },
   { label: "None", value: "none" },
+  { label: "Build", value: "build" },
+  { label: "Drop", value: "drop" },
+  { label: "Slide", value: "slide" },
+  { label: "Grow", value: "grow" },
 ];
+
+/**
+ * How many choices the Animate section puts on one line. Eight entrances and eleven ways
+ * of moving do not fit one row of the panel, so they wrap, and they wrap on a grid so the
+ * second line sits under the first. Four is what a five-letter word still fits in.
+ */
+export const ANIMATE_COLUMNS = 4;
 
 export const ENTER_SPEED_OPTIONS: Array<{ label: string; value: EnterSpeed }> = [
   { label: "Slow", value: "slow" },
@@ -266,6 +280,57 @@ export const ENTER_START_OPTIONS: Array<{ label: string; value: EnterStart }> = 
 /** The Start row's value: `null` for a mixed selection, as every row's is. */
 export function enterStart(withPrevious: boolean | null): EnterStart | null {
   return withPrevious === null ? null : withPrevious ? "with" : "after";
+}
+
+/**
+ * Motion: what an element that has arrived keeps doing while its scene is played
+ * (`engine/crates/draw-engine/src/scene/motion.rs`). No oracle. The row's first choice is
+ * not a motion: the engine has no word for standing still, it has no motion at all.
+ */
+export type MotionChoice = "still" | MotionKind;
+
+export const MOTION_KIND_OPTIONS: Array<{ label: string; value: MotionChoice }> = [
+  { label: "Still", value: "still" },
+  { label: "Sway", value: "sway" },
+  { label: "Bob", value: "bob" },
+  { label: "Drift", value: "drift" },
+  { label: "Wave", value: "wave" },
+  { label: "Swing", value: "swing" },
+  { label: "Flap", value: "flap" },
+  { label: "Dance", value: "dance" },
+  { label: "Spin", value: "spin" },
+  { label: "Pulse", value: "pulse" },
+  { label: "Boil", value: "boil" },
+];
+
+/** A motion's pace is an entrance's speed: the same three words and the same factors. */
+export const MOTION_PACE_OPTIONS: Array<{ label: string; value: EnterSpeed }> = [
+  { label: "Slow", value: "slow" },
+  { label: "Normal", value: "normal" },
+  { label: "Fast", value: "fast" },
+];
+
+export const MOTION_AMOUNT_OPTIONS: Array<{ label: string; value: MotionAmount }> = [
+  { label: "Small", value: "small" },
+  { label: "Normal", value: "normal" },
+  { label: "Big", value: "big" },
+];
+
+/**
+ * The Moves row's value. The engine says `motion: null` both for a selection that is
+ * still and for one that moves in more than one way; `motionMixed` tells them apart, and
+ * a mixed one presses nothing, as every row's mixed value does.
+ */
+export function motionChoice(
+  facts: Pick<EnterFacts, "motion" | "motionMixed">,
+): MotionChoice | null {
+  if (facts.motionMixed) return null;
+  return facts.motion ?? "still";
+}
+
+/** What a pick tells the engine: the motion, or `null` to take the motion away. */
+export function motionKind(choice: MotionChoice): MotionKind | null {
+  return choice === "still" ? null : choice;
 }
 
 /**

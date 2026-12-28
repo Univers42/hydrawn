@@ -153,6 +153,8 @@ export interface SceneElement {
   /** A frame's place on the presentation path; absent on a frame nobody placed. */
   pathStep?: number;
   enter?: { kind?: string; speed?: string; with?: boolean };
+  /** How it keeps moving once it has arrived; absent on what nobody set moving. */
+  motion?: { kind: string; speed?: string; amount?: string; together?: boolean }[];
   scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;

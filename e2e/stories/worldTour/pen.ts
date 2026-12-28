@@ -9,15 +9,38 @@
  *
  * Deterministic: the wobble comes from a seeded generator, so the same script is the same
  * drawing, stroke for stroke, every time it runs.
+ *
+ * A stroke can also be told how it **moves** once it is drawn (`docs/reference/motion.md`):
+ * the pen only writes the word — `sway`, `flap`, `wave` — on the element. Where the thing is
+ * at a moment is the engine's to work out, and nothing here computes a position in time.
  */
 
 export type Pt = readonly [number, number];
 
 export interface Entrance {
-  kind?: "draw" | "fade" | "pop" | "none";
+  kind?: "draw" | "fade" | "pop" | "none" | "build" | "drop" | "slide" | "grow";
   speed?: "slow" | "normal" | "fast";
   with?: boolean;
 }
+
+/**
+ * How a thing keeps moving once it has arrived, while its scene is played: the engine's
+ * `Motion` (`engine/src/types.ts`), less `together` — that one is said by where the motion
+ * is given, on a stroke or on a whole `together`.
+ */
+export interface Motion {
+  kind: "sway" | "bob" | "drift" | "wave" | "swing" | "flap" | "dance" | "spin" | "pulse" | "boil";
+  speed?: "slow" | "normal" | "fast";
+  amount?: "small" | "normal" | "big";
+}
+
+/** The most motions the engine reads off one element: its `MAX_MOTIONS`. */
+const MAX_MOTIONS = 3;
+
+const motions = (motion: Motion | readonly Motion[] | undefined): readonly Motion[] => {
+  if (motion === undefined) return [];
+  return "kind" in motion ? [motion] : motion;
+};
 
 export interface StoryElement {
   id: string;
@@ -41,6 +64,11 @@ export interface Ink {
   /** How far the hand strays from the path, in drawing units. */
   wobble?: number;
   enter?: Entrance;
+  /**
+   * How this stroke moves by itself: an arm that swings, a wing that flaps. It turns about
+   * its **first** place — a limb is drawn from the shoulder out.
+   */
+  motion?: Motion | readonly Motion[];
   /** Its opacity, 0 to 100. */
   opacity?: number;
 }
@@ -115,6 +143,17 @@ export class Pen {
    * drawn at `(0, 0)` lands on the frame's corner.
    */
   private readonly frameId: string | null;
+
+  /**
+   * Whether what this pen draws can move. Only what is in a scene does
+   * (`docs/reference/motion.md` › "What moves, and when"), so a pen in no scene writes no
+   * motion at all, whatever it is asked for: the cover's Mia and Pip are drawn by the same
+   * `cast.ts` as the ones in the story, and would otherwise carry a bob and a swing that
+   * nothing ever plays and the panel shows as set.
+   */
+  private get moves(): boolean {
+    return this.frameId !== null;
+  }
   private readonly left: number;
   private readonly top: number;
 
@@ -157,8 +196,18 @@ export class Pen {
    * when the scene is played it arrives as one drawing, its strokes end to end in a single
    * short entrance — `enter` says how, when it is not simply drawn in its turn. A group
    * inside a group belongs to the outer one.
+   *
+   * `motion` is how the whole of it moves **as one body**: a bird that bobs, bobs as a
+   * bird. It is written on every member, marked `together` — the engine reads it off the
+   * first and moves them all about the box round the lot — after whatever a member does by
+   * itself, so a wing flaps on a body that bobs.
    */
-  together(name: string, draw: () => void, enter?: Entrance): void {
+  together(
+    name: string,
+    draw: () => void,
+    enter?: Entrance,
+    motion?: Motion | readonly Motion[],
+  ): void {
     if (this.group !== null) {
       draw();
       return;
@@ -171,6 +220,15 @@ export class Pen {
     // A group enters the way its first member says.
     const leader = this.elements[first];
     if (enter && leader) leader["enter"] = enter;
+    const asOne = motions(motion).map((one) => ({ ...one, together: true }));
+    if (asOne.length === 0 || !this.moves) return;
+    for (const member of this.elements.slice(first)) {
+      const own = (member["motion"] as Motion[] | undefined) ?? [];
+      if (own.length + asOne.length > MAX_MOTIONS) {
+        throw new Error(`${member.id} is moved in more ways than the engine reads`);
+      }
+      member["motion"] = [...own, ...asOne];
+    }
   }
 
   private add(type: string, x: number, y: number, width: number, height: number, ink: Ink) {
@@ -201,26 +259,37 @@ export class Pen {
     };
     if (this.frameId !== null) element["frameId"] = this.frameId;
     if (ink.enter) element["enter"] = ink.enter;
+    const own = motions(ink.motion);
+    if (own.length > 0 && this.moves) element["motion"] = own.map((one) => ({ ...one }));
     this.elements.push(element);
     return element;
   }
 
-  private stroke(places: readonly Pt[], closed: boolean, ink: Ink): StoryElement {
-    const wobble = ink.wobble ?? 1.2;
+  /** The pen's path as a hand follows it: a little off it, and never twice the same way. */
+  private wobbled(points: readonly Pt[], wobble: number): [number, number][] {
     const [phaseX, phaseY] = [this.random() * 7, this.random() * 7];
     const [paceX, paceY] = [28 + this.random() * 24, 34 + this.random() * 26];
     let travelled = 0;
-    let before: [number, number] | null = null;
-    const samples = path(places, closed, ink.sharp ?? false).map((point) => {
+    let before: Pt | null = null;
+    return points.map((point) => {
       if (before) travelled += Math.hypot(point[0] - before[0], point[1] - before[1]);
       before = point;
       return [
         point[0] + wobble * Math.sin(travelled / paceX + phaseX),
         point[1] + wobble * Math.cos(travelled / paceY + phaseY),
-      ] as [number, number];
+      ];
     });
+  }
+
+  private stroke(places: readonly Pt[], closed: boolean, ink: Ink): StoryElement {
+    const samples = this.wobbled(path(places, closed, ink.sharp ?? false), ink.wobble ?? 1.2);
     // A loop ends exactly where it began, or it is not one and takes no colour.
     if (closed) samples[samples.length - 1] = [samples[0]![0], samples[0]![1]];
+    return this.drawn(samples, ink);
+  }
+
+  /** A freehand stroke through `samples`, which are where the pen was. */
+  private drawn(samples: [number, number][], ink: Ink): StoryElement {
     samples.forEach((point, index) => {
       samples[index] = this.placed(point);
     });
@@ -250,6 +319,78 @@ export class Pen {
   /** A closed line round `places`, coloured in when `ink.fill` is given. */
   shape(places: readonly Pt[], ink: Ink = {}): StoryElement {
     return this.stroke(places, true, ink);
+  }
+
+  /**
+   * A limb with what is on the end of it — an arm and its hand — as **one** stroke: out
+   * along the limb, round the hand, and back the way it came. One stroke, because a stroke
+   * that swings is bent about its first place by the engine, and a hand drawn apart would
+   * be left in the air by the arm that carried it. And a closed one, ending where it began,
+   * so the hand takes its colour: the way out and the way back enclose nothing.
+   */
+  limb(places: readonly Pt[], radius: number, ink: Ink = {}): StoryElement {
+    const hand = places[places.length - 1]!;
+    const before = places[places.length - 2]!;
+    // The wrist: where the limb meets the hand, on the side it comes from.
+    const from = Math.atan2(before[1] - hand[1], before[0] - hand[0]);
+    const round = (angle: number): Pt => [
+      hand[0] + radius * Math.cos(angle),
+      hand[1] + radius * Math.sin(angle),
+    ];
+    const out = this.wobbled(
+      path([...places.slice(0, -1), round(from)], false, ink.sharp ?? false),
+      ink.wobble ?? 1.2,
+    );
+    const turns = Math.max(8, Math.ceil((radius * Math.PI * 2) / STEP));
+    const samples: [number, number][] = [...out];
+    for (let turn = 1; turn < turns; turn += 1) {
+      const [px, py] = round(from + (turn / turns) * Math.PI * 2);
+      samples.push([px, py]);
+    }
+    for (let back = out.length - 1; back >= 0; back -= 1) {
+      samples.push([out[back]![0], out[back]![1]]);
+    }
+    return this.drawn(samples, ink);
+  }
+
+  /**
+   * A block with straight sides and `corners`: a stone, a brick. Coloured in when
+   * `ink.fill` is given.
+   *
+   * Not `shape` with `sharp`, though it is nearly that. The engine fills a freehand line
+   * from an outline it first simplifies and then rounds between what is left
+   * (`render/path_data.rs` › `freehand_outline`, `smooth_closed_outline`): right for a
+   * line a hand drew, which is never straight, but a side that is perfectly straight is
+   * reduced to its two ends, and the rounding then cuts every corner off from the middle
+   * of one side to the middle of the next — a brick comes out a cushion. So each side
+   * bows out by a hair, from a little after one corner to a little before the next: enough
+   * that the points beside a corner are kept, and the corner with them.
+   */
+  block(corners: readonly Pt[], ink: Ink = {}): StoryElement {
+    // How far from a corner a side starts to bow, and by how much.
+    const [near, bow] = [10, 2.4];
+    // Twice the area, signed: which way round the corners go, and so which side is out.
+    const turning = corners.reduce((sum, [x, y], index) => {
+      const [nx, ny] = corners[(index + 1) % corners.length]!;
+      return sum + (x * ny - nx * y);
+    }, 0);
+    const out = turning > 0 ? 1 : -1;
+    const places: Pt[] = [];
+    corners.forEach((corner, index) => {
+      const next = corners[(index + 1) % corners.length]!;
+      const [dx, dy] = [next[0] - corner[0], next[1] - corner[1]];
+      const length = Math.hypot(dx, dy);
+      const [ux, uy] = [dx / length, dy / length];
+      const bowed = (along: number): Pt => [
+        corner[0] + ux * along + uy * bow * out,
+        corner[1] + uy * along - ux * bow * out,
+      ];
+      places.push(corner);
+      // A side too short for two takes one, in its middle.
+      if (length > near * 3) places.push(bowed(near), bowed(length - near));
+      else places.push(bowed(length / 2));
+    });
+    return this.stroke(places, true, { ...ink, sharp: true });
   }
 
   /** A dashed line through `places`, curved: a route on a map. */

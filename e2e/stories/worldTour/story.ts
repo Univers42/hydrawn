@@ -1,5 +1,5 @@
 import { mia, pip } from "./cast.ts";
-import { INK, Pen, scene, type Entrance, type Pt, type StoryElement } from "./pen.ts";
+import { INK, Pen, scene, type Entrance, type Motion, type Pt, type StoryElement } from "./pen.ts";
 
 /**
  * "Mia & Pip go around the world": a story in seven scenes, drawn by a script.
@@ -17,6 +17,12 @@ import { INK, Pen, scene, type Entrance, type Pt, type StoryElement } from "./pe
  *
  * The order things are drawn in here is the order they are drawn in on screen, and each
  * `together` is one entrance.
+ *
+ * **And a scene that is held is alive** (`docs/reference/motion.md`): the bird bobs and
+ * flaps, a cloud drifts, the sea moves like water, the two of them dance in Brazil. And
+ * drawing is not the only way to arrive: in Egypt the great pyramid is built, stone by
+ * stone from the ground up. All of it is a word on an element — where a thing is at a
+ * moment is the engine's.
  */
 
 const SLOW = { speed: "slow" } as const;
@@ -24,6 +30,12 @@ const SLOW = { speed: "slow" } as const;
 const WITH = { with: true } as const;
 const POP = { kind: "pop" } as const;
 const POP_WITH = { kind: "pop", with: true } as const;
+/** Raised from below, piece by piece, slowly enough to see each stone go on. */
+const BUILD = { kind: "build", speed: "slow" } as const;
+const DROP = { kind: "drop" } as const;
+const DROP_WITH = { kind: "drop", with: true } as const;
+/** Water. */
+const WAVE: Motion = { kind: "wave" };
 
 /** A scene's size: sixteen by nine. */
 const WIDE = 1280;
@@ -78,6 +90,7 @@ function ground(pen: Pen, colour: string): void {
   });
 }
 
+/** The sun, disc and rays: it pulses as one, about its middle. */
 function sun(pen: Pen, cx: number, cy: number, radius: number, colour: string): void {
   pen.together(
     "sun",
@@ -95,10 +108,12 @@ function sun(pen: Pen, cx: number, cy: number, radius: number, colour: string): 
       }
     },
     WITH,
+    { kind: "pulse", amount: "big" },
   );
 }
 
-function cloud(pen: Pen, x: number, y: number): void {
+/** A cloud, which drifts. `motion` so that two in one sky do not go as one. */
+function cloud(pen: Pen, x: number, y: number, motion: Motion): void {
   pen.shape(
     [
       [x, y + 30],
@@ -110,10 +125,15 @@ function cloud(pen: Pen, x: number, y: number): void {
       [x + 122, y + 48],
       [x + 30, y + 50],
     ],
-    { fill: "#f1f3f5", width: 3 },
+    { fill: "#f1f3f5", width: 3, motion },
   );
 }
 
+/**
+ * A palm. The whole of it sways about its foot, and each leaf swings from the top of the
+ * trunk — a swing and not a sway of its own, which would turn the leaf about the bottom of
+ * its own box and off the trunk it grows from.
+ */
 function palm(pen: Pen, x: number): void {
   pen.together(
     "palm",
@@ -142,11 +162,12 @@ function palm(pen: Pen, x: number): void {
             [top[0] + dx, top[1] + dy],
             [top[0] + dx * 0.45, top[1] + dy * 0.4 + 4],
           ],
-          { fill: "#51cf66", width: 3 },
+          { fill: "#51cf66", width: 3, motion: { kind: "swing", speed: "slow", amount: "small" } },
         );
       });
     },
     WITH,
+    { kind: "sway", amount: "small" },
   );
 }
 
@@ -165,7 +186,7 @@ function star(pen: Pen, cx: number, cy: number, radius: number, enter: Entrance)
   pen.shape(points, { fill: "#ffd43b", stroke: "#f59f00", width: 3, sharp: true, enter });
 }
 
-/** A note of music, drawn: its head, its stem and its flag, as one thing. */
+/** A note of music, drawn: its head, its stem and its flag, as one thing that bobs. */
 function note(pen: Pen, x: number, y: number, enter: Entrance): void {
   const ink = "#ae3ec9";
   pen.together(
@@ -189,6 +210,7 @@ function note(pen: Pen, x: number, y: number, enter: Entrance): void {
       );
     },
     enter,
+    { kind: "bob", amount: "big" },
   );
 }
 
@@ -385,12 +407,12 @@ function france(): StoryElement[] {
   pen.together(
     "sky",
     () => {
-      cloud(pen, 560, 90);
-      cloud(pen, 900, 150);
+      cloud(pen, 560, 90, { kind: "drift" });
+      cloud(pen, 900, 150, { kind: "drift", amount: "big" });
     },
     WITH,
   );
-  // The flag: blue, white, red.
+  // The flag: blue, white, red. Pole and cloth sway as one.
   pen.together(
     "flag",
     () => {
@@ -400,18 +422,19 @@ function france(): StoryElement[] {
       ]);
       ["#339af0", "#ffffff", "#fa5252"].forEach((colour, index) => {
         const left = 1150 + index * 30;
-        pen.shape(
+        pen.block(
           [
             [left, 380],
             [left + 30, 380],
             [left + 30, 440],
             [left, 440],
           ],
-          { fill: colour, sharp: true, width: 3 },
+          { fill: colour, width: 3 },
         );
       });
     },
     WITH,
+    { kind: "sway" },
   );
   mia(pen, 700, GROUND, -1, "point", true);
   pip(pen, 940, GROUND, -1, "flap");
@@ -427,57 +450,73 @@ function egypt(): StoryElement[] {
   const pen = page("egypt", 44);
   ground(pen, "#ffe8a3");
   sun(pen, 1170, 110, 46, "#ffd43b");
-  // The great pyramid, its side in shadow, and its stones; and a smaller one further off.
-  pen.together("pyramids", () => {
-    pen.shape(
-      [
-        [90, GROUND],
-        [360, 220],
-        [630, GROUND],
-      ],
-      { fill: "#ffd43b", sharp: true },
-    );
-    pen.wash(
-      [
-        [360, 228],
-        [622, GROUND - 8],
-        [452, GROUND - 8],
-      ],
-      "#f59f00",
-      { sharp: true },
-    );
-    const courses: [number, number, number][] = [
-      [300, 190, 420],
-      [380, 150, 482],
-      [460, 118, 540],
+  // The great pyramid is not drawn: it is built. Six courses of stone, the lowest first
+  // and the cap last, each one a lit block and the block of the side in shadow, in one
+  // group that enters with `build` — so each rises into its place from under the one
+  // before it. The order here is the order they go on.
+  const apex: Pt = [360, 220];
+  const half = 270;
+  // Where the lit face meets the one in shadow, at the foot.
+  const ridge = 452;
+  const COURSES = 6;
+  // The pyramid's left edge, its ridge and its right edge at a level, 0 at the foot.
+  const across = (level: number): [number, number, number, number] => {
+    const up = level / COURSES;
+    return [
+      apex[0] - half * (1 - up),
+      ridge + (apex[0] - ridge) * up,
+      apex[0] + half * (1 - up),
+      GROUND + (apex[1] - GROUND) * up,
     ];
-    courses.forEach(([level, left, right]) => {
-      pen.line(
-        [
-          [left + 80, level],
-          [right, level],
-        ],
-        { width: 2, stroke: "#e67700" },
-      );
-    });
-    pen.shape(
-      [
-        [520, GROUND],
-        [690, 370],
-        [860, GROUND],
-      ],
-      { fill: "#ffe066", sharp: true },
-    );
-    pen.wash(
-      [
-        [690, 378],
-        [852, GROUND - 8],
-        [752, GROUND - 8],
-      ],
-      "#fab005",
-      { sharp: true },
-    );
-  });
+  };
+  pen.together(
+    "pyramid",
+    () => {
+      for (let course = 0; course < COURSES; course += 1) {
+        const [left, middle, right, foot] = across(course);
+        const [topLeft, topMiddle, topRight, top] = across(course + 1);
+        const lit: Pt[] = [
+          [left, foot],
+          [topLeft, top],
+          [topMiddle, top],
+          [middle, foot],
+        ];
+        const shadowed: Pt[] = [
+          [middle, foot],
+          [topMiddle, top],
+          [topRight, top],
+          [right, foot],
+        ];
+        // The cap comes to a point: three corners, not four.
+        if (course + 1 === COURSES) {
+          lit.splice(2, 1);
+          shadowed.splice(2, 1);
+        }
+        pen.block(lit, { fill: "#ffd43b", width: 3 });
+        pen.block(shadowed, { fill: "#f59f00", width: 3 });
+      }
+    },
+    BUILD,
+  );
+  // And a smaller one further off, which is dropped into place: its lit face and the one
+  // in shadow at the same moment, so it lands as one thing. Not a group — a group that
+  // drops, drops piece by piece.
+  pen.block(
+    [
+      [520, GROUND],
+      [690, 370],
+      [752, GROUND],
+    ],
+    { fill: "#ffe066", enter: DROP },
+  );
+  pen.block(
+    [
+      [752, GROUND],
+      [690, 370],
+      [860, GROUND],
+    ],
+    { fill: "#fab005", enter: DROP_WITH },
+  );
   palm(pen, 1160);
   mia(pen, 930, GROUND + 10, -1, "point", true);
   pip(pen, 690, 372, 1, "stand", true);
@@ -576,11 +615,18 @@ function japan(): StoryElement[] {
     [620, 300],
   ];
   petals.forEach(([cx, cy], index) => {
+    // No two quite alike: one goes further, the next rises and falls more slowly.
+    const drift: Motion =
+      index % 2 === 0
+        ? { kind: "drift", speed: "fast", amount: "big" }
+        : { kind: "drift", speed: "fast" };
+    const bob: Motion = index % 2 === 0 ? { kind: "bob" } : { kind: "bob", speed: "slow" };
     pen.round(cx, cy, 11, 9, {
       fill: "#fcc2d7",
       stroke: "#f06595",
       width: 2,
       enter: index === 0 ? POP : POP_WITH,
+      motion: [drift, bob],
     });
   });
   mia(pen, 760, GROUND + 14, -1, "point", true);
@@ -596,7 +642,8 @@ function japan(): StoryElement[] {
 /** Scene 6 — Brazil: the sea, the Sugarloaf, and a dance. */
 function brazil(): StoryElement[] {
   const pen = page("brazil", 66);
-  // The sea first, then the beach over the front of it.
+  // The sea first, then the beach over the front of it. Water moves like water: a crest
+  // travels along its edge, and along each of the waves drawn on it.
   pen.wash(
     [
       [14, 430],
@@ -605,7 +652,7 @@ function brazil(): StoryElement[] {
       [14, GROUND - 2],
     ],
     "#a5d8ff",
-    { sharp: true },
+    { sharp: true, motion: WAVE },
   );
   ground(pen, "#ffec99");
   sun(pen, 1090, 150, 58, "#ffd43b");
@@ -648,8 +695,10 @@ function brazil(): StoryElement[] {
           [wx + 32, wy],
           [wx + 48, wy - 9],
           [wx + 64, wy],
+          [wx + 80, wy - 9],
+          [wx + 96, wy],
         ],
-        { stroke: "#339af0", width: 3 },
+        { stroke: "#339af0", width: 3, motion: WAVE },
       );
     });
   });
@@ -659,8 +708,9 @@ function brazil(): StoryElement[] {
     pen.round(470, GROUND + 40, 24, 24, { fill: "#ffffff", width: 3 });
     pen.dot(470, GROUND + 40, 8);
   });
-  mia(pen, 700, GROUND + 56, 1, "cheer", true);
-  pip(pen, 930, GROUND + 56, -1, "flap", true);
+  // "Cha-cha!": the two of them dance, to the same beat.
+  mia(pen, 700, GROUND + 56, 1, "cheer", true, true);
+  pip(pen, 930, GROUND + 56, -1, "flap", true, true);
   // Music in the air.
   const notes: Pt[] = [
     [830, 360],

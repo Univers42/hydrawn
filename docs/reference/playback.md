@@ -3,7 +3,8 @@
 `CLAUDE.md` points here. A board can be played scene by scene, each element coming in as if
 drawn by hand. **No oracle**: Excalidraw animates nothing, so this is a fresh design, built
 on the presentation (`docs/reference/presentation.md`) and recorded by the recorder
-(`docs/reference/recording.md`).
+(`docs/reference/recording.md`). What a thing does once it has arrived — a cloud that
+drifts, a wing that flaps — is `docs/reference/motion.md`.
 
 ## The one idea
 
@@ -12,13 +13,14 @@ the order they were drawn.** Array order is creation order and z-order
 (`docs/reference/zorder.md`), so a board she drew top to bottom plays top to bottom with
 nothing set. The settings are the three ways to depart from that.
 
-| setting                      | where      | what it changes                                                              |
-| ---------------------------- | ---------- | ---------------------------------------------------------------------------- |
-| Enter: Draw, Fade, Pop, None | an element | how it comes in. Draw traces it; None is there from the scene's first moment |
-| Start: After, With           | an element | whether it waits for the one before it, or starts with it                    |
-| Speed: Slow, Normal, Fast    | an element | how long its entrance takes                                                  |
-| Stays for                    | a frame    | how long the finished scene is held before the next                          |
-| Then: Fly, Cut               | a frame    | how the scene gives way: the presentation's flight, or at once               |
+| setting                         | where      | what it changes                                                              |
+| ------------------------------- | ---------- | ---------------------------------------------------------------------------- |
+| Enter: Draw, Fade, Pop, None    | an element | how it comes in. Draw traces it; None is there from the scene's first moment |
+| Enter: Build, Drop, Slide, Grow | an element | it arrives whole, and moves into its place (below)                           |
+| Start: After, With              | an element | whether it waits for the one before it, or starts with it                    |
+| Speed: Slow, Normal, Fast       | an element | how long its entrance takes                                                  |
+| Stays for                       | a frame    | how long the finished scene is held before the next                          |
+| Then: Fly, Cut                  | a frame    | how the scene gives way: the presentation's flight, or at once               |
 
 An element nobody has animated stores nothing. A board saved before any of this reads
 exactly as it did.
@@ -33,6 +35,7 @@ clock and nothing else, as it does for the presentation's flight.
 | ---------------------------------------------------------------------------- | -------------------------------------------------------- |
 | the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`        |
 | drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                          |
+| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`    |
 | the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                        |
 | painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced` |
 | the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`    |
@@ -68,6 +71,41 @@ strength, a part at a time.
   fades or pops in, it does as its shape does.
 - **A picture, a page, a note**: nothing to trace, so Draw fades them in.
 
+### Arriving without being drawn
+
+Drawing a line little by little is one way to bring a thing in. Four entrances bring it in
+**whole and opaque, and move it into its place** — as Fade and Pop are entrances of a
+finished thing, not tracings of one.
+
+| Enter | what                                                                                                                                                                    | how long |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Build | rises into place from below, by its own height and 24 units more, easing out. Over the first quarter it goes from clear to opaque, so it does not show under the ground | 420 ms   |
+| Drop  | falls into place from 260 units above and bounces once                                                                                                                  | 520 ms   |
+| Slide | comes in from 320 units to the left, easing out                                                                                                                         | 420 ms   |
+| Grow  | grows from the middle of the bottom of its box as it stands, turned or not, to 6% over its size and back                                                                | 420 ms   |
+
+- **A group that is built is built piece by piece.** Its members go one after another, end
+  to end, in the order they are in — put the bottom course first — each for an equal share,
+  the whole of it in 1,100 ms (`GROUP_BUILD_MS`) and never slower than its members one by
+  one. The same for a group that drops.
+- **A group that slides or grows goes together**, every member over the same moment, as a
+  group that fades does. Each member grows about its own base: the reveal carries no box of
+  the group.
+- **"Its box" is the box as it stands**, for the height a built thing rises by and for the
+  base a grown one grows from alike (`render/reveal.rs` › `arriving`). A thing turned on its
+  side or on its head still comes up from the ground under it. A motion's pivot is the
+  other way about: a sway turns about the thing's own base, turned with it.
+- **A label travels with its piece**: it has its shape's cue and goes as far as the shape
+  does.
+- **The scene's frame cuts it off.** What starts outside the frame — a sign sliding in — is
+  not seen until it crosses the edge (`engine/frame.rs` › `clip_what_the_show_moves`).
+- A length is in drawing units and is multiplied by the element's unit, like every other
+  (`docs/reference/dynamic-size.md` › "Depth").
+
+Where the thing is at each moment is `render/reveal.rs` › `arrival`, pure and tested
+natively. The painter asks `placed` for one matrix, the entrance's with any motion in front
+of it (`docs/reference/motion.md`).
+
 ### The pace
 
 **Measured, not chosen.** The timings are the ones of the series the look is modelled on,
@@ -84,6 +122,8 @@ time being built — the wrong way round.
 | a text                            | 30 ms a character                                 |
 | **a group, the whole of it**      | **450 ms**                                        |
 | a fade, a pop                     | 350 ms, 280 ms                                    |
+| a build, a slide, a grow; a drop  | 420 ms; 520 ms                                    |
+| a group that is built or dropped  | 1,100 ms, the whole of it                         |
 | between one entrance and the next | 90 ms                                             |
 | Slow, Fast                        | 1.8 times, half                                   |
 
@@ -212,8 +252,9 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
 - **No pen and no hand.** Nothing follows the tip of the line being drawn.
-- **A character does not move.** An entrance is how a thing arrives; once drawn it is
-  still. Movement is a flipbook, a frame at a time.
+- **A character moves, but does not act.** Once drawn a thing can sway, bob, swing or dance
+  for as long as its scene is held (`docs/reference/motion.md`): a loop, not a performance.
+  A change of pose is still a flipbook, a frame at a time.
 - **No sound.** A voice is recorded over a play with the recorder's microphone
   (`docs/reference/recording.md`), not stored with the scenes.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
@@ -237,9 +278,14 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 ## Tests
 
 - `engine/…/tests/ci_playback.rs` — the timeline, the reveal at a moment, the fields through
-  a scene document, playback writing nothing, the two edits as one step each.
+  a scene document, playback writing nothing, the two edits as one step each; the four
+  travelling entrances' durations, a built group member by member and never slower than its
+  pieces, a group that slides or grows together.
 - `engine/…/tests/ci_reveal.rs` — a path cut by length and on the curve, an outline as its
-  stroked sets in order, a stroke between its samples, a text never cut inside a letter.
+  stroked sets in order, a stroke between its samples, a text never cut inside a letter;
+  where a built, dropped, slid or grown thing is at the start, part-way and the end.
+- `e2e/motion.spec.ts` — read off the canvas: a built group's first piece in place while its
+  last is not there, and a piece on its way up from below.
 - `engine/…/tests/ci_flipbook.rs` — the next frame's place, name, timing and path step; a
   copy's children; a frame in the way stepped over; a cel played whole; the ghost's elements
   and offset, and its absence while playing and in an export.
