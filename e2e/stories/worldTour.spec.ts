@@ -113,6 +113,26 @@ async function writePreview(page: Page, frame: SceneElement): Promise<void> {
   await writeFile(PREVIEW, Buffer.from(data.slice(data.indexOf(",") + 1), "base64"));
 }
 
+/**
+ * An element without the box its text was measured into.
+ *
+ * A text's `width` and `height` are not the script's: the engine lays the text out when
+ * the board loads, with whatever font the browser has in hand at that moment, and writes
+ * what it measured. The file was written on one machine and is read on another — four of
+ * its names measured 120 wide where the file was made and 108 on the CI runner — so
+ * comparing those two numbers compared two browsers' fonts, and failed the build for a
+ * file that was not stale (`docs/reference/browser-tests.md`: never assert on font-metric
+ * pixels). Everything the script decides — the words, where they start, their size, their
+ * colour, their order — is still held to the file exactly.
+ */
+function withoutTextBox(element: SceneElement): SceneElement {
+  if (element.type !== "text") return element;
+  const unmeasured: Partial<SceneElement> = { ...element };
+  delete unmeasured.width;
+  delete unmeasured.height;
+  return unmeasured as SceneElement;
+}
+
 test("the story is seven scenes in order, drawn by the script, and plays itself in", async ({
   page,
 }) => {
@@ -159,9 +179,9 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
     elements: SceneElement[];
   };
   expect(
-    kept.elements,
+    kept.elements.map(withoutTextBox),
     "worldTour.osidraw.json is stale: regenerate it (docs/reference/stories.md)",
-  ).toEqual(exported.elements);
+  ).toEqual(exported.elements.map(withoutTextBox));
 
   // At rest a scene is its drawing. France has a tower in it.
   await lookAt(page, frame("France"));
