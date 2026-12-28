@@ -76,6 +76,12 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
   enough for an attached arrow. An arrow can carry a \`label\`.
 - **line** — like an arrow with no heads and no attachment; x, y, width, height, or
   \`points\` for bends.
+- **freedraw** — a pen stroke, for anything that is not a box or a straight line: a
+  curve, a squiggle, a hand-drawn shape, a sketch of a thing. Give x, y and \`points\`,
+  relative to them and starting at [0, 0]; the stroke passes through every point in
+  order, so a smooth curve wants a point every 5–15 units and a sharp corner wants one
+  exactly on it. One stroke is one continuous line: lift the pen by starting another
+  element. \`strokeColor\` and \`strokeWidth\` apply; a stroke has no fill and no label.
 - \`id\` is a name you choose, used only inside one call so arrows can name shapes. The
   board assigns its own ids, which get_board and the tool answers report.
 
@@ -110,6 +116,22 @@ Sizes that read well: boxes about 160–220 wide and 60–90 tall for a short la
 60–120 between boxes that an arrow connects, more when the arrow has a label; align boxes
 on shared rows and columns.
 
+## Sketching freehand
+
+A drawing of a thing — a cat, a cloud, a signature, an underline, a circled word — is
+strokes. Work it out as a person would draw it: a few long confident strokes for the
+outline, then shorter ones for detail, each its own \`freedraw\` element in one
+add_elements call so the whole sketch is one undo step.
+
+\`\`\`json
+{ "type": "freedraw", "x": 0, "y": 0, "strokeColor": "#1971c2", "strokeWidth": 2,
+  "points": [[0,0],[12,-14],[30,-20],[48,-14],[60,0],[48,14],[30,20],[12,14],[0,0]] }
+\`\`\`
+
+Compute the points (a circle is cos and sin; a wave is a sine; a curve is a few dozen
+steps along it) rather than guessing them one by one, then **screenshot and look**: a
+sketch is the kind of drawing that most needs a second pass.
+
 ## Style
 
 Defaults are a black hand-drawn outline with no fill. To colour:
@@ -134,7 +156,7 @@ small legend when it is not obvious.
 
 - Resize or rotate something that is already on the board: delete it and add it again at
   the size you want. (Arrows attached to a deleted shape are let go, not deleted.)
-- Images, frames, freehand strokes.
+- Images and frames.
 
 ## Manners
 

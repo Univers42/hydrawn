@@ -315,6 +315,59 @@ describe("add_elements", () => {
   });
 });
 
+describe("add_elements, freehand", () => {
+  const wave = Array.from({ length: 40 }, (_, i) => [i * 5, Math.round(Math.sin(i / 3) * 20)]);
+
+  it("draws a stroke through the points it is given, in either way of placing", async () => {
+    const board = new FakeBoard();
+    const centred = dataOf(
+      await runTool(board, "add_elements", {
+        elements: [{ type: "freedraw", x: 0, y: 0, points: wave, strokeColor: "#1971c2" }],
+      }),
+    );
+    expect((centred.added as { type: string }[])[0]).toMatchObject({ type: "freedraw" });
+    const stroke = board.elements.at(-1)!;
+    expect(stroke.points).toEqual(wave);
+
+    board.elements = [stored("there")];
+    await runTool(board, "add_elements", {
+      exact: true,
+      elements: [{ type: "freedraw", x: 500, y: 300, points: wave }],
+    });
+    expect(board.placed[0]![0]).toMatchObject({ type: "freedraw", x: 500, y: 300, points: wave });
+  });
+
+  it.each([
+    ["a stroke with no points", { type: "freedraw", x: 0, y: 0 }],
+    ["a stroke of one point", { type: "freedraw", x: 0, y: 0, points: [[0, 0]] }],
+    [
+      "a stroke with a label",
+      {
+        type: "freedraw",
+        x: 0,
+        y: 0,
+        points: [
+          [0, 0],
+          [1, 1],
+        ],
+        label: { text: "x" },
+      },
+    ],
+    [
+      "more points than a stroke may hold",
+      { type: "freedraw", x: 0, y: 0, points: Array.from({ length: 5001 }, (_, i) => [i, 0]) },
+    ],
+    [
+      "a line with a stroke's worth of points",
+      { type: "line", x: 0, y: 0, points: Array.from({ length: 51 }, (_, i) => [i, 0]) },
+    ],
+  ])("refuses %s", async (_what, element) => {
+    const board = new FakeBoard();
+    expect((await runTool(board, "add_elements", { elements: [element] })).ok).toBe(false);
+    expect(board.log).toEqual([]);
+  });
+});
+
 describe("add_mermaid", () => {
   it("places the diagram, brings it into view, and says what was made", async () => {
     const board = new FakeBoard();

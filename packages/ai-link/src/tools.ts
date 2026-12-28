@@ -42,7 +42,7 @@ const colour = { type: "string", description: 'A CSS colour such as "#1971c2", o
 const element = {
   type: "object",
   properties: {
-    type: { enum: ["rectangle", "ellipse", "diamond", "text", "arrow", "line"] },
+    type: { enum: ["rectangle", "ellipse", "diamond", "text", "arrow", "line", "freedraw"] },
     id: {
       type: "string",
       description:
@@ -85,10 +85,10 @@ const element = {
     points: {
       type: "array",
       description:
-        "For an arrow or a line with bends: points relative to its x, y, starting at [0, 0].",
+        "Points relative to its x, y, starting at [0, 0]. For an arrow or a line with bends: up to 50. For a `freedraw` stroke, which is drawn through all of them as a pen would: up to 5000, and required.",
       items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
       minItems: 2,
-      maxItems: 50,
+      maxItems: 5000,
     },
     start: {
       type: "object",

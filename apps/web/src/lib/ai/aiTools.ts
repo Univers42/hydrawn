@@ -45,6 +45,8 @@ const LISTED_ADDED = 150;
 const MAX_ID_CHARS = 100;
 const MAX_COLOUR_CHARS = 40;
 const MAX_POINTS = 50;
+/** A freehand stroke's: a hand's worth of samples, well under the contract's own cap. */
+const MAX_STROKE_POINTS = 5_000;
 
 const BUSY =
   "The board is busy: its owner is typing or in the middle of a gesture. Wait a moment " +
@@ -152,7 +154,7 @@ function getBoard(board: AiBoard, args: Json): ToolResult {
 }
 
 /** What a model may draw. A frame's bounds and a picture's bytes are not its to supply. */
-const DRAWN = ["rectangle", "ellipse", "diamond", "text", "arrow", "line"] as const;
+const DRAWN = ["rectangle", "ellipse", "diamond", "text", "arrow", "line", "freedraw"] as const;
 const ATTACHABLE: ReadonlySet<string> = new Set(["rectangle", "ellipse", "diamond"]);
 const ARROWHEADS = ["arrow", "triangle", "bar", "dot", "none"] as const;
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -225,9 +227,15 @@ function skeleton(value: unknown, index: number): Skeleton {
   else if (el.rounded !== undefined && el.rounded !== false) {
     throw new BadArgs(`${what}.rounded must be true or false`);
   }
+  if (type === "freedraw") {
+    // A stroke is its points: there is no box for it to run across, and no words in it.
+    if (el.points === undefined) throw new BadArgs(`${what} is a freehand stroke: it needs points`);
+    if (el.label !== undefined) throw new BadArgs(`${what} is a freehand stroke: it has no label`);
+  }
   if (el.points !== undefined) {
-    if (!Array.isArray(el.points) || el.points.length < 2 || el.points.length > MAX_POINTS) {
-      throw new BadArgs(`${what}.points must be 2 to ${MAX_POINTS} points`);
+    const most = type === "freedraw" ? MAX_STROKE_POINTS : MAX_POINTS;
+    if (!Array.isArray(el.points) || el.points.length < 2 || el.points.length > most) {
+      throw new BadArgs(`${what}.points must be 2 to ${most} points`);
     }
     out.points = el.points.map((pair: unknown, at) => {
       if (!Array.isArray(pair) || pair.length !== 2) {

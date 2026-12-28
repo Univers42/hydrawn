@@ -246,6 +246,43 @@ test("it adds beside what is there, joins it and moves it, and the person's sele
   bridge.stop();
 });
 
+test("it sketches freehand: strokes land with every point, and one undo takes the sketch back", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+
+  // A circle and a wave, computed as the guide tells an AI to: two pen strokes.
+  const circle = Array.from({ length: 33 }, (_, i) => {
+    const turn = (i / 32) * Math.PI * 2;
+    return [Math.round(60 - 60 * Math.cos(turn)), Math.round(60 * Math.sin(turn))];
+  });
+  const wave = Array.from({ length: 40 }, (_, i) => [i * 6, Math.round(Math.sin(i / 3) * 18)]);
+  const drawing = bridge.call("add_elements", {
+    elements: [
+      { type: "freedraw", x: 0, y: 0, points: circle, strokeColor: "#1971c2" },
+      { type: "freedraw", x: 160, y: 0, points: wave, strokeColor: "#e03131", strokeWidth: 4 },
+    ],
+  });
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  const drawn = await drawing;
+  expect(drawn.isError, JSON.stringify(drawn.content)).toBe(false);
+  await page.keyboard.press("Escape");
+
+  const strokes = (await sceneElements(page)).filter((element) => element.type === "freedraw");
+  expect(strokes.map((stroke) => stroke.points?.length)).toEqual([circle.length, wave.length]);
+  expect(strokes.map((stroke) => stroke.strokeColor)).toEqual(["#1971c2", "#e03131"]);
+  // The engine sized each stroke by its points: nothing here told it a width.
+  expect(strokes[1]!.width).toBeGreaterThan(200);
+
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => sceneElements(page)).toEqual([]);
+  bridge.stop();
+});
+
 test("a stranger playing the link's frames back changes nothing", async ({ page }) => {
   const relay = await aiRelay(page);
   await openApp(page);
