@@ -215,6 +215,26 @@ describe("get_board", () => {
     expect(turned!.angle).toBe(90);
   });
 
+  it("keeps the figures that place an element made far in, where one decimal is none", async () => {
+    // Drawn at 100,000%: two thousandths of a unit across, six hundred units from the
+    // origin. To one decimal it was a thing of no size at 600.
+    const board = new FakeBoard();
+    board.elements = [
+      stored("speck", {
+        x: 599.99402123,
+        y: 3.2,
+        width: 0.0022,
+        height: 0.0013,
+        sizeScale: 0.00001,
+      }),
+      stored("plain", { x: 599.99402123, width: 120.04 }),
+    ];
+    const data = dataOf(await runTool(board, "get_board", {}));
+    const [speck, plain] = data.elements as Record<string, number>[];
+    expect(speck).toMatchObject({ x: 599.994021, y: 3.2, width: 0.0022, height: 0.0013 });
+    expect(plain).toMatchObject({ x: 600, width: 120 });
+  });
+
   it("says where the person is looking, as the engine's camera has it", async () => {
     const data = dataOf(await runTool(new FakeBoard(), "get_board", {}));
     // The canvas's corners through `screenToWorld`: nothing here knows the camera.
