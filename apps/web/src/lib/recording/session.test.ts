@@ -211,6 +211,19 @@ describe("RecordingSession", () => {
     expect(last().notice).toMatch(/nothing was recorded/i);
   });
 
+  it("keeps a video made elsewhere, an export, beside the takes and under the same name", async () => {
+    const { session, store, last } = setup();
+    await session.load();
+    await session.keep(new Blob(["GIF89a…"], { type: "image/gif" }), "gif", 3_000);
+    expect(store.rows[0]).toMatchObject({
+      name: "My-video-2026-12-28-0905.gif",
+      mime: "image/gif",
+      ms: 3_000,
+    });
+    expect(last().recordings.map((r) => r.name)).toEqual(["My-video-2026-12-28-0905.gif"]);
+    expect(last().status).toBe("idle");
+  });
+
   it("toggles: one call starts, the next stops", async () => {
     const { session, last } = setup();
     await session.load();

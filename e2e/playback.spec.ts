@@ -147,7 +147,8 @@ test("playing draws a scene in: what has not begun is not there, and at the end 
 
   // A step by hand takes the show back, and the scene is whole at once.
   await bar(page).getByRole("button", { name: "Exit presentation" }).click();
-  expect(await regionInk(page, await middleOf(page, "a"))).toBeGreaterThan(0.5);
+  // Polled: the camera goes back where it was, and the board repaints on its next frame.
+  await expect.poll(async () => regionInk(page, await middleOf(page, "a"))).toBeGreaterThan(0.5);
 });
 
 test("Record the video plays every scene and stops by itself, with the take kept", async ({

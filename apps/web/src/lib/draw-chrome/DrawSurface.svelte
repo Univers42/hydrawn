@@ -155,6 +155,13 @@
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
   import RecordingPill from "./RecordingPill.svelte";
+  import ExportProgress from "./ExportProgress.svelte";
+  import {
+    EXPORT_LABEL,
+    exportBoard,
+    exportFormats,
+    type ExportFormat,
+  } from "../export/boardExport.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
@@ -2001,6 +2008,59 @@
     beginPlay(0);
   }
 
+  /**
+   * Exporting the board as a video, frame by frame (`export/videoExport.ts`,
+   * `docs/reference/playback.md` › Export). It presents, steps the board through every
+   * picture of the video, and keeps the file with the takes.
+   */
+  let exportable = $state<ExportFormat[]>([]);
+  let exporting = $state<{ format: ExportFormat; fraction: number } | null>(null);
+  let exportCancelled = false;
+
+  async function exportVideo(format: ExportFormat): Promise<void> {
+    if (!engine || !recordingSession || exporting || recording?.status !== "idle") return;
+    if (!presenting) await enterPresent();
+    // The chrome has left and the canvas has its presenting size: now it is the picture.
+    await tick();
+    scenePlayer?.stop();
+    presentAnim?.cancel();
+    const canvas = canvasHost?.querySelector("canvas");
+    const scenes = scenesToPlay(slides, engine.scenePlan());
+    const cameras = scenes.map((scene) => {
+      const bounds = slides.find((slide) => slide.frameId === scene.frameId)?.bounds;
+      return bounds ? fitCamera(bounds, viewportSize(), PRESENT_MARGIN) : engine!.camera;
+    });
+    if (!canvas || scenes.length === 0) {
+      await exitPresent();
+      return;
+    }
+    exportCancelled = false;
+    exporting = { format, fraction: 0 };
+    try {
+      const made = await exportBoard({
+        format,
+        scenes,
+        canvas,
+        deps: {
+          cameraFor: (index) => cameras[index]!,
+          viewport: viewportSize,
+          setCamera: (camera) => engine && setCameraExact(engine, camera),
+          show: (frameId, tMs) => engine?.setPlayback(frameId, tMs),
+          clear: () => engine?.clearPlayback(),
+        },
+        onProgress: (fraction) => (exporting = { format, fraction }),
+        cancelled: () => exportCancelled,
+      });
+      if (made) await recordingSession.keep(made.blob, made.ext, made.durationMs);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : "something went wrong";
+      notify(`The video could not be exported: ${why}.`);
+    } finally {
+      exporting = null;
+      await exitPresent();
+    }
+  }
+
   function onPlayChange(state: PlayerState): void {
     play = state;
     if (state.status === "idle") recordingThePlay = false;
@@ -2174,6 +2234,14 @@
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") return false;
+    // An export is stepping the board through the video: a key must not step it too.
+    // Escape cancels, and nothing else does anything.
+    if (exporting) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") exportCancelled = true;
+      return true;
+    }
     if (presenting) {
       const { action, typed } = presentKey(event.key, typedSlide);
       typedSlide = typed;
@@ -2231,6 +2299,7 @@
     });
     chat = chatSession.current;
     void chatSession.load();
+    void exportFormats().then((formats) => (exportable = formats));
     scenePlayer = new ScenePlayer({
       now: () => performance.now(),
       raf: (run) => requestAnimationFrame(run),
@@ -3228,6 +3297,8 @@
         onPresent={() => void enterPresent()}
         onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
         onRecordVideo={pathStops.length > 0 ? () => void recordVideo() : undefined}
+        exportFormats={pathStops.length > 0 ? exportable : []}
+        onExportVideo={(format) => void exportVideo(format)}
         {recording}
         onRecordToggle={() => void recordingSession?.toggle()}
         onRecordFormat={(format) => recordingSession?.setFormat(format)}
@@ -3295,6 +3366,14 @@
 
   {#if recording?.status === "recording"}
     <RecordingPill elapsedMs={recording.elapsedMs} onStop={() => void recordingSession?.stop()} />
+  {/if}
+
+  {#if exporting}
+    <ExportProgress
+      fraction={exporting.fraction}
+      label={EXPORT_LABEL[exporting.format]}
+      onCancel={() => (exportCancelled = true)}
+    />
   {/if}
 
   {#if presenting && blank}

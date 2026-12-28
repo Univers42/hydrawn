@@ -182,22 +182,31 @@ export class RecordingSession {
       });
       return;
     }
-    const name = recordingFileName(this.deps.title(), this.deps.today(), take.type.ext);
-    const info = { name, bytes: take.blob.size, ms: take.ms };
+    await this.keep(take.blob, take.type.ext, take.ms);
+  }
+
+  /**
+   * Keeps a finished video — a take, or one made elsewhere, an export — under the
+   * drawing's name, and lists it. A file the browser has no room for is not lost: it
+   * stays in hand, named, to be downloaded.
+   */
+  async keep(blob: Blob, ext: string, ms: number): Promise<void> {
+    const name = recordingFileName(this.deps.title(), this.deps.today(), ext);
+    const info = { name, bytes: blob.size, ms };
     try {
       await this.deps.store.add({
         ...info,
         slug: this.deps.slug(),
         id: this.deps.newId(),
-        mime: take.blob.type,
+        mime: blob.type,
         createdAt: this.deps.now(),
-        blob: take.blob,
+        blob,
       });
       this.set({ status: "idle", elapsedMs: 0 });
       await this.refresh();
     } catch (error) {
       // Never lose a take to a full disk: it stays in memory, named, ready to download.
-      this.unsavedBlob = take.blob;
+      this.unsavedBlob = blob;
       const why =
         error instanceof RecordingStoreError && error.reason === "full"
           ? "This browser has no room left to keep the recording"

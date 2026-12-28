@@ -5,8 +5,8 @@ browser and nowhere else. **No oracle**: Excalidraw records nothing, so this is 
 design, like presentation mode.
 
 It is the **live** recorder: it records what the board painted, at the speed it painted it.
-A frame-exact export, which renders a timeline one frame at a time, is a different
-mechanism and is not here yet.
+The frame-exact export, which renders a timeline one frame at a time, is a different
+mechanism: `docs/reference/playback.md` › Export.
 
 ## Where it is
 

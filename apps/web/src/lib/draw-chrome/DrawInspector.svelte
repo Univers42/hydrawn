@@ -19,6 +19,7 @@
   import type { ChatState } from "../chat/session.ts";
   import type { RecordingFormat } from "../recording/recorder.ts";
   import type { RecordingState } from "../recording/session.ts";
+  import type { ExportFormat } from "../export/boardExport.ts";
   import { nextTab, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
   import type { Slide } from "./presentation.ts";
   import { takeFocus } from "./focusHandback.ts";
@@ -109,6 +110,8 @@
     onRecordingRemove = () => {},
     onPlayScenes,
     onRecordVideo,
+    exportFormats = [],
+    onExportVideo = () => {},
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
@@ -174,6 +177,9 @@
     onPlayScenes?: ((fromSelection: boolean) => void) | undefined;
     /** Plays the board from its first scene and records it; unset with no scene to play. */
     onRecordVideo?: (() => void) | undefined;
+    /** The formats the board can be exported in, frame by frame; none with no scene. */
+    exportFormats?: readonly ExportFormat[];
+    onExportVideo?: (format: ExportFormat) => void;
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
@@ -412,6 +418,8 @@
             onDownload={onRecordingDownload}
             onRemove={onRecordingRemove}
             {onRecordVideo}
+            {exportFormats}
+            onExport={onExportVideo}
           />
         </PanelSection>
       {/if}
