@@ -126,6 +126,39 @@ test("mounted in a shadow root, a drawn shape is saved, and destroy gives everyt
   ).toEqual([]);
 });
 
+test("destroy gives the page's nodes back, however often the board is mounted", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  const cdp = await page.context().newCDPSession(page);
+  /** The nodes alive in the page once the collector has run. */
+  const nodes = async (): Promise<number> => {
+    for (let pass = 0; pass < 3; pass++) {
+      await cdp.send("HeapProfiler.collectGarbage");
+      await page.waitForTimeout(50);
+    }
+    return (await cdp.send("Memory.getDOMCounters")).nodes;
+  };
+  const cycle = async (): Promise<void> => {
+    await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+    await expect(page.locator("canvas").first()).toBeVisible();
+    await page.evaluate(() =>
+      (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+    );
+    await expect(page.locator(".hydrawn-board")).toHaveCount(0);
+  };
+
+  // The first cycle loads the engine and the board's styles, which stay.
+  await cycle();
+  const warm = await nodes();
+  for (let mounted = 0; mounted < 10; mounted++) await cycle();
+
+  // A board is about 850 nodes. While the engine kept its canvas after destroy
+  // (Univers42/draw-engine#9), ten cycles left 8 480 of them behind.
+  expect(await nodes()).toBeLessThan(warm + 100);
+});
+
 test("setTheme repaints the mounted board without touching the host's document", async ({
   page,
 }) => {
