@@ -30,6 +30,13 @@ So each is multiplied by a unit that is exactly 1 inside the range:
 | `DrawElement::unit()` (`scene`)    | the element's `sizeScale`, or 1                                   | What the oracle states **about an element**: a label's padding and rounding, the least a font may be, the gap an arrow keeps, a note's floor, a flowchart's gaps, the pads round what an element paints            |
 | `grid_decade(scale)` (`camera.rs`) | `depth_unit` as a power of ten                                    | The grid, which must stay one grid: each finer one divides the one before in ten, so what was put on a line stays on a line                                                                                        |
 
+`text::layout::unit_of(element)` is the same number as `DrawElement::unit()`, under the
+name the zoom to 10,000% gave it when it landed on `main` first (engine `d82eb70`): the
+label, note, binding, text and freehand rules follow the scale through that work, and its
+tests are `tests/ci_deep_zoom.rs`. What this page adds to it is the range past 10,000% and
+under 1%, the gesture's unit, the setting-off case, the grid, elbow arrows, fits, exports,
+the editor, and the clipper under [Where it ends](#where-it-ends).
+
 `tests/ci_depth.rs` is the rule as a test. Each case runs one session twice — the same
 presses at the same pixels — at the oracle's limit and ten thousand times past it, both
 ways, with Dynamic size on and off, and asks for the second scene to be the first with
@@ -56,10 +63,14 @@ was missing is listed in the next section.
 
 Each of these is covered by a session in `ci_depth.rs` unless it says otherwise.
 
-- **Label layout** (`text/layout.rs`): padding, the oracle's whole-unit rounding
-  (`round_at`), the smallest a container may be, the font fit's step and floor.
-- **Sticky notes**: laid out as the note at 100% and scaled back (`sticky_layout`), so its
-  floor of 75, its padding and its font limits need no second copy.
+- **Label layout** (`text/layout.rs`): a container with a scale is laid out as the
+  container it stands for at 100% and the answer scaled back (`depth`, `to_unit`,
+  `from_unit`), so the padding, the oracle's whole-unit rounding, the smallest a container
+  may be and the font fit's step and floor need no second copy. `to_unit` snaps what it
+  divides to a grid of 2^-30: without it a label that fits its box exactly at 100% wrapped
+  a word early at 3000%, on the last bit of a division.
+- **Sticky notes**: the same, in `sticky_layout` — its floor of 75, its padding and its
+  font limits.
 - **Elbow arrows** are routed **in a frame of their own** (`scene/elbow/mod.rs` ›
   `update`): the arrow at the origin, lengths in its own units, the shapes round it copied
   in. The router is 4,000 lines written in world units end to end — it keeps 40 clear of a
@@ -71,11 +82,11 @@ Each of these is covered by a session in `ci_depth.rs` unless it says otherwise.
 - **Measuring** (`DrawEngine::with_measure`): a font outside 1–1000 px is measured at the
   default size and the answer scaled. No browser measures at two ten-thousandths of a
   pixel. Sizes the oracle can store are measured as they are.
-- **Painting text** (`wasm/paint.rs` › `paintable_font`): the same, for drawing. A canvas
-  paints nothing at that size, and refuses two million.
-- **Freehand** (`freehand_path`): the stroke's path is built in the stroke's own units and
-  the context scaled. How fast the pen moves, the simplification and the precision of the
-  written path are all judged at 100%.
+- **Painting text** (`text/font.rs` › `shaped`): the font the text has at 100%, with the
+  canvas scaled. A canvas paints nothing at a fifth of a pixel, and refuses two million.
+- **Freehand** (`render/path_data.rs` › `freehand_outline`): the outline of the stroke at
+  100%, and the canvas scales it. How fast the pen moves, the simplification and the
+  precision of the written path are all judged at 100%.
 - **Detail** (`render/path_data.rs`): `lod_level` goes above 0 now, and a path built for a
   deeper zoom is written with more decimals (`decimals_for`). It used to stop at "full
   detail", which was a third of a _world_ unit: ten pixels of error at 3000%.
@@ -89,8 +100,9 @@ Each of these is covered by a session in `ci_depth.rs` unless it says otherwise.
 - **Exports** (`export/png.rs` › `at_depth`): past the oracle's range a picture is taken at
   the scale its largest subject was made at. At the board's scale a box drawn at
   30,000,000% has no pixel to be exported into.
-- **Rounding** (`normalize_zoom`): six decimal places are six _figures_ at 10%, and that is
-  what is kept under it. With six fixed places the wheel stopped dead near 0.0005%.
+- **Rounding** (`normalize_zoom`): six decimal places are six _figures_ at 10%. Under it
+  there are eight places down to 1% and one more for each decade after. With six fixed
+  places the wheel stopped dead near 0.0005%.
 
 ## What the person sees
 
@@ -105,7 +117,8 @@ Each of these is covered by a session in `ci_depth.rs` unless it says otherwise.
 
 `e2e/depth.spec.ts` draws, labels and strokes at `×100k` and at `÷100k` in a real browser
 and checks the readout, the editor's size on screen and that the label and the stroke are
-painted. Both were blank before `paintable_font` and `freehand_path`.
+painted. Both were blank before the font and the stroke were drawn at 100% and scaled.
+`e2e/deepZoom.spec.ts` reads the same off the canvas at 1% and 10,000%.
 
 ## Where it ends
 
@@ -166,6 +179,8 @@ browser from glyph outlines of the same size. Not measured past 1000×, where it
   coarse for an element made at 1,000,000%. Nothing has been seen to go wrong; nothing
   proves it cannot.
 - **Embeds** are scaled with CSS by the camera's zoom (`embed.ts`). Not looked at.
+- **The SVG export** of what is made past 10,000% or under 1%. `ci_dynamic_size.rs` holds
+  it at those two scales; nothing does further out.
 - **A mixed export**: a picture of a board that holds both ordinary elements and ones made
   far in is taken at the board's scale, and the deep ones are under a pixel in it.
 - **`BUNNY.md` law 4** says the oracle is the spec. This page is where the exception is

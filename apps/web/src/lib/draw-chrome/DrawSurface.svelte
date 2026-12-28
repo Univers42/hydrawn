@@ -99,6 +99,8 @@
     parseEmbedFrames,
     playMessage,
     sandboxFor,
+    CHAT_PANEL_URL,
+    hostPanelOf,
     type EmbedFrame,
   } from "./embed.ts";
   import DrawEmbedModal from "./DrawEmbedModal.svelte";
@@ -159,6 +161,7 @@
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
   import RecordingPill from "./RecordingPill.svelte";
+  import PanelChat from "./PanelChat.svelte";
   import ExportProgress from "./ExportProgress.svelte";
   import {
     EXPORT_LABEL,
@@ -714,6 +717,25 @@
    */
   let chatSession: ChatSession | null = null;
   let chat = $state<ChatState | null>(null);
+
+  /**
+   * How many places the chat is on screen: the panel's section, and each box of it pinned
+   * on the board. It is being read while there is at least one.
+   */
+  let chatReaders = 0;
+  function readingChat(reading: boolean): void {
+    chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
+    chatSession?.setReading(chatReaders > 0);
+  }
+
+  /** Puts the chat on the board as a box of its own, in the middle of the view. */
+  function pinChat(): void {
+    if (!engine) return;
+    const centre = viewportCentre();
+    if (engine.insertEmbed(CHAT_PANEL_URL, centre.x, centre.y) === null) return;
+    refreshEmbedFrames();
+    refreshStyle();
+  }
 
   async function downloadRecording(id: string): Promise<void> {
     const file = await recordingSession?.file(id);
@@ -3240,18 +3262,38 @@
       class:active={frame.id === activeEmbed}
       style={`${frameStyle(frame)};--embed-scale:${frame.scale}`}
     >
-      <iframe
-        use:trackEmbed={frame.id}
-        title="Embedded page"
-        src={frame.srcdoc ? undefined : frameSrc(frame, pageHostname)}
-        srcdoc={frame.srcdoc}
-        sandbox={sandboxFor(frame)}
-        referrerpolicy={EMBED_REFERRER_POLICY}
-        allow={EMBED_ALLOW}
-        allowfullscreen
-        loading="lazy"
-        style={frameInnerStyle(frame)}
-      ></iframe>
+      <!--
+        A host panel is the chat, in the box: nothing is framed for it. One this build
+        does not know is an empty box, and never a page (`embed.ts` › `hostPanelOf`).
+      -->
+      {#if frame.kind === "host"}
+        {#if hostPanelOf(frame) === "chat" && chat}
+          <div class="pinned" data-panel="chat" style={frameInnerStyle(frame)}>
+            <h4>Chat</h4>
+            <PanelChat
+              {chat}
+              isOwn={(message) => chatSession?.isOwn(message) ?? false}
+              onSay={(text) => chatSession?.say(text) ?? false}
+              onShare={collaboration ? openShare : undefined}
+              onReading={readingChat}
+              visible={frame.visible !== false}
+            />
+          </div>
+        {/if}
+      {:else}
+        <iframe
+          use:trackEmbed={frame.id}
+          title="Embedded page"
+          src={frame.srcdoc ? undefined : frameSrc(frame, pageHostname)}
+          srcdoc={frame.srcdoc}
+          sandbox={sandboxFor(frame)}
+          referrerpolicy={EMBED_REFERRER_POLICY}
+          allow={EMBED_ALLOW}
+          allowfullscreen
+          loading="lazy"
+          style={frameInnerStyle(frame)}
+        ></iframe>
+      {/if}
     </div>
     {#if frame.id === hoverEmbed}
       <span
@@ -3420,7 +3462,8 @@
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
         onSay={(text) => chatSession?.say(text) ?? false}
         onShare={collaboration ? openShare : undefined}
-        onChatReading={(reading) => chatSession?.setReading(reading)}
+        onChatReading={readingChat}
+        onPinChat={pinChat}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(preset.style)}
