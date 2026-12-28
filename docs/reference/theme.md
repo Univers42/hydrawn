@@ -51,11 +51,56 @@ host.style.setProperty("--hydrawn-ink", "rgb(244, 244, 245)");
 board.refreshTheme();
 ```
 
+## One ink for both themes
+
+A shape stores the colour it was drawn with. By default that is the ink of the theme it was
+drawn under, so a stroke drawn on a light paper is close to invisible on a dark one. A host
+that shows one board under both asks for one ink:
+
+```ts
+mountBoard(target, { store, slug, theme, oneInk: true, keptInk: ["#e7e9ea"] });
+```
+
+With `oneInk`:
+
+- a new stroke is stored as `#1e1e1e` under either theme, and the quick picks are the light
+  theme's under both;
+- under the dark theme the canvas draws every stored colour through the dark filter
+  (`invert(93%) hue-rotate(180deg)`, Excalidraw's own; the engine's `darkInk`). The paper,
+  the grid, the accent, handles, peer marks and a note's shadow are not filtered;
+- a swatch in the colour picker and the text being typed show the colour the canvas draws;
+  the hex field shows the stored one;
+- a picture made under the dark theme (PNG, thumbnail, SVG, clipboard image) is drawn as
+  the canvas shows it, and the export dialog has no "Dark mode" switch there. With
+  "Transparent background" it holds the stored colours instead: it has no dark paper under
+  it and is most often pasted on a light one;
+- the scene saved to the store, embedded in a file or copied as JSON is the stored one.
+
+`keptInk` lists stored colours the dark theme draws as they are, for a host whose boards
+hold an ink it chose for its own dark page. The board adds what its dark theme used to
+offer (`LEGACY_DARK_INKS` in `apps/web/src/lib/draw-chrome/ink.ts`: `#f8f9fa` and the dark
+quick picks), so a board drawn under the dark theme before `oneInk` looks the same there.
+At most 64 colours are read in all.
+
+It does not:
+
+- **Recolour a board drawn under the dark theme for the light one.** A kept colour is
+  drawn as stored under both themes, so `#f8f9fa` stays faint on a light paper.
+- **Match a kept colour written another way.** `rgb(248, 249, 250)` is not the kept
+  `#f8f9fa` and is filtered. A dark colour picked from the full shades grid or the hex field
+  before `oneInk` is filtered too.
+- **Tell a choice from a legacy.** A kept colour picked on purpose under the light theme is
+  drawn unfiltered under the dark one.
+- **Follow `--hydrawn-ink` for the stroke.** The property still colours the chrome's text
+  and icons; the default stroke no longer comes from it.
+
+The app does not set `oneInk`.
+
 ## What it does not do
 
 - **It does not recolour what is already drawn.** A shape stores the colour it was drawn
-  with. Only the default stroke of the next shape follows the host's ink, and only while the
-  user has not picked another colour.
+  with. Without `oneInk`, only the default stroke of the next shape follows the host's ink,
+  and only while the user has not picked another colour.
 - **A paper colour the user picked wins.** "Canvas background" in the menu is kept over
   `--hydrawn-surface`, as it is kept over the app's own theme.
 - **The engine reads the colours as text.** Hand it a colour the canvas can paint from a
