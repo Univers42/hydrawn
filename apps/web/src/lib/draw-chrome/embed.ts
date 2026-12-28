@@ -63,7 +63,11 @@ export interface EmbedFrame {
   url: string;
   /** A document to frame instead of `url`: a provider with no address that frames. */
   srcdoc?: string;
-  kind: "video" | "generic";
+  /**
+   * `host`: not a page at all — a box the host fills with a panel of its own, named by a
+   * `hydrawn:` address (`hostPanelOf`). Nothing is framed for it.
+   */
+  kind: "video" | "generic" | "host";
   allowSameOrigin: boolean;
   /** The top-left of the unturned box, in screen pixels. */
   x: number;
@@ -268,4 +272,20 @@ export function parseEmbedFrames(json: string): EmbedFrame[] {
   } catch {
     return [];
   }
+}
+
+/** The scheme of a host panel's address — the engine's `HOST_PANEL_SCHEME`. */
+const HOST_PANEL_SCHEME = "hydrawn:";
+
+/** The chat, pinned on the board: the address `engine.insertEmbed` is given for it. */
+export const CHAT_PANEL_URL = `${HOST_PANEL_SCHEME}chat`;
+
+/**
+ * The panel a frame is for — `"chat"` — or `null` for a frame that is a page. The engine
+ * decides what may be a panel (`scene/embed.rs` › `host_panel`); this only reads its name.
+ */
+export function hostPanelOf(frame: Pick<EmbedFrame, "kind" | "url">): string | null {
+  return frame.kind === "host" && frame.url.startsWith(HOST_PANEL_SCHEME)
+    ? frame.url.slice(HOST_PANEL_SCHEME.length)
+    : null;
 }

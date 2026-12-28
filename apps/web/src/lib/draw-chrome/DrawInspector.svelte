@@ -127,6 +127,7 @@
     onSay = () => false,
     onShare,
     onChatReading = () => {},
+    onPinChat,
   }: {
     summary: SelectionStyle;
     /**
@@ -210,6 +211,8 @@
     /** Opens the Share dialog from a drawing with no room yet; unset where there is none. */
     onShare?: (() => void) | undefined;
     onChatReading?: (reading: boolean) => void;
+    /** Puts the chat on the board as a box; unset where there is no room to talk in. */
+    onPinChat?: (() => void) | undefined;
   } = $props();
 
   let tabRow = $state<HTMLElement>();
@@ -461,6 +464,7 @@
             {onShare}
             onReading={onChatReading}
             visible={!collapsed.includes("chat")}
+            onPin={chat.available ? onPinChat : undefined}
           />
         </PanelSection>
       {/if}
