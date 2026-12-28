@@ -24,7 +24,7 @@ export const STORIES: readonly Story[] = [
     id: "worldTour",
     name: "Mia & Pip go around the world",
     description: "Two friends, five countries, seven scenes — drawn in front of you as it is told.",
-    length: "about 2 minutes",
+    length: "under a minute",
     load: async () => (await import("./worldTour.osidraw.json")).default as OsidrawFile,
   },
 ] as const;

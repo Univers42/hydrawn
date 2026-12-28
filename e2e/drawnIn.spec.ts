@@ -16,6 +16,16 @@ import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
 
+/**
+ * How long a shape takes to be drawn, and a letter to be written: the engine's
+ * `SHAPE_DRAW_MS` and `TEXT_MS_PER_CHAR` (`scene/playback.rs`). Each test checks them
+ * against the engine's own plan before it trusts a moment worked out from them.
+ */
+const SHAPE_MS = 450;
+const LETTER_MS = 30;
+
+const drawMs = (page: Page) => page.evaluate(() => window.__drawEngine!.scenePlan()[0]!.drawMs);
+
 const frame = (id: string, box: Box, step: number): SceneElement =>
   ({
     ...rectangleElement(id, box.x, box.y),
@@ -101,8 +111,10 @@ test("a colour is laid in at full strength, sweep by sweep, and is never a tint 
   // Inside the outline, clear of the line.
   const inside = { x: box.x + 14, y: box.y + 14, width: box.width - 28, height: box.height - 28 };
 
-  // A shape takes 700 ms. Four fifths in, the marker is about half-way across it.
-  await show(page, "scene", 560);
+  expect(await drawMs(page), "a shape's entrance").toBe(SHAPE_MS);
+
+  // Four fifths in, the marker is about half-way across it.
+  await show(page, "scene", SHAPE_MS * 0.8);
   const half = await pixels(page, inside);
   expect(half.blue / half.all, "part of it is the colour, whole").toBeGreaterThan(0.2);
   expect(half.paper / half.all, "and part of it is still paper").toBeGreaterThan(0.15);
@@ -112,7 +124,7 @@ test("a colour is laid in at full strength, sweep by sweep, and is never a tint 
   ).toBeLessThan(0.06);
 
   // Earlier there is less of it, later more, and at the end all of it.
-  await show(page, "scene", 460);
+  await show(page, "scene", SHAPE_MS * 0.66);
   const early = await pixels(page, inside);
   expect(early.blue).toBeLessThan(half.blue);
   expect(early.tint / early.all).toBeLessThan(0.06);
@@ -155,11 +167,12 @@ test("a label is written once its shape is drawn: none of it before, some, then 
   expect(whole.dark, "at rest the label is there").toBeGreaterThan(40);
 
   // While the box is still being drawn there is not a ghost of it.
-  await show(page, "scene", 660);
+  expect(await drawMs(page), "the shape, then sixteen letters").toBe(SHAPE_MS + 16 * LETTER_MS);
+  await show(page, "scene", SHAPE_MS - 30);
   expect((await pixels(page, words)).dark, "nothing written before the shape is drawn").toBe(0);
 
-  // Sixteen letters at 45 ms each: a third of the way through, a part of it is written.
-  await show(page, "scene", 700 + 240);
+  // A third of the way through its sixteen letters, a part of it is written.
+  await show(page, "scene", SHAPE_MS + 16 * LETTER_MS * 0.33);
   const some = (await pixels(page, words)).dark;
   expect(some).toBeGreaterThan(0);
   expect(some, "and not the whole of it").toBeLessThan(whole.dark * 0.7);
