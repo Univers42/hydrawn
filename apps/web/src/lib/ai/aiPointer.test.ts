@@ -133,7 +133,7 @@ describe("the name on the cursor", () => {
   it("is plain text of a length a flag holds, whatever was said", () => {
     expect(aiCursorName("<img src=x onerror=alert(1)>/9")).toBe("img srcx onerroralert1 (AI)");
     expect(aiCursorName("a".repeat(200)).length).toBeLessThanOrEqual(45);
-    expect(aiCursorName("‮evil\u0000")).toBe("evil (AI)");
+    expect(aiCursorName("\u202Eevil\u0000")).toBe("evil (AI)");
   });
 
   it("is AI when nothing usable was said", () => {
