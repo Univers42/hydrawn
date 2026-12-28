@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DrawEngine } from "@osionos/draw-engine/engine";
+  import type { ZoomReadout } from "./camera.ts";
   import Icon from "./Icon.svelte";
   import { chromeVisible } from "./zen.ts";
 
@@ -11,7 +12,8 @@
     onFit,
   }: {
     engine: DrawEngine | null;
-    zoom: number;
+    /** The zoom as it is shown and as it is read out (`zoomReadout`). */
+    zoom: ZoomReadout;
     contentVisible: boolean;
     /** Zen mode takes the undo and redo row and leaves the zoom actions beside it, as the
      *  oracle's footer does — see `zen.ts`. */
@@ -45,11 +47,11 @@
       type="button"
       class="pct"
       onmousedown={holdFocus}
-      aria-label={`Zoom ${zoom} percent — reset to 100 percent (⌘0)`}
+      aria-label={`Zoom ${zoom.spoken} — reset to 100 percent (⌘0)`}
       title="Reset zoom — ⌘0"
       onclick={() => engine?.zoomReset()}
     >
-      {zoom}%
+      {zoom.text}
     </button>
     <button
       type="button"

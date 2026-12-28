@@ -58,10 +58,10 @@ const TS_ROOTS = ["engine/src", "apps/web/src"] as const;
 
 /** Where the four live, pinned. A move is a deliberate edit to this file, not a surprise. */
 const PINNED: ReadonlyArray<{ what: string; pattern: RegExp; line: number }> = [
-  { what: "MIN_ZOOM", pattern: /^pub const MIN_ZOOM: f64 = /, line: 22 },
-  { what: "MAX_ZOOM", pattern: /^pub const MAX_ZOOM: f64 = /, line: 23 },
-  { what: "world_to_screen", pattern: /^pub fn world_to_screen\(/, line: 178 },
-  { what: "screen_to_world", pattern: /^pub fn screen_to_world\(/, line: 185 },
+  { what: "MIN_ZOOM", pattern: /^pub const MIN_ZOOM: f64 = /, line: 21 },
+  { what: "MAX_ZOOM", pattern: /^pub const MAX_ZOOM: f64 = /, line: 22 },
+  { what: "world_to_screen", pattern: /^pub fn world_to_screen\(/, line: 248 },
+  { what: "screen_to_world", pattern: /^pub fn screen_to_world\(/, line: 255 },
 ];
 
 /** The four names the host is given, and the Rust each one comes from. */
@@ -99,8 +99,8 @@ const EXPRESSIONS: ReadonlyArray<{ what: string; pattern: RegExp }> = [
   // bare numbers would flag every `0.01` and every `100` in the tree, which is a guard
   // that cries wolf and gets deleted. So renaming `MIN_ZOOM` escapes this, and only
   // this — see "known limit" in the report. Any number counts, not the two the limits
-  // are today: they moved once (0.1 and 30 became 0.01 and 100) and a copy of the old
-  // pair is as wrong as a copy of the new.
+  // are today: they moved twice (0.1 and 30, then 0.01 and 100, now 1e-10 and 1e10 —
+  // `docs/reference/depth.md`) and a copy of an old pair is as wrong as a copy of the new.
   { what: "MIN_ZOOM", pattern: /MIN_ZOOM\s*=\s*[\d.]/ },
   { what: "MAX_ZOOM", pattern: /MAX_ZOOM\s*=\s*[\d.]/ },
 ];

@@ -34,39 +34,38 @@ describe("drawElementSchema", () => {
     expect(drawElementSchema.safeParse({ ...element(), type: "hologram" }).success).toBe(false);
   });
 
-  it("keeps a dynamic-size scale in range, and refuses one outside it", () => {
-    // The zoom goes from 1% to 10,000%, and the scale is one over it.
-    expect(drawElementSchema.parse({ ...element(), sizeScale: 100 }).sizeScale).toBe(100);
-    expect(drawElementSchema.parse({ ...element(), sizeScale: 0.01 }).sizeScale).toBe(0.01);
-    for (const bad of [0.005, 101, Number.NaN, Number.POSITIVE_INFINITY]) {
+  it("keeps a scale of any size, and refuses what is not a size", () => {
+    // One over the zoom an element was made at, and the camera goes ten decades each way
+    // (`docs/reference/depth.md`). It was held to [0.1, 10] while the zoom was 10% to 3000%.
+    for (const scale of [10, 0.1, 0.05, 11, 1e-10, 1e10]) {
+      expect(drawElementSchema.parse({ ...element(), sizeScale: scale }).sizeScale).toBe(scale);
+    }
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(drawElementSchema.safeParse({ ...element(), sizeScale: bad }).success).toBe(false);
     }
   });
 
-  it("holds what is drawn at either end of the zoom: the 100% limits, at the scale", () => {
-    // Drawn at 1%: extra bold is 4 × 100 wide, and the largest size 36 × 100.
-    const far = { ...element(), type: "text", sizeScale: 100, strokeWidth: 400, fontSize: 3600 };
-    expect(drawElementSchema.safeParse(far).success).toBe(true);
-    // Drawn at 10,000%: the small size is 16 / 100, and a text may be dragged down to the
-    // floor a resize has at 100% — one unit — at its scale.
-    for (const fontSize of [0.16, 0.01]) {
-      const near = { ...element(), type: "text", sizeScale: 0.01, strokeWidth: 0.01, fontSize };
-      expect(drawElementSchema.safeParse(near).success).toBe(true);
+  it("stores the lengths of an element made at any depth", () => {
+    // Each is stored already multiplied by the scale, so each is as wide a range as the
+    // scale is: a refused element is a refused save, and with it the whole drawing's.
+    const deep = { strokeWidth: 2e-7, fontSize: 2e-6, baseFontSize: 2e-6, cornerRadius: 3.2e-6 };
+    const high = { strokeWidth: 2e7, fontSize: 2e8, baseFontSize: 2e8, cornerRadius: 3.2e8 };
+    for (const lengths of [deep, high]) {
+      const text = { ...element(), type: "text", text: "x", ...lengths };
+      expect(drawElementSchema.parse(text)).toMatchObject(lengths);
     }
-    // A note's label keeps the size it was given as its ceiling, at the same scale.
-    const label = {
-      ...element(),
-      type: "text",
-      sizeScale: 0.01,
-      fontSize: 0.16,
-      baseFontSize: 0.2,
-    };
-    expect(drawElementSchema.safeParse(label).success).toBe(true);
-    // And the limits are still limits.
-    for (const bad of [{ strokeWidth: 10_001 }, { fontSize: 0.001 }, { fontSize: 100_001 }]) {
-      expect(drawElementSchema.safeParse({ ...element(), type: "text", ...bad }).success).toBe(
-        false,
-      );
+    const note = { ...element(), type: "stickynote", baseHeight: 1.5e9 };
+    expect(drawElementSchema.parse(note).baseHeight).toBe(1.5e9);
+    // And what is no length is still refused, on every one of them.
+    for (const key of ["strokeWidth", "cornerRadius", "baseHeight"]) {
+      for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(drawElementSchema.safeParse({ ...element(), [key]: bad }).success, key).toBe(false);
+      }
+    }
+    for (const key of ["fontSize", "baseFontSize"]) {
+      for (const bad of [0, -4, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(drawElementSchema.safeParse({ ...element(), [key]: bad }).success, key).toBe(false);
+      }
     }
   });
 
@@ -255,8 +254,7 @@ describe("a sticky note's fields", () => {
       { created: Number.NaN },
       { created: "2025-09-24" },
       { baseFontSize: 0 },
-      // Past the largest size at 100% — 1000 — at the widest zoom's scale.
-      { baseFontSize: 100_001 },
+      { baseFontSize: -16 },
       { baseFontSize: Number.NaN },
     ]) {
       expect(
