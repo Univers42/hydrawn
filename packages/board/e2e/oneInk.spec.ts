@@ -18,7 +18,10 @@ import { element, openSeeded as openBoard, type MountOptions } from "./seeded.ts
 type Rgb = [number, number, number];
 
 const PAPER: Rgb = [40, 44, 52];
-const GRID: Rgb = [200, 60, 60];
+// Blue, because no element here is: filtered, a red grid is three levels a channel from the
+// filtered text, and the text's antialiased edge at 0.6 over the paper is then counted as a
+// filtered grid line (5 pixels of it on CI's fonts, none on the Playwright image's).
+const GRID: Rgb = [60, 60, 200];
 const ACCENT: Rgb = [60, 200, 60];
 
 const rgbOf = (hex: string): Rgb => [
