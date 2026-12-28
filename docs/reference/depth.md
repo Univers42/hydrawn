@@ -172,7 +172,10 @@ most of a frame for each such shape. Not bounded further: doing it needs the str
 envelope, not its centre line, to decide what to follow.
 
 **Not through it, so still lost when they are themselves far larger than the view:** an
-arrow's head, a note's edge shading and its date, a picture — and text, below.
+arrow's head, a note's edge shading, a picture — and text, below, which is how a note's
+date is drawn. **Nor an element while a scene's playback is tracing it in**
+(`replay_traced`, and a stroke's in `paint_freedraw`): for the second or so an entrance
+lasts it is drawn through the canvas's own paths, and is whole and exact when it ends.
 
 **3. Text you are deep inside.** A text 10,000× bigger than the view is drawn by the
 browser from glyph outlines of the same size. Not measured past 1000×, where it was right.
