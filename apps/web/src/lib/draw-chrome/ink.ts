@@ -44,7 +44,17 @@ export function withOneInk(
   kept: readonly string[] = [],
 ): DrawChromeTheme {
   if (mode === "light") return { theme: chrome.theme, ink: DEFAULT_INK.light };
-  const keep = [...new Set([...LEGACY_DARK_INKS, ...kept])].slice(0, KEPT_INK_LIMIT);
+  // Once each, whatever the case: the engine matches a kept colour without it
+  // (`render/ink.rs`), so a second spelling would only use up one of the places.
+  const seen = new Set<string>();
+  const keep = [...LEGACY_DARK_INKS, ...kept]
+    .filter((color) => {
+      const key = color.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, KEPT_INK_LIMIT);
   return {
     theme: { ...chrome.theme, darkInk: true, darkInkKeep: keep },
     ink: DEFAULT_INK.light,
