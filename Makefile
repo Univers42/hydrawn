@@ -227,7 +227,7 @@ parity: $(ENGINE_PKG) ## Benchmark against Excalidraw, both on localhost
 verify: quality test-integration ## Everything CI runs
 	@echo -e "$(GREEN)✔ verify green$(RESET)"
 
-dev: $(ENGINE_PKG) ## Vite dev server + API with hot reload, on DEV_WEB_PORT and DEV_API_PORT
+dev: $(ENGINE_PKG) mcp-bridge ## Vite dev server + API with hot reload, on DEV_WEB_PORT and DEV_API_PORT
 	$(DC) up -d mongo
 	REALTIME_PORT=$(DEV_REALTIME_PORT) $(DC) up -d --build realtime
 	-$(DC) rm -fsv drawnosaurus-api 2>/dev/null

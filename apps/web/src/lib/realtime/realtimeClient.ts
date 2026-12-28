@@ -28,6 +28,23 @@ import { isSealedEnvelope, open, seal, type RoomKey, type SealedEnvelope } from 
 
 export { liveSocketUrl } from "./realtimeProtocol.ts";
 
+/** What stands between a person's id and the name of a guest of theirs: see `guestId`. */
+const GUEST_MARK = ":";
+
+/**
+ * The id a guest goes by in the room: the person it came with, then what it is. So their
+ * own connection knows the frames it sent for it when the relay hands them back, and
+ * nobody else's id — a random token with no colon in it — can be mistaken for one.
+ */
+export function guestId(owner: string, what: string): string {
+  return `${owner}${GUEST_MARK}${what}`;
+}
+
+/** Whether `id` is a guest's and not a person's: a person's id has no mark in it. */
+function isGuest(id: string): boolean {
+  return id.includes(GUEST_MARK);
+}
+
 export interface PeerCursor {
   clientId: string;
   name: string;
@@ -635,6 +652,42 @@ export class RealtimeChannel<T extends StampedElement> {
     this.sendPresentFrame(frameId);
   }
 
+  /** Whether a frame sent now goes out now, rather than into the queue for a reconnect. */
+  private get live(): boolean {
+    return this.ws !== null && this.sessionReady && this.ws.readyState === WebSocket.OPEN;
+  }
+
+  /**
+   * A cursor for something that is in the room through this connection without being this
+   * person: their own AI, drawing on the board they have open (`lib/ai/aiPointer.ts`).
+   * Everyone else sees it as one more collaborator, under the name and colour given and
+   * an id of its own — a cursor frame is all a peer needs to meet someone.
+   *
+   * Sent only while connected. Queued for a reconnect it would replace this person's own
+   * waiting cursor, and by then it would point at where the AI used to be.
+   */
+  sendGuestCursor(
+    guest: { what: string; name: string; color: string },
+    x: number,
+    y: number,
+  ): void {
+    if (!this.live) return;
+    void this.send({
+      type: "cursor",
+      clientId: guestId(this.profile.clientId, guest.what),
+      name: guest.name,
+      color: guest.color,
+      x,
+      y,
+    });
+  }
+
+  /** The guest is gone: its cursor leaves everyone's board. */
+  sendGuestLeave(what: string): void {
+    if (!this.live) return;
+    void this.send({ type: "leave", clientId: guestId(this.profile.clientId, what) });
+  }
+
   private sendPresentFrame(frameId: string | null): void {
     void this.send({
       type: "present",
@@ -780,7 +833,7 @@ export class RealtimeChannel<T extends StampedElement> {
       let changed = false;
       for (const [id, peer] of this.peers) {
         if (peer.socket === socket) {
-          this.peers.delete(id);
+          this.forget(id);
           changed = true;
         }
       }
@@ -794,7 +847,14 @@ export class RealtimeChannel<T extends StampedElement> {
   }
 
   handleMessage(msg: RealtimeMessage<T>): void {
-    if (msg.clientId === this.profile.clientId) return;
+    // Ours, or a guest of ours (`sendGuestCursor`): the relay hands every frame back to
+    // the connection that sent it.
+    if (
+      msg.clientId === this.profile.clientId ||
+      msg.clientId.startsWith(`${this.profile.clientId}${GUEST_MARK}`)
+    ) {
+      return;
+    }
     if (msg.type === "cursor") {
       const laser = msg.tool === "laser" || this.peers.get(msg.clientId)?.tool === "laser";
       this.upsertPeer(msg.clientId, {
@@ -811,7 +871,10 @@ export class RealtimeChannel<T extends StampedElement> {
       else this.notifyPeersSoon();
     } else if (msg.type === "join") {
       // Before they are met: who answers is decided among those already here.
-      const answers = answersJoin(this.profile.clientId, msg.clientId, this.peers.keys());
+      // Among the people: a guest's cursor is in the list beside them, and counted as one
+      // it made a small room a crowded one in which nobody thought it their turn.
+      const people = [...this.peers.keys()].filter((id) => !isGuest(id));
+      const answers = answersJoin(this.profile.clientId, msg.clientId, people);
       this.upsertPeer(msg.clientId, withSocket(identity(msg), msg.socket));
       this.notifyPeers();
       this.notifyState();
@@ -887,9 +950,23 @@ export class RealtimeChannel<T extends StampedElement> {
       if (msg.to === this.profile.clientId)
         this.chatSyncListeners.forEach((fn) => fn(msg.messages));
     } else if (msg.type === "leave") {
-      this.peers.delete(msg.clientId);
+      this.forget(msg.clientId);
       this.notifyPeers();
       this.notifyState();
+    }
+  }
+
+  /**
+   * Forgets a peer who has gone, and any guest of theirs with them. A guest says its own
+   * goodbye only while its owner is still connected to say it (`sendGuestLeave`), and its
+   * frames carry no connection of their own for `gone` to find it by.
+   */
+  private forget(clientId: string): void {
+    this.peers.delete(clientId);
+    if (isGuest(clientId)) return;
+    const theirs = `${clientId}${GUEST_MARK}`;
+    for (const id of this.peers.keys()) {
+      if (id.startsWith(theirs)) this.peers.delete(id);
     }
   }
 

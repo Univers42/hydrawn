@@ -81,8 +81,17 @@ const point = (value: unknown, what: string): { x: number; y: number } => {
   return { x: finite(at.x, `${what}.x`), y: finite(at.y, `${what}.y`) };
 };
 
-/** To one decimal: a listing is read by a model, and sixteen digits are noise to it. */
-const tidy = (value: number): number => Math.round(value * 10) / 10;
+/**
+ * To one decimal of `unit`: a listing is read by a model, and sixteen digits are noise to
+ * it. The unit is the board's own for anything made at 100%, which is one decimal as it
+ * always was. For what was made far in it is the element's scale — one decimal of the
+ * board's would say a shape two thousandths across, at 599.994, had no size and sat at 600.
+ */
+function tidy(value: number, unit = 1): number {
+  if (!(Number.isFinite(unit) && unit > 0)) return Math.round(value * 10) / 10;
+  const decimals = Math.min(Math.max(1, Math.ceil(-Math.log10(unit)) + 1), 15);
+  return Number(value.toFixed(decimals));
+}
 
 const clip = (text: string): string =>
   text.length > LISTED_TEXT_CHARS ? `${text.slice(0, LISTED_TEXT_CHARS)}…` : text;
@@ -106,13 +115,14 @@ function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
   for (const element of scene) {
     if (only && !only.has(element.id)) continue;
     if (element.type === "text" && element.containerId) continue;
+    const unit = element.sizeScale ?? 1;
     const line: Json = {
       id: element.id,
       type: element.type,
-      x: tidy(element.x),
-      y: tidy(element.y),
-      width: tidy(element.width),
-      height: tidy(element.height),
+      x: tidy(element.x, unit),
+      y: tidy(element.y, unit),
+      width: tidy(element.width, unit),
+      height: tidy(element.height, unit),
     };
     // Degrees, as `edit_elements` takes them; the scene keeps radians.
     const turned = Math.round(((element.angle ?? 0) * 180) / Math.PI) % 360;
@@ -142,16 +152,18 @@ function getBoard(board: AiBoard, args: Json): ToolResult {
   const size = board.viewSize();
   const topLeft = board.screenToWorld(0, 0);
   const bottomRight = board.screenToWorld(size.width, size.height);
+  // A pixel of the view in board units: what the view's own corners are worth reading to.
+  const pixel = size.width > 0 ? Math.abs(bottomRight.x - topLeft.x) / size.width : 1;
   return content({
     total: all.length,
     offset,
     elements: all.slice(offset, offset + limit),
     selected: board.getSelection(),
     view: {
-      left: tidy(topLeft.x),
-      top: tidy(topLeft.y),
-      right: tidy(bottomRight.x),
-      bottom: tidy(bottomRight.y),
+      left: tidy(topLeft.x, pixel),
+      top: tidy(topLeft.y, pixel),
+      right: tidy(bottomRight.x, pixel),
+      bottom: tidy(bottomRight.y, pixel),
     },
   });
 }

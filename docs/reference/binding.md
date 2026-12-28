@@ -198,7 +198,9 @@ press that starts an arrow and the drop that ends it (`max_binding_distance`,
 `ci_binding_dense.rs::binding_reach_matches_oracle`). It replaced a reach of 32 screen
 pixels: at zoom 1 an end 16-32 units beside a shape no longer binds, zoomed in the reach
 is larger on screen than it was (450 px at 30×), and zoomed out it is smaller — 30 units
-is 3 px at 10% (`MIN_ZOOM`), where it was 32. Both are the oracle's.
+is 3 px at 10%, where it was 32. Both are the oracle's. Past the oracle's zoom range the
+reach is what it is at the limit, on screen: 450 px beyond 3000%, 3 px under 10%
+(`docs/reference/depth.md`). The gap an end keeps is in the shape's own units there.
 
 ## What an end can bind to
 

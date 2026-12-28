@@ -8,9 +8,11 @@ import {
   AI_CONNECT_LABEL,
   BRIDGE_PATH,
   aiChip,
+  aiConnectOffered,
   aiStatus,
   clientSetup,
   downloadCommand,
+  pairCommand,
   osOf,
 } from "./aiConnect.ts";
 
@@ -55,12 +57,15 @@ describe("each client's setup", () => {
   });
 
   it.each(AI_CLIENTS.map((client) => client.id))(
-    "%s carries the code, and nothing of a project",
+    "%s is told how to start the bridge, and nothing secret or of a project",
     (id) => {
       for (const os of ["unix", "windows"] as const) {
-        const setup = clientSetup(id, CODE, os);
-        expect(setup.text).toContain(CODE);
+        const setup = clientSetup(id, os);
         expect(setup.text).toContain(".hydrawn-mcp.mjs");
+        // The code is this browser's key. A client's settings are synced, shared and, for
+        // some clients, committed: it is saved on the machine instead (`pairCommand`).
+        expect(setup.text).not.toContain("hydrawn1-");
+        expect(setup.text).not.toContain("HYDRAWN_LINK");
         // User scope: a project-scoped server is written into a file people commit.
         expect(setup.text).not.toMatch(/--scope (project|local)/);
       }
@@ -68,41 +73,58 @@ describe("each client's setup", () => {
   );
 
   it("is a command for the clients that have one", () => {
-    expect(clientSetup("claude-code", CODE, "unix")).toEqual({
+    expect(clientSetup("claude-code", "unix")).toEqual({
       kind: "command",
-      text: `claude mcp add --scope user hydrawn -- node ~/.hydrawn-mcp.mjs ${CODE}`,
+      text: "claude mcp add --scope user hydrawn -- node ~/.hydrawn-mcp.mjs",
     });
-    expect(clientSetup("codex", CODE, "unix").text).toBe(
-      `codex mcp add hydrawn -- node ~/.hydrawn-mcp.mjs ${CODE}`,
+    expect(clientSetup("codex", "unix").text).toBe(
+      "codex mcp add hydrawn -- node ~/.hydrawn-mcp.mjs",
     );
-    expect(clientSetup("gemini", CODE, "unix").text).toBe(
-      `gemini mcp add --scope user hydrawn node ~/.hydrawn-mcp.mjs ${CODE}`,
+    expect(clientSetup("gemini", "unix").text).toBe(
+      "gemini mcp add --scope user hydrawn node ~/.hydrawn-mcp.mjs",
     );
-    expect(clientSetup("claude-code", CODE, "windows").text).toContain("$HOME\\.hydrawn-mcp.mjs");
+    expect(clientSetup("claude-code", "windows").text).toContain("$HOME\\.hydrawn-mcp.mjs");
   });
 
   it("is JSON that parses, with no path to edit, for the clients configured by a file", () => {
     for (const id of ["cursor", "claude-desktop", "other"] as const) {
-      const setup = clientSetup(id, CODE, "unix");
+      const setup = clientSetup(id, "unix");
       expect(setup.kind).toBe("json");
       const parsed = JSON.parse(setup.text) as {
-        mcpServers: { hydrawn: { command: string; args: string[]; env: Record<string, string> } };
+        mcpServers: { hydrawn: { command: string; args: string[]; env?: unknown } };
       };
       const server = parsed.mcpServers.hydrawn;
       expect(server.command).toBe("node");
       // The file is found from the home folder by Node itself: a config file expands no `~`.
       expect(server.args.join(" ")).toContain("homedir()");
-      expect(server.env.HYDRAWN_LINK).toBe(CODE);
+      expect(server.env, "nothing in the environment either").toBeUndefined();
       expect(setup.where).toBeTruthy();
     }
   });
 
   it("gives VS Code its one-line form", () => {
-    const setup = clientSetup("vscode", CODE, "unix");
+    const setup = clientSetup("vscode", "unix");
     expect(setup.kind).toBe("command");
     expect(setup.text.startsWith("code --add-mcp ")).toBe(true);
     const json = JSON.parse(setup.text.slice("code --add-mcp '".length, -1)) as { name: string };
     expect(json.name).toBe("hydrawn");
+  });
+});
+
+describe("where it is offered", () => {
+  it("is wherever a board can be shared and the page can seal what it sends", () => {
+    expect(aiConnectOffered({ collaboration: true, canSeal: true })).toBe(true);
+    // A framed board has no link of its own.
+    expect(aiConnectOffered({ collaboration: false, canSeal: true })).toBe(false);
+    // Plain http on the local network: no WebCrypto, so nothing to seal a link with.
+    expect(aiConnectOffered({ collaboration: true, canSeal: false })).toBe(false);
+  });
+});
+
+describe("pairing this computer", () => {
+  it("is one line that hands the bridge the code, to keep on the machine", () => {
+    expect(pairCommand(CODE, "unix")).toBe(`node ~/.hydrawn-mcp.mjs pair ${CODE}`);
+    expect(pairCommand(CODE, "windows")).toBe(`node $HOME\\.hydrawn-mcp.mjs pair ${CODE}`);
   });
 });
 
