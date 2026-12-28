@@ -86,6 +86,7 @@ export const PANEL_SECTIONS = [
   "animate",
   "scene",
   "arrange",
+  "eraser",
   "scenes",
   "video",
   "chat",

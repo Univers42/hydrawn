@@ -21,6 +21,8 @@
   import type { RecordingState } from "../recording/session.ts";
   import type { ExportFormat } from "../export/boardExport.ts";
   import { nextTab, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
+  import type { EraserMode } from "@osionos/draw-engine/types";
+  import EraserOptionRows from "./EraserOptionRows.svelte";
   import type { Slide } from "./presentation.ts";
   import { takeFocus } from "./focusHandback.ts";
   import Icon from "./Icon.svelte";
@@ -96,6 +98,9 @@
     tab = "selection",
     tabs = ["selection"],
     side = "left",
+    eraser = null,
+    onEraserSize = () => {},
+    onEraserMode = () => {},
     collapsed = [],
     onToggleSection = () => {},
     onTab = () => {},
@@ -158,6 +163,14 @@
      * phone keep that edge for their compact style chrome, so their board tab goes right.
      */
     side?: "left" | "right";
+    /**
+     * The eraser's options as the engine has them, while the eraser is the tool; `null`
+     * otherwise. With the eraser out there is no selection and nothing to style, so the
+     * selection tab is the eraser's section and nothing else (`docs/reference/eraser.md`).
+     */
+    eraser?: { size: number; mode: EraserMode } | null;
+    onEraserSize?: (size: number) => void;
+    onEraserMode?: (mode: EraserMode) => void;
     /** The sections folded away, and the fold of one. */
     collapsed?: readonly PanelSectionId[];
     onToggleSection?: (section: PanelSectionId) => void;
@@ -264,6 +277,7 @@
 
   /** The element type reads as a heading, so it is capitalised rather than raw. */
   const title = $derived.by(() => {
+    if (eraser) return "Eraser";
     if (summary.count > 1) return `${summary.count} selected`;
     const kind = summary.count === 1 ? summary.kinds[0] : undefined;
     if (!kind) return "Style";
@@ -454,6 +468,26 @@
           />
         </PanelSection>
       {/if}
+    </div>
+  {:else if eraser}
+    <!--
+      The eraser is the tool: no selection, nothing to style. The tab is the eraser's
+      options and nothing else (`docs/reference/eraser.md`).
+    -->
+    <div id="panel-selection" role="tabpanel" aria-labelledby="panel-tab-selection">
+      <PanelSection
+        id="eraser"
+        title="Options"
+        collapsed={collapsed.includes("eraser")}
+        onToggle={onToggleSection}
+      >
+        <EraserOptionRows
+          size={eraser.size}
+          mode={eraser.mode}
+          onPickSize={onEraserSize}
+          onPickMode={onEraserMode}
+        />
+      </PanelSection>
     </div>
   {:else}
     <div id="panel-selection" role="tabpanel" aria-labelledby="panel-tab-selection">

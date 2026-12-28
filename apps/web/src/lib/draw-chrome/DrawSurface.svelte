@@ -8,6 +8,7 @@
     ClipboardFormatName,
     DrawTheme,
     DrawTool,
+    EraserMode,
     FigureParams,
     FrameRenameRequest,
     Scene,
@@ -87,6 +88,15 @@
   import { migrateLegacyStickyJson } from "../notes/stickyNotes.ts";
   import { EraserTrail } from "../eraser/eraserTrail.ts";
   import {
+    bootEraser,
+    eraserPanelVisible,
+    pickEraserMode,
+    pickEraserSize,
+    readEraserPrefs,
+    type EraserPrefs,
+    type EraserState,
+  } from "../eraser/eraserOptions.ts";
+  import {
     EMBED_ALLOW,
     EMBED_REFERRER_POLICY,
     frameInnerStyle,
@@ -155,6 +165,7 @@
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
+  import DrawEraserOptions from "./DrawEraserOptions.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
@@ -478,17 +489,52 @@
     unlockAll: boolean;
   } | null>(null);
   let eraserTrailSvgPath = $state("");
+  // No size here: the trail is as wide as the eraser, and the eraser's size is the
+  // engine's (`bootEraser`, `pickEraserSize`).
   const eraserTrail = new EraserTrail({
     decayTime: 220,
-    size: 16,
     streamline: 0.25,
     onUpdate: (pathD) => {
       eraserTrailSvgPath = pathD;
     },
   });
+  /** What this browser stored for the eraser; read on mount, handed to each engine. */
+  let eraserPrefs: EraserPrefs = { size: null, mode: null };
+  /** The eraser's options as the engine has them, or null before there is an engine. */
+  let eraser = $state<EraserState | null>(null);
+  /** The eraser's options panel; held still during a gesture, as the style panel is. */
+  let eraserOptionsVisible = $state(false);
+
+  function handleEraserSize(size: number): void {
+    if (!engine) return;
+    eraser = pickEraserSize(
+      engine,
+      size,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
+
+  function handleEraserMode(mode: EraserMode): void {
+    if (!engine) return;
+    eraser = pickEraserMode(
+      engine,
+      mode,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
 
   // Presenting — see the block above `onMount` for the functions that drive this.
   let presenting = $state(false);
+
+  // An effect and not a `$derived`: what it shows during a gesture is what it showed
+  // before the gesture, and a derived value has no "before".
+  $effect(() => {
+    const shown = untrack(() => eraserOptionsVisible);
+    const want = eraserPanelVisible({ tool, dragging, presenting, previous: shown });
+    if (want !== shown) eraserOptionsVisible = want;
+  });
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
     welcomeVisible({
@@ -609,8 +655,18 @@
    */
   let showPath = $state(false);
   let pathStops = $state<Slide[]>([]);
+  /**
+   * On a desktop the eraser's options are a section of the one panel, in the selection
+   * tab's place: the eraser clears the selection, so there is never both. A tablet and a
+   * phone have no such panel on their left and show the options in chrome of their own.
+   */
+  const eraserInPanel = $derived(eraserOptionsVisible && formFactor === "desktop");
   const panel = $derived(
-    panelPlan({ selectionVisible: panelVisible, boardOpen: showPath, formFactor }),
+    panelPlan({
+      selectionVisible: panelVisible || eraserInPanel,
+      boardOpen: showPath,
+      formFactor,
+    }),
   );
   let collapsedSections = $state<PanelSectionId[]>(
     readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
@@ -2324,6 +2380,7 @@
     dynamicSize = readDynamicSizePreference(localStorage);
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
+    eraserPrefs = readEraserPrefs(localStorage);
     onionSkin = readOnionSkinPreference(localStorage);
     engine?.setOnionSkin(onionSkin);
     recordingSession = browserRecordingSession({
@@ -2362,6 +2419,7 @@
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
+    if (engine) eraser = bootEraser(engine, eraserPrefs, eraserTrail);
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
     themeHost().classList.toggle("dark", themeMode === "dark");
 
@@ -3009,6 +3067,7 @@
         next.setGrid(grid);
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
+        eraser = bootEraser(next, eraserPrefs, eraserTrail);
         next.setOnionSkin(onionSkin);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
@@ -3298,6 +3357,15 @@
           }}
         />
       {/if}
+      {#if eraserOptionsVisible && eraser}
+        <DrawEraserOptions
+          layout="strip"
+          size={eraser.size}
+          mode={eraser.mode}
+          onPickSize={handleEraserSize}
+          onPickMode={handleEraserMode}
+        />
+      {/if}
       <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
     </div>
   {/if}
@@ -3314,6 +3382,22 @@
         engine.setToolLocked(!engine.getToolLocked());
         toolLocked = engine.getToolLocked();
       }}
+    />
+  {/if}
+
+  <!--
+    The eraser's options on a tablet, where its compact style column goes — the two never
+    show together: the column is hidden for the eraser (`isDrawingTool`), and the eraser
+    clears the selection. A desktop has them as a section of the one panel, below; a phone
+    as a row of its dock, above.
+  -->
+  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor === "tablet"}
+    <DrawEraserOptions
+      layout="panel"
+      size={eraser.size}
+      mode={eraser.mode}
+      onPickSize={handleEraserSize}
+      onPickMode={handleEraserMode}
     />
   {/if}
 
@@ -3354,6 +3438,9 @@
         tab={panel.tab}
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
+        eraser={eraserInPanel ? eraser : null}
+        onEraserSize={handleEraserSize}
+        onEraserMode={handleEraserMode}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onTab={pickPanelTab}
