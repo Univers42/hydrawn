@@ -1285,7 +1285,15 @@
     eraserTrail.addPoint(point.x, point.y);
   }
 
-  function handleCanvasPointerUp(point: { x: number; y: number }): void {
+  function handleCanvasPointerUp(point: { x: number; y: number }, event?: PointerEvent): void {
+    // The engine's host ends a gesture whose release never reached the canvas, on the
+    // event that showed it (`engine/src/host/pointerInput.ts`). That is the end of a
+    // gesture and not a click: no page is handed the pointer for it, and the canvas
+    // host's own `pointerup`, which is what lets the style panel move again, is not coming.
+    if (event && event.type !== "pointerup") {
+      embedPress = null;
+      dragging = false;
+    }
     activateEmbedAt(point);
     if (tool === "eraser") eraserTrail.stop();
   }
