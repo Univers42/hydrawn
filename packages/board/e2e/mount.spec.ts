@@ -148,6 +148,57 @@ test("setTheme repaints the mounted board without touching the host's document",
   );
 });
 
+test("a host's --hydrawn-* properties restyle the chrome at once, and the canvas when told", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  await expect(page.getByRole("application")).toBeVisible();
+  const canvas = page.locator("canvas").first();
+  await expect(canvas).toBeVisible();
+  const root = page.locator(".hydrawn-board");
+  const surface = (): Promise<string> =>
+    root.evaluate((node) => getComputedStyle(node).getPropertyValue("--surface").trim());
+  /** The paper's colour off the canvas itself, at `drawRectangle`'s open point. */
+  const paper = (): Promise<number[]> =>
+    canvas.evaluate((node) => {
+      const surfaceCanvas = node as HTMLCanvasElement;
+      const context = surfaceCanvas.getContext("2d");
+      if (!context) throw new Error("no 2d context");
+      const box = surfaceCanvas.getBoundingClientRect();
+      const x = Math.round((1100 * surfaceCanvas.width) / box.width);
+      const y = Math.round((600 * surfaceCanvas.height) / box.height);
+      return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    });
+
+  expect(await surface()).toBe("#ffffff");
+  await expect.poll(paper).toEqual([255, 255, 255]);
+
+  await page.evaluate(() =>
+    document.getElementById("host")?.style.setProperty("--hydrawn-surface", "rgb(10, 20, 30)"),
+  );
+  // The chrome is CSS and has the host's colour already; the canvas has not been told.
+  expect(await surface()).toBe("rgb(10, 20, 30)");
+  expect(await paper()).toEqual([255, 255, 255]);
+
+  await page.evaluate(() =>
+    (window as never as { __board: { refreshTheme(): void } }).__board.refreshTheme(),
+  );
+  await expect.poll(paper).toEqual([10, 20, 30]);
+
+  // A theme change keeps the host's paper instead of going back to the engine's own.
+  await page.evaluate(() =>
+    (window as never as { __board: { setTheme(theme: string): void } }).__board.setTheme("dark"),
+  );
+  await expect(root).toHaveClass(/\bdark\b/);
+  await expect.poll(paper).toEqual([10, 20, 30]);
+
+  await page.evaluate(() =>
+    (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+  );
+});
+
 test("read-only, a drawn shape is never written to the store", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => "__fixtureReady" in window);

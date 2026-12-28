@@ -32,6 +32,12 @@ export interface MountBoardOptions {
 
 export interface BoardHandle {
   setTheme(theme: BoardTheme): void;
+  /**
+   * Reads the host's `--hydrawn-*` properties again and repaints the canvas in them. For a
+   * host that changed its palette without changing light for dark: the chrome follows the
+   * properties by itself, the canvas only when told (`docs/reference/theme.md`).
+   */
+  refreshTheme(): void;
   /** Sends what is pending, then unmounts the board and removes its root. */
   destroy(): Promise<void>;
 }
