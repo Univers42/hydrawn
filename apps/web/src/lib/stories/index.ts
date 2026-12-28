@@ -1,0 +1,30 @@
+import type { OsidrawFile } from "@drawnosaurus/contract";
+
+/**
+ * The gallery's Stories: boards that play — drawn in scene by scene when Play is pressed
+ * (`docs/reference/stories.md`).
+ *
+ * A story is a `.osidraw` scene like a template's, with scenes, entrances and timings in
+ * it. It is not in `TEMPLATES`: a template is small and goes in the app's own bundle,
+ * and a story is a few hundred freehand strokes — a third of a megabyte — that nobody
+ * should download to draw a rectangle. So a story is **loaded when it is opened**, and
+ * until then the gallery has only its name and its picture.
+ */
+export interface Story {
+  id: string;
+  name: string;
+  description: string;
+  /** How long it plays, said the way a person would. */
+  length: string;
+  load: () => Promise<OsidrawFile>;
+}
+
+export const STORIES: readonly Story[] = [
+  {
+    id: "worldTour",
+    name: "Mia & Pip go around the world",
+    description: "Two friends, five countries, seven scenes — drawn in front of you as it is told.",
+    length: "about 2 minutes",
+    load: async () => (await import("./worldTour.osidraw.json")).default as OsidrawFile,
+  },
+] as const;

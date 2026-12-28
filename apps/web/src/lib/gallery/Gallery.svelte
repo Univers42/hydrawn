@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { resolve } from "$app/paths";
+  import { goto } from "$app/navigation";
+  import { asset, resolve } from "$app/paths";
   import type { BoardSummary, WorldBounds } from "@drawnosaurus/contract";
   import { forgetLastDrawing } from "$lib/boards/lastDrawing.ts";
   import { boards as store } from "$lib/store/index.ts";
   import { recordingStore } from "$lib/recording/boardRecording.ts";
   import { chatStore } from "$lib/chat/boardChat.ts";
   import { cardPicture } from "./cardPicture.ts";
+  import { STORIES, type Story } from "$lib/stories/index.ts";
+  import { openStory } from "$lib/stories/open.ts";
 
   let boards = $state<BoardSummary[]>([]);
   let nextCursor = $state<string | null>(null);
@@ -82,6 +85,27 @@
       error = describe(cause);
     } finally {
       busy = false;
+    }
+  }
+
+  /** The story being opened, while its file is fetched and its board made. */
+  let opening = $state<string | null>(null);
+
+  /**
+   * Opens a story as a new drawing of its own and goes there. Never into a drawing that
+   * exists (`stories/open.ts`): the ones in the list above are not touched.
+   */
+  async function open(story: Story): Promise<void> {
+    if (opening !== null || busy) return;
+    opening = story.id;
+    try {
+      const board = await openStory(store, story);
+      error = null;
+      await goto(resolve("/boards/[slug]", { slug: board.slug }));
+    } catch (cause) {
+      error = `Could not open "${story.name}": ${describe(cause)}`;
+    } finally {
+      opening = null;
     }
   }
 
@@ -169,6 +193,46 @@
       </div>
     {/if}
   {/if}
+
+  <!--
+    A collection of its own, under her drawings and never among them: a story is opened
+    as a new drawing, and what is listed above is hers.
+  -->
+  <section class="stories" aria-labelledby="stories-title">
+    <div class="stories-header">
+      <h2 id="stories-title">Stories</h2>
+      <p class="subtitle">
+        Drawn in front of you, scene by scene. Opening one makes a new drawing of your own to play
+        and to change: nothing above is touched.
+      </p>
+    </div>
+    <div class="grid">
+      {#each STORIES as story (story.id)}
+        <button
+          type="button"
+          class="board-card story-card"
+          disabled={opening !== null}
+          aria-busy={opening === story.id}
+          onclick={() => open(story)}
+        >
+          <span class="story-preview">
+            <img
+              class="story-image"
+              src={asset(`/stories/${story.id}.png`)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+            <span class="preview-badge">{opening === story.id ? "Opening…" : story.length}</span>
+          </span>
+          <span class="card-body">
+            <strong class="title">{story.name}</strong>
+            <span class="story-description">{story.description}</span>
+          </span>
+        </button>
+      {/each}
+    </div>
+  </section>
 </div>
 
 <style>
@@ -237,6 +301,69 @@
     color: var(--fg-strong);
     font-size: 1.25rem;
     margin: 0.5rem 0;
+  }
+  .stories {
+    margin-top: 3rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+  }
+  .stories-header {
+    margin-bottom: 1.25rem;
+  }
+  .stories-header h2 {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--fg-strong);
+    margin: 0 0 0.35rem;
+    letter-spacing: -0.01em;
+  }
+  .stories-header .subtitle {
+    max-width: 44rem;
+  }
+  .story-card {
+    /* A button, not a link: it makes a drawing before there is anywhere to go. */
+    padding: 0;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .story-card:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+  .story-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /*
+   * Its own classes, not the drawing card's: `.card-preview` and `.preview-image` are a
+   * drawing's own picture, one a card, and a story is not one of her drawings.
+   */
+  .story-preview {
+    height: 150px;
+    background: #ffffff;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 8px;
+    border-bottom: 1px solid var(--line);
+    position: relative;
+  }
+  .story-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .story-description {
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--muted);
+    white-space: normal;
+  }
+  .story-card .title {
+    white-space: normal;
   }
   .grid {
     display: grid;
