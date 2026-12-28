@@ -45,6 +45,8 @@ declare global {
       getObjectsSnap(): boolean;
       dynamicSize(): boolean;
       applyRemotePatch(json: string): boolean;
+      /** Restyles the selection, as the style panel does. */
+      applyStyle(patch: Record<string, unknown>): void;
       /** The eraser's size: a diameter in screen pixels. */
       eraserSize(): number;
       /** What a sweep of the eraser does: `object` or `cut`. */
@@ -56,6 +58,8 @@ declare global {
           eraserMode: string;
           /** What the cut in progress has left of each element it touched. */
           cutPreview: Array<{ id: string; pieces: number; points: number }>;
+          /** How many times the sweep in progress could not carve an area. */
+          carvesRefused: number;
           /** The eraser's ring as painted, `[x, y, radius]` in screen pixels, or null. */
           eraserRing: [number, number, number] | null;
         };

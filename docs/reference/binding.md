@@ -302,6 +302,10 @@ keeps the start's, the piece with the end keeps the end's, and a cut end holds n
 Nothing is released and nothing is re-routed. Only an arrow the sweep covers entirely is
 deleted, and that goes through the function below like any other delete
 (`ci_eraser_cut.rs` › `an_arrow_keeps_each_binding_on_the_piece_that_still_reaches_it`).
+The other way round is a release: a hollow **shape** that is cut becomes lines, and a line
+is not something an arrow can hold, so an arrow bound to it lets go — through the function
+below, in the same step, and without moving (`ci_eraser_cut_shapes.rs` ›
+`an_arrow_bound_to_a_cut_shape_lets_go_and_stays_put`).
 
 Every **local** path that deletes goes through one function,
 `release_bindings_to_removed` (`engine/crates/draw-engine/src/scene/binding.rs`), called

@@ -17,7 +17,8 @@ import {
  * held here is what a person sees and does: the mode is picked in the panel and reaches
  * the engine; while the button is down the pieces are what is on the glass and the
  * document is untouched; the release writes them, Escape does not, and one undo puts the
- * stroke back.
+ * stroke back. A hollow shape is cut as the strokes it is (`ci_eraser_cut_shapes.rs`), and a
+ * filled one is carved and stays filled (`ci_eraser_carve.rs`).
  */
 
 const modeButton = (page: Page, label: string) =>
@@ -208,6 +209,152 @@ test.describe("the eraser's cut mode", () => {
     const back = ofType(await sceneElements(page), "arrow");
     expect(back).toHaveLength(1);
     expect(back[0]!.endBinding).toBe(shape!.id);
+  });
+
+  test("a hollow rectangle cut through one side is one open line, and undo makes it a rectangle again", async ({
+    page,
+  }) => {
+    const board = await openBoard(page);
+    // From (600, 340) to (800, 460): its top side runs through the cut at x = 700.
+    await pickTool(page, "Rectangle");
+    await page.mouse.move(board.box.x + 600, board.box.y + 340);
+    await page.mouse.down();
+    await page.mouse.move(board.box.x + 800, board.box.y + 460, { steps: 4 });
+    await page.mouse.up();
+    const [shape] = await sceneElements(page);
+    expect(shape?.type).toBe("rectangle");
+
+    await pickCut(page);
+    // Down through the top side only, stopping well inside.
+    await page.mouse.move(board.box.x + CUT_X, board.box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(board.box.x + CUT_X, board.box.y + 370, { steps: 6 });
+    await page.mouse.up();
+
+    const left = await sceneElements(page);
+    expect(left, "a box cut once is one thing").toHaveLength(1);
+    expect(left[0]!.type, "it is still a rectangle").toBe("line");
+    expect(left[0]!.id).toBe(shape!.id);
+    expect(left[0]!.polygon ?? false).toBe(false);
+
+    // On the glass: the top side is open where the ring went, and the bottom side is whole.
+    await page.mouse.move(board.box.x + 460, board.box.y + 250);
+    const side = (y: number) => ({ left: CUT_X - 6, right: CUT_X + 6, top: y - 8, bottom: y + 8 });
+    await expect.poll(() => regionInk(page, side(340)), "the top side, under the ring").toBe(0);
+    expect(await regionInk(page, side(460)), "the bottom side").toBeGreaterThan(0);
+
+    await focusBoard(board);
+    await page.keyboard.press("Control+z");
+    const back = await sceneElements(page);
+    expect(back).toHaveLength(1);
+    expect(back[0]!.type).toBe("rectangle");
+    await expect
+      .poll(() => regionInk(page, side(340)), "the top side, restored")
+      .toBeGreaterThan(0);
+  });
+
+  for (const [tool, type] of [
+    ["Ellipse", "ellipse"],
+    ["Diamond", "diamond"],
+  ] as const) {
+    test(`a hollow ${type} cut through its top is a line`, async ({ page }) => {
+      const board = await openBoard(page);
+      // In the box from (600, 340) to (800, 460): its top point is at the cut, x = 700.
+      await pickTool(page, tool);
+      await page.mouse.move(board.box.x + 600, board.box.y + 340);
+      await page.mouse.down();
+      await page.mouse.move(board.box.x + 800, board.box.y + 460, { steps: 4 });
+      await page.mouse.up();
+      expect((await sceneElements(page)).map((el) => el.type)).toEqual([type]);
+
+      await pickCut(page);
+      await page.mouse.move(board.box.x + CUT_X, board.box.y + 300);
+      await page.mouse.down();
+      await page.mouse.move(board.box.x + CUT_X, board.box.y + 370, { steps: 6 });
+      await page.mouse.up();
+
+      expect((await sceneElements(page)).map((el) => el.type)).toEqual(["line"]);
+    });
+  }
+
+  /** A rectangle from (600, 340) to (800, 460), filled solid, left selected. */
+  async function drawFilledBox(page: Page, board: Board): Promise<SceneElement> {
+    await pickTool(page, "Rectangle");
+    await page.mouse.move(board.box.x + 600, board.box.y + 340);
+    await page.mouse.down();
+    await page.mouse.move(board.box.x + 800, board.box.y + 460, { steps: 4 });
+    await page.mouse.up();
+    // As the style panel would: the rectangle just drawn is the selection.
+    await page.evaluate(() =>
+      window.__drawEngine!.applyStyle({ backgroundColor: "#ffec99", fillStyle: "solid" }),
+    );
+    const [shape] = await sceneElements(page);
+    expect(shape?.backgroundColor, "setup: the rectangle is not filled").toBe("#ffec99");
+    return shape!;
+  }
+
+  /** How much of a 6 × 6 patch round a canvas point is painted: 0 for none, 1 for all. */
+  const patch = (page: Page, x: number, y: number) =>
+    regionInk(page, { left: x - 3, right: x + 3, top: y - 3, bottom: y + 3 });
+
+  test("a bite out of a filled rectangle leaves it filled, with a notch", async ({ page }) => {
+    const board = await openBoard(page);
+    const shape = await drawFilledBox(page, board);
+    await page.mouse.move(board.box.x + 460, board.box.y + 250);
+    await expect.poll(() => patch(page, 790, 400), "setup: the fill is painted").toBeGreaterThan(0);
+
+    await pickCut(page);
+    // One dab on its right-hand side.
+    await page.mouse.move(board.box.x + 800, board.box.y + 400);
+    await page.mouse.down();
+    await page.mouse.up();
+
+    const left = await sceneElements(page);
+    expect(left, "a notch is not a second thing").toHaveLength(1);
+    expect(left[0]!.id).toBe(shape.id);
+    expect(left[0]!.type, "a notched box is still a rectangle").toBe("line");
+    expect(left[0]!.backgroundColor, "the fill went").toBe("#ffec99");
+    expect(
+      await page.evaluate(() => window.__drawEngine!.debugSnapshot().interaction.carvesRefused),
+    ).toBe(0);
+
+    // On the glass: nothing where the bite is, and the fill everywhere else.
+    await page.mouse.move(board.box.x + 460, board.box.y + 250);
+    // The ring reached 11 from (800, 400): the patch is well inside the bite.
+    await expect.poll(() => patch(page, 796, 400), "the bite").toBe(0);
+    expect(await patch(page, 700, 400), "the middle").toBeGreaterThan(0.9);
+    expect(await patch(page, 780, 360), "beside the bite").toBeGreaterThan(0.9);
+  });
+
+  test("a dab in the middle of a filled rectangle is a hole, and undo fills it", async ({
+    page,
+  }) => {
+    const board = await openBoard(page);
+    const shape = await drawFilledBox(page, board);
+    await pickCut(page);
+    await page.mouse.move(board.box.x + 700, board.box.y + 400);
+    await page.mouse.down();
+    await page.mouse.up();
+
+    // A stroked fill with a hole: the fill, and a line round each of its edges, as one group.
+    const parts = await sceneElements(page);
+    expect(parts).toHaveLength(3);
+    expect(parts.filter((part) => part.backgroundColor === "#ffec99")).toHaveLength(1);
+    const group = parts[0]!.groupIds?.[0];
+    expect(group, "the parts are not grouped").toBeTruthy();
+    expect(parts.map((part) => part.groupIds?.[0])).toEqual([group, group, group]);
+
+    await page.mouse.move(board.box.x + 460, board.box.y + 250);
+    await expect.poll(() => patch(page, 700, 400), "the hole").toBe(0);
+    expect(await patch(page, 640, 400), "beside the hole").toBeGreaterThan(0.9);
+
+    await focusBoard(board);
+    await page.keyboard.press("Control+z");
+    const back = await sceneElements(page);
+    expect(back).toHaveLength(1);
+    expect(back[0]!.id).toBe(shape.id);
+    expect(back[0]!.type).toBe("rectangle");
+    await expect.poll(() => patch(page, 700, 400), "the hole, undone").toBeGreaterThan(0.9);
   });
 
   test("the mode is kept across a reload, and Object still takes the line whole", async ({

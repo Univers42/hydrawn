@@ -55,22 +55,26 @@ The geometry has no eraser in it, so the next tools can use it:
   of a `PathPiece`. `kept_ranges` says where the survivors are and `split_ranges` builds
   pieces from ranges; `cut_path` is the two together. A knife or a trim needs only the
   second half.
-- `scene/shape_path.rs` — an element as a path (`path_piece_of`) and a piece as an element
-  (`piece_element`, `resolve_pieces`).
+- `scene/shape_path.rs` — an element as a path (`path_piece_of`, `outline_pieces`) or as an
+  area (`regions_of`), and what is left as elements (`piece_element`, `resolve_pieces`,
+  `area_elements`).
+- `scene/clip.rs` — a `Capsule` taken out of a `Region`. One polygon convex; a boolean
+  operation between two arbitrary shapes needs a general difference, and this is where it
+  would go.
 
 ### What a cut does, by kind
 
-| Element                             | In Cut mode                                                                                                                                        |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| freehand stroke, line, arrow        | the part under the ring goes; each run left is an element of the same kind and look                                                                |
-| a curved line or arrow              | as above; pinned at four points a span first, so a piece lies where the line lay                                                                   |
-| an elbow arrow                      | its pieces are the route as drawn, round corners included, and are no longer elbows: a piece has an end in mid-air, and routed again it would move |
-| a polygon (closed line), not filled | cut once, it is one open line that starts and ends at the cut                                                                                      |
-| any of them, wholly under the ring  | deleted, with its label — as Object mode deletes                                                                                                   |
-| a filled closed path                | left alone: it is an area, and cutting its edge would drop the fill. Until the eraser can carve one                                                |
-| rectangle, ellipse, diamond, figure | left alone, for now                                                                                                                                |
-| text, image, frame, embed, sticky   | left alone, always. Not taken whole either: a text erased because a line beside it was being trimmed is the worse surprise                         |
-| locked, or held by a peer           | left alone, as in Object mode                                                                                                                      |
+| Element                                                                                     | In Cut mode                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| freehand stroke, line, arrow                                                                | the part under the ring goes; each run left is an element of the same kind and look                                                                                                                     |
+| a curved line or arrow                                                                      | as above; pinned at four points a span first, so a piece lies where the line lay                                                                                                                        |
+| an elbow arrow                                                                              | its pieces are the route as drawn, round corners included, and are no longer elbows: a piece has an end in mid-air, and routed again it would move                                                      |
+| a polygon (closed line), not filled                                                         | cut once, it is one open line that starts and ends at the cut                                                                                                                                           |
+| any of them, wholly under the ring                                                          | deleted, with its label — as Object mode deletes                                                                                                                                                        |
+| anything that paints its inside — a filled shape, a closed line or stroke with a background | **carved**: what is under the ring is taken out of the area — a notch, a hole, or a cut in two — and what is left is filled as it was. What is left is closed paths: a filled shape stops being a shape |
+| rectangle, ellipse, diamond, figure, **not filled**                                         | its outline is cut as strokes are, and what is left is **lines** — the element stops being a shape. Only once a cut lands on it: a sweep through the empty middle touches nothing                       |
+| text, image, frame, embed, sticky                                                           | left alone, always. Not taken whole either: a text erased because a line beside it was being trimmed is the worse surprise                                                                              |
+| locked, or held by a peer                                                                   | left alone, as in Object mode                                                                                                                                                                           |
 
 ### What a piece keeps
 
@@ -90,6 +94,55 @@ A piece is the element it was cut from in every way but its geometry — style, 
 - **A label stays where it was on the board**: `labelPosition` is read again on the piece
   that keeps it, rather than left at the middle of a shorter arrow.
 - **Debris is dropped**: a piece shorter than its stroke is wide, or than 3 screen pixels.
+
+### A shape that is cut
+
+A rectangle cannot have a gap in it, so what is left of a hollow shape is lines
+(`outline_pieces` in `scene/shape_path.rs`). The outline is the one the painter traces
+(`render/outline.rs`), so a rounded rectangle keeps its round corners and a figure's inner
+strokes — a cylinder's rim — come through as lines of their own. An ellipse is a curved
+line. Mirror and turn are in the points.
+
+What only a shape can have goes when it stops being one, in the same history step:
+
+- **Its label becomes free text**, where it stood — exactly what "Unbind text" leaves
+  (`freed_label` in `engine/bound_text.rs`). A line cannot hold a label.
+- **An arrow bound to it lets go**, and stays where it was: a line is not something an
+  arrow can hold. This one _is_ a release, through `release_bindings_to_removed`.
+
+One undo gives back the shape, its label and the arrow's hold.
+
+### An area that is carved
+
+`scene/clip.rs` takes one capsule out of a `Region` — an outline and the holes in it. A
+capsule is convex, so each edge of an outline is inside it for one stretch at most, which
+`kept_ranges` already finds exactly; that leaves each ring as chains from where it leaves
+the capsule to where it enters, and the chains are joined round the capsule's own edge.
+Weiler–Atherton with one polygon convex. A property test holds it to its meaning over
+seeded sweeps of many segments: a place is in what is left exactly when it was in the area
+and not under the sweep.
+
+- **It changes nothing when it cannot tell.** Walks that do not close, or a result with more
+  points than an element may have (`CARVE_MAX_POINTS`, set under the contract's
+  `MAX_POINTS_PER_ELEMENT`), are refused, and the area is left as it was for that segment
+  of the sweep. The debug snapshot counts them in `carvesRefused`.
+- **What is left is closed paths** (`area_elements` in `scene/shape_path.rs`). A region with
+  no hole is one element with the source's fill and stroke: the edge the eraser made is
+  stroked like the rest. The pieces of an area cut apart are separate elements; the largest
+  keeps the id.
+- **A hole is stored the way fills with holes already are**: one ring, the hole joined to
+  the outline by a bridge walked out and back (`keyholed`, as `bucket_fill.rs` and
+  `vectorize.rs` store theirs). Stored fills come **off** their bridges before they are
+  carved (`unkeyholed`): carved as stored, a cut that opened a hole to the outside left the
+  bridge as a seam and one shape came out as two elements.
+- **A hole in a stroked shape is three elements in one group.** The bridge would be stroked
+  — a line from the outline to the hole that nobody drew — so the fill is written with no
+  stroke, and each ring is stroked by a closed line of its own. The group is innermost, so
+  the lot still moves as the shape it was.
+- **A stroked edge is cut half its stroke wider**, so the ink of what is left stops at the
+  ring, as a stroke's does.
+- A label and a bound arrow go the way they do for a hollow shape, above. A figure's inner
+  strokes come through as lines with no fill.
 
 The ink is what is cut, not the centre line. A stroke carries half its width either side of
 its path, so the path is cut where that ink would still be inside the ring: what is left
@@ -170,6 +223,21 @@ default.
   piece is drawn through four points a span rather than the original's one; a piece lies
   within one unit of the line it was cut from (`ci_eraser_cut.rs`), and has four times the
   points to edit.
+- **A round corner becomes eight chords.** What is left of a rounded shape is a line with
+  sharp joints between them: within a sixth of a unit of the arc at a radius of 32, and a
+  sketchy line draws each short chord as its own stroke, so the corners are rougher than
+  the shape's were. **An ellipse becomes a curve through 32 of its points**, within a
+  thousandth of its radius of it.
+- **A carved edge is a polygon.** The ring's round end is chords within a quarter of a
+  screen pixel of the arc, inscribed — what is left keeps a sliver that thin of what a
+  true arc would have taken. A carved ellipse or rounded shape keeps the chords its
+  outline was flattened to, and a sketchy stroke is drawn along them chord by chord.
+- **A group is not a shape.** After a hole has made a stroked shape a fill and its edge
+  lines, the next sweep carves the fill and cuts the lines, each as what it is: the new
+  edge of the fill has no stroke along it. And restyling the group's stroke gives the fill
+  one too, which draws its bridges. Both go away if the painter stops stroking bridges —
+  a change to how every closed line is drawn, and to its SVG export, so not part of this.
+- **An island or a hole under one square screen pixel is dropped** as dust.
 - **A curve is found by the box of its points**, as the hit test finds it. A sweep that
   only grazes the outside of a bow, beyond that box, passes without cutting it.
 - The debug snapshot's `cutPreview` lists what the cut in progress has left of each element.
@@ -182,9 +250,17 @@ default.
 - `engine/crates/draw-engine/tests/ci_eraser_cut.rs` — every rule under "Cut mode" above,
   one test each, and Object mode unchanged. Unit tests for the geometry are in
   `scene/path_cut.rs`.
+- `engine/crates/draw-engine/tests/ci_eraser_cut_shapes.rs` — a hollow shape of each kind
+  cut into lines, round corners, mirror and turn, the label freed, the arrow let go, and
+  an untouched shape left as it is.
+- `engine/crates/draw-engine/tests/ci_eraser_carve.rs` — a notch, a cut in two, a hole with
+  and without a stroke, a second cut, undo, a filled ellipse, a filled closed line, a
+  stored fill's hole kept, the label and the arrow, a long scribble with no carve refused.
+  The geometry's own tests, the property test among them, are in `scene/clip.rs`.
 - `e2e/eraserCut.spec.ts` — the mode in the panel, a stroke cut in two and undone, the
   pieces on the glass while the button is down with the document untouched, Escape, an
-  arrow's hold on a shape, the mode across a reload.
+  arrow's hold on a shape, a hollow shape of each kind opened into a line, a filled
+  rectangle bitten and holed with the fill still painted, the mode across a reload.
 - `apps/web/src/lib/eraser/eraserOptions.test.ts` — reading and storing, booting with and
   without a stored size, a pick, the panel's visibility.
 - `apps/web/src/lib/eraser/eraserTrail.test.ts` — the trail is as wide as the size given.
