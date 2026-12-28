@@ -133,6 +133,7 @@ So the dialog has three steps where it had two:
 
 **VERIFIED** — the built file, run by hand: no code yet answers the first call with how to
 pair; a bad code exits 1 and saves nothing; `pair` writes `-rw-------` in `drwx------`;
+a new code is written beside the old and moved over it, so a failed write loses nothing;
 `unpair` removes it, and says so and exits 1 when it could not (a folder it cannot write
 to) rather than "there was none". A bad code given in the client's own configuration —
 an argument, or `HYDRAWN_LINK` — is answered with "change it there and restart", since
@@ -240,8 +241,9 @@ named, where it is working (`apps/web/src/lib/ai/aiPointer.ts`).
 - **The name** is what the client called itself, cut to printable text and marked:
   `claude-code (AI)`. Cut so the mark fits inside the 24 characters a room shows of any
   name (`cleanName`): cut after it, a long name arrived as a person's.
-- **When.** Shown on a change, gone eight seconds after the last, and at once when the AI
-  disconnects.
+- **When.** Shown on a change — a deletion too, where the thing was — gone eight seconds
+  after the last, and at once when the AI disconnects. A tool still running when the link
+  is turned off finishes, and points nowhere (`whileConnected`).
 - **To the room.** Sent as a cursor frame under an id of its own, the person's id then
   `:ai` (`realtimeClient.ts` › `sendGuestCursor`, `guestId`). A cursor frame is all a peer
   needs to meet someone, so nothing in the protocol changed. The sender ignores its own

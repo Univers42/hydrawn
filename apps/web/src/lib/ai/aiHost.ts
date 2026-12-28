@@ -6,7 +6,7 @@
  */
 import { engineBoard, type BoardDeps } from "./aiBoard.ts";
 import { AiLink, type AiLinkState } from "./aiLink.ts";
-import { pointing, type BoardPoint } from "./aiPointer.ts";
+import { pointing, type BoardPoint, whileConnected } from "./aiPointer.ts";
 import { runTool } from "./aiTools.ts";
 import type { RunTool } from "./webTools.ts";
 
@@ -49,10 +49,12 @@ export function boardTools(deps: Pick<AiHostDeps, "board" | "onPoint">): RunTool
 }
 
 export function startAiHost(deps: AiHostDeps): AiLink {
+  // The linked AI's cursor follows it only while it is connected (`whileConnected`).
+  const heard = whileConnected(deps.onState, deps.onPoint);
   return new AiLink({
     relay: deps.relay,
     storage: store(),
-    run: boardTools(deps),
-    onState: deps.onState,
+    run: boardTools({ board: deps.board, onPoint: heard.onPoint }),
+    onState: heard.onState,
   });
 }

@@ -25,6 +25,8 @@ export interface Files {
   makeDir(path: string): void;
   /** Removes the file. Whether there was one; throws when there is one it cannot remove. */
   remove(path: string): boolean;
+  /** Puts `from` in `to`'s place in one step: a reader sees the old file or the new. */
+  rename(from: string, to: string): void;
 }
 
 /** Where this machine keeps things: what `process` knows of it. */
@@ -76,10 +78,20 @@ export function saveCode(files: Files, machine: Machine, code: string | undefine
     throw error;
   }
   const path = linkFile(machine);
+  // Written beside the file and moved over it. Written over it, a write that failed
+  // part-way had already emptied the code that was there, and a bridge reading at that
+  // moment — it reads before every call — found none and dropped a link that worked.
+  const beside = `${path}.new`;
   try {
     files.makeDir(linkFolder(machine));
-    files.write(path, `${given}\n`);
+    files.write(beside, `${given}\n`);
+    files.rename(beside, path);
   } catch (error) {
+    try {
+      files.remove(beside);
+    } catch {
+      // Nothing more to do about a half-written file that will not go.
+    }
     const why = error instanceof Error ? error.message : "it could not be written";
     return { ok: false, why: `The code could not be saved to ${path}: ${why}` };
   }

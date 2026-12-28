@@ -8,7 +8,7 @@
  * to its owner's open board on the other side. Stdout carries protocol and nothing else;
  * anything for a person goes to stderr.
  */
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import process from "node:process";
 import { systemSocket, systemTimers } from "@hydrawn/ai-link";
@@ -50,6 +50,9 @@ const files: Files = {
   },
   makeDir(path) {
     mkdirSync(path, { recursive: true, mode: 0o700 });
+  },
+  rename(from, to) {
+    renameSync(from, to);
   },
   remove(path) {
     try {

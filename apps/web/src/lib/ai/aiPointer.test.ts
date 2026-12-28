@@ -6,6 +6,7 @@ import {
   AiPointer,
   aiCursorName,
   pointing,
+  whileConnected,
   type AiCursor,
   type BoardPoint,
 } from "./aiPointer.ts";
@@ -83,6 +84,20 @@ describe("where the AI is pointing", () => {
     expect(points[1]).toEqual({ x: 600, y: -40 });
   });
 
+  it("is where something was, when the AI takes it away", () => {
+    const { board, points } = watched({
+      editElements: () => ({ edited: [], deleted: ["db"], skipped: ["api"] }),
+    });
+    board.editElements(
+      edits([
+        { id: "api", delete: true },
+        { id: "db", delete: true },
+      ]),
+    );
+    // The first it did delete, read before it went: afterwards there is nowhere to read.
+    expect(points).toEqual([{ x: 600, y: -40 }]);
+  });
+
   it.each([
     ["a batch the board refused", (b: AiBoard) => b.insertJson("{}", { x: 1, y: 2 })],
     [
@@ -121,6 +136,26 @@ describe("where the AI is pointing", () => {
     expect(board.insertPlaced('{"elements":[{"x":0,"y":0}]}')).toEqual([["a", "el-9"]]);
     expect(board.editElements(edits([{ id: "api", x: 3 }]))).toEqual(did(["api"]));
     expect(board.viewSize()).toEqual({ width: 800, height: 600 });
+  });
+});
+
+describe("a linked AI's cursor", () => {
+  it("is followed only while that AI is connected", () => {
+    const points: BoardPoint[] = [];
+    const states: string[] = [];
+    const heard = whileConnected<{ status: string }>(
+      (state) => states.push(state.status),
+      (at) => points.push(at),
+    );
+    heard.onPoint({ x: 1, y: 1 });
+    heard.onState({ status: "connected" });
+    heard.onPoint({ x: 2, y: 2 });
+    // Turned off while a diagram was still being laid out: it lands, and points nowhere —
+    // or the cursor that had just left came back for eight seconds with nobody behind it.
+    heard.onState({ status: "off" });
+    heard.onPoint({ x: 3, y: 3 });
+    expect(points).toEqual([{ x: 2, y: 2 }]);
+    expect(states, "and every state is passed on").toEqual(["connected", "off"]);
   });
 });
 

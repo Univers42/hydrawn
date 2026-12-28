@@ -103,6 +103,47 @@ function editedAt(board: AiBoard, json: string, done: EngineEdits): BoardPoint |
   return point(element);
 }
 
+/** Whether `json` asks for anything to be deleted. */
+function deletes(json: string): boolean {
+  const edits = parsed(json)?.edits;
+  return Array.isArray(edits) && edits.some((each) => record(each)?.delete === true);
+}
+
+/** Where everything on the board is, by id. */
+function places(board: AiBoard): Map<string, BoardPoint> {
+  const scene = parsed(board.exportJson())?.elements;
+  const at = new Map<string, BoardPoint>();
+  for (const each of Array.isArray(scene) ? scene : []) {
+    const element = record(each);
+    const where = point(element);
+    if (typeof element?.id === "string" && where) at.set(element.id, where);
+  }
+  return at;
+}
+
+/**
+ * `onPoint`, heard only while a linked AI is connected, and `onState` passed on as it is.
+ *
+ * A tool already running when the link is turned off is let finish (`PageLink`): a
+ * diagram still being laid out lands a moment later, and pointed where it landed — which
+ * brought back, for eight seconds and to the whole room, the cursor that had just left.
+ */
+export function whileConnected<State extends { status: string }>(
+  onState: (state: State) => void,
+  onPoint: (at: BoardPoint) => void,
+): { onState: (state: State) => void; onPoint: (at: BoardPoint) => void } {
+  let connected = false;
+  return {
+    onState(state) {
+      connected = state.status === "connected";
+      onState(state);
+    },
+    onPoint(at) {
+      if (connected) onPoint(at);
+    },
+  };
+}
+
 /**
  * `board`, with `onPoint` told where each change the AI makes through it lands. Reads go
  * through untouched, and so does a change the board refused: the cursor follows what
@@ -125,8 +166,16 @@ export function pointing(board: AiBoard, onPoint: (at: BoardPoint) => void): AiB
       return placed;
     },
     editElements(json) {
+      // Where a thing is can only be read while it is there.
+      const before = deletes(json) ? places(board) : null;
       const done = board.editElements(json);
-      if (done) tell(editedAt(board, json, done));
+      if (done) {
+        const gone = done.deleted[0];
+        tell(
+          editedAt(board, json, done) ??
+            (before && gone !== undefined ? (before.get(gone) ?? null) : null),
+        );
+      }
       return done;
     },
   };

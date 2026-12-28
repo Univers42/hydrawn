@@ -605,6 +605,37 @@ describe("boundsOf", () => {
   });
 });
 
+describe("a flight far in, to somewhere off-centre", () => {
+  // A PIN, green on arrival, and labelled so. Review of the change that let the camera
+  // this far in said the path — a difference of two numbers a hundred thousand million
+  // across — would be tens of pixels out for the last of the way, then snap home. Measured
+  // here it is under a thousandth of a pixel: `Math.cosh` and `Math.sinh` come from the
+  // same exponential, and their difference is exact. Nothing in the language promises
+  // that, so this holds the measurement; if it ever fails, the path wants writing as
+  // `sinh(ρs) / cosh(ρs + r0)`, which is the same number with nothing to cancel.
+  const viewport = { width: 1000, height: 800 };
+  const wide = { x: 0, y: 0, scale: 1 };
+  const deep = fitCamera(
+    { minX: 0.001 - 5e-8, minY: -5e-8, maxX: 0.001 + 5e-8, maxY: 5e-8 },
+    viewport,
+  );
+  /** How far the destination's centre is from the middle of the screen, in pixels. */
+  const off = (camera: { x: number; y: number; scale: number }) =>
+    Math.hypot(0.001 * camera.scale + camera.x - 500, camera.y - 400);
+
+  it("is on its path to a hundredth of a pixel as it lands, and as it leaves", () => {
+    expect(deep.scale).toBeCloseTo(8e9, -6);
+    const landing = flight(wide, deep, viewport);
+    for (const t of [0.99, 0.999, 0.9999, 0.99999, 0.999999]) {
+      expect(off(landing.at(t)), `landing, ${t} of the way`).toBeLessThan(0.01);
+    }
+    const leaving = flight(deep, wide, viewport);
+    for (const t of [0.000001, 0.00001, 0.0001]) {
+      expect(off(leaving.at(t)), `leaving, ${t} of the way`).toBeLessThan(0.01);
+    }
+  });
+});
+
 describe("focusCamera", () => {
   it("never asks for a zoom the camera does not have", () => {
     // A shape 100px wide made at the deepest zoom, entered from there: twice its own

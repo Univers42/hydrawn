@@ -11,6 +11,7 @@ import {
 } from "../src/store.ts";
 
 const CODE = formatCode(newPairing("wss://relay.example/ws"));
+const OTHER_CODE = formatCode(newPairing("wss://relay.example/ws"));
 
 const mac: Machine = { platform: "darwin", home: "/Users/ada", env: {} };
 const linux: Machine = { platform: "linux", home: "/home/ada", env: {} };
@@ -31,6 +32,12 @@ function disk(): Files & { files: Map<string, string>; dirs: string[] } {
     write: (path, text) => void files.set(path, text),
     makeDir: (path) => void dirs.push(path),
     remove: (path) => files.delete(path),
+    rename: (from, to) => {
+      const text = files.get(from);
+      if (text === undefined) throw new Error("ENOENT");
+      files.set(to, text);
+      files.delete(from);
+    },
   };
 }
 
@@ -106,6 +113,25 @@ describe("the saved code", () => {
       throw new Error("EIO");
     };
     expect(savedCode(files, mac)).toBeUndefined();
+  });
+
+  it("keeps the code it had when a new one cannot be written", () => {
+    // A full disk, a quota: the write fails part-way. Written over the file itself, the
+    // old code was gone by then, and a bridge reading at that moment found nothing.
+    const files = disk();
+    saveCode(files, mac, CODE);
+    const write = files.write;
+    let seenDuring: string | undefined;
+    files.write = (path, text) => {
+      write(path, text.slice(0, 3));
+      seenDuring = savedCode(files, mac);
+      throw new Error("EFBIG");
+    };
+    const saved = saveCode(files, mac, OTHER_CODE);
+    expect(saved.ok).toBe(false);
+    expect(seenDuring, "what a bridge read meanwhile").toBe(CODE);
+    expect(savedCode(files, mac)).toBe(CODE);
+    expect([...files.files.keys()], "and nothing half-written is left").toEqual([linkFile(mac)]);
   });
 
   it("is forgotten when asked, and says whether there was one", () => {
