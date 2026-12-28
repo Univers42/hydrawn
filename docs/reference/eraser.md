@@ -272,6 +272,11 @@ default.
   one too, which draws its bridges. Both go away if the painter stops stroking bridges —
   a change to how every closed line is drawn, and to its SVG export, so not part of this.
 - **An island or a hole under one square screen pixel is dropped** as dust.
+- **A very long curve is not pinned.** Four points a span on a curve of more than two
+  thousand points would pass what an element may hold (`MAX_PIECE_POINTS`, set under the
+  contract's `MAX_POINTS_PER_ELEMENT`), and a scene with such a piece in it is one the
+  server will not save. Such a curve is cut as it is, and its pieces sag a little where a
+  span was cut.
 - **A curve is found by the box of its points**, as the hit test finds it. A sweep that
   only grazes the outside of a bow, beyond that box, passes without cutting it.
 - The debug snapshot's `cutPreview` lists what the cut in progress has left of each element.
