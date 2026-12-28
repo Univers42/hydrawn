@@ -106,6 +106,12 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
 
 - \`x\`, \`y\` move its top-left corner there. Its label comes with it and its arrows are
   re-routed. Give one of the two to move along one axis.
+- \`width\`, \`height\` resize it from its top-left corner; give one to change one side.
+  A shape is never made smaller than its label. A text is wrapped at the \`width\` and its
+  font scaled to the \`height\`; a picture keeps its proportions. An arrow or line resized
+  this way lets go of the shapes it was attached to.
+- \`angle\` turns it about its middle: degrees, clockwise from upright (get_board gives
+  the same number for anything already turned). A turned arrow lets go of its shapes.
 - \`style\` takes strokeColor, backgroundColor, fillStyle, strokeWidth, strokeStyle,
   opacity.
 - \`text\` rewrites a text, or a shape's label when you give the shape's id.
@@ -154,8 +160,8 @@ small legend when it is not obvious.
 
 ## What you cannot do yet
 
-- Resize or rotate something that is already on the board: delete it and add it again at
-  the size you want. (Arrows attached to a deleted shape are let go, not deleted.)
+- Resize or turn an elbow (right-angled) arrow: it is routed between its shapes, so move
+  the shapes. A label is sized and turned with its shape, never on its own.
 - Images and frames.
 
 ## Manners

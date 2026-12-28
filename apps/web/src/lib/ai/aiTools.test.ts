@@ -206,6 +206,15 @@ describe("get_board", () => {
     expect(data.selected).toEqual(["note"]);
   });
 
+  it("says how far a turned element is turned, in the degrees an edit takes", async () => {
+    const board = new FakeBoard();
+    board.elements = [stored("upright"), stored("turned", { angle: Math.PI / 2 })];
+    const data = dataOf(await runTool(board, "get_board", {}));
+    const [upright, turned] = data.elements as Record<string, unknown>[];
+    expect(upright).not.toHaveProperty("angle");
+    expect(turned!.angle).toBe(90);
+  });
+
   it("says where the person is looking, as the engine's camera has it", async () => {
     const data = dataOf(await runTool(new FakeBoard(), "get_board", {}));
     // The canvas's corners through `screenToWorld`: nothing here knows the camera.
@@ -639,6 +648,20 @@ describe("edit_elements", () => {
     ]);
   });
 
+  it("passes a size and a turn on for the engine to make, in the units the AI was told", async () => {
+    const board = onBoard();
+    await runTool(board, "edit_elements", {
+      edits: [
+        { id: "api", width: 320, height: 90 },
+        { id: "db", angle: -45 },
+      ],
+    });
+    expect(board.edits[0]).toEqual([
+      { id: "api", width: 320, height: 90 },
+      { id: "db", angle: -45 },
+    ]);
+  });
+
   it("says which it had to leave alone", async () => {
     const board = onBoard();
     board.untouchable.add("db");
@@ -673,7 +696,12 @@ describe("edit_elements", () => {
     ["an edit with no id", { edits: [{ x: 1 }] }],
     ["an edit that asks for nothing", { edits: [{ id: "api" }] }],
     ["a place that is no number", { edits: [{ id: "api", x: "1" }] }],
-    ["a field it does not know", { edits: [{ id: "api", width: 10 }] }],
+    ["a field it does not know", { edits: [{ id: "api", fontSize: 10 }] }],
+    ["a width of nothing", { edits: [{ id: "api", width: 0 }] }],
+    ["a height below nothing", { edits: [{ id: "api", height: -40 }] }],
+    ["a size beyond any board", { edits: [{ id: "api", width: 1e12 }] }],
+    ["a turn that is no number", { edits: [{ id: "api", angle: "90" }] }],
+    ["a turn that is not finite", { edits: [{ id: "api", angle: Infinity }] }],
     ["a style it does not know", { edits: [{ id: "api", style: { fontFamily: 5 } }] }],
     ["a delete, which is another tool's", { edits: [{ id: "api", delete: true }] }],
     ["more than the cap", { edits: Array.from({ length: 501 }, () => ({ id: "api", x: 1 })) }],

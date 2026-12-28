@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { activeTool, openBoard, relay } from "./board.ts";
+import { activeTool, openBoard, relay, sceneElements } from "./board.ts";
 
 /**
  * The room's chat (`PanelChat.svelte`, `chat/session.ts`): the people on one board talk in
@@ -135,4 +135,45 @@ test("Shift+Enter is a new line, and an empty message is not sent", async ({ pag
   await box.pressSequentially("r2e");
   await expect(box).toHaveValue("r2e");
   expect(await activeTool(page)).toBe(tool);
+});
+
+test("the chat is pinned on the board as a box, and everyone in the room has it", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const colleague = await colleagueOf(page, browser, live);
+  const pinned = (of: Page) => of.locator('.embed-frame [data-panel="chat"]');
+
+  await openChat(page);
+  await say(page, "Pinned for everyone.");
+  await inspector(page).getByRole("button", { name: "Pin the chat to the board" }).click();
+  await expect(pinned(page)).toHaveCount(1);
+  await expect(pinned(page).getByRole("log")).toContainText("Pinned for everyone.");
+
+  // It is an element of the drawing: an embed whose address names the panel, and no page.
+  const embed = (await sceneElements(page)).find((element) => element.type === "embed");
+  expect((embed as { embedUrl?: string } | undefined)?.embedUrl).toBe("hydrawn:chat");
+  await expect(page.locator(".embed-frame iframe"), "nothing is framed for it").toHaveCount(0);
+
+  // The colleague never opened the panel: the box arrived with the drawing, the chat in it.
+  await expect(pinned(colleague.page)).toHaveCount(1);
+  await expect(pinned(colleague.page).getByRole("log")).toContainText("Pinned for everyone.");
+
+  // A click in its middle hands it the pointer, as an embed's does; then it is typed in.
+  const box = (await pinned(colleague.page).boundingBox())!;
+  await colleague.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const write = pinned(colleague.page).getByLabel("Write a message");
+  await write.click();
+  await write.fill("Answered from the board.");
+  await write.press("Enter");
+  await expect(pinned(page).getByRole("log")).toContainText("Answered from the board.");
+  await expect(log(page), "the panel's and the board's are one conversation").toContainText(
+    "Answered from the board.",
+  );
+  // On screen in the box, so read: nothing is unread on either side.
+  await expect(boardButton(colleague.page)).toHaveAccessibleName("Board panel");
+
+  await colleague.close();
 });
