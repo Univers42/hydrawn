@@ -19,6 +19,7 @@
     "@drawnosaurus/contract": "workspace:*",
     "@drawnosaurus/store": "workspace:*",
     "@excalidraw/mermaid-to-excalidraw": "2.2.2",
+    "@hydrawn/ai-link": "workspace:*",
     "@noble/ciphers": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "uqr": "^0.1.3"

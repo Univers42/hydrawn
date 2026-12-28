@@ -91,6 +91,9 @@ importers:
       '@excalidraw/mermaid-to-excalidraw':
         specifier: 2.2.2
         version: 2.2.2
+      '@hydrawn/ai-link':
+        specifier: workspace:*
+        version: link:../../packages/ai-link
       '@noble/ciphers':
         specifier: ^2.4.0
         version: 2.4.0
