@@ -4,26 +4,26 @@ Two additions, both eased camera moves, both landing exactly where the instant v
 would (see `apps/web/src/lib/draw-chrome/camera.test.ts` and
 `engine/crates/draw-engine/tests/ci_style.rs`).
 
-## Limits: 1% to 10,000%
+## Limits: ten decades each way
 
-`MIN_ZOOM` is 0.01 and `MAX_ZOOM` is 100 (`engine/crates/draw-engine/src/camera.rs`).
-**Beyond the oracle, by the owner's decision**: Excalidraw stops at 10% and 3,000%, a
-ratio of 300 between the widest view and the closest. A board that is flown through — a
-scene inside a detail of a scene (`docs/reference/presentation.md`) — needs more room;
-these are 10,000 apart.
+`MIN_ZOOM` is `1e-10` and `MAX_ZOOM` is `1e10` (`engine/crates/draw-engine/src/camera.rs`).
+**Beyond the oracle, by the owner's decision**: Excalidraw stops at 10% and 3,000%
+(`ORACLE_MIN_ZOOM`, `ORACLE_MAX_ZOOM`), a ratio of 300 between the widest view and the
+closest. A board that is flown through — a scene inside a detail of a scene
+(`docs/reference/presentation.md`) — needs more room. The limits were first widened to 1%
+and 10,000%, then to where `f64` stops being exact; `docs/reference/depth.md` is the page
+for all of it — the rule, what had to follow, and where it really ends.
 
-- **Why 10,000% and not further.** A hundredth of a unit is one pixel there, and a
-  hundredth is the grain the SVG export writes in (`render/path_data.rs` › `number`). Past
-  it, what is drawn at the closest zoom could not be exported as drawn.
-- **Why 1%.** Nothing forces it: it is the same two decades the other way, which keeps
-  dynamic size's scale, `[0.01, 100]`, and the contract's limits round.
 - **The rounding.** `normalize_zoom` keeps six decimal places over the oracle's range, as
-  the oracle does, and eight below 10%. The rounding is an absolute correction, so at 1%
-  six places bent a wheel notch from 1.1 to 1.10002 and a notch back no longer undid a
-  notch (`tests/ci_zoom_wheel.rs`).
-- **What had to follow.** Every rule written in drawing units, which at 10,000% is a
-  hundred times too much: `docs/reference/dynamic-size.md` › "Depth".
-- **Proof.** `e2e/zoom.spec.ts` › "the zoom stops at its limits", `e2e/deepZoom.spec.ts`.
+  the oracle does, eight from 1% to 10%, and one more for each decade under that. The
+  rounding is an absolute correction, so at 1% six places bent a wheel notch from 1.1 to
+  1.10002 and a notch back no longer undid a notch (`tests/ci_zoom_wheel.rs`).
+- **Away from the origin the limit is nearer.** `zoom_to` stops where the point under the
+  cursor can still be put back to a thousandth of a pixel (`precise_zoom`).
+- **What had to follow.** Every rule written in drawing units:
+  `docs/reference/dynamic-size.md` › "Depth", and `docs/reference/depth.md`.
+- **Proof.** `tests/ci_depth.rs`, `tests/ci_deep_zoom.rs`; `e2e/zoom.spec.ts` › "the zoom
+  stops at its limits", `e2e/deepZoom.spec.ts`, `e2e/depth.spec.ts`.
 
 ## Zoom and fit now animate
 
@@ -175,10 +175,12 @@ under any local names (which is how the old mirror hid itself, returning `{sx, s
 with the file and the line, and both commutations of each sum are matched, as is a division
 hoisted into a local, so reordering the arithmetic does not get past it either. The two zoom
 limits are matched **by name**, with any number after it: that one cannot be done by shape
-without flagging every `0.01` and every `100` in the tree, so renaming them escapes it — and the test says so rather
-than implying otherwise. The test also pins the four Rust values to the lines cited above,
-so moving one is a deliberate edit rather than a silent drift (the lines are in the test,
-not here: a line number in prose is a claim about a past state), and it excludes `*.test.ts`
+without flagging every `0.1` and every `100` in the tree, so renaming them escapes it — and
+the test says so rather than implying otherwise. (The limits have moved twice: the oracle's
+`0.1` and `30`, then `0.01` and `100`, now `1e-10` and `1e10` — `docs/reference/depth.md`.)
+The test also pins the four Rust values to the lines cited above, so moving one is a
+deliberate edit rather than a silent drift (the lines are in the test, not here: a line
+number in prose is a claim about a past state), and it excludes `*.test.ts`
 for a measured reason: `apps/web/src/lib/draw-chrome/camera.test.ts:423` asserts the very
 shape it hunts. The arithmetic as _behaviour_ is pinned in Rust, in
 `engine/crates/draw-engine/tests/ci_camera.rs`.

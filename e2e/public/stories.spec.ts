@@ -22,7 +22,7 @@ test("a story opens as a new drawing of its own, and a drawing already there is 
   const stories = page.getByRole("region", { name: "Stories" });
   await expect(stories.getByRole("heading", { name: "Stories" })).toBeVisible();
   const story = stories.getByRole("button", { name: /Mia & Pip go around the world/ });
-  await expect(story).toContainText("about 2 minutes");
+  await expect(story).toContainText("under a minute");
   await expect(story.locator("img")).toHaveJSProperty("complete", true);
   expect(
     await story.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth),

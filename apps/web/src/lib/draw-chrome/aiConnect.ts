@@ -8,6 +8,21 @@ import type { AiLinkState } from "../ai/aiLink.ts";
 /** The entry's name, in the menu and at the head of its dialog. */
 export const AI_CONNECT_LABEL = "Connect your AI";
 
+/**
+ * Whether "Connect your AI" is offered on this board.
+ *
+ * Wherever Share is — a framed board has no link of its own — in both builds: the link
+ * runs over whatever carries the board's live rooms, the public site's relay or the
+ * Docker build's own realtime server, which route a topic they are given and read nothing
+ * in it. And only where the page can seal what it sends: the link is WebCrypto
+ * (`packages/ai-link`), which a browser withholds off `https://` and `localhost`. On a
+ * plain `http://` address of the local network there is nothing to seal with, and a link
+ * that could not be sealed is not offered at all.
+ */
+export function aiConnectOffered(on: { collaboration: boolean; canSeal: boolean }): boolean {
+  return on.collaboration && on.canSeal;
+}
+
 /** Where the site serves the bridge (`packages/mcp`, built into `static/connect`). */
 export const BRIDGE_PATH = "/connect/hydrawn-mcp.mjs";
 
@@ -57,18 +72,34 @@ export interface ClientSetup {
 const LOADER =
   'import(require("node:url").pathToFileURL(require("node:path").join(require("node:os").homedir(),".hydrawn-mcp.mjs")).href)';
 
-/** A server entry for a settings file. The code goes in the environment, not a path. */
-const entry = (code: string): Record<string, unknown> => ({
+/**
+ * A server entry for a settings file: how to start the bridge, and nothing else. The
+ * pairing code is not in it — see `pairCommand`.
+ */
+const entry = (): Record<string, unknown> => ({
   command: "node",
   args: ["-e", LOADER],
-  env: { HYDRAWN_LINK: code },
 });
+
+/**
+ * Saves this browser's pairing code on the person's own machine, in a file only they can
+ * read (`packages/mcp/src/store.ts`). Run once, and again after "New code".
+ *
+ * The code is the key to the link. It used to be written into each AI client's settings,
+ * which are synced between machines, pasted into bug reports and, for some clients,
+ * committed beside the code they configure. Kept by the bridge instead, every client is
+ * told the same thing with no secret in it — and a new code is this one line, with no
+ * client to set up again.
+ */
+export function pairCommand(code: string, os: AiOs): string {
+  return `node ${filePath(os)} pair ${code}`;
+}
 
 const block = (value: unknown): string => JSON.stringify(value, null, 2);
 
 /** What one AI client has to be told. Always for the person's own account, never a project. */
-export function clientSetup(id: AiClientId, code: string, os: AiOs): ClientSetup {
-  const run = `node ${filePath(os)} ${code}`;
+export function clientSetup(id: AiClientId, os: AiOs): ClientSetup {
+  const run = `node ${filePath(os)}`;
   switch (id) {
     case "claude-code":
       return { kind: "command", text: `claude mcp add --scope user hydrawn -- ${run}` };
@@ -82,30 +113,30 @@ export function clientSetup(id: AiClientId, code: string, os: AiOs): ClientSetup
       return os === "unix"
         ? {
             kind: "command",
-            text: `code --add-mcp '${JSON.stringify({ name: "hydrawn", type: "stdio", ...entry(code) })}'`,
+            text: `code --add-mcp '${JSON.stringify({ name: "hydrawn", type: "stdio", ...entry() })}'`,
           }
         : {
             kind: "json",
-            text: block({ servers: { hydrawn: { type: "stdio", ...entry(code) } } }),
+            text: block({ servers: { hydrawn: { type: "stdio", ...entry() } } }),
             where: 'Run "MCP: Open User Configuration" from the Command Palette, and add this.',
           };
     case "cursor":
       return {
         kind: "json",
-        text: block({ mcpServers: { hydrawn: entry(code) } }),
+        text: block({ mcpServers: { hydrawn: entry() } }),
         where: "Cursor Settings → MCP → Add new global MCP server (the file ~/.cursor/mcp.json).",
       };
     case "claude-desktop":
       return {
         kind: "json",
-        text: block({ mcpServers: { hydrawn: entry(code) } }),
+        text: block({ mcpServers: { hydrawn: entry() } }),
         where:
           "Settings → Developer → Edit Config opens claude_desktop_config.json. Add this, then quit Claude and open it again.",
       };
     case "other":
       return {
         kind: "json",
-        text: block({ mcpServers: { hydrawn: entry(code) } }),
+        text: block({ mcpServers: { hydrawn: entry() } }),
         where:
           "Any client that can start a local MCP server (stdio) takes an entry like this one. A local model works too, through such a client.",
       };

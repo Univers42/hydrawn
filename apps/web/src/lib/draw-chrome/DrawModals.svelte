@@ -46,6 +46,8 @@
     onAiAllow = () => {},
     onAiDeny = () => {},
     onAiNewCode = () => {},
+    aiWebTools = null,
+    onAiWebTools = () => {},
     showShortcuts = $bindable(false),
     showClear = $bindable(false),
     showPalette = $bindable(false),
@@ -91,6 +93,9 @@
     onAiAllow?: () => void;
     onAiDeny?: () => void;
     onAiNewCode?: () => void;
+    /** WebMCP: null where the browser has no agent of its own to offer the tools to. */
+    aiWebTools?: { on: boolean } | null;
+    onAiWebTools?: (on: boolean) => void;
     showShortcuts: boolean;
     /** "Reset the canvas" is asking whether to. */
     showClear?: boolean;
@@ -195,6 +200,8 @@
     onAllow={onAiAllow}
     onDeny={onAiDeny}
     onNewCode={onAiNewCode}
+    webTools={aiWebTools}
+    onWebTools={onAiWebTools}
     onClose={() => (showAiConnect = false)}
   />
 {/if}

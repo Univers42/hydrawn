@@ -37,6 +37,8 @@ declare global {
       readonly cameraTarget: Camera;
       screenToWorld(sx: number, sy: number): { x: number; y: number };
       zoomAt(sx: number, sy: number, factor: number): void;
+      /** Moves the view by screen pixels, the scale held. */
+      panBy(dx: number, dy: number): void;
       exportJson(): string;
       /** Every frame as a scene, in milliseconds — `docs/reference/playback.md`. */
       scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;

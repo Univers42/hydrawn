@@ -153,15 +153,23 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
     await writeFile(STORY, `${JSON.stringify(JSON.parse(json))}\n`, "utf8");
     await writePreview(page, frame("France"));
   }
-  // And the file in the repository is the one this script makes today.
+  // And the file in the repository is the one this script makes today. Compared without a
+  // text's box: its width and height are the engine's measure of the words in the fonts
+  // this machine has, not something the script wrote, and they differ by a pixel or two
+  // from one machine to the next.
+  const unmeasured = (elements: SceneElement[]) =>
+    elements.map((element) => {
+      if (element.type !== "text") return element;
+      return { ...element, width: 0, height: 0 };
+    });
   const kept = JSON.parse(await readFile(STORY, "utf8")) as { elements: SceneElement[] };
   const exported = JSON.parse(await page.evaluate(() => window.__drawEngine!.exportJson())) as {
     elements: SceneElement[];
   };
   expect(
-    kept.elements,
+    unmeasured(kept.elements),
     "worldTour.osidraw.json is stale: regenerate it (docs/reference/stories.md)",
-  ).toEqual(exported.elements);
+  ).toEqual(unmeasured(exported.elements));
 
   // At rest a scene is its drawing. France has a tower in it.
   await lookAt(page, frame("France"));

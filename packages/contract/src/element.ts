@@ -104,6 +104,14 @@ const finite = z.number().refine((value) => Number.isFinite(value), {
   message: "must be a finite number",
 });
 
+// A length that may be nothing, and one that may not. No ceiling on either: an element is
+// stored at the scale it was made at (`sizeScale` below), the camera goes ten decades each
+// way of 100%, and the engine multiplies a width, a font and a corner by that scale before
+// they get here (`docs/reference/depth.md`). A ceiling here is an element refused, and one
+// refused element is a whole save refused. `x`, `y`, `width` and `height` never had one.
+const length = finite.min(0);
+const size = finite.refine((value) => value > 0, { message: "must be more than 0" });
+
 const finiteInt = finite.refine((value) => Number.isInteger(value), {
   message: "must be an integer",
 });
@@ -114,20 +122,6 @@ const finiteInt = finite.refine((value) => Number.isInteger(value), {
  * the database.
  */
 const color = z.string().min(1).max(MAX_COLOR_LENGTH);
-
-/**
- * Dynamic size's scale, at the two ends of the zoom: 1/10,000% and 1/1% — the engine's
- * `SIZE_SCALE_MIN` and `SIZE_SCALE_MAX` (`engine/crates/draw-engine/src/camera.rs`).
- *
- * A width and a font size are stored already multiplied by it, so their limits are the
- * limits an element has at 100% — a width of at most 100, a size between 1 and 1000 —
- * at either end of the scale. Narrower, and what is drawn at the closest zoom, or the
- * widest, could not be saved.
- */
-export const MIN_SIZE_SCALE = 0.01;
-export const MAX_SIZE_SCALE = 100;
-export const MAX_STROKE_WIDTH = 100 * MAX_SIZE_SCALE;
-const fontSize = finite.min(1 * MIN_SIZE_SCALE).max(1000 * MAX_SIZE_SCALE);
 
 const point = z.tuple([finite, finite]);
 
@@ -216,7 +210,7 @@ export const drawElementSchema = z.object({
   strokeColor: color,
   backgroundColor: color,
   fillStyle: z.enum(FILL_STYLES),
-  strokeWidth: finite.min(0).max(MAX_STROKE_WIDTH),
+  strokeWidth: length,
   strokeStyle: z.enum(STROKE_STYLES),
   roughness: finite.min(0).max(10),
   opacity: finite.min(0).max(100),
@@ -225,7 +219,7 @@ export const drawElementSchema = z.object({
   // same reason as the text fields below: every rounded shape saved before this existed
   // uses the adaptive corner, and stamping a value onto them on the way through the server
   // would change how every one of them looks.
-  cornerRadius: finite.min(0).max(100_000).optional(),
+  cornerRadius: length.optional(),
 
   seed: finite,
   points: z.array(point).max(MAX_POINTS_PER_ELEMENT).optional(),
@@ -267,7 +261,7 @@ export const drawElementSchema = z.object({
   fontFamily: finiteInt.min(1).max(MAX_FONT_FAMILY).optional(),
   lineHeight: finite.min(MIN_LINE_HEIGHT).max(MAX_LINE_HEIGHT).optional(),
   wrap: z.boolean().optional(),
-  fontSize: fontSize.optional(),
+  fontSize: size.optional(),
   // Optional rather than defaulted, and the distinction is load-bearing: absent means
   // nobody chose, which the engine resolves through the element's role — free text reads
   // from the left, a label centres in its shape. Giving either a `.default()` here would
@@ -336,20 +330,20 @@ export const drawElementSchema = z.object({
   // never shrinks below; `created` is when a note was drawn (its footer's date), `null` when
   // unknown as the oracle writes it; `baseFontSize` is the size a note's label was given, the
   // ceiling the auto-fit shrinks below.
-  baseHeight: finite.min(0).max(1_000_000).optional(),
+  baseHeight: length.optional(),
   created: finite.nullable().optional(),
-  baseFontSize: fontSize.nullable().optional(),
+  baseFontSize: size.nullable().optional(),
 
   // A figure's parameters — its kind, and the sides/ratio that shape it. Optional and
   // undefaulted like the type-specific models above: absent on every element that is not
   // a figure, and the engine's own resolved_sides/resolved_ratio give a kind-specific
   // default to a figure whose sides/ratio is absent too.
   figure: figureSchema.optional(),
-  // Dynamic size (`docs/reference/dynamic-size.md`): 1/zoom for an element drawn zoomed
-  // in or out. The engine stops it where the zoom stops, which keeps a width and a font
-  // size inside the limits above. Declared, or the schema would strip it and a saved
-  // drawing would come back drawn at the wrong scale.
-  sizeScale: finite.min(MIN_SIZE_SCALE).max(MAX_SIZE_SCALE).optional(),
+  // The scale an element was made at (`docs/reference/dynamic-size.md`,
+  // `docs/reference/depth.md`): 1/zoom with Dynamic size on, and past the oracle's zoom
+  // range with it off as well. Any size above nothing. Declared, or the schema would strip
+  // it and a saved drawing would come back drawn at the wrong scale.
+  sizeScale: size.optional(),
 
   // The reconciliation stamp. `version` counts edits, `versionNonce` is random
   // per edit and breaks ties between concurrent writers.

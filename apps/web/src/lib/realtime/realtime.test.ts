@@ -11,7 +11,8 @@ import {
   subscribeFrame,
 } from "./realtimeProtocol.ts";
 import { PROFILE_COLORS } from "./collabProfile.ts";
-import { RealtimeChannel, getCollaboratorProfile } from "./realtimeClient.ts";
+import { RealtimeChannel, getCollaboratorProfile, guestId } from "./realtimeClient.ts";
+import { answersJoin } from "./roomPacing.ts";
 import { generateRoomKeyBytes, importRoomKey, isSealedEnvelope } from "./roomCrypto.ts";
 
 describe("liveSocketUrl", () => {
@@ -1148,5 +1149,156 @@ describe("realtimeClient keeping everyone up to date", () => {
 
     expect(socket.messages().map((msg) => msg.type)).toEqual(["patch", "preview-end"]);
     channel.disconnect();
+  });
+});
+
+describe("a guest of ours in the room", () => {
+  const AI = { what: "ai", name: "claude-code (AI)", color: "#7048e8" };
+
+  /** A channel that believes it is connected, and what it wrote to its socket. */
+  function connected(): { channel: RealtimeChannel<never>; sent: Record<string, unknown>[] } {
+    const channel = new RealtimeChannel<never>("test-slug");
+    const sent: Record<string, unknown>[] = [];
+    Object.assign(channel as unknown as Record<string, unknown>, {
+      ws: {
+        readyState: WebSocket.OPEN,
+        bufferedAmount: 0,
+        send: (frame: string) => sent.push(JSON.parse(frame) as Record<string, unknown>),
+      },
+      sessionReady: true,
+    });
+    return { channel, sent };
+  }
+  const settled = (channel: RealtimeChannel<never>): Promise<void> =>
+    (channel as unknown as { outbound: Promise<void> }).outbound;
+
+  it("is sent as a collaborator of its own: our id, then what it is", async () => {
+    const { channel, sent } = connected();
+    channel.sendGuestCursor(AI, 310, -25);
+    await settled(channel);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.payload).toEqual({
+      type: "cursor",
+      clientId: guestId(channel.profile.clientId, "ai"),
+      name: "claude-code (AI)",
+      color: "#7048e8",
+      x: 310,
+      y: -25,
+    });
+    expect(guestId("abc", "ai")).toBe("abc:ai");
+  });
+
+  it("is met by everyone else as one more cursor, and leaves as one", async () => {
+    const { channel, sent } = connected();
+    channel.sendGuestCursor(AI, 5, 6);
+    channel.sendGuestLeave("ai");
+    await settled(channel);
+    // Someone else: a channel in this same process would be handed our own profile.
+    const other = new RealtimeChannel<never>("test-slug");
+    Object.defineProperty(other, "profile", {
+      value: { ...other.profile, clientId: "someone-else" },
+    });
+    let peers: { name: string; x: number; pointed?: boolean }[] = [];
+    other.onPeers((list) => (peers = list));
+    other.handleMessage(sent[0]!.payload as never);
+    expect(peers).toEqual([
+      expect.objectContaining({ name: "claude-code (AI)", x: 5, pointed: true }),
+    ]);
+    other.handleMessage(sent[1]!.payload as never);
+    expect(peers).toEqual([]);
+  });
+
+  it("is not met as a stranger by us when the relay hands its frames back", () => {
+    const channel = new RealtimeChannel<never>("test-slug");
+    let met = 0;
+    channel.onPeers((list) => (met = list.length));
+    channel.handleMessage({
+      type: "cursor",
+      clientId: guestId(channel.profile.clientId, "ai"),
+      name: AI.name,
+      color: AI.color,
+      x: 1,
+      y: 2,
+    });
+    expect(met, "our own guest, echoed").toBe(0);
+    // Someone else's guest is a collaborator like any other.
+    channel.handleMessage({
+      type: "cursor",
+      clientId: guestId("someone-else", "ai"),
+      name: AI.name,
+      color: AI.color,
+      x: 1,
+      y: 2,
+    });
+    expect(met).toBe(1);
+  });
+
+  const guestOf = (owner: string, socket?: string) => ({
+    type: "cursor" as const,
+    clientId: guestId(owner, "ai"),
+    name: AI.name,
+    color: AI.color,
+    x: 1,
+    y: 2,
+    ...(socket ? { socket } : {}),
+  });
+  const person = (clientId: string, socket: string) => ({
+    type: "presence" as const,
+    clientId,
+    name: clientId,
+    color: "#e03131",
+    claims: {},
+    socket,
+  });
+
+  it("leaves with its owner, when the owner says goodbye and when their line drops", async () => {
+    const channel = new RealtimeChannel<never>("test-slug");
+    let names: string[] = [];
+    channel.onPeers((list) => (names = list.map((peer) => peer.clientId).sort()));
+    channel.handleMessage(person("ana", "3") as never);
+    channel.handleMessage(guestOf("ana") as never);
+    channel.handleMessage(person("bo", "4") as never);
+    channel.handleMessage(guestOf("bo") as never);
+    expect(names).toEqual(["ana", "ana:ai", "bo", "bo:ai"]);
+
+    // Its own goodbye is eight seconds behind its last move, and never comes from a
+    // closed tab: without this the AI's cursor outstayed its owner by most of a minute.
+    channel.handleMessage({ type: "leave", clientId: "ana" });
+    expect(names).toEqual(["bo", "bo:ai"]);
+    await channel.receiveFrame('{"type":"gone","socket":"4"}');
+    expect(names).toEqual([]);
+    channel.disconnect();
+  });
+
+  it("is nobody when the room works out who brings a newcomer up to date", () => {
+    const channel = new RealtimeChannel<never>("test-slug");
+    Object.defineProperty(channel, "profile", {
+      value: { ...channel.profile, clientId: "host-a" },
+    });
+    const guests = Array.from({ length: 200 }, (_, n) => guestId(`owner-${n}`, "ai"));
+    // Counted as people, two hundred cursors make this a crowded room in which we are
+    // not one of the few who answer.
+    expect(answersJoin("host-a", "newcomer", guests)).toBe(false);
+    for (const id of guests) channel.handleMessage({ ...guestOf("x"), clientId: id } as never);
+    let answered: boolean | null = null;
+    channel.onJoin((_who, answers) => (answered = answers));
+    channel.handleMessage({
+      type: "join",
+      clientId: "newcomer",
+      name: "New",
+      color: "#1971c2",
+    } as never);
+    // But the room is us alone, and alone we answer.
+    expect(answered).toBe(true);
+  });
+
+  it("is not kept for later while the room is down, and costs our own cursor nothing", () => {
+    const channel = new RealtimeChannel<never>("test-slug");
+    channel.sendCursor(1, 2);
+    channel.sendGuestCursor(AI, 9, 9);
+    channel.sendGuestLeave("ai");
+    const queued = (channel as unknown as { pendingOutbound: Record<string, unknown>[] })
+      .pendingOutbound;
+    expect(queued).toEqual([expect.objectContaining({ type: "cursor", x: 1, y: 2 })]);
   });
 });
