@@ -291,3 +291,29 @@ export function chromeForMode(
     ink: hostTokens.getPropertyValue("--ink").trim() || DEFAULT_INK[mode],
   };
 }
+
+/**
+ * The flipbook's onion skin: the frame before, ghosted under each frame of a flipbook
+ * (`docs/reference/playback.md` › Flipbook). On unless she turned it off: a flipbook is
+ * drawn over the frame before, and a frame that is no flipbook's has nothing to ghost.
+ */
+const ONION_SKIN_STORAGE_KEY = "drawnosaurus:onionSkin";
+
+export function readOnionSkinPreference(storage?: Pick<Storage, "getItem"> | undefined): boolean {
+  try {
+    return storage?.getItem(ONION_SKIN_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function persistOnionSkinPreference(
+  storage: Pick<Storage, "setItem"> | undefined,
+  on: boolean,
+): void {
+  try {
+    storage?.setItem(ONION_SKIN_STORAGE_KEY, String(on));
+  } catch {
+    // As with the grid: not persisting beats failing the click.
+  }
+}

@@ -115,6 +115,20 @@ const finiteInt = finite.refine((value) => Number.isInteger(value), {
  */
 const color = z.string().min(1).max(MAX_COLOR_LENGTH);
 
+/**
+ * Dynamic size's scale, at the two ends of the zoom: 1/10,000% and 1/1% — the engine's
+ * `SIZE_SCALE_MIN` and `SIZE_SCALE_MAX` (`engine/crates/draw-engine/src/camera.rs`).
+ *
+ * A width and a font size are stored already multiplied by it, so their limits are the
+ * limits an element has at 100% — a width of at most 100, a size between 1 and 1000 —
+ * at either end of the scale. Narrower, and what is drawn at the closest zoom, or the
+ * widest, could not be saved.
+ */
+export const MIN_SIZE_SCALE = 0.01;
+export const MAX_SIZE_SCALE = 100;
+export const MAX_STROKE_WIDTH = 100 * MAX_SIZE_SCALE;
+const fontSize = finite.min(1 * MIN_SIZE_SCALE).max(1000 * MAX_SIZE_SCALE);
+
 const point = z.tuple([finite, finite]);
 
 /**
@@ -162,6 +176,33 @@ const figureSchema = z.object({
   ratio: finite.min(0.05).max(0.95).optional(),
 });
 
+/**
+ * Playback (`engine/crates/draw-engine/src/scene/playback.rs`): how an element comes in
+ * when its scene is played, and a frame's timing as a scene. No oracle — Excalidraw has no
+ * animation. The lists mirror the engine's `ENTER_KINDS`, `ENTER_SPEEDS` and
+ * `SCENE_TRANSITIONS` (`engine/src/types.ts`).
+ */
+export const ENTER_KINDS = ["draw", "fade", "pop", "none"] as const;
+export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
+export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
+/** The longest a scene can be told to stay: ten minutes, the engine's `MAX_HOLD_MS`. */
+export const MAX_SCENE_HOLD_MS = 600_000;
+
+const entranceSchema = z.object({
+  kind: z.enum(ENTER_KINDS).optional(),
+  speed: z.enum(ENTER_SPEEDS).optional(),
+  with: z.boolean().optional(),
+});
+
+const sceneTimingSchema = z.object({
+  hold: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
+  transition: z.enum(SCENE_TRANSITIONS).optional(),
+  // A flipbook's cel (`engine/…/engine/flipbook.rs`): what it holds is there at once, and
+  // the frame it follows, whose content is ghosted under it while it is drawn on.
+  instant: z.boolean().optional(),
+  after: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+});
+
 export const drawElementSchema = z.object({
   id: z.string().min(1).max(MAX_ID_LENGTH),
   type: z.enum(DRAW_ELEMENT_TYPES),
@@ -175,7 +216,7 @@ export const drawElementSchema = z.object({
   strokeColor: color,
   backgroundColor: color,
   fillStyle: z.enum(FILL_STYLES),
-  strokeWidth: finite.min(0).max(100),
+  strokeWidth: finite.min(0).max(MAX_STROKE_WIDTH),
   strokeStyle: z.enum(STROKE_STYLES),
   roughness: finite.min(0).max(10),
   opacity: finite.min(0).max(100),
@@ -226,7 +267,7 @@ export const drawElementSchema = z.object({
   fontFamily: finiteInt.min(1).max(MAX_FONT_FAMILY).optional(),
   lineHeight: finite.min(MIN_LINE_HEIGHT).max(MAX_LINE_HEIGHT).optional(),
   wrap: z.boolean().optional(),
-  fontSize: finite.min(1).max(1000).optional(),
+  fontSize: fontSize.optional(),
   // Optional rather than defaulted, and the distinction is load-bearing: absent means
   // nobody chose, which the engine resolves through the element's role — free text reads
   // from the left, a label centres in its shape. Giving either a `.default()` here would
@@ -272,6 +313,12 @@ export const drawElementSchema = z.object({
   // and undefaulted: a frame nobody placed carries none, and is presented after the placed
   // ones in the order it was made — how every frame was presented before the path existed.
   pathStep: finiteInt.min(0).max(MAX_ELEMENTS_PER_BOARD).optional(),
+  // How an element comes in when its scene is played, and a frame's timing as a scene.
+  // Optional and undefaulted like every field beside them: an element nobody animated
+  // carries neither. Absent from this schema they would be stripped on the way in, as
+  // `dataUrl` once was, and every animation would be gone after a reload.
+  enter: entranceSchema.optional(),
+  scene: sceneTimingSchema.optional(),
   // The picture an image element shows. Without it here zod stripped it on the way in,
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.
@@ -291,7 +338,7 @@ export const drawElementSchema = z.object({
   // ceiling the auto-fit shrinks below.
   baseHeight: finite.min(0).max(1_000_000).optional(),
   created: finite.nullable().optional(),
-  baseFontSize: finite.min(1).max(1000).nullable().optional(),
+  baseFontSize: fontSize.nullable().optional(),
 
   // A figure's parameters — its kind, and the sides/ratio that shape it. Optional and
   // undefaulted like the type-specific models above: absent on every element that is not
@@ -299,10 +346,10 @@ export const drawElementSchema = z.object({
   // default to a figure whose sides/ratio is absent too.
   figure: figureSchema.optional(),
   // Dynamic size (`docs/reference/dynamic-size.md`): 1/zoom for an element drawn zoomed
-  // out. The engine clamps it to [0.1, 10], which keeps a key's width and font size inside
-  // the limits above. Declared, or the schema would strip it and a saved drawing would
-  // come back drawn at the wrong scale.
-  sizeScale: finite.min(0.1).max(10).optional(),
+  // in or out. The engine stops it where the zoom stops, which keeps a width and a font
+  // size inside the limits above. Declared, or the schema would strip it and a saved
+  // drawing would come back drawn at the wrong scale.
+  sizeScale: finite.min(MIN_SIZE_SCALE).max(MAX_SIZE_SCALE).optional(),
 
   // The reconciliation stamp. `version` counts edits, `versionNonce` is random
   // per edit and breaks ties between concurrent writers.

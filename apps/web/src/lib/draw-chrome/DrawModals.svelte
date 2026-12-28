@@ -7,9 +7,12 @@
   import type { Command } from "./commandPalette.ts";
   import DrawExportModal from "./DrawExportModal.svelte";
   import DrawMermaidModal from "./DrawMermaidModal.svelte";
+  import DrawAiModal from "./DrawAiModal.svelte";
   import DrawTemplatesModal from "./DrawTemplatesModal.svelte";
   import DrawShareModal from "./DrawShareModal.svelte";
   import DrawPublicShareModal from "./DrawPublicShareModal.svelte";
+  import DrawAiConnectModal from "./DrawAiConnectModal.svelte";
+  import type { AiLinkState } from "../ai/aiLink.ts";
   import DrawShortcutsDialog from "./DrawShortcutsDialog.svelte";
   import DrawCommandPalette from "./DrawCommandPalette.svelte";
   import DrawContextMenu from "./DrawContextMenu.svelte";
@@ -33,8 +36,17 @@
     showMainMenu = $bindable(false),
     showExport = $bindable(false),
     showMermaid = $bindable(false),
+    showAi = $bindable(false),
     showTemplates = $bindable(false),
     showShare = $bindable(false),
+    showAiConnect = $bindable(false),
+    aiLink = { status: "off" },
+    aiCode = "",
+    onAiTurnOn = () => {},
+    onAiTurnOff = () => {},
+    onAiAllow = () => {},
+    onAiDeny = () => {},
+    onAiNewCode = () => {},
     showShortcuts = $bindable(false),
     showClear = $bindable(false),
     showPalette = $bindable(false),
@@ -47,6 +59,7 @@
     onCopyStyles,
     onCopyToClipboard,
     onFit,
+    onOpenBoard,
     onPaletteRun,
   }: {
     engine: DrawEngine | null;
@@ -68,8 +81,19 @@
     showMainMenu: boolean;
     showExport: boolean;
     showMermaid: boolean;
+    /** "Draw with your AI…": its answer is placed as a Mermaid diagram's is. */
+    showAi: boolean;
     showTemplates: boolean;
     showShare: boolean;
+    /** "Connect your AI": the dialog, the link as it stands, and what its buttons do. */
+    showAiConnect?: boolean;
+    aiLink?: AiLinkState;
+    aiCode?: string;
+    onAiTurnOn?: () => void;
+    onAiTurnOff?: () => void;
+    onAiAllow?: () => void;
+    onAiDeny?: () => void;
+    onAiNewCode?: () => void;
     showShortcuts: boolean;
     /** "Reset the canvas" is asking whether to. */
     showClear?: boolean;
@@ -89,6 +113,8 @@
     onCopyToClipboard: (format: ClipboardFormatName) => void;
     /** Shift+1, measured against the chrome where it is now. */
     onFit: () => void;
+    /** The canvas menu's "Scenes…": the panel's board tab. */
+    onOpenBoard: () => void;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -106,8 +132,10 @@
     else if (showPalette) showPalette = false;
     else if (showExport) showExport = false;
     else if (showMermaid) showMermaid = false;
+    else if (showAi) showAi = false;
     else if (showTemplates) showTemplates = false;
     else if (showShare) showShare = false;
+    else if (showAiConnect) showAiConnect = false;
     else if (showShortcuts) showShortcuts = false;
     else if (showMainMenu) showMainMenu = false;
     else return;
@@ -124,6 +152,10 @@
 
 {#if showMermaid}
   <DrawMermaidModal onInsert={onInsertMermaid} onClose={() => (showMermaid = false)} />
+{/if}
+
+{#if showAi}
+  <DrawAiModal onInsert={onInsertMermaid} onClose={() => (showAi = false)} />
 {/if}
 
 {#if showTemplates}
@@ -155,6 +187,19 @@
       onClose={() => (showShare = false)}
     />
   {/if}
+{/if}
+
+{#if showAiConnect}
+  <DrawAiConnectModal
+    link={aiLink}
+    code={aiCode}
+    onTurnOn={onAiTurnOn}
+    onTurnOff={onAiTurnOff}
+    onAllow={onAiAllow}
+    onDeny={onAiDeny}
+    onNewCode={onAiNewCode}
+    onClose={() => (showAiConnect = false)}
+  />
 {/if}
 
 {#if showShortcuts}
@@ -216,6 +261,10 @@
     onFit={() => {
       menu = null;
       onFit();
+    }}
+    onOpenBoard={() => {
+      menu = null;
+      onOpenBoard();
     }}
     onEditLink={(id) => {
       menu = null;

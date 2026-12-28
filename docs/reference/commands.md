@@ -21,8 +21,9 @@ target. The two exceptions are the targets that _deliberately_ run on the host â
 | `make logs`                          | tail the service logs                                                       |
 | `make dev`                           | Vite + API + realtime hot stack, on the `DEV_*` ports                       |
 | `make dev-public`                    | Vite for the public build alone (boards in the browser), on `DEV_WEB_PORT`  |
+| `make mcp-bridge`                    | build the AI bridge into `apps/web/static/connect/hydrawn-mcp.mjs`          |
 | `make share` / `make unshare`        | put the running stack on the internet / take it off                         |
-| `make verify`                        | everything CI runs: `quality` + the integration tests                       |
+| `make verify`                        | `quality` + the integration tests; CI runs more than this                   |
 | `make quality`                       | `typecheck` + `lint` + `format` + `test`                                    |
 | `make typecheck` / `lint` / `format` | the three halves of `quality`, on their own                                 |
 | `make test`                          | unit tests: contract, api, web                                              |

@@ -61,6 +61,9 @@ jobs:
         run: |
           export VITE_BUILD_APP_SHA=$(git rev-parse --short HEAD)
           export VITE_BUILD_ENGINE_SHA=$(git -C engine rev-parse --short HEAD)
+          # The AI bridge first: it is built into the web app's static folder, and the
+          # site serves it at /connect/hydrawn-mcp.mjs ("Connect your AI").
+          pnpm --filter @hydrawn/mcp build
           pnpm --filter @drawnosaurus/web build
           sh scripts/check-public-build.sh apps/web/build
 

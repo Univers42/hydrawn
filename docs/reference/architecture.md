@@ -134,7 +134,7 @@ is factored into plain `.ts` modules beside it (`tools.ts`, `menu.ts`, `theme.ts
 
 **Unit tests target the `.ts` modules, not the Svelte components** — the components are
 covered by the browser specs. Follow that split when adding behaviour. (`DrawSurface.svelte`
-has grown past 2,400 lines; a new behaviour that can be tested goes in a `.ts` module beside
+is already too long; a new behaviour that can be tested goes in a `.ts` module beside
 it, not in the orchestrator.)
 
 **A board page is one board's for its whole life.** SvelteKit keeps a page when only its

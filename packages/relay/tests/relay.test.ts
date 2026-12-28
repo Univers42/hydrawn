@@ -428,3 +428,50 @@ describe("a connection that closes", () => {
     expect(relay.close(b)).toEqual([]);
   });
 });
+
+describe("a topic that is no drawing's", () => {
+  // A pin, not a red-first test: the relay has always routed by topic alone, and this
+  // passed the day it was written. It is here because "Connect your AI" depends on it —
+  // a page and its owner's AI meet on `ai/<channel>/rpc` (`packages/ai-link/src/code.ts`),
+  // with no change to this Worker — so a relay that one day served only `boards/` would
+  // break that link with every test of its own still green.
+  const subscribeTo = (topic: string): string =>
+    JSON.stringify({ type: "SUBSCRIBE", sub_id: "ai", topic });
+  const publishTo = (topic: string, payload: unknown): string =>
+    JSON.stringify({ type: "PUBLISH", topic, event_type: "rpc", payload });
+
+  it("is routed to its subscribers, its publisher included, and to no drawing's", () => {
+    const relay = new Relay();
+    const channel = "ai/0123456789abcdef0123456789abcdef";
+    const [page, bridge] = [relay.open().id, relay.open().id];
+    for (const id of [page, bridge]) {
+      relay.receive(id, AUTH);
+      relay.receive(id, subscribeTo(`${channel}/*`));
+    }
+    const drawing = joined(relay, "abc");
+    const other = relay.open().id;
+    relay.receive(other, AUTH);
+    relay.receive(other, subscribeTo("ai/ffffffffffffffffffffffffffffffff/*"));
+
+    const out = relay.receive(bridge, publishTo(`${channel}/rpc`, { v: 1, ct: "sealed" }));
+    expect(sentTo(out, page)).toHaveLength(1);
+    expect(sentTo(out, page)[0]).toMatchObject({
+      type: "EVENT",
+      event: { payload: { v: 1, ct: "sealed" } },
+    });
+    expect(sentTo(out, bridge), "the publisher is handed its own frame back").toHaveLength(1);
+    expect(sentTo(out, drawing)).toEqual([]);
+    expect(sentTo(out, other)).toEqual([]);
+  });
+
+  it("tells the one end when the other's socket closes", () => {
+    const relay = new Relay();
+    const pattern = "ai/0123456789abcdef0123456789abcdef/*";
+    const [page, bridge] = [relay.open().id, relay.open().id];
+    for (const id of [page, bridge]) {
+      relay.receive(id, AUTH);
+      relay.receive(id, subscribeTo(pattern));
+    }
+    expect(sentTo(relay.close(bridge), page)).toEqual([{ type: "gone", socket: bridge }]);
+  });
+});

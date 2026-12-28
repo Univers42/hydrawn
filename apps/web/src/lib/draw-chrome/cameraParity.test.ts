@@ -58,10 +58,10 @@ const TS_ROOTS = ["engine/src", "apps/web/src"] as const;
 
 /** Where the four live, pinned. A move is a deliberate edit to this file, not a surprise. */
 const PINNED: ReadonlyArray<{ what: string; pattern: RegExp; line: number }> = [
-  { what: "MIN_ZOOM", pattern: /^pub const MIN_ZOOM: f64 = /, line: 5 },
-  { what: "MAX_ZOOM", pattern: /^pub const MAX_ZOOM: f64 = /, line: 6 },
-  { what: "world_to_screen", pattern: /^pub fn world_to_screen\(/, line: 147 },
-  { what: "screen_to_world", pattern: /^pub fn screen_to_world\(/, line: 154 },
+  { what: "MIN_ZOOM", pattern: /^pub const MIN_ZOOM: f64 = /, line: 22 },
+  { what: "MAX_ZOOM", pattern: /^pub const MAX_ZOOM: f64 = /, line: 23 },
+  { what: "world_to_screen", pattern: /^pub fn world_to_screen\(/, line: 178 },
+  { what: "screen_to_world", pattern: /^pub fn screen_to_world\(/, line: 185 },
 ];
 
 /** The four names the host is given, and the Rust each one comes from. */
@@ -95,12 +95,14 @@ const EXPRESSIONS: ReadonlyArray<{ what: string; pattern: RegExp }> = [
   { what: "screen_to_world", pattern: /=\s*1\s*\/\s*[\w.]+\.scale\b/ },
   // The two limits, written out rather than asked for. **Name-anchored, and that is a
   // real limit rather than an oversight**: a transform is recognisable by its shape, but
-  // "0.1 and 30" only mean the zoom limits next to a name that says so. Searching for
-  // the bare numbers would flag every `0.1` and every `30` in the tree, which is a guard
+  // two numbers only mean the zoom limits next to a name that says so. Searching for the
+  // bare numbers would flag every `0.01` and every `100` in the tree, which is a guard
   // that cries wolf and gets deleted. So renaming `MIN_ZOOM` escapes this, and only
-  // this — see "known limit" in the report.
-  { what: "MIN_ZOOM", pattern: /MIN_ZOOM\s*=\s*0\.1\b/ },
-  { what: "MAX_ZOOM", pattern: /MAX_ZOOM\s*=\s*30\b/ },
+  // this — see "known limit" in the report. Any number counts, not the two the limits
+  // are today: they moved once (0.1 and 30 became 0.01 and 100) and a copy of the old
+  // pair is as wrong as a copy of the new.
+  { what: "MIN_ZOOM", pattern: /MIN_ZOOM\s*=\s*[\d.]/ },
+  { what: "MAX_ZOOM", pattern: /MAX_ZOOM\s*=\s*[\d.]/ },
 ];
 
 /** Comments dropped: a test that trips over prose about a deleted copy is noise. */

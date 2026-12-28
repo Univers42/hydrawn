@@ -9,8 +9,12 @@
     status = "idle",
     live = null,
     shared = null,
+    ai = null,
     onToggleMenu,
     onOpenShare,
+    onOpenBoard,
+    boardOpen = false,
+    boardUnread = 0,
     onOpenShortcuts,
     onRename,
     menu,
@@ -30,9 +34,19 @@
     live?: string | null;
     /** What to say about a shared drawing's online copy, or null when there is none. */
     shared?: SharedLine | null;
+    /** What to say about the link to the person's own AI, or null while it is off. */
+    ai?: string | null;
     onToggleMenu: () => void;
     /** Opens the Share dialog. Without it there is no Share button: see `DrawSurface`. */
     onOpenShare?: (() => void) | undefined;
+    /**
+     * Opens or closes the panel's board tab — the scenes. The one way into it that is on
+     * screen with nothing selected, when the panel itself is not.
+     */
+    onOpenBoard?: (() => void) | undefined;
+    boardOpen?: boolean;
+    /** Chat messages not yet read: a mark on the button, and a count in its name. */
+    boardUnread?: number;
     onOpenShortcuts: () => void;
     onRename?: (nextTitle: string) => void;
     /**
@@ -161,6 +175,7 @@
     void status;
     void live;
     void shared;
+    void ai;
     void toolbarWidth;
     void phone;
     measure();
@@ -168,7 +183,7 @@
 
   /** Every status, in one line: what the folded chip says and what it is named. */
   const foldedLabel = $derived(
-    [statusText, live, shared ? SHARED_LABELS[shared] : null]
+    [statusText, live, shared ? SHARED_LABELS[shared] : null, ai]
       .filter((part): part is string => !!part)
       .join(" · "),
   );
@@ -264,6 +279,9 @@
           {SHARED_LABELS[shared]}
         </span>
       {/if}
+      {#if ai}
+        <span class="save-status ai-status" aria-live="polite" aria-label="AI link">{ai}</span>
+      {/if}
     </div>
 
     {#if plan.foldChips}
@@ -310,6 +328,38 @@
           <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
         </svg>
         <span>Share</span>
+      </button>
+    {/if}
+
+    {#if onOpenBoard}
+      <button
+        type="button"
+        class="help-btn board-btn"
+        class:on={boardOpen}
+        onclick={onOpenBoard}
+        aria-label={boardUnread > 0
+          ? `Board panel, ${boardUnread} unread ${boardUnread === 1 ? "message" : "messages"}`
+          : "Board panel"}
+        aria-pressed={boardOpen}
+        title="Board panel — scenes, video, chat"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect x="3" y="5" width="14" height="10" rx="2" />
+          <path d="M7 19h12a2 2 0 0 0 2-2V9" />
+        </svg>
+        {#if boardUnread > 0}
+          <span class="unread" aria-hidden="true"></span>
+        {/if}
       </button>
     {/if}
 
@@ -556,5 +606,27 @@
     font-size: 14px;
     font-weight: 700;
     width: 38px;
+  }
+
+  .board-btn {
+    position: relative;
+    padding: 0;
+  }
+
+  .unread {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid var(--surface);
+    background: var(--danger);
+  }
+
+  .board-btn.on {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: var(--accent-subtle);
   }
 </style>

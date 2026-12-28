@@ -1,0 +1,244 @@
+import { describe, expect, it, vi } from "vitest";
+import { BoardRecorder, type RecorderLike } from "./recorder.ts";
+import { RecordingStoreError, type Recording, type RecordingStore } from "./recordingStore.ts";
+import { RecordingSession, type RecordingState } from "./session.ts";
+
+function memoryStore(): RecordingStore & { rows: Recording[]; refuse: RecordingStoreError | null } {
+  const store = {
+    rows: [] as Recording[],
+    refuse: null as RecordingStoreError | null,
+    list: async (slug: string) =>
+      store.rows
+        .filter((row) => row.slug === slug)
+        .map(({ blob: _blob, ...info }) => info)
+        .sort((a, b) => b.createdAt - a.createdAt),
+    add: async (recording: Recording) => {
+      if (store.refuse) throw store.refuse;
+      store.rows.push(recording);
+    },
+    blob: async (slug: string, id: string) =>
+      store.rows.find((row) => row.slug === slug && row.id === id)?.blob ?? null,
+    remove: async (slug: string, id: string) => {
+      store.rows = store.rows.filter((row) => !(row.slug === slug && row.id === id));
+    },
+    removeAll: async (slug: string) => {
+      store.rows = store.rows.filter((row) => row.slug !== slug);
+    },
+  };
+  return store;
+}
+
+class FakeRecorder implements RecorderLike {
+  static made: FakeRecorder[] = [];
+  state: "inactive" | "recording" | "paused" = "inactive";
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  onerror: ((event: unknown) => void) | null = null;
+  constructor(
+    readonly stream: MediaStream,
+    readonly options: { mimeType: string },
+  ) {
+    FakeRecorder.made.push(this);
+  }
+  start(): void {
+    this.state = "recording";
+  }
+  stop(): void {
+    this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["footage"]) });
+    this.onstop?.();
+  }
+}
+
+const track = (kind: "video" | "audio") => ({ kind, stop: vi.fn() });
+
+function stream(...tracks: Array<ReturnType<typeof track>>): MediaStream {
+  return {
+    getTracks: () => tracks,
+    getVideoTracks: () => tracks.filter((t) => t.kind === "video"),
+    getAudioTracks: () => tracks.filter((t) => t.kind === "audio"),
+  } as unknown as MediaStream;
+}
+
+function setup(options: { formats?: string[]; microphone?: () => Promise<MediaStream> } = {}) {
+  FakeRecorder.made = [];
+  const formats = options.formats ?? ["video/webm"];
+  const store = memoryStore();
+  const states: RecordingState[] = [];
+  let now = 10_000;
+  let ids = 0;
+  const board = stream(track("video"));
+  const session = new RecordingSession({
+    store,
+    recorder: new BoardRecorder({ Recorder: FakeRecorder, now: () => now }),
+    probe: (mime) => formats.includes(mime),
+    boardStream: vi.fn(() => board),
+    microphone: options.microphone ?? vi.fn(async () => stream(track("audio"))),
+    combine: (video, audio) =>
+      stream(...(video.getTracks() as never[]), ...(audio.getTracks() as never[])),
+    now: () => now,
+    today: () => new Date(2026, 11, 28, 9, 5),
+    newId: () => `take-${++ids}`,
+    slug: () => "board-1",
+    title: () => "My video",
+    tick: () => () => {},
+    onChange: (state) => states.push(state),
+  });
+  return {
+    session,
+    store,
+    states,
+    board,
+    last: () => states.at(-1)!,
+    advance: (ms: number) => void (now += ms),
+  };
+}
+
+describe("RecordingSession", () => {
+  it("opens knowing what this browser records and what this drawing already has", async () => {
+    const { session, store, last } = setup({ formats: ["video/mp4", "video/webm"] });
+    store.rows.push({
+      slug: "board-1",
+      id: "old",
+      name: "old.webm",
+      mime: "video/webm",
+      bytes: 3,
+      ms: 1_000,
+      createdAt: 5,
+      blob: new Blob(["abc"]),
+    });
+    await session.load();
+    expect(last()).toMatchObject({ status: "idle", formats: ["mp4", "webm"], format: "mp4" });
+    expect(last().recordings.map((r) => r.id)).toEqual(["old"]);
+  });
+
+  it("records the board, keeps the take, and lists it under the drawing's name", async () => {
+    const { session, store, last, advance } = setup();
+    await session.load();
+    await session.start();
+    expect(last().status).toBe("recording");
+    expect(FakeRecorder.made[0]!.options.mimeType).toBe("video/webm");
+
+    advance(4_200);
+    await session.stop();
+    expect(last().status).toBe("idle");
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]).toMatchObject({
+      slug: "board-1",
+      id: "take-1",
+      name: "My-video-2026-12-28-0905.webm",
+      mime: "video/webm",
+      ms: 4_200,
+      bytes: 7,
+    });
+    expect(last().recordings.map((r) => r.id)).toEqual(["take-1"]);
+    expect(last().notice).toBeNull();
+  });
+
+  it("adds the microphone when asked, and records without it when it is refused", async () => {
+    const withMic = setup();
+    await withMic.session.load();
+    withMic.session.setMicrophone(true);
+    await withMic.session.start();
+    expect(FakeRecorder.made[0]!.stream.getAudioTracks()).toHaveLength(1);
+    await withMic.session.stop();
+
+    const refused = setup({
+      microphone: async () => {
+        throw new DOMException("denied", "NotAllowedError");
+      },
+    });
+    await refused.session.load();
+    refused.session.setMicrophone(true);
+    await refused.session.start();
+    expect(refused.last().status).toBe("recording");
+    expect(FakeRecorder.made[0]!.stream.getAudioTracks()).toHaveLength(0);
+    expect(refused.last().notice).toMatch(/microphone/i);
+  });
+
+  it("says so, and records nothing, in a browser that cannot record", async () => {
+    const { session, last } = setup({ formats: [] });
+    await session.load();
+    expect(last().formats).toEqual([]);
+    await session.start();
+    expect(last().status).toBe("idle");
+    expect(FakeRecorder.made).toHaveLength(0);
+  });
+
+  it("keeps a take the browser had no room for in hand, to be downloaded", async () => {
+    const { session, store, last, advance } = setup();
+    await session.load();
+    store.refuse = new RecordingStoreError("full", "no room");
+    await session.start();
+    advance(1_000);
+    await session.stop();
+
+    expect(store.rows).toHaveLength(0);
+    expect(last().notice).toMatch(/no room|full/i);
+    expect(last().unsaved?.name).toBe("My-video-2026-12-28-0905.webm");
+    const file = await session.file("unsaved");
+    expect(await file?.blob.text()).toBe("footage");
+  });
+
+  it("hands a kept recording over as a file, and forgets one that is deleted", async () => {
+    const { session, last } = setup();
+    await session.load();
+    await session.start();
+    await session.stop();
+
+    const file = await session.file("take-1");
+    expect(file?.name).toBe("My-video-2026-12-28-0905.webm");
+    expect(await file?.blob.text()).toBe("footage");
+
+    await session.remove("take-1");
+    expect(last().recordings).toEqual([]);
+    expect(await session.file("take-1")).toBeNull();
+  });
+
+  it("keeps nothing, and says so, when the browser hands back an empty take", async () => {
+    const { session, store, last } = setup();
+    await session.load();
+    await session.start();
+    FakeRecorder.made[0]!.stop = function stopEmpty(this: FakeRecorder) {
+      this.state = "inactive";
+      this.onstop?.();
+    };
+    await session.stop();
+
+    expect(store.rows, "a file of no bytes is not a video").toHaveLength(0);
+    expect(last().status).toBe("idle");
+    expect(last().unsaved).toBeNull();
+    expect(last().notice).toMatch(/nothing was recorded/i);
+  });
+
+  it("keeps a video made elsewhere, an export, beside the takes and under the same name", async () => {
+    const { session, store, last } = setup();
+    await session.load();
+    await session.keep(new Blob(["GIF89a…"], { type: "image/gif" }), "gif", 3_000);
+    expect(store.rows[0]).toMatchObject({
+      name: "My-video-2026-12-28-0905.gif",
+      mime: "image/gif",
+      ms: 3_000,
+    });
+    expect(last().recordings.map((r) => r.name)).toEqual(["My-video-2026-12-28-0905.gif"]);
+    expect(last().status).toBe("idle");
+  });
+
+  it("toggles: one call starts, the next stops", async () => {
+    const { session, last } = setup();
+    await session.load();
+    await session.toggle();
+    expect(last().status).toBe("recording");
+    await session.toggle();
+    expect(last().status).toBe("idle");
+    expect(last().recordings).toHaveLength(1);
+  });
+
+  it("stops and keeps what it has when the board goes away mid-take", async () => {
+    const { session, store } = setup();
+    await session.load();
+    await session.start();
+    await session.dispose();
+    expect(store.rows).toHaveLength(1);
+  });
+});

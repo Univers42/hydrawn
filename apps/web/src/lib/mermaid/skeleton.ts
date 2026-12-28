@@ -249,7 +249,11 @@ const NAMED_ENTITIES: Record<string, string> = {
  */
 export function skeletonToElements(
   result: SkeletonResult,
-  options: { lifelines?: boolean } = {},
+  options: {
+    lifelines?: boolean;
+    /** Filled with the id of the element each named skeleton became, first come first kept. */
+    ids?: Map<string, string>;
+  } = {},
 ): DrawElementDto[] {
   const out: DrawElementDto[] = [];
   // Every skeleton that has an id, first come first kept: what a frame lists, and what an
@@ -314,6 +318,16 @@ export function skeletonToElements(
         }
         return labelled(linear, skeleton);
       }
+      case "freedraw": {
+        // A stroke is its points and nothing else: unlike a line it has no straight run
+        // across a box to fall back on. Not a thing the Mermaid converter emits; the AI's
+        // tools draw with it (`ai/aiTools.ts`).
+        if (!skeleton.points || skeleton.points.length < 2) {
+          throw new SkeletonError("a freehand stroke with no points");
+        }
+        const pts = points(skeleton);
+        return [{ ...base("freedraw", skeleton), ...extent(pts), points: pts }];
+      }
       case "image": {
         const dataURL = skeleton.fileId ? result.files?.[skeleton.fileId]?.dataURL : undefined;
         if (!dataURL) throw new SkeletonError("an image skeleton with no picture");
@@ -339,7 +353,10 @@ export function skeletonToElements(
       refused ??= error;
       continue;
     }
-    if (skeleton.id && !byId.has(skeleton.id)) byId.set(skeleton.id, elements[0]!);
+    if (skeleton.id && !byId.has(skeleton.id)) {
+      byId.set(skeleton.id, elements[0]!);
+      options.ids?.set(skeleton.id, elements[0]!.id);
+    }
     out.push(...elements);
   }
   if (out.length === 0 && refused) throw refused;

@@ -6,7 +6,9 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import { AI_CONNECT_LABEL } from "./aiConnect.ts";
   import MainMenuIcon from "./MainMenuIcon.svelte";
+  import { AI_LABEL, SCENES_LABEL } from "./menu.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
   import { openDrawing } from "./openFile.ts";
   import { menuShortcuts } from "./mainMenu.ts";
@@ -48,8 +50,10 @@
     onToggleFocusMode,
     onOpenExport,
     onOpenMermaid,
+    onOpenAi,
     onOpenTemplates,
     onOpenShare,
+    onOpenAiConnect,
     onOpenShortcuts,
     onOpenPresent,
     onOpenPath,
@@ -76,9 +80,13 @@
     onToggleFocusMode: () => void;
     onOpenExport: () => void;
     onOpenMermaid: () => void;
+    /** "Draw with your AI…": the prompt to give an AI, and where its answer is pasted. */
+    onOpenAi: () => void;
     onOpenTemplates: () => void;
     /** Opens the Share dialog. Without it there is no "Live collaboration…" item. */
     onOpenShare?: (() => void) | undefined;
+    /** Opens the dialog that connects the person's own AI. Without it there is no such item. */
+    onOpenAiConnect?: (() => void) | undefined;
     onOpenShortcuts: () => void;
     onOpenPresent: () => void;
     onOpenPath: () => void;
@@ -284,6 +292,24 @@
       <span class="dropdown-menu-item__text">Mermaid to diagram…</span>
     </button>
 
+    <button type="button" role="menuitem" class="dropdown-menu-item" onclick={() => pick(onOpenAi)}>
+      <MainMenuIcon name="spark" />
+      <span class="dropdown-menu-item__text">{AI_LABEL}</span>
+    </button>
+
+    {#if onOpenAiConnect}
+      {@const openAiConnect = onOpenAiConnect}
+      <button
+        type="button"
+        role="menuitem"
+        class="dropdown-menu-item"
+        onclick={() => pick(openAiConnect)}
+      >
+        <MainMenuIcon name="plug" />
+        <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
+      </button>
+    {/if}
+
     <button
       type="button"
       role="menuitem"
@@ -327,7 +353,7 @@
       onclick={() => pick(onOpenPath)}
     >
       <MainMenuIcon name="route" />
-      <span class="dropdown-menu-item__text">Presentation path…</span>
+      <span class="dropdown-menu-item__text">{SCENES_LABEL}</span>
     </button>
 
     <button

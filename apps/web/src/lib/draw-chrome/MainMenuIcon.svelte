@@ -14,6 +14,7 @@
     | "image"
     | "diagram"
     | "collab"
+    | "plug"
     | "help"
     | "trash"
     | "sun"
@@ -21,6 +22,7 @@
     | "system"
     | "play"
     | "route"
+    | "spark"
     | "gallery";
 
   let { name }: { name: MenuIconName } = $props();
@@ -75,6 +77,19 @@
         "M21 21v-2a4 4 0 0 0 -3 -3.85",
       ],
     },
+    // Tabler's `plug-connected`, the family the rest of this set is from. The oracle has
+    // no entry like "Connect your AI", so there is no icon of its own to transcribe.
+    plug: {
+      width: 1.5,
+      paths: [
+        "M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5z",
+        "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5z",
+        "M3 21l2.5 -2.5",
+        "M18.5 5.5l2.5 -2.5",
+        "M10 11l-2 2",
+        "M13 14l-2 2",
+      ],
+    },
     help: {
       width: 1.5,
       paths: [
@@ -93,7 +108,15 @@
     // Tabler's `player-play`, for "Present" — not from the oracle, which has no such
     // feature; picked because it is the shape every presentation tool already uses.
     play: { width: 1.5, paths: ["M7 4v16l13 -8z"] },
-    // Tabler's `route`, for "Presentation path": two stops and the way between them.
+    // Ours, for "Draw with your AI…": a four-point star and a smaller one beside it.
+    spark: {
+      width: 1.5,
+      paths: [
+        "M10 4l1.8 4.7l4.7 1.8l-4.7 1.8l-1.8 4.7l-1.8 -4.7l-4.7 -1.8l4.7 -1.8z",
+        "M18 14l.8 2.2l2.2 .8l-2.2 .8l-.8 2.2l-.8 -2.2l-2.2 -.8l2.2 -.8z",
+      ],
+    },
+    // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.
     route: {
       width: 1.5,
       paths: [

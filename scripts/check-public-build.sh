@@ -14,6 +14,9 @@
 #               opened with it: a build without it opens no live link at all.
 #   the stamp - the menu names the commits a build was made from (lib/build.ts); a build
 #               without them says "live source (make dev)", which is false on a deploy.
+#   the bridge - "Connect your AI" tells people to download connect/hydrawn-mcp.mjs from the
+#                site (packages/mcp). Missing, the SPA fallback answers that address with
+#                index.html and a 200, and what they then run with Node is a web page.
 #
 # Usage: scripts/check-public-build.sh [build-dir]   (default apps/web/build)
 set -eu
@@ -56,6 +59,13 @@ relay=$(grep -rlF "$relay_url" "$dir" || true)
 
 stamp=$(grep -rlF "${app_sha%-dirty}" "$dir/_app" || true)
 [ -n "$stamp" ] || fail "the build is not stamped with app ${app_sha%-dirty}; the menu would say it is live source"
+
+bridge="$dir/connect/hydrawn-mcp.mjs"
+if [ ! -f "$bridge" ]; then
+  fail "$bridge is missing; build it first (pnpm --filter @hydrawn/mcp build)"
+elif ! head -n 1 "$bridge" | grep -q '^// Hydrawn bridge '; then
+  fail "$bridge is not the bridge: its first line is not the bridge's banner"
+fi
 
 [ "$failed" -eq 0 ] || exit 1
 

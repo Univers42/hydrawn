@@ -38,6 +38,8 @@ declare global {
       screenToWorld(sx: number, sy: number): { x: number; y: number };
       zoomAt(sx: number, sy: number, factor: number): void;
       exportJson(): string;
+      /** Every frame as a scene, in milliseconds — `docs/reference/playback.md`. */
+      scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;
       getTool(): string;
       getSelection(): string[];
       getGrid(): { enabled: boolean; size: number; step: number; snap: boolean };
@@ -45,8 +47,24 @@ declare global {
       getObjectsSnap(): boolean;
       dynamicSize(): boolean;
       applyRemotePatch(json: string): boolean;
+      /** Restyles the selection, as the style panel does. */
+      applyStyle(patch: Record<string, unknown>): void;
+      /** The eraser's size: a diameter in screen pixels. */
+      eraserSize(): number;
+      /** What a sweep of the eraser does: `object` or `cut`. */
+      eraserMode(): string;
       debugSnapshot(): {
-        interaction: { markedForErasure: string[] };
+        interaction: {
+          markedForErasure: string[];
+          eraserSize: number;
+          eraserMode: string;
+          /** What the cut in progress has left of each element it touched. */
+          cutPreview: Array<{ id: string; pieces: number; points: number }>;
+          /** How many times the sweep in progress could not carve an area. */
+          carvesRefused: number;
+          /** The eraser's ring as painted, `[x, y, radius]` in screen pixels, or null. */
+          eraserRing: [number, number, number] | null;
+        };
         rendering: { redraws: number; scrolls: number; dirty: boolean };
       };
       /** Replaces the whole scene — used to place geometry too small to draw by hand. */
@@ -137,6 +155,8 @@ export interface SceneElement {
   /** An arrow routed square between the shapes it binds: absent reads as false. */
   elbowed?: boolean;
   text?: string;
+  /** A text's size, stored already multiplied by `sizeScale`. */
+  fontSize?: number;
   /** What was typed, before wrapping put line breaks in `text`. */
   originalText?: string;
   /** Absent means nothing chose one, which the engine resolves from the element's role. */
@@ -148,6 +168,8 @@ export interface SceneElement {
   name?: string | null;
   /** A frame's place on the presentation path; absent on a frame nobody placed. */
   pathStep?: number;
+  enter?: { kind?: string; speed?: string; with?: boolean };
+  scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;
   endBinding?: string | null;

@@ -1,7 +1,8 @@
 # CLAUDE.md
 
-Guidance for Claude Code (claude.ai/code) in this repository. **Read all of it.** It is
-deliberately short: it is the index and the list of traps, not the reference.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this
+repository. **Read all of it.** It is deliberately short: it is the index and the list of
+traps, not the reference.
 
 ## What this is
 
@@ -12,8 +13,9 @@ HTTP contract, and a merge rule for concurrent editors.
 
 ```
 apps/web (SvelteKit, TS strict) ──HTTP /v1──▶ apps/api (Fastify) ──▶ MongoDB
-   └─ engine/pkg/draw_engine_bg.wasm              └─ validate · reconcile · denormalise
-            (scene, geometry, paint)
+   ├─ engine/pkg/draw_engine_bg.wasm              └─ validate · reconcile · denormalise
+   │        (scene, geometry, paint)
+   └─ WS /ws ──▶ engine/realtime (live frames, sealed in the browser)
       packages/contract — schemas + merge rule, shared by both
 ```
 
@@ -25,6 +27,21 @@ position, a size or a bound. Sharing across computers goes through **one** origi
 `gateway`, and who is asking is decided by the entrance a connection arrived at, never by a
 header. Which file owns which of those: `docs/reference/architecture.md`. What a person sees:
 `docs/collaboration.md`.
+
+**One web app, three builds.** `VITE_HYDRAWN_MODE` is a build-time constant
+(`apps/web/src/lib/mode.ts`). `server` is the Docker stack drawn above. `browser` is the
+public build — boards in this browser's IndexedDB, no API, no Mongo — and it is what a push
+to `main` deploys. `osionos` is the build a host page frames. A change to the web app has to
+hold in every build it reaches.
+
+**The other packages.** `packages/relay` (a Cloudflare Worker) and `packages/store` (D1
+behind a Pages Function) are the public build's live link and online copy. `packages/board`
+is the board as a library, `mountBoard()`. `packages/conformance` is the `prompt/*.md`
+ledger.
+
+**Three names, one project, none a typo.** The repo is `hydrawn`, the workspace packages are
+`@drawnosaurus/*` (plus `@hydrawn/board`), and the engine is imported as
+`@osionos/draw-engine`.
 
 ## The index
 
@@ -39,7 +56,32 @@ header. Which file owns which of those: `docs/reference/architecture.md`. What a
 | `.claude/skills/canvas-engine/SKILL.md` | camera maths, the keyboard bindings, the frame budget                                                                 |
 | `docs/reference/shortcuts.md`           | which chord reaches the board, when an open overlay stops it, and where the focus goes when that overlay closes       |
 | `docs/reference/dynamic-size.md`        | the "Dynamic size" setting: invariant, sizeScale, what gets a scale, rendering, style panel keys, testing             |
+| `docs/reference/ai-connect.md`          | "Connect your AI": the sealed link, the bridge the site serves, the tools, and what a board's text may never become   |
 | `docs/reference/<area>.md`              | one page per area — camera, selection, text, resize, zorder, binding, mermaid, groups, images, palette…               |
+| `BUNNY.md`                              | the six laws in full, night mode, the task loop, the report templates                                                 |
+
+## Commands you run every session
+
+Everything runs in Docker through `make`; there is no host Node requirement. The full table
+and the host ports: `docs/reference/commands.md`.
+
+```sh
+make quality    # the gate: typecheck + lint + format + unit tests
+make verify     # quality + the API integration tests, against a real MongoDB
+make test-e2e   # Playwright, on the host — in neither gate above
+make wasm       # rebuild engine/pkg, unconditionally
+make stale      # exits 1 if the running stack is not built from this checkout
+make shell      # the tooling container
+```
+
+One test. Vitest inside `make shell`, Playwright on the host, the engine in its own compose:
+
+```sh
+pnpm --filter @drawnosaurus/web exec vitest run src/lib/autosave/sceneDiff.test.ts -t "resurrect"
+pnpm exec playwright test e2e/zoom.spec.ts -g "the point under the cursor stays"
+cd engine && docker compose run --rm --no-deps draw-engine \
+  bash -c 'cargo fmt --all && cargo test -q -p draw-engine --test ci_<area>'
+```
 
 ## Durable gotchas
 
@@ -75,7 +117,15 @@ trees containing submodules cannot be moved or removed`, exit 128. Every worktre
   Re-measure before you repeat one, and prefer a function name to a line number in prose that
   will outlive the change.
 - **`git fetch --no-recurse-submodules`**, and `git submodule update --init engine` without
-  `--recursive`.
+  `--recursive`. That leaves `engine/realtime` empty, and the live link needs it:
+  `make submodules` fetches it on its own (`git -C engine submodule update --init realtime`).
+- **A green `make verify` is not a green CI.** The Makefile calls it "everything CI runs".
+  CI (`.github/workflows/ci.yml`) also runs shellcheck over `scripts/`, the WASM-freshness
+  check, `pnpm test:live-e2e-security`, three browser suites (`test:e2e`, `test:e2e:public`,
+  the board library's) and builds and smoke-tests the images.
+- **`README.md` describes a past state.** Its test counts, its "Known gaps" and its "not
+  built yet" list predate export, live collaboration and the public build. Where it and
+  `docs/reference/` disagree, `docs/reference/` wins.
 
 ## Laws, restated because breaking one is expensive
 
@@ -96,15 +146,18 @@ trees containing submodules cannot be moved or removed`, exit 128. Every worktre
   submodule and a checkout; the fourth is the laws, which are changed by proposal, in a
   report.
 - **Work on your own `bunny/*` branches, and never push `develop` or `main`.** Releasing is
-  the owner's job. A repo-local guard rail rewrites push URLs to a non-existent account on
-  purpose; do not edit it.
+  the owner's job, and a push to `main` deploys the public site
+  (`.github/workflows/deploy.yml`). The guard rail that rewrites push URLs to a non-existent
+  account (`url.bunny-never-pushes:.pushinsteadof`) is local git config, so a fresh clone
+  does not have it and a `git push` there goes through. Check with
+  `git config --get-regexp '^url\.'`; never count on it, and where it exists do not edit it.
 
 ## What a test is for
 
 Unit tests target the `.ts` modules beside `DrawSurface.svelte`, not the Svelte components —
 the components are covered by the browser specs. Engine behaviour gets a Rust test in
 `engine/crates/draw-engine/tests/ci_*.rs`; anything a person does with a mouse or keyboard
-gets an `e2e/*.spec.ts`. `DrawSurface.svelte` has grown past 2,400 lines: a new testable
+gets an `e2e/*.spec.ts`. `DrawSurface.svelte` is already too long: a new testable
 behaviour goes in a `.ts` module beside it, not in the orchestrator. A new chord goes into
 `apps/web/src/lib/draw-chrome/shortcutRegistry.ts` with a proof in `shortcutRegistry.test.ts`.
 

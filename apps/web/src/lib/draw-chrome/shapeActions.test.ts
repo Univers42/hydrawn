@@ -547,3 +547,31 @@ describe("the Shapes picker's controls", () => {
     expect(selected.figureRatio).toBe(false);
   });
 });
+
+describe("the Animate and Scene sections", () => {
+  // Ours: the oracle animates nothing. Whether a selection can enter, and whether it is
+  // scenes, is the engine's answer (`selectionStyle().enter` / `.scene`), and these two
+  // flags are that answer and nothing more.
+  const entering = { kind: "draw", speed: "normal", with: false };
+  const timed = { hold: 1200, transition: "fly" };
+
+  it("offers Animate exactly when the engine says something selected can enter", () => {
+    expect(
+      getShapeActions("select", { ...factsOf([el("rectangle")]), enter: entering }, "").animate,
+    ).toBe(true);
+    expect(
+      getShapeActions("select", { ...factsOf([el("rectangle")]), enter: null }, "").animate,
+    ).toBe(false);
+    expect(actions("rectangle").animate, "a tool has nothing to animate yet").toBe(false);
+  });
+
+  it("offers Scene exactly when the engine says the selection is scenes", () => {
+    expect(getShapeActions("select", { ...factsOf([el("frame")]), scene: timed }, "").scene).toBe(
+      true,
+    );
+    expect(getShapeActions("select", { ...factsOf([el("frame")]), scene: null }, "").scene).toBe(
+      false,
+    );
+    expect(actions("select", [el("rectangle")]).scene).toBe(false);
+  });
+});
