@@ -1,5 +1,5 @@
 import { mia, pip } from "./cast.ts";
-import { INK, Pen, scene, type Pt, type StoryElement } from "./pen.ts";
+import { INK, Pen, scene, type Entrance, type Pt, type StoryElement } from "./pen.ts";
 
 /**
  * "Mia & Pip go around the world": a story in seven scenes, drawn by a script.
@@ -147,6 +147,48 @@ function palm(pen: Pen, x: number): void {
       });
     },
     WITH,
+  );
+}
+
+/**
+ * A star, drawn: five points, coloured in. Drawn and not typed — a star is not a letter of
+ * the hand-written face, and a glyph borrowed from whatever font the machine has is a
+ * different width on every machine.
+ */
+function star(pen: Pen, cx: number, cy: number, radius: number, enter: Entrance): void {
+  const points: Pt[] = [];
+  for (let corner = 0; corner < 10; corner += 1) {
+    const angle = -Math.PI / 2 + (corner * Math.PI) / 5;
+    const reach = corner % 2 === 0 ? radius : radius * 0.42;
+    points.push([cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach]);
+  }
+  pen.shape(points, { fill: "#ffd43b", stroke: "#f59f00", width: 3, sharp: true, enter });
+}
+
+/** A note of music, drawn: its head, its stem and its flag, as one thing. */
+function note(pen: Pen, x: number, y: number, enter: Entrance): void {
+  const ink = "#ae3ec9";
+  pen.together(
+    "note",
+    () => {
+      pen.round(x, y, 9, 7, { fill: ink, stroke: ink, width: 2 });
+      pen.line(
+        [
+          [x + 8, y - 2],
+          [x + 8, y - 34],
+        ],
+        { stroke: ink, width: 3 },
+      );
+      pen.line(
+        [
+          [x + 8, y - 34],
+          [x + 20, y - 28],
+          [x + 22, y - 18],
+        ],
+        { stroke: ink, width: 3 },
+      );
+    },
+    enter,
   );
 }
 
@@ -620,14 +662,12 @@ function brazil(): StoryElement[] {
   mia(pen, 700, GROUND + 56, 1, "cheer", true);
   pip(pen, 930, GROUND + 56, -1, "flap", true);
   // Music in the air.
-  const notes: [number, number, string][] = [
-    [820, 330, "♪"],
-    [1010, 300, "♫"],
-    [1060, 400, "♪"],
+  const notes: Pt[] = [
+    [830, 360],
+    [1020, 330],
+    [1070, 430],
   ];
-  notes.forEach(([nx, ny, note], index) => {
-    pen.write(nx, ny, note, 44, { stroke: "#ae3ec9", enter: index === 0 ? POP : POP_WITH });
-  });
+  notes.forEach(([nx, ny], index) => note(pen, nx, ny, index === 0 ? POP : POP_WITH));
   pen.tag(420, 60, "Brazil", 40);
   pen.tag(420, 140, "Rio: samba by the sea");
   pen.say(600, 250, "Olá!", [700, 384], { size: 30 });
@@ -646,12 +686,10 @@ function end(): StoryElement[] {
     enter: { kind: "fade" },
   });
   const stars: Pt[] = [
-    [centre - 620, 2040],
-    [centre + 500, 2040],
+    [centre - 560, 2130],
+    [centre + 560, 2130],
   ];
-  stars.forEach(([sx, sy], index) => {
-    pen.write(sx, sy, "★", 120, { stroke: "#fab005", enter: index === 0 ? POP : POP_WITH });
-  });
+  stars.forEach(([sx, sy], index) => star(pen, sx, sy, 70, index === 0 ? POP : POP_WITH));
   return pen.elements;
 }
 
