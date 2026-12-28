@@ -39,10 +39,12 @@
     ENTER_SPEED_OPTIONS,
     ENTER_START_OPTIONS,
     SCENE_HOLD_RANGE,
+    SCENE_SHOWS_OPTIONS,
     SCENE_TRANSITION_OPTIONS,
     enterStart,
     holdSeconds,
     readHold,
+    sceneShows,
     FIGURE_KIND_OPTIONS,
     FIGURE_RATIO_RANGE,
     FIGURE_SIDES_RANGE,
@@ -114,6 +116,9 @@
     onRecordingDownload = () => {},
     onRecordingRemove = () => {},
     onPlayScenes,
+    onionSkin = false,
+    onToggleOnionSkin = () => {},
+    onNextFrame = () => {},
     onRecordVideo,
     exportFormats = [],
     onExportVideo = () => {},
@@ -188,6 +193,11 @@
      * Unset where there is nothing to play it with.
      */
     onPlayScenes?: ((fromSelection: boolean) => void) | undefined;
+    /** Whether the frame before is ghosted under a flipbook's frame, and the switch for it. */
+    onionSkin?: boolean;
+    onToggleOnionSkin?: (on: boolean) => void;
+    /** Adds the flipbook frame after the selected one: empty, or a copy of it. */
+    onNextFrame?: (copy: boolean) => void;
     /** Plays the board from its first scene and records it; unset with no scene to play. */
     onRecordVideo?: (() => void) | undefined;
     /** The formats the board can be exported in, frame by frame; none with no scene. */
@@ -904,6 +914,43 @@
               onPick={(v) => run((e) => e.setSceneTiming({ transition: v as SceneTransition }))}
             />
           </InspectorRow>
+          <InspectorRow label="Shows what it holds">
+            <InspectorSegmented
+              ariaLabel="Whether what it holds is drawn in"
+              options={SCENE_SHOWS_OPTIONS}
+              value={sceneShows(summary.scene.instant)}
+              onPick={(v) => run((e) => e.setSceneTiming({ instant: v === "instant" }))}
+            />
+          </InspectorRow>
+          <!--
+            The flipbook: the next frame beside this one, empty or a copy of it, and the
+            frame before ghosted under each to draw over (`docs/reference/playback.md` ›
+            Flipbook). Only for one frame: the next frame is the next of that one.
+          -->
+          {#if summary.count === 1}
+            <InspectorRow label="Flipbook">
+              <div class="flip">
+                <button
+                  type="button"
+                  onmousedown={(event) => event.preventDefault()}
+                  onclick={() => onNextFrame(false)}>Add next frame</button
+                >
+                <button
+                  type="button"
+                  onmousedown={(event) => event.preventDefault()}
+                  onclick={() => onNextFrame(true)}>Duplicate as next</button
+                >
+              </div>
+            </InspectorRow>
+          {/if}
+          <label class="onion">
+            <input
+              type="checkbox"
+              checked={onionSkin}
+              onchange={(event) => onToggleOnionSkin(event.currentTarget.checked)}
+            />
+            <span>Onion skin: show the frame before, faintly</span>
+          </label>
           {#if onPlayScenes}
             <button
               type="button"
@@ -1180,8 +1227,50 @@
     cursor: pointer;
   }
 
-  .play-here:hover {
+  .play-here:hover,
+  .flip button:hover {
     background: var(--bg-hover);
+  }
+
+  .flip {
+    display: grid;
+    gap: 4px;
+  }
+
+  .flip button {
+    height: 28px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .onion {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .onion input {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 1px 0 0;
+    accent-color: var(--accent);
+  }
+
+  .flip button:focus-visible,
+  .onion input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .hold:focus-visible,

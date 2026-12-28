@@ -246,6 +246,108 @@ test("it adds beside what is there, joins it and moves it, and the person's sele
   bridge.stop();
 });
 
+test("it sketches freehand: strokes land with every point, and one undo takes the sketch back", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+
+  // A circle and a wave, computed as the guide tells an AI to: two pen strokes.
+  const circle = Array.from({ length: 33 }, (_, i) => {
+    const turn = (i / 32) * Math.PI * 2;
+    return [Math.round(60 - 60 * Math.cos(turn)), Math.round(60 * Math.sin(turn))];
+  });
+  const wave = Array.from({ length: 40 }, (_, i) => [i * 6, Math.round(Math.sin(i / 3) * 18)]);
+  const drawing = bridge.call("add_elements", {
+    elements: [
+      { type: "freedraw", x: 0, y: 0, points: circle, strokeColor: "#1971c2" },
+      { type: "freedraw", x: 160, y: 0, points: wave, strokeColor: "#e03131", strokeWidth: 4 },
+    ],
+  });
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  const drawn = await drawing;
+  expect(drawn.isError, JSON.stringify(drawn.content)).toBe(false);
+  await page.keyboard.press("Escape");
+
+  const strokes = (await sceneElements(page)).filter((element) => element.type === "freedraw");
+  expect(strokes.map((stroke) => stroke.points?.length)).toEqual([circle.length, wave.length]);
+  expect(strokes.map((stroke) => stroke.strokeColor)).toEqual(["#1971c2", "#e03131"]);
+  // The engine sized each stroke by its points: nothing here told it a width.
+  expect(strokes[1]!.width).toBeGreaterThan(200);
+
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => sceneElements(page)).toEqual([]);
+  bridge.stop();
+});
+
+test("it resizes and turns what is there by id: the label stays in its shape, and one undo puts it back", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+  const drawing = bridge.call("add_elements", { exact: true, ...TWO_BOXES });
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  const drawn = await drawing;
+  expect(drawn.isError, JSON.stringify(drawn.content)).toBe(false);
+  await page.keyboard.press("Escape");
+  const ids = answer(drawn).ids as Record<string, string>;
+  const before = await sceneElements(page);
+  const middle = (el: { x: number; y: number; width: number; height: number }): number[] => [
+    el.x + el.width / 2,
+    el.y + el.height / 2,
+  ];
+
+  const edited = answer(
+    await bridge.call("edit_elements", {
+      edits: [
+        { id: ids.a, width: 300, height: 200 },
+        { id: ids.b, angle: 90 },
+      ],
+    }),
+  );
+  expect(edited).toMatchObject({ edited: [ids.a, ids.b], skipped: [] });
+  // What it is told back is what get_board would say: the size it gave, the turn in degrees.
+  expect(edited.elements).toMatchObject([
+    { id: ids.a, x: 0, y: 0, width: 300, height: 200 },
+    { id: ids.b, angle: 90 },
+  ]);
+
+  const scene = await sceneElements(page);
+  const sized = scene.find((el) => el.id === ids.a)!;
+  expect([sized.x, sized.y, sized.width, sized.height]).toEqual([0, 0, 300, 200]);
+  const label = scene.find((el) => el.containerId === ids.a)!;
+  const [cx, cy] = middle(sized);
+  expect(middle(label)[0]).toBeCloseTo(cx!, 1);
+  expect(middle(label)[1]).toBeCloseTo(cy!, 1);
+  const turned = scene.find((el) => el.id === ids.b)!;
+  expect(turned.angle).toBeCloseTo(Math.PI / 2, 6);
+  expect(scene.find((el) => el.containerId === ids.b)!.angle).toBeCloseTo(Math.PI / 2, 6);
+  // The arrow between them still holds both, and reaches the side that moved.
+  const arrow = scene.find((el) => el.type === "arrow")!;
+  expect([arrow.startBinding, arrow.endBinding]).toEqual([ids.a, ids.b]);
+  expect(arrow.x, "its tail left the right side of the box that grew").toBeGreaterThan(290);
+
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect
+    .poll(async () => {
+      const now = await sceneElements(page);
+      const box = now.find((el) => el.id === ids.a)!;
+      return [box.width, box.height, now.find((el) => el.id === ids.b)!.angle];
+    })
+    .toEqual([160, 70, 0]);
+  expect((await sceneElements(page)).find((el) => el.type === "arrow")!.x).toBeCloseTo(
+    before.find((el) => el.type === "arrow")!.x,
+    1,
+  );
+  bridge.stop();
+});
+
 test("a stranger playing the link's frames back changes nothing", async ({ page }) => {
   const relay = await aiRelay(page);
   await openApp(page);

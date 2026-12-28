@@ -318,6 +318,16 @@ export function skeletonToElements(
         }
         return labelled(linear, skeleton);
       }
+      case "freedraw": {
+        // A stroke is its points and nothing else: unlike a line it has no straight run
+        // across a box to fall back on. Not a thing the Mermaid converter emits; the AI's
+        // tools draw with it (`ai/aiTools.ts`).
+        if (!skeleton.points || skeleton.points.length < 2) {
+          throw new SkeletonError("a freehand stroke with no points");
+        }
+        const pts = points(skeleton);
+        return [{ ...base("freedraw", skeleton), ...extent(pts), points: pts }];
+      }
       case "image": {
         const dataURL = skeleton.fileId ? result.files?.[skeleton.fileId]?.dataURL : undefined;
         if (!dataURL) throw new SkeletonError("an image skeleton with no picture");

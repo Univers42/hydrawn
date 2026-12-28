@@ -314,3 +314,20 @@ export function readHold(typed: string): number | null {
   const clamped = Math.min(Math.max(seconds, SCENE_HOLD_RANGE.min), SCENE_HOLD_RANGE.max);
   return Math.round(clamped * 1000);
 }
+
+/**
+ * Whether a scene's children are drawn in, or are all there at once: a flipbook's cel is
+ * a picture, not a scene being drawn (`engine/…/engine/flipbook.rs`). The engine's
+ * `instant`, as two words.
+ */
+export type SceneShows = "drawn" | "instant";
+
+export const SCENE_SHOWS_OPTIONS: Array<{ label: string; value: SceneShows }> = [
+  { label: "Drawn in", value: "drawn" },
+  { label: "At once", value: "instant" },
+];
+
+/** The Shows row's value: `null` for a mixed selection. */
+export function sceneShows(instant: boolean | null): SceneShows | null {
+  return instant === null ? null : instant ? "instant" : "drawn";
+}

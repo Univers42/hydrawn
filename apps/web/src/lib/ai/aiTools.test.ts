@@ -206,6 +206,15 @@ describe("get_board", () => {
     expect(data.selected).toEqual(["note"]);
   });
 
+  it("says how far a turned element is turned, in the degrees an edit takes", async () => {
+    const board = new FakeBoard();
+    board.elements = [stored("upright"), stored("turned", { angle: Math.PI / 2 })];
+    const data = dataOf(await runTool(board, "get_board", {}));
+    const [upright, turned] = data.elements as Record<string, unknown>[];
+    expect(upright).not.toHaveProperty("angle");
+    expect(turned!.angle).toBe(90);
+  });
+
   it("says where the person is looking, as the engine's camera has it", async () => {
     const data = dataOf(await runTool(new FakeBoard(), "get_board", {}));
     // The canvas's corners through `screenToWorld`: nothing here knows the camera.
@@ -312,6 +321,59 @@ describe("add_elements", () => {
     const board = new FakeBoard();
     board.refuseInsert = true;
     expect((await runTool(board, "add_elements", { elements: boxes })).ok).toBe(false);
+  });
+});
+
+describe("add_elements, freehand", () => {
+  const wave = Array.from({ length: 40 }, (_, i) => [i * 5, Math.round(Math.sin(i / 3) * 20)]);
+
+  it("draws a stroke through the points it is given, in either way of placing", async () => {
+    const board = new FakeBoard();
+    const centred = dataOf(
+      await runTool(board, "add_elements", {
+        elements: [{ type: "freedraw", x: 0, y: 0, points: wave, strokeColor: "#1971c2" }],
+      }),
+    );
+    expect((centred.added as { type: string }[])[0]).toMatchObject({ type: "freedraw" });
+    const stroke = board.elements.at(-1)!;
+    expect(stroke.points).toEqual(wave);
+
+    board.elements = [stored("there")];
+    await runTool(board, "add_elements", {
+      exact: true,
+      elements: [{ type: "freedraw", x: 500, y: 300, points: wave }],
+    });
+    expect(board.placed[0]![0]).toMatchObject({ type: "freedraw", x: 500, y: 300, points: wave });
+  });
+
+  it.each([
+    ["a stroke with no points", { type: "freedraw", x: 0, y: 0 }],
+    ["a stroke of one point", { type: "freedraw", x: 0, y: 0, points: [[0, 0]] }],
+    [
+      "a stroke with a label",
+      {
+        type: "freedraw",
+        x: 0,
+        y: 0,
+        points: [
+          [0, 0],
+          [1, 1],
+        ],
+        label: { text: "x" },
+      },
+    ],
+    [
+      "more points than a stroke may hold",
+      { type: "freedraw", x: 0, y: 0, points: Array.from({ length: 5001 }, (_, i) => [i, 0]) },
+    ],
+    [
+      "a line with a stroke's worth of points",
+      { type: "line", x: 0, y: 0, points: Array.from({ length: 51 }, (_, i) => [i, 0]) },
+    ],
+  ])("refuses %s", async (_what, element) => {
+    const board = new FakeBoard();
+    expect((await runTool(board, "add_elements", { elements: [element] })).ok).toBe(false);
+    expect(board.log).toEqual([]);
   });
 });
 
@@ -586,6 +648,20 @@ describe("edit_elements", () => {
     ]);
   });
 
+  it("passes a size and a turn on for the engine to make, in the units the AI was told", async () => {
+    const board = onBoard();
+    await runTool(board, "edit_elements", {
+      edits: [
+        { id: "api", width: 320, height: 90 },
+        { id: "db", angle: -45 },
+      ],
+    });
+    expect(board.edits[0]).toEqual([
+      { id: "api", width: 320, height: 90 },
+      { id: "db", angle: -45 },
+    ]);
+  });
+
   it("says which it had to leave alone", async () => {
     const board = onBoard();
     board.untouchable.add("db");
@@ -620,7 +696,12 @@ describe("edit_elements", () => {
     ["an edit with no id", { edits: [{ x: 1 }] }],
     ["an edit that asks for nothing", { edits: [{ id: "api" }] }],
     ["a place that is no number", { edits: [{ id: "api", x: "1" }] }],
-    ["a field it does not know", { edits: [{ id: "api", width: 10 }] }],
+    ["a field it does not know", { edits: [{ id: "api", fontSize: 10 }] }],
+    ["a width of nothing", { edits: [{ id: "api", width: 0 }] }],
+    ["a height below nothing", { edits: [{ id: "api", height: -40 }] }],
+    ["a size beyond any board", { edits: [{ id: "api", width: 1e12 }] }],
+    ["a turn that is no number", { edits: [{ id: "api", angle: "90" }] }],
+    ["a turn that is not finite", { edits: [{ id: "api", angle: Infinity }] }],
     ["a style it does not know", { edits: [{ id: "api", style: { fontFamily: 5 } }] }],
     ["a delete, which is another tool's", { edits: [{ id: "api", delete: true }] }],
     ["more than the cap", { edits: Array.from({ length: 501 }, () => ({ id: "api", x: 1 })) }],

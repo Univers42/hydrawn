@@ -63,12 +63,13 @@ simple shapes, a title card, scenes for a video.
 
 ### Elements
 
-| `type`                            | Fields                                     | Notes                                                                                         |
-| --------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `rectangle`, `ellipse`, `diamond` | `id`, `x`, `y`, `width`, `height`, `label` | The label is centred and wrapped inside the shape. The shape grows if the label does not fit. |
-| `text`                            | `x`, `y`, `text`, `fontSize`               | Text on its own. Use `\n` for a new line. Sizes: 20 body, 28 heading, 44 title.               |
-| `arrow`, `line`                   | `start`, `end`, `label`                    | Name the shapes: `"start": {"id": "a"}`. The arrow is routed between them.                    |
-| `frame`                           | `name`, `children`                         | A scene. `children` is the list of ids inside it.                                             |
+| `type`                            | Fields                                     | Notes                                                                                          |
+| --------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `rectangle`, `ellipse`, `diamond` | `id`, `x`, `y`, `width`, `height`, `label` | The label is centred and wrapped inside the shape. The shape grows if the label does not fit.  |
+| `text`                            | `x`, `y`, `text`, `fontSize`               | Text on its own. Use `\n` for a new line. Sizes: 20 body, 28 heading, 44 title.                |
+| `arrow`, `line`                   | `start`, `end`, `label`                    | Name the shapes: `"start": {"id": "a"}`. The arrow is routed between them.                     |
+| `freedraw`                        | `x`, `y`, `points`                         | A pen stroke through every point, in order. For anything that is not a box or a straight line. |
+| `frame`                           | `name`, `children`                         | A scene. `children` is the list of ids inside it.                                              |
 
 Fields any shape may carry:
 
@@ -86,6 +87,30 @@ Fields for an `arrow`: `startArrowhead` and `endArrowhead`, each `"arrow"`, `"tr
 
 An arrow or line that connects nothing takes `x`, `y` and `points`, a list of `[x, y]`
 pairs relative to its own `x`, `y`: `"points": [[0, 0], [200, 0]]`.
+
+### Drawing freehand
+
+A drawing of a thing, such as a cloud, a face, an underline or a circled word, is strokes.
+Each `freedraw` is one continuous pen line; lift the pen by starting another element.
+`points` are relative to the stroke's own `x`, `y` and start at `[0, 0]`. A smooth curve
+wants a point every 5 to 15 pixels, and a sharp corner wants a point exactly on it.
+
+````
+```json
+{
+  "type": "hydrawn-sketch",
+  "elements": [
+    { "type": "freedraw", "x": 0, "y": 0, "strokeColor": "#1971c2", "strokeWidth": 2,
+      "points": [[0, 0], [12, -14], [30, -20], [48, -14], [60, 0], [48, 14], [30, 20], [12, 14], [0, 0]] },
+    { "type": "freedraw", "x": 80, "y": 0, "strokeColor": "#e03131",
+      "points": [[0, 0], [20, -10], [40, 0], [60, 10], [80, 0], [100, -10], [120, 0]] }
+  ]
+}
+```
+````
+
+Work the points out (a circle is cosine and sine, a wave is a sine) rather than guessing
+them one at a time. A stroke has no fill and no label. At most 5,000 points a stroke.
 
 ### Do not
 
@@ -148,5 +173,5 @@ which are the same.
 ## Limits
 
 - 5,000 elements in one sketch.
-- A sketch cannot hold freehand strokes or pictures. Describe those to the person instead:
-  they can draw on top of what you place.
+- A sketch cannot hold pictures. Describe those to the person instead: they can add them
+  on top of what you place.

@@ -38,6 +38,8 @@ declare global {
       screenToWorld(sx: number, sy: number): { x: number; y: number };
       zoomAt(sx: number, sy: number, factor: number): void;
       exportJson(): string;
+      /** Every frame as a scene, in milliseconds — `docs/reference/playback.md`. */
+      scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;
       getTool(): string;
       getSelection(): string[];
       getGrid(): { enabled: boolean; size: number; step: number; snap: boolean };
@@ -165,7 +167,7 @@ export interface SceneElement {
   /** A frame's place on the presentation path; absent on a frame nobody placed. */
   pathStep?: number;
   enter?: { kind?: string; speed?: string; with?: boolean };
-  scene?: { hold?: number; transition?: string };
+  scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;
   endBinding?: string | null;

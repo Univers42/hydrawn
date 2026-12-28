@@ -18,9 +18,9 @@ Its tools:
 
 - `read_guide`: how the board's coordinates, elements, labels and arrows work. Call it first.
 - `get_board`: what is on the board, what is selected, and the area the person is looking at.
-- `add_elements`: shapes, text, lines and arrows, as one undo step; exactly placed and joined to what is already there when asked.
+- `add_elements`: shapes, text, lines, arrows and freehand pen strokes, as one undo step; exactly placed and joined to what is already there when asked.
 - `add_mermaid`: a Mermaid diagram, laid out, as editable shapes.
-- `edit_elements`: move, restyle and rewrite elements by id, as one undo step.
+- `edit_elements`: move, resize, turn, restyle and rewrite elements by id, as one undo step.
 - `screenshot`: a picture of the drawing, to check your work.
 - `delete_elements`: remove elements by id.
 

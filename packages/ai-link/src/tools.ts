@@ -42,7 +42,7 @@ const colour = { type: "string", description: 'A CSS colour such as "#1971c2", o
 const element = {
   type: "object",
   properties: {
-    type: { enum: ["rectangle", "ellipse", "diamond", "text", "arrow", "line"] },
+    type: { enum: ["rectangle", "ellipse", "diamond", "text", "arrow", "line", "freedraw"] },
     id: {
       type: "string",
       description:
@@ -85,10 +85,10 @@ const element = {
     points: {
       type: "array",
       description:
-        "For an arrow or a line with bends: points relative to its x, y, starting at [0, 0].",
+        "Points relative to its x, y, starting at [0, 0]. For an arrow or a line with bends: up to 50. For a `freedraw` stroke, which is drawn through all of them as a pen would: up to 5000, and required.",
       items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 },
       minItems: 2,
-      maxItems: 50,
+      maxItems: 5000,
     },
     start: {
       type: "object",
@@ -201,9 +201,9 @@ export const TOOLS: readonly ToolDefinition[] = [
   },
   {
     name: "edit_elements",
-    title: "Move, restyle and rewrite elements",
+    title: "Move, resize, turn, restyle and rewrite elements",
     description:
-      "Changes elements already on the board, by the ids get_board or add_elements gave, all as one undo step. For each: `x` and `y` move its top-left corner there (its label comes along and its arrows are re-routed), `style` changes its look, `text` rewrites a text or a shape's label. Leaves the person's selection alone. Says which ids it changed and which it had to leave: not on the board, locked, or held by someone else. It does not resize: delete and add again for that.",
+      "Changes elements already on the board, by the ids get_board or add_elements gave, all as one undo step. For each: `x` and `y` move its top-left corner there (its label comes along and its arrows are re-routed), `width` and `height` resize it from that corner, `angle` turns it about its middle, `style` changes its look, `text` rewrites a text or a shape's label. Leaves the person's selection alone. Says which ids it changed and which it had to leave: not on the board, locked, or held by someone else.",
     inputSchema: {
       type: "object",
       properties: {
@@ -217,6 +217,22 @@ export const TOOLS: readonly ToolDefinition[] = [
               id: { type: "string" },
               x: { type: "number", description: "Where its left edge goes, in board coordinates." },
               y: { type: "number", description: "Where its top edge goes." },
+              width: {
+                type: "number",
+                exclusiveMinimum: 0,
+                description:
+                  "How wide its box becomes, from its left edge. A text is wrapped at this width.",
+              },
+              height: {
+                type: "number",
+                exclusiveMinimum: 0,
+                description:
+                  "How tall its box becomes, from its top edge. A text's font is scaled to it.",
+              },
+              angle: {
+                type: "number",
+                description: "Degrees it is turned, clockwise from upright, about its middle.",
+              },
               style: {
                 type: "object",
                 properties: {

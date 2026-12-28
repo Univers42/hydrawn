@@ -17,6 +17,7 @@ import {
   LIGHT_FILL_SWATCHES,
   LIGHT_STROKE_SWATCHES,
   SCENE_HOLD_RANGE,
+  SCENE_SHOWS_OPTIONS,
   SCENE_TRANSITION_OPTIONS,
   STICKY_NOTE_BACKGROUND_PICKS,
   colorRow,
@@ -25,6 +26,7 @@ import {
   getStrokeSwatches,
   holdSeconds,
   readHold,
+  sceneShows,
   textWrap,
 } from "./inspector.ts";
 import {
@@ -267,6 +269,13 @@ describe("the playback rows", () => {
     expect(enterStart(false)).toBe("after");
     expect(enterStart(true)).toBe("with");
     expect(enterStart(null)).toBeNull();
+  });
+
+  it("reads the Shows row off the engine's `instant`, mixed as mixed", () => {
+    expect(sceneShows(false)).toBe("drawn");
+    expect(sceneShows(true)).toBe("instant");
+    expect(sceneShows(null)).toBeNull();
+    expect(SCENE_SHOWS_OPTIONS.map((option) => option.value)).toEqual(["drawn", "instant"]);
   });
 
   it("shows a hold in seconds and keeps it in milliseconds", () => {

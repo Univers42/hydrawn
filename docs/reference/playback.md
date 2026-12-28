@@ -77,6 +77,38 @@ it. A step by hand (an arrow key, Next) takes the show back from the player.
 **Record the video**, in the Video section, plays from the first scene, records, and stops
 by itself when the last scene has had its hold.
 
+## Flipbook
+
+Drawing a movement frame by frame needs nothing new to play, record or export. **A flipbook
+frame is a scene like any other; its timing is what makes it one**: what it holds is there
+at once and not drawn in, it stays an eighth of a second, and it gives way by cutting. A
+flipbook is a run of short scenes.
+
+| what                                                         | where                                            |
+| ------------------------------------------------------------ | ------------------------------------------------ |
+| the two fields: `instant`, and `after`, the frame it follows | `engine/…/src/scene/playback.rs` › `SceneTiming` |
+| the next frame's place, and the ghost's                      | `engine/…/src/engine/flipbook.rs`                |
+| the ghost, painted                                           | `engine/…/src/wasm/paint.rs` › `paint_onion`     |
+| the buttons                                                  | `DrawInspector.svelte` › Scene                   |
+
+- **Add next frame**, with one frame selected, puts an empty frame of the same size to its
+  right, a gap away and past any frame already there, names it on (`Walk`, `Walk 2`), puts
+  it right after its own on the path, and selects it — so pressing again goes on from it.
+  **Duplicate as next** starts it with a copy of what the frame holds, to be changed. Either
+  is one step of undo.
+- The frame it follows becomes a flipbook frame too if nobody had timed it, so the first
+  drawing flips like the rest.
+- **Onion skin**: under each flipbook frame, the frame before it is drawn faintly, moved to
+  lie where this one is and cut off at its edge. It is a way of looking, like the grid, kept
+  per browser and on by default. It is never in a play, a recording or an export: the
+  engine knows a scene is being played (`is_playing`), which is not the same as something
+  still coming in — a flipbook frame is shown whole and is played all the same.
+- **Shows what it holds: Drawn in / At once** is the same field by hand, for any scene: a
+  title card that should simply be there, or a flipbook frame that should draw itself in.
+
+Eight drawings a second is the default hold (125 ms): "on threes" at twenty-four frames a
+second, the rate hand-drawn animation is most often made at. Each frame's hold is its own.
+
 ## Export, frame by frame
 
 The recorder films the board as it plays, so a slow computer makes a slow video. The export
@@ -118,6 +150,8 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - **A frame's border and its name are part of the picture**, as they are when presenting.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
   plays as a cut, and the panel offers Fly and Cut.
+- **The scene list shows every flipbook frame as a scene of its own.** A run of them is
+  not folded into one row.
 - **A phone and a tablet have no Animate or Scene rows yet.** Their compact style chrome
   (`docs/reference/mobile.md`) does not carry them; a board animated on a desktop still
   plays there.
@@ -138,6 +172,11 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   a scene document, playback writing nothing, the two edits as one step each.
 - `engine/…/tests/ci_reveal.rs` — a path cut by length and on the curve, an outline as its
   stroked sets in order, a stroke between its samples, a text never cut inside a letter.
+- `engine/…/tests/ci_flipbook.rs` — the next frame's place, name, timing and path step; a
+  copy's children; a frame in the way stepped over; a cel played whole; the ghost's elements
+  and offset, and its absence while playing and in an export.
+- `e2e/flipbook.spec.ts` — the buttons; ink where the frame before would be, and none with
+  the onion skin off.
 - `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added.
 - `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock.
 - `apps/web/…/export/*.test.ts` — the plan of shots, the loop's order and its cancelling;

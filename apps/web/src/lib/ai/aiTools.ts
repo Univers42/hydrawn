@@ -45,6 +45,8 @@ const LISTED_ADDED = 150;
 const MAX_ID_CHARS = 100;
 const MAX_COLOUR_CHARS = 40;
 const MAX_POINTS = 50;
+/** A freehand stroke's: a hand's worth of samples, well under the contract's own cap. */
+const MAX_STROKE_POINTS = 5_000;
 
 const BUSY =
   "The board is busy: its owner is typing or in the middle of a gesture. Wait a moment " +
@@ -112,6 +114,9 @@ function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
       width: tidy(element.width),
       height: tidy(element.height),
     };
+    // Degrees, as `edit_elements` takes them; the scene keeps radians.
+    const turned = Math.round(((element.angle ?? 0) * 180) / Math.PI) % 360;
+    if (turned !== 0) line.angle = turned;
     if (element.type === "text" && element.text) line.text = clip(element.text);
     const label = element.boundTextId ? byId.get(element.boundTextId)?.text : undefined;
     if (label) line.label = clip(label);
@@ -152,7 +157,7 @@ function getBoard(board: AiBoard, args: Json): ToolResult {
 }
 
 /** What a model may draw. A frame's bounds and a picture's bytes are not its to supply. */
-const DRAWN = ["rectangle", "ellipse", "diamond", "text", "arrow", "line"] as const;
+const DRAWN = ["rectangle", "ellipse", "diamond", "text", "arrow", "line", "freedraw"] as const;
 const ATTACHABLE: ReadonlySet<string> = new Set(["rectangle", "ellipse", "diamond"]);
 const ARROWHEADS = ["arrow", "triangle", "bar", "dot", "none"] as const;
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -225,9 +230,15 @@ function skeleton(value: unknown, index: number): Skeleton {
   else if (el.rounded !== undefined && el.rounded !== false) {
     throw new BadArgs(`${what}.rounded must be true or false`);
   }
+  if (type === "freedraw") {
+    // A stroke is its points: there is no box for it to run across, and no words in it.
+    if (el.points === undefined) throw new BadArgs(`${what} is a freehand stroke: it needs points`);
+    if (el.label !== undefined) throw new BadArgs(`${what} is a freehand stroke: it has no label`);
+  }
   if (el.points !== undefined) {
-    if (!Array.isArray(el.points) || el.points.length < 2 || el.points.length > MAX_POINTS) {
-      throw new BadArgs(`${what}.points must be 2 to ${MAX_POINTS} points`);
+    const most = type === "freedraw" ? MAX_STROKE_POINTS : MAX_POINTS;
+    if (!Array.isArray(el.points) || el.points.length < 2 || el.points.length > most) {
+      throw new BadArgs(`${what}.points must be 2 to ${most} points`);
     }
     out.points = el.points.map((pair: unknown, at) => {
       if (!Array.isArray(pair) || pair.length !== 2) {
@@ -470,7 +481,26 @@ function deleteElements(board: AiBoard, args: Json): ToolResult {
 
 const FILL_STYLES = ["solid", "hachure", "cross-hatch", "zigzag"] as const;
 const STROKE_STYLES = ["solid", "dashed", "dotted"] as const;
-const EDIT_KEYS: ReadonlySet<string> = new Set(["id", "x", "y", "style", "text"]);
+const EDIT_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "x",
+  "y",
+  "width",
+  "height",
+  "angle",
+  "style",
+  "text",
+]);
+/** Past this a side is no drawing's: it is a mistyped number, and the engine's drag would take it. */
+const MAX_SIDE = 1e9;
+
+/** A side's length: the engine sizes by dragging a side there, so it has to be somewhere. */
+function side(value: unknown, what: string): number {
+  const length = finite(value, what);
+  if (length <= 0) throw new BadArgs(`${what} must be more than 0`);
+  if (length > MAX_SIDE) throw new BadArgs(`${what} must be at most ${MAX_SIDE}`);
+  return length;
+}
 
 /** The look an edit may give: an element's own, and nothing of a text's font. */
 function editStyle(value: unknown, what: string): Json {
@@ -526,6 +556,9 @@ function editElements(board: AiBoard, args: Json): ToolResult {
     const out: Json = { id: string(edit.id, `${what}.id`, MAX_ID_CHARS) };
     if (edit.x !== undefined) out.x = finite(edit.x, `${what}.x`);
     if (edit.y !== undefined) out.y = finite(edit.y, `${what}.y`);
+    if (edit.width !== undefined) out.width = side(edit.width, `${what}.width`);
+    if (edit.height !== undefined) out.height = side(edit.height, `${what}.height`);
+    if (edit.angle !== undefined) out.angle = finite(edit.angle, `${what}.angle`);
     if (edit.style !== undefined) out.style = editStyle(edit.style, `${what}.style`);
     if (edit.text !== undefined) out.text = string(edit.text, `${what}.text`, MAX_TEXT_CHARS);
     if (Object.keys(out).length === 1) throw new BadArgs(`${what} changes nothing`);
@@ -533,7 +566,8 @@ function editElements(board: AiBoard, args: Json): ToolResult {
   });
   if (board.busy()) return refusal(BUSY);
   // All of them in one call: the engine makes them one step of undo, moves each label
-  // with its shape, re-routes the arrows, and leaves the person's selection alone.
+  // with its shape, re-routes the arrows, sizes and turns as a hand on the handles does,
+  // and leaves the person's selection alone.
   const done = board.editElements(JSON.stringify({ edits }));
   if (!done) return refusal(BUSY);
   return content({

@@ -10,6 +10,8 @@ import {
   pickGridMode,
   readDynamicSizePreference,
   readObjectsSnapPreference,
+  readOnionSkinPreference,
+  persistOnionSkinPreference,
   readThemePreference,
   resolveThemeMode,
   themeFromCss,
@@ -295,5 +297,38 @@ describe("chromeForMode", () => {
   it("keeps the paper colour the user picked over a host's surface", () => {
     const hosted = chromeForMode("light", "#fffce8", tokens({ "--surface": "rgb(10, 20, 30)" }));
     expect(hosted.theme.background).toBe("#fffce8");
+  });
+});
+
+describe("the onion skin preference", () => {
+  const memory = (seed: Record<string, string> = {}) => {
+    const map = new Map(Object.entries(seed));
+    return {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => void map.set(key, value),
+    };
+  };
+
+  it("is on until it is turned off, and stays as it was left", () => {
+    const storage = memory();
+    expect(readOnionSkinPreference(storage)).toBe(true);
+    persistOnionSkinPreference(storage, false);
+    expect(readOnionSkinPreference(storage)).toBe(false);
+    persistOnionSkinPreference(storage, true);
+    expect(readOnionSkinPreference(storage)).toBe(true);
+  });
+
+  it("is on where the browser keeps nothing, and a refused write is not a failure", () => {
+    expect(readOnionSkinPreference(undefined)).toBe(true);
+    const refusing = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(readOnionSkinPreference(refusing)).toBe(true);
+    expect(() => persistOnionSkinPreference(refusing, false)).not.toThrow();
   });
 });

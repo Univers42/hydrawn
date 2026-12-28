@@ -122,6 +122,11 @@ into a file people commit, with the code in it).
 | `screenshot`      | `exportPng`, at the first scale whose file is small enough                      |
 | `delete_elements` | `editElements`, a delete for each id                                            |
 
+`add_elements` draws rectangles, ellipses, diamonds, texts, arrows, lines and **freehand
+strokes** (`freedraw`: a pen line through up to 5,000 points, which is how an AI sketches a
+thing rather than a diagram). The stroke is the Mermaid import's skeleton with one more
+case (`mermaid/skeleton.ts`), so a pasted sketch takes it too (`docs/reference/ai.md`).
+
 **The engine law holds.** A tool places nothing and measures nothing: a batch is centred
 on a point by `insertJson` or put where it says by `insertPlaced`, a label is laid out by
 it, an arrow's ends are attached by it, a move carries its label and re-routes its arrows
@@ -147,6 +152,19 @@ Excalidraw has neither):
   held until the last and committed once, the next style and the selection put back. It
   refuses while a gesture, a path, a line's points or a text is in hand, and says which ids
   it skipped: not there, locked, held by someone else. `ci_edit_elements.rs`.
+  - A **`width`** is the drag of the right side's handle and a **`height`** the drag of the
+    bottom one (`drag_side_to`), an **`angle`** the turn of the handle above the box
+    (`turn_to`) — the press's own setup (`resize_start`) and the rotate arm's body, shared
+    with the gesture rather than copied. So a size by id is decided where a hand's is: the
+    label laid out again and the shape no smaller than it, a path's points scaled, an arrow
+    letting go, a text wrapped by its width and its font scaled by its height, the corner a
+    turned shape is seen by kept where it is. One test drags the corner by hand on one
+    board and sizes by id on another, and compares the two.
+  - The angle is **degrees, clockwise**, on the way in and in `get_board` on the way out;
+    the scene keeps radians. An elbow arrow is skipped for both, as the oracle gives it no
+    handle to turn and no box to drag (`transformHandles.ts@1118751f:282-288`, `:343-346`).
+    A two-point line has no box under a hand either (`:352`), and is sized by id all the
+    same, by the box it would have: that one is this tool's own, with no oracle.
 
 **VERIFIED** — in a browser, with the real engine: a shape placed at the coordinates
 given, two arrows joined to boxes that were already there, a move that carried its label,
@@ -168,10 +186,6 @@ list — `clear`, `loadScene`, embeds and remote pictures are not reachable; an 
 because the stack is the person's.
 
 ## Open
-
-**OPEN** — resizing and rotating by id. Both exist only as a gesture on a handle
-(`selection/transform.rs`), and the oracle's own exact form is its Stats panel, which this
-engine does not have. Until then an AI deletes and adds again at the size it wants.
 
 **OPEN** — a label for a shape that has none can be added (`add_elements`, a text with a
 `container`), but `edit_elements` cannot give one to a shape that never had it: its `text`
