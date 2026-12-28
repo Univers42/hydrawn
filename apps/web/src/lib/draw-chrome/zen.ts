@@ -42,14 +42,16 @@ export type ChromeSurface =
    * oracle hides the badge with CSS and leaves the accessible name alone.
    */
   | "toolbarKeyHints"
-  /** The style panel that slides out of the top left. */
+  /**
+   * The panel that slides out of the top left: the style rows, and — ours, the oracle has
+   * no presentation mode — the board tab with the scenes (`panelTabs.ts`). One surface,
+   * so "focus on the canvas" (`shortkey.md:384`) takes both tabs together.
+   */
   | "inspector"
   /** The zoom controls along the bottom. */
   | "zoomBar"
   /** The undo button that shares the zoom bar's row. */
   | "undoButton"
-  /** The presentation path panel — ours, and a side panel of the same kind. */
-  | "pathPanel"
   /** The board itself, and everything laid out on it. */
   | "canvas"
   /** The text being edited on the board. */
@@ -110,14 +112,6 @@ export const ZEN_CHROME: readonly ZenChromeRow[] = [
     // Undo and redo take `--transition-bottom` → `translate(0, 92px)`, the one footer row
     // the oracle's CSS does define.
     oracle: "Footer.tsx@1118751f:56-58",
-  },
-  {
-    surface: "pathPanel",
-    hidden: true,
-    // Ours: the oracle has no presentation mode and so no path panel. It is the same kind
-    // of floating side panel as the style panel, and "focus on the canvas"
-    // (`shortkey.md:384`) reads the same way about it.
-    oracle: "LayerUI.tsx@1118751f:253-255",
   },
   {
     surface: "canvas",

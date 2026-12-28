@@ -10,7 +10,9 @@ import { openBoard, pickTool, regionInk, sceneElements, type Board } from "./boa
  * the ring on the canvas is as wide as the pick, and what is inside the ring is what goes.
  */
 
-const panel = (page: Page) => page.getByRole("complementary", { name: "Eraser options" });
+/** The one panel (`panelTabs.ts`): on a desktop the eraser's options are a section of it. */
+const onePanel = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
+const sizes = (page: Page) => page.getByRole("group", { name: "Eraser size" });
 const sizeButton = (page: Page, label: string) =>
   page
     .getByRole("group", { name: "Eraser size" })
@@ -37,16 +39,22 @@ async function sweepAbove(page: Page, board: Board, above: number): Promise<void
 }
 
 test.describe("the eraser's options", () => {
-  test("the panel is there while the eraser is, and the style panel is not", async ({ page }) => {
+  test("the options are the panel's while the eraser is the tool, in the style rows' place", async ({
+    page,
+  }) => {
     await openBoard(page);
-    await expect(panel(page)).toHaveCount(0);
+    await expect(sizes(page)).toHaveCount(0);
 
     await pickTool(page, "Eraser");
-    await expect(panel(page)).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "Style inspector" })).toHaveCount(0);
+    await expect(onePanel(page).getByRole("tab", { name: "Eraser" })).toBeVisible();
+    await expect(onePanel(page).locator(sizes(page))).toBeVisible();
+    // With the eraser out there is nothing to style: no style rows beside its own.
+    await expect(onePanel(page).getByText("Presets")).toHaveCount(0);
+    await expect(page.getByRole("complementary")).toHaveCount(1);
 
     await pickTool(page, "Rectangle");
-    await expect(panel(page)).toHaveCount(0);
+    await expect(sizes(page)).toHaveCount(0);
+    await expect(onePanel(page).getByText("Presets")).toBeVisible();
   });
 
   test("the size shown is the engine's, and a pick reaches it", async ({ page }) => {
@@ -133,6 +141,22 @@ test.describe("the eraser's options", () => {
     await expect.poll(() => engineSize(page)).toBe(40);
     await pickTool(page, "Eraser");
     await expect(sizeButton(page, "L")).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test.describe("the eraser's options on a tablet", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+
+  test("the options are a small panel where the style column goes", async ({ page }) => {
+    await openBoard(page);
+    const options = page.getByRole("complementary", { name: "Eraser options" });
+    await expect(options).toHaveCount(0);
+
+    await pickTool(page, "Eraser");
+    await expect(options).toBeVisible();
+    await sizeButton(page, "L").click();
+    expect(await engineSize(page)).toBe(40);
+    await expect(page.getByRole("complementary", { name: "Style panel" })).toHaveCount(0);
   });
 });
 

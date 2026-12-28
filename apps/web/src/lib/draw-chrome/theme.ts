@@ -1,4 +1,4 @@
-import { DEFAULT_GRID, LIGHT_THEME, type DrawTheme } from "@osionos/draw-engine/types";
+import { DARK_THEME, DEFAULT_GRID, LIGHT_THEME, type DrawTheme } from "@osionos/draw-engine/types";
 
 export interface CssVars {
   getPropertyValue(name: string): string;
@@ -258,5 +258,36 @@ export function themeFromCss(
       bindingMidpoint: fallback.bindingMidpoint,
     },
     ink: read("--ink", "#1e1e1e"),
+  };
+}
+
+/** The ink a new stroke takes when nothing chose one: Excalidraw's two defaults. */
+export const DEFAULT_INK: Record<ThemeMode, string> = { light: "#1e1e1e", dark: "#f8f9fa" };
+
+/**
+ * The engine's chrome after the theme changed.
+ *
+ * In the app it is the engine's own palette for the mode. Mounted in a host's page
+ * (`hostTokens` is the computed style of the board's root), it is read off the tokens again,
+ * as at first paint, so a host that restyled the board keeps its colours when the mode flips
+ * or when it changes its own palette (`BoardHandle.refreshTheme`). What a token does not
+ * say falls back to the mode's palette, not to the light one.
+ */
+export function chromeForMode(
+  mode: ThemeMode,
+  canvasBackground: string | null,
+  hostTokens?: CssVars,
+): DrawChromeTheme {
+  const base = mode === "dark" ? DARK_THEME : LIGHT_THEME;
+  if (hostTokens === undefined) {
+    return {
+      theme: { ...base, background: canvasBackground ?? base.background },
+      ink: DEFAULT_INK[mode],
+    };
+  }
+  const hosted = themeFromCss(hostTokens, base, canvasBackground);
+  return {
+    theme: hosted.theme,
+    ink: hostTokens.getPropertyValue("--ink").trim() || DEFAULT_INK[mode],
   };
 }

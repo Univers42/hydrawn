@@ -4,6 +4,8 @@
   import type { BoardSummary, WorldBounds } from "@drawnosaurus/contract";
   import { forgetLastDrawing } from "$lib/boards/lastDrawing.ts";
   import { boards as store } from "$lib/store/index.ts";
+  import { recordingStore } from "$lib/recording/boardRecording.ts";
+  import { chatStore } from "$lib/chat/boardChat.ts";
   import { cardPicture } from "./cardPicture.ts";
 
   let boards = $state<BoardSummary[]>([]);
@@ -65,6 +67,14 @@
     busy = true;
     try {
       await store.remove(slug);
+      // Its recordings go with it. They are this browser's alone, and a failure to clear
+      // them must not stand between her and the delete she asked for.
+      await recordingStore()
+        .removeAll(slug)
+        .catch(() => {});
+      await chatStore()
+        .removeAll(slug)
+        .catch(() => {});
       // Or the public build's `/` would open it again, as a blank under its old id.
       forgetLastDrawing(localStorage, slug);
       boards = boards.filter((b) => b.slug !== slug);

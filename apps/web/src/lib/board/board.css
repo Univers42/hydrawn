@@ -3,31 +3,37 @@
  * for the whole app, and shipped as `boardCss` by `@hydrawn/board`, where `mountBoard`'s
  * root `.hydrawn-board` carries the tokens (and `dark`) in place of `<html>`.
  *
+ * Every colour token, the radius and the typeface read a `--hydrawn-<name>` property first:
+ * a host that mounts the board sets those on the element it mounts into, and the board is
+ * drawn in the host's look. Unset, each keeps the value written here, so the app itself is
+ * unchanged. The contract is `docs/reference/theme.md`.
+ *
  * The element rules are unscoped, as they always were in the app. Inside a shadow root they
  * stay there; a host that mounts the board in its own document gets them page-wide.
  */
 
 :root,
 .hydrawn-board {
-  --ink: #1e1e1e;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --accent: #6965db;
-  --accent-subtle: #eef0ff;
-  --surface: #ffffff;
-  --canvas: #f8f9fb;
-  --fg-strong: #111827;
-  --bg: #f3f4f6;
-  --bg-hover: #edeef0;
-  --danger: #e03131;
+  --ink: var(--hydrawn-ink, #1e1e1e);
+  --muted: var(--hydrawn-muted, #6b7280);
+  --line: var(--hydrawn-line, #e5e7eb);
+  --accent: var(--hydrawn-accent, #6965db);
+  --accent-subtle: var(--hydrawn-accent-subtle, #eef0ff);
+  --surface: var(--hydrawn-surface, #ffffff);
+  --canvas: var(--hydrawn-canvas, #f8f9fb);
+  --fg-strong: var(--hydrawn-fg-strong, #111827);
+  --bg: var(--hydrawn-bg, #f3f4f6);
+  --bg-hover: var(--hydrawn-bg-hover, #edeef0);
+  --danger: var(--hydrawn-danger, #e03131);
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.14);
-  --radius: 10px;
+  --radius: var(--hydrawn-radius, 10px);
   --transition: 0.15s ease;
 
   color-scheme: light;
-  font-family:
+  font-family: var(
+    --hydrawn-font,
     "Inter",
     ui-sans-serif,
     system-ui,
@@ -36,22 +42,23 @@
     Roboto,
     Helvetica,
     Arial,
-    sans-serif;
+    sans-serif
+  );
 }
 
 :root.dark,
 .hydrawn-board.dark {
-  --ink: #e8eaed;
-  --muted: #9ca3af;
-  --line: #3a3a3a;
-  --accent: #848ce9;
-  --accent-subtle: rgba(132, 140, 233, 0.14);
-  --surface: #232329;
-  --canvas: #191919;
-  --fg-strong: #f0f0f0;
-  --bg: #2a2a30;
-  --bg-hover: #33333a;
-  --danger: #ff6b6b;
+  --ink: var(--hydrawn-ink, #e8eaed);
+  --muted: var(--hydrawn-muted, #9ca3af);
+  --line: var(--hydrawn-line, #3a3a3a);
+  --accent: var(--hydrawn-accent, #848ce9);
+  --accent-subtle: var(--hydrawn-accent-subtle, rgba(132, 140, 233, 0.14));
+  --surface: var(--hydrawn-surface, #232329);
+  --canvas: var(--hydrawn-canvas, #191919);
+  --fg-strong: var(--hydrawn-fg-strong, #f0f0f0);
+  --bg: var(--hydrawn-bg, #2a2a30);
+  --bg-hover: var(--hydrawn-bg-hover, #33333a);
+  --danger: var(--hydrawn-danger, #ff6b6b);
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.45);

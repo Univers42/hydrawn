@@ -41,6 +41,7 @@ export function mountBoard(
     title: options.title ?? "Board",
     theme: options.theme as BoardTheme | undefined,
     themeRoot: root,
+    themeRevision: 0,
     readOnly: options.readOnly ?? false,
     browser: false,
     collaboration: false,
@@ -60,6 +61,9 @@ export function mountBoard(
   return {
     setTheme(theme) {
       props.theme = theme;
+    },
+    refreshTheme() {
+      props.themeRevision += 1;
     },
     async destroy() {
       if (destroyed) return;

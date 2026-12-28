@@ -43,10 +43,12 @@
     title = $bindable("Board"),
     theme: hostTheme,
     themeRoot,
+    themeRevision = 0,
     readOnly = false,
     openBoard: openOther,
     galleryHref,
     projectHref,
+    aiGuideHref,
   }: {
     store: BoardStore;
     /** The public build's: where a shared drawing's secret is kept. */
@@ -64,6 +66,8 @@
     theme?: ThemePreference | undefined;
     /** Carries the `dark` class and the theme tokens; `<html>` when unset. */
     themeRoot?: HTMLElement | undefined;
+    /** Raised by the host when its tokens changed under the same theme. */
+    themeRevision?: number;
     /** Nothing is written to the store: no save, no draft, no picture. */
     readOnly?: boolean;
     /** Opens another board — a template picked here. Unset, a template is drawn into this one. */
@@ -72,6 +76,8 @@
     galleryHref?: string | undefined;
     /** The project's own page, a quiet mark in a corner; unset shows none. */
     projectHref?: string | undefined;
+    /** Where the AI guide is served, for the prompt the AI dialog hands out; unset names none. */
+    aiGuideHref?: string | undefined;
   } = $props();
 
   // For the chrome deep in the tree that reaches the store itself (`DrawTemplatesModal`).
@@ -87,6 +93,9 @@
     },
     get projectHref() {
       return projectHref;
+    },
+    get aiGuideHref() {
+      return aiGuideHref;
     },
   });
 
@@ -489,6 +498,7 @@
         {collaboration}
         theme={hostTheme}
         {themeRoot}
+        {themeRevision}
         {roomSecret}
         onShareLive={shareLive}
         {onPeerJoined}

@@ -202,19 +202,23 @@ Known approximations:
 
 ## The options on screen
 
-`apps/web/src/lib/draw-chrome/DrawEraserOptions.svelte`, there while the eraser is the tool:
+The same two rows (`EraserOptionRows.svelte`), there while the eraser is the tool, in the
+chrome each form factor styles with:
 
-| Form factor     | Where                                                       |
-| --------------- | ----------------------------------------------------------- |
-| desktop, tablet | a small panel, "Eraser options", in the style panel's place |
-| phone           | a row in the dock, above the tool bar                       |
+| Form factor | Where                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| desktop     | a section of the one panel (`panelTabs.ts`, `DrawInspector.svelte`): the selection tab is headed "Eraser" and holds the options and nothing else |
+| tablet      | a small panel, "Eraser options", where its compact style column goes (`DrawEraserOptions.svelte`, `layout="panel"`)                              |
+| phone       | a row in the dock, above the tool bar (`layout="strip"`)                                                                                         |
 
-The style panel is the selection's, and the eraser clears the selection, so the two are
-never on screen together; `ShapeActions` and the style panel are not involved. The rows are
-their own component (`EraserOptionRows.svelte`) so a panel with a frame of its own can take
-them as a section. Hidden in zen mode with the style panel, and while presenting. Held still
-during a gesture (`eraserPanelVisible`): the pen's eraser end makes the eraser the tool for
-one stroke, and the panel does not flash in for it.
+There is one panel on the board and no second one: a feature with settings adds a section,
+and the eraser's is `eraser` in `PANEL_SECTIONS`. It takes the selection tab's place and not
+a place beside the style rows, because the eraser clears the selection — with it out there
+is nothing to style, so `ShapeActions` is not involved and the style sections are not drawn.
+The board tab is still offered beside it, and is as sticky as it is for a selection. Hidden
+in zen mode with the rest of the panel, and while presenting. Held still during a gesture
+(`eraserPanelVisible`): the pen's eraser end makes the eraser the tool for one stroke, and
+the options do not flash in for it.
 
 Two rows. **Mode** — Object, Cut, Trim — is `ERASER_MODE_OPTIONS` in `inspector.ts`, which a unit
 test holds to the engine's own list. **Size** — S, M, L, XL — is `ERASER_SIZES`, where M is

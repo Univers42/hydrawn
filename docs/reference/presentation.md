@@ -28,17 +28,25 @@ like any other edit.
 
 ## The path editor
 
-Prezi's path sidebar (`DrawPathPanel.svelte`), opened from the main menu or the palette
-("Presentation path…"):
+Prezi's path sidebar, as the **Scenes** section of the panel's board tab
+(`PanelScenes.svelte` inside `DrawInspector.svelte`) rather than a sidebar of its own. There
+is one settings panel on the board, with two tabs (`panelTabs.ts`): the selection's, which
+is the style panel, and the board's. The board tab opens from the top bar's Board panel button,
+the main menu, the canvas menu and the palette — all under the one label, `SCENES_LABEL`
+in `menu.ts` — and from the tab itself whenever the panel is up.
 
-- It lists every frame as a numbered stop, and each frame on the board wears its number
+- It lists every frame as a numbered scene, and each frame on the board wears its number
   on its corner (`pathBadges`).
 - A click on a stop flies the camera there, as Present will.
 - A drag, Alt+↑/↓, or the ↑/↓ buttons move a stop. The focus stays on the stop that moved.
 - Each move is one call to `engine.setPresentationPath(ids)`. That numbers the frames
   0, 1, 2… as one step, so one undo takes a reorder back.
 - **Present** at the bottom starts the show from the first stop.
-- Escape closes the editor.
+- Escape closes the board tab. It is a non-modal dialog inside the panel, so its keys are
+  its own: a letter typed on a scene swaps no tool.
+- The tab is sticky: a selection made while it is open does not flip the panel back to
+  the style rows. On a tablet and a phone, which style through their own chrome, the
+  panel is the board tab alone, on the right.
 
 ## Entering and moving around
 

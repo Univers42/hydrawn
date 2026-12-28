@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
-  import { DARK_THEME, EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
+  import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
   import type {
     Camera,
     ClipboardFormatName,
@@ -42,13 +42,14 @@
     type SlideElement,
   } from "./presentation.ts";
   import DrawPresentBar from "./DrawPresentBar.svelte";
-  import DrawPathPanel from "./DrawPathPanel.svelte";
   import DrawFollowNotice from "./DrawFollowNotice.svelte";
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import {
+    chromeForMode,
     DEFAULT_GRID_PREFERENCE,
+    DEFAULT_INK,
     persistCanvasBackground,
     persistThemePreference,
     persistGridPreference,
@@ -159,6 +160,19 @@
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
+  import RecordingPill from "./RecordingPill.svelte";
+  import { browserRecordingSession } from "../recording/boardRecording.ts";
+  import type { RecordingSession, RecordingState } from "../recording/session.ts";
+  import { browserChatSession } from "../chat/boardChat.ts";
+  import type { ChatSession, ChatState } from "../chat/session.ts";
+  import {
+    keepCollapsed,
+    panelPlan,
+    readCollapsed,
+    toggleSection,
+    type PanelSectionId,
+    type PanelTab,
+  } from "./panelTabs.ts";
   import { getShapeActions } from "./shapeActions.ts";
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
@@ -204,6 +218,7 @@
     shared = null,
     theme: hostTheme,
     themeRoot,
+    themeRevision = 0,
   }: {
     scene: Scene;
     title?: string;
@@ -246,6 +261,11 @@
      */
     themeRoot?: HTMLElement | undefined;
     /**
+     * A count the host raises when it changed its own tokens under the same mode
+     * (`mountBoard`'s `refreshTheme`): the engine's colours are read off them again.
+     */
+    themeRevision?: number;
+    /**
      * The scene changed. `origin` says whose change it is: "local" for the person at the
      * board, "remote" for one that arrived from a peer. Each saves only their own.
      */
@@ -285,10 +305,12 @@
    * The form factor this chrome is drawn for.
    *
    * The class it puts on the root (`.draw-chrome.phone`) is what every phone rule keys
-   * off — the oracle's approach — and the client controls the whole page here, so the
-   * window's inner box is the editor's box (`formFactor.ts` for why that is the right
-   * pair of numbers to measure). Read once now, then again on every resize and rotation:
-   * a rotation is a resize the browser announces either way.
+   * off — the oracle's approach — and the box measured is the chrome's own, as the oracle
+   * measures its wrapper (`formFactor.ts`). In the app the chrome fills the page, so that
+   * box is the window's inner box. Mounted by a host in a pane it is the pane, and a wide
+   * window says nothing about a narrow pane: measured from the window, a 472 px pane got
+   * the desktop's bars, the tool bar over the title. The window stands in only until the
+   * root exists.
    */
   let formFactor = $state<FormFactor>(
     typeof window === "undefined"
@@ -297,15 +319,19 @@
   );
 
   $effect(() => {
-    const track = (): void => {
-      formFactor = formFactorFor(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener("resize", track);
-    window.addEventListener("orientationchange", track);
-    return () => {
-      window.removeEventListener("resize", track);
-      window.removeEventListener("orientationchange", track);
-    };
+    const root = chromeRoot;
+    if (!root) return;
+    // Measured by the observer alone, whose first report comes before the first paint. Read
+    // here as well, a root that disagrees with the window took the first bars down in the
+    // tick that drew them, and Svelte adds a `pointerdown` listener on the window one
+    // microtask after its owner is made: the bar's listener landed after its removal and
+    // kept the whole board alive, one more for every board closed in a narrow host.
+    // A rotation and a window resize both resize the root, so the observer hears them too.
+    const observer = new ResizeObserver(() => {
+      formFactor = formFactorFor(root.clientWidth, root.clientHeight);
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
   });
 
   // The bars a form factor swap leaves behind are measured chrome: re-measure the room
@@ -548,6 +574,7 @@
   let showMainMenu = $state(false);
   let showExport = $state(false);
   let showMermaid = $state(false);
+  let showAi = $state(false);
   let showTemplates = $state(false);
   let showShare = $state(false);
   /** What Share opens: the dialog of this build — `DrawModals` picks it by the mode. */
@@ -566,9 +593,58 @@
   /** The image the Vectorize dialog is open for — the palette's command as well as the
    *  canvas menu's row opens it. */
   let vectorizeId = $state<string | null>(null);
-  /** The presentation path editor, and the stops it lists — read while it is open. */
+  /**
+   * The panel's board tab — the scenes, and the stops it lists, read while it is open.
+   * Which tab the panel shows, and whether it shows at all, is `panelPlan`'s answer.
+   */
   let showPath = $state(false);
   let pathStops = $state<Slide[]>([]);
+  /**
+   * On a desktop the eraser's options are a section of the one panel, in the selection
+   * tab's place: the eraser clears the selection, so there is never both. A tablet and a
+   * phone have no such panel on their left and show the options in chrome of their own.
+   */
+  const eraserInPanel = $derived(eraserOptionsVisible && formFactor === "desktop");
+  const panel = $derived(
+    panelPlan({
+      selectionVisible: panelVisible || eraserInPanel,
+      boardOpen: showPath,
+      formFactor,
+    }),
+  );
+  let collapsedSections = $state<PanelSectionId[]>(
+    readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
+  );
+
+  function toggleSectionFold(section: PanelSectionId): void {
+    collapsedSections = toggleSection(collapsedSections, section);
+    keepCollapsed(typeof localStorage === "undefined" ? null : localStorage, collapsedSections);
+  }
+
+  function pickPanelTab(tab: PanelTab): void {
+    if (tab === "board") openPath();
+    else showPath = false;
+  }
+
+  /**
+   * Recording the board to a video file (`docs/reference/recording.md`). The session
+   * decides everything; this holds its last state for the panel and the pill to draw.
+   */
+  let recordingSession: RecordingSession | null = null;
+  let recording = $state<RecordingState | null>(null);
+
+  /**
+   * The room's chat (`docs/reference/chat.md`). The session decides everything; this
+   * holds its last state for the panel and the top bar's unread mark, and lends it the
+   * live link while there is one (`startLive`).
+   */
+  let chatSession: ChatSession | null = null;
+  let chat = $state<ChatState | null>(null);
+
+  async function downloadRecording(id: string): Promise<void> {
+    const file = await recordingSession?.file(id);
+    if (file) downloadBlob(file.name, file.blob);
+  }
   /** Each stop's number, where its frame's corner is on screen, while the editor is open. */
   const pathBadges = $derived.by(() => {
     const camera = currentCamera;
@@ -661,6 +737,7 @@
   let unsubPatch: (() => void) | undefined;
   let unsubJoin: (() => void) | undefined;
   let unsubStored: (() => void) | undefined;
+  let unsubChat: (() => void)[] = [];
   const liveText = $derived(
     // Not while the invitation is open: the link is waiting to be asked for, not failing.
     slug && collaboration && !unshared && !inviteOpen ? liveLabel(liveStatus, liveHistory) : null,
@@ -829,15 +906,25 @@
    */
   function applyTheme(): void {
     themeMode = resolveThemeMode(themePreference, systemPrefersDark());
-    const base = themeMode === "dark" ? DARK_THEME : LIGHT_THEME;
-    theme = { ...base, background: canvasBackground ?? base.background };
-    ink = themeMode === "dark" ? "#f8f9fa" : "#1e1e1e";
-    engine?.setTheme(theme);
+    // Before the tokens are read: the class is what swaps them.
     if (typeof document !== "undefined") {
       themeHost().classList.toggle("dark", themeMode === "dark");
     }
+    const inkBefore = ink;
+    const chrome = chromeForMode(
+      themeMode,
+      canvasBackground,
+      themeRoot ? getComputedStyle(themeRoot) : undefined,
+    );
+    theme = chrome.theme;
+    ink = chrome.ink;
+    engine?.setTheme(theme);
     const cur = engine?.getNextStyle();
-    if (cur && (cur.strokeColor === "#1e1e1e" || cur.strokeColor === "#f8f9fa")) {
+    const followsTheme =
+      cur?.strokeColor === DEFAULT_INK.light ||
+      cur?.strokeColor === DEFAULT_INK.dark ||
+      cur?.strokeColor === inkBefore;
+    if (cur && followsTheme) {
       engine?.setNextStyle({ strokeColor: ink });
       refreshStyle();
     }
@@ -862,6 +949,14 @@
   $effect(() => {
     if (hostTheme === undefined || hostTheme === untrack(() => themePreference)) return;
     themePreference = hostTheme;
+    untrack(applyTheme);
+  });
+
+  // The host changed its tokens under the same theme (`mountBoard`'s `refreshTheme`).
+  let appliedThemeRevision = untrack(() => themeRevision);
+  $effect(() => {
+    if (themeRevision === appliedThemeRevision) return;
+    appliedThemeRevision = themeRevision;
     untrack(applyTheme);
   });
 
@@ -1872,7 +1967,7 @@
     });
   }
 
-  /** The stops the path editor lists: the frames, in path order. */
+  /** The scenes the board tab lists: the frames, in path order. */
   function refreshPathStops(): void {
     if (showPath) pathStops = slidesFromScene(currentSlideElements()).filter((s) => s.frameId);
   }
@@ -1882,7 +1977,7 @@
     refreshPathStops();
   }
 
-  /** A click on a stop in the path editor: the camera flies to its frame, as it will
+  /** A click on a scene in the board tab: the camera flies to its frame, as it will
    *  when presenting. */
   let pathAnim: CameraAnimation | null = null;
   function visitStop(frameId: string): void {
@@ -2049,6 +2144,25 @@
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
     eraserPrefs = readEraserPrefs(localStorage);
+    recordingSession = browserRecordingSession({
+      canvas: () => canvasHost?.querySelector("canvas") ?? null,
+      slug: () => slug,
+      title: () => title,
+      onChange: (state) => (recording = state),
+    });
+    void recordingSession.load();
+    chatSession = browserChatSession({
+      slug: () => slug,
+      who: () => {
+        const mine = realtime?.profile ?? ownProfile;
+        return { name: mine?.name ?? "", color: mine?.color ?? "" };
+      },
+      send: (message) => realtime?.sendChat(message),
+      sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
+      onChange: (state) => (chat = state),
+    });
+    chat = chatSession.current;
+    void chatSession.load();
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
     engine?.setDynamicSize(dynamicSize);
@@ -2108,6 +2222,7 @@
       unsubPatch?.();
       unsubJoin?.();
       unsubStored?.();
+      unsubChat.forEach((off) => off());
       realtime?.disconnect();
     };
   });
@@ -2238,6 +2353,13 @@
     unsubStored = realtime.onStored(() => {
       void catchUp();
     });
+    // The chat rides the same link: what the room says, what a newcomer is told.
+    unsubChat = [
+      realtime.onChat((message) => chatSession?.hear(message)),
+      realtime.onChatSync((messages) => chatSession?.hearSync(messages)),
+      realtime.onJoin((clientId, answers) => chatSession?.joined(clientId, answers)),
+    ];
+    chatSession?.setAvailable(true);
     realtime.connect();
   }
 
@@ -2268,6 +2390,8 @@
     pathAnim?.cancel();
     eraserTrail.clear();
     realtime?.disconnect();
+    // Leaving mid-take ends the take and keeps it.
+    void recordingSession?.dispose();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -2551,6 +2675,7 @@
     openExport: () => (showExport = true),
     openTemplates: () => (showTemplates = true),
     openMermaid: () => (showMermaid = true),
+    openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
     openPath,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
@@ -2605,6 +2730,9 @@
       {shared}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
+      onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
+      boardOpen={showPath}
+      boardUnread={chat?.unread ?? 0}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}
@@ -2630,6 +2758,7 @@
             onToggleFocusMode={toggleFocusMode}
             onOpenExport={() => (showExport = true)}
             onOpenMermaid={() => (showMermaid = true)}
+            onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
             onOpenShare={collaboration ? openShare : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
@@ -2980,11 +3109,12 @@
   {/if}
 
   <!--
-    The eraser's options, where the style panel goes. The two never show together: the
-    style panel is hidden for the eraser (`isDrawingTool`), and the eraser clears the
-    selection. A block of its own, not a branch of the style panel's.
+    The eraser's options on a tablet, where its compact style column goes — the two never
+    show together: the column is hidden for the eraser (`isDrawingTool`), and the eraser
+    clears the selection. A desktop has them as a section of the one panel, below; a phone
+    as a row of its dock, above.
   -->
-  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor !== "phone"}
+  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor === "tablet"}
     <DrawEraserOptions
       layout="panel"
       size={eraser.size}
@@ -3001,8 +3131,8 @@
     for a panel (`editorInterface.ts@1118751f:152-164`, `deriveStylesPanelMode`: a tablet
     is `compact`). The full inspector is not drawn there at all.
   -->
-  {#if panelVisible && !presenting && chromeVisible("inspector", zenMode) && formFactor !== "phone"}
-    {#if formFactor === "tablet"}
+  {#if !presenting && chromeVisible("inspector", zenMode)}
+    {#if panelVisible && formFactor === "tablet"}
       <DrawTabletActions
         {summary}
         can={shapeActions}
@@ -3016,13 +3146,43 @@
           refreshStyle();
         }}
       />
-    {:else}
+    {/if}
+    <!--
+      The one panel (`panelTabs.ts`). A desktop draws it for either tab; a tablet and a
+      phone only for the board tab, on the right, since the left is their style chrome's.
+    -->
+    {#if panel.visible}
       <DrawInspector
         {summary}
         can={shapeActions}
         {engine}
         {themeMode}
         {openPicker}
+        tab={panel.tab}
+        tabs={panel.tabs}
+        side={formFactor === "desktop" ? "left" : "right"}
+        eraser={eraserInPanel ? eraser : null}
+        onEraserSize={handleEraserSize}
+        onEraserMode={handleEraserMode}
+        collapsed={collapsedSections}
+        onToggleSection={toggleSectionFold}
+        onTab={pickPanelTab}
+        onCloseBoard={() => (showPath = false)}
+        stops={pathStops}
+        onVisitStop={visitStop}
+        onReorderStops={reorderPath}
+        onPresent={() => void enterPresent()}
+        {recording}
+        onRecordToggle={() => void recordingSession?.toggle()}
+        onRecordFormat={(format) => recordingSession?.setFormat(format)}
+        onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
+        onRecordingDownload={(id) => void downloadRecording(id)}
+        onRecordingRemove={(id) => void recordingSession?.remove(id)}
+        {chat}
+        isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
+        onSay={(text) => chatSession?.say(text) ?? false}
+        onShare={collaboration ? openShare : undefined}
+        onChatReading={(reading) => chatSession?.setReading(reading)}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(preset.style)}
@@ -3077,14 +3237,8 @@
     </button>
   {/if}
 
-  {#if showPath && !presenting && chromeVisible("pathPanel", zenMode)}
-    <DrawPathPanel
-      stops={pathStops}
-      onVisit={visitStop}
-      onReorder={reorderPath}
-      onPresent={() => void enterPresent()}
-      onClose={() => (showPath = false)}
-    />
+  {#if recording?.status === "recording"}
+    <RecordingPill elapsedMs={recording.elapsedMs} onStop={() => void recordingSession?.stop()} />
   {/if}
 
   {#if presenting && blank}
@@ -3103,6 +3257,10 @@
       onPrev={() => stepPresent("prev")}
       onNext={() => stepPresent("next")}
       onExit={() => void exitPresent()}
+      recording={recording?.status === "recording"}
+      onToggleRecord={recording && recording.formats.length > 0
+        ? () => void recordingSession?.toggle()
+        : undefined}
     />
   {:else if presentingPeer}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
@@ -3154,6 +3312,7 @@
       bind:showMainMenu
       bind:showExport
       bind:showMermaid
+      bind:showAi
       bind:showTemplates
       bind:showShare
       bind:showShortcuts
@@ -3166,6 +3325,7 @@
       onCopyStyles={copyStyles}
       onCopyToClipboard={(format) => void copyToClipboard(format)}
       onFit={zoomToFit}
+      onOpenBoard={openPath}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };

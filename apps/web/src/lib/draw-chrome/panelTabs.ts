@@ -1,0 +1,124 @@
+import type { FormFactor } from "./formFactor.ts";
+
+/**
+ * The one panel: which tabs it has, which one is showing, and which of its sections are
+ * folded away.
+ *
+ * There is one settings panel on the board and no second one. What it shows is a matter
+ * of what is selected — the **selection** tab, which is the style panel as it always was —
+ * or of the board as a whole — the **board** tab, which holds what used to open a sidebar
+ * of its own (the presentation path) and what is still to come (video, chat). A feature
+ * that needs settings adds a section to one of the two tabs; it does not add a panel.
+ *
+ * No oracle: Excalidraw has one flat list of rows and no tabs. The selection tab keeps its
+ * rows and their order, so everything `shapeActions.ts` transcribes still reads the same.
+ *
+ * Pure on purpose. `DrawSurface.svelte` holds the two booleans and the component draws the
+ * plan; nothing here measures, and nothing here knows what a section contains.
+ */
+
+export type PanelTab = "selection" | "board";
+
+export interface PanelPlan {
+  /** Whether the panel is drawn at all. */
+  visible: boolean;
+  /** The tab that is showing. Meaningless while `visible` is false. */
+  tab: PanelTab;
+  /** The tabs on offer, in order. One tab is drawn as a heading, not as a choice. */
+  tabs: PanelTab[];
+}
+
+export interface PanelFacts {
+  /** `shapeActions.visible`, held still during a drag: there is something to style. */
+  selectionVisible: boolean;
+  /** The board tab was asked for — a menu, the palette, the tab itself — and not closed. */
+  boardOpen: boolean;
+  formFactor: FormFactor;
+}
+
+/**
+ * A desktop draws the panel whenever either tab has something to show, and offers the
+ * board tab beside the selection's so it is one click away from any styling.
+ *
+ * A tablet and a phone style through their own compact chrome (`docs/reference/mobile.md`:
+ * the full inspector is never drawn there), so for them the panel is the board tab or it
+ * is nothing.
+ *
+ * The board tab is sticky. A selection made while it is open does not flip the panel back:
+ * reordering scenes selects nothing, but clicking the board to look at one does, and a
+ * panel that changed under the pointer each time would be the sidebar this replaced.
+ */
+export function panelPlan({ selectionVisible, boardOpen, formFactor }: PanelFacts): PanelPlan {
+  if (formFactor !== "desktop") {
+    return boardOpen
+      ? { visible: true, tab: "board", tabs: ["board"] }
+      : { visible: false, tab: "selection", tabs: [] };
+  }
+  if (selectionVisible) {
+    return { visible: true, tab: boardOpen ? "board" : "selection", tabs: ["selection", "board"] };
+  }
+  return boardOpen
+    ? { visible: true, tab: "board", tabs: ["board"] }
+    : { visible: false, tab: "selection", tabs: [] };
+}
+
+/**
+ * The tab an arrow key moves to — the WAI-ARIA tabs pattern, without wrapping: two tabs
+ * that wrap make Left and Right the same key. `null` for a key that is not the tab row's.
+ */
+export function nextTab(
+  tabs: readonly PanelTab[],
+  current: PanelTab,
+  key: string,
+): PanelTab | null {
+  const at = tabs.indexOf(current);
+  if (at < 0) return null;
+  if (key === "ArrowRight") return tabs[Math.min(at + 1, tabs.length - 1)] ?? null;
+  if (key === "ArrowLeft") return tabs[Math.max(at - 1, 0)] ?? null;
+  if (key === "Home") return tabs[0] ?? null;
+  if (key === "End") return tabs[tabs.length - 1] ?? null;
+  return null;
+}
+
+/** Every section the panel has. A new one is added here, and to the tab that draws it. */
+export const PANEL_SECTIONS = ["style", "arrange", "eraser", "scenes", "video", "chat"] as const;
+
+export type PanelSectionId = (typeof PANEL_SECTIONS)[number];
+
+export const COLLAPSED_KEY = "drawnosaurus:panelCollapsed";
+
+const isSection = (value: unknown): value is PanelSectionId =>
+  typeof value === "string" && (PANEL_SECTIONS as readonly string[]).includes(value);
+
+/** The sections folded away, as this browser last left them. Anything unreadable is none. */
+export function readCollapsed(
+  storage: Pick<Storage, "getItem"> | null | undefined,
+): PanelSectionId[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(COLLAPSED_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter(isSection) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A convenience, never a failure: a full or refused store leaves the panel as it is. */
+export function keepCollapsed(
+  storage: Pick<Storage, "setItem"> | null | undefined,
+  collapsed: readonly PanelSectionId[],
+): void {
+  try {
+    storage?.setItem(COLLAPSED_KEY, JSON.stringify(collapsed));
+  } catch {
+    // Private mode, a full disk, a blocked store.
+  }
+}
+
+export function toggleSection(
+  collapsed: readonly PanelSectionId[],
+  section: PanelSectionId,
+): PanelSectionId[] {
+  return collapsed.includes(section)
+    ? collapsed.filter((id) => id !== section)
+    : [...collapsed, section];
+}

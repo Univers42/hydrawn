@@ -17,6 +17,12 @@ export interface BoardHost {
    * to advertise in.
    */
   projectHref: string | undefined;
+  /**
+   * Where the guide an AI reads is served (`static/ai-guide.md`), for the prompt
+   * "Draw with your AI…" hands out. Unset in someone else's page: the prompt carries the
+   * whole format, and simply names no link.
+   */
+  aiGuideHref: string | undefined;
 }
 
 export const [getBoardHost, setBoardHost] = createContext<BoardHost>();

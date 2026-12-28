@@ -21,6 +21,7 @@
     | "system"
     | "play"
     | "route"
+    | "spark"
     | "gallery";
 
   let { name }: { name: MenuIconName } = $props();
@@ -93,7 +94,15 @@
     // Tabler's `player-play`, for "Present" — not from the oracle, which has no such
     // feature; picked because it is the shape every presentation tool already uses.
     play: { width: 1.5, paths: ["M7 4v16l13 -8z"] },
-    // Tabler's `route`, for "Presentation path": two stops and the way between them.
+    // Ours, for "Draw with your AI…": a four-point star and a smaller one beside it.
+    spark: {
+      width: 1.5,
+      paths: [
+        "M10 4l1.8 4.7l4.7 1.8l-4.7 1.8l-1.8 4.7l-1.8 -4.7l-4.7 -1.8l4.7 -1.8z",
+        "M18 14l.8 2.2l2.2 .8l-2.2 .8l-.8 2.2l-.8 -2.2l-2.2 -.8l2.2 -.8z",
+      ],
+    },
+    // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.
     route: {
       width: 1.5,
       paths: [

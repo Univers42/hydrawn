@@ -132,4 +132,6 @@ git submodule update --init engine     # not --recursive
 
 A repo-local guard rail rewrites **push** URLs to a non-existent account
 (`url.bunny-never-pushes:.pushinsteadof`), so an ordinary `git push` fails. That is
-deliberate; do not edit it.
+deliberate; do not edit it. It is local git config, so **a fresh clone does not have it** and
+a `git push` there goes through: check with `git config --get-regexp '^url\.'`, and never
+count on it.

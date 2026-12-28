@@ -7,6 +7,7 @@
   import type { Command } from "./commandPalette.ts";
   import DrawExportModal from "./DrawExportModal.svelte";
   import DrawMermaidModal from "./DrawMermaidModal.svelte";
+  import DrawAiModal from "./DrawAiModal.svelte";
   import DrawTemplatesModal from "./DrawTemplatesModal.svelte";
   import DrawShareModal from "./DrawShareModal.svelte";
   import DrawPublicShareModal from "./DrawPublicShareModal.svelte";
@@ -32,6 +33,7 @@
     showMainMenu = $bindable(false),
     showExport = $bindable(false),
     showMermaid = $bindable(false),
+    showAi = $bindable(false),
     showTemplates = $bindable(false),
     showShare = $bindable(false),
     showShortcuts = $bindable(false),
@@ -46,6 +48,7 @@
     onCopyStyles,
     onCopyToClipboard,
     onFit,
+    onOpenBoard,
     onPaletteRun,
   }: {
     engine: DrawEngine | null;
@@ -65,6 +68,8 @@
     showMainMenu: boolean;
     showExport: boolean;
     showMermaid: boolean;
+    /** "Draw with your AI…": its answer is placed as a Mermaid diagram's is. */
+    showAi: boolean;
     showTemplates: boolean;
     showShare: boolean;
     showShortcuts: boolean;
@@ -86,6 +91,8 @@
     onCopyToClipboard: (format: ClipboardFormatName) => void;
     /** Shift+1, measured against the chrome where it is now. */
     onFit: () => void;
+    /** The canvas menu's "Scenes…": the panel's board tab. */
+    onOpenBoard: () => void;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -103,6 +110,7 @@
     else if (showPalette) showPalette = false;
     else if (showExport) showExport = false;
     else if (showMermaid) showMermaid = false;
+    else if (showAi) showAi = false;
     else if (showTemplates) showTemplates = false;
     else if (showShare) showShare = false;
     else if (showShortcuts) showShortcuts = false;
@@ -121,6 +129,10 @@
 
 {#if showMermaid}
   <DrawMermaidModal onInsert={onInsertMermaid} onClose={() => (showMermaid = false)} />
+{/if}
+
+{#if showAi}
+  <DrawAiModal onInsert={onInsertMermaid} onClose={() => (showAi = false)} />
 {/if}
 
 {#if showTemplates}
@@ -213,6 +225,10 @@
     onFit={() => {
       menu = null;
       onFit();
+    }}
+    onOpenBoard={() => {
+      menu = null;
+      onOpenBoard();
     }}
     onEditLink={(id) => {
       menu = null;
