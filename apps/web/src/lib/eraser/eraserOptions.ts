@@ -3,11 +3,14 @@
  * hand-off of a choice to the engine.
  *
  * The engine owns the eraser — what a size reaches, the ring that shows it, the clamp on
- * it (`engine/eraser.rs`). Nothing here computes any of that. A choice is passed to the
+ * it, what each mode does to what a sweep touches (`engine/eraser.rs`, `engine/cut.rs`).
+ * Nothing here computes any of that. A choice is passed to the
  * engine and the engine's answer is what gets shown and stored; with nothing stored the
  * engine is not told anything, so its default is the default and this file holds no copy
  * of it. `docs/reference/eraser.md`.
  */
+
+import { ERASER_MODES, type EraserMode } from "@osionos/draw-engine/types";
 
 const STORAGE_KEY = "drawnosaurus:eraser";
 
@@ -16,16 +19,21 @@ export interface EraserEngine {
   /** Sets the size, a diameter in screen pixels, and returns what the engine kept. */
   setEraserSize(size: number): number;
   eraserSize(): number;
+  /** Sets what a sweep does to what it touches, and returns the mode the engine kept. */
+  setEraserMode(mode: EraserMode): EraserMode;
+  eraserMode(): EraserMode;
 }
 
 /** What was stored for this browser. `null` is "nothing usable": the engine's default stands. */
 export interface EraserPrefs {
   size: number | null;
+  mode: EraserMode | null;
 }
 
 /** The options as the engine has them now — what the panel shows. */
 export interface EraserState {
   size: number;
+  mode: EraserMode;
 }
 
 /** The trail drawn behind a sweep (`eraserTrail.ts`), as wide as the eraser. */
@@ -33,12 +41,17 @@ export interface TrailSize {
   setSize(size: number): void;
 }
 
-const NOTHING_STORED: EraserPrefs = { size: null };
+const NOTHING_STORED: EraserPrefs = { size: null, mode: null };
+
+function storedMode(mode: unknown): EraserMode | null {
+  return ERASER_MODES.find((known) => known === mode) ?? null;
+}
 
 /**
- * The stored choice, per browser. Anything that is not a positive number is treated as
- * nothing stored — it is never handed to the engine. Whether a stored size is still in
- * range is the engine's to say, not this function's.
+ * The stored choice, per browser, each half on its own. A size that is not a positive
+ * number, or a mode the engine does not list, is treated as not stored — it is never
+ * handed to the engine. Whether a stored size is still in range is the engine's to say,
+ * not this function's.
  */
 export function readEraserPrefs(storage?: Pick<Storage, "getItem">): EraserPrefs {
   try {
@@ -46,8 +59,11 @@ export function readEraserPrefs(storage?: Pick<Storage, "getItem">): EraserPrefs
     if (!raw) return NOTHING_STORED;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return NOTHING_STORED;
-    const size = (parsed as { size?: unknown }).size;
-    return { size: typeof size === "number" && Number.isFinite(size) && size > 0 ? size : null };
+    const { size, mode } = parsed as { size?: unknown; mode?: unknown };
+    return {
+      size: typeof size === "number" && Number.isFinite(size) && size > 0 ? size : null,
+      mode: storedMode(mode),
+    };
   } catch {
     return NOTHING_STORED;
   }
@@ -58,7 +74,7 @@ export function persistEraserPrefs(
   state: EraserState,
 ): void {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify({ size: state.size }));
+    storage?.setItem(STORAGE_KEY, JSON.stringify({ size: state.size, mode: state.mode }));
   } catch {
     // Not persisting is survivable; the current page still honours the choice.
   }
@@ -68,7 +84,7 @@ export function persistEraserPrefs(
 function settle(engine: EraserEngine, trail: TrailSize): EraserState {
   const size = engine.eraserSize();
   trail.setSize(size);
-  return { size };
+  return { size, mode: engine.eraserMode() };
 }
 
 /**
@@ -81,6 +97,7 @@ export function bootEraser(
   trail: TrailSize,
 ): EraserState {
   if (stored.size !== null) engine.setEraserSize(stored.size);
+  if (stored.mode !== null) engine.setEraserMode(stored.mode);
   return settle(engine, trail);
 }
 
@@ -92,6 +109,19 @@ export function pickEraserSize(
   storage: Pick<Storage, "setItem"> | undefined,
 ): EraserState {
   engine.setEraserSize(size);
+  const state = settle(engine, trail);
+  persistEraserPrefs(storage, state);
+  return state;
+}
+
+/** A mode picked in the panel: to the engine, and what the engine kept to the storage. */
+export function pickEraserMode(
+  engine: EraserEngine,
+  mode: EraserMode,
+  trail: TrailSize,
+  storage: Pick<Storage, "setItem"> | undefined,
+): EraserState {
+  engine.setEraserMode(mode);
   const state = settle(engine, trail);
   persistEraserPrefs(storage, state);
   return state;

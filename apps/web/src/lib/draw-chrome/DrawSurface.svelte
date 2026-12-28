@@ -8,6 +8,7 @@
     ClipboardFormatName,
     DrawTheme,
     DrawTool,
+    EraserMode,
     FigureParams,
     FrameRenameRequest,
     Scene,
@@ -86,6 +87,7 @@
   import {
     bootEraser,
     eraserPanelVisible,
+    pickEraserMode,
     pickEraserSize,
     readEraserPrefs,
     type EraserPrefs,
@@ -453,7 +455,7 @@
     },
   });
   /** What this browser stored for the eraser; read on mount, handed to each engine. */
-  let eraserPrefs: EraserPrefs = { size: null };
+  let eraserPrefs: EraserPrefs = { size: null, mode: null };
   /** The eraser's options as the engine has them, or null before there is an engine. */
   let eraser = $state<EraserState | null>(null);
   /** The eraser's options panel; held still during a gesture, as the style panel is. */
@@ -464,6 +466,16 @@
     eraser = pickEraserSize(
       engine,
       size,
+      eraserTrail,
+      typeof localStorage === "undefined" ? undefined : localStorage,
+    );
+  }
+
+  function handleEraserMode(mode: EraserMode): void {
+    if (!engine) return;
+    eraser = pickEraserMode(
+      engine,
+      mode,
       eraserTrail,
       typeof localStorage === "undefined" ? undefined : localStorage,
     );
@@ -2940,7 +2952,13 @@
         />
       {/if}
       {#if eraserOptionsVisible && eraser}
-        <DrawEraserOptions layout="strip" size={eraser.size} onPickSize={handleEraserSize} />
+        <DrawEraserOptions
+          layout="strip"
+          size={eraser.size}
+          mode={eraser.mode}
+          onPickSize={handleEraserSize}
+          onPickMode={handleEraserMode}
+        />
       {/if}
       <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
     </div>
@@ -2967,7 +2985,13 @@
     selection. A block of its own, not a branch of the style panel's.
   -->
   {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor !== "phone"}
-    <DrawEraserOptions layout="panel" size={eraser.size} onPickSize={handleEraserSize} />
+    <DrawEraserOptions
+      layout="panel"
+      size={eraser.size}
+      mode={eraser.mode}
+      onPickSize={handleEraserSize}
+      onPickMode={handleEraserMode}
+    />
   {/if}
 
   <!--

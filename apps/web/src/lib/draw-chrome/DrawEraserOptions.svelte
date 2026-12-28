@@ -9,27 +9,32 @@
   `docs/reference/eraser.md`.
 -->
 <script lang="ts">
+  import type { EraserMode } from "@osionos/draw-engine/types";
   import EraserOptionRows from "./EraserOptionRows.svelte";
 
   let {
     layout,
     size,
+    mode,
     onPickSize,
+    onPickMode,
   }: {
     layout: "panel" | "strip";
     size: number;
+    mode: EraserMode;
     onPickSize: (size: number) => void;
+    onPickMode: (mode: EraserMode) => void;
   } = $props();
 </script>
 
 {#if layout === "panel"}
   <aside class="draw-panel panel" aria-label="Eraser options" data-viewport-ui="side">
     <div class="title">Eraser</div>
-    <EraserOptionRows {size} {onPickSize} />
+    <EraserOptionRows {size} {mode} {onPickSize} {onPickMode} />
   </aside>
 {:else}
   <div class="strip" role="group" aria-label="Eraser options">
-    <EraserOptionRows {size} {onPickSize} bare />
+    <EraserOptionRows {size} {mode} {onPickSize} {onPickMode} bare />
   </div>
 {/if}
 
@@ -54,6 +59,8 @@
   }
 
   .strip {
+    display: grid;
+    gap: 4px;
     width: min(100%, 260px);
     padding: 4px;
     border-radius: 12px;

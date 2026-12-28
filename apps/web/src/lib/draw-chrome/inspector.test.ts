@@ -5,6 +5,7 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  ERASER_MODE_OPTIONS,
   ERASER_SIZES,
   FIGURE_KIND_OPTIONS,
   FIGURE_RATIO_RANGE,
@@ -19,6 +20,7 @@ import {
   getStrokeSwatches,
   textWrap,
 } from "./inspector.ts";
+import { ERASER_MODES } from "@osionos/draw-engine/types";
 import { ICONS } from "./icons.ts";
 
 describe("quick colour picks", () => {
@@ -122,6 +124,12 @@ describe("a note's colour rows", () => {
 });
 
 describe("the other option rows", () => {
+  it("offers every mode the engine's eraser has, the default first", () => {
+    // The engine's own list: a mode it gains has to be offered, or the panel hides it.
+    expect(ERASER_MODE_OPTIONS.map((mode) => mode.value)).toEqual(ERASER_MODES);
+    expect(ERASER_MODE_OPTIONS[0]?.value).toBe("object");
+  });
+
   it("offers eraser sizes that grow, with the old fixed reach among them", () => {
     // 20 is the eraser before it had a size: a board erases as it did when M is picked.
     const values = ERASER_SIZES.map((size) => size.value);

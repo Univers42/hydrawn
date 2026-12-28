@@ -2552,14 +2552,15 @@ export const RULES: readonly Rule[] = [
     status: "gap",
     why: "Pointer events are used throughout, but nothing distinguishes touch or pen, there is no gesture recognition, and the chrome has no mobile layout.",
   },
-  // a_freehand_stroke_is_erased_by_its_ink_not_its_box tests hit-testing precision against
-  // a stroke's shape, but the stroke is always taken whole — nothing splits one into the
-  // segments a sweep did not cross.
+  // The eraser's Cut mode: a swept stroke loses only what the ring passed over and the
+  // rest stays as strokes (`engine/cut.rs`). Beyond the oracle, whose eraser takes a
+  // stroke whole, and so a mode beside it rather than a change to it — in Object mode,
+  // the default, a touched stroke is still deleted whole (`docs/reference/eraser.md`).
   {
     section: "24. Eraser",
     text: /^Delete partially intersected freehand paths$/,
-    status: "gap",
-    why: "not implemented — a swept freehand stroke is deleted whole; nothing splits it into the parts the eraser missed.",
+    status: "covered",
+    tests: [`${ENGINE}/ci_eraser_cut.rs`, "e2e/eraserCut.spec.ts"],
   },
   {
     section: "24. Eraser",

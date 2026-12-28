@@ -47,10 +47,15 @@ declare global {
       applyRemotePatch(json: string): boolean;
       /** The eraser's size: a diameter in screen pixels. */
       eraserSize(): number;
+      /** What a sweep of the eraser does: `object` or `cut`. */
+      eraserMode(): string;
       debugSnapshot(): {
         interaction: {
           markedForErasure: string[];
           eraserSize: number;
+          eraserMode: string;
+          /** What the cut in progress has left of each element it touched. */
+          cutPreview: Array<{ id: string; pieces: number; points: number }>;
           /** The eraser's ring as painted, `[x, y, radius]` in screen pixels, or null. */
           eraserRing: [number, number, number] | null;
         };

@@ -296,6 +296,13 @@ rule is one-directional (`delta.ts:1976-1979`): a binding must not point from a 
 element into a deleted one, and an end on a shape that survives is left exactly as it
 was.
 
+**Cutting is not deleting.** The eraser's Cut mode (`eraser.md`) leaves pieces of an arrow,
+and each binding stays on the piece that still has that end: the piece with the start
+keeps the start's, the piece with the end keeps the end's, and a cut end holds nothing.
+Nothing is released and nothing is re-routed. Only an arrow the sweep covers entirely is
+deleted, and that goes through the function below like any other delete
+(`ci_eraser_cut.rs` › `an_arrow_keeps_each_binding_on_the_piece_that_still_reaches_it`).
+
 Every **local** path that deletes goes through one function,
 `release_bindings_to_removed` (`engine/crates/draw-engine/src/scene/binding.rs`), called
 **before** the removals: the eraser (`engine/eraser.rs`), the Delete key (`engine/clipboard.rs` ›

@@ -1,6 +1,7 @@
 import type {
   ArrowType,
   ColorDomain,
+  EraserMode,
   FigureKind,
   FillStyle,
   SelectionStyle,
@@ -100,6 +101,15 @@ export const WIDTHS: Array<{ label: string; value: number }> = [
  * are (`engine.setEraserSize`). M is the reach the eraser had before it had a size. What
  * each one reaches, and the clamp on it, are the engine's — these are only the choices.
  */
+/**
+ * What a sweep of the eraser does, as the panel offers it. `object` first: it is the
+ * default, and Excalidraw's eraser. What each does is the engine's (`engine.setEraserMode`).
+ */
+export const ERASER_MODE_OPTIONS: Array<{ label: string; value: EraserMode }> = [
+  { label: "Object", value: "object" },
+  { label: "Cut", value: "cut" },
+];
+
 export const ERASER_SIZES: Array<{ label: string; value: number }> = [
   { label: "S", value: 10 },
   { label: "M", value: 20 },
