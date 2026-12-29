@@ -64,6 +64,9 @@ export type IconName =
   // The compact panel's two popover triggers: the sliders that stand for "the shape's
   // own properties" and the two letters that stand for "the typing's".
   | "adjustments"
+  // Ours: the phone strip's and the tablet column's Animate and Scene buttons.
+  | "motion"
+  | "scene"
   | "textSize"
   // The Shapes tool (toolbar) and its kind picker (inspector): one glyph per
   // `FigureKind`, plus the toolbar's own — a hexagon, the default figure.
@@ -437,6 +440,17 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
     { tag: "line", x1: "16", y1: "15.5", x2: "19", y2: "15.5" },
   ],
   // The Shapes tool's own badge: a hexagon, the figure default (`FigureParams::default`).
+  // Something on the move: a ball, and where it was a moment ago and a moment before.
+  motion: [
+    { tag: "circle", cx: "15.5", cy: "12", r: "5.5" },
+    { tag: "path", d: "M8 7.2a5.5 5.5 0 0 0 0 9.6" },
+    { tag: "path", d: "M3.8 8.6a4 4 0 0 0 0 6.8" },
+  ],
+  // A frame that is played: the board's own frame glyph with a play mark in it.
+  scene: [
+    { tag: "rect", x: "3", y: "5", width: "18", height: "14", rx: "2" },
+    { tag: "path", d: "M10.5 9.5v5l4-2.5z" },
+  ],
   figure: [{ tag: "path", d: "M12 2 20 7 20 17 12 22 4 17 4 7Z" }],
   figurePolygon: [{ tag: "path", d: "M12 2 20 7 20 17 12 22 4 17 4 7Z" }],
   figureStar: [

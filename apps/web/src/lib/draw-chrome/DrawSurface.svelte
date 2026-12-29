@@ -4,6 +4,7 @@
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
   import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
   import type {
+    ActPatch,
     Camera,
     ClipboardFormatName,
     DrawTheme,
@@ -44,6 +45,28 @@
   } from "./presentation.ts";
   import DrawPresentBar from "./DrawPresentBar.svelte";
   import DrawFollowNotice from "./DrawFollowNotice.svelte";
+  import PickHint from "./PickHint.svelte";
+  import {
+    IDLE_PICK,
+    applyPick,
+    cancelPick,
+    holdPick,
+    pickCursor,
+    pickHint,
+    pickLeave,
+    pickPose,
+    pickRefusal,
+    pressPick,
+    releasePick,
+    resumePick,
+    selectionPick,
+    settlePick,
+    startPick,
+    swallowsDoubleClick,
+    type PickRequest,
+    type PickState,
+  } from "./canvasPick.ts";
+  import { keptPose, type AnimateHost } from "./animateRows.ts";
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
@@ -937,6 +960,88 @@
    */
   function refreshStyle(): void {
     styleRevision = engine?.styleRevision() ?? 0;
+    keepPose();
+  }
+
+  /**
+   * Picking a place on the board for the panel (`canvasPick.ts`): "Place its joint",
+   * "Pin it to…", "Point it at…", "Reach for…". The state is here and nowhere else — a
+   * panel that held it would lose it as it re-renders — and every rule of it is that
+   * module's. This only tells it what happened and does what it answers.
+   */
+  let pick = $state.raw<PickState>(IDLE_PICK);
+  /** The button that started it from the keyboard: Escape hands the focus back to it. */
+  let pickReturn: HTMLElement | null = null;
+
+  function togglePick(request: PickRequest): void {
+    if (!engine || presenting) return;
+    stopPlayingHere();
+    const focused = (chromeRoot?.getRootNode() as Document | ShadowRoot | undefined)?.activeElement;
+    pick = startPick(pick, request, engine.getSelection());
+    // What is pointed is shown as it stands, whether or not a pointer was over its rows.
+    const pose = pickPose(pick.picking);
+    if (pose !== null && shownAct !== pose) previewAct(pose);
+    pickReturn =
+      pick.picking && focused instanceof HTMLElement && focused.closest(".draw-panel")
+        ? focused
+        : null;
+  }
+
+  /** Over, with nothing done. `handBack` for the key that leaves: the focus goes home. */
+  function endPick(handBack = false): void {
+    if (pick.picking === null) return;
+    pick = cancelPick(pick);
+    // The pose an act was being pointed in was held for the pointing.
+    previewAct(null);
+    if (handBack && pickReturn?.isConnected) pickReturn.focus();
+    pickReturn = null;
+  }
+
+  /**
+   * The pose of an act, shown at rest while its rows are looked at (`rig.md` › "The
+   * preview"). A way of looking that any edit ends in the engine, so it is shown again
+   * each time the panel is read back, for as long as the selection has that act.
+   */
+  let shownAct = $state<number | null>(null);
+
+  function previewAct(index: number | null, draft?: ActPatch): void {
+    if (!engine) return;
+    if (index !== null) stopPlayingHere();
+    shownAct = index;
+    engine.previewAct(index, draft);
+  }
+
+  /**
+   * The picking and the pose, for the Animate rows of a phone's sheet and a tablet's
+   * popover (`animateRows.ts` › `AnimateHost`). Here, where the desktop panel's are: the
+   * sheet shuts for the tap it asked for, and the picking has to outlive it.
+   */
+  const animateHost = $derived<AnimateHost>({
+    picking: pick.picking,
+    onPick: togglePick,
+    shownAct,
+    onPreviewAct: previewAct,
+  });
+
+  /**
+   * A press on the board lets the pose go — but not before the engine has read the
+   * press. While a pose is shown the engine finds what was pressed **where it is shown**
+   * (`engine/mod.rs` › `element_at`): a click on the hand of a raised arm is a click on
+   * the hand. Ending the pose first, as this did, snapped the arm back under the click,
+   * which then landed on bare paper and shut the panel. The engine lets its own pose go
+   * once it has read the press (`engine/pointer.rs`); this only forgets that one was
+   * shown, and — for a press the engine is never told of — ends it after the event.
+   */
+  function letPoseGoAfterPress(): void {
+    if (shownAct === null) return;
+    shownAct = null;
+    queueMicrotask(() => engine?.previewAct(null));
+  }
+
+  function keepPose(): void {
+    if (shownAct === null || !engine) return;
+    shownAct = keptPose(shownAct, engine.selectionStyle().enter?.acts);
+    if (shownAct !== null) engine.previewAct(shownAct);
   }
 
   /** Style patches from the panel: onto the selection, or the next element without one. */
@@ -1584,6 +1689,17 @@
     point: { x: number; y: number },
     event?: PointerEvent,
   ): boolean | void {
+    // A click the panel asked for is the panel's: claimed, the engine never hears of it.
+    const picked = pressPick(pick, { button: event?.button ?? 0 });
+    pick = picked.state;
+    if (picked.claim) {
+      activeEmbed = null;
+      embedPress = null;
+      return true;
+    }
+    // Any other press is back to drawing: the show and the pose looked at are let go.
+    stopPlayingHere();
+    letPoseGoAfterPress();
     if (pressEndedEdit) {
       pressEndedEdit = false;
       if (tool === "text") return true;
@@ -1621,6 +1737,20 @@
   }
 
   function handleCanvasPointerUp(point: { x: number; y: number }, event?: PointerEvent): void {
+    const released = releasePick(pick, { type: event?.type ?? "pointerup", ...point });
+    pick = released.state;
+    if (released.click && engine) {
+      // The pointer's own pixels: where that is on the board, and what is there, is the
+      // engine's to say.
+      const answer = applyPick(engine, released.click);
+      pick = settlePick(pick, answer, engine.getSelection(), performance.now());
+      if (pick.picking === null) pickReturn = null;
+      const refused = pickRefusal(released.click.picking, answer);
+      if (refused) notify(refused);
+      // A "set" that changed nothing emits nothing: the panel is read back here.
+      refreshStyle();
+      return;
+    }
     // The engine's host ends a gesture whose release never reached the canvas, on the
     // event that showed it (`engine/src/host/pointerInput.ts`). That is the end of a
     // gesture and not a click: no page is handed the pointer for it, and the canvas
@@ -1645,10 +1775,14 @@
   function cancelEngineGesture(): void {
     if (!engine) return;
     const selected = engine.getSelectedElements().map((element) => element.id);
+    // The press a second finger interrupts is no click, and the selection dropped and
+    // put back below is no change of selection.
+    pick = holdPick(pick);
     engine.cancelPointer();
     if (selected.length > 0 && engine.getSelectedElements().length === 0) {
       engine.select(selected);
     }
+    pick = resumePick(pick, engine.getSelection());
   }
 
   /**
@@ -1667,6 +1801,7 @@
     const canvas = canvasHost?.querySelector("canvas");
     if (!canvas || !engine) return;
     const selected = engine.getSelectedElements().map((element) => element.id);
+    pick = holdPick(pick);
     engine.cancelPointer();
     const rect = canvas.getBoundingClientRect();
     canvas.dispatchEvent(
@@ -1681,6 +1816,7 @@
     if (selected.length > 0 && engine.getSelectedElements().length === 0) {
       engine.select(selected);
     }
+    pick = resumePick(pick, engine.getSelection());
   }
 
   /**
@@ -2162,6 +2298,34 @@
   /** A recording that was started to capture this play, and ends when it does. */
   let recordingThePlay = false;
 
+  /**
+   * One scene played where it is, from the Animate section's "Play this scene": no
+   * presenting, no camera, the panel left where it was. The same player; the show is let
+   * go by the next thing a person does to the board or the panel.
+   */
+  let playingHere = $state(false);
+
+  function playSceneHere(frameId: string): void {
+    if (!engine || !scenePlayer || presenting) return;
+    if (playingHere) {
+      stopPlayingHere();
+      return;
+    }
+    const scene = engine.scenePlan().find((each) => each.frameId === frameId);
+    if (!scene) return;
+    endPick();
+    if (shownAct !== null) previewAct(null);
+    playing = [scene];
+    playingHere = true;
+    scenePlayer.play([scene], 0);
+  }
+
+  function stopPlayingHere(): void {
+    if (!playingHere) return;
+    playingHere = false;
+    scenePlayer?.stop();
+  }
+
   /** Starts playing from the slide at `from`. Presenting already. */
   function beginPlay(from: number): void {
     if (!engine || !scenePlayer) return;
@@ -2267,7 +2431,7 @@
           cameraFor: (index) => cameras[index]!,
           viewport: viewportSize,
           setCamera: (camera) => engine && setCameraExact(engine, camera),
-          show: (frameId, tMs) => engine?.setPlayback(frameId, tMs),
+          show: (frameId, tMs, showMs) => engine?.setPlayback(frameId, tMs, showMs),
           clear: () => engine?.clearPlayback(),
         },
         onProgress: (fraction) => (exporting = { format, fraction }),
@@ -2285,6 +2449,12 @@
 
   function onPlayChange(state: PlayerState): void {
     play = state;
+    if (playingHere && state.status !== "playing") {
+      // Played to its end where it stood: the board is what is being drawn on again.
+      playingHere = false;
+      if (state.status !== "idle") scenePlayer?.stop();
+      return;
+    }
     if (state.status === "idle") recordingThePlay = false;
     if (state.status !== "ended" || !recordingThePlay) return;
     recordingThePlay = false;
@@ -2349,6 +2519,8 @@
 
   async function enterPresent(): Promise<void> {
     if (!engine || presenting) return;
+    endPick();
+    stopPlayingHere();
     if (following) {
       following = false;
       followAnim?.cancel();
@@ -2453,6 +2625,21 @@
    * Every key is caught, `Tab` excepted: that is the one key that still has a job, which
    * is keeping the presenter bar's own controls reachable from the keyboard.
    */
+  /**
+   * Escape while a click on the board is the panel's, or while a scene is played from the
+   * panel: it leaves that, and nothing else. Ahead of everything, on the capture phase —
+   * the engine's own Escape drops the selection, and with it the rows that were being
+   * set (`docs/reference/shortcuts.md`).
+   */
+  function onPickKeydown(event: KeyboardEvent): boolean {
+    if (event.key !== "Escape" || (pick.picking === null && !playingHere)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pick.picking !== null) endPick(true);
+    else stopPlayingHere();
+    return true;
+  }
+
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") return false;
@@ -2473,8 +2660,13 @@
       else if (action === "black" || action === "white") blank = blank === action ? null : action;
       // The first key after a blank brings the slide back, as it was.
       else if (action && blank) blank = null;
-      else if (typeof action === "object" && action) showSlide(action.goto);
-      else if (action) stepPresent(action);
+      else if (typeof action === "object" && action) {
+        // A slide asked for by its number is a step by hand, like the arrows: it takes the
+        // show back from the player, which would otherwise wait for a flight that this
+        // one has just cancelled.
+        scenePlayer?.stop();
+        showSlide(action.goto);
+      } else if (action) stepPresent(action);
       return true;
     }
     // Following, not presenting: only Esc is presentation's to take, so a peer's own
@@ -2488,7 +2680,11 @@
   }
 
   function onWindowResize(): void {
-    if (presenting) showSlide(slideIndex, { instant: true });
+    if (!presenting) return;
+    showSlide(slideIndex, { instant: true });
+    // That cancelled any flight the player was waiting on, and a cancelled flight never
+    // lands: the camera is on the slide now, so the player is told.
+    scenePlayer?.arrive();
   }
 
   onMount(() => {
@@ -2530,11 +2726,16 @@
       raf: (run) => requestAnimationFrame(run),
       caf: (handle) => cancelAnimationFrame(handle),
       goTo: (index, cut, landed) => {
+        // Played where it is: the camera stays, and the scene's clock starts at once.
+        if (playingHere) {
+          landed();
+          return;
+        }
         const frameId = playing[index]?.frameId;
         const slide = slides.findIndex((each) => each.frameId === frameId);
         showSlide(Math.max(0, slide), { instant: cut, onDone: landed });
       },
-      show: (frameId, tMs) => engine?.setPlayback(frameId, tMs),
+      show: (frameId, tMs, showMs) => engine?.setPlayback(frameId, tMs, showMs),
       clear: () => engine?.clearPlayback(),
       onChange: onPlayChange,
     });
@@ -2937,6 +3138,10 @@
     const shortcut = appShortcut(event, presenting, keyTarget(target));
 
     if (event.key === "Escape") {
+      // Reached only with the focus outside the chrome: inside it, `onPickKeydown` has
+      // taken the key first.
+      endPick(true);
+      stopPlayingHere();
       // The engine lets the eraser's marks go on the same key; the trail goes with them.
       // Left out of the guard below on purpose: Escape is how an overlay is dismissed,
       // and `DrawModals.svelte` decides which one, innermost first.
@@ -3090,8 +3295,9 @@
   class:phone={formFactor === "phone"}
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
-  style:cursor={hoverCursor ?? toolCursor}
+  style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
+    if (onPickKeydown(e)) return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e)) {
       onStyleShortcut(e);
@@ -3174,6 +3380,18 @@
       dragging = false;
       sendLaserCursorEdge(e, false);
     }}
+    ondblclickcapture={(e) => {
+      // Two quick picked clicks are a double-click, which the board would answer by
+      // opening a text or a line's points: it is stopped before the canvas hears it.
+      if (swallowsDoubleClick(pick, performance.now())) e.stopPropagation();
+    }}
+    oncontextmenucapture={(e) => {
+      // A right-click ends a picking with nothing done: no menu, and nothing selected.
+      if (pick.picking === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      endPick();
+    }}
   >
     <DrawCanvas
       {scene}
@@ -3206,6 +3424,7 @@
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;
+        endPick();
         // The arrow key again keeps the tool and moves the next arrow's type.
         refreshStyle();
         if (next === "image") openImagePicker();
@@ -3214,6 +3433,13 @@
       onSelectionChange={(ids) => {
         selectedCount = ids.length;
         openPicker = null;
+        // Someone else's change of selection ends a picking; the engine's own, as it
+        // cuts a stroke at a joint, does not (`canvasPick.ts`). Either way the engine
+        // has let the pose go.
+        pick = selectionPick(pick, ids);
+        if (pick.picking === null) pickReturn = null;
+        shownAct = null;
+        stopPlayingHere();
         refreshStyle();
         claimSelected(ids);
         if (shapeSwitch && engine?.canConvertSelection()) placeShapeSwitch();
@@ -3221,6 +3447,7 @@
       }}
       onNotice={(notice) => notify(NOTICE_TEXT[notice])}
       onRequestTextEdit={(request) => {
+        endPick();
         textEdit = request;
         if (pendingKeyboardTextEdit) {
           pendingKeyboardTextEdit = false;
@@ -3478,8 +3705,11 @@
           themeMode={picksMode}
           onApply={applyStyle}
           onPreview={previewStyle}
+          animate={animateHost}
           run={(action) => {
             if (!engine) return;
+            // The engine writes nothing while a scene is played: the show goes first.
+            stopPlayingHere();
             action(engine);
             refreshStyle();
           }}
@@ -3545,8 +3775,11 @@
         themeMode={picksMode}
         onApply={applyStyle}
         onPreview={previewStyle}
+        animate={animateHost}
         run={(action) => {
           if (!engine) return;
+          // The engine writes nothing while a scene is played: the show goes first.
+          stopPlayingHere();
           action(engine);
           refreshStyle();
         }}
@@ -3578,6 +3811,12 @@
         onReorderStops={reorderPath}
         onPresent={() => void enterPresent()}
         onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
+        picking={pick.picking}
+        onPick={togglePick}
+        {shownAct}
+        onPreviewAct={previewAct}
+        playingScene={playingHere}
+        onPlayScene={playSceneHere}
         {onionSkin}
         onToggleOnionSkin={setOnionSkin}
         onNextFrame={addNextFrame}
@@ -3607,11 +3846,23 @@
         onPreview={previewStyle}
         run={(action) => {
           if (!engine) return;
+          // The engine writes nothing while a scene is played: the show goes first.
+          stopPlayingHere();
           action(engine);
           refreshStyle();
         }}
       />
     {/if}
+  {/if}
+
+  {#if pick.picking && !presenting}
+    <!-- A phone and a tablet are tapped and have no Esc: the bar says so and has a button. -->
+    <PickHint
+      text={pickHint(pick.picking, formFactor === "desktop" ? "click" : "tap")}
+      lower={formFactor === "phone" || recording?.status === "recording" || presentingPeer !== null}
+      leave={formFactor === "desktop" ? undefined : pickLeave(pick.picking)}
+      onLeave={() => endPick()}
+    />
   {/if}
 
   {#if !presenting && formFactor !== "phone"}

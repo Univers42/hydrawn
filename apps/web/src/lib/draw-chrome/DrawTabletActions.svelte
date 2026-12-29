@@ -31,6 +31,7 @@
   import { mostUsedCustomColors, type ColorKind } from "./colors.ts";
   import { loadFontFamily } from "./fonts.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import type { AnimateHost } from "./animateRows.ts";
 
   let {
     summary,
@@ -40,6 +41,7 @@
     onApply,
     onPreview,
     run,
+    animate,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -49,7 +51,24 @@
     onApply: (patch: StylePatch) => void;
     onPreview: (patch: StylePatch) => void;
     run: (action: (engine: DrawEngine) => void) => void;
+    /** The picking and the pose of the Animate popover, held by whoever holds the board. */
+    animate?: AnimateHost | undefined;
   } = $props();
+
+  /**
+   * The Animate popover's buttons that ask for a tap on the board. The popover shuts for
+   * the tap, as it does for any press on the board; what the tap is for is `animate`'s to
+   * remember, which is still there when the popover is not.
+   */
+  const animateHost = $derived<AnimateHost | undefined>(
+    animate && {
+      ...animate,
+      onPick: (request) => {
+        animate.onPick(request);
+        open = null;
+      },
+    },
+  );
 
   /** Which popover is open; one at a time, as the oracle's popovers are. */
   let open = $state<TabletAction | null>(null);
@@ -84,6 +103,8 @@
     "arrow properties": "Arrow properties",
     "font family": "Font family",
     "text properties": "Text properties",
+    animate: "Animate",
+    scene: "Scene",
     duplicate: "Duplicate selection",
     delete: "Delete selection",
     actions: "Selection actions",
@@ -97,6 +118,8 @@
     "arrow properties": "arrow",
     "font family": "text",
     "text properties": "textSize",
+    animate: "motion",
+    scene: "scene",
     duplicate: "copy",
     delete: "trash",
     actions: "more",
@@ -135,15 +158,28 @@
    */
   $effect(() => {
     if (!open) return;
+    let watch: ResizeObserver | null = null;
     void tick().then(() => {
-      dialog?.showPopover();
+      if (!dialog) return;
+      dialog.showPopover();
       handBack = takeFocus(dialog);
+      // It was placed before it was drawn, for a popover of a few rows. The Animate rows
+      // are many and grow as acts are added: whatever its height, its foot stays on screen.
+      watch = new ResizeObserver(keepOnScreen);
+      watch.observe(dialog);
     });
     return () => {
+      watch?.disconnect();
       handBack?.();
       handBack = null;
     };
   });
+
+  function keepOnScreen(): void {
+    if (!dialog) return;
+    const top = Math.max(8, Math.min(place.top, window.innerHeight - dialog.offsetHeight - 8));
+    if (top !== place.top) place = { ...place, top };
+  }
 
   function onWindowPointerDown(event: PointerEvent): void {
     const target = eventOrigin(event) as Node | null;
@@ -282,6 +318,19 @@
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "text properties"}
       <ShapeActionRows section="text" {summary} {can} {engine} {onApply} {onPreview} {run} />
+    {:else if open === "animate"}
+      <ShapeActionRows
+        section="animate"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        animate={animateHost}
+      />
+    {:else if open === "scene"}
+      <ShapeActionRows section="scene" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "actions"}
       <ShapeActionRows section="actions" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {/if}

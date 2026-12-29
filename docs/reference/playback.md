@@ -17,6 +17,7 @@ nothing set. The settings are the three ways to depart from that.
 | ------------------------------- | ---------- | ---------------------------------------------------------------------------- |
 | Enter: Draw, Fade, Pop, None    | an element | how it comes in. Draw traces it; None is there from the scene's first moment |
 | Enter: Build, Drop, Slide, Grow | an element | it arrives whole, and moves into its place (below)                           |
+| Enter: Scratch                  | an element | it is there whole and covered, and a scribble uncovers it (below)            |
 | Start: After, With              | an element | whether it waits for the one before it, or starts with it                    |
 | Speed: Slow, Normal, Fast       | an element | how long its entrance takes                                                  |
 | Stays for                       | a frame    | how long the finished scene is held before the next                          |
@@ -31,21 +32,28 @@ The law holds: **the engine owns the render data**. What a scene looks like at a
 how long an element takes, and how long a scene lasts are all Rust. The web app owns the
 clock and nothing else, as it does for the presentation's flight.
 
-| what                                                                         | where                                                    |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`        |
-| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                          |
-| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`    |
-| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                        |
-| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced` |
-| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`    |
-| the clock: play, pause, on to the next scene                                 | `apps/web/src/lib/draw-chrome/scenePlayer.ts`            |
-| the rows                                                                     | `DrawInspector.svelte` › Animate, Scene; `inspector.ts`  |
+| what                                                                         | where                                                              |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`                  |
+| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                    |
+| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`              |
+| what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes` |
+| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
+| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
+| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
+| the two clocks: play, pause, on to the next scene                            | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
+| the rows                                                                     | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`           |
+| the rows on a phone and a tablet                                             | the same two, through `ShapeActionRows.svelte` (`mobile.md`)       |
 
-`engine.setPlayback(frameId, tMs)` shows a scene as it looks `tMs` after it began.
+`engine.setPlayback(frameId, tMs, showMs)` shows a scene as it looks `tMs` after it began,
+`showMs` after the show did. The third is the show's own clock: it runs what loops and
+draws nothing in (`docs/reference/motion.md` › "Two clocks"). The player and the export
+both hand it on ("Playing", "Export" below).
 **It writes nothing**: no element changes, no step of undo, no event, nothing synced or
 saved. It is session state like the eraser's marks, and painted the same way: a revision
-the cached layer is keyed on (`render/scroll.rs` › `chrome_digest`). `clearPlayback()` ends
+the cached layer is keyed on (`render/scroll.rs` › `chrome_digest`). What is coming in and
+what moves is painted afresh at each moment over two kept layers of what stands still
+(`docs/reference/rendering.md` › "While a show is on"). `clearPlayback()` ends
 it. What has arrived is not in the reveal map at all and is painted as it always is, so a
 scene at its end is the scene, byte for byte.
 
@@ -89,8 +97,8 @@ finished thing, not tracings of one.
   the whole of it in 1,100 ms (`GROUP_BUILD_MS`) and never slower than its members one by
   one. The same for a group that drops.
 - **A group that slides or grows goes together**, every member over the same moment, as a
-  group that fades does. Each member grows about its own base: the reveal carries no box of
-  the group.
+  group that fades does. Each member grows about its own base: for these the reveal
+  carries no box of the group (a scratch has one: "Scratched out").
 - **"Its box" is the box as it stands**, for the height a built thing rises by and for the
   base a grown one grows from alike (`render/reveal.rs` › `arriving`). A thing turned on its
   side or on its head still comes up from the ground under it. A motion's pivot is the
@@ -105,6 +113,34 @@ finished thing, not tracings of one.
 Where the thing is at each moment is `render/reveal.rs` › `arrival`, pure and tested
 natively. The painter asks `placed` for one matrix, the entrance's with any motion in front
 of it (`docs/reference/motion.md`).
+
+### Scratched out
+
+**Scratch** is neither a tracing nor a journey. The whole thing — its line, its colour, its
+label — is there from the first moment, at full strength, and **covered**; a scribble going
+back and forth across it uncovers it, as a coin does a scratch card.
+
+- **Nine passes**, slanted, side by side across the thing's box from its top left to its
+  bottom right: the first going out and the next coming back, each a ninth of the way
+  across and a tenth of that over, so no paper shows between two. The pass under way
+  reaches as far as it has got. `render/reveal.rs` › `scratch_marks(width, height, progress)`
+  gives the four-cornered marks so far, pure and tested natively, as `brush_sweeps` gives a
+  marker's.
+- **The painter clips the thing to the marks** (`wasm/paint.rs` › `paint_elements_faded`)
+  and changes nothing else about it: what a pass has crossed is the drawing as it is, and
+  what none has is paper. Never a tint: a strength is a fade.
+- **700 ms** (`SCRATCH_MS`), whatever is scratched and however long its line; Slow and Fast
+  as for every entrance.
+- **A group is scratched out as one.** Every member, and a label on one, comes in over the
+  same moment, and the scribble crosses **the box of all of it** — `scratch_boxes` gives
+  each member that one box — so one scribble uncovers the whole drawing, not nine small
+  ones a stroke of it each. This is the one entrance whose reveal has a box of the group.
+- **The box is the one it rests in**, turned or not, and six units and a line's width over
+  on every side, so the last pass leaves no edge of a line still covered. It does not
+  travel (`travels` is false for it), and its motion does not begin until it has arrived.
+  The marks are laid across the box **where it is drawn**: of the entrances it is the one
+  that does not go with what a thing is pinned to (`docs/reference/rig.md` › "Known
+  limits").
 
 ### The pace
 
@@ -123,6 +159,7 @@ time being built — the wrong way round.
 | **a group, the whole of it**      | **450 ms**                                        |
 | a fade, a pop                     | 350 ms, 280 ms                                    |
 | a build, a slide, a grow; a drop  | 420 ms; 520 ms                                    |
+| a scratch                         | 700 ms                                            |
 | a group that is built or dropped  | 1,100 ms, the whole of it                         |
 | between one entrance and the next | 90 ms                                             |
 | Slow, Fast                        | 1.8 times, half                                   |
@@ -148,6 +185,51 @@ points simplified to 0.75, with `stroke: "none"`). It is what puts a flat colour
 hand-drawn outline: a face, a dress, a wash of sky. `render/shape.rs` › `unit_drawable`;
 the SVG export writes the same points as a `<polygon>` under the `<polyline>`.
 
+### A freehand line keeps its corners
+
+**Where ours departs from the oracle, and why.** The oracle fills a freedraw from the
+outline `perfect-freehand` gives it, smoothed through the half-way points of that outline
+(`getStroke` and `getSvgPathFromStroke`,
+`packages/element/src/shape.ts@1118751f:1236-1244, 1323-1344`). That outline is dense — a
+point every half a nib or so (`smoothing: 0.5`) — so the smoothing rounds a corner off by a
+pixel. Ours is **simplified first**, to a third of a device pixel at the zoom it is drawn
+for (`render/path_data.rs` › `freehand_outline`), which is what keeps a board of
+thousands of strokes inside a frame; and a curve through the half-way points of a simplified
+outline rounds each point off by as much as its neighbours are far. A line a hand drew is
+never straight, keeps its points, and comes out as it should. A loop made of straight runs
+— a house, a door, a gate — was reduced to its corners, and each was cut off from the
+middle of one side to the middle of the next; the two sides of the line, simplified apart,
+kept different points, so the line was thick here and thin there; and the colour, rough's
+spline through the same few points, bulged past it.
+
+So a corner is found, kept, and gone through:
+
+- **A corner** (`freehand.rs` › `corners`) is a sample where the line turns by more than
+  50° (and by no more than 170°: past that it is doubling back on itself), comes in
+  straight or goes out straight (the sample next to it on one side turns by no more than
+  5°), and turns at least twice as far as the sample on its other side. The last two are
+  what tell it from **a curve drawn with few samples** — a small circle is six samples
+  turning 60° each — which is most of what turns that sharply, and which stays the curve
+  it was.
+- **On both sides of the line.** A corner's two outline points, one each side, are never
+  simplified away (`simplify_keeping`), and the path runs straight into each and straight
+  out (`smooth_closed_corners_at`; `render/deep.rs` › `smooth_closed_steps_cornered` for a
+  stroke far larger than the canvas). A loop that begins on a corner goes round that one
+  as it goes round the others: its two ends are the same two points.
+- **In the colour's curve alike** (`render/shape.rs` › `cornered_fill`): the same corners
+  are kept through the oracle's simplifying to 0.75, and the colour is laid along one
+  rough curve for each run between two of them, joined at the corner.
+- **A stroke with no corner is untouched**: the same outline point for point, the same
+  path character for character, the same fill. A corner a hand draws is spread over two or
+  three samples by the streamline and is seldom one — this finds the corners of a line
+  written with its samples on the runs, which is what a script's pen writes.
+
+What it does not do: two corners one step apart — a box narrower than its samples are
+spaced — are each other's turning neighbour and are rounded as before; the ends of an
+**open** stroke are rounded from the last point kept, as before; and a sketched colour
+(`roughness` above 0) still strays a unit or two either side of the line, as rough's fill
+does on every shape.
+
 ### While a scene is played
 
 - **A frame is a camera, not a drawing.** No frame has a border or a name while a scene is
@@ -169,17 +251,48 @@ geometry; a part of it is a different path every frame for the second an entranc
 
 ## Playing
 
-`ScenePlayer` (`scenePlayer.ts`) is the presentation with the next step taken for her:
+`ScenePlayer` (`scenePlayer.ts`) is the presentation with the next step taken for her. It
+keeps **two clocks** and reads both in one loop, a frame at a time:
 
-1. It empties a scene **before** the camera gets there, so nothing is drawn on arrival.
-2. The clock does not run during the flight, so a long flight eats none of the drawing.
-3. It shows the scene at each frame, holds it, and goes on the way the scene says.
-4. At the end the last scene stays, drawn as it is.
+- the **scene's**, which starts when the camera lands on a scene: what has been drawn, who
+  has arrived;
+- the **show's**, which starts at Play and at nothing after: what every looping motion
+  runs from, through every scene and every flight (`motion.md` › "Two clocks").
+
+1. It empties a scene **before** the camera gets there — `show(frame, 0, showMs)` — so
+   nothing is drawn on arrival.
+2. **During the flight the scene's clock stands at 0 and the show's goes on.** A long
+   flight eats none of the drawing, and the loop keeps showing the scene being flown to,
+   empty, once a frame — so a cloud of the scene before, which is whole and still on
+   screen, keeps drifting under the moving camera and is where it had got to when the
+   next scene begins. It has not gone back to where its drift starts.
+3. On landing the time up to that frame is the show's, and the scene's clock starts from
+   it. It shows the scene at each frame, holds it, and goes on the way the scene says.
+4. **Pause stops both clocks**, during a flight too, and the time paused is in neither.
+5. **At the end the last moment stays.** The player shows the scene at exactly the moment
+   its hold ran out and stops: an arm an act raised is still up, a cloud is where it had
+   got to, nothing ticks. It is still a show — the engine is still playing — until she
+   leaves it or plays again: Exit, a step by hand and Stop are what call `clearPlayback`
+   and put the board back as it is drawn. (The show used to be cleared at its last frame,
+   so every pose dropped and every loop snapped back just as the video ended.)
+
+One loop, never two: only `arm` asks for a frame, and asks for none while one is asked
+for — a landing inside `goTo` (a cut, reduced motion, a scene with no place) and the loop
+armed for the flight would otherwise be two loops, of which Pause could stop one. A flight
+that is **cut short** never says it landed (`camera.ts` › `animateCamera`'s `cancel` calls
+nothing), so whoever cuts one short tells the player: a window resized mid-flight puts
+the camera on the slide and calls `ScenePlayer.arrive()`.
 
 **▶ Play** is in the panel's Scenes section and on the presentation bar, which also pauses
-it. A step by hand (an arrow key, Next) takes the show back from the player.
+it. A step by hand (an arrow key, Next, a slide's number typed) takes the show back from
+the player, and the board is as it is drawn again.
+**Play this scene**, at the foot of the Animate section, hands the same player the one
+scene the selection is in and plays it where it stands — no presenting and no camera — so
+a thing's entrance, motions and acts can be checked from the panel
+(`docs/reference/rig.md` › "Play this scene").
 **Record the video**, in the Video section, plays from the first scene, records, and stops
-by itself when the last scene has had its hold.
+by itself when the last scene has had its hold. It films the board, so the show's clock in
+a take is the player's; nothing in `recording/` knows of either clock.
 
 ## Flipbook
 
@@ -221,6 +334,11 @@ video — a moment of a scene, or a point on the camera's flight between two —
 `renderVideo` puts each on the board, waits for it to be painted, and takes it, however long
 that takes. Every frame is exactly `1/fps` apart, and the file is the same on every machine.
 
+**The show's clock in an export is the frame's own time in the video**: `n / fps` for the
+nth picture, a flight's pictures included (`renderVideo`, `taken * step`). It is read off
+the count and off no clock, so what loops goes on through a scene change and a flight as
+it does when played, and the same shots are the same pictures every time they are rendered.
+
 | what                                                                | where                   |
 | ------------------------------------------------------------------- | ----------------------- |
 | every picture of the video, and the loop that takes them            | `export/videoExport.ts` |
@@ -234,7 +352,9 @@ that takes. Every frame is exactly `1/fps` apart, and the file is the same on ev
   live recorder's WebM cannot promise (`docs/reference/recording.md`).
 - **GIF** is 10 frames a second and at most 480 wide. It is rendered twice — once to count the
   colours, once to write the frames with them — so a long video is never held in memory as
-  pixels.
+  pixels. The two passes are the same pictures because nothing is carried from one to the
+  next: each picture is told its scene, its moment and its place in the video, all three
+  from the plan (`videoExport.test.ts` › "shows the same pictures the second time through").
 - **After the camera moves, a shot waits.** The engine paints a moving camera quickly and
   comes back for the full picture once it is still (`docs/reference/rendering.md`), so a
   shot after a move waits for that second paint.
@@ -252,18 +372,27 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
 - **No pen and no hand.** Nothing follows the tip of the line being drawn.
-- **A character moves, but does not act.** Once drawn a thing can sway, bob, swing or dance
-  for as long as its scene is held (`docs/reference/motion.md`): a loop, not a performance.
-  A change of pose is still a flipbook, a frame at a time.
+- **Pause does not stop a camera already on its way.** The flight is the presentation's
+  (`animateCamera`), which can be cancelled and not held: paused mid-flight, both clocks
+  stop and nothing on the board moves, and the camera glides on and lands on the empty
+  scene, which waits for Play.
+- **A played show and its export are not the same length.** The clocks are handed to the
+  engine the same way, but the timelines differ: an export has no flight into its first
+  scene and its flights are a whole number of frames, where a played flight takes the time
+  it takes. So a loop is at another point of its cycle at a given scene's start in the two
+  — it never starts again in either.
+- **A character acts by a pose at a time.** What happens once — an arm that rises and
+  stays — is an act (`docs/reference/rig.md`); a drawing that changes shape from one
+  moment to the next is still a flipbook, a frame at a time.
 - **No sound.** A voice is recorded over a play with the recorder's microphone
   (`docs/reference/recording.md`), not stored with the scenes.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
   plays as a cut, and the panel offers Fly and Cut.
 - **The scene list shows every flipbook frame as a scene of its own.** A run of them is
   not folded into one row.
-- **A phone and a tablet have no Animate or Scene rows yet.** Their compact style chrome
-  (`docs/reference/mobile.md`) does not carry them; a board animated on a desktop still
-  plays there.
+- **A phone and a tablet have the Animate and Scene rows in a simpler form**
+  (`docs/reference/mobile.md` › "Animate and Scene"): the first motion and an act's turn.
+  The flipbook buttons and "Play this scene" are the desktop's.
 - **Record the video is the live recorder's**: a slow computer records a slow video. The
   export above is the one that is the same everywhere.
 - **No MP4 from the export.** A browser's `VideoEncoder` gives H.264 frames, but an MP4's
@@ -292,8 +421,15 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - `e2e/flipbook.spec.ts` — the buttons; ink where the frame before would be, and none with
   the onion skin off.
 - `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added.
-- `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock.
-- `apps/web/…/export/*.test.ts` — the plan of shots, the loop's order and its cancelling;
+- `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock, each
+  `show` recorded with all three of its arguments: the show's clock from Play through the
+  flights and the scene changes and never from 0 again; one loop, landed or flying or
+  landed at once; the landing frame's time given to the show; both clocks stopped by a
+  pause, in a flight too; the last moment shown at the end, exactly, with nothing cleared
+  and nothing armed; `stop` clearing; a flight cut short landed by `arrive`.
+- `apps/web/…/export/*.test.ts` — the plan of shots, the loop's order and its cancelling,
+  the show's clock of every picture as its place in the video, and a second render of the
+  same plan showing the same pictures;
   a GIF read back pixel for pixel through a full code table; a WebM walked as the tree it
   claims to be, its cues pointing at its clusters.
 - `e2e/videoExport.spec.ts` — a `<video>` plays the WebM at the length its scenes say and
@@ -301,11 +437,29 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   export keeps nothing.
 - `e2e/playback.spec.ts` — the rows write and read back; while paused an element that has
   not begun has no ink on the canvas; the drawing is untouched by a play; Record the video
-  ends by itself with a take kept.
+  ends by itself with a take kept. And the clocks, read off the canvas through a real
+  flight: a cloud that drifts in the first of two scenes never jumps at the scene change,
+  is still moving while the camera flies, stands still while paused, and through the
+  second scene is somewhere other than where a clock started again there would have it;
+  and at the end of a show an arm an act raised is still up after the hold is over, until
+  the show is left.
+- `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` — the Animate and Scene rows on a phone and a
+  tablet write the same fields, and a joint is placed by a tap.
 - `engine/…/tests/ci_drawn_in.rs` — the marker's sweeps (nothing, growing, all), a
   hatching by length, a coloured freehand loop filled and an open one never, at depth, and
   in the SVG. `ci_playback.rs` — a label written after its shape, the path's order, later
   scenes blank and frames out of the picture.
+- `engine/…/tests/ci_playback.rs`, `ci_reveal.rs` — a scratch's 700 ms and its word, a
+  group over the same moment; nine passes back and forth, growing and never a block, the
+  whole box at the end; the box of a group and its labels. `e2e/motion.spec.ts` — read off
+  the canvas: covered before the first pass, whole colour and line where the scribble has
+  been and paper where it has not with almost nothing in between, and a group's left piece
+  uncovered while its right one is not.
+- `engine/…/tests/ci_freehand_corners.rs` — a stroke with no corner drawn exactly as it
+  was, against the outline as it stood; what is a corner and what is a curve with few
+  samples; a square's corners on its outline and its sides one width from corner to corner,
+  at three zooms and at depth; the colour of a cornered loop inside its line, and of a
+  loop with none laid as it was.
 - `e2e/drawnIn.spec.ts` — read off the canvas: a colour part-way is whole colour and paper
   with almost nothing in between (the same test on a box told to fade fails), a label has
   no ink before its shape is drawn, and a played scene has no frame border, no name and

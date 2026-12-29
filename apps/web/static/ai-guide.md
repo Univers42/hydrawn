@@ -155,6 +155,117 @@ frames in the order they should play, and give each the ids of what it holds:
 - Number the names. The person sees them in the board's scene list.
 - Keep a scene to one idea and a handful of shapes. It is a slide, not a page.
 
+## Format C: a whole document, for a drawing that moves
+
+A sketch cannot say how a thing moves. A whole **document** can, and the dialog takes one
+the same way: one code block, nothing else. Use it only when the person asks for something
+that moves on its own, such as a figure that waves or a face that talks. It is stricter than
+a sketch:
+
+- The envelope is `{ "type": "osidraw", "version": 1, "elements": [...] }`.
+- Nothing is worked out for you. There is no `label`, no `children`, and an arrow's ends
+  are not named: every element has its own position and size.
+- **Every element spells out all of these**: `id`, `type`, `x`, `y`, `width`, `height`,
+  `angle` (0), `strokeColor`, `backgroundColor` (`"transparent"` for none), `fillStyle`,
+  `strokeWidth`, `strokeStyle`, `roughness` (1 for hand-drawn, 0 for clean), `opacity`
+  (100), `roundness` (`null`), `seed` and `versionNonce` (any whole number), `version` (1),
+  `updated` (1), `isDeleted` (`false`). A `line` or a `freedraw` also has `points`.
+- **A thing moves only inside a scene, and only while the scene is played.** A scene is a
+  `frame` element with a `name` and a size of its own; everything in it says
+  `"frameId": "<the frame's id>"`. The person presses Play in the Board panel.
+
+Then any element may carry:
+
+- `enter`: how it arrives. `{ "kind": … }` with `"draw"` (traced, the default), `"fade"`,
+  `"pop"`, `"build"`, `"drop"`, `"slide"`, `"grow"`, `"scratch"` (there but covered, and
+  uncovered by a scribble, like a scratch card) or `"none"`. Also `"speed": "slow"` or
+  `"fast"`, and `"with": true` to arrive at the same time as the element before it.
+- `motion`: what it keeps doing, a list of up to three `{ "kind", "speed", "amount",
+"offset" }`. Kinds: `sway`, `bob`, `drift`, `wave`, `swing`, `flap`, `dance`, `spin`,
+  `pulse`, `boil`, and two for a face: `talk` on a mouth (draw the mouth open; it shuts and
+  opens in bursts of syllables) and `blink` on an eye. `amount` is `"small"` or `"big"`.
+  `offset` is a share of the cycle from 0 to 1: two legs with the same `swing`, one of them
+  with `"offset": 0.5`, step on opposite beats.
+- `joint`: where it turns. `{ "x", "y" }` is a point in the element's own coordinates, the
+  ones its `points` are in: measured from its own `x`, `y`. With a joint, every motion and
+  every act turns the element about that point. `"to"` is the `id` of the element it is
+  pinned to: when that one moves, this one goes with it, joint and all. `"loose"` is how
+  many milliseconds it trails behind what it is pinned to (0 to 1000): hair, a tail.
+- `acts`: what it does once, and then stays. A list of up to eight `{ "at", "over", "turn",
+"dx", "dy", "scale", "seen", "ease" }`. `at` is milliseconds after the element itself has
+  arrived; `over` is how long the act takes (400 when left out). The rest is where it ends
+  up, always **from as it was drawn** and never added to the act before: `turn` in degrees
+  about the joint, **clockwise when positive**; `dx`, `dy` a move; `scale` a size, 1 being
+  as drawn. `"seen": false` hides it from `at` on, until an act that does not say so.
+  `"ease": "bounce"` goes past the mark and settles. An act with only `at` goes back to how
+  it was drawn.
+- `actsEvery`: milliseconds after which the acts start over. Leave it out and they happen
+  once.
+
+What makes a figure work:
+
+- **Pin the parts in a chain, and act on the part that carries the rest.** Upper arm pinned
+  to the body at the shoulder, forearm pinned to the upper arm at the elbow, hand pinned to
+  the forearm. Turn the upper arm and the forearm and the hand go with it; give the
+  forearm a turn of its own and it bends at the elbow, on top of where the upper arm has
+  taken it.
+- **A turn is clockwise when positive**, because `y` grows down. An arm hanging on the
+  right of a figure is raised by a negative turn; the same arm on the left by a positive
+  one.
+- **Each element counts its acts from its own arrival.** Elements arrive one after
+  another, so two parts with the same `at` start a moment apart unless the second has
+  `"enter": { "with": true }`.
+- **A face that changes is two drawings, one over the other**, each hidden in its turn
+  with `"seen": false`: a shut mouth and an open one.
+- Leave out every field of `enter`, `motion`, `joint` and `acts` that you have nothing to
+  say for.
+
+A two-piece arm on a body. The upper arm is pinned to the body at the shoulder and rises;
+the forearm is pinned to the upper arm at the elbow, bends further, and waves:
+
+````
+```json
+{
+  "type": "osidraw",
+  "version": 1,
+  "elements": [
+    { "id": "scene", "type": "frame", "name": "1. Hello",
+      "x": 0, "y": 0, "width": 420, "height": 340, "angle": 0,
+      "strokeColor": "#bbbbbb", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 1, "version": 1, "versionNonce": 1, "updated": 1,
+      "isDeleted": false },
+    { "id": "body", "type": "rectangle", "frameId": "scene",
+      "x": 120, "y": 100, "width": 80, "height": 170, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "#ffc9c9", "fillStyle": "solid",
+      "strokeWidth": 4, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 2, "version": 1, "versionNonce": 2, "updated": 1,
+      "isDeleted": false },
+    { "id": "upper", "type": "line", "frameId": "scene",
+      "x": 200, "y": 120, "width": 20, "height": 60, "angle": 0,
+      "points": [[0, 0], [20, 60]],
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 4, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 3, "version": 1, "versionNonce": 3, "updated": 1,
+      "isDeleted": false,
+      "joint": { "x": 0, "y": 0, "to": "body" },
+      "acts": [{ "at": 300, "over": 500, "turn": -110 }] },
+    { "id": "fore", "type": "line", "frameId": "scene",
+      "x": 220, "y": 180, "width": 0, "height": 60, "angle": 0,
+      "points": [[0, 0], [0, 60]],
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 4, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 4, "version": 1, "versionNonce": 4, "updated": 1,
+      "isDeleted": false,
+      "enter": { "with": true },
+      "joint": { "x": 0, "y": 0, "to": "upper" },
+      "acts": [{ "at": 300, "over": 500, "turn": -50 }],
+      "motion": [{ "kind": "swing", "speed": "fast", "amount": "small" }] }
+  ]
+}
+```
+````
+
 ## If the person says it did not work
 
 The dialog tells them why in a sentence. The usual causes:
@@ -165,6 +276,9 @@ The dialog tells them why in a sentence. The usual causes:
   the code block only.
 - **"Shape N … is not a shape"**: an entry in `elements` has no `"type"`.
 - **"unknown skeleton type"**: you used a type this page does not list.
+- **A whole document that will not load**: an element is missing one of the fields every
+  element spells out, or a number is out of range (a `turn` past 1440, more than eight
+  `acts`, more than three `motion`s).
 
 ## If you can run tools
 

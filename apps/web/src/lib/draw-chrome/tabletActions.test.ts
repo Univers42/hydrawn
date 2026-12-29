@@ -67,6 +67,8 @@ describe("tabletActionPlan", () => {
       "arrow properties",
       "font family",
       "text properties",
+      "animate",
+      "scene",
       "duplicate",
       "delete",
       "actions",
@@ -74,7 +76,29 @@ describe("tabletActionPlan", () => {
   });
 
   it("shows only what a plain rectangle needs", () => {
-    expect(tabletActionPlan(rectangle, true)).toEqual([
+    // What the engine says of a rectangle: it can be animated, and it is no scene.
+    expect(tabletActionPlan({ ...rectangle, scene: false }, true)).toEqual([
+      "stroke",
+      "background",
+      "shape properties",
+      "animate",
+      "duplicate",
+      "delete",
+      "actions",
+    ]);
+  });
+
+  it("gives a scene its own button and no Animate: a frame does not enter, its children do", () => {
+    // Ours, not the oracle's, which animates nothing: after the oracle's properties and
+    // before its selection actions, so its order is unbroken on either side.
+    const frame: ShapeActions = { ...rectangle, animate: false, scene: true };
+    const plan = tabletActionPlan(frame, true);
+    expect(plan).toContain("scene");
+    expect(plan).not.toContain("animate");
+    expect(plan.indexOf("scene")).toBeLessThan(plan.indexOf("duplicate"));
+
+    const neither: ShapeActions = { ...rectangle, animate: false, scene: false };
+    expect(tabletActionPlan(neither, true)).toEqual([
       "stroke",
       "background",
       "shape properties",

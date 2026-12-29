@@ -131,7 +131,7 @@ test("the Moves rows set how an element moves, one step each, and Still takes it
   }
 });
 
-test("Build is a way to enter, and eight ways sit on two lines without the panel scrolling sideways", async ({
+test("Build is a way to enter, and nine ways sit on three lines without the panel scrolling sideways", async ({
   page,
 }) => {
   const board = await openBoard(page, "motion", { scene: [FRAME, box("a", 460)] });
@@ -147,6 +147,7 @@ test("Build is a way to enter, and eight ways sit on two lines without the panel
     "Drop",
     "Slide",
     "Grow",
+    "Scratch",
   ]);
   await pick(enter, "Build").click();
   await expect(pick(enter, "Build")).toHaveAttribute("aria-pressed", "true");
@@ -155,8 +156,8 @@ test("Build is a way to enter, and eight ways sit on two lines without the panel
   // With every row the section has on show: a moving thing.
   const moves = rows(page, "How it moves");
   await pick(moves, "Dance").click();
-  expect(await linesOf(enter), "eight entrances").toBe(2);
-  expect(await linesOf(moves), "Still and ten motions").toBe(3);
+  expect(await linesOf(enter), "nine entrances").toBe(3);
+  expect(await linesOf(moves), "Still and twelve motions").toBe(4);
   expect(await overflowing(enter), "a word wider than its button").toEqual([]);
   expect(await overflowing(moves), "a word wider than its button").toEqual([]);
   const sideways = await inspector(page).evaluate((panel) => panel.scrollWidth - panel.clientWidth);

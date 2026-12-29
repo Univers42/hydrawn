@@ -14,7 +14,7 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
   hundred elements, and nobody wants to find one in their own board. Opening it again is
   another fresh copy, so playing with one costs nothing.
 - **It is fetched when it is opened.** A story is not in `TEMPLATES` and not in the app's
-  bundle: `worldTour.osidraw.json` is a third of a megabyte of freehand points, loaded by
+  bundle: `worldTour.osidraw.json` is four tenths of a megabyte of freehand points, loaded by
   `import()` on the click. Until then the gallery has its name and its picture
   (`static/stories/<id>.png`).
 - **The file is read before the board is made**, so a story that cannot be loaded leaves no
@@ -24,8 +24,8 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
 
 ## The story: "Mia & Pip go around the world"
 
-Seven scenes on one sheet, a little under a minute: the scenes are 46 seconds by the
-engine's own plan (`scenePlan()`), and the player took 54 with the camera's six flights,
+Seven scenes on one sheet, a little under a minute: the scenes are 46.1 seconds by the
+engine's own plan (`scenePlan()`), and the player took 54.4 with the camera's six flights,
 timed in the browser the specs run in. The first scene is the whole sheet — a title and the
 route — each country is a scene somewhere on it that the camera flies into, and the last
 pulls back to show every stop drawn. Scenes not reached yet are blank paper while it plays,
@@ -45,7 +45,8 @@ what it does:
 | building it             | 1 to 2 s                                      | 15 to 20 s                  | 4 to 6 s for those five; 2 s and 1 s for the two ends    |
 | holding it              | 3 to 6 s, the voice over it                   | 2.6 s                       | 2.4 s                                                    |
 | one drawing arrives in  | 0.2 to 0.5 s, line and colour together        | up to 6 s, stroke by stroke | 0.45 s, as one group                                     |
-| a held scene            | alive: something in it moves                  | still                       | alive: what is in it moves, in loops                     |
+| a held scene            | alive: something in it moves                  | still                       | alive: loops, and things that happen once and stay       |
+| a figure                | a new drawing for each pose                   | one stiff piece             | jointed: parts pinned to parts, a mouth, eyes that blink |
 | the drawing on the page | a vignette a third of the frame, on white     | the whole frame             | two thirds of the page, on white                         |
 | what is written         | a keyword in red capitals, a word in a bubble | whole sentences             | a keyword, a word or two                                 |
 | between scenes          | a cut to a clean page                         | a flight                    | a flight (the sheet is the point here)                   |
@@ -61,32 +62,86 @@ In the episode a held scene is alive, and the first cut of this one was a row of
 what is drawn here moves once it is drawn (`docs/reference/motion.md`) — a word on the
 element, worked out by the engine:
 
-| who                    | what it does                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| Pip                    | bobs as one bird; a wing that is up flaps on the body that bobs; in Brazil it dances      |
-| Mia                    | the arm she waves with swings from the shoulder; in Brazil she dances, both arms swinging |
-| the sun                | pulses, disc and rays as one                                                              |
-| the clouds, the petals | drift, each a little differently; the petals bob as well                                  |
-| a palm                 | sways about its foot, and each leaf swings from the top of the trunk                      |
-| the flag               | sways, pole and cloth as one                                                              |
-| the sea                | its edge and each wave drawn on it are `wave`: a crest travels along the line             |
-| the notes of music     | bob                                                                                       |
+| who                    | what it keeps doing                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| Pip                    | bobs as one bird; a wing that is up flaps on the body that bobs; in Brazil it dances               |
+| Mia                    | at home the hand she has raised waves, from the elbow; in Brazil she dances                        |
+| their legs, in Brazil  | step on opposite beats: the same swing, one leg half a cycle on (`offset`)                         |
+| their eyes             | blink — hers together, the bird's at another moment                                                |
+| their mouths           | talk while their bubble is written and for a while after, then shut                                |
+| bunches, tail, tuft    | trail a moment behind the head or the body that carries them                                       |
+| the sun                | pulses, disc and rays as one                                                                       |
+| the clouds, the petals | drift, each a little differently; the petals bob as well. The clouds of France are still drifting  |
+|                        | when "The end" shows the whole sheet: one clock runs the whole show (`docs/reference/playback.md`) |
+| a palm                 | sways about its foot, and each leaf swings from the top of the trunk                               |
+| the flag               | sways, pole and cloth as one                                                                       |
+| the sea                | its edge and each wave drawn on it are `wave`: a crest travels along the line                      |
+| the notes of music     | bob                                                                                                |
 
 **And in Egypt the great pyramid is not drawn, it is built**: six courses of stone, the
 lowest first and the cap last, each a lit block and the block of the side in shadow, in one
 group that enters with Build. Twelve stones rise into place one after another in two
-seconds. The smaller pyramid is dropped in, its two faces at the same moment.
+seconds. The smaller pyramid is dropped in, its two faces at the same moment. And in France
+the line that says how tall the tower is is **scratched** out from under a scribble.
 
-What it took in the script:
+### What happens once
 
-- **A limb is one stroke, from the joint.** A stroke that swings turns about its first
-  point, so an arm is drawn from the shoulder — and its hand is on the same stroke
-  (`pen.ts` › `limb`), or the arm would swing and leave the hand in the air.
-- **A hand that is waved is drawn over her hair**, and reaches past it. Raised arms used to
-  end behind her bunches, which nobody noticed while they were still.
+A loop is not a story. So the two of them are **rigged** (`docs/reference/rig.md`) — every
+part that turns has a joint and is pinned there to the part that carries it — and each
+scene has something that happens once, at its moment, and stays:
+
+| where  | what                                                                                                                                    |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Home   | Mia raises her arm to wave as she speaks, and it stays up: an act on her upper arm and one on her forearm                               |
+| France | she points at the top of the tower: the two turns are the engine's own "Reach for…" at that place                                       |
+| Egypt  | Pip is there first. Its head goes down to the first stone, comes up with the courses, and lands on the cap as the cap does, in a bounce |
+| Egypt  | "Wow!": Mia throws both arms up, past where they end                                                                                    |
+| Japan  | she bows — one act on her body, and her head, arms, backpack and face go with it, pinned — and comes back                               |
+| Brazil | she throws her arms up before she dances                                                                                                |
+| all    | a nod of Pip's head for each chirp; a shut mouth, then an open one that talks, then the shut one again                                  |
+
+What it took in the script (`cast.ts`), each learnt by looking at the frames:
+
+- **A figure is parts pinned to parts, and nothing but the panel's own fields.** Mia: her
+  skirt carries her legs (at the hips, a shoe on each ankle) and her body (at the waist);
+  her body carries her backpack, her upper arms (at the shoulders) and her head (at the
+  neck); an upper arm carries its forearm and hand (at the elbow); her head carries her
+  bunches, her hair and her face. Pip: its body carries its legs, tail, wing and head; its
+  head carries the tuft, the eye and the beak.
+- **An arm is two strokes**, the upper arm and the forearm with its hand — what a stroke
+  cut at the elbow is. It was one stroke while the only way to move it was to bend it.
+- **Her dress is a skirt and a body over it**, so a bow turns her from the waist and her
+  legs stay on the ground. One dress pinned to nothing took the legs up with it.
+- **An arm is drawn down, and raised by an act.** An act is from as drawn, so a pose that
+  is drawn is a pose nobody can come from. Which means the board at rest shows everybody
+  with their arms down — so the story's card is a moment of France **played**, and on the
+  cover, where nothing moves, the arm that waves is drawn waving.
+- **An act is on one thing, and the rest are pinned.** Every stroke of a drawing arrives a
+  few milliseconds after the one before and counts its acts from its own arrival: the same
+  act on five parts of a head shears the face. (Only a **whole** group given the very
+  same acts does them as one — `docs/reference/rig.md` › "A whole group" — and a head is
+  five parts of a figure, not a group of its own.)
+- **A turn is clockwise, and `facing` mirrors the drawing but not the angle.** Every turn
+  is said for a figure facing right and multiplied by which way it faces — and again by
+  −1 for the arm on her other side.
+- **Pip is drawn before the pyramid**, on the smaller one, which is dropped in first. An
+  act cannot happen before the thing has arrived, so a head that follows a pyramid up has
+  to be there before the first stone.
+- **A mouth is two drawings**, a shut one and an open one over it, each hidden in its turn
+  (`seen`). The shut one comes back 60 ms before the open one goes, since the two arrive a
+  moment apart. And a beak that opens is **one** stroke: two halves opened one after the
+  other, a red flash first.
+- **Whoever speaks is followed by their bubble.** The mouth opens 100 ms after its owner
+  arrived, which is when the bubble starts — and the spec reads both off the canvas.
+- **A group that dances still turns about where it stands.** A joint on every leg used to
+  make the whole figure pivot about a hip; a group has a joint only when all of it was
+  given the same one.
 - **A leaf swings; it does not sway.** A sway turns a thing about the bottom of its own box,
   which for a leaf is nowhere near the trunk.
-- **A stone is a `block`, not a `shape` with `sharp`.** See "The drawing itself" below.
+- **A patch of colour has soft corners** (`pen.ts` › `patch`): a keyword's highlighter and
+  the ground are drawn through places close enough together that there is no corner to
+  keep. With four corners they had become crisp rectangles when the engine learnt to keep
+  a corner. A stone is still a `block`. See "The drawing itself" below.
 
 **The look** is a felt-tip drawing made in front of you, after the French children's series
 _1 jour, 1 question_: white paper, a black line that wobbles a little, flat marker colours
@@ -105,11 +160,11 @@ the panel shows and nothing ever plays.
 
 `e2e/stories/worldTour/`:
 
-| file       | what                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pen.ts`   | a pen and markers: `line`, `shape` (a closed stroke, coloured in), `block` (one with straight sides), `limb` (an arm and its hand), `wash` (a colour with no edge), `round`, `dot`, `write`, `say` (a speech bubble sized for its words), `route`. A curve through a few places with a seeded wobble, so the same script is the same drawing. `motion` on a stroke is how it moves by itself; on a `together`, how the whole group moves as one |
-| `cast.ts`  | Mia and Pip, drawn what-is-behind first, and what each of them does once drawn                                                                                                                                                                                                                                                                                                                                                                  |
-| `story.ts` | the sheet, the seven scenes, the words, and what moves in each                                                                                                                                                                                                                                                                                                                                                                                  |
+| file       | what                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pen.ts`   | a pen and markers: `line`, `shape` (a closed stroke, coloured in), `block` (one with straight sides), `limb` (a forearm and its hand), `wash` (a colour with no edge), `patch` (one with soft corners), `round`, `dot`, `write`, `say` (a speech bubble sized for its words), `route`. A curve through a few places with a seeded wobble, so the same script is the same drawing. `motion` on a stroke is how it moves by itself; on a `together`, how the whole group moves as one. And what the panel's Animate section writes, no more: `joint(element, at, to, loose)` — a place in the scene, as a click is — and `acts(element, acts, every)` |
+| `cast.ts`  | Mia and Pip, drawn what-is-behind first and pinned part to part, and what each can do: `waves`, `points`, `cheers`, `bows`, `speaks`, `nods`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `story.ts` | the sheet, the seven scenes, the words, what moves in each, and when each thing happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 The order things are drawn in the script is the order they are drawn in on screen. The
 templates (`docs/reference/templates.md`) are built by a story spec through the toolbar;
@@ -117,13 +172,43 @@ three hundred freehand strokes are not something a spec draws with a mouse, so t
 differs, and says so: the script's elements are loaded through the app's own load path,
 laid out by the engine, and what the engine exports for that board is the story's file.
 `e2e/stories/worldTour.spec.ts` holds what a script cannot be trusted with: the scenes in
-order, nothing outside a scene told to move, every coloured stroke a closed loop, a group's
-motion the same on every member of it, a held Brazil that is another picture a quarter of a
-second later, a pyramid whose first stone is laid before its cap, a played overview with no
-stop drawn on it yet, and **the file in the repository being the one the script makes
-today**.
+order, nothing outside a scene told to move or given a joint, every coloured stroke a closed
+loop, a group's motion the same on every member of it, a held Brazil that is another picture
+a quarter of a second later, a pyramid whose first stone is laid before its cap, a played
+overview with no stop drawn on it yet, and **the file in the repository being the one the
+script makes today**.
 
-Regenerate the file and its picture after changing the script:
+And of the rig, on the canvas, in a second test:
+
+- **the file has all of it and nothing the contract strips** — every element through
+  `drawElementSchema` unchanged, and the joints, pins, acts, mouths, eyes, off-beat legs and
+  the one scratch counted;
+- **a pinned part follows**: at rest Mia's hand is by her side; played, it is up beside her
+  head, and nothing told the hand where the elbow went but the pin;
+- **an act is held**: a minute later it is still up, and from the next scene too;
+- **a mouth talks while its bubble is written**: shut a quarter of a second before the
+  bubble's round begins, open in most of the moments after, opening and shutting, and shut
+  by the end of the hold — for Mia at home, and for Pip in Egypt, who speaks four seconds
+  after it arrived;
+- **eyes blink** on the show's clock;
+- **the arm that points, points**: the engine's "Reach for…" at the top of the tower
+  answers the two turns the script has, within half a degree;
+- **the clouds of France still drift during "The end"**, on the show's clock.
+
+Each was shown red by a script that does it wrong — a forearm pinned to her body, a wave
+that starts over, an arm that comes down half a minute on, a mouth that opens late, one
+that hardly moves, eyes half a cycle away, two turns that are not the engine's, a beak that
+talks a second early, clouds that do not drift — and a pointing that begins after the
+scene's hold, which the engine's two numbers cannot see and her hand on the canvas does.
+
+**Nothing the panel cannot write.** Two values of a rig are picked and not typed: a
+motion off the first beat is on the other one (`offset` 0.5), and a pinned thing trails
+not at all, a little (120 ms) or a lot (260 ms). The script uses those — Pip's eyes blink
+on the other beat, and hair, tails and tufts trail a little — and
+`apps/web/src/lib/stories/index.test.ts` holds every story to the rows' own constants.
+
+Regenerate the file and its picture after changing the script. The picture is France as it
+is **played**, 1.2 s into its hold:
 
 ```sh
 docker run --rm --ipc=host -e CI= -e GENERATE_TEMPLATES=1 -e HOME=/tmp \
@@ -155,31 +240,42 @@ and add the story to `STORIES`. Or have an AI draw one: a closed `freedraw` with
 
 ## Not there, against the reference
 
-Compared frame for frame (the sheets are made the same way: eight seconds at five frames
-a second), what is still theirs and not ours:
+Compared frame for frame (the sheets are made the same way: a scene every 200 ms, and what
+happens once every 80), what is still theirs and not ours:
 
 - **No voice.** The series is narrated, and its long holds are the voice's; here the words
   are written. A voice is recorded over a play with the recorder's microphone.
-- **It moves, but it does not act.** A held scene is alive now, and every motion in it is a
-  loop: the bird bobs the same bob until the camera leaves. In the episode a thing happens
-  once and means something — a line of sight sweeps from an eye to a summit, water glints
-  where it is being looked at. Nothing here is aimed, and nothing happens only once.
-- **A figure moves stiffly.** She hops and leans as one piece with two arms that swing; her
-  legs never step and her face never changes. Theirs change pose, which here is a flipbook.
-- **The clock starts again in every scene** and stops for the flight between two
-  (`docs/reference/motion.md` › "Known limits"). Inside a scene nothing jumps: a thing
-  takes its motion up over 400 ms from where it was drawn.
+- **Things happen once now, and nothing answers anything.** An arm rises, a head follows a
+  pyramid up, she bows. But each is a time counted by hand from when its owner arrived:
+  the bird's head lands on the cap because 1,740 ms was read off the timeline, not because
+  it is looking at it. In the episode a line of sight sweeps from an eye to a summit and
+  water glints where it is being looked at. Only the arm that points is aimed, and that
+  once, when the script was written.
+- **A figure is jointed, and still drawn from the front.** A bow is a turn of her body, and
+  from the front a turn is a lean to one side: it reads as a bow only because she comes
+  back. Their figures are redrawn in profile for it. Her dress has a waist now because that
+  is where she bends.
+- **Legs bend like a rope.** A leg that steps is a stroke that swings, and a stroke of more
+  than two points bends along its length. And nobody walks anywhere: no motion travels,
+  and a loop cannot be told to stop, so a walk in from the side would never end.
+- **A mouth that talks is drawn open and shut by the motion**, so between two bursts of
+  syllables it is held wide open, not shut. Shut is another drawing, swapped in when the
+  speaking is over. At rest — the board as it opens — both are there, the open one on top,
+  and every arm is down: the drawing is the start of the story, not a picture of it.
+- **Pip looks where its head is turned and no further.** Its eye does not move in its
+  head, and a head cannot turn round: in Egypt it faces the pyramid from the start.
 - **Line, then colour.** Theirs arrive together; here a member's line is traced and its
   colour laid in after it, inside the same half second.
-- **A scene is built from eleven drawings, theirs from three or four**, so ours still
+- **A scene is built from about ten drawings, theirs from three or four**, so ours still
   takes three times as long to build: four to six seconds against one or two. The pyramid
   alone is two.
 - **The drawing itself.** Theirs is an illustrator's; ours is a script's circles and
-  polygons with a wobble. And a straight side is drawn badly: the engine fills a freehand
-  line from an outline it simplifies and then rounds between what is left
-  (`render/path_data.rs` › `freehand_outline`, `smooth_closed_outline`), which is right for
-  a line a hand drew and turns a brick into a cushion with black in its corners. The
-  pyramids and the flag are `block`s, whose sides bow by a hair so that their corners are
-  kept; the house, the suitcase and the gate, among others, are still `sharp` shapes and
-  still show it.
+  polygons with a wobble. A straight side used to be drawn badly — a brick came out a
+  cushion with black in its corners — and the engine now keeps a corner where two straight
+  runs meet (`docs/reference/playback.md` › "A freehand line keeps its corners"), so the
+  house, the suitcase and the gate have theirs; what was soft by that accident — a
+  keyword's highlighter, the ground — is now drawn soft (`patch`). The pyramids and the
+  flag are still `block`s, whose sides bow by a hair: that was the way round it, and is no
+  longer needed. What is left is the pen's own: a loop is closed by putting its last
+  sample on its first, which leaves a small kink one sample before the corner it began at.
 - **One story.** The collection is a list of one.

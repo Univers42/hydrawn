@@ -57,6 +57,154 @@ function middleOf(page: Page, id: string) {
 const byId = async (page: Page, id: string) =>
   (await sceneElements(page)).find((element) => element.id === id)!;
 
+/**
+ * The show's clock, on the canvas (`docs/reference/playback.md` › "Playing"): a small
+ * scene inside a large one, so what the first scene holds is still on screen while the
+ * second is flown to and played. In the first, a red cloud that drifts and two dots that
+ * do not. Where the cloud is, is read off the picture alone — its place between the two
+ * dots, in board units — so it does not matter where the camera is or how far it has got.
+ */
+const part = (
+  id: string,
+  type: string,
+  at: { x: number; y: number; width: number; height: number },
+  more: Partial<SceneElement> = {},
+): SceneElement => ({ ...rectangleElement(id, at.x, at.y), type, ...at, ...more }) as SceneElement;
+
+const DOTS_APART = 300;
+const dot = (id: string, x: number, colour: string) =>
+  part(
+    id,
+    "rectangle",
+    { x, y: 440, width: 16, height: 16 },
+    { strokeColor: colour, backgroundColor: colour, frameId: "one", enter: { kind: "none" } },
+  );
+
+/** How far the cloud goes each way, and how long there and back takes: Big, and Fast. */
+const DRIFT = { reach: 80, cycleMs: 4500 };
+const DRIFT_FASTEST = (DRIFT.reach * 2 * Math.PI) / DRIFT.cycleMs;
+
+const twoScenes = (holdOne: number, holdTwo: number): SceneElement[] => [
+  part("one", "frame", { x: 500, y: 300, width: 400, height: 200 }, { scene: { hold: holdOne } }),
+  part("two", "frame", { x: 300, y: 150, width: 800, height: 500 }, { scene: { hold: holdTwo } }),
+  dot("left", 540, "#2f9e44"),
+  dot("right", 540 + DOTS_APART, "#1971c2"),
+  part(
+    "cloud",
+    "ellipse",
+    { x: 670, y: 360, width: 60, height: 36 },
+    {
+      strokeColor: "#e03131",
+      backgroundColor: "#e03131",
+      frameId: "one",
+      enter: { kind: "none" },
+      motion: [{ kind: "drift", speed: "fast", amount: "big" }],
+    },
+  ),
+  // Something for the second scene to draw, so it is a scene and not an empty frame.
+  part(
+    "later",
+    "rectangle",
+    { x: 400, y: 560, width: 80, height: 50 },
+    { backgroundColor: "#ffec99", frameId: "two" },
+  ),
+];
+
+/** What the engine was told, and where the cloud was, frame by frame. */
+interface ClockWatch {
+  /** Every `setPlayback` the page made: when, and its arguments as they were given. */
+  calls: Array<[at: number, frameId: string, tMs: number, showMs: number | undefined]>;
+  /** Each frame: how many calls had been made by then, and where the cloud was. */
+  samples: Array<{ at: number; calls: number; cloud: number | null }>;
+}
+
+/**
+ * Watches from now on. `setPlayback` is wrapped where the app calls it — the only place a
+ * dropped argument can be seen, since the engine keeps no clock a page can read — and the
+ * cloud is found by its colour in each frame's picture.
+ */
+async function watchTheClock(page: Page): Promise<void> {
+  await page.evaluate((apart) => {
+    const engine = window.__drawEngine! as unknown as {
+      setPlayback: (...said: unknown[]) => void;
+    };
+    const watch = { calls: [] as unknown[], samples: [] as unknown[] };
+    const real = engine.setPlayback.bind(engine);
+    engine.setPlayback = (...said) => {
+      watch.calls.push([performance.now(), ...said]);
+      real(...said);
+    };
+    const canvas = document.querySelector("canvas")!;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    /** The cloud's place along the line from the green dot to the blue, in board units. */
+    const cloud = (): number | null => {
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const sums = { red: [0, 0, 0], green: [0, 0, 0], blue: [0, 0, 0] };
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+          const which =
+            r > 190 && g < 90 && b < 90
+              ? sums.red
+              : g > 130 && r < 90 && b < 110
+                ? sums.green
+                : b > 160 && r < 70 && g < 150
+                  ? sums.blue
+                  : null;
+          if (!which) continue;
+          which[0]! += x;
+          which[1]! += y;
+          which[2]! += 1;
+        }
+      }
+      if (!sums.red[2] || !sums.green[2] || !sums.blue[2]) return null;
+      const at = (sum: number[]) => [sum[0]! / sum[2]!, sum[1]! / sum[2]!] as const;
+      const [red, green, blue] = [at(sums.red), at(sums.green), at(sums.blue)];
+      const along = [blue[0] - green[0], blue[1] - green[1]] as const;
+      const from = [red[0] - green[0], red[1] - green[1]] as const;
+      const share =
+        (from[0] * along[0] + from[1] * along[1]) / (along[0] * along[0] + along[1] * along[1]);
+      return share * apart;
+    };
+    const sample = () => {
+      watch.samples.push({ at: performance.now(), calls: watch.calls.length, cloud: cloud() });
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    Object.assign(window, { __clockWatch: watch, __cloudNow: cloud });
+  }, DOTS_APART);
+}
+
+const watched = (page: Page): Promise<ClockWatch> =>
+  page.evaluate(() => (window as unknown as { __clockWatch: ClockWatch }).__clockWatch);
+
+/** Where the cloud is in the picture now on the canvas, once what was asked has been painted. */
+const cloudNow = (page: Page): Promise<number | null> =>
+  page.evaluate(
+    () =>
+      new Promise<number | null>((done) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            done((window as unknown as { __cloudNow: () => number | null }).__cloudNow()),
+          ),
+        ),
+      ),
+  );
+
+/** A box of the board on the canvas, wherever the camera has put it. */
+function onCanvas(page: Page, box: { x: number; y: number; width: number; height: number }) {
+  return page.evaluate((world) => {
+    const { x, y, scale } = window.__drawEngine!.camera;
+    return {
+      left: world.x * scale + x,
+      top: world.y * scale + y,
+      right: (world.x + world.width) * scale + x,
+      bottom: (world.y + world.height) * scale + y,
+    };
+  }, box);
+}
+
 test("the Animate rows set how an element enters, one step each, and read it back", async ({
   page,
 }) => {
@@ -170,4 +318,246 @@ test("Record the video plays every scene and stops by itself, with the take kept
   await expect(takes.getByRole("listitem"), "as long as the scene, not longer").toContainText(
     /0:0[1-4] · /,
   );
+});
+
+test("the show has one clock: a cloud of the first scene drifts on through the flight and the next scene, never jumps, and stands still while paused", async ({
+  page,
+}) => {
+  // A real flight: this is about what happens while the camera is on its way.
+  await openBoard(page, "play", { scene: twoScenes(1200, 6000) });
+  await watchTheClock(page);
+
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await inspector(page).getByRole("button", { name: "▶ Play" }).click();
+  await expect(bar(page)).toBeVisible();
+
+  // Through the first scene, the flight and well into the second: then held still.
+  await expect
+    .poll(
+      async () => {
+        const last = (await watched(page)).calls.at(-1);
+        return last?.[1] === "two" ? last[2] : 0;
+      },
+      { message: "the second scene never got going", timeout: 20_000 },
+    )
+    .toBeGreaterThan(1800);
+  await bar(page).getByRole("button", { name: "Pause the video" }).click();
+  await expect(bar(page).getByRole("button", { name: "Play the video" })).toBeVisible();
+
+  // Paused: nothing is asked of the engine, and the cloud stands where it is.
+  const heldAt = await cloudNow(page);
+  const askedBy = (await watched(page)).calls.length;
+  await page.waitForTimeout(600);
+  expect((await watched(page)).calls.length, "paused: the engine is told nothing more").toBe(
+    askedBy,
+  );
+  expect(
+    Math.abs((await cloudNow(page))! - heldAt!),
+    "paused: the cloud has not moved",
+  ).toBeLessThan(0.5);
+
+  const { calls, samples } = await watched(page);
+
+  // The clock itself, as the engine was given it: there, never going back, and not the
+  // scene's — it is well on when the second scene starts at its own 0.
+  expect(
+    calls.filter((call) => typeof call[3] !== "number").length,
+    "calls that did not say what time of the show it was",
+  ).toBe(0);
+  const backwards = calls.filter((call, index) => index > 0 && call[3]! < calls[index - 1]![3]!);
+  expect(backwards, "the show's clock went back").toEqual([]);
+  const flight = calls.filter((call) => call[1] === "two" && call[2] === 0);
+  expect(flight.length, "frames shown on the way to the second scene").toBeGreaterThan(8);
+  expect(
+    flight[0]![3],
+    "the show is over a second in when the first scene is over",
+  ).toBeGreaterThan(1200);
+  expect(
+    flight.at(-1)![3]! - flight[0]![3]!,
+    "and its clock ran on through the flight",
+  ).toBeGreaterThan(200);
+
+  // On the canvas. From the landing on the first scene to the pause, frame by frame:
+  const seen = samples.filter((sample) => sample.calls > 0 && sample.cloud !== null);
+  const sceneOf = (sample: (typeof seen)[number]) => calls[sample.calls - 1]!;
+  const there = seen.map((sample) => sample.cloud!);
+  expect(Math.max(...there) - Math.min(...there), "the cloud drifted at all").toBeGreaterThan(
+    DRIFT.reach,
+  );
+
+  // It never jumps: no frame has it further from where the last one had it than the
+  // fastest a drift goes, with half as much again and two frames' worth for a late paint.
+  // A clock that started again with the second scene puts it back where its drift
+  // begins, most of its reach away, in one frame.
+  const jumps = seen.slice(1).flatMap((sample, index) => {
+    const before = seen[index]!;
+    const moved = Math.abs(sample.cloud! - before.cloud!);
+    const may = DRIFT_FASTEST * (sample.at - before.at) * 1.5 + 6;
+    return moved > may
+      ? [
+          `${moved.toFixed(1)} units in ${(sample.at - before.at).toFixed(0)} ms, into ${sceneOf(sample)[1]} at ${sceneOf(sample)[2]}`,
+        ]
+      : [];
+  });
+  expect(jumps, "the cloud jumped").toEqual([]);
+
+  // It keeps moving while the camera flies.
+  const flying = seen.filter((sample) => sceneOf(sample)[1] === "two" && sceneOf(sample)[2] === 0);
+  const travelled = flying
+    .slice(1)
+    .reduce((sum, sample, index) => sum + Math.abs(sample.cloud! - flying[index]!.cloud!), 0);
+  expect(flying.length, "pictures taken during the flight").toBeGreaterThan(8);
+  expect(travelled, "how far the cloud went during the flight, in units").toBeGreaterThan(10);
+
+  // And through the second scene it is somewhere other than where a clock started again
+  // there would have it. Five moments of the scene as they were played, each against the
+  // engine's own picture of that scene moment with no show behind it.
+  const inTwo = seen.filter((sample) => sceneOf(sample)[1] === "two" && sceneOf(sample)[2] > 100);
+  const chosen = [0.1, 0.3, 0.5, 0.7, 0.9].map((share) => inTwo[Math.floor(share * inTwo.length)]!);
+  const apart: number[] = [];
+  for (const sample of chosen) {
+    await page.evaluate((tMs) => window.__drawEngine!.setPlayback("two", tMs), sceneOf(sample)[2]);
+    apart.push(Math.abs((await cloudNow(page))! - sample.cloud!));
+  }
+  expect(
+    Math.max(...apart),
+    `how far from a clock started again, at five moments: ${apart.map((d) => d.toFixed(0)).join(", ")}`,
+  ).toBeGreaterThan(40);
+
+  // The same two clocks again are the picture it was paused on.
+  const last = calls.at(-1)!;
+  await page.evaluate(
+    ([frameId, tMs, showMs]) => window.__drawEngine!.setPlayback(frameId!, tMs!, showMs!),
+    [last[1], last[2], last[3]!] as const,
+  );
+  expect(Math.abs((await cloudNow(page))! - heldAt!), "back where it was paused").toBeLessThan(0.5);
+});
+
+test("a show is not stranded: a window resized while the camera flies lands it, and a slide asked for by its number takes it back", async ({
+  page,
+}) => {
+  await openBoard(page, "play", { scene: twoScenes(4000, 4000) });
+  await watchTheClock(page);
+  // Eight frames into the first flight, the window is resized. That puts the camera
+  // straight on the slide and cancels the flight, which then never says it landed.
+  await page.evaluate(() => {
+    const watch = (window as unknown as { __clockWatch: { calls: unknown[]; resizedAt?: number } })
+      .__clockWatch;
+    const wait = () => {
+      if (watch.calls.length < 8) return void requestAnimationFrame(wait);
+      watch.resizedAt = performance.now();
+      window.dispatchEvent(new Event("resize"));
+    };
+    requestAnimationFrame(wait);
+  });
+
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await inspector(page).getByRole("button", { name: "▶ Play" }).click();
+  await expect(bar(page)).toBeVisible();
+
+  // The scene's clock starts all the same, and at once: not after a flight nobody is on.
+  await expect
+    .poll(async () => (await watched(page)).calls.at(-1)?.[2] ?? 0, {
+      message: "the scene never started: the player is still waiting for a landing",
+    })
+    .toBeGreaterThan(300);
+  const { calls } = await watched(page);
+  const resizedAt = await page.evaluate(
+    () => (window as unknown as { __clockWatch: { resizedAt: number } }).__clockWatch.resizedAt,
+  );
+  const started = calls.find((call) => call[2] > 0)!;
+  expect(
+    calls.filter((call) => call[2] === 0).length,
+    "frames of a flight that would have been thirty or more",
+  ).toBeLessThan(14);
+  expect(started[0] - resizedAt, "ms from the resize to the scene starting").toBeLessThan(150);
+  // Eight frames of flight are in the show's clock and none in the scene's.
+  expect(started[3]! - started[2], "the show's clock kept the time of the flight").toBeGreaterThan(
+    60,
+  );
+
+  // A slide's number and Enter is a step by hand: the show is the presenter's again, the
+  // board is as it is drawn — the second scene's box, not yet told, is there.
+  await page.keyboard.type("2");
+  await page.keyboard.press("Enter");
+  await expect(bar(page).getByRole("button", { name: "Play the video" })).toBeVisible();
+  await expect(bar(page)).toContainText("2 / 2");
+  const askedBy = (await watched(page)).calls.length;
+  await page.waitForTimeout(500);
+  expect((await watched(page)).calls.length, "taken back: the engine is told nothing more").toBe(
+    askedBy,
+  );
+  await expect
+    .poll(async () => regionInk(page, await middleOf(page, "later")), {
+      message: "the board as it is drawn",
+    })
+    .toBeGreaterThan(0.5);
+});
+
+test("the end of a show keeps its last moment: an arm that an act raised is still up after the hold is over, until the show is left", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const arm = {
+    ...filled("arm", 640, {
+      y: 340,
+      width: 120,
+      height: 24,
+      backgroundColor: "#ffec99",
+      enter: { kind: "none" },
+      // Its shoulder at its left end; once it has arrived it rises a quarter turn.
+      joint: { x: 10, y: 12 },
+      acts: [{ at: 0, over: 200, turn: -90 }],
+    }),
+  } as SceneElement;
+  await openBoard(page, "play", {
+    scene: [{ ...FRAME, scene: { hold: 600 } } as SceneElement, arm],
+  });
+  const untouched = JSON.stringify(await sceneElements(page));
+  await watchTheClock(page);
+  // Where the arm is when it is up, and where its far half lies as it is drawn.
+  const up = { x: 643, y: 250, width: 14, height: 70 };
+  const out = { x: 700, y: 344, width: 50, height: 16 };
+  const inkAt = async (box: typeof up) => regionInk(page, await onCanvas(page, box));
+  expect(await inkAt(up), "as drawn: nothing above the shoulder").toBe(0);
+  expect(await inkAt(out), "as drawn: the arm lies out to the side").toBeGreaterThan(0.9);
+
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await inspector(page).getByRole("button", { name: "▶ Play" }).click();
+  await expect(bar(page)).toBeVisible();
+  // The one scene: 200 ms for the arm to rise, 600 held, and the show is over.
+  const played = async () => {
+    await expect
+      .poll(async () => (await watched(page)).calls.at(-1)?.[2] ?? 0, {
+        message: "the scene never reached the end of its hold",
+        timeout: 15_000,
+      })
+      .toBe(600);
+    await expect(bar(page).getByRole("button", { name: "Play the video" })).toBeVisible();
+  };
+  await played();
+
+  // Long after the hold: nothing ticks, and the arm is still up.
+  const askedBy = (await watched(page)).calls.length;
+  await page.waitForTimeout(700);
+  expect((await watched(page)).calls.length, "ended: the engine is told nothing more").toBe(
+    askedBy,
+  );
+  expect(await inkAt(up), "ended: the arm is still up").toBeGreaterThan(0.9);
+  expect(await inkAt(out), "ended: and not back where it was drawn").toBe(0);
+
+  // Played again from the end, it ends the same way.
+  await bar(page).getByRole("button", { name: "Play the video" }).click();
+  await expect
+    .poll(async () => (await watched(page)).calls.length, { message: "it did not play again" })
+    .toBeGreaterThan(askedBy + 5);
+  await played();
+  expect(await inkAt(up), "ended again: still up").toBeGreaterThan(0.9);
+
+  // Leaving the show is what puts the board back as it is drawn.
+  await bar(page).getByRole("button", { name: "Exit presentation" }).click();
+  await expect(bar(page)).toHaveCount(0);
+  await expect.poll(() => inkAt(out), "left: the arm lies as it is drawn").toBeGreaterThan(0.9);
+  expect(await inkAt(up)).toBe(0);
+  expect(JSON.stringify(await sceneElements(page)), "and nothing was written").toBe(untouched);
 });

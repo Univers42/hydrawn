@@ -33,6 +33,8 @@ import type { ShapeActions } from "./shapeActions.ts";
  * | `CombinedArrowProperties`        | `arrow properties` | the arrow's type and its heads       |
  * | `changeFontFamily`               | `font family`      | the font list                        |
  * | `CombinedTextProperties`         | `text properties`  | size, alignment, vertical alignment  |
+ * | — (ours: it animates nothing)   | `animate`          | entrance, joint, motion, acts        |
+ * | — (ours)                        | `scene`            | a frame's hold and how it gives way  |
  * | `duplicateSelection`             | `duplicate`        | —                                   |
  * | `deleteSelectedElements`         | `delete`           | —                                   |
  * | `CombinedExtraActions`           | `actions`          | layers, alignment, grouping          |
@@ -44,6 +46,8 @@ export type TabletAction =
   | "arrow properties"
   | "font family"
   | "text properties"
+  | "animate"
+  | "scene"
   | "duplicate"
   | "delete"
   | "actions";
@@ -88,6 +92,11 @@ export function tabletActionPlan(actions: ShapeActions, selected: boolean): Tabl
   if (actions.text || actions.textAlign || actions.verticalAlign || actions.wrap) {
     plan.push("text properties");
   }
+
+  // Ours, after the oracle's properties and before its actions: the desktop panel's
+  // Animate and Scene sections, for a thing that enters a scene and for frames.
+  if (actions.animate) plan.push("animate");
+  if (actions.scene) plan.push("scene");
 
   // The selection's own actions (`Actions.tsx@1118751f:702-721`).
   if (selected) {

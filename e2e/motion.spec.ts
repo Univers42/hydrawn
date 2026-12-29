@@ -14,9 +14,13 @@ import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
  * Each moment is put on the board with `setPlayback`, the call the player makes once a
  * frame, so a moment is a picture and not a race against a clock (`drawnIn.spec.ts`).
  *
- * The last two hold what only the painter does (`wasm/paint.rs`), and what no native test
- * reaches: a line whose shape its motion has changed is drawn from the points of that
- * moment — its colour with its ink — and what is built for one moment is kept in no cache.
+ * Two hold what only the painter does (`wasm/paint.rs`), and what no native test reaches:
+ * a line whose shape its motion has changed is drawn from the points of that moment — its
+ * colour with its ink — and what is built for one moment is kept in no cache.
+ *
+ * And the last two are the scratch entrance, which is nothing but a clip the painter sets
+ * (`docs/reference/playback.md` › "Scratched out"), and the show's own clock, which is a
+ * third argument the binding has to hand on (`docs/reference/motion.md` › "Two clocks").
  */
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -31,6 +35,8 @@ const BOB_MS = 1400;
 const SWING_MS = 900;
 const WAVE_MS = 1800;
 const GROUP_BUILD_MS = 1100;
+/** The engine's `SCRATCH_MS` (`scene/playback.rs`), checked against its own plan below. */
+const SCRATCH_MS = 700;
 
 const SCENE = { x: 440, y: 190, width: 480, height: 360 };
 
@@ -61,6 +67,19 @@ function show(page: Page, at: number): Promise<void> {
         window.__drawEngine as unknown as { setPlayback(frame: string, t: number): void }
       ).setPlayback("scene", t),
     at,
+  );
+}
+
+/** A moment of the scene at a moment of the **show**: the player's two clocks. */
+function showAt(page: Page, at: number, showMs: number): Promise<void> {
+  return page.evaluate(
+    ([t, show]) =>
+      (
+        window.__drawEngine as unknown as {
+          setPlayback(frame: string, t: number, showMs?: number): void;
+        }
+      ).setPlayback("scene", t!, show),
+    [at, showMs] as const,
   );
 }
 
@@ -114,6 +133,35 @@ async function blueIn(page: Page, region: Box): Promise<number> {
         found += 1;
     }
     return found / (image.data.length / 4);
+  }, region);
+}
+
+/** What the pixels of a region are: the box's blue, dark ink, a tint of the blue, or paper. */
+async function kinds(page: Page, region: Box) {
+  await painted(page);
+  return page.evaluate(({ x, y, width, height }) => {
+    const canvas = document.querySelector("canvas")!;
+    const ratio = canvas.width / canvas.getBoundingClientRect().width;
+    const image = canvas
+      .getContext("2d")!
+      .getImageData(x * ratio, y * ratio, width * ratio, height * ratio);
+    const count = { blue: 0, tint: 0, dark: 0, other: 0, paper: 0, all: 0 };
+    const near = (value: number, want: number) => Math.abs(value - want) <= 6;
+    for (let at = 0; at < image.data.length; at += 4) {
+      const [r, g, b, a] = [
+        image.data[at]!,
+        image.data[at + 1]!,
+        image.data[at + 2]!,
+        image.data[at + 3]!,
+      ];
+      count.all += 1;
+      if (a < 16 || (r > 248 && g > 248 && b > 248)) count.paper += 1;
+      else if (near(r, 165) && near(g, 216) && near(b, 255)) count.blue += 1;
+      else if (r < 110 && g < 110 && b < 110) count.dark += 1;
+      else if (b > r + 20 && b > 200) count.tint += 1;
+      else count.other += 1;
+    }
+    return count;
   }, region);
 }
 
@@ -189,24 +237,41 @@ async function inkAndBlue(page: Page, region: Box): Promise<{ ink: Seen; blue: S
 }
 
 interface Caches {
-  redraws: number;
   pathCacheLen: number;
   pathCacheMisses: number;
   shapeCacheLen: number;
   shapeCacheMisses: number;
 }
 
-/** What the painter has kept, and how often it had to build what it did not have. */
+/** What the frames have cost: how many there were, what they painted, what they kept. */
+interface Painted {
+  frames: number;
+  /** Frames that painted a kept layer again. */
+  redraws: number;
+  /** Elements painted, over all of the frames. */
+  elements: number;
+}
+
+/**
+ * What the painter has kept and how often it had to build what it did not have; and
+ * beside it what its frames painted.
+ */
 const caches = (page: Page) =>
   page.evaluate(() => {
-    const rendering = window.__drawEngine!.debugSnapshot().rendering as unknown as Caches;
-    return {
-      redraws: rendering.redraws,
+    const rendering = window.__drawEngine!.debugSnapshot().rendering as unknown as Caches &
+      Painted & { elementsPaintedTotal: number };
+    const kept: Caches = {
       pathCacheLen: rendering.pathCacheLen,
       pathCacheMisses: rendering.pathCacheMisses,
       shapeCacheLen: rendering.shapeCacheLen,
       shapeCacheMisses: rendering.shapeCacheMisses,
     };
+    const painted: Painted = {
+      frames: rendering.frames,
+      redraws: rendering.redraws,
+      elements: rendering.elementsPaintedTotal,
+    };
+    return { kept, painted };
   });
 
 /** `count` moments of the scene from `from`, `step` ms apart, one a frame as the player does. */
@@ -491,17 +556,176 @@ test("what a motion reshapes is built for its moment and kept nowhere: a hundred
   const before = await caches(page);
   const pictureBefore = await picture(page, inside(SCENE, 4));
 
-  // 16.7 ms apart: no two of them the same wave.
-  await play(page, held + 16.7, 100, 16.7);
+  // 16.7 ms apart: no two of them the same wave. Half-way through, the board's small
+  // picture is taken, as the autosaver takes it three seconds after a board is opened —
+  // which on a slow machine is in the middle of this, and was what made this test fail
+  // there (GitHub run 52471765196): an export draws every stroke at rest, on a canvas of
+  // its own, and what it looks up is no frame's.
+  await play(page, held + 16.7, 50, 16.7);
+  await page.evaluate(() =>
+    (
+      window.__drawEngine as unknown as { exportThumbnail(): Promise<Blob | null> }
+    ).exportThumbnail(),
+  );
+  await play(page, held + 16.7 * 51, 50, 16.7);
   const after = await caches(page);
 
-  expect(after.redraws - before.redraws, "every one of them was painted").toBeGreaterThan(90);
+  // Each moment is a frame, and each frame paints the three that wave — from the points
+  // of that moment — over a kept picture of the box that stands still
+  // (`docs/reference/rendering.md` › "While a show is on").
+  const moments = after.painted.frames - before.painted.frames;
+  expect(moments, "every one of them was painted").toBeGreaterThan(90);
+  expect(
+    after.painted.elements - before.painted.elements,
+    "the three that wave at every moment, and never the box that stands still",
+  ).toBe(3 * moments);
+  expect(
+    after.painted.redraws - before.painted.redraws,
+    "what stands still is kept: no moment painted it again",
+  ).toBe(0);
   expect(
     differing(await picture(page, inside(SCENE, 4)), pictureBefore),
     "and the picture is another one",
   ).toBeGreaterThan(200);
   expect(
-    { ...after, redraws: 0 },
+    after.kept,
     "a path or a shape built for one moment was kept, or looked for in a cache",
-  ).toEqual({ ...before, redraws: 0 });
+  ).toEqual(before.kept);
+});
+
+test("a thing that is scratched out is whole where the scribble has been and paper where it has not, never a tint of itself, and a group is uncovered as one", async ({
+  page,
+}) => {
+  const box = { x: 520, y: 260, width: 320, height: 220 };
+  await openBoard(page, "motion", {
+    scene: [frame("scene", SCENE), blue("box", box, { enter: { kind: "scratch" } })],
+  });
+  expect(await drawMs(page), "a scratch, whatever is scratched").toBe(SCRATCH_MS);
+
+  // The scribble starts at the top left and ends at the bottom right, nine passes across.
+  const corner = { width: 60, height: 40 };
+  const first = { x: box.x + 14, y: box.y + 14, ...corner };
+  const last = { x: box.x + box.width - 74, y: box.y + box.height - 54, ...corner };
+  // The line, where it runs down the left side near the top and the right near the bottom.
+  const lineFirst = { x: box.x - 6, y: box.y + 20, width: 12, height: 40 };
+  const lineLast = { x: box.x + box.width - 6, y: box.y + box.height - 60, width: 12, height: 40 };
+
+  // Before the scribble: covered, all of it. Not a ghost of the colour or of the line.
+  await show(page, 0);
+  const covered = await kinds(page, around(box, 10));
+  expect(covered.paper, "covered: nothing but paper").toBe(covered.all);
+
+  // Half-way: what has been crossed is there whole, line and colour alike, and what has
+  // not is paper.
+  await show(page, SCRATCH_MS * 0.5);
+  const half = await kinds(page, inside(box, 14));
+  expect(half.blue / half.all, "part of it is uncovered").toBeGreaterThan(0.25);
+  expect(half.paper / half.all, "and part of it is still covered").toBeGreaterThan(0.25);
+  expect(
+    half.tint / half.all,
+    "almost none of it is in between: the edge of a pass is a pixel wide",
+  ).toBeLessThan(0.06);
+  const uncovered = await kinds(page, first);
+  expect(uncovered.blue / uncovered.all, "where the scribble began: full strength").toBeGreaterThan(
+    0.98,
+  );
+  const still = await kinds(page, last);
+  expect(still.paper, "where it has not been: paper").toBe(still.all);
+  expect((await kinds(page, lineFirst)).dark, "the line is uncovered with it").toBeGreaterThan(20);
+  expect((await kinds(page, lineLast)).dark, "and covered with it").toBe(0);
+
+  // Earlier there is less of it and later more, and at no moment is any of it a tint.
+  let before = 0;
+  for (const share of [0.2, 0.35, 0.65, 0.8, 0.95]) {
+    await show(page, SCRATCH_MS * share);
+    const now = await kinds(page, inside(box, 14));
+    expect(now.blue, `more uncovered at ${share}`).toBeGreaterThan(before);
+    expect(now.tint / now.all, `a tint at ${share}`).toBeLessThan(0.06);
+    before = now.blue;
+  }
+
+  // At the end all of it is there, and it is the drawing as it is at rest.
+  await show(page, SCRATCH_MS * 3);
+  const done = await kinds(page, inside(box, 14));
+  expect(done.blue / done.all).toBeGreaterThan(0.98);
+  expect((await kinds(page, lineLast)).dark).toBeGreaterThan(20);
+  const played = await picture(page, around(box, 10));
+  await rest(page);
+  expect(differing(await picture(page, around(box, 10)), played), "as it is at rest").toBe(0);
+});
+
+test("a group that is scratched out is uncovered by one scribble across all of it, not one across each piece", async ({
+  page,
+}) => {
+  // Side by side: one scribble across the two of them reaches the left one first.
+  const left = { x: 470, y: 300, width: 180, height: 140 };
+  const right = { x: 710, y: 300, width: 180, height: 140 };
+  const grouped = { groupIds: ["card"] } as Partial<SceneElement>;
+  await openBoard(page, "motion", {
+    scene: [
+      frame("scene", SCENE),
+      blue("left", left, { ...grouped, enter: { kind: "scratch" } }),
+      blue("right", right, grouped),
+    ],
+  });
+  expect(await drawMs(page), "the two of them over the same moment").toBe(SCRATCH_MS);
+
+  await show(page, SCRATCH_MS * 0.45);
+  const [first, second] = [
+    await kinds(page, inside(left, 14)),
+    await kinds(page, inside(right, 14)),
+  ];
+  expect(first.blue / first.all, "the one the scribble reaches first").toBeGreaterThan(0.6);
+  expect(second.blue / second.all, "the one it has hardly reached").toBeLessThan(0.2);
+
+  await show(page, SCRATCH_MS * 3);
+  for (const piece of [left, right]) {
+    expect(await blueIn(page, inside(piece, 14))).toBeGreaterThan(0.98);
+  }
+});
+
+test("the show's clock moves what loops: the same moment of a scene at another moment of the show is another picture, and the same two again are the same one", async ({
+  page,
+}) => {
+  const mover = { x: 490, y: 300, width: 140, height: 100 };
+  const still = { x: 730, y: 300, width: 140, height: 100 };
+  await openBoard(page, "motion", {
+    scene: [
+      frame("scene", SCENE),
+      blue("mover", mover, { motion: [{ kind: "bob", amount: "big" }] }),
+      blue("still", still),
+    ],
+  });
+  // One moment of the scene, long after both are drawn, at two moments of the show: a
+  // whole number of bobs since Play, where a bob rests, and a quarter of one later.
+  const moment = BOB_MS * 10;
+  const [low, high] = [BOB_MS * 37, BOB_MS * 37.25];
+
+  await showAt(page, moment, low);
+  const moverLow = await picture(page, around(mover));
+  const stillLow = await picture(page, around(still));
+  await showAt(page, moment, high);
+  const moverHigh = await picture(page, around(mover));
+  const stillHigh = await picture(page, around(still));
+
+  expect(
+    differing(moverLow, moverHigh),
+    "the same moment of the scene, later in the show: the bob has moved",
+  ).toBeGreaterThan(200);
+  expect(differing(stillLow, stillHigh), "and what does not move has not").toBe(0);
+
+  // The same two clocks again are the same picture.
+  await showAt(page, moment, low);
+  expect(differing(await picture(page, around(mover)), moverLow), "the same two clocks").toBe(0);
+
+  // It is the show's clock that says where a loop is: a quarter of a bob on by it is the
+  // picture a quarter of a bob on by the scene's own, when the scene's is the only one.
+  await show(page, BOB_MS * 10.25);
+  expect(
+    differing(await picture(page, around(mover)), moverHigh),
+    "where the show's clock had it",
+  ).toBe(0);
+  // And with no clock of the show's, the scene's is the one, as it always was.
+  await show(page, moment);
+  expect(differing(await picture(page, around(mover)), moverLow), "the scene's own clock").toBe(0);
 });

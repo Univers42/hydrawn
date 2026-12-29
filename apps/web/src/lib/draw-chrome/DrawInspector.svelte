@@ -1,11 +1,8 @@
 <script lang="ts">
   import type {
+    ActPatch,
     Arrowhead,
     DrawElementStyle,
-    EnterKind,
-    EnterSpeed,
-    MotionAmount,
-    SceneTransition,
     SelectionStyle,
     StylePatch,
   } from "@osionos/draw-engine/types";
@@ -33,26 +30,12 @@
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
+  import AnimateRows from "./AnimateRows.svelte";
+  import SceneRows from "./SceneRows.svelte";
+  import type { PickRequest, Picking } from "./canvasPick.ts";
   import {
-    ANIMATE_COLUMNS,
     ARROW_TYPES,
     EDGES,
-    ENTER_KIND_OPTIONS,
-    ENTER_SPEED_OPTIONS,
-    ENTER_START_OPTIONS,
-    MOTION_AMOUNT_OPTIONS,
-    MOTION_KIND_OPTIONS,
-    MOTION_PACE_OPTIONS,
-    motionChoice,
-    motionKind,
-    type MotionChoice,
-    SCENE_HOLD_RANGE,
-    SCENE_SHOWS_OPTIONS,
-    SCENE_TRANSITION_OPTIONS,
-    enterStart,
-    holdSeconds,
-    readHold,
-    sceneShows,
     FIGURE_KIND_OPTIONS,
     FIGURE_RATIO_RANGE,
     FIGURE_SIDES_RANGE,
@@ -124,6 +107,12 @@
     onRecordingDownload = () => {},
     onRecordingRemove = () => {},
     onPlayScenes,
+    picking = null,
+    onPick = () => {},
+    shownAct = null,
+    onPreviewAct = () => {},
+    playingScene = false,
+    onPlayScene,
     onionSkin = false,
     onToggleOnionSkin = () => {},
     onNextFrame = () => {},
@@ -202,6 +191,18 @@
      * Unset where there is nothing to play it with.
      */
     onPlayScenes?: ((fromSelection: boolean) => void) | undefined;
+    /**
+     * The Animate section's part in picking a place on the board (`canvasPick.ts`): what
+     * the next click there is for, and a button asking for one or letting it go.
+     */
+    picking?: Picking | null;
+    onPick?: (request: PickRequest) => void;
+    /** The act whose pose the board shows, and a row asking for one — or a value tried. */
+    shownAct?: number | null;
+    onPreviewAct?: (index: number | null, draft?: ActPatch) => void;
+    /** One scene played where it is, from the Animate section; unset with no player. */
+    playingScene?: boolean;
+    onPlayScene?: ((frameId: string) => void) | undefined;
     /** Whether the frame before is ghosted under a flipbook's frame, and the switch for it. */
     onionSkin?: boolean;
     onToggleOnionSkin?: (on: boolean) => void;
@@ -379,24 +380,6 @@
   // holding both is one step of undo (`engine/style.rs` › `set_text_wrap`).
   function setWrap(next: TextWrap): void {
     run((e) => e.setTextWrap(next === "wrap"));
-  }
-
-  /**
-   * Sets one thing about how the selection moves and leaves the rest as it is. The engine
-   * takes the motion's kind with every write, so this says again the one the selection
-   * shares; with none to say (still, or moving in more than one way) there is nothing to
-   * set, and the rows that call this are not shown (`shapeActions.ts`).
-   */
-  function tuneMotion(patch: {
-    speed?: EnterSpeed;
-    amount?: MotionAmount;
-    together?: boolean;
-  }): void {
-    const kind = summary.enter?.motion ?? null;
-    if (kind === null) return;
-    run((e) =>
-      e.setMotion(kind, patch.speed ?? null, patch.amount ?? null, patch.together ?? null),
-    );
   }
 </script>
 
@@ -875,10 +858,11 @@
         {/if}
       </PanelSection>
       <!--
-        Ours: how the selection enters when its scene is played, how it keeps moving once
-        it has, and a scene's own timing (`docs/reference/playback.md`). The oracle animates
-        nothing. Each row writes through the engine as one step, and reads `summary` back
-        like every row above.
+        Ours: how the selection enters when its scene is played, its joint, how it keeps
+        moving once it has arrived and what it does once (`AnimateRows.svelte`), and a
+        scene's own timing (`docs/reference/playback.md`). The oracle animates nothing.
+        Each row writes through the engine as one step, and reads `summary` back like
+        every row above.
       -->
       {#if can.animate && summary.enter}
         <PanelSection
@@ -887,79 +871,17 @@
           collapsed={collapsed.includes("animate")}
           onToggle={onToggleSection}
         >
-          <InspectorRow label="Enter">
-            <InspectorSegmented
-              ariaLabel="How it enters"
-              options={ENTER_KIND_OPTIONS}
-              columns={ANIMATE_COLUMNS}
-              value={summary.enter.kind}
-              onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
-            />
-          </InspectorRow>
-          <InspectorRow label="Start">
-            <InspectorSegmented
-              ariaLabel="When it starts"
-              options={ENTER_START_OPTIONS}
-              value={enterStart(summary.enter.with)}
-              onPick={(v) => run((e) => e.setEntrance({ with: v === "with" }))}
-            />
-          </InspectorRow>
-          <InspectorRow label="Speed">
-            <InspectorSegmented
-              ariaLabel="How fast it enters"
-              options={ENTER_SPEED_OPTIONS}
-              value={summary.enter.speed}
-              onPick={(v) => run((e) => e.setEntrance({ speed: v as EnterSpeed }))}
-            />
-          </InspectorRow>
-          <p class="section-hint">Elements enter in the order they were drawn.</p>
-          <!--
-            What it keeps doing once it has arrived (`docs/reference/motion.md`). Still is
-            the absence of a motion, so it is pressed when nothing is set; a pace, an
-            amount and moving as one are a motion's own, and are there only when it moves.
-          -->
-          <InspectorRow label="Moves">
-            <InspectorSegmented
-              ariaLabel="How it moves"
-              options={MOTION_KIND_OPTIONS}
-              columns={ANIMATE_COLUMNS}
-              value={motionChoice(summary.enter)}
-              onPick={(v) => run((e) => e.setMotion(motionKind(v as MotionChoice)))}
-            />
-          </InspectorRow>
-          {#if can.motionPace}
-            <InspectorRow label="Pace">
-              <InspectorSegmented
-                ariaLabel="How fast it moves"
-                options={MOTION_PACE_OPTIONS}
-                value={summary.enter.motionSpeed}
-                onPick={(v) => tuneMotion({ speed: v as EnterSpeed })}
-              />
-            </InspectorRow>
-          {/if}
-          {#if can.motionAmount}
-            <InspectorRow label="Amount">
-              <InspectorSegmented
-                ariaLabel="How much it moves"
-                options={MOTION_AMOUNT_OPTIONS}
-                value={summary.enter.motionAmount}
-                onPick={(v) => tuneMotion({ amount: v as MotionAmount })}
-              />
-            </InspectorRow>
-          {/if}
-          {#if can.motionTogether}
-            <!-- Neither ticked nor clear when some of the group move as one and some alone. -->
-            <label class="check">
-              <input
-                type="checkbox"
-                checked={summary.enter.motionTogether === true}
-                indeterminate={summary.enter.motionTogether === null}
-                onchange={(event) => tuneMotion({ together: event.currentTarget.checked })}
-              />
-              <span>The whole group moves as one</span>
-            </label>
-          {/if}
-          <p class="section-hint">It moves once it has arrived, while its scene is played.</p>
+          <AnimateRows
+            enter={summary.enter}
+            wholeGroup={can.motionTogether}
+            {run}
+            {picking}
+            {onPick}
+            {shownAct}
+            {onPreviewAct}
+            {playingScene}
+            {onPlayScene}
+          />
         </PanelSection>
       {/if}
       {#if can.scene && summary.scene}
@@ -969,38 +891,8 @@
           collapsed={collapsed.includes("scene")}
           onToggle={onToggleSection}
         >
-          <InspectorRow label="Stays for (seconds)">
-            <input
-              type="number"
-              class="hold"
-              min={SCENE_HOLD_RANGE.min}
-              max={SCENE_HOLD_RANGE.max}
-              step={SCENE_HOLD_RANGE.step}
-              aria-label="How long the finished scene stays, in seconds"
-              placeholder="mixed"
-              value={holdSeconds(summary.scene.hold) ?? ""}
-              onchange={(event) => {
-                const hold = readHold(event.currentTarget.value);
-                if (hold !== null) run((e) => e.setSceneTiming({ hold }));
-              }}
-            />
-          </InspectorRow>
-          <InspectorRow label="Then">
-            <InspectorSegmented
-              ariaLabel="How it gives way to the next scene"
-              options={SCENE_TRANSITION_OPTIONS}
-              value={summary.scene.transition}
-              onPick={(v) => run((e) => e.setSceneTiming({ transition: v as SceneTransition }))}
-            />
-          </InspectorRow>
-          <InspectorRow label="Shows what it holds">
-            <InspectorSegmented
-              ariaLabel="Whether what it holds is drawn in"
-              options={SCENE_SHOWS_OPTIONS}
-              value={sceneShows(summary.scene.instant)}
-              onPick={(v) => run((e) => e.setSceneTiming({ instant: v === "instant" }))}
-            />
-          </InspectorRow>
+          <!-- Its timing: the rows a phone and a tablet show too (`SceneRows.svelte`). -->
+          <SceneRows scene={summary.scene} {run} />
           <!--
             The flipbook: the next frame beside this one, empty or a copy of it, and the
             frame before ghosted under each to draw over (`docs/reference/playback.md` ›
@@ -1272,26 +1164,6 @@
     accent-color: var(--accent);
   }
 
-  .section-hint {
-    margin: 0 0 12px;
-    font-size: 11px;
-    line-height: 1.4;
-    color: var(--muted);
-  }
-
-  .hold {
-    height: 28px;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--fg-strong);
-    font: inherit;
-    font-size: 12px;
-  }
-
   .play-here {
     width: 100%;
     height: 28px;
@@ -1352,7 +1224,6 @@
     outline-offset: 1px;
   }
 
-  .hold:focus-visible,
   .play-here:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;

@@ -26,7 +26,11 @@ export const MOBILE_STRIP_SLOT_WIDTH = MOBILE_ACTION_WIDTH + MOBILE_ACTION_GAP;
 
 /** What the strip can hold: stroke, background, the shape-trio popover, the arrow pair
  *  popover, the polygon toggle, the text popover, the figure popover, opacity and the
- *  layer popover — the oracle's left group, one button each. */
+ *  layer popover — the oracle's left group, one button each.
+ *
+ *  `animate` and `scene` are ours: the oracle animates nothing. They are the desktop
+ *  panel's Animate and Scene sections (`AnimateRows.svelte`, `SceneRows.svelte`), one
+ *  sheet each, and sit after the look and before the layer actions. */
 export type StripItem =
   | "stroke"
   | "background"
@@ -36,6 +40,8 @@ export type StripItem =
   | "text"
   | "figure"
   | "opacity"
+  | "animate"
+  | "scene"
   | "layer actions";
 
 export interface MobileActionBarPlan {
@@ -77,6 +83,9 @@ export function mobileActionBarPlan(width: number, actions: ShapeActions): Mobil
   }
   if (actions.figureKind) left.push("figure");
   if (actions.opacity) left.push("opacity");
+  // Ours. The engine says which: a thing that enters a scene, or frames that are scenes.
+  if (actions.animate) left.push("animate");
+  if (actions.scene) left.push("scene");
   if (actions.layers || actions.mirror || actions.group || actions.align || actions.distribute) {
     left.push("layer actions");
   }

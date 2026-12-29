@@ -37,6 +37,38 @@ well as the guard.
 | `overlay`    | inside a `role="dialog"` or a `role="menu"`            | the overlay              |
 | `board`      | anything else                                          | the board and the engine |
 
+## Escape while the panel has asked for a click, or plays a scene
+
+Two states of the surface take **Escape** ahead of everything else, and nothing but
+Escape:
+
+- **picking** — a button of the Animate section has asked for a click on the board
+  (`canvasPick.ts`, `docs/reference/rig.md` › "Picking a place on the board");
+- a scene **played from the panel** ("Play this scene").
+
+`onPickKeydown` is the first thing the chrome root's capture-phase `onkeydown` asks, and
+it stops the key there. It has to be ahead of the engine: with the keys on the board —
+where a mouse press on a panel button leaves them, since no panel button takes the focus —
+the engine's own Escape is `cancelPointer`, which ends in `clear_selection()`, and the row
+that was being set would go with the selection. So Escape leaves the picking or the show
+and **keeps what is selected**; a second Escape is the engine's own again.
+
+With the focus outside the chrome (on `<body>`), the root never sees the key and
+`onAppShortcut`'s Escape branch on the window does the same thing; nothing is selected
+away there either, because the engine does not hear a key the board does not hold.
+
+**The focus.** A picking started from the keyboard — Tab to the button, Enter — is handed
+back to that button on Escape, if it is still in the document: a press of the wheel on the
+board in between takes the keys to the board, and Escape brings them back. Started with
+the mouse, the focus never left where it was, and is left there. A picking that ends on
+its click leaves the keys on the board, where the click put them.
+
+Neither is in `shortcutRegistry.ts`, as the Escapes of the shape switch, of following and
+of a pending flowchart are not: the registry lists a chord a person can press at any time
+to do a named thing, and these are the way out of a state a button put them in, which the
+bar over the board says for itself ("— Esc to cancel"). `e2e/rigPanel.spec.ts` presses
+each.
+
 ## The target-relative guard, and what it does not cover
 
 `insideDialog` and `insideOverlay` (`shortcuts.ts`) both ask the same question in two

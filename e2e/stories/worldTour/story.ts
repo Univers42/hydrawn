@@ -1,4 +1,16 @@
-import { mia, pip } from "./cast.ts";
+import {
+  bows,
+  cheers,
+  lifted,
+  mia,
+  nods,
+  pip,
+  points,
+  speaks,
+  waves,
+  type Mia,
+  type Pip,
+} from "./cast.ts";
 import { INK, Pen, scene, type Entrance, type Motion, type Pt, type StoryElement } from "./pen.ts";
 
 /**
@@ -23,6 +35,13 @@ import { INK, Pen, scene, type Entrance, type Motion, type Pt, type StoryElement
  * drawing is not the only way to arrive: in Egypt the great pyramid is built, stone by
  * stone from the ground up. All of it is a word on an element — where a thing is at a
  * moment is the engine's.
+ *
+ * **And things happen once** (`docs/reference/rig.md`): at home Mia raises her arm to wave
+ * and it stays up, in France she points at the top of the tower, in Egypt Pip's head
+ * follows the pyramid up and lands on its cap as the cap does, in Japan she bows and comes
+ * back. Each is an act — a time and a turn — on one part of a figure whose parts are pinned
+ * to one another (`cast.ts`), and a mouth talks while its bubble is written and for a
+ * while after.
  */
 
 const SLOW = { speed: "slow" } as const;
@@ -34,6 +53,8 @@ const POP_WITH = { kind: "pop", with: true } as const;
 const BUILD = { kind: "build", speed: "slow" } as const;
 const DROP = { kind: "drop" } as const;
 const DROP_WITH = { kind: "drop", with: true } as const;
+/** Uncovered by a scribble, as a scratch card is. */
+const SCRATCH = { kind: "scratch" } as const;
 /** Water. */
 const WAVE: Motion = { kind: "wave" };
 
@@ -46,6 +67,13 @@ const GROUND = 592;
 const VIGNETTE = { about: [WIDE / 2, 400] as Pt, by: 0.66 };
 /** How long a finished scene is held. */
 const HOLD = 2400;
+
+/**
+ * When somebody speaks, in milliseconds after they arrived: their bubble is the next thing
+ * drawn, so their mouth opens as it starts to be. Mia stops when it is Pip's turn; Pip,
+ * who has the last word, goes on into the hold.
+ */
+const SAYS = { from: 100, mia: 1250, pip: 1900 } as const;
 
 /**
  * The sheet is well to the right of where a board opens, and the cover is where it opens:
@@ -64,22 +92,38 @@ const STOPS = {
 
 type Stop = keyof typeof STOPS;
 
+/** A country's scene: what is drawn in it, and the two of them as they are there. */
+interface Visit {
+  elements: StoryElement[];
+  her: Mia;
+  bird: Pip;
+  /** The bubble each of them speaks in. */
+  said: { her: StoryElement; bird: StoryElement };
+}
+
 /** A country's page: a pen whose drawing is a vignette in the middle of it. */
 const page = (stop: Stop, seed: number) =>
   new Pen(stop, STOPS[stop].x, STOPS[stop].y, seed, VIGNETTE);
 
-/** The ground: a wash of its colour, and the line of the horizon over it. */
+/**
+ * The ground: a patch of its colour, and the line of the horizon over it. A soft patch —
+ * its top goes where the horizon goes and its corners are round, as a marker leaves them.
+ */
 function ground(pen: Pen, colour: string): void {
   pen.together("ground", () => {
-    pen.wash(
+    pen.patch(
       [
-        [14, GROUND],
-        [WIDE - 14, GROUND - 6],
+        [14, GROUND + 2],
+        [380, GROUND - 5],
+        [860, GROUND + 3],
+        [WIDE - 14, GROUND - 4],
         [WIDE - 14, TALL - 14],
+        [860, TALL - 8],
+        [380, TALL - 12],
         [14, TALL - 14],
       ],
+      44,
       colour,
-      { sharp: true },
     );
     pen.line([
       [14, GROUND + 2],
@@ -263,7 +307,7 @@ function world(): StoryElement[] {
 }
 
 /** Scene 2 — home: a house, a suitcase, and an idea. */
-function home(): StoryElement[] {
+function home(): Visit {
   const pen = page("home", 22);
   ground(pen, "#d8f5a2");
   pen.together("house", () => {
@@ -337,16 +381,33 @@ function home(): StoryElement[] {
       [534, 520],
     ]);
   });
-  mia(pen, 700, GROUND, 1, "wave", true);
-  pip(pen, 960, GROUND, -1, "stand");
   pen.tag(120, 150, "Home", 40);
-  pen.say(560, 150, "Let's see\nthe world!", [700, 324], { size: 30 });
-  pen.say(900, 360, "Chirp!", [950, 486], { size: 30 });
-  return pen.elements;
+  // She raises her arm to wave as she says it, and it stays up, the hand waving.
+  const her = mia(pen, 700, GROUND, 1, { speaking: true, waving: true });
+  waves(pen, her, 150);
+  const spoken = pen.say(560, 150, "Let's see\nthe world!", [700, 324], { size: 30 });
+  speaks(pen, her, SAYS.from, SAYS.mia);
+  // And Pip answers, with a nod for each half of it.
+  const bird = pip(pen, 960, GROUND, -1, { speaking: true });
+  const chirped = pen.say(900, 340, "Chirp!", [946, 462], { size: 30 });
+  speaks(pen, bird, SAYS.from, SAYS.pip);
+  pen.acts(bird.head, nods(bird, 250));
+  return { elements: pen.elements, her, bird, said: { her: spoken, bird: chirped } };
 }
 
+/** The top of the tower, where its mast ends: what Mia points at. */
+export const TOWER_TOP: Pt = [330, 66];
+
+/**
+ * The two turns of Mia's arm that point it at `TOWER_TOP`: her upper arm's, and her
+ * forearm's on it. **The engine's**, from "Reach for…" at that place (`reachActAt`), and
+ * written here as a person's panel would hold them. `worldTour.spec.ts` asks the engine
+ * for them again and fails when these are not its answer.
+ */
+export const POINTS_AT_THE_TOP = [107.6, 36.8] as const;
+
 /** Scene 3 — France: the Eiffel Tower. */
-function france(): StoryElement[] {
+function france(): Visit {
   const pen = page("france", 33);
   ground(pen, "#e9ecef");
   // The tower: its outline and its ironwork, one drawing.
@@ -407,8 +468,8 @@ function france(): StoryElement[] {
   pen.together(
     "sky",
     () => {
-      cloud(pen, 560, 90, { kind: "drift" });
-      cloud(pen, 900, 150, { kind: "drift", amount: "big" });
+      cloud(pen, 700, 84, { kind: "drift" });
+      cloud(pen, 930, 150, { kind: "drift", amount: "big" });
     },
     WITH,
   );
@@ -436,20 +497,55 @@ function france(): StoryElement[] {
     WITH,
     { kind: "sway" },
   );
-  mia(pen, 700, GROUND, -1, "point", true);
-  pip(pen, 940, GROUND, -1, "flap");
-  pen.tag(420, 90, "France", 40);
-  pen.tag(420, 170, "Eiffel Tower: 330 m");
-  pen.say(600, 220, "Bonjour!", [700, 324], { size: 30 });
-  pen.say(900, 350, "So tall!", [934, 486], { size: 28 });
-  return pen.elements;
+  pen.tag(420, 60, "France", 40);
+  // How tall: scratched out from under a scribble.
+  pen.tag(420, 136, "Eiffel Tower: 330 m", 26, { enter: SCRATCH });
+  // She points at the top of it.
+  const her = mia(pen, 700, GROUND, -1, { speaking: true });
+  points(pen, her, 150, POINTS_AT_THE_TOP);
+  const spoken = pen.say(600, 220, "Bonjour!", [700, 324], { size: 30 });
+  speaks(pen, her, SAYS.from, SAYS.mia);
+  const bird = pip(pen, 940, GROUND, -1, { pose: "flap", speaking: true });
+  const chirped = pen.say(900, 330, "So tall!", [928, 462], { size: 28 });
+  speaks(pen, bird, SAYS.from, SAYS.pip);
+  pen.acts(bird.head, nods(bird, 250));
+  return { elements: pen.elements, her, bird, said: { her: spoken, bird: chirped } };
 }
 
+/**
+ * Egypt, counted from when Pip arrived: when the cap of the great pyramid sets off for
+ * its place, and when Pip's own bubble starts to be drawn. Read off the engine's timeline
+ * for the scene; `worldTour.spec.ts` holds the story to them on the canvas.
+ */
+const WATCHED = { cap: 1740, says: 4200 } as const;
+
 /** Scene 4 — Egypt: the pyramids. */
-function egypt(): StoryElement[] {
+function egypt(): Visit {
   const pen = page("egypt", 44);
   ground(pen, "#ffe8a3");
   sun(pen, 1170, 110, 46, "#ffd43b");
+  // A smaller pyramid further off, which is dropped into place: its lit face and the one
+  // in shadow at the same moment, so it lands as one thing. Not a group — a group that
+  // drops, drops piece by piece. It is there first, because Pip is on it to watch the
+  // great one go up.
+  pen.block(
+    [
+      [520, GROUND],
+      [690, 370],
+      [752, GROUND],
+    ],
+    { fill: "#ffe066", enter: DROP },
+  );
+  pen.block(
+    [
+      [752, GROUND],
+      [690, 370],
+      [860, GROUND],
+    ],
+    { fill: "#fab005", enter: DROP_WITH },
+  );
+  palm(pen, 1160);
+  const bird = pip(pen, 690, 372, -1, { speaking: true });
   // The great pyramid is not drawn: it is built. Six courses of stone, the lowest first
   // and the cap last, each one a lit block and the block of the side in shadow, in one
   // group that enters with `build` — so each rises into its place from under the one
@@ -498,37 +594,29 @@ function egypt(): StoryElement[] {
     },
     BUILD,
   );
-  // And a smaller one further off, which is dropped into place: its lit face and the one
-  // in shadow at the same moment, so it lands as one thing. Not a group — a group that
-  // drops, drops piece by piece.
-  pen.block(
-    [
-      [520, GROUND],
-      [690, 370],
-      [752, GROUND],
-    ],
-    { fill: "#ffe066", enter: DROP },
-  );
-  pen.block(
-    [
-      [752, GROUND],
-      [690, 370],
-      [860, GROUND],
-    ],
-    { fill: "#fab005", enter: DROP_WITH },
-  );
-  palm(pen, 1160);
-  mia(pen, 930, GROUND + 10, -1, "point", true);
-  pip(pen, 690, 372, 1, "stand", true);
   pen.tag(700, 70, "Egypt", 40);
   pen.tag(700, 150, "4,500 years old");
-  pen.say(820, 230, "Wow!", [924, 336], { size: 30 });
-  pen.say(470, 190, "Older than\ngrandma!", [680, 276], { size: 24 });
-  return pen.elements;
+  // "Wow!": she throws her arms up, past where they end.
+  const her = mia(pen, 930, GROUND + 10, -1, { speaking: true });
+  cheers(pen, her, 80, true);
+  const spoken = pen.say(820, 230, "Wow!", [924, 336], { size: 30 });
+  speaks(pen, her, SAYS.from, SAYS.mia);
+  const chirped = pen.say(430, 130, "Older than\ngrandma!", [660, 252], { size: 24 });
+  // Pip was there before the first stone. Its head goes down to where that is laid, comes
+  // up with the courses, and lands on the cap as the cap does — every time counted from
+  // when Pip arrived, which is why Pip is drawn before the pyramid and not after it.
+  speaks(pen, bird, WATCHED.says, WATCHED.says + 1900);
+  pen.acts(bird.head, [
+    { at: 100, over: 350, turn: lifted(bird, -36) },
+    { at: 500, over: 1200, turn: lifted(bird, 2) },
+    { at: WATCHED.cap, over: 500, turn: lifted(bird, 16), ease: "bounce" },
+    ...nods(bird, WATCHED.says + 150),
+  ]);
+  return { elements: pen.elements, her, bird, said: { her: spoken, bird: chirped } };
 }
 
 /** Scene 5 — Japan: Mount Fuji and a torii gate. */
-function japan(): StoryElement[] {
+function japan(): Visit {
   const pen = page("japan", 55);
   ground(pen, "#d3f9d8");
   // The red sun, rising behind the mountain.
@@ -629,30 +717,36 @@ function japan(): StoryElement[] {
       motion: [drift, bob],
     });
   });
-  mia(pen, 760, GROUND + 14, -1, "point", true);
-  // Pip has found a perch.
-  pip(pen, 1050, 322, -1, "stand", true);
   pen.tag(420, 60, "Japan", 40);
   pen.tag(420, 140, "Fuji: a sleeping volcano");
-  pen.say(600, 220, "Konnichiwa!", [752, 340], { size: 26 });
-  pen.say(1090, 130, "Shhh...", [1050, 216], { size: 26 });
-  return pen.elements;
+  // She bows as she says it, and comes back.
+  const her = mia(pen, 760, GROUND + 14, -1, { speaking: true });
+  bows(pen, her, 250);
+  const spoken = pen.say(600, 220, "Konnichiwa!", [752, 340], { size: 26 });
+  speaks(pen, her, SAYS.from, SAYS.mia);
+  // Pip has found a perch, and looks down from it.
+  const bird = pip(pen, 1050, 322, -1, { speaking: true });
+  const chirped = pen.say(1090, 110, "Shhh...", [1068, 204], { size: 26 });
+  speaks(pen, bird, SAYS.from, SAYS.pip);
+  pen.acts(bird.head, [{ at: 150, over: 300, turn: lifted(bird, -14) }]);
+  return { elements: pen.elements, her, bird, said: { her: spoken, bird: chirped } };
 }
 
 /** Scene 6 — Brazil: the sea, the Sugarloaf, and a dance. */
-function brazil(): StoryElement[] {
+function brazil(): Visit {
   const pen = page("brazil", 66);
   // The sea first, then the beach over the front of it. Water moves like water: a crest
   // travels along its edge, and along each of the waves drawn on it.
-  pen.wash(
+  pen.patch(
     [
       [14, 430],
       [WIDE - 14, 424],
-      [WIDE - 14, GROUND - 2],
-      [14, GROUND - 2],
+      [WIDE - 14, GROUND + 30],
+      [14, GROUND + 30],
     ],
+    36,
     "#a5d8ff",
-    { sharp: true, motion: WAVE },
+    { motion: WAVE },
   );
   ground(pen, "#ffec99");
   sun(pen, 1090, 150, 58, "#ffd43b");
@@ -708,21 +802,25 @@ function brazil(): StoryElement[] {
     pen.round(470, GROUND + 40, 24, 24, { fill: "#ffffff", width: 3 });
     pen.dot(470, GROUND + 40, 8);
   });
-  // "Cha-cha!": the two of them dance, to the same beat.
-  mia(pen, 700, GROUND + 56, 1, "cheer", true, true);
-  pip(pen, 930, GROUND + 56, -1, "flap", true, true);
-  // Music in the air.
-  const notes: Pt[] = [
-    [830, 360],
-    [1020, 330],
-    [1070, 430],
-  ];
-  notes.forEach(([nx, ny], index) => note(pen, nx, ny, index === 0 ? POP : POP_WITH));
   pen.tag(420, 60, "Brazil", 40);
   pen.tag(420, 140, "Rio: samba by the sea");
-  pen.say(600, 250, "Olá!", [700, 384], { size: 30 });
-  pen.say(890, 430, "Cha-cha!", [926, 546], { size: 24 });
-  return pen.elements;
+  // "Cha-cha!": the two of them dance, to the same beat, their legs stepping on opposite
+  // ones. She throws her arms up first.
+  const her = mia(pen, 700, GROUND + 56, 1, { speaking: true, dancing: true });
+  cheers(pen, her, 100);
+  const spoken = pen.say(600, 250, "Olá!", [700, 384], { size: 30 });
+  speaks(pen, her, SAYS.from, SAYS.mia);
+  const bird = pip(pen, 930, GROUND + 56, -1, { pose: "flap", speaking: true, dancing: true });
+  const chirped = pen.say(890, 408, "Cha-cha!", [924, 518], { size: 24 });
+  speaks(pen, bird, SAYS.from, SAYS.pip);
+  // Music in the air.
+  const notes: Pt[] = [
+    [830, 350],
+    [1020, 320],
+    [1110, 440],
+  ];
+  notes.forEach(([nx, ny], index) => note(pen, nx, ny, index === 0 ? POP : POP_WITH));
+  return { elements: pen.elements, her, bird, said: { her: spoken, bird: chirped } };
 }
 
 /** Scene 7 — the whole sheet again, with every stop drawn on it. */
@@ -755,8 +853,9 @@ function cover(): StoryElement[] {
   pen.write(474, 392, "Open the Board panel (top right), then press Play.", 20, {
     stroke: "#1971c2",
   });
-  mia(pen, 1010, 700, -1, "wave");
-  pip(pen, 1140, 700, -1, "flap");
+  // Nothing in no scene moves, so here the arm that waves is drawn waving.
+  mia(pen, 1010, 700, -1, { pose: "wave" });
+  pip(pen, 1140, 700, -1, { pose: "flap" });
   return pen.elements;
 }
 
@@ -777,12 +876,38 @@ export function worldTour(): { type: "osidraw"; version: 1; elements: StoryEleme
       scene("end", "The end", SHEET, 6, { hold: 4000 }),
       ...cover(),
       ...world(),
-      ...home(),
-      ...france(),
-      ...egypt(),
-      ...japan(),
-      ...brazil(),
+      ...home().elements,
+      ...france().elements,
+      ...egypt().elements,
+      ...japan().elements,
+      ...brazil().elements,
       ...end(),
     ],
   };
+}
+
+/**
+ * The two travellers as they are at each stop, by the names `cast.ts` gives their parts:
+ * for the spec that checks on the canvas what a script cannot be trusted with — that a
+ * hand goes where its arm goes, that a raised arm stays up. The same script run again is
+ * the same drawing, so these are the elements of `worldTour()`.
+ */
+export function travellers(): Record<Stop, Omit<Visit, "elements">> {
+  const of = ({ her, bird, said }: Visit) => ({ her, bird, said });
+  return {
+    home: of(home()),
+    france: of(france()),
+    egypt: of(egypt()),
+    japan: of(japan()),
+    brazil: of(brazil()),
+  };
+}
+
+/** Where a place said in a country's own scene is on the board: through its vignette. */
+export function onTheBoard(stop: Stop, [x, y]: Pt): Pt {
+  const { about, by } = VIGNETTE;
+  return [
+    STOPS[stop].x + about[0] + (x - about[0]) * by,
+    STOPS[stop].y + about[1] + (y - about[1]) * by,
+  ];
 }

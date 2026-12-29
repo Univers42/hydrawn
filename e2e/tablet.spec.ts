@@ -1,5 +1,12 @@
-import { expect, type Page, test } from "@playwright/test";
-import { openBoard } from "./board.ts";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import {
+  openBoard,
+  rectangleElement,
+  sceneElements,
+  selection,
+  waitForCameraLanded,
+  type SceneElement,
+} from "./board.ts";
 
 /**
  * The tablet layout.
@@ -226,6 +233,185 @@ for (const viewport of TABLETS) {
     });
   });
 }
+
+/**
+ * The Animate and Scene popovers (`docs/reference/mobile.md` › "Animate and Scene"), by
+ * touch: a scene with two boxes grouped as a figure, and an arm whose left end lies over
+ * the body, so a joint put on that end is pinned to the body.
+ */
+const SCENE_FRAME = {
+  ...rectangleElement("scene", -160, -200),
+  type: "frame",
+  width: 320,
+  height: 300,
+  name: "One",
+} as SceneElement;
+
+const part = (
+  id: string,
+  at: { x: number; y: number; width: number; height: number },
+  more: Partial<SceneElement> = {},
+): SceneElement =>
+  ({
+    ...rectangleElement(id, at.x, at.y),
+    ...at,
+    backgroundColor: "#a5d8ff",
+    fillStyle: "solid",
+    frameId: "scene",
+    ...more,
+  }) as SceneElement;
+
+const BODY = part("body", { x: -120, y: -100, width: 90, height: 140 });
+const ARM = part("arm", { x: -40, y: -70, width: 150, height: 20 });
+const FEET = [
+  part("left", { x: -120, y: 50, width: 40, height: 30 }, { groupIds: ["feet"] }),
+  part("right", { x: -70, y: 50, width: 40, height: 30 }, { groupIds: ["feet"] }),
+];
+const RIG = [SCENE_FRAME, BODY, ARM, ...FEET];
+
+test.describe("tablet 820×1180, Animate and Scene by touch", () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+
+  async function openRig(page: Page, ids: string[]): Promise<void> {
+    await openBoard(page, "small", { scene: RIG });
+    await page.evaluate(() => window.__drawEngine!.zoomToFit());
+    await waitForCameraLanded(page);
+    await page.evaluate((which) => window.__drawEngine!.select(which), ids);
+  }
+
+  const column = (page: Page) => page.getByRole("complementary", { name: "Style panel" });
+
+  async function openPopover(page: Page, name: string): Promise<Locator> {
+    await column(page).getByRole("button", { name, exact: true }).tap();
+    const popover = page.getByRole("dialog", { name, exact: true });
+    await expect(popover, `the ${name} popover`).toBeVisible();
+    return popover;
+  }
+
+  const choice = (popover: Locator, group: string, name: string) =>
+    popover.getByRole("group", { name: group }).getByRole("button", { name, exact: true });
+
+  const elementById = async (page: Page, id: string) =>
+    (await sceneElements(page)).find((element) => element.id === id)!;
+
+  /** Where a point of the board is on the screen: the engine's camera, on the canvas's box. */
+  const onScreen = (page: Page, world: { x: number; y: number }) =>
+    page.evaluate((at) => {
+      const engine = window.__drawEngine!;
+      const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+      const { x, y, scale } = engine.camera;
+      return { x: canvas.left + at.x * scale + x, y: canvas.top + at.y * scale + y };
+    }, world);
+
+  const pickBar = (page: Page) => page.locator(".pick-hint");
+
+  test("the Animate popover's rows write what they say, a group moves as one, and it stays on the screen", async ({
+    page,
+  }) => {
+    await openRig(page, ["left", "right"]);
+    const popover = await openPopover(page, "Animate");
+
+    await choice(popover, "How it enters", "Pop").tap();
+    await choice(popover, "When it starts", "With").tap();
+    await choice(popover, "How fast it enters", "Fast").tap();
+    for (const id of ["left", "right"]) {
+      expect((await elementById(page, id)).enter).toEqual({
+        kind: "pop",
+        speed: "fast",
+        with: true,
+      });
+    }
+
+    await choice(popover, "How it moves", "Bob").tap();
+    await choice(popover, "How fast it moves", "Slow").tap();
+    await choice(popover, "How much it moves", "Small").tap();
+    await popover.getByRole("checkbox", { name: "The whole group moves as one" }).check();
+    for (const id of ["left", "right"]) {
+      expect((await elementById(page, id)).motion).toEqual([
+        { kind: "bob", speed: "slow", amount: "small", together: true },
+      ]);
+    }
+
+    // The simplest acts: when, the turn, and Remove.
+    await popover.getByRole("button", { name: "+ Add an act" }).tap();
+    const act = popover.getByRole("group", { name: "Act 1" });
+    const after = act.getByLabel("After, in seconds");
+    await after.fill("2");
+    await after.blur();
+    const turn = act.getByLabel("Turn, in degrees");
+    await turn.fill("-25");
+    await turn.blur();
+    await expect
+      .poll(async () => (await elementById(page, "left")).acts)
+      .toEqual([{ at: 2000, turn: -25 }]);
+    await expect(act.getByLabel("Over, in seconds"), "a wider screen's").toHaveCount(0);
+    await expect(popover.getByRole("button", { name: "+ It also…" })).toHaveCount(0);
+
+    // Every row of it, and the popover is still on the screen: it was placed for a few.
+    await choice(popover, "Presets", "Wave hello").tap();
+    const size = page.viewportSize()!;
+    const box = (await popover.boundingBox())!;
+    expect(box.y, "the popover's top edge").toBeGreaterThanOrEqual(-0.5);
+    expect(box.y + box.height, "the popover's bottom edge").toBeLessThanOrEqual(size.height + 0.5);
+    expect(box.x + box.width, "the popover's right edge").toBeLessThanOrEqual(size.width + 0.5);
+    expect(
+      await popover.evaluate((node) => node.scrollWidth - node.clientWidth),
+      "no row is wider than the popover",
+    ).toBeLessThanOrEqual(0);
+    const cut = await popover.evaluate((node) =>
+      Array.from(node.querySelectorAll("button"))
+        .filter((button) => button.scrollWidth > button.clientWidth)
+        .map((button) => button.textContent?.trim()),
+    );
+    expect(cut, "a word wider than its button").toEqual([]);
+  });
+
+  test("a joint is placed by a tap on the board, and the tap is the popover's alone", async ({
+    page,
+  }) => {
+    await openRig(page, ["arm"]);
+    let popover = await openPopover(page, "Animate");
+    await popover.getByRole("button", { name: "Place its joint" }).tap();
+    await expect(popover, "out of the way of the board").toBeHidden();
+    await expect(pickBar(page)).toContainText("Tap where it turns");
+    await expect(pickBar(page).getByRole("button", { name: "Cancel" })).toBeVisible();
+
+    const at = await onScreen(page, { x: -35, y: -60 });
+    await page.touchscreen.tap(at.x, at.y);
+    await expect
+      .poll(async () => (await elementById(page, "arm")).joint, {
+        message: "the joint is where the finger was, pinned to what is under it",
+      })
+      .toEqual({ x: 5, y: 10, to: "body" });
+    await expect(pickBar(page), "one tap, and it is over").toHaveCount(0);
+    expect(await selection(page), "the tap selected nothing else").toEqual(["arm"]);
+    expect((await sceneElements(page)).length, "and drew nothing").toBe(RIG.length);
+
+    popover = await openPopover(page, "Animate");
+    await expect(popover.getByRole("group", { name: "Its joint" })).toContainText(
+      "pinned to the rectangle under it",
+    );
+    await choice(popover, "How far it trails behind", "A little").tap();
+    expect((await elementById(page, "arm")).joint).toEqual({
+      x: 5,
+      y: 10,
+      to: "body",
+      loose: 120,
+    });
+  });
+
+  test("a frame's Scene popover sets how long it stays and how it gives way", async ({ page }) => {
+    await openRig(page, ["scene"]);
+    await expect(column(page).getByRole("button", { name: "Animate", exact: true })).toHaveCount(0);
+    const popover = await openPopover(page, "Scene");
+    const hold = popover.getByLabel("How long the finished scene stays, in seconds");
+    await hold.fill("2.5");
+    await hold.blur();
+    await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ hold: 2500 });
+    await choice(popover, "How it gives way to the next scene", "Cut").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ hold: 2500, transition: "cut" });
+  });
+});
 
 test.describe("desktop 1280×800", () => {
   test.use({ viewport: { width: 1280, height: 800 } });

@@ -176,8 +176,10 @@ const figureSchema = z.object({
  * animation. The lists mirror the engine's `ENTER_KINDS`, `ENTER_SPEEDS` and
  * `SCENE_TRANSITIONS` (`engine/src/types.ts`).
  *
- * The last four entrances move a thing into its place rather than drawing it: it is built
- * up from below, dropped from above, slid in from the side, or grown from its base.
+ * Four entrances move a thing into its place rather than drawing it: it is built up from
+ * below, dropped from above, slid in from the side, or grown from its base. And `scratch`
+ * neither draws nor moves it: it is whole from the first moment and covered, and a scribble
+ * uncovers it.
  */
 export const ENTER_KINDS = [
   "draw",
@@ -188,6 +190,7 @@ export const ENTER_KINDS = [
   "drop",
   "slide",
   "grow",
+  "scratch",
 ] as const;
 export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
 export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
@@ -215,9 +218,11 @@ export const MOTION_KINDS = [
   "spin",
   "pulse",
   "boil",
+  "talk",
+  "blink",
 ] as const;
 export const MOTION_AMOUNTS = ["small", "normal", "big"] as const;
-/** The most motions one element carries: the panel writes one, a script may write three. */
+/** The most motions one element carries: the panel has a row for each. */
 export const MAX_MOTIONS = 3;
 
 const entranceSchema = z.object({
@@ -230,13 +235,90 @@ const entranceSchema = z.object({
  * One motion. `kind` is required — a motion with none says nothing — and the rest are
  * optional and undefaulted, as the engine stores them: an absent speed or amount is
  * `normal`, an absent `together` is `false` (the element moves by itself, not its group as
- * one body), and none of them is written for an element that left it at that.
+ * one body), an absent `offset` is 0, and none of them is written for an element that left
+ * it at that.
+ *
+ * `offset` is how far into its cycle the motion already is when the clock starts, as a
+ * share of one cycle: two legs with the same swing, one of them at 0.5, step. Declared, or
+ * the schema would strip it and they would swing together after a reload.
  */
 const motionSchema = z.object({
   kind: z.enum(MOTION_KINDS),
   speed: z.enum(ENTER_SPEEDS).optional(),
   amount: z.enum(MOTION_AMOUNTS).optional(),
   together: z.boolean().optional(),
+  offset: finite.min(0).max(1).optional(),
+});
+
+/**
+ * Rig (`engine/crates/draw-engine/src/scene/rig.rs`, `docs/reference/rig.md`): the point
+ * an element turns about, what it is pinned to, and what it does once. No oracle. The
+ * limits mirror the engine's, which reads a value outside them as the nearest inside and
+ * never writes one.
+ */
+export const ACT_EASES = ["bounce"] as const;
+/** The most acts one element has. */
+export const MAX_ACTS = 8;
+/** The latest an act begins after its element arrived, and the longest it takes, in ms. */
+export const MAX_ACT_AT_MS = 600_000;
+export const MAX_ACT_OVER_MS = 60_000;
+/** The furthest an act turns a thing either way, in degrees: four times round. */
+export const MAX_ACT_TURN = 1440;
+export const MIN_ACT_SCALE = 0.05;
+export const MAX_ACT_SCALE = 20;
+/** The longest a thing trails behind what it is pinned to, in ms. */
+export const MAX_LOOSE_MS = 1000;
+/** How often acts may start over: from a fifth of a second to the longest list there is. */
+export const MIN_ACTS_EVERY_MS = 200;
+export const MAX_ACTS_EVERY_MS = MAX_ACT_AT_MS + MAX_ACT_OVER_MS;
+
+/**
+ * A joint: `x`, `y` in the element's own unrotated coordinates, as its points are; `to`
+ * the id of the element it is pinned to; `loose` how many milliseconds it trails behind
+ * that. Only the place is required. `to` is an id and nothing more is asked of it here:
+ * one that names nothing is read as pinned to nothing, which is how a pinned thing
+ * outlives what it was pinned to.
+ */
+const jointSchema = z.object({
+  x: finite,
+  y: finite,
+  to: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+  loose: finite.min(0).max(MAX_LOOSE_MS).optional(),
+});
+
+/** The most samples a cut stroke keeps from past one of its cut ends. */
+export const MAX_CUT_SAMPLES = 2;
+
+const cutSamples = z.array(point).min(1).max(MAX_CUT_SAMPLES).optional();
+
+/**
+ * What a freehand stroke cut in two at a joint keeps of the stroke it was: the samples
+ * that were past each cut end — `before` its first point, `after` its last — in its own
+ * coordinates, as its points are. The engine makes the ink at the cut from them, so the
+ * two pieces at rest are drawn as the one stroke was. An end that was not cut has none,
+ * and neither list is ever empty.
+ */
+const cutSchema = z.object({
+  before: cutSamples,
+  after: cutSamples,
+});
+
+/**
+ * One act: `at` is required — an act with no time happens never — and the rest are
+ * optional and undefaulted, as the engine stores them: an absent `over` is 400 ms, an
+ * absent `turn`, `dx` or `dy` is 0, an absent `scale` is 1, an absent `seen` is true, and
+ * an absent `ease` is the smooth step. `dx` and `dy` are lengths like `x` and `y`: any
+ * finite number.
+ */
+const actSchema = z.object({
+  at: finite.min(0).max(MAX_ACT_AT_MS),
+  over: finite.min(0).max(MAX_ACT_OVER_MS).optional(),
+  turn: finite.min(-MAX_ACT_TURN).max(MAX_ACT_TURN).optional(),
+  dx: finite.optional(),
+  dy: finite.optional(),
+  scale: finite.min(MIN_ACT_SCALE).max(MAX_ACT_SCALE).optional(),
+  seen: z.boolean().optional(),
+  ease: z.enum(ACT_EASES).optional(),
 });
 
 const sceneTimingSchema = z.object({
@@ -369,6 +451,16 @@ export const drawElementSchema = z.object({
   // exactly as it did, and declared, or the schema would strip it and everything set
   // moving would be still after a reload.
   motion: z.array(motionSchema).max(MAX_MOTIONS).optional(),
+  // Where an element turns about and what it is pinned to, what it does once, and how
+  // often that starts over. Once more: optional and undefaulted, so a board saved before
+  // a rig existed reads exactly as it did, and declared, or the schema would strip them
+  // and every arm would hang still from the middle of its box after a reload.
+  joint: jointSchema.optional(),
+  acts: z.array(actSchema).max(MAX_ACTS).optional(),
+  actsEvery: finite.min(MIN_ACTS_EVERY_MS).max(MAX_ACTS_EVERY_MS).optional(),
+  // What a stroke cut at a joint keeps of the stroke it was. Stripped, each piece would
+  // be inked as a stroke of its own after a reload and the cut would show.
+  cut: cutSchema.optional(),
   // The picture an image element shows. Without it here zod stripped it on the way in,
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.

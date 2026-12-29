@@ -119,6 +119,13 @@ declare global {
       /** Places a scene document's elements as the Mermaid dialog's Insert does. */
       insertJson(json: string, at?: { x: number; y: number }): boolean;
       zoomToFitSelection(): void;
+      /** Fits the whole drawing in the view, as the zoom bar's button does. */
+      zoomToFit(): void;
+      /**
+       * Shows a scene `tMs` after it began, `showMs` after the show did; with no `showMs`
+       * the scene's clock runs the loops too (`docs/reference/motion.md` › "Two clocks").
+       */
+      setPlayback(frameId: string, tMs: number, showMs?: number): void;
       clearSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
       canConvertSelection(): boolean;
@@ -172,7 +179,31 @@ export interface SceneElement {
   pathStep?: number;
   enter?: { kind?: string; speed?: string; with?: boolean };
   /** How it keeps moving once it has arrived; absent on what nobody set moving. */
-  motion?: { kind: string; speed?: string; amount?: string; together?: boolean }[];
+  motion?: {
+    kind: string;
+    speed?: string;
+    amount?: string;
+    together?: boolean;
+    /** A share of the motion's cycle it starts at, 0 to 1; absent is 0. */
+    offset?: number;
+  }[];
+  /** The point it turns about, in its own coordinates, and the id of what it is pinned to. */
+  joint?: { x: number; y: number; to?: string; loose?: number };
+  /** What it does once, at a time (ms) after it has arrived. */
+  acts?: {
+    at: number;
+    over?: number;
+    turn?: number;
+    dx?: number;
+    dy?: number;
+    scale?: number;
+    seen?: boolean;
+    ease?: string;
+  }[];
+  /** Milliseconds after which its acts start over. */
+  actsEvery?: number;
+  /** What a stroke cut at a joint keeps of the stroke it was: the samples past each cut end. */
+  cut?: { before?: [number, number][]; after?: [number, number][] };
   scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;

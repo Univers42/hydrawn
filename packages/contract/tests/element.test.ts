@@ -396,7 +396,22 @@ describe("the entrances that move a thing into its place", () => {
       "drop",
       "slide",
       "grow",
+      "scratch",
     ]);
+  });
+
+  it("accepts scratch, the entrance that uncovers a thing, and carries it through", () => {
+    // Whole from the first moment and covered, then scratched out: it draws nothing and
+    // moves nothing, so it is the last word of the list and not one of the four above.
+    for (const enter of [{ kind: "scratch" }, { kind: "scratch", speed: "slow", with: true }]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, enter });
+      expect(parsed.success, JSON.stringify(enter)).toBe(true);
+      if (parsed.success) expect(parsed.data.enter).toEqual(enter);
+    }
+    expect(contract.ENTER_KINDS.at(-1)).toBe("scratch");
+    for (const kind of ["Scratch", "scratched", "scribble"]) {
+      expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(false);
+    }
   });
 
   it("still refuses a way of arriving it does not know", () => {
@@ -409,7 +424,20 @@ describe("the entrances that move a thing into its place", () => {
 
 describe("motion: what has arrived can keep moving", () => {
   const shape = element({ type: "freedraw", points: [[0, 0] as [number, number], [40, 10]] });
-  const KINDS = ["sway", "bob", "drift", "wave", "swing", "flap", "dance", "spin", "pulse", "boil"];
+  const KINDS = [
+    "sway",
+    "bob",
+    "drift",
+    "wave",
+    "swing",
+    "flap",
+    "dance",
+    "spin",
+    "pulse",
+    "boil",
+    "talk",
+    "blink",
+  ];
   const AMOUNTS = ["small", "normal", "big"];
 
   it("exports its lists beside the entrance's, in the design's order", () => {
@@ -502,6 +530,36 @@ describe("motion: what has arrived can keep moving", () => {
     }
   });
 
+  it("carries an offset through: a share of the motion's cycle, from 0 to 1", () => {
+    // Stripped, two legs told to step would swing together after a reload.
+    for (const offset of [0, 0.25, 0.5, 1]) {
+      const motion = [{ kind: "swing", offset }];
+      const parsed = drawElementSchema.safeParse({ ...shape, motion });
+      expect(parsed.success, String(offset)).toBe(true);
+      if (parsed.success) expect(parsed.data.motion, String(offset)).toEqual(motion);
+    }
+    const whole = [{ kind: "blink", speed: "slow", amount: "big", together: true, offset: 0.5 }];
+    expect(drawElementSchema.parse({ ...shape, motion: whole }).motion).toEqual(whole);
+  });
+
+  it("refuses an offset that is not a share of a cycle", () => {
+    for (const offset of [
+      -0.01,
+      1.01,
+      2,
+      "0.5",
+      true,
+      null,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, motion: [{ kind: "swing", offset }] }).success,
+        String(offset),
+      ).toBe(false);
+    }
+  });
+
   it("refuses a together that is not a boolean", () => {
     for (const together of ["true", 1, 0, null, "yes"]) {
       expect(
@@ -525,6 +583,11 @@ describe("motion: what has arrived can keep moving", () => {
   it("adds no default to a motion either: only what was written is stored", () => {
     const parsed = drawElementSchema.parse({ ...shape, motion: [{ kind: "wave" }] });
     expect(Object.keys(parsed.motion?.[0] ?? {})).toEqual(["kind"]);
+    // An offset least of all: a motion nobody put on another beat carries none.
+    for (const kind of ["talk", "blink", "swing"]) {
+      const one = drawElementSchema.parse({ ...shape, motion: [{ kind }] });
+      expect(one.motion?.[0], kind).not.toHaveProperty("offset");
+    }
   });
 });
 
@@ -742,5 +805,202 @@ describe("patchElementsSchema", () => {
   it("accepts an explicit z-order", () => {
     const parsed = patchElementsSchema.safeParse({ elements: [element()], order: ["el-1"] });
     expect(parsed.success).toBe(true);
+  });
+});
+
+describe("rig: a joint, what it is pinned to, and what it does once", () => {
+  const shape = element({ type: "freedraw", points: [[0, 0] as [number, number], [40, 10]] });
+
+  it("exports its limits beside the motion's", () => {
+    expect(contract.MAX_ACTS, "MAX_ACTS").toBe(8);
+    expect(contract.ACT_EASES, "ACT_EASES").toEqual(["bounce"]);
+    expect(contract.MAX_ACT_AT_MS, "MAX_ACT_AT_MS").toBe(600_000);
+    expect(contract.MAX_ACT_OVER_MS, "MAX_ACT_OVER_MS").toBe(60_000);
+    expect(contract.MAX_ACT_TURN, "MAX_ACT_TURN").toBe(1440);
+    expect(contract.MAX_LOOSE_MS, "MAX_LOOSE_MS").toBe(1000);
+    expect(contract.MIN_ACTS_EVERY_MS, "MIN_ACTS_EVERY_MS").toBe(200);
+    expect(contract.MAX_ACTS_EVERY_MS, "MAX_ACTS_EVERY_MS").toBe(660_000);
+  });
+
+  it("adds none of it to an element nobody rigged", () => {
+    // A board saved before any of this must read exactly as it did.
+    const parsed = drawElementSchema.parse(shape);
+    for (const key of ["joint", "acts", "actsEvery"]) expect(key in parsed, key).toBe(false);
+  });
+
+  it("carries a joint through, bare or pinned and loose", () => {
+    // Stripped, as an unknown key is, every arm would turn about its box after a reload.
+    for (const joint of [
+      { x: 0, y: 0 },
+      { x: -12.5, y: 300 },
+      { x: 4, y: 8, to: "body" },
+      { x: 4, y: 8, to: "body", loose: 0 },
+      { x: 4, y: 8, to: "body", loose: 120 },
+      { x: 4, y: 8, to: "body", loose: 1000 },
+    ]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, joint });
+      expect(parsed.success, JSON.stringify(joint)).toBe(true);
+      if (parsed.success) expect(parsed.data.joint, JSON.stringify(joint)).toEqual(joint);
+    }
+  });
+
+  it("refuses a joint that is not a place, or trails out of range, or names nothing", () => {
+    for (const joint of [
+      {},
+      { x: 1 },
+      { y: 1 },
+      { x: "1", y: 2 },
+      { x: Number.NaN, y: 2 },
+      { x: 1, y: Number.POSITIVE_INFINITY },
+      { x: 1, y: 2, to: "" },
+      { x: 1, y: 2, to: 7 },
+      { x: 1, y: 2, to: null },
+      { x: 1, y: 2, to: "x".repeat(129) },
+      { x: 1, y: 2, to: "body", loose: -1 },
+      { x: 1, y: 2, to: "body", loose: 1001 },
+      { x: 1, y: 2, to: "body", loose: "120" },
+      [1, 2],
+      "shoulder",
+      null,
+    ]) {
+      expect(drawElementSchema.safeParse({ ...shape, joint }).success, JSON.stringify(joint)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("carries what a cut stroke keeps of the stroke it was, either end or both", () => {
+    // Stripped, the two pieces of an arm cut at its elbow would each be inked as a stroke
+    // of its own after a reload, and the cut would show as a nick.
+    expect(contract.MAX_CUT_SAMPLES, "MAX_CUT_SAMPLES").toBe(2);
+    for (const cut of [
+      { before: [[-35, 0]] },
+      { after: [[120, 0.5]] },
+      {
+        before: [
+          [-35, 0],
+          [-15, 0],
+        ],
+        after: [
+          [45, 0],
+          [65, -2.25],
+        ],
+      },
+    ]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, cut });
+      expect(parsed.success, JSON.stringify(cut)).toBe(true);
+      if (parsed.success) expect(parsed.data.cut, JSON.stringify(cut)).toEqual(cut);
+    }
+    expect("cut" in drawElementSchema.parse(shape), "never added").toBe(false);
+  });
+
+  it("refuses a cut whose samples are not places, or are more than two", () => {
+    for (const cut of [
+      { before: [] },
+      { after: [] },
+      { before: [[1]] },
+      { before: [[1, 2, 3]] },
+      { before: [[1, "2"]] },
+      { before: [[Number.NaN, 2]] },
+      { after: [[1, Number.POSITIVE_INFINITY]] },
+      {
+        after: [
+          [1, 2],
+          [3, 4],
+          [5, 6],
+        ],
+      },
+      { before: [1, 2] },
+      { before: null },
+      [[1, 2]],
+      "elbow",
+      null,
+    ]) {
+      expect(drawElementSchema.safeParse({ ...shape, cut }).success, JSON.stringify(cut)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("carries acts through, whole or as their time alone, in the order written", () => {
+    const acts = [
+      { at: 0 },
+      {
+        at: 1200,
+        over: 250,
+        turn: -70,
+        dx: 12,
+        dy: -4.5,
+        scale: 1.5,
+        seen: false,
+        ease: "bounce",
+      },
+      { at: 600_000, over: 0, turn: 1440, scale: 0.05 },
+      { at: 3000, over: 60_000, turn: -1440, scale: 20, seen: true },
+    ];
+    const parsed = drawElementSchema.parse({ ...shape, acts, actsEvery: 2400 });
+    expect(parsed.acts).toEqual(acts);
+    expect(parsed.actsEvery).toBe(2400);
+    // An empty list is nothing to refuse; the engine never writes one.
+    expect(drawElementSchema.safeParse({ ...shape, acts: [] }).success).toBe(true);
+  });
+
+  it("refuses an act with no time, or with a value out of range or of the wrong kind", () => {
+    for (const act of [
+      {},
+      { turn: 40 },
+      { at: -1 },
+      { at: 600_001 },
+      { at: "0" },
+      { at: Number.NaN },
+      { at: 0, over: -1 },
+      { at: 0, over: 60_001 },
+      { at: 0, turn: 1441 },
+      { at: 0, turn: -1441 },
+      { at: 0, turn: Number.POSITIVE_INFINITY },
+      { at: 0, dx: Number.NaN },
+      { at: 0, dy: "3" },
+      { at: 0, scale: 0.04 },
+      { at: 0, scale: 21 },
+      { at: 0, scale: 0 },
+      { at: 0, seen: "no" },
+      { at: 0, seen: 0 },
+      { at: 0, ease: "spring" },
+      { at: 0, ease: true },
+      null,
+      "wave",
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, acts: [act] }).success,
+        JSON.stringify(act),
+      ).toBe(false);
+      // One bad act refuses the list, wherever it is in it.
+      expect(
+        drawElementSchema.safeParse({ ...shape, acts: [{ at: 0 }, act] }).success,
+        JSON.stringify(act),
+      ).toBe(false);
+    }
+  });
+
+  it("refuses nine acts, and acts that are not a list", () => {
+    const nine = Array.from({ length: 9 }, (_, index) => ({ at: index * 100 }));
+    expect(drawElementSchema.safeParse({ ...shape, acts: nine }).success).toBe(false);
+    expect(drawElementSchema.safeParse({ ...shape, acts: nine.slice(0, 8) }).success).toBe(true);
+    for (const acts of [{ at: 0 }, "wave", true, 1, null]) {
+      expect(drawElementSchema.safeParse({ ...shape, acts }).success, JSON.stringify(acts)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("holds how often acts start over between a fifth of a second and the longest list", () => {
+    for (const actsEvery of [200, 2400, 660_000]) {
+      expect(drawElementSchema.parse({ ...shape, actsEvery }).actsEvery).toBe(actsEvery);
+    }
+    for (const actsEvery of [199, 0, -1, 660_001, "2400", true, null, Number.NaN]) {
+      expect(drawElementSchema.safeParse({ ...shape, actsEvery }).success, String(actsEvery)).toBe(
+        false,
+      );
+    }
   });
 });

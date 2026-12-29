@@ -1,0 +1,1221 @@
+<script lang="ts">
+  import { onDestroy, tick } from "svelte";
+  import type { DrawEngine } from "@osionos/draw-engine/engine";
+  import type {
+    ActPatch,
+    EnterFacts,
+    EnterKind,
+    EnterSpeed,
+    MotionAmount,
+    MotionKind,
+  } from "@osionos/draw-engine/types";
+  import InspectorRow from "./InspectorRow.svelte";
+  import InspectorSegmented from "./InspectorSegmented.svelte";
+  import {
+    ANIMATE_COLUMNS,
+    ENTER_COLUMNS,
+    ENTER_KIND_OPTIONS,
+    ENTER_SPEED_OPTIONS,
+    ENTER_START_OPTIONS,
+    MOTION_AMOUNT_OPTIONS,
+    MOTION_KIND_OPTIONS,
+    MOTION_PACE_OPTIONS,
+    enterStart,
+    motionChoice,
+    type MotionChoice,
+  } from "./inspector.ts";
+  import {
+    ACTS_EVERY_RANGE,
+    ACTS_FULL,
+    ACT_AFTER_RANGE,
+    ACT_OVER_RANGE,
+    ACT_SEEN_OPTIONS,
+    ACT_SIZE_RANGE,
+    ACT_TURN_RANGE,
+    ACT_TURN_SLIDER,
+    ALSO_KIND_OPTIONS,
+    OTHER_BEAT,
+    TRAIL_OPTIONS,
+    actRow,
+    actSeen,
+    actSummary,
+    alsoMoves,
+    canAddAct,
+    canAddMotion,
+    everyDefault,
+    jointHint,
+    jointSays,
+    motionHasAmount,
+    motionRowNames,
+    motionRows,
+    readMove,
+    readNumber,
+    readSeconds,
+    readSize,
+    sceneNote,
+    sceneToPlay,
+    seconds,
+    shownTurn,
+    sizePercent,
+    sliderTurn,
+    trailChoice,
+    type MotionRow,
+    type NumberRange,
+  } from "./animateRows.ts";
+  import { ANIMATE_PRESETS, applyPreset } from "./animatePresets.ts";
+  import { pickHoldsPose, samePick, type PickRequest, type Picking } from "./canvasPick.ts";
+
+  /**
+   * The rows of the Animate section: how the selection enters, its joint and what it is
+   * pinned to, every way it keeps moving, and what it does once
+   * (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The panel").
+   *
+   * Ours — the oracle animates nothing. Every value shown is the engine's
+   * (`selectionStyle().enter`), every row writes through the engine as one step and is
+   * read back, and nothing here works out where anything is: a place on the board is
+   * asked for through `onPick` and answered by the click itself (`canvasPick.ts`), and a
+   * pose is the engine's to show (`onPreviewAct`). What a row says and what a field reads
+   * are `animateRows.ts`'s, where they are tested.
+   *
+   * It is its own component so that a phone's sheet and a tablet's popover can mount the
+   * same rows; its styles are its own, since a component's do not reach a child.
+   *
+   * `simple` is how those two mount it (`ShapeActionRows.svelte`,
+   * `docs/reference/mobile.md` › "Animate and Scene"): the same rows writing the same
+   * fields, fewer of them — the first motion without "+ It also…", and of an act only
+   * when, the turn, the pointing and Remove. What `simple` does not show it does not
+   * touch: a second motion, a size or a bounce set on a wider screen stay as they are.
+   */
+  let {
+    enter,
+    wholeGroup,
+    run,
+    picking = null,
+    onPick = () => {},
+    shownAct = null,
+    onPreviewAct = () => {},
+    playingScene = false,
+    onPlayScene,
+    simple = false,
+  }: {
+    /** The selection's entrance, motions, joint and acts, as the engine has them. */
+    enter: EnterFacts;
+    /** Whether the selection is one whole group: only then can it move as one. */
+    wholeGroup: boolean;
+    /** Runs an engine action and reads the panel back. */
+    run: (action: (engine: DrawEngine) => void) => void;
+    /** What the next click on the board is for, while a button here has asked for one. */
+    picking?: Picking | null;
+    /** A button asks for a click on the board — or, pressed again, lets it go. */
+    onPick?: (request: PickRequest) => void;
+    /** The act whose pose the board is showing. */
+    shownAct?: number | null;
+    /**
+     * Shows the selection as it is when act `index` is done, `null` to put the picture
+     * back. `draft` is shown in place of what the act says and written nowhere.
+     */
+    onPreviewAct?: (index: number | null, draft?: ActPatch) => void;
+    /** Whether the scene is being played from here: the button stops it. */
+    playingScene?: boolean;
+    /** Plays one scene where it is, from its start. Unset where nothing can play it. */
+    onPlayScene?: ((frameId: string) => void) | undefined;
+    /** A phone's sheet or a tablet's popover: fewer rows, and a finger for a pointer. */
+    simple?: boolean;
+  } = $props();
+
+  /**
+   * Leaving the rows ends the pose they were showing — a sheet shut, another tab — unless
+   * that act is being pointed: a phone's sheet shuts for the tap, and the pose it shuts
+   * on is the one being aimed.
+   */
+  onDestroy(() => letGo());
+
+  /** The panel's buttons never take the focus from a press: the keys stay the board's. */
+  function hold(event: MouseEvent): void {
+    event.preventDefault();
+  }
+
+  const note = $derived(sceneNote(enter.scene));
+  const playable = $derived(sceneToPlay(enter.scene));
+
+  // --- Moves ------------------------------------------------------------------------------
+
+  const motions = $derived(motionRows(enter.motions));
+  /** "+ It also…" is open: a row of kinds with none pressed, until one is picked. */
+  let adding = $state(false);
+  const mayAdd = $derived(canAddMotion(motions));
+  $effect(() => {
+    if (!mayAdd) adding = false;
+  });
+
+  /** One thing about motion `row`, the rest left as it is: the engine takes the kind again. */
+  function tune(
+    row: MotionRow,
+    patch: { speed?: EnterSpeed; amount?: MotionAmount; together?: boolean; offset?: number },
+  ): void {
+    run((e) =>
+      e.setMotionAt(
+        row.index,
+        row.kind,
+        patch.speed ?? null,
+        patch.amount ?? null,
+        patch.together ?? null,
+        patch.offset ?? null,
+      ),
+    );
+  }
+
+  /** The first row's pick. Still is no motion at all: every one of them goes. */
+  function pickFirst(choice: MotionChoice): void {
+    if (choice === "still") run((e) => e.setMotion(null));
+    else run((e) => e.setMotionAt(0, choice));
+  }
+
+  /**
+   * A selection that does not all move alike has one row, and a pick in it says what all
+   * of it does now. Its pace, amount and as-one are the first motion's, where the kind is
+   * shared, and are set on that one alone.
+   */
+  function tuneShared(patch: {
+    speed?: EnterSpeed;
+    amount?: MotionAmount;
+    together?: boolean;
+  }): void {
+    const kind = enter.motion;
+    if (kind === null) return;
+    run((e) =>
+      e.setMotionAt(0, kind, patch.speed ?? null, patch.amount ?? null, patch.together ?? null),
+    );
+  }
+
+  // --- Acts -------------------------------------------------------------------------------
+
+  const acts = $derived(enter.acts);
+  const canReach = $derived(
+    enter.joint !== null && enter.joint !== "mixed" && enter.joint.canReach,
+  );
+  /** The act whose rows are open. One at a time: eight acts unfolded are eight screens. */
+  let openAct = $state<number | null>(0);
+  /** The pointer is over the list: the focus leaving does not take the pose away. */
+  let overActs = false;
+  let actList = $state<HTMLElement>();
+
+  function preview(index: number): void {
+    if (shownAct !== index) onPreviewAct(index);
+  }
+
+  /** The pose is let go, unless that act is being pointed: then it is what is aimed. */
+  function letGo(): void {
+    if (shownAct === null || pickHoldsPose(picking, shownAct)) return;
+    onPreviewAct(null);
+  }
+
+  function onActsFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    if (overActs || (next instanceof Node && actList?.contains(next))) return;
+    letGo();
+  }
+
+  /**
+   * Writes one thing of act `index`. The engine puts the list in order again and says
+   * where the act is now: the open rows, the pose and — when `field` held it — the focus
+   * go there with it.
+   */
+  function writeAct(index: number, patch: ActPatch, field?: HTMLElement): void {
+    const answer = { at: null as number | null };
+    const focused = field !== undefined && document.activeElement === field;
+    run((e) => {
+      answer.at = e.setAct(index, patch);
+      // Any edit ends the pose; it is shown again, as the act now is.
+      if (answer.at !== null && shownAct !== null) onPreviewAct(answer.at);
+    });
+    const moved = answer.at;
+    if (moved === null || moved === index) return;
+    if (openAct === index) openAct = moved;
+    const name = field?.dataset.field;
+    if (name === undefined) return;
+    // After the browser has finished moving the focus on its own account: a Tab out of
+    // the field goes for the next one of rows that are no longer there, and lands nowhere.
+    setTimeout(() => {
+      const lost = document.activeElement === null || document.activeElement === document.body;
+      if (!focused && !lost) return;
+      actList?.querySelector<HTMLElement>(`[data-act="${moved}"] [data-field="${name}"]`)?.focus();
+    });
+  }
+
+  /**
+   * What was typed into a number field: written when it reads as one, and the field then
+   * shows what the engine holds — which, held in range, may be what it showed before.
+   */
+  async function typed(
+    event: Event,
+    read: (typed: string) => number | null,
+    write: (value: number, field: HTMLInputElement) => void,
+  ): Promise<void> {
+    const field = event.currentTarget as HTMLInputElement;
+    const value = read(field.value);
+    if (value !== null) write(value, field);
+    await tick();
+    if (field.isConnected) field.value = field.dataset.shown ?? "";
+  }
+
+  /** A value being tried: shown on the board, written nowhere. */
+  function draft(index: number, value: number | null, patch: (value: number) => ActPatch): void {
+    if (value !== null) onPreviewAct(index, patch(value));
+  }
+
+  /** The Turn slider has moved since it last wrote: its release writes once. */
+  let turning = false;
+
+  function commitTurn(index: number, value: string): void {
+    if (!turning) return;
+    turning = false;
+    writeAct(index, { turn: Number(value) });
+  }
+
+  function addAct(): void {
+    run((e) => {
+      const index = e.addAct();
+      if (index !== null) openAct = index;
+    });
+  }
+
+  function removeAct(index: number): void {
+    run((e) => {
+      e.removeAct(index);
+      onPreviewAct(null);
+    });
+    if (openAct === index) openAct = null;
+    else if (openAct !== null && openAct > index) openAct -= 1;
+  }
+
+  const within = (range: NumberRange) => ({ min: range.min, max: range.max, step: range.step });
+</script>
+
+<div class="animate">
+  {#if note}
+    <p class="hint note" role="note">{note}</p>
+  {/if}
+
+  <!--
+    One press, one step, nothing hidden: a preset writes the rows below, which then show
+    it and let any of it be changed (`animatePresets.ts`).
+  -->
+  <InspectorRow label="Presets">
+    <div class="chips" role="group" aria-label="Presets">
+      {#each ANIMATE_PRESETS as preset (preset.id)}
+        <button
+          type="button"
+          class="chip"
+          title={preset.says}
+          onmousedown={hold}
+          onclick={() => run((e) => applyPreset(e, preset))}
+        >
+          {preset.label}
+        </button>
+      {/each}
+    </div>
+  </InspectorRow>
+
+  <InspectorRow label="Enter">
+    <InspectorSegmented
+      ariaLabel="How it enters"
+      options={ENTER_KIND_OPTIONS}
+      columns={ENTER_COLUMNS}
+      value={enter.kind}
+      onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
+    />
+  </InspectorRow>
+  <InspectorRow label="Start">
+    <InspectorSegmented
+      ariaLabel="When it starts"
+      options={ENTER_START_OPTIONS}
+      value={enterStart(enter.with)}
+      onPick={(v) => run((e) => e.setEntrance({ with: v === "with" }))}
+    />
+  </InspectorRow>
+  <InspectorRow label="Speed">
+    <InspectorSegmented
+      ariaLabel="How fast it enters"
+      options={ENTER_SPEED_OPTIONS}
+      value={enter.speed}
+      onPick={(v) => run((e) => e.setEntrance({ speed: v as EnterSpeed }))}
+    />
+  </InspectorRow>
+  <p class="hint">Elements enter in the order they were drawn.</p>
+
+  <!--
+    The joint: the point it turns about, and what it is pinned to (`rig.md`). Where it
+    goes is a click on the board, which the engine reads: on an end of a stroke, on a
+    line to cut it there, on a body to pin it to.
+  -->
+  <InspectorRow label="Joint">
+    <div class="stack" role="group" aria-label="Its joint">
+      {#if enter.joint === null}
+        <button
+          type="button"
+          class="plain"
+          aria-pressed={samePick(picking, { kind: "joint" })}
+          onmousedown={hold}
+          onclick={() => onPick({ kind: "joint" })}
+        >
+          Place its joint
+        </button>
+      {:else}
+        <p class="says">
+          {enter.joint === "mixed" ? "These do not share one joint." : jointSays(enter.joint)}
+        </p>
+        <div class="pair lead">
+          <button
+            type="button"
+            class="plain"
+            aria-pressed={samePick(picking, { kind: "joint" })}
+            onmousedown={hold}
+            onclick={() => onPick({ kind: "joint" })}
+          >
+            {enter.joint === "mixed" ? "Place its joint" : "Move the joint"}
+          </button>
+          <button
+            type="button"
+            class="plain"
+            aria-label="Remove the joint"
+            onmousedown={hold}
+            onclick={() => run((e) => e.clearJoint())}
+          >
+            Remove
+          </button>
+          <button
+            type="button"
+            class="plain"
+            aria-pressed={samePick(picking, { kind: "pin" })}
+            onmousedown={hold}
+            onclick={() => onPick({ kind: "pin" })}
+          >
+            Pin it to…
+          </button>
+          {#if enter.joint === "mixed" || enter.joint.to !== null}
+            <button
+              type="button"
+              class="plain"
+              onmousedown={hold}
+              onclick={() => run((e) => e.unpin())}
+            >
+              Unpin
+            </button>
+          {/if}
+        </div>
+        {#if enter.canCut}
+          <!--
+            The elbow of an arm that has its shoulder: a click on its line cuts it there,
+            and one that misses the line does nothing — it never moves the joint above.
+            Pressed, too, while "Place its joint" has gone on along the stroke.
+          -->
+          <button
+            type="button"
+            class="plain wide"
+            aria-pressed={samePick(picking, { kind: "along" })}
+            onmousedown={hold}
+            onclick={() => onPick({ kind: "along" })}
+          >
+            Add a joint along it…
+          </button>
+        {/if}
+      {/if}
+    </div>
+  </InspectorRow>
+  {#if enter.joint === null || enter.canCut}
+    <p class="hint">{jointHint(enter.joint !== null, enter.canCut, simple ? "tap" : "click")}</p>
+  {/if}
+  {#if enter.joint !== null && enter.joint !== "mixed" && enter.joint.to !== null}
+    <InspectorRow label="Trails behind">
+      <InspectorSegmented
+        ariaLabel="How far it trails behind"
+        options={TRAIL_OPTIONS}
+        value={trailChoice(enter.joint.loose)}
+        onPick={(v) => run((e) => e.setLoose(Number(v)))}
+      />
+    </InspectorRow>
+  {/if}
+
+  <!--
+    What it keeps doing once it has arrived (`motion.md`): up to three motions, each with
+    its own rows. Still is the absence of every one of them, so it is the first row's
+    alone, and pressed when nothing is set.
+  -->
+  {#if motions === null}
+    <div class="motion" role="group" aria-label={motionRowNames(0, 1).group}>
+      <InspectorRow label="Moves">
+        <InspectorSegmented
+          ariaLabel="How it moves"
+          options={MOTION_KIND_OPTIONS}
+          columns={ANIMATE_COLUMNS}
+          value={motionChoice(enter)}
+          onPick={(v) => run((e) => e.setMotion(v === "still" ? null : (v as MotionKind)))}
+        />
+      </InspectorRow>
+      {#if enter.motion !== null}
+        <InspectorRow label="Pace">
+          <InspectorSegmented
+            ariaLabel="How fast it moves"
+            options={MOTION_PACE_OPTIONS}
+            value={enter.motionSpeed}
+            onPick={(v) => tuneShared({ speed: v as EnterSpeed })}
+          />
+        </InspectorRow>
+        {#if motionHasAmount(enter.motion)}
+          <InspectorRow label="Amount">
+            <InspectorSegmented
+              ariaLabel="How much it moves"
+              options={MOTION_AMOUNT_OPTIONS}
+              value={enter.motionAmount}
+              onPick={(v) => tuneShared({ amount: v as MotionAmount })}
+            />
+          </InspectorRow>
+        {/if}
+        {#if wholeGroup}
+          <!-- Neither ticked nor clear when some of the group move as one and some alone. -->
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={enter.motionTogether === true}
+              indeterminate={enter.motionTogether === null}
+              onchange={(event) => tuneShared({ together: event.currentTarget.checked })}
+            />
+            <span>The whole group moves as one</span>
+          </label>
+        {/if}
+      {/if}
+      <p class="hint">These do not all move alike. A pick says what all of them do.</p>
+    </div>
+  {:else}
+    {@const first = motions[0]}
+    {@const count = motions.length + (adding && mayAdd ? 1 : 0)}
+    <div class="motion" role="group" aria-label={motionRowNames(0, count).group}>
+      <InspectorRow label={motionRowNames(0, count).label}>
+        <InspectorSegmented
+          ariaLabel={motionRowNames(0, count).kinds}
+          options={MOTION_KIND_OPTIONS}
+          columns={ANIMATE_COLUMNS}
+          value={first?.kind ?? "still"}
+          onPick={(v) => pickFirst(v as MotionChoice)}
+        />
+      </InspectorRow>
+      {#if first}
+        {@render tuning(first, count)}
+      {/if}
+    </div>
+    {#each simple ? [] : motions.slice(1) as row (row.index)}
+      {@const names = motionRowNames(row.index, count)}
+      <div class="motion also" role="group" aria-label={names.group}>
+        <InspectorRow label={names.label}>
+          <InspectorSegmented
+            ariaLabel={names.kinds}
+            options={ALSO_KIND_OPTIONS}
+            columns={ANIMATE_COLUMNS}
+            value={row.kind}
+            onPick={(v) => run((e) => e.setMotionAt(row.index, v as MotionKind))}
+          />
+        </InspectorRow>
+        {@render tuning(row, count)}
+        <button
+          type="button"
+          class="plain"
+          aria-label={`Remove ${names.label.toLowerCase()}`}
+          onmousedown={hold}
+          onclick={() => run((e) => e.setMotionAt(row.index, null))}
+        >
+          Remove
+        </button>
+      </div>
+    {/each}
+    {#if simple}
+      {#if motions.length > 1}
+        <p class="hint">{alsoMoves(motions.length - 1)}</p>
+      {/if}
+    {:else if adding && mayAdd}
+      {@const names = motionRowNames(motions.length, count)}
+      <div class="motion also" role="group" aria-label={names.group}>
+        <InspectorRow label={names.label}>
+          <InspectorSegmented
+            ariaLabel={names.kinds}
+            options={ALSO_KIND_OPTIONS}
+            columns={ANIMATE_COLUMNS}
+            value={null}
+            onPick={(v) => {
+              const at = motions.length;
+              adding = false;
+              run((e) => e.setMotionAt(at, v as MotionKind));
+            }}
+          />
+        </InspectorRow>
+        <button type="button" class="plain" onmousedown={hold} onclick={() => (adding = false)}>
+          Not after all
+        </button>
+      </div>
+    {:else if mayAdd}
+      <button type="button" class="plain wide" onmousedown={hold} onclick={() => (adding = true)}>
+        + It also…
+      </button>
+    {/if}
+    <p class="hint">It moves once it has arrived, while its scene is played.</p>
+  {/if}
+
+  <!--
+    What it does once (`rig.md` › Acts): a list in the order they happen. One is open at
+    a time, and the one the pointer or the focus is on is shown on the board as it is
+    when that act is done — so a slider turned turns the arm.
+  -->
+  <InspectorRow label="What it does once">
+    <div
+      class="stack"
+      role="group"
+      aria-label="What it does once"
+      bind:this={actList}
+      onpointerenter={() => (overActs = true)}
+      onpointerleave={() => {
+        overActs = false;
+        letGo();
+      }}
+      onfocusout={onActsFocusOut}
+    >
+      {#if acts === "mixed"}
+        <p class="says">These do not all do the same.</p>
+        <div class="pair">
+          <button type="button" class="plain" onmousedown={hold} onclick={addAct}>
+            + Add an act
+          </button>
+          <button
+            type="button"
+            class="plain"
+            aria-label="Remove all the acts"
+            onmousedown={hold}
+            onclick={() => run((e) => e.clearActs())}
+          >
+            Remove all
+          </button>
+        </div>
+      {:else}
+        {#if acts.length > 0}
+          <ol class="acts">
+            {#each acts as act, index (index)}
+              {@const row = actRow(act)}
+              {@const open = openAct === index}
+              <li
+                class="act"
+                class:open
+                class:shown={shownAct === index}
+                role="group"
+                aria-label={`Act ${index + 1}`}
+                data-act={index}
+                onpointerenter={() => preview(index)}
+                onfocusin={() => preview(index)}
+              >
+                <button
+                  type="button"
+                  class="head"
+                  aria-expanded={open}
+                  aria-controls={`animate-act-${index}`}
+                  onmousedown={hold}
+                  onclick={() => (openAct = open ? null : index)}
+                >
+                  <span class="chevron" aria-hidden="true"></span>
+                  <span class="summary">{actSummary(act)}</span>
+                </button>
+                {#if open}
+                  <div class="body" id={`animate-act-${index}`}>
+                    <div class="fields">
+                      <label class="field">
+                        <span>After</span>
+                        <input
+                          type="number"
+                          {...within(ACT_AFTER_RANGE)}
+                          aria-label="After, in seconds"
+                          data-field="at"
+                          data-shown={seconds(row.at)}
+                          value={seconds(row.at)}
+                          onchange={(event) =>
+                            void typed(
+                              event,
+                              (text) => readSeconds(text, ACT_AFTER_RANGE),
+                              (at, field) => writeAct(index, { at }, field),
+                            )}
+                        />
+                        <span class="unit">s</span>
+                      </label>
+                      {#if !simple}
+                        <label class="field">
+                          <span>over</span>
+                          <input
+                            type="number"
+                            {...within(ACT_OVER_RANGE)}
+                            aria-label="Over, in seconds"
+                            data-field="over"
+                            data-shown={seconds(row.over)}
+                            value={seconds(row.over)}
+                            onchange={(event) =>
+                              void typed(
+                                event,
+                                (text) => readSeconds(text, ACT_OVER_RANGE),
+                                (over) => writeAct(index, { over }),
+                              )}
+                          />
+                          <span class="unit">s</span>
+                        </label>
+                      {/if}
+                    </div>
+                    <div class="turn">
+                      <label class="field">
+                        <span>Turn</span>
+                        <input
+                          type="number"
+                          {...within(ACT_TURN_RANGE)}
+                          aria-label="Turn, in degrees"
+                          data-field="turn"
+                          data-shown={shownTurn(row.turn)}
+                          value={shownTurn(row.turn)}
+                          oninput={(event) =>
+                            draft(
+                              index,
+                              readNumber(event.currentTarget.value, ACT_TURN_RANGE),
+                              (turn) => ({ turn }),
+                            )}
+                          onchange={(event) =>
+                            void typed(
+                              event,
+                              (text) => readNumber(text, ACT_TURN_RANGE),
+                              (turn) => writeAct(index, { turn }),
+                            )}
+                        />
+                        <span class="unit">°</span>
+                      </label>
+                      <!--
+                        Half a turn either way. Dragging shows the pose and writes once on
+                        release, so a drag is one step of undo and not one per degree.
+                      -->
+                      <input
+                        type="range"
+                        {...within(ACT_TURN_SLIDER)}
+                        aria-label="Turn"
+                        aria-valuetext={`${shownTurn(row.turn)}°`}
+                        value={sliderTurn(row.turn)}
+                        oninput={(event) => {
+                          turning = true;
+                          onPreviewAct(index, { turn: Number(event.currentTarget.value) });
+                        }}
+                        onchange={(event) => commitTurn(index, event.currentTarget.value)}
+                        onpointerup={(event) => commitTurn(index, event.currentTarget.value)}
+                      />
+                    </div>
+                    {#if !simple}
+                      <div class="fields">
+                        <label class="field">
+                          <span>Move</span>
+                          <input
+                            type="number"
+                            step="1"
+                            aria-label="Move across"
+                            data-field="dx"
+                            data-shown={row.dx}
+                            value={row.dx}
+                            oninput={(event) =>
+                              draft(index, readMove(event.currentTarget.value), (dx) => ({ dx }))}
+                            onchange={(event) =>
+                              void typed(event, readMove, (dx) => writeAct(index, { dx }))}
+                          />
+                        </label>
+                        <label class="field">
+                          <span>down</span>
+                          <input
+                            type="number"
+                            step="1"
+                            aria-label="Move down"
+                            data-field="dy"
+                            data-shown={row.dy}
+                            value={row.dy}
+                            oninput={(event) =>
+                              draft(index, readMove(event.currentTarget.value), (dy) => ({ dy }))}
+                            onchange={(event) =>
+                              void typed(event, readMove, (dy) => writeAct(index, { dy }))}
+                          />
+                        </label>
+                      </div>
+                      <div class="fields">
+                        <label class="field">
+                          <span>Size</span>
+                          <input
+                            type="number"
+                            {...within(ACT_SIZE_RANGE)}
+                            aria-label="Size, in per cent"
+                            data-field="scale"
+                            data-shown={sizePercent(row.scale)}
+                            value={sizePercent(row.scale)}
+                            oninput={(event) =>
+                              draft(index, readSize(event.currentTarget.value), (scale) => ({
+                                scale,
+                              }))}
+                            onchange={(event) =>
+                              void typed(event, readSize, (scale) => writeAct(index, { scale }))}
+                          />
+                          <span class="unit">%</span>
+                        </label>
+                      </div>
+                      <InspectorSegmented
+                        ariaLabel="Whether it is seen"
+                        options={ACT_SEEN_OPTIONS}
+                        value={actSeen(row.seen)}
+                        onPick={(v) => writeAct(index, { seen: v === "shown" })}
+                      />
+                      <label class="check">
+                        <input
+                          type="checkbox"
+                          checked={row.bounce}
+                          onchange={(event) =>
+                            writeAct(index, { bounce: event.currentTarget.checked })}
+                        />
+                        <span>With a bounce</span>
+                      </label>
+                    {/if}
+                    <div class="pair">
+                      <button
+                        type="button"
+                        class="plain"
+                        aria-pressed={samePick(picking, { kind: "aim", act: index })}
+                        onmousedown={hold}
+                        onclick={() => onPick({ kind: "aim", act: index })}
+                      >
+                        Point it at…
+                      </button>
+                      {#if canReach && !simple}
+                        <button
+                          type="button"
+                          class="plain"
+                          aria-pressed={samePick(picking, { kind: "reach", act: index })}
+                          onmousedown={hold}
+                          onclick={() => onPick({ kind: "reach", act: index })}
+                        >
+                          Reach for…
+                        </button>
+                      {/if}
+                      <button
+                        type="button"
+                        class="plain"
+                        aria-label={`Remove act ${index + 1}`}
+                        onmousedown={hold}
+                        onclick={() => removeAct(index)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          </ol>
+        {/if}
+        <button
+          type="button"
+          class="plain wide"
+          disabled={!canAddAct(acts)}
+          aria-describedby={canAddAct(acts) ? undefined : "animate-acts-full"}
+          onmousedown={hold}
+          onclick={addAct}
+        >
+          + Add an act
+        </button>
+        {#if !canAddAct(acts)}
+          <p class="says" id="animate-acts-full">{ACTS_FULL}</p>
+        {/if}
+        {#if acts.length > 0 && !simple}
+          <!-- Neither ticked nor clear when some start over and some do not. -->
+          <div class="every">
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={typeof enter.actsEvery === "number"}
+                indeterminate={enter.actsEvery === "mixed"}
+                onchange={(event) => {
+                  const every = event.currentTarget.checked ? everyDefault(acts) : null;
+                  run((e) => e.setActsEvery(every));
+                }}
+              />
+              <span>Again and again, every</span>
+            </label>
+            <label class="field">
+              <input
+                type="number"
+                {...within(ACTS_EVERY_RANGE)}
+                aria-label="How often it starts over, in seconds"
+                disabled={typeof enter.actsEvery !== "number"}
+                data-shown={typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : ""}
+                value={typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : ""}
+                onchange={(event) =>
+                  void typed(
+                    event,
+                    (text) => readSeconds(text, ACTS_EVERY_RANGE),
+                    (every) => run((e) => e.setActsEvery(every)),
+                  )}
+              />
+              <span class="unit">s</span>
+            </label>
+          </div>
+        {/if}
+      {/if}
+    </div>
+  </InspectorRow>
+  <p class="hint">
+    An act happens once it has arrived, and it stays: an arm that rises, a head that turns.
+  </p>
+
+  {#if onPlayScene && playable !== null}
+    <button
+      type="button"
+      class="plain wide play"
+      aria-pressed={playingScene}
+      onmousedown={hold}
+      onclick={() => onPlayScene(playable)}
+    >
+      <span aria-hidden="true">{playingScene ? "■" : "▶"}</span>
+      {playingScene ? "Stop" : "Play this scene"}
+    </button>
+  {/if}
+</div>
+
+{#snippet tuning(row: MotionRow, count: number)}
+  {@const names = motionRowNames(row.index, count)}
+  <InspectorRow label="Pace">
+    <InspectorSegmented
+      ariaLabel={names.pace}
+      options={MOTION_PACE_OPTIONS}
+      value={row.speed}
+      onPick={(v) => tune(row, { speed: v as EnterSpeed })}
+    />
+  </InspectorRow>
+  {#if motionHasAmount(row.kind)}
+    <InspectorRow label="Amount">
+      <InspectorSegmented
+        ariaLabel={names.amount}
+        options={MOTION_AMOUNT_OPTIONS}
+        value={row.amount}
+        onPick={(v) => tune(row, { amount: v as MotionAmount })}
+      />
+    </InspectorRow>
+  {/if}
+  {#if wholeGroup}
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={row.together}
+        onchange={(event) => tune(row, { together: event.currentTarget.checked })}
+      />
+      <span>The whole group moves as one</span>
+    </label>
+  {/if}
+  {#if !simple}
+    <!-- Neither ticked nor clear for a share of the cycle a script wrote that is neither. -->
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={row.otherBeat === true}
+        indeterminate={row.otherBeat === null}
+        onchange={(event) => tune(row, { offset: event.currentTarget.checked ? OTHER_BEAT : 0 })}
+      />
+      <span>On the other beat</span>
+    </label>
+  {/if}
+{/snippet}
+
+<style>
+  .hint {
+    margin: 0 0 12px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  /* What stands in the way of everything below it: said first, and not in grey. */
+  .note {
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--accent-subtle);
+    color: var(--ink);
+  }
+
+  .says {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+
+  .stack {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  /* "Move the joint" is the longest word a button here has: its column is the wider. */
+  .pair.lead {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .chip {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .plain {
+    min-width: 0;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .plain.wide {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+
+  .stack .plain.wide {
+    margin-bottom: 0;
+  }
+
+  .chip:hover,
+  .plain:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
+
+  /* A button that is waiting for a click on the board, and Stop while it plays. */
+  .plain[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent);
+  }
+
+  .play {
+    font-weight: 600;
+  }
+
+  .motion.also {
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .motion.also > .plain {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .check input {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 1px 0 0;
+    accent-color: var(--accent);
+  }
+
+  .acts {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .act {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+  }
+
+  /* The act the board is showing. */
+  .act.shown {
+    border-color: var(--accent);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 5px;
+    color: var(--fg-strong);
+    font-size: 11px;
+    text-align: left;
+  }
+
+  .head:hover {
+    background: var(--bg-hover);
+  }
+
+  .summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chevron {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+  }
+
+  .act.open .chevron {
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+
+  .body {
+    display: grid;
+    gap: 6px;
+    padding: 6px 8px 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .body .check {
+    margin-bottom: 0;
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* A turn's number is the widest a field here holds — a pointing writes −29.95 — and
+     the slider has what is left of the line. */
+  .turn {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .turn .field {
+    flex: none;
+    width: 92px;
+  }
+
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .field input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: 26px;
+    box-sizing: border-box;
+    padding: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  /*
+    No stepper arrows: a field here is forty pixels wide, and they would take half of it.
+    The arrow keys still step it.
+  */
+  .field input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  .field input[type="number"]::-webkit-inner-spin-button,
+  .field input[type="number"]::-webkit-outer-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+  }
+
+  .field input:disabled {
+    opacity: 0.45;
+  }
+
+  .unit {
+    flex: none;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .every {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 64px;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .every .check {
+    margin-bottom: 0;
+  }
+
+  .chip:focus-visible,
+  .plain:focus-visible,
+  .head:focus-visible,
+  .check input:focus-visible,
+  .field input:focus-visible,
+  input[type="range"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* The panel itself moves nothing for someone who asked for less of it. */
+  @media (prefers-reduced-motion: reduce) {
+    .animate :global(button),
+    .animate :global(input) {
+      transition: none;
+    }
+  }
+</style>

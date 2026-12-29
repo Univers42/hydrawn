@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { drawElementSchema } from "@drawnosaurus/contract";
+import { drawElementSchema, osidrawFileSchema } from "@drawnosaurus/contract";
+import { GUIDE as LINK_GUIDE } from "@hydrawn/ai-link";
 import { replyElements } from "./place.ts";
 import { GUIDE_PATH, TERMINAL_AGENTS, aiPrompt } from "./prompt.ts";
 import { SKETCH_TYPE, readAiReply, unfence } from "./reply.ts";
@@ -28,7 +29,7 @@ describe("the AI guide", () => {
     expect(all.length).toBeGreaterThanOrEqual(3);
     for (const example of all) {
       const reply = readAiReply(example);
-      expect(reply.kind, example).toMatch(/^(mermaid|sketch)$/);
+      expect(reply.kind, example).toMatch(/^(mermaid|sketch|scene)$/);
       if (reply.kind !== "sketch") continue;
       const elements = await replyElements(reply, { mermaid: async () => [] });
       expect(elements.length).toBeGreaterThan(0);
@@ -51,6 +52,70 @@ describe("the AI guide", () => {
   it("names the envelope the reader looks for, as the prompt does", () => {
     expect(GUIDE).toContain(`"type": "${SKETCH_TYPE}"`);
     expect(aiPrompt("x")).toContain(`"type":"${SKETCH_TYPE}"`);
+  });
+});
+
+/** The whole documents a guide shows: each fenced block that says it is one. */
+function documents(text: string): string[] {
+  return [...text.matchAll(/```json\n([\s\S]*?)\n```/g)]
+    .map((match) => match[1]!)
+    .filter((block) => block.includes('"osidraw"'));
+}
+
+describe("what the guides say of a drawing that moves", () => {
+  // The words an AI has to be told, or it cannot write them: each is a field or a value of
+  // the contract, and a guide that leaves one out leaves an AI unable to say it.
+  const WORDS = [
+    "joint",
+    "acts",
+    "actsEvery",
+    "offset",
+    "talk",
+    "blink",
+    "scratch",
+    "loose",
+    "clockwise",
+  ];
+
+  for (const [name, guide] of [
+    ["static/ai-guide.md", GUIDE],
+    ["packages/ai-link/src/guide.ts", LINK_GUIDE],
+  ] as const) {
+    it(`${name} names every one of them`, () => {
+      for (const word of WORDS) expect(guide, word).toContain(word);
+    });
+
+    it(`${name} shows a two-piece arm as a document the board places with nothing lost`, async () => {
+      const shown = documents(guide);
+      expect(shown.length, "one whole document").toBe(1);
+      const reply = readAiReply(shown[0]!);
+      expect(reply.kind).toBe("scene");
+      const elements = await replyElements(reply, { mermaid: async () => [] });
+      // Through the contract, as a saved board goes: what it does not know it drops, and
+      // an arm whose pin was dropped is two loose lines.
+      const file = JSON.parse(shown[0]!) as { elements: unknown[] };
+      expect(osidrawFileSchema.parse(file).elements).toEqual(file.elements);
+      expect(elements).toEqual(file.elements);
+
+      const by = new Map(elements.map((element) => [element.id, element]));
+      const pinned = elements.filter((element) => element.joint?.to !== undefined);
+      expect(pinned.length, "the upper arm on the body, the forearm on the upper arm").toBe(2);
+      // A chain: each is pinned to something in the document, and the forearm to a thing
+      // that is itself pinned.
+      for (const part of pinned) expect(by.has(part.joint!.to!), part.id).toBe(true);
+      const fore = pinned.find((part) => by.get(part.joint!.to!)!.joint?.to !== undefined)!;
+      expect(fore, "a part pinned to a pinned part").toBeDefined();
+      // Everything of it is in the one scene: nothing moves outside one.
+      const scene = elements.find((element) => element.type === "frame")!;
+      for (const part of pinned) expect(part.frameId, part.id).toBe(scene.id);
+      // And both parts do something once: the arm rises.
+      for (const part of pinned) expect(part.acts?.length, part.id).toBeGreaterThan(0);
+      expect(fore.motion?.[0]?.kind, "the hand waves").toBe("swing");
+    });
+  }
+
+  it("is the same document in both guides", () => {
+    expect(JSON.parse(documents(LINK_GUIDE)[0]!)).toEqual(JSON.parse(documents(GUIDE)[0]!));
   });
 });
 
