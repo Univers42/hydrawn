@@ -226,9 +226,38 @@ So a corner is found, kept, and gone through:
 
 What it does not do: two corners one step apart — a box narrower than its samples are
 spaced — are each other's turning neighbour and are rounded as before; the ends of an
-**open** stroke are rounded from the last point kept, as before; and a sketched colour
+**open** stroke are rounded from the last point kept, as before; and a sketched pattern
 (`roughness` above 0) still strays a unit or two either side of the line, as rough's fill
 does on every shape.
+
+### A solid colour inside a freehand loop is not sketched
+
+**A fresh design, 2026-12-29: beyond Excalidraw, by the owner's decision of that day.** The
+oracle sketches the colour of a freehand loop as it sketches every fill: rough strays the
+curve by `roughness + fillShapeRoughnessGain`, which is 1.3 units for the pen's own
+Sloppiness on a loop under 20 units wide and 1.8 on a larger one. It lays that under a line
+`strokeWidth × 4.25` wide (`packages/element/src/shape.ts@1118751f:980-988, 1200-1244`),
+which hides the stray. Our line is `strokeWidth` wide, one pixel at S, so the stray showed:
+paper between the colour and the line on one side, colour past the line on the other. A
+narrow black loop with a black Background — a lock of hair — had white streaks along it.
+
+So when the Fill style is **Solid**, the curve is laid at roughness 0 whatever the stroke's
+Sloppiness: through the simplified points, and with nothing taken from the seed
+(`render/shape.rs` › `unit_drawable`, the `Freedraw` arm; a loop with corners goes through
+`cornered_fill` at the same 0). The canvas, a PNG and a video all paint that curve. The SVG
+export never sketched it — it writes the loop's own points as a `<polygon>` — so the file
+now holds the colour the board shows, to within what simplifying to 0.75 rounds off.
+
+What did not change, and is held in place by a test: a **pattern** (hachure, cross-hatch,
+zigzag) inside a freehand loop is still rough's, sketched from the seed; so is the fill and
+the line of every other shape; a stroke's ink never was. A board made before this opens with
+its solid loops laid cleanly, and no file changes: nothing is stored.
+
+`ci_freehand_fill_covers.rs` (twenty seeds: no paper inside the line, no colour past it,
+the exported polygon the same shape), `ci_freehand_fill_scope.rs` (everything else, pinned
+on the tree before the change), `ci_freehand_corners.rs` › the solid colour of a loop with
+no corner is rough's curve unsketched, `e2e/freehandFill.spec.ts` (eight loops drawn with
+the pen, read off the canvas).
 
 ### While a scene is played
 

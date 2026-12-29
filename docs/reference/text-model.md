@@ -188,7 +188,15 @@ outline already does that job, and an auto-sizing text has none (`renderTextBox`
 `interactiveScene.ts@1118751f:1510-1531`, `:1661-1672`; `e2e/textEditor.spec.ts` › a
 fixed-width text shows its box outline). A new text made with the grid on lands on it
 (`getTextCreationGridPoint`, `App.tsx@1118751f:7008`; `ci_text_edit.rs` › a new free text
-snaps to the grid; `e2e/textEditor.spec.ts` › a new text is snapped to the grid). Deleting a
+snaps to the grid; `e2e/textEditor.spec.ts` › a new text is snapped to the grid). A new text
+is placed by its **anchor**, by a click with the Text tool and by a double click alike: the
+point clicked, or the grid point it is floored to, is the left edge of a left-aligned text,
+the middle of a centred one and the end of a right-aligned one, and the caret is there
+before a letter is typed (`x: opts.x - offsets.x`, `newElement.ts@1118751f:303-333`,
+`:361-377`; `engine/text.rs` › `text_creation_point`; `ci_text_click_anchor.rs`;
+`e2e/textEditor.spec.ts` › a centred text's middle is on a click). The empty box's left edge
+used to go on the click whatever the alignment, which put a centred line two units to the
+right of it and a right-aligned line's end four. Deleting a
 text made for the edit and never typed into —
 selected, then removed before a keystroke — leaves no step, the same as a new label never
 typed into: nothing was ever shown, so there is nothing for undo to bring back
