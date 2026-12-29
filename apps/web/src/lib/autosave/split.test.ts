@@ -28,6 +28,17 @@ describe("splitPatch", () => {
     expect(ids(parts)).toEqual([["a", "b"], ["photo"]]);
   });
 
+  it("sends a narrated scene alone and last too: its sound is big bytes like a picture", () => {
+    const parts = splitPatch({
+      elements: [
+        el("scene", { type: "frame", sound: "data:audio/webm;base64,AAAA" }),
+        el("a"),
+        el("photo", { dataUrl: "data:image/png;base64,AAAA" }),
+      ],
+    });
+    expect(ids(parts)).toEqual([["a"], ["scene"], ["photo"]]);
+  });
+
   it("sends two pictures in two requests", () => {
     const parts = splitPatch({
       elements: [

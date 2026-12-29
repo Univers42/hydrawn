@@ -29,8 +29,12 @@ export {
   MAX_SCENE_HOLD_MS,
   MAX_SCENE_STEP,
   MAX_STAY_MS,
+  MAX_VOICE_ENV_LENGTH,
+  MAX_VOICE_GAIN,
+  MAX_VOICE_ID_LENGTH,
   MIN_ACTS_EVERY_MS,
   MIN_ACT_SCALE,
+  MIN_VOICE_GAIN,
   MOTION_AMOUNTS,
   MOTION_KINDS,
   SCENE_TRANSITIONS,
@@ -42,6 +46,15 @@ export {
   type DrawElementDto,
   type DrawElementType,
 } from "./element.ts";
+
+export {
+  BLOB_FIELDS,
+  blobKept,
+  blobsOf,
+  withoutBlobs,
+  type BlobBearer,
+  type BlobField,
+} from "./blobs.ts";
 
 export {
   boardListSchema,
@@ -88,6 +101,7 @@ export {
   MAX_IMAGE_DATA_URL_LENGTH,
   MAX_PAGE_SIZE,
   MAX_POINTS_PER_ELEMENT,
+  MAX_SOUND_DATA_URL_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_THUMBNAIL_BYTES,
   MAX_TITLE_LENGTH,

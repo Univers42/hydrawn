@@ -124,6 +124,70 @@ It also sends plaintext `welcome` / `gone` naming its own sockets, so what someo
 go the moment their page goes. Client ids are per page and never stored — a duplicated tab
 copies `sessionStorage`. Pictures go to each side once (`docs/reference/images.md`).
 
+## Big bytes: stored once, sent once, never riding every edit
+
+Two fields of an element hold megabytes where every other holds a few characters: an
+image's picture (`dataUrl`) and a scene's voice (`sound`). They are one list,
+`BLOB_FIELDS` in `packages/contract/src/blobs.ts`, and everything that sends or stores an
+element treats them alike from that list. They ride on the element, so a file, an undo, a
+copy and a paste carry them with no plumbing of their own; what they must not do is ride
+every edit of the element.
+
+**What a copy without its bytes keeps** is one rule, `blobKept` (same file), which every
+side has: a picture never changes once an image has one, so a live image without its
+picture keeps the one here; a voice can be recorded again or taken away, so a scene
+without its sound keeps the one here **only when it names the same take**
+(`scene.voice.id`). A tombstone keeps none.
+
+| where                                    | what it does with the list                                                                                                                                                                        |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autosave/pictures.ts` › `PictureLedger` | what one other side — the server, the room, the online copy — is known to hold; `strip` leaves those bytes off, and `note` follows `blobKept`, so it forgets what the other side has just dropped |
+| `autosave/pictures.ts` › `fillPictures`  | a copy that arrived without its bytes is given the ones here                                                                                                                                      |
+| `autosave/split.ts`                      | an element carrying big bytes is its own request, after everything else, so one the server refuses refuses only itself                                                                            |
+| `apps/api/src/boards/pictures.ts`        | each is its own document beside the board (`picture`, `voiceKey` on the stored element), written once; `keepPictures` is `blobKept`                                                               |
+| `sharing/storedCopy.ts`                  | the shared drawing's online copy: the scene without big bytes, and each stored once under a keyed id (`pictures`, `sounds` in the sealed document). A sound is named with its take                |
+| `store/browser.ts`, `store/host.ts`      | the browser's own store and a host's: `fillPictures`                                                                                                                                              |
+| the engine                               | `engine/clipboard.rs` › `inherit_picture`, `brings_picture`; `engine/voice.rs` › `inherit_sound`, `brings_sound`. A drag streams the element without them (`peers.rs`)                            |
+| `realtime/liveBroadcast.ts`              | the room's ledger, the join inventory's third entry (1 when an image has its picture and a narrated scene its sound), and the rule below                                                          |
+
+**No frame carries more than it can.** The relay drops a publish over 65,536 bytes,
+unanswered (`packages/relay/src/relay.ts`; the Rust relay does the same), and sealing writes
+a frame in base64, a third larger. Measured on 2026-12-29 before this rule: a picture of
+58,582 characters made a frame of 78,738, which never arrived; the sender went on believing
+the room had it, and the next move of the image reached everyone as an image with no
+picture, for good. So:
+
+- **Bytes over `FRAME_BLOB_CHARS` (30,000 characters) are held back.** The element goes
+  without them, a second ledger remembers that the stored copy was asked to carry them, and
+  `LiveSceneBroadcaster.takeHeldBack()` says so.
+- **The stored copy takes them, then the room is told** (`realtime/heldBack.ts`): the page
+  saves now — the server in the Docker build, the online copy in the public one
+  (`Board.svelte` › `onStoreNow`) — and only when that has landed sends `stored` to
+  everyone (`EVERYONE`). Told before, the room would read a copy without them. A save that
+  fails is tried again, further apart, for as long as the page lives.
+- **Everyone reads the stored copy** (`catchUp`) and the engine takes from it the bytes its
+  element lacks, even from a copy older than the edit it has by now
+  (`brings_picture`, `brings_sound`) — the image may have been moved again meanwhile.
+  What reached a page from the server is not saved back to it (`saved.note` in
+  `fetchLatest`).
+- **The page is handed what the engine keeps, and nothing else**
+  (`LiveSceneBroadcaster.taken`): of a board read whole, the copies newer than its own,
+  and of the others only the bytes its own lacks. The stored copy can be behind the screen
+  by the second an edit takes to be saved; handed over whole, a copy older than an edit
+  just made put that element back as it was in the page's record of the scene, and the
+  save then had nothing to send for it.
+- **A patch over a frame's worth goes as several** (`roomFrames`, `ROOM_PATCH_BYTES`): its
+  elements in order, its `order` on the last.
+
+So a picture or a voice over the limit crosses the live link never, and to the stored copy
+once. Under it, it crosses the live link once.
+
+ponytail: nothing tells a sender that the relay dropped a frame. One element bigger than a
+frame by itself — a freehand stroke of thousands of points — is still sent, alone, and may
+be dropped; a peer gets it when they next read the stored copy. And the answer to a join
+(`sync`) is one frame still: a board bigger than a frame reaches a newcomer by the stored
+copy, as before.
+
 ## Web app shape
 
 `apps/web/src/lib/draw-chrome/` is the editor chrome. `DrawSurface.svelte` is the

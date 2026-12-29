@@ -663,6 +663,7 @@ describe("the command palette prints this registry's own text", () => {
     toggleZenMode: () => {},
     openExport: () => {},
     openTemplates: () => {},
+    openVideo: () => {},
     openMermaid: () => {},
     openAi: () => {},
     enterPresent: () => {},

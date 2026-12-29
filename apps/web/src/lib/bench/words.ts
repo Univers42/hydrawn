@@ -1,0 +1,46 @@
+/**
+ * Every word the `/bench` page shows, in one place, so a translation can take them all
+ * at once. Nothing here is logic: a row's name, a button, a sentence.
+ */
+export const BENCH_WORDS = {
+  title: "What this device can do",
+  lead: "Two things: what this browser has for recording and exporting a video, and how fast this device draws. Nothing leaves this page.",
+  can: "This browser",
+  yes: "yes",
+  no: "no",
+  unknown: "cannot tell",
+  speed: "This device",
+  measure: "Measure this device",
+  measuring: "Measuring…",
+  again: "Measure again",
+  took: "It takes about half a minute and the page is busy meanwhile.",
+  failed: "The measurement stopped:",
+  copy: "Copy the results",
+  copied: "Copied",
+  rows: {
+    videoVp9: "Video for WebM (VP9)",
+    videoVp8: "Video for WebM (VP8)",
+    videoH264: "Video for MP4 (H.264)",
+    audioOpus: "Sound for WebM (Opus)",
+    audioAac: "Sound for MP4 (AAC)",
+    recordMp4: "Live recording as MP4",
+    recordWebm: "Live recording as WebM",
+    recordVoiceOpus: "Voice recording (Opus)",
+    recordVoiceMp4: "Voice recording (MP4 audio)",
+    wakeLock: "Keeps the screen on during an export",
+    persistent: "Keeps what is stored here safe from clean-ups",
+    idle: "Tells the page when it is idle",
+    screen: "Screen",
+    cores: "Processor threads",
+    memory: "Memory",
+    browser: "Browser",
+  },
+  results: {
+    shapes: "5,000 shapes on screen, moved and zoomed",
+    decode: "84 pictures made ready",
+    play: "Six scenes of pictures played",
+    thumbnail: "The gallery's small picture",
+    export: "Three seconds of video exported",
+    noEncoder: "This browser has no video encoder: nothing to measure.",
+  },
+} as const;

@@ -44,14 +44,39 @@ Shanns 8 use 1.25. Helvetica 2, Lilita One 7 and Liberation Sans 9 use 1.15. Cas
 1.2. The oracle's 4 is retired and its 10 (Assistant) is private to its own UI, so neither
 counts as known here.
 
+**Beyond Excalidraw, 2026-12-29.** Two more families are known, and they are this project's,
+not the oracle's, which ships no condensed face: **Oswald 60** and **League Gothic 61**
+(`text::font::FAMILIES`, `apps/web/src/lib/draw-chrome/fonts.ts` › `FONT_CHOICES`). The ids
+are taken from the top of the contract's range so the oracle's next id never meets them. Each
+uses the line height its own file asks for, ascender less descender over the units per em:
+League Gothic 1.2 (2,400 / 2,000) and Oswald 1.48 (1,482 / 1,000). At the 1.25 of the
+hand-drawn faces Oswald's accents would stand outside the line box (`vertical_offset`). Oswald's
+files are one variable face, weight 200 to 700; a text has no weight yet, so it is drawn at 400. Where the files come from and what they are licensed under:
+`apps/web/static/fonts/LICENSES.md` › "The two condensed faces". Tests: `text/font.rs` › a
+condensed face's line box holds its own ascent and descent; `ci_text_model.rs` › a condensed
+face brings the line height of its own file; `e2e/fontPicker.spec.ts` › the same words are
+narrower in League Gothic than in Nunito.
+
 ## Decisions
 
 **Divergence, deliberate.** The engine keeps a family id it does not know but the contract
-allows (4, 10, 11..=64) and never rewrites it, but it draws that text with the system stack.
-Keeping the id lets a newer client's font survive a trip through this one. The contract allows
-up to 64 for the same reason. An id outside 1..=64 is dropped as it comes in (see above). For
-an unknown id the oracle falls back to Excalifont's metrics (1.25, the same number) and to the
-emoji font for the face (`packages/common/src/utils.ts@1118751f:123-136`).
+allows (4, 10, 11..=59, 62..=64) and never rewrites it, but it draws that text with the system
+stack. Keeping the id lets a newer client's font survive a trip through this one. The contract
+allows up to 64 for the same reason. An id outside 1..=64 is dropped as it comes in (see
+above). For an unknown id the oracle falls back to Excalifont's metrics (1.25, the same number)
+and to the emoji font for the face (`packages/common/src/utils.ts@1118751f:123-136`).
+
+**An app from before 60 and 61 is such a client, and what it does was run** (2026-12-29: the
+site as it was live that day, app `a30a898`, opened a board the new build had saved). It
+draws both faces in the system stack, about twice as wide, over boxes it leaves alone: it
+does not lay a text out again when a face arrives, because `fonts_loaded` skips a family it
+does not know, and a save sends only what was stamped. Moving another element, undoing,
+moving a condensed text or the shape that holds one, nudging everything: none changed a
+condensed text's width, height or lines. Two things it does do, both by laying the label out
+in the system stack and saving that: resizing a shape that holds a condensed label grows the
+shape, which stays grown; and moving a shape re-routes an arrow bound to it, whose condensed
+label is wrapped again. The new build lays the label out in its own face when it next opens
+the board, without stamping it; a shape that grew keeps the growth.
 
 **Divergence, deliberate.** A line height outside 0.5..=4 is dropped as it comes in, and
 `resolved_line_height` ignores one set in code (or a non-finite one) rather than clamping it:
@@ -320,7 +345,8 @@ in an arrow's stroke follows its label as it is painted, a peer's preview includ
 (`ci_text_model.rs` › the cut under an arrow's label follows a peer's preview).
 
 The web fonts (`apps/web/static/fonts/LICENSES.md`: Virgil, Excalifont, Cascadia, Nunito,
-Lilita One and Comic Shanns) load when some text first asks for them; `watchFonts`
+Lilita One, Comic Shanns, League Gothic and Oswald) load when some text first asks for them;
+`watchFonts`
 (`apps/web/src/lib/draw-chrome/fonts.ts`) then calls `engine.fontsLoaded()`, which re-measures
 and re-lays every text in a family without stamping it (`ci_text_model.rs` › a loaded font
 relays texts without stamping them; `fonts.test.ts`; `e2e/textLayout.spec.ts` › a font family

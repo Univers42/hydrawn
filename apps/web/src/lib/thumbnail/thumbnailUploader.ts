@@ -5,6 +5,11 @@ import type { AutosaveStatus } from "../autosave/autosaver.ts";
  * Keeps the board's gallery picture current: after an autosave lands, a few seconds
  * later, the engine renders a thumbnail and it is uploaded.
  *
+ * **When** it is rendered is `idleThumbnail.ts`: in idle time, a step at a time, and never
+ * while a show, a recording or an export runs. Only a tab being hidden asks for it at
+ * once (`urgent`), and then only if it can be made whole at once: a board whose pictures
+ * are not all decoded keeps its old picture until the tab is back.
+ *
  * Caveat: best effort, and stale in three known ways. A tab closed within 3s of the last
  * save leaves the previous picture (the `visibilitychange` flush covers a hide, not a
  * killed tab). Edits made inside the 10s spacing wait for it, so the picture can trail the
@@ -20,7 +25,12 @@ const DEBOUNCE_MS = 3_000;
 const MIN_GAP_MS = 10_000;
 
 export interface ThumbnailUploaderDeps {
-  render: () => Promise<Blob | null>;
+  /**
+   * The picture. Not `urgent`: whenever the page has had the idle time to make it.
+   * `urgent`: now, in one go — or null when it cannot be made whole yet, and it is then
+   * asked for again the ordinary way.
+   */
+  render: (urgent: boolean) => Promise<Blob | null>;
   upload: (blob: Blob) => Promise<void>;
   now: () => number;
 }
@@ -56,7 +66,7 @@ export class ThumbnailUploader {
   /** For `visibilitychange` to hidden: no debounce, no spacing. */
   async flushNow(): Promise<void> {
     this.cancelTimer();
-    await this.run();
+    await this.run(true);
   }
 
   dispose(): void {
@@ -79,7 +89,7 @@ export class ThumbnailUploader {
     this.timer = undefined;
   }
 
-  private async run(): Promise<void> {
+  private async run(urgent = false): Promise<void> {
     if (this.disposed || this.inFlight || !this.dirty) return;
     this.inFlight = true;
     // Cleared before the render so an edit during it marks the picture dirty again.
@@ -87,8 +97,13 @@ export class ThumbnailUploader {
     this.lastAttemptAt = this.deps.now();
     let failed = false;
     try {
-      const blob = await this.deps.render();
-      if (blob === null || blob.size > MAX_THUMBNAIL_BYTES) return;
+      const blob = await this.deps.render(urgent);
+      if (blob === null) {
+        // Asked for at once and not there to be had: still out of date.
+        if (urgent) this.dirty = true;
+        return;
+      }
+      if (blob.size > MAX_THUMBNAIL_BYTES) return;
       await this.deps.upload(blob);
     } catch (cause) {
       failed = true;

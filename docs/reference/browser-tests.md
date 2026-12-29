@@ -25,6 +25,67 @@ retry. Kept out of `make quality` on purpose — the browser suite is not part o
 - **CI's fonts differ from the Docker image's** (`monospace` is wider on CI), so never assert
   on font-metric pixel values.
 
+## The budgets
+
+Six specs hold a cost, not a behaviour, and fail the build when it grows.
+**`make test-budgets`** runs them alone in the pinned Playwright image; `pnpm test:e2e`
+(CI) runs them with everything else.
+
+| spec                    | what is held                                                                                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cameraBudget.spec.ts`  | 2,000 and 5,000 elements, all on screen, panned and zoomed: our CPU a frame at the 95th percentile inside one 60 Hz frame (5,000: four on CI)                                                                               |
+| `motionBudget.spec.ts`  | 2,000 elements held in a scene with one moving: one element painted a frame, inside one frame on every machine                                                                                                              |
+| `filmBudget.spec.ts`    | a 50 MB board of 308 vector pictures: left alone, no gap over 100 ms between frames and a whole gallery picture; played, no faint box, every scene's first picture whole in its first frame, the film on its plan to 100 ms |
+| `flightBudget.spec.ts`  | ten seconds of the camera flying through twelve nested scenes in a show: no gap over 100 ms, our CPU a frame inside one frame (three on CI)                                                                                 |
+| `exportBudget.spec.ts`  | a 60 s film of 840 pictures exported at 1920 by 1080: in twice its length (eight times on CI), sixty seconds to a picture, no faint box, the pictures in the pictures                                                       |
+| `thumbnailStep.spec.ts` | the gallery's picture made a step at a time is the one made in one call, to 8 levels of 255                                                                                                                                 |
+
+Three rules they follow:
+
+- **A count has no headroom; a time has.** What the engine counts — elements painted, kept
+  layers repainted, faint boxes painted in place of pictures (`picturePlaceholders`) — is
+  the same on every machine and is held exactly. A time is this machine's: GitHub's
+  runner is three to four times slower than a developer's and a headless browser paints
+  in software, so a spec that holds a time says what `process.env.CI` multiplies it by,
+  and why. The defects these were written against were twenty times the local budget.
+- **Gaps between frames are read on the page's own clock**, under the page's
+  `requestAnimationFrame` (`e2e/filmProbe.ts` › `watchFrames`), from before it loads. A
+  frame's first picture is read the moment the engine has painted it, not a frame later
+  when a picture that was missing has arrived.
+- **They say nothing about a phone or a tablet.** That is `/bench`
+  (`docs/reference/bench.md`) and a person with the device
+  (`docs/reference/device-checklist.md`).
+
+**The board they open is generated** (`apps/web/src/lib/bench/pictureFilm.ts`, opened by
+`e2e/pictureFilm.ts`): scenes of vector pictures at the weight of a board somebody made,
+from a seed, with nothing of anybody's in it. It is served by a real HTTP server beside
+the test — Playwright hands a stubbed body to the browser as one message, which the
+browser refuses past 100 MB and is slow at long before.
+
+**Run one alone before believing it.** On a machine that is doing something else a time
+fails for that reason; so does the five seconds `openBoard` gives a cold Vite to show a
+canvas.
+
+## WebKit
+
+The config has one browser, Chromium, and CI installs only that. The pinned Playwright
+image carries WebKit too, and `E2E_BROWSER=webkit` runs a spec in it with the phone or the
+tablet it names:
+
+```sh
+docker run --rm --ipc=host -e CI= -e HOME=/tmp -e E2E_BROWSER=webkit -v "$PWD:/app" -w /app \
+  mcr.microsoft.com/playwright:v1.63.0-noble node node_modules/@playwright/test/cli.js test \
+  e2e/mobile.spec.ts e2e/tablet.spec.ts e2e/bench.spec.ts --trace=off
+```
+
+`E2E_BROWSER=firefox` does the same in the image's Firefox. It has no phone emulation
+(`isMobile`), so a spec that asks for a phone fails there by the rig.
+
+It is not a gate: six of the phone tests send touches through Chromium's devtools session
+and cannot run there (37 passed and those 6 failed, 2026-12-29). What that run found, and
+what it cannot tell — it is not Safari on an iPad — is in
+`docs/reference/device-checklist.md`.
+
 ## Two supporting pieces
 
 `e2e/fixtures.ts` **fails any spec where the page threw.** That matters more than it looks: a
@@ -35,6 +96,50 @@ retry. Kept out of `make quality` on purpose — the browser suite is not part o
 The specs read the engine through `window.__drawEngine`, set by `DrawSurface` only under
 `import.meta.env.DEV`. It is a debugging affordance, not an API — and it is why the config
 runs `vite dev` rather than a preview build.
+
+## A microphone, and an ear
+
+`e2e/voice.ts`. A spec that records a voice and asserts only that "a sound was stored"
+passes on silence, so what is fed in is a **click track** — four short tones at uneven,
+known times in a two-second loop — and what comes back is measured.
+
+**How a browser test stands in for a microphone**, both ways:
+
+- **Chromium takes a file as its microphone**: `--use-fake-device-for-media-stream` with
+  `--use-file-for-fake-audio-capture=<wav>`, and `--use-fake-ui-for-media-stream` answers
+  the permission prompt (`fakeMicrophoneArgs()`, through `test.use({ launchOptions })` at
+  the top of the spec). This is the real capture path: `getUserMedia`, its constraints and
+  the browser's own audio processing.
+- **Any browser can be handed a stream made in the page** (`fakeMicrophone(page)`):
+  `getUserMedia` is replaced before the page opens by one that plays the same track
+  through a `MediaStreamAudioDestinationNode` — or by one that refuses, for the spec about
+  a microphone she said no to. No permission, no device, no processing. This is what a
+  WebKit run uses, and the one spec of the public build that must launch no differently
+  from the rest (`nothingLeaves.spec.ts`).
+
+**Listening is measurement.** A take is decoded in the page and its tones found
+(`tonesOfSound`): their gaps must be the track's. What the page plays is read on the audio
+thread — an `AudioWorklet` on the voices' output (`window.__voiceOut`, development builds)
+stamps each block of 128 samples with the time it is for — against the scene's clock at
+every frame the engine is shown, and the two clocks are tied by watching both
+(`startListening`, `heardTones`). A `ScriptProcessorNode` was tried first and was 92 ms
+out by its own buffering: do not measure with one.
+
+What the other two engines of the image can and cannot say, run on 2026-12-29 over
+`e2e/voice.spec.ts` (`E2E_BROWSER=webkit`, `E2E_BROWSER=firefox`):
+
+- **WebKit: 4 passed, 5 skipped.** It has no `MediaRecorder`, so the five tests that
+  record are skipped by name; a sound brought in, its rows, the tablet's popover and the
+  "cannot record" sentence pass.
+- **Firefox: 5 passed, 4 failed**, all four for one reason that is most likely the rig's:
+  its `AudioContext` never starts there (`state` stays `suspended`, `currentTime` 0 —
+  measured), so the microphone made in the page is silent and nothing played can be
+  heard. A container has no sound device, and Chromium falls back to none where Firefox
+  does not; that cause is inferred, not confirmed. A sound brought in is decoded and
+  stored there all the same.
+
+Neither says a voice is heard in Safari or Firefox on a real machine: that is on the list a
+person runs (`docs/reference/device-checklist.md` › "A voice").
 
 ## Input is real, with one exception
 

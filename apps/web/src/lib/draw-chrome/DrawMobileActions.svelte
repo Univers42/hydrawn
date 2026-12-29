@@ -363,7 +363,17 @@
         animate={animateHost}
       />
     {:else if open === "scene"}
-      <ShapeActionRows section="scene" {summary} {can} {engine} {onApply} {onPreview} {run} />
+      <!-- The scene's rows play it too: the host has the player, as it has the picking. -->
+      <ShapeActionRows
+        section="scene"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        animate={animateHost}
+      />
     {:else if open === "layer actions"}
       <ShapeActionRows section="actions" {summary} {can} {engine} {onApply} {onPreview} {run} />
       {#if plan.overflow.includes("duplicate")}

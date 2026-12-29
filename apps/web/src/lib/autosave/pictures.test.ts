@@ -70,3 +70,92 @@ describe("fillPictures", () => {
     expect(fillPictures(elements, known)).toEqual(elements);
   });
 });
+
+const SOUND = "data:audio/webm;base64,CCCC";
+const RETAKE = "data:audio/webm;base64,DDDD";
+
+/** A frame as a scene: narrated with take `take`, or silent when it is `null`. */
+const scene = (
+  id: string,
+  take: string | null,
+  patch: { sound?: string; isDeleted?: boolean; name?: string } = {},
+) => ({
+  id,
+  type: "frame",
+  version: 1,
+  versionNonce: 1,
+  updated: 0,
+  isDeleted: false,
+  ...(take === null ? {} : { scene: { voice: { id: take, ms: 4200 } } }),
+  ...patch,
+});
+
+describe("PictureLedger and a scene's sound", () => {
+  it("sends a sound the first time and leaves it off every later edit of the scene", () => {
+    const ledger = new PictureLedger();
+    const recorded = [scene("s", "t1", { sound: SOUND })];
+    expect(ledger.strip(recorded)).toEqual(recorded);
+    ledger.note(recorded);
+
+    const renamed = [scene("s", "t1", { sound: SOUND, name: "Opening" })];
+    expect(ledger.strip(renamed)).toEqual([scene("s", "t1", { name: "Opening" })]);
+    expect(renamed[0]!.sound, "only the copy sent loses it").toBe(SOUND);
+  });
+
+  it("sends a new take's sound", () => {
+    const ledger = new PictureLedger();
+    ledger.reset([scene("s", "t1", { sound: SOUND })]);
+    const again = [scene("s", "t2", { sound: RETAKE })];
+    expect(ledger.strip(again)).toEqual(again);
+  });
+
+  it("forgets a sound once the voice is taken away, so an undo sends it again", () => {
+    // The other side drops the sound of a scene that names no take: nothing has it.
+    const ledger = new PictureLedger();
+    ledger.reset([scene("s", "t1", { sound: SOUND })]);
+    ledger.note([scene("s", null)]);
+    const undone = [scene("s", "t1", { sound: SOUND })];
+    expect(ledger.strip(undone)).toEqual(undone);
+  });
+
+  it("forgets a sound once another take was named without its bytes", () => {
+    // The bytes of the second take went another way; the other side no longer keeps the
+    // first take's, so going back to the first take sends them again.
+    const ledger = new PictureLedger();
+    ledger.reset([scene("s", "t1", { sound: SOUND })]);
+    ledger.note([scene("s", "t2")]);
+    const back = [scene("s", "t1", { sound: SOUND })];
+    expect(ledger.strip(back)).toEqual(back);
+  });
+
+  it("keeps what it knew when the same take goes by without its sound", () => {
+    const ledger = new PictureLedger();
+    ledger.reset([scene("s", "t1", { sound: SOUND })]);
+    ledger.note([scene("s", "t1", { name: "Opening" })]);
+    expect(ledger.strip([scene("s", "t1", { sound: SOUND })])).toEqual([scene("s", "t1")]);
+  });
+
+  it("knows a picture and a sound apart on the same board", () => {
+    const ledger = new PictureLedger();
+    ledger.reset([image("a", { dataUrl: PNG }), scene("s", "t1", { sound: SOUND })]);
+    expect(
+      ledger.strip([image("a", { dataUrl: PNG, x: 4 }), scene("s", "t1", { sound: SOUND })]),
+    ).toEqual([image("a", { x: 4 }), scene("s", "t1")]);
+  });
+});
+
+describe("fillPictures and a scene's sound", () => {
+  const here = new Map([["s", scene("s", "t1", { sound: SOUND })]]);
+  const known = (id: string) => here.get(id);
+
+  it("gives a scene that came without its sound the one here, for the same take", () => {
+    expect(fillPictures([scene("s", "t1", { name: "Opening" })], known)).toEqual([
+      scene("s", "t1", { name: "Opening", sound: SOUND }),
+    ]);
+  });
+
+  it("gives a new take, a silent scene and a tombstone nothing", () => {
+    const elements = [scene("s", "t2"), scene("s", null), scene("s", "t1", { isDeleted: true })];
+    expect(fillPictures(elements, known)).toEqual(elements);
+  });
+});

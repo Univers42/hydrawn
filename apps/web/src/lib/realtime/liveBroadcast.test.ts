@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "./liveBroadcast.ts";
+import {
+  FRAME_BLOB_CHARS,
+  LiveSceneBroadcaster,
+  ROOM_PATCH_BYTES,
+  remotePatchToSceneEvent,
+  roomFrames,
+} from "./liveBroadcast.ts";
 import type { StampedElement } from "../autosave/sceneDiff.ts";
 import { migrateLegacyStickyGroups } from "../notes/stickyNotes.ts";
 
@@ -262,5 +268,220 @@ describe("LiveSceneBroadcaster bringing a newcomer up to date", () => {
     );
     broadcaster.takePatch(1, () => 1);
     expect(broadcaster.inventory()).toEqual({ a: [2, 20] });
+  });
+});
+
+describe("LiveSceneBroadcaster and a scene's sound", () => {
+  const SOUND = "data:audio/webm;base64,AAAA";
+  const narrated = (version: number, take: string, patch: Record<string, unknown> = {}) =>
+    ({
+      ...el("scene", version),
+      type: "frame",
+      scene: { voice: { id: take, ms: 4200 } },
+      ...patch,
+    }) as StampedElement;
+  const delta = (updated: StampedElement[]) =>
+    JSON.stringify({ type: "osidraw-delta", updated, removed: [] });
+
+  it("sends the room a short sound once, and every later edit of the scene without it", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([]);
+    const first = broadcaster.ingest(delta([narrated(1, "t1", { sound: SOUND })]), 1, () => 1);
+    expect((first?.elements[0] as { sound?: string }).sound).toBe(SOUND);
+    expect(broadcaster.takeHeldBack(), "it fitted a frame: nothing to fetch").toBe(false);
+
+    const renamed = broadcaster.ingest(
+      delta([narrated(2, "t1", { sound: SOUND, name: "Opening" })]),
+      2,
+      () => 1,
+    );
+    expect(renamed?.elements[0]).not.toHaveProperty("sound");
+    expect(renamed?.elements[0]).toMatchObject({ id: "scene", version: 2, name: "Opening" });
+  });
+
+  it("gives a peer's scene that came without its sound the one here, for the same take only", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([narrated(1, "t1", { sound: SOUND })]);
+    expect(broadcaster.withPictures([narrated(2, "t1")])).toEqual([
+      narrated(2, "t1", { sound: SOUND }),
+    ]);
+    expect(broadcaster.withPictures([narrated(2, "t2")])).toEqual([narrated(2, "t2")]);
+  });
+
+  it("lists a narrated scene with whether its sound is here", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    const waiting = { ...narrated(2, "t1"), id: "waiting" } as StampedElement;
+    const silent = { ...el("silent", 1), type: "frame" } as StampedElement;
+    broadcaster.reset([narrated(3, "t1", { sound: SOUND }), waiting, silent]);
+    expect(broadcaster.inventory()).toEqual({
+      scene: [3, 30, 1],
+      waiting: [2, 20, 0],
+      silent: [1, 10],
+    });
+    // Someone who has the scene and not its sound is sent it.
+    expect(
+      broadcaster.missing({ scene: [3, 30, 0], waiting: [2, 20, 0], silent: [1, 10] }),
+    ).toEqual([narrated(3, "t1", { sound: SOUND })]);
+  });
+});
+
+describe("big bytes over a frame's worth never ride the live link", () => {
+  // The relay drops a publish over 65,536 bytes, unanswered: a picture or a voice over
+  // that was dropped whole, and the sender went on believing the room had it.
+  const big = (kind: string, chars: number) => `data:${kind};base64,${"A".repeat(chars)}`;
+  const photo = (version: number, dataUrl: string, patch: Record<string, unknown> = {}) =>
+    ({ ...el("photo", version), type: "image", dataUrl, ...patch }) as StampedElement;
+  const delta = (updated: StampedElement[]) =>
+    JSON.stringify({ type: "osidraw-delta", updated, removed: [] });
+
+  it("sends the element without them, and says they were held back", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([]);
+    const picture = big("image/png", FRAME_BLOB_CHARS + 1);
+    const first = broadcaster.ingest(delta([photo(1, picture)]), 1, () => 1);
+    expect(first?.elements).toEqual([{ ...el("photo", 1), type: "image" }]);
+    expect(broadcaster.takeHeldBack()).toBe(true);
+    expect(broadcaster.takeHeldBack(), "said once").toBe(false);
+  });
+
+  it("holds them back once: a later edit of the element is not another fetch", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([]);
+    const picture = big("image/png", FRAME_BLOB_CHARS + 1);
+    broadcaster.ingest(delta([photo(1, picture)]), 1, () => 1);
+    broadcaster.takeHeldBack();
+    const moved = broadcaster.ingest(delta([photo(2, picture, { x: 40 })]), 2, () => 1);
+    expect(moved?.elements[0]).not.toHaveProperty("dataUrl");
+    expect(broadcaster.takeHeldBack()).toBe(false);
+  });
+
+  it("holds back a long voice, and sends a retake again", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([]);
+    const scene = (version: number, take: string, sound: string) =>
+      ({
+        ...el("scene", version),
+        type: "frame",
+        scene: { voice: { id: take, ms: 9000 } },
+        sound,
+      }) as StampedElement;
+    const first = broadcaster.ingest(
+      delta([scene(1, "t1", big("audio/webm", 60_000))]),
+      1,
+      () => 1,
+    );
+    expect(first?.elements[0]).not.toHaveProperty("sound");
+    expect(first?.elements[0]).toMatchObject({ scene: { voice: { id: "t1" } } });
+    expect(broadcaster.takeHeldBack()).toBe(true);
+    const again = broadcaster.ingest(
+      delta([scene(2, "t2", big("audio/webm", 70_000))]),
+      2,
+      () => 1,
+    );
+    expect(again?.elements[0]).not.toHaveProperty("sound");
+    expect(broadcaster.takeHeldBack(), "a new take is new bytes for the room to fetch").toBe(true);
+  });
+
+  it("does not answer a newcomer with bytes that would not arrive", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    const picture = big("image/png", FRAME_BLOB_CHARS + 1);
+    broadcaster.reset([photo(3, picture), el("shape", 1)]);
+    // They have the image at this very stamp, without its picture: nothing a frame can
+    // bring them. They have not got the shape.
+    expect(broadcaster.missing({ photo: [3, 30, 0] })).toEqual([el("shape", 1)]);
+    expect(broadcaster.takeHeldBack(), "the copy has it; they are told to read it").toBe(true);
+    // An older image is still sent, without the bytes.
+    expect(broadcaster.missing({ photo: [2, 20, 0], shape: [1, 10] })).toEqual([
+      { ...el("photo", 3), type: "image" },
+    ]);
+  });
+});
+
+describe("roomFrames", () => {
+  const wide = (id: string, chars: number) =>
+    ({ ...el(id), text: "x".repeat(chars) }) as StampedElement;
+
+  it("leaves a patch that fits one frame as it is", () => {
+    const patch = { elements: [el("a"), el("b")], order: ["a", "b"] };
+    expect(roomFrames(patch)).toEqual([patch]);
+    expect(roomFrames({ elements: [], order: ["b", "a"] })).toEqual([
+      { elements: [], order: ["b", "a"] },
+    ]);
+  });
+
+  it("cuts a patch too big for a frame into frames that fit, in order, the order last", () => {
+    const elements = [wide("a", 20_000), wide("b", 20_000), wide("c", 20_000), el("d")];
+    const frames = roomFrames({ elements, order: ["a", "b", "c", "d"] });
+    expect(frames.map((frame) => frame.elements.map((element) => element.id))).toEqual([
+      ["a", "b"],
+      ["c", "d"],
+    ]);
+    expect(frames.map((frame) => frame.order)).toEqual([undefined, ["a", "b", "c", "d"]]);
+    for (const frame of frames) {
+      const bytes = new TextEncoder().encode(JSON.stringify(frame.elements)).length;
+      expect(bytes).toBeLessThanOrEqual(ROOM_PATCH_BYTES);
+    }
+  });
+
+  it("counts bytes, not characters: an accented text is two bytes a letter", () => {
+    const accented = (id: string) => ({ ...el(id), text: "é".repeat(12_000) }) as StampedElement;
+    const frames = roomFrames({ elements: [accented("a"), accented("b")] });
+    expect(frames.map((frame) => frame.elements.map((element) => element.id))).toEqual([
+      ["a"],
+      ["b"],
+    ]);
+  });
+
+  it("sends one element bigger than a frame alone, rather than hold everything back", () => {
+    const frames = roomFrames({ elements: [el("a"), wide("huge", 80_000), el("b")] });
+    expect(frames.map((frame) => frame.elements.map((element) => element.id))).toEqual([
+      ["a"],
+      ["huge"],
+      ["b"],
+    ]);
+  });
+});
+
+describe("what a client takes of a board read from the stored copy", () => {
+  // The stored copy is read whenever someone's big bytes reach it. It is the board as it
+  // was saved, which may be older than what is on this screen: an edit made here in the
+  // last second is not in it yet, and must not be handed back to the page as it was.
+  const PNG = "data:image/png;base64,AAAA";
+  const SOUND = "data:audio/webm;base64,BBBB";
+  const image = (version: number, patch: Record<string, unknown> = {}) =>
+    ({ ...el("photo", version), type: "image", ...patch }) as StampedElement;
+  const scene = (version: number, take: string, patch: Record<string, unknown> = {}) =>
+    ({
+      ...el("scene", version),
+      type: "frame",
+      scene: { voice: { id: take, ms: 4200 } },
+      ...patch,
+    }) as StampedElement;
+
+  it("takes what it has not got and what is newer, and nothing that is older or the same", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([el("same", 2), el("mine", 6), el("theirs", 1)]);
+    const stored = [el("same", 2), el("mine", 5), el("theirs", 3), el("new", 1)];
+    expect(broadcaster.taken(stored).map((element) => element.id)).toEqual(["theirs", "new"]);
+  });
+
+  it("takes the big bytes its own copy lacks from an older or equal one, and nothing else of it", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    // Moved here since: the stored copy is the older edit, and has the picture.
+    broadcaster.reset([image(5, { x: 640 }), scene(3, "t1", { name: "Opening" })]);
+    const taken = broadcaster.taken([
+      image(3, { x: 10, dataUrl: PNG }),
+      scene(3, "t1", { name: "Opening", sound: SOUND }),
+    ]);
+    expect(taken).toEqual([
+      image(5, { x: 640, dataUrl: PNG }),
+      scene(3, "t1", { name: "Opening", sound: SOUND }),
+    ]);
+  });
+
+  it("takes no sound of a take the scene no longer names", () => {
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([scene(5, "t2")]);
+    expect(broadcaster.taken([scene(3, "t1", { sound: SOUND })])).toEqual([]);
   });
 });

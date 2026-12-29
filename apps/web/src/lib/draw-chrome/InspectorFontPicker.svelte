@@ -2,7 +2,14 @@
   import { tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import { takeFocus } from "./focusHandback.ts";
-  import { QUICK_FONTS, fontGroups, fontLabel, fontPickerKey, type FontChoice } from "./fonts.ts";
+  import {
+    QUICK_FONTS,
+    fontGroups,
+    fontLabel,
+    fontListPlace,
+    fontPickerKey,
+    type FontChoice,
+  } from "./fonts.ts";
   import { eventOrigin } from "./shadowRoot.ts";
 
   /**
@@ -78,12 +85,7 @@
       inScene = sceneFamilies();
       const rect = trigger?.getBoundingClientRect();
       if (rect) {
-        // Beside the panel, level with the row, kept on screen.
-        const height = 320;
-        place = {
-          left: rect.right + 16,
-          top: Math.max(8, Math.min(rect.top - 12, window.innerHeight - height - 8)),
-        };
+        place = fontListPlace(rect, { width: window.innerWidth, height: window.innerHeight });
       }
       void tick().then(() => {
         dialog?.showPopover();

@@ -231,6 +231,20 @@ Then any element may carry:
 - `actsEvery`: milliseconds after which the acts start over. Leave it out and they happen
   once.
 
+And a frame, as a scene, may carry `scene`:
+
+- `"hold"`: milliseconds the finished scene stays before the next. `"transition"`: `"fly"`
+  (the default), `"cut"` or `"fade"`. `"instant": true`: what it holds is there at once,
+  none of it drawn in.
+- `"note"`: what is said over it, one sentence. `"target"`: how long it is meant to last in
+  milliseconds, its drawing included; `max(2000, 400 × words)` is what the app writes.
+- `"voice"`: a recording of that sentence, which a person adds in the app. **You cannot
+  make one, and must not write one.** A scene that has one lasts as long as the part of
+  its voice that is heard and 0.3 s more, unless a `hold` is set. The sound itself is the
+  frame's `sound`: megabytes of base64 you have no use for. When you are handed a whole
+  document and write it back, leave a frame's `sound` and its
+  `scene.voice` exactly as they were, or its narration is lost.
+
 What makes a figure work:
 
 - **Pin the parts in a chain, and act on the part that carries the rest.** Upper arm pinned

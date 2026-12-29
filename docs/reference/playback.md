@@ -24,6 +24,7 @@ nothing set. The settings are the three ways to depart from that.
 | Speed: Slow, Normal, Fast             | an element | how long its entrance takes                                                                            |
 | Stays: To the end, For a while        | an element | whether it is gone again, and how long after it arrived ("Things that leave")                          |
 | Stays for                             | a frame    | how long the finished scene is held before the next, and never less than what happens once in it takes |
+| its sentence, and its words           | a frame    | what is said over it, and the length that comes to ("How long a scene lasts")                          |
 | Then: Fly, Cut                        | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
 | Rhythm: Smooth, In steps              | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
 | Everything here enters as             | a frame    | how its things enter when they do not say: in place of Draw                                            |
@@ -40,6 +41,7 @@ clock and nothing else, as it does for the presentation's flight.
 | what                                                                         | where                                                              |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`                  |
+| how long a scene lasts: the one rule                                         | `engine/…/src/scene/length.rs`                                     |
 | drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                    |
 | where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`              |
 | what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes` |
@@ -53,6 +55,7 @@ clock and nothing else, as it does for the presentation's flight.
 | the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
 | painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
 | the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
+| Play and a moment of a scene, at the top of its rows                         | `ScenePlayRow.svelte`; `video/scrub.ts` (`make-a-video.md`)        |
 | the two clocks: play, pause, on to the next scene                            | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
 | the rows                                                                     | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`           |
 | the rows on a phone and a tablet                                             | the same two, through `ShapeActionRows.svelte` (`mobile.md`)       |
@@ -454,6 +457,63 @@ corners and leap down the sides (`ci_reveal.rs`).
 Partial paths are built afresh and cached nowhere. The path cache holds a shape's whole
 geometry; a part of it is a different path every frame for the second an entrance lasts.
 
+## How long a scene lasts
+
+A scene is its drawing — until its last child has arrived (`scene_cues`, `cues_end`) —
+and then a hold. **One rule says what the hold is** (`scene/length.rs` › `LengthSays`),
+and the player, the exporter and the panel all read its answer (`scenePlan()` ›
+`holdMs`, `selectionStyle().scene`):
+
+1. **a time she typed** in "Stays for": the drawing, then that long — as it always was;
+2. else **a voice** on the scene: as long as the voice and 0.3 s more
+   (`VOICE_TAIL_MS`), and never less than the drawing;
+3. else **a target**, the estimate from the words of its sentence
+   (`max(2 s, words × 0.4 s)`, `scene/script.rs` › `target_ms`): that long, and never less
+   than the drawing;
+4. else the default hold, 1.2 s after the drawing.
+
+- **A board made before this changes by nothing.** Its frames say a hold or say nothing,
+  and both read as they did: the typed hold is handed back as it is stored, never worked
+  out through a sum that could lose a bit of it. `ci_script.rs` holds every kind of scene
+  there was to the bit, and `e2e/stories/worldTour.spec.ts` holds the gallery's story,
+  scene by scene, to the numbers it had before.
+- **The voice is as long as it is heard**: the take between the two ends it is trimmed
+  to (`scene/voice.rs` › `SceneVoice::played_ms`), and it counts whether or not the sound
+  itself has reached this device yet — a scene whose sound is still on its way is already
+  as long as it will be (`ci_voice.rs`).
+- The panel shows what the rule comes to — "Lasts 5.6 s", and from what
+  (`SceneLengthRow.svelte`) — and **Stays for shows the hold as it is played**, so a
+  scene going by its words shows the time left after its drawing. Typing there is line 1.
+  Where a typed time hides a voice or a sentence, **Go by its voice again** or **Go by
+  its words again** lets it go (`engine.clearSceneHold()`), and what was under it was kept
+  all along.
+- `scene.note` is the sentence and times nothing; `scene.target` is the estimate. Both
+  are written by `engine.addScenes` and `engine.setSceneNote` (`make-a-video.md`).
+
+## Its voice
+
+A scene's voice is heard whenever the scene is played — Play, Play this scene, Listen — and
+a short piece of it at a moment looked at from the slider. **It has no clock of its own**
+(`sound/voicePlayer.ts`): each frame it is told which scene is on the board and how far
+in, and makes the sound agree. The part of the take between its trimmed ends is laid at
+the scene's first moment, so at moment `t` of the scene the take is `t` into that part.
+
+- The clock moves on: the voice plays, started at the place the clock is.
+- The clock stands — a pause, a flight between scenes, a scene held while the next one's
+  pictures decode: the voice stops, and starts again from the right place when it moves.
+- The sound is more than 120 ms from the clock, or the clock jumps: it is started again
+  where the clock is.
+- Another scene: the voice of the one before ends.
+
+A take has to be decoded before a sample of it is heard, so a scene's voice is asked for
+with its pictures (`sound/voiceBank.ts` › `ready`, beside `engine.sceneReady`): a show
+waits for its first scene's voice with the board as it was, and each scene's is decoded
+while the one before plays. A voice that cannot be decoded does not stop the show: its
+scene is silent.
+
+Measured in `e2e/voice.spec.ts`: each tone of a known sound is heard within 60 ms of where
+the scene's clock says it should be (in practice under 10).
+
 ## Playing
 
 `ScenePlayer` (`scenePlayer.ts`) is the presentation with the next step taken for her. It
@@ -464,6 +524,17 @@ keeps **two clocks** and reads both in one loop, a frame at a time:
 - the **show's**, which starts at Play and at nothing after: what every looping motion
   runs from, through every scene and every flight (`motion.md` › "Two clocks").
 
+0. **Play opens on its first scene**: the camera is put there, as an export begins. It
+   used to fly there from wherever the board had been left, and the first scene's clock
+   stood at 0 for that long (0.41 s, measured) at the start of every show.
+   **And no scene is shown before it can be shown whole.** The player asks the engine
+   about a scene before it goes there (`ready`, the engine's `sceneReady`:
+   `docs/reference/rendering.md` › "Pictures, ahead of the scene that shows them"). The
+   first scene is waited for with the board as it was; a scene whose successor is not
+   ready keeps its last moment on screen, the show's clock running and the next scene's
+   not begun. It asks about the scene on screen at every frame as well, which is what
+   decodes the next scene's pictures meanwhile — so in the ordinary case nothing is
+   waited for, and no picture is a faint box on its scene's first frame.
 1. It empties a scene **before** the camera gets there — `show(frame, 0, showMs)` — so
    nothing is drawn on arrival.
 2. **During the flight the scene's clock stands at 0 and the show's goes on.** A long
@@ -473,6 +544,11 @@ keeps **two clocks** and reads both in one loop, a frame at a time:
    next scene begins. It has not gone back to where its drift starts.
 3. On landing the time up to that frame is the show's, and the scene's clock starts from
    it. It shows the scene at each frame, holds it, and goes on the way the scene says.
+   **A cut loses no time**: the frame that notices a scene has run out comes up to a frame
+   after it did, and the scene cut to starts its clock that far in — shown from its first
+   moment all the same, so a thing that is there at once is never skipped. Without it a
+   film of 22 scenes ended 157 ms late, half a frame a cut. Nothing is carried over a
+   flight, nor over a wait for a scene that was not ready.
 4. **Pause stops both clocks**, during a flight too, and the time paused is in neither.
 5. **At the end the last moment stays.** The player shows the scene at exactly the moment
    its hold ran out and stops: an arm an act raised is still up, a cloud is where it had
@@ -504,12 +580,18 @@ the camera on the slide and calls `ScenePlayer.arrive()`.
 **▶ Play** is in the panel's Scenes section and on the presentation bar, which also pauses
 it. A step by hand (an arrow key, Next, a slide's number typed) takes the show back from
 the player, and the board is as it is drawn again.
-**Play this scene**, at the foot of the Animate section, hands the same player the one
-scene the selection is in and plays it where it stands — no presenting and no camera — so
-a thing's entrance, motions and acts can be checked from the panel
-(`docs/reference/rig.md` › "Play this scene").
+**Play this scene** is the first row of the Scene section and of the Animate section, on
+every screen (`ScenePlayRow.svelte`): it hands the same player the one scene the
+selection is, or is in, and plays it where it stands — no presenting and no camera — so a
+thing's entrance, motions and acts can be checked from the panel
+(`docs/reference/rig.md` › "Play this scene"). Beside it, **a slider over the scene's
+length**: the scene at one moment, by `setPlayback(frame, t, t)`, shown only once the
+scene's pictures are ready and let go by whatever she does next
+(`docs/reference/make-a-video.md` › "Play this scene, and a moment of it").
 **Record the video**, in the Video section, plays from the first scene, records, and stops
-by itself when the last scene has had its hold. It films the board, so the show's clock in
+by itself when the last scene has had its hold. It waits for the first scene's pictures
+before it starts the recorder (`scenePlayer.ts` › `untilReady`), so a take does not open
+on the board as it is edited. It films the board, so the show's clock in
 a take is the player's; nothing in `recording/` knows of either clock.
 
 ## Flipbook
@@ -573,6 +655,14 @@ it does when played, and the same shots are the same pictures every time they ar
   pixels. The two passes are the same pictures because nothing is carried from one to the
   next: each picture is told its scene, its moment and its place in the video, all three
   from the plan (`videoExport.test.ts` › "shows the same pictures the second time through").
+- **Before a scene's first shot, its pictures.** The loop asks `ready` for a shot's scene
+  before it shows anything of it and lets a frame go by until the answer is yes
+  (`renderVideo`). The wait is nobody's time: the video's clock is the count of pictures
+  taken. An exported film with a faint box in it used to be avoided by hand, by parking
+  pictures off-stage.
+- **The screen is kept on** for the length of an export where the browser can
+  (`export/wakeLock.ts`, `navigator.wakeLock`), asked for again each time the tab comes
+  back. Where it cannot — no API, a battery saver — the export goes on and says nothing.
 - **After the camera moves, a shot waits.** The engine paints a moving camera quickly and
   comes back for the full picture once it is still (`docs/reference/rendering.md`), so a
   shot after a move waits for that second paint.
@@ -630,16 +720,24 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   (`animateCamera`), which can be cancelled and not held: paused mid-flight, both clocks
   stop and nothing on the board moves, and the camera glides on and lands on the empty
   scene, which waits for Play.
-- **A played show and its export are not the same length.** The clocks are handed to the
-  engine the same way, but the timelines differ: an export has no flight into its first
-  scene and its flights are a whole number of frames, where a played flight takes the time
-  it takes. So a loop is at another point of its cycle at a given scene's start in the two
-  — it never starts again in either.
+- **A played show and its export are not the same length** where the camera flies. The
+  clocks are handed to the engine the same way and both open on the first scene, but an
+  export's flights are a whole number of frames, where a played flight takes the time it
+  takes; and an export rounds each scene to whole pictures. So a loop is at another point
+  of its cycle at a given scene's start in the two — it never starts again in either. A
+  show of cuts only ends within a frame or two of its plan (36 ms over 21 s, measured,
+  `e2e/filmBudget.spec.ts`).
+- **A scene that is not ready is waited for, not skipped.** With more pictures than can be
+  decoded while the scene before it plays, the film ends that much late.
+- **Stays for shows what was typed, to the millisecond** (`inspector.ts` › `holdSeconds`;
+  it showed tenths, so a typed 0.12 read back as 0.1). The field's arrows still step by
+  half a second.
 - **A character acts by a pose at a time.** What happens once — an arm that rises and
   stays — is an act (`docs/reference/rig.md`); a drawing that changes shape from one
   moment to the next is still a flipbook, a frame at a time.
-- **No sound.** A voice is recorded over a play with the recorder's microphone
-  (`docs/reference/recording.md`), not stored with the scenes.
+- **The export has no sound yet.** A scene's voice is stored with it and heard when it is
+  played (`docs/reference/recording.md` › "A voice on each scene"); laying the voices into
+  the exported file is the exporter's next step.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
   plays as a cut, and the panel offers Fly and Cut.
 - **The scene list shows every flipbook frame as a scene of its own.** A run of them is
@@ -648,7 +746,8 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   (`docs/reference/mobile.md` › "Animate and Scene"): the first motion and an act's turn.
   The rows of a cut-out film — From, Stays, Rhythm, a step's pictures, "Everything here
   enters as" — are all there.
-  The flipbook buttons and "Play this scene" are the desktop's.
+  The flipbook buttons are the desktop's; Play this scene and its slider are on all three.
+- **Play from the panel starts the scene over**, wherever the slider was left.
 - **Record the video is the live recorder's**: a slow computer records a slow video. The
   export above is the one that is the same everywhere.
 - **No MP4 from the export.** A browser's `VideoEncoder` gives H.264 frames, but an MP4's
@@ -686,6 +785,9 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   `e2e/tablet.spec.ts` — the same by a tap.
 - `apps/web/…/inspector.test.ts` — the rows' words and what each reads and writes; the
   French beside every new word; the engine's rate and the export's are one number.
+- `engine/…/tests/ci_script.rs`, `apps/web/src/lib/video/*.test.ts`, `e2e/newVideo.spec.ts`
+  — the length rule, the scenes a script makes, Play and the slider: listed in
+  `docs/reference/make-a-video.md` › "Tests".
 - `engine/…/tests/ci_playback.rs` — the timeline, the reveal at a moment, the fields through
   a scene document, playback writing nothing, the two edits as one step each; the four
   travelling entrances' durations, a built group member by member and never slower than its
@@ -721,6 +823,18 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - `e2e/videoExport.spec.ts` — a `<video>` plays the WebM at the length its scenes say and
   seeks to its middle; the browser's `ImageDecoder` counts the GIF's frames; a cancelled
   export keeps nothing.
+- `engine/…/tests/ci_scene_ready.rs` — which pictures a scene needs (its own, what is in
+  no scene and lies on it, an earlier scene's under an overview and never a later one's),
+  which the scene after it will, every picture of the board, and three begun at a time.
+- `apps/web/…/scenePlayer.test.ts` — Play cuts to its first scene; nothing of a scene is
+  shown before it is whole, the first or a later one; the scene on screen is asked about
+  every frame; a pause and a stop while waiting; a cut carrying what the frame overshot
+  and a flight and a wait carrying nothing. `export/videoExport.test.ts` — no scene shown
+  and no picture taken until it is ready, and cancelling while it waits.
+  `export/wakeLock.test.ts` — asked once, again when the tab comes back, let go at the end,
+  and nothing where the browser has none or refuses.
+- `e2e/filmBudget.spec.ts`, `e2e/flightBudget.spec.ts`, `e2e/exportBudget.spec.ts` — the
+  budgets: `docs/reference/browser-tests.md` › "The budgets".
 - `e2e/playback.spec.ts` — the rows write and read back; while paused an element that has
   not begun has no ink on the canvas; the drawing is untouched by a play; Record the video
   ends by itself with a take kept. And the clocks, read off the canvas through a real

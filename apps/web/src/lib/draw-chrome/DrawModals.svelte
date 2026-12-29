@@ -20,6 +20,9 @@
   import { BROWSER_MODE } from "../mode.ts";
   import VectorizeDialog from "./VectorizeDialog.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import DrawVideoModal from "./DrawVideoModal.svelte";
+  import type { VideoAnswers } from "../video/newVideo.ts";
+  import type { Sentence } from "../video/script.ts";
 
   let {
     engine,
@@ -38,6 +41,8 @@
     showMermaid = $bindable(false),
     showAi = $bindable(false),
     showTemplates = $bindable(false),
+    showVideo = $bindable(false),
+    onMakeVideo = () => {},
     showShare = $bindable(false),
     showAiConnect = $bindable(false),
     aiLink = { status: "off" },
@@ -86,6 +91,9 @@
     /** "Draw with your AI…": its answer is placed as a Mermaid diagram's is. */
     showAi: boolean;
     showTemplates: boolean;
+    /** "New video": a script and a shape, made into scenes by the surface. */
+    showVideo?: boolean;
+    onMakeVideo?: (sentences: Sentence[], answers: VideoAnswers) => void;
     showShare: boolean;
     /** "Connect your AI": the dialog, the link as it stands, and what its buttons do. */
     showAiConnect?: boolean;
@@ -139,6 +147,7 @@
     else if (showMermaid) showMermaid = false;
     else if (showAi) showAi = false;
     else if (showTemplates) showTemplates = false;
+    else if (showVideo) showVideo = false;
     else if (showShare) showShare = false;
     else if (showAiConnect) showAiConnect = false;
     else if (showShortcuts) showShortcuts = false;
@@ -165,6 +174,15 @@
 
 {#if showTemplates}
   <DrawTemplatesModal onInsert={onInsertTemplate} onClose={() => (showTemplates = false)} />
+{/if}
+
+{#if showVideo && engine}
+  {@const live = engine}
+  <DrawVideoModal
+    targetMs={(words) => live.targetMs(words)}
+    onMake={onMakeVideo}
+    onClose={() => (showVideo = false)}
+  />
 {/if}
 
 {#if showShare}

@@ -16,6 +16,9 @@ interface Shape extends StampedElement {
   height: number;
   strokeColor?: string;
   dataUrl?: string;
+  sound?: string;
+  name?: string;
+  scene?: { voice?: { id: string; ms: number } };
 }
 
 const shape = (id: string, more: Partial<Shape> = {}): Shape => ({
@@ -185,6 +188,31 @@ describe("browserStore", () => {
 
     const [stored] = (await store.get("picture1")).scene.elements;
     expect(stored).toMatchObject({ version: 2, x: 40, dataUrl: picture });
+  });
+
+  it("keeps a scene's stored sound when an edit arrives without it, for the same take only", async () => {
+    const { store } = fresh();
+    const sound = "data:audio/webm;base64,GkXfo59ChoEB";
+    const voice = { id: "t1", ms: 4200 };
+    await store.patchElements("voice1", {
+      elements: [shape("s", { type: "frame", scene: { voice }, sound })],
+    });
+
+    // A rename: the page left the sound off, as `PictureLedger.strip` does.
+    await store.patchElements("voice1", {
+      elements: [shape("s", { type: "frame", scene: { voice }, version: 2, name: "Opening" })],
+    });
+    expect((await store.get("voice1")).scene.elements[0]).toMatchObject({
+      version: 2,
+      name: "Opening",
+      sound,
+    });
+
+    // The voice taken away: the sound goes with it.
+    await store.patchElements("voice1", {
+      elements: [shape("s", { type: "frame", version: 3 })],
+    });
+    expect((await store.get("voice1")).scene.elements[0]).not.toHaveProperty("sound");
   });
 
   it("stores tombstones, and returns them only when asked", async () => {

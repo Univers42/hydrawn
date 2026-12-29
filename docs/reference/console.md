@@ -110,6 +110,13 @@ before any text is laid out in it (`:1302-1356`, `fonts.ts` › `loadFontFamily`
 in a fallback first, a shape grown to hold its label keeps the growth
 (`e2e/fontPicker.spec.ts`).
 
+**Beyond Excalidraw, 2026-12-29.** The list holds two families the oracle does not ship,
+League Gothic and Oswald, each under its own name in every language
+(`docs/reference/text-model.md`). They have no quick pick, so the list is the one way to
+them, and it opens whole on the screen: beside its trigger where there is room, and brought
+back in over the sheet on a phone, where it used to open 32px wide at the right edge
+(`fonts.ts` › `fontListPlace`, `e2e/fontPicker.spec.ts` › on a phone).
+
 **VERIFIED** — Ctrl/Cmd+Shift+> and < step the font size a tenth up and down, each text from
 its own size, `Math.round`ed; the next text's size moves only when every stepped text
 ends the same (`actionProperties.tsx@1118751f:1095-1141`, `:341-351`; `ci_next_style.rs`). They act

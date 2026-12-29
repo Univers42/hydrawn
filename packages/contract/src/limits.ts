@@ -74,6 +74,16 @@ export const MAX_IMAGE_DATA_URL_LENGTH = 6 * 1024 * 1024;
 export const MAX_DRAW_PLAN_LENGTH = 48_000;
 
 /**
+ * The longest sound a single frame may carry, as its `data:` URL: a scene's voice.
+ *
+ * The same ceiling as a picture, for the same reason — one always fits in one autosave
+ * request. At the 32 kbit/s the app records at it is about eighteen minutes, which no
+ * scene is: a scene lasts ten at most (`MAX_SCENE_HOLD_MS`). What it bounds is a file
+ * brought in, which is kept as it came. The engine's `MAX_SOUND_CHARS`.
+ */
+export const MAX_SOUND_DATA_URL_LENGTH = 6 * 1024 * 1024;
+
+/**
  * The largest board thumbnail the API stores. The engine renders it at most 480px on a
  * side, so a PNG of this size is a scene the front should not have tried to upload.
  */

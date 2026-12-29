@@ -7,6 +7,7 @@
   import { boards as store } from "$lib/store/index.ts";
   import { recordingStore } from "$lib/recording/boardRecording.ts";
   import { chatStore } from "$lib/chat/boardChat.ts";
+  import { takeStore } from "$lib/sound/boardVoice.ts";
   import { cardPicture } from "./cardPicture.ts";
   import { STORIES, type Story } from "$lib/stories/index.ts";
   import { openStory } from "$lib/stories/open.ts";
@@ -76,6 +77,10 @@
         .removeAll(slug)
         .catch(() => {});
       await chatStore()
+        .removeAll(slug)
+        .catch(() => {});
+      // And the spare copies of its scenes' voices (`sound/takeStore.ts`).
+      await takeStore()
         .removeAll(slug)
         .catch(() => {});
       // Or the public build's `/` would open it again, as a blank under its old id.

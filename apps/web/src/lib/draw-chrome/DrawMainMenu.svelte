@@ -11,10 +11,11 @@
   import { AI_LABEL, SCENES_LABEL } from "./menu.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
   import { openDrawing } from "./openFile.ts";
-  import { menuShortcuts } from "./mainMenu.ts";
+  import { OPEN_FILE_TYPES, menuShortcuts } from "./mainMenu.ts";
   import type { FormFactor } from "./formFactor.ts";
   import type { GridPreference, ThemePreference } from "./theme.ts";
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import { VIDEO_WORDS } from "../video/words.ts";
 
   /**
    * The main menu, rebuilt to Excalidraw's shape.
@@ -52,6 +53,7 @@
     onOpenMermaid,
     onOpenAi,
     onOpenTemplates,
+    onOpenVideo,
     onOpenShare,
     onOpenAiConnect,
     onOpenShortcuts,
@@ -83,6 +85,8 @@
     /** "Draw with your AI…": the prompt to give an AI, and where its answer is pasted. */
     onOpenAi: () => void;
     onOpenTemplates: () => void;
+    /** "New video…": a script made into scenes. */
+    onOpenVideo: () => void;
     /** Opens the Share dialog. Without it there is no "Live collaboration…" item. */
     onOpenShare?: (() => void) | undefined;
     /** Opens the dialog that connects the person's own AI. Without it there is no such item. */
@@ -220,7 +224,7 @@
 
 <input
   type="file"
-  accept=".osidraw,.json,.excalidraw"
+  accept={OPEN_FILE_TYPES}
   bind:this={fileInput}
   hidden
   onchange={onFileSelected}
@@ -318,6 +322,16 @@
     >
       <MainMenuIcon name="diagram" />
       <span class="dropdown-menu-item__text">Templates…</span>
+    </button>
+
+    <button
+      type="button"
+      role="menuitem"
+      class="dropdown-menu-item"
+      onclick={() => pick(onOpenVideo)}
+    >
+      <MainMenuIcon name="film" />
+      <span class="dropdown-menu-item__text">{VIDEO_WORDS.newVideo.menu}</span>
     </button>
 
     {#if onOpenShare}

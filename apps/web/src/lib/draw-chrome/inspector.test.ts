@@ -520,6 +520,16 @@ describe("the playback rows", () => {
     expect(readHold("0")).toBe(0);
   });
 
+  it("shows a hold as it was typed, to the millisecond", () => {
+    // It rounded to tenths: a typed 0.12 read back as 0.1, and nobody could see what a
+    // scene was really told.
+    expect(holdSeconds(120)).toBe(0.12);
+    expect(holdSeconds(80)).toBe(0.08);
+    expect(holdSeconds(1234)).toBe(1.234);
+    expect(holdSeconds(readHold("0.12"))).toBe(0.12);
+    expect(holdSeconds(readHold("2,125"))).toBe(2.125);
+  });
+
   it("holds a typed time to what a scene can be told, and refuses what is not a time", () => {
     expect(readHold("-3")).toBe(0);
     expect(readHold("99999")).toBe(SCENE_HOLD_RANGE.max * 1000);

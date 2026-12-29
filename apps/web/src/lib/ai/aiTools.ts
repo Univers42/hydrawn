@@ -135,6 +135,17 @@ function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
     if (element.groupIds?.length) line.group = element.groupIds.at(-1);
     if (element.frameId) line.frame = element.frameId;
     if (element.locked) line.locked = true;
+    // A scene's voice: that it has one, how long the take is and the ends it is trimmed
+    // to, as they are stored. Never the sound itself, which is megabytes, nor how loud it
+    // is every 20 ms: neither is a model's to read.
+    const voice = element.scene?.voice;
+    if (voice) {
+      line.voice = {
+        ms: voice.ms,
+        ...(voice.from === undefined ? {} : { from: voice.from }),
+        ...(voice.to === undefined ? {} : { to: voice.to }),
+      };
+    }
     out.push(line);
   }
   return out;
