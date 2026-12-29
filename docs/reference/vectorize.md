@@ -157,7 +157,7 @@ no new dependency — in these steps, each its own file:
   board, a coloured card, the tile an app's mark sits on (`LinePlan.ground`: its colour and
   how far it reaches — the whole picture, or what of a see-through one is not see-through).
   A paper within forty levels of white is paper; so is a sheet that had its light evened
-  out. On such a ground what is see-through is no mark
+  out. On such a ground what is see-through is no mark, and on paper what is wholly clear
   (`chalk_keeps_its_board_and_paper_is_no_ground`,
   `a_mark_on_a_see_through_tile_keeps_the_tile_and_its_clear_corners_are_no_marks`).
 - **A line at 45 degrees keeps its length.** An even number of pixels wide, it thins to a
@@ -361,16 +361,17 @@ reported: it can paint before the SVG has decoded.
 
 ## Tests
 
-| suite                                             | what                                                                                                                                                                                                             |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine/crates/draw-trace/tests/trace.rs`         | flattening, holes, caps, flat rings, stats (+ config unit tests)                                                                                                                                                 |
-| `engine/crates/draw-engine/tests/ci_vectorize.rs` | mapping, elements, stacking, groups, history, bindings, every refusal                                                                                                                                            |
-| `apps/web/.../vectorize.test.ts`, `menu.test.ts`  | presets, slider maps, caps, messages, the one menu/palette declaration, and the scan that fails on a second copy of the label                                                                                    |
-| `apps/web/.../commandPalette.test.ts:509`         | that the palette's Vectorize command is that same row — same label, same image id, offered in the five selection cases the menu offers it in                                                                     |
-| `e2e/vectorize.spec.ts`                           | both modes end to end, autosave, undo, the zoom sharpness; drawn lines through the dialog, chalk on its board, the round trip of eight strokes                                                                   |
-| `engine/crates/draw-trace/tests/plan.rs`          | the line plan on drawn sheets: five marks where they were and as wide, widths between pixels, a cross, light on dark, a scan, a photograph, the order, the ground, the flat form (+ unit tests beside each step) |
-| `engine/crates/draw-engine/tests/ci_draw_plan.rs` | the plan kept on a picture, the uncovering, and `vectorize_to_lines`: strokes with their widths over filled shapes, the ground under them, turned and mirrored, every refusal                                    |
-| `apps/web/.../drawPlans.test.ts`                  | `planSize`, and the maker that reads the plans a scene needs                                                                                                                                                     |
+| suite                                               | what                                                                                                                                                                                                             |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine/crates/draw-trace/tests/trace.rs`           | flattening, holes, caps, flat rings, stats (+ config unit tests)                                                                                                                                                 |
+| `engine/crates/draw-engine/tests/ci_vectorize.rs`   | mapping, elements, stacking, groups, history, bindings, every refusal                                                                                                                                            |
+| `apps/web/.../vectorize.test.ts`, `menu.test.ts`    | presets, slider maps, caps, messages, the one menu/palette declaration, and the scan that fails on a second copy of the label                                                                                    |
+| `apps/web/.../commandPalette.test.ts:509`           | that the palette's Vectorize command is that same row — same label, same image id, offered in the five selection cases the menu offers it in                                                                     |
+| `e2e/vectorize.spec.ts`                             | both modes end to end, autosave, undo, the zoom sharpness; drawn lines through the dialog, chalk on its board, the round trip of eight strokes                                                                   |
+| `engine/crates/draw-trace/tests/plan.rs`            | the line plan on drawn sheets: five marks where they were and as wide, widths between pixels, a cross, light on dark, a scan, a photograph, the order, the ground, the flat form (+ unit tests beside each step) |
+| `engine/crates/draw-trace/tests/ci_review_trace.rs` | a clear patch is no mark whatever colour it is stored in, on white and on a nearly white sheet; a pinhole in a wash; a picture a pixel wide; a mark two pixels square                                            |
+| `engine/crates/draw-engine/tests/ci_draw_plan.rs`   | the plan kept on a picture, the uncovering, and `vectorize_to_lines`: strokes with their widths over filled shapes, the ground under them, turned and mirrored, every refusal                                    |
+| `apps/web/.../drawPlans.test.ts`                    | `planSize`, and the maker that reads the plans a scene needs                                                                                                                                                     |
 
 ## Known limits
 

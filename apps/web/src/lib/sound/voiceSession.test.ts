@@ -19,6 +19,8 @@ function setup(
     microphone?: () => Promise<MediaStream>;
     measured?: Measured;
     writes?: boolean;
+    /** Whether someone else in the room holds the scene, asked each time. */
+    held?: () => boolean;
     keeps?: boolean;
     maxMs?: number;
   } = {},
@@ -56,8 +58,9 @@ function setup(
     },
     write: (frameId, sound, voice) => {
       log.push(`write ${frameId} ${voice.id} ${sound.length}`);
-      return options.writes ?? true;
+      return options.held?.() ? false : (options.writes ?? true);
     },
+    held: () => options.held?.() ?? false,
     keep: async (frameId) => {
       log.push(`keep ${frameId}`);
       if (options.keeps === false) throw new Error("full");
@@ -209,6 +212,39 @@ describe("VoiceSession: a scene's voice in two presses", () => {
     await session.bringIn("scene-2", new Blob(["x"]));
     expect(log).toContain(`write scene-2 take-1 ${SOUND.length}`);
     expect(session.current).toMatchObject({ status: "idle", notice: words.notKeptHere });
+  });
+
+  it("holds a take whose scene someone else has, and writes it once they let go", async () => {
+    let theirs = true;
+    const { session, log, pass, ticking } = setup({ held: () => theirs });
+    await session.record("scene-3");
+    await session.stop();
+    // Refused by the engine while they hold it: neither lost nor called unreadable.
+    expect(session.current).toMatchObject({ status: "waiting", frameId: "scene-3", notice: null });
+    pass(TAKE_TICK_MS);
+    expect(session.current.status).toBe("waiting");
+    expect(log).not.toContain("keep scene-3");
+
+    theirs = false;
+    pass(TAKE_TICK_MS);
+    await settle();
+    expect(log.slice(-2)).toEqual([`write scene-3 take-1 ${SOUND.length}`, "keep scene-3"]);
+    expect(session.current).toMatchObject({ status: "idle", notice: null });
+    expect(ticking()).toBe(false);
+  });
+
+  it("lets a take that is waiting for its scene be thrown away", async () => {
+    let theirs = true;
+    const { session, log, pass, ticking } = setup({ held: () => theirs });
+    await session.bringIn("scene-3", new Blob(["x"]));
+    expect(session.current.status).toBe("waiting");
+    session.cancel();
+    expect(ticking()).toBe(false);
+    theirs = false;
+    pass(TAKE_TICK_MS);
+    await settle();
+    expect(log).not.toContain("keep scene-3");
+    expect(session.current.status).toBe("idle");
   });
 
   it("does one thing at a time", async () => {

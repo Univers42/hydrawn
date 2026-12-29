@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { HeldNotes } from "./heldNotes.ts";
+
+const nobody = () => false;
+
+describe("HeldNotes: a sentence for a scene someone else holds", () => {
+  it("is written once they let go, once, and as it was typed last", () => {
+    const notes = new HeldNotes();
+    notes.keep("one", "Bon", "Un.");
+    notes.keep("one", "Bonjour.", "Un.");
+    expect(
+      notes.due(
+        (id) => id === "one",
+        () => "Un.",
+      ),
+    ).toEqual([]);
+    expect(notes.due(nobody, () => "Un.")).toEqual([{ frameId: "one", note: "Bonjour." }]);
+    expect(notes.due(nobody, () => "Un.")).toEqual([]);
+  });
+
+  it("gives way to a sentence whoever held it wrote, and to a scene that is gone", () => {
+    const notes = new HeldNotes();
+    notes.keep("one", "Bonjour.", "Un.");
+    notes.keep("two", "Bonsoir.", "Deux.");
+    const now = new Map([["one", "Salut."]]);
+    expect(notes.due(nobody, (id) => now.get(id))).toEqual([]);
+    expect(
+      notes.due(nobody, () => "Un."),
+      "and is not kept for later",
+    ).toEqual([]);
+  });
+
+  it("is let go when she types back what is there, or writes another", () => {
+    const notes = new HeldNotes();
+    notes.keep("one", "Bonjour.", "Un.");
+    notes.keep("one", "Un.", "Un.");
+    notes.keep("two", "Bonsoir.", "Deux.");
+    notes.drop("two");
+    expect(notes.due(nobody, (id) => (id === "one" ? "Un." : "Deux."))).toEqual([]);
+  });
+});

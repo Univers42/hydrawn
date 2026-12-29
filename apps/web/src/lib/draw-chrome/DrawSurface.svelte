@@ -161,6 +161,7 @@
     previewInterval,
     resolvePeers,
     type Claims,
+    type ResolvedPeer,
   } from "../realtime/peerClaims.ts";
   import { syncPeerLasers } from "../realtime/peerLaser.ts";
   import { SMALL_ROOM, previewPace } from "../realtime/roomPacing.ts";
@@ -215,6 +216,7 @@
   import { browserChatSession } from "../chat/boardChat.ts";
   import { ScenePlayer, scenesToPlay, untilReady, type PlayerState } from "./scenePlayer.ts";
   import { showBusy } from "./showBusy.ts";
+  import { HeldNotes } from "../video/heldNotes.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
@@ -1006,6 +1008,8 @@
   const liveBroadcast = new LiveSceneBroadcaster<StampedElement>();
   /** What peers hold and are doing, as the live link last said — see `syncPeers`. */
   let peerStates: Peer<StampedElement>[] = [];
+  /** Who holds what, as {@link syncPeers} last told the engine. */
+  let peersTold: readonly ResolvedPeer<StampedElement>[] = [];
   /** What the engine was last told, so a repeat is not a repaint. */
   let toldEngine = "";
   let raf = 0;
@@ -2047,8 +2051,28 @@
     const told = JSON.stringify(resolved);
     if (told === toldEngine) return;
     toldEngine = told;
+    peersTold = resolved;
     engine.setPeers(resolved as unknown as DrawPeer[]);
     editorRevision += 1;
+    for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
+      setSceneNote(frameId, note);
+    }
+    // A sound that could not be put back on a scene somebody held (`onNotYet`).
+    if (voicesRead === "") refreshVoices();
+  }
+
+  /** The peer who holds element `id`, as the engine was last told. */
+  function holderOf(id: string): { name: string } | undefined {
+    return peersTold.find(
+      (peer) => peer.holds.includes(id) || peer.preview.some((element) => element.id === id),
+    );
+  }
+
+  /** Whether someone else holds scene `frameId`, saying whose it is when they do. */
+  function sayHeld(frameId: string): boolean {
+    const holder = holderOf(frameId);
+    if (holder) notify(heldNotice(holder.name));
+    return holder !== undefined;
   }
 
   /** Says what we now hold: the selection, each element with when it was taken. */
@@ -2471,25 +2495,31 @@
       offers: voiceOffers,
       listening: playingHere ? (playing[0]?.frameId ?? null) : null,
       onRecord: (frameId) => {
+        if (sayHeld(frameId)) return;
         voice.wake();
         void voice.session.record(frameId);
       },
       onStop: () => void voice.session.stop(),
       onCancel: () => voice.session.cancel(),
       onBringIn: (frameId, file) => {
+        if (sayHeld(frameId)) return;
         stopPlayingHere();
         void voice.session.bringIn(frameId, file);
       },
       onRemove: (frameId) => {
+        if (sayHeld(frameId)) return;
         stopPlayingHere();
         void voice.remove(frameId);
       },
       onTrim: (frameId, from, to) => {
+        if (sayHeld(frameId)) return;
         stopPlayingHere();
         if (engine?.trimSceneVoice(frameId, from, to)) voiceWritten();
       },
       onListen: playSceneHere,
-      onPutBack: (frameId) => void voice.putBack(frameId),
+      onPutBack: (frameId) => {
+        if (!sayHeld(frameId)) void voice.putBack(frameId);
+      },
       onDismiss: () => voice.session.dismiss(),
       onWake: () => voice.wake(),
     };
@@ -2847,10 +2877,25 @@
   /** A sentence changed in the Script section: the engine works its scene's length out. */
   function setSceneNote(frameId: string, note: string): void {
     if (!engine) return;
+    if (sayHeld(frameId)) {
+      heldNotes.keep(frameId, note, noteOf(frameId) ?? "");
+      return;
+    }
+    heldNotes.drop(frameId);
     stopPlayingHere();
     engine.setSceneNote(frameId, note, wordsIn(note));
     refreshStyle();
     refreshPathStops();
+  }
+
+  /** Sentences typed for a scene someone else holds, for when they let go. */
+  const heldNotes = new HeldNotes();
+
+  /** The sentence of scene `frameId`; `undefined` when there is no such scene. */
+  function noteOf(frameId: string): string | undefined {
+    const all = currentSlideElements() as (SlideElement & { scene?: { note?: string } })[];
+    const frame = all.find((element) => element.id === frameId && !element.isDeleted);
+    return frame && (frame.scene?.note ?? "");
   }
 
   /** How many words a sentence has, by the browser's own rules (`video/script.ts`). */
@@ -3097,6 +3142,9 @@
       slug: () => slug ?? "",
       engine: () => engine,
       voices: () => sceneVoices,
+      held: (frameId) => holderOf(frameId) !== undefined,
+      // Looked at again at the next change, as a voice that came or went is.
+      onNotYet: () => (voicesRead = ""),
       prompt: (frameId) => {
         stopPlayingHere();
         playSceneHere(frameId);

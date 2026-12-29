@@ -12,7 +12,7 @@
 type Shape = "landscape" | "vertical" | "square";
 type Split = "sentence" | "line";
 type Step = "script" | "look" | "pictures" | "voice" | "download";
-type From = "hold" | "voice" | "words" | "default";
+type From = "hold" | "voice" | "words" | "default" | "acts";
 
 export interface VideoWords {
   newVideo: {
@@ -150,6 +150,7 @@ export const VIDEO_WORDS_EN: VideoWords = {
       voice: "as long as its voice",
       words: "from the words of its sentence",
       default: "its drawing, then a short pause",
+      acts: "until everything in it has finished moving",
     },
     letGo: { voice: "Go by its voice again", words: "Go by its words again" },
   },
@@ -222,6 +223,7 @@ export const VIDEO_WORDS_FR: VideoWords = {
       voice: "aussi longtemps que sa voix",
       words: "d'après les mots de sa phrase",
       default: "son dessin, puis une courte pause",
+      acts: "jusqu'à ce que tout ait fini d'y bouger",
     },
     letGo: {
       voice: "Suivre de nouveau sa voix",

@@ -189,7 +189,11 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
   clips and one painting of the picture: a see-through picture is not painted twice.
 - **What the plan missed comes up at the end.** A plan covers marks; a soft shadow, a
   mark too small to plan and the paper's own tone are in no line. Over the last tenth of
-  the entrance (`PLAN_DRAWN_BY`) the whole picture comes up under what is drawn.
+  the entrance (`PLAN_DRAWN_BY`) the rest of the picture comes up round what is drawn. The
+  two are put together on a canvas of their own and laid on the board as one
+  (`wasm/paint.rs` › `paint_coming_up`): painted one over the other, a picture that lets
+  anything through was darker where it was drawn, until the entrance ended
+  (`e2e/pictureStates.spec.ts`).
 - **How long**: 0.6 ms for each unit of the pen's way, as a stroke takes, and never under
   0.6 s nor over 2.4 s (`MIN_PICTURE_MS`, `MAX_PICTURE_MS`). Slow and Fast as for every
   entrance.
@@ -362,7 +366,8 @@ three of a thing's eight acts.
 
 - Its stay is counted from its **arrival**, the end of its entrance; for a group, from
   when the last of it arrived, so a drawing leaves as it came, as one. A label goes with
-  its shape.
+  its shape: a stay set with only the label selected is its shape's, as every Animate row
+  is (`engine/playback.rs` › `entering_selection`).
 - When it does not say how long, 1,200 ms (`DEFAULT_STAY_MS`), which is not stored. The
   longest is ten minutes.
 - **In a stepped scene it stays the whole number of steps nearest that, and never none.**
@@ -506,6 +511,10 @@ and the player, the exporter and the panel all read its answer (`scenePlan()` �
   out through a sum that could lose a bit of it. `ci_script.rs` holds every kind of scene
   there was to the bit, and `e2e/stories/worldTour.spec.ts` holds the gallery's story,
   scene by scene, to the numbers it had before.
+- **A typed 1.2 s is a typed time**, though 1.2 s is also what nothing said means: it is
+  stored, and comes before a voice or a sentence added later. Until 2026-12-29 it was
+  dropped from a scene that said nothing else, so a board saved before then cannot tell
+  that it was typed: such a scene goes by its voice or its words.
 - **The voice is as long as it is heard**: the take between the two ends it is trimmed
   to (`scene/voice.rs` › `SceneVoice::played_ms`), and it counts whether or not the sound
   itself has reached this device yet — a scene whose sound is still on its way is already
@@ -596,8 +605,11 @@ seconds, in a scene told nothing, used to be left by the camera — and by "Play
 scene" — a tenth of the way across, and nothing on the board said why. What a thing does
 again and again (`actsEvery`) has no end and makes no scene longer; an act that is done
 while the scene is still being drawn, or inside the hold it has, changes nothing. The
-"Stays for" row shows what the frame says, not what the plan made of it. The player, the
-recorder and the exporter all read the plan, so all three wait.
+"Stays for" row shows the time she typed as she typed it, and with nothing typed the hold
+the plan came to; "Lasts" is the plan's either way. The player, the recorder and the
+exporter all read the plan, so all three wait. The line under "Lasts" then says it is for
+what moves in it, and not for the pause or the typed time that would have been shorter
+(`LengthFrom::Acts`).
 
 One loop, never two: only `arm` asks for a frame, and asks for none while one is asked
 for — a landing inside `goTo` (a cut, reduced motion, a scene with no place) and the loop
@@ -734,10 +746,6 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   on — a dark board, a coloured tile — is no part of its plan, and comes up with the rest
   over the last tenth. Chalk on a board reads well that way, each line with a dark edge
   and the board last; a white mark on a tile has nothing to show until then.
-- **A see-through picture is a shade strong for a tenth of its entrance.** While what the
-  plan missed comes up, the picture is painted under what is already uncovered as well:
-  on a picture with soft see-through edges those read a little heavy until the entrance
-  ends. An opaque picture shows nothing of it.
 - **A plan travels with every edit of its picture**, up to 48,000 characters
   (`MAX_DRAW_PLAN_LENGTH`; the engine simplifies a plan until it fits). It is a
   top-level text field so that it can ride the path a picture's own bytes do — sent once
@@ -897,6 +905,13 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   second, paper where the pen has not been — scribbled in when it has no plan, a traced
   group scribbled in as one, the Order row writing `enter.order` and changing which line
   comes first, and a picture told to be drawn only later given its plan then.
+- `engine/…/tests/ci_review_show.rs`, `e2e/pictureStates.spec.ts` — a stay, an entrance and
+  an act set with only a label selected being its shape's; the panel's length the one a
+  scene with an act is played with; a script's scenes after an unplaced one, and a caption
+  taller than its scene still in it; a typed 1.2 s kept; a picture a thousandth of a unit
+  wide uncovered as a large one; one the browser cannot read, a faint box nothing waits
+  for; a half-strength one no darker over the last tenth; three decoding at once whichever
+  scenes were asked for.
 - `engine/…/tests/ci_draw_plan.rs` — the plan from the tracer's lines and back from its
   text, the same on every machine, held under its length, nothing for what is not one;
   the four orders; what is uncovered at a moment (capsules along the lines so far, each

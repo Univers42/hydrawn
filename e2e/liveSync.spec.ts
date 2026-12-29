@@ -312,6 +312,64 @@ test("a photo too big for a frame reaches the other screen by the server, once, 
   await other.done();
 });
 
+test("a sentence typed for a scene somebody else has is written once they let go of it", async ({
+  page,
+  browser,
+}) => {
+  const { live, hash } = await host(page);
+  const other = await colleague(browser, live, hash);
+  const theirs = other.board.page;
+  const [first] = await page.evaluate(() =>
+    (
+      window.__drawEngine as unknown as {
+        addScenes(shape: string, script: { note: string; words: number }[]): string[];
+      }
+    ).addScenes("landscape", [
+      { note: "Un.", words: 1 },
+      { note: "Deux.", words: 1 },
+    ]),
+  );
+  const noteOf = async (target: Page) =>
+    (
+      (await sceneElements(target)).find((el) => el.id === first) as
+        { scene?: { note?: string } } | undefined
+    )?.scene?.note;
+  await expect.poll(() => noteOf(theirs)).toBe("Un.");
+  // Making them selected them, and a scene selected is a scene held.
+  const select = (target: Page, ids: string[]) =>
+    target.evaluate((list) => window.__drawEngine!.select(list), ids);
+  await select(page, []);
+  await expect
+    .poll(async () => {
+      await select(theirs, [first!]);
+      return selection(theirs);
+    })
+    .toEqual([first]);
+
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  const field = page
+    .getByRole("dialog", { name: "Board" })
+    .getByLabel("What is said in scene 1", { exact: true });
+  await expect
+    .poll(async () => {
+      await select(page, [first!]);
+      return selection(page);
+    }, "setup: the colleague holds it")
+    .toEqual([]);
+  await field.fill("Bonjour.");
+  await field.press("Enter");
+  await expect(page.getByText(/is working on this/)).toBeVisible();
+  expect(await noteOf(page), "nobody else writes on a scene that is held").toBe("Un.");
+  await expect(field).toHaveValue("Bonjour.");
+
+  await select(theirs, []);
+  await expect
+    .poll(() => noteOf(theirs), { message: "her words were left in the field and nowhere else" })
+    .toBe("Bonjour.");
+  expect(await noteOf(page)).toBe("Bonjour.");
+  await other.done();
+});
+
 test("a scene's voice reaches the other screen once, and the scene is renamed, resized and reordered without it", async ({
   page,
   browser,
