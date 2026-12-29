@@ -706,3 +706,130 @@ Phase 4's other export tasks, and what each would need:
 - `crates/draw-engine/tests/ci_freehand_pressure.rs` › `drawn_in_and_written_out` — a
   stroke that carries its own width is written as its outline, placed and scaled where the
   stroke is, and one with none as the `<polyline>` it always was, character for character.
+
+## Download: the video
+
+**A fresh design, 2026-12-29** — the oracle makes no video. The Download step of the board
+tab gives a file that can be posted: the scenes and nothing else, the length they say, her
+voice in it.
+
+### What she gets
+
+| row               | what                                                                     | where it is kept                        |
+| ----------------- | ------------------------------------------------------------------------ | --------------------------------------- |
+| Format            | MP4, WebM, GIF: only what this browser makes                             | this browser (`filmChoice.ts`)          |
+| Shape             | As my scenes, Landscape, Vertical, Square                                | this browser                            |
+| Size              | 720 or 1080, the short side                                              | this browser                            |
+| Pictures a second | 24, 25, 30 or 60; what a scene's step is counted in, played and exported | the board: `scene.rate` on every frame  |
+| Paper             | the board's own, or one of the board's papers                            | the board: `scene.paper` on every frame |
+
+- **The file is the scene.** The engine lays each scene in the picture exactly
+  (`scene/film.rs` › `film_fit`), whatever size the window is, so a line is as wide against
+  its scene in every file. "As my scenes" is the shape most of them have. One of another
+  shape is shown whole with paper on two sides, never the board beside it, and she is told
+  how many there are. Both sides are even and none is over 3,840.
+- **The paper makes two machines agree.** Without one, a film is on whatever background
+  each browser has, dark ones included. With one, it is on that paper in the colours things
+  were drawn in, whatever theme the board is looked at in — played and exported alike.
+- The file is handed to the browser to be downloaded and also kept with the recordings.
+
+### What each browser makes
+
+Found by doing a little of it (`encoders.ts` › `filmCan`): a browser's
+`isConfigSupported` has said yes to an encoder that then refused the first picture.
+
+| browser                                        | with her voice                                  | without a voice |
+| ---------------------------------------------- | ----------------------------------------------- | --------------- |
+| Chrome and Edge on a Mac or a PC, Safari 26 on | MP4 (H.264, AAC); WebM on request               | MP4             |
+| Chrome on Linux, Firefox                       | WebM (VP9, Opus), and a sentence that says why  | MP4 or WebM     |
+| Safari before 26                               | the live recorder (`recording.md`), and says so | MP4             |
+
+**Measured** on 2026-12-30 in Chrome on a Mac: an MP4 with the voice in it, offered first,
+at all four rates. In the Playwright image: Chromium 153 has H.264, VP9 and Opus and no
+AAC; WebKit 26.6 has all four; Firefox 155 has H.264 and Opus, no AAC, and says yes to VP8
+and VP9 and then refuses. The rest of the table is what the browsers' makers document.
+
+Every file of the twenty-eight made that way (container, rate, shape, with and without a
+voice) was read with ffmpeg's errors fatal, and every MP4 to its last picture and sample by
+AVFoundation, which is what an iPhone and a Mac play with. The image's files were played in
+its three browsers.
+
+**Nothing is silent by accident.** Where the file she chose would lack a voice the board
+has, the button reads "Download without your voice". A voice that cannot be read, or has
+not arrived, stops the film before its first picture and she is asked. A GIF has no sound,
+and says so.
+
+### Which module owns what
+
+| what                                                                        | where                                      |
+| --------------------------------------------------------------------------- | ------------------------------------------ |
+| the size, the fit, the bars, the paper, the board taken over and given back | `engine/…/scene/film.rs`, `engine/film.rs` |
+| every picture of the film, on one clock; the loop that takes them           | `export/videoExport.ts`                    |
+| the sound: each voice at its scene's first picture, silence between         | `export/filmSound.ts`                      |
+| the browser's encoders, tried before they are believed                      | `export/encoders.ts`                       |
+| what goes in and comes out of an encoder, as bytes                          | `export/codecs.ts`                         |
+| the order: sound, pictures, file                                            | `export/boardExport.ts`                    |
+| WebM and GIF, written here                                                  | `export/webm.ts`, `gif.ts`                 |
+| MP4, through the vendored writer                                            | `export/mp4.ts`                            |
+| what is offered and what she is told                                        | `export/filmChoice.ts`                     |
+| from the button to the file                                                 | `export/filmDownload.ts`                   |
+| every word, English and French                                              | `export/words.ts`                          |
+
+A picture is painted **when it is asked for** (`paintFilm`), not at the browser's next
+frame, and taken before anything else can happen. In a film the engine's viewport is the
+picture, one to one; nothing of the editor or of anyone else in the room is in it; and the
+camera is never "moving", so there is no quick picture to wait past.
+
+### The sound
+
+A voice is one scene's and is cut with it, so no two are ever heard at once and there is
+nothing to mix: the film's sound is one scene's samples after another's, made a scene at a
+time. Every rate divides 48,000, so a picture is a whole number of samples and a voice
+begins on the sample its scene's first picture does. Over twenty scenes, in both
+containers at all four rates, it was within 0.4 ms of it with nothing building up.
+
+An encoder puts samples of its own before the first. Opus says how many in its header, and
+a WebM carries it as `CodecDelay`. AAC does not say: a burst at a known sample goes through
+the encoder and back before the film is begun, and where it comes out is the start of the
+MP4's edit list (`codecs.ts` › `leadHeard`). A packet's time is counted and never read:
+WebKit stamps every packet of sound with the same one.
+
+### The MP4 writer
+
+`mp4-muxer` 5.2.2, MIT, frozen upstream: its source is in `export/vendor/mp4-muxer/` with
+its licence, and listed in `apps/web/static/THIRD_PARTY_NOTICES.md`, which the site ships. It is not a dependency. Its README
+there says what was changed: it wrote no edit list, and needs one for the sound's start and
+for pictures an encoder gives out of order; and it did not say that a packet of AAC needs
+the one before it (`sgpd`, `sbgp`), without which Apple's players put the sound 43 ms early
+— found by reading a file with this machine's AVFoundation, where ffmpeg and three browsers
+had all placed it right. `mp4.ts` is the only file that calls it.
+
+Firefox 155's description of its H.264 begins each parameter set with its header byte
+twice; ffmpeg with errors fatal refused the file. `tidyAvcC` writes it as the standard does.
+
+### Known limits
+
+- **No file has been played on a real phone or posted anywhere.** That is the
+  list a person runs (`device-checklist.md`).
+- **Chromium's files on Linux are full range**, and say so; Chrome's on a Mac are not. A
+  player that ignores what they say shows a shade too much contrast. Firefox's encoder in
+  the image writes the colours of another standard than it names: a red comes out a little
+  orange.
+- **A film is held in memory until it is written.**
+- **On an iPhone the file goes to Files**, and from there to an app; there is no share
+  button yet.
+- **A frame pasted from another board keeps that board's rate** until one is picked again.
+- **A GIF has 256 colours** and is at most 480 wide.
+
+### Tests
+
+- `engine/…/tests/ci_film.rs` — the size, the fit to the last pixel, the bars, a line's
+  share of its scene, the rate and the paper as one step on every frame, the board given back.
+- `export/*.test.ts` — 36 scenes off the picture grid on one clock at four rates; the sound
+  laid to the sample; both containers read back by readers written from their formats;
+  what is offered and said in five kinds of browser; every way from the button to a file.
+- `e2e/filmFiles.spec.ts` — read off the file and off the pictures handed to the encoder:
+  every cut, every corner, a line's width in two shapes, each voice against its scene.
+  **`E2E_BROWSER=webkit` is the run that makes an MP4 with a voice.**
+- `e2e/videoExport.spec.ts`, `e2e/exportBudget.spec.ts` — lengths, a loop through a flight,
+  a picture's plan waited for, and how long a minute takes.

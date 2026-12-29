@@ -13,8 +13,8 @@ no timing. It is the way in to what `playback.md`, `presentation.md`, `recording
    in it and its length worked out from its words. The board tab opens on **Script**, with
    every sentence, how long each scene lasts, and the total.
 3. The **strip of steps** at the top of the board tab takes her through the rest:
-   **Pictures** (open a scene, draw or bring in what it shows), **Download** (record or
-   export).
+   **Pictures** (open a scene, draw or bring in what it shows), **Download** (a file she can
+   post, `export.md` › "Download").
 4. On any scene, or anything in one, **Play this scene** and a slider are the first row of
    the panel: the scene played where it stands, or one moment of it looked at.
 

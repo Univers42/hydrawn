@@ -210,7 +210,7 @@ test("the strip's steps are the ones with a section, and each opens its own and 
 
   await steps(page).getByRole("button", { name: "Download" }).click();
   expect(await open()).toEqual({ script: "false", scenes: "false", voice: "false", video: "true" });
-  await expect(boardTab(page).getByRole("button", { name: "Record the video" })).toBeVisible();
+  await expect(boardTab(page).getByRole("button", { name: "Download the video" })).toBeVisible();
 
   // A section opened by hand is hers: no step is the one she is on any more.
   await section(page, "Scenes").click();

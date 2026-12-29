@@ -200,4 +200,6 @@ not handle (parameter properties, enums) instead of letting it fail at container
 
 Hydrawn is released under the MIT licence: see [`LICENSE`](LICENSE). The engine submodule
 carries its own `LICENSE`, also MIT. The fonts the web app ships keep their own licences,
-recorded in `apps/web/static/fonts/LICENSES.md`.
+recorded in `apps/web/static/fonts/LICENSES.md`. Source copied in from others is listed in
+[`apps/web/static/THIRD_PARTY_NOTICES.md`](apps/web/static/THIRD_PARTY_NOTICES.md), which
+the site ships.

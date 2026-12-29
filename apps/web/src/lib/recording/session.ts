@@ -42,7 +42,7 @@ export interface RecordingDeps {
   /** The board's canvas as a stream, or null when there is no canvas yet. May throw. */
   boardStream: () => MediaStream | null;
   microphone: () => Promise<MediaStream>;
-  /** One stream out of the board's picture and the microphone's sound. */
+  /** One stream out of the board's picture and a sound. */
   combine: (video: MediaStream, audio: MediaStream) => MediaStream;
   now: () => number;
   today: () => Date;
@@ -116,7 +116,12 @@ export class RecordingSession {
     return this.state.status === "recording" ? this.stop() : this.start();
   }
 
-  async start(): Promise<void> {
+  /**
+   * Starts a take. `voices` is for a take of the video as it plays: it gives the sound of
+   * the scenes' voices, the microphone's with it when that is on — one stream, since a
+   * recorder writes one sound.
+   */
+  async start(voices?: (microphone: MediaStream | null) => MediaStream): Promise<void> {
     if (this.state.status !== "idle") return;
     const type = pickRecordingType(this.deps.probe, this.state.format ?? undefined);
     if (!type) {
@@ -138,13 +143,18 @@ export class RecordingSession {
     }
 
     let notice: string | null = null;
+    let microphone: MediaStream | null = null;
     if (this.state.microphone) {
       try {
-        stream = this.deps.combine(stream, await this.deps.microphone());
+        microphone = await this.deps.microphone();
       } catch {
-        notice = "The microphone was not available, so this recording has no sound.";
+        notice = voices
+          ? "The microphone was not available, so this recording has the scenes' voices only."
+          : "The microphone was not available, so this recording has no sound.";
       }
     }
+    const sound = voices ? voices(microphone) : microphone;
+    if (sound) stream = this.deps.combine(stream, sound);
 
     try {
       this.deps.recorder.start(stream, type, (cause) => {
@@ -188,9 +198,9 @@ export class RecordingSession {
   /**
    * Keeps a finished video — a take, or one made elsewhere, an export — under the
    * drawing's name, and lists it. A file the browser has no room for is not lost: it
-   * stays in hand, named, to be downloaded.
+   * stays in hand, named, to be downloaded. Its name.
    */
-  async keep(blob: Blob, ext: string, ms: number): Promise<void> {
+  async keep(blob: Blob, ext: string, ms: number): Promise<string> {
     const name = recordingFileName(this.deps.title(), this.deps.today(), ext);
     const info = { name, bytes: blob.size, ms };
     try {
@@ -218,6 +228,7 @@ export class RecordingSession {
         notice: `${why}. Download it now, or it is lost when this page closes.`,
       });
     }
+    return name;
   }
 
   /** A recording as a file to hand to the browser's download — `UNSAVED` for the unkept one. */

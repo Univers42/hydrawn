@@ -53,6 +53,8 @@ export interface BoardVoice {
    * Listen, Record, the slider, the button that opens the file picker.
    */
   wake(): void;
+  /** What is played from now on, as a stream to record (`BrowserVoice.tap`). */
+  tap(microphone: MediaStream | null): MediaStream;
   /** Takes the voice of scene `frameId` away, and this browser's spare copy with it. */
   remove(frameId: string): Promise<void>;
   /** Gives scene `frameId` back the take this browser keeps for it. */
@@ -138,6 +140,7 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
     player,
     canRecord: voice.type() !== null,
     wake: () => voice.wake(),
+    tap: (microphone) => voice.tap(microphone),
     remove: async (frameId) => {
       // The spare copy first: gone from the scene with its take still kept, the scene
       // would at once be offered the voice she has just taken away.

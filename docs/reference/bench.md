@@ -39,7 +39,7 @@ its name (`lib/bench/capabilities.ts`):
 | 84 pictures made ready                   | a film of 6 scenes of 14 vector pictures (13.7 MB), decoded a few a frame (`engine.picturesReady`) | how long, how long each, the longest wait for a frame meanwhile                  |
 | The gallery's small picture              | `engine.thumbnailStep`, 8 ms a step                                                                | how many steps, the longest                                                      |
 | Six scenes of pictures played            | each scene waited for (`engine.sceneReady`) and shown for its 0.96 s on the page's clock           | frames a second, how late it ended and how much of that was waiting, empty boxes |
-| Three seconds of video exported          | the real exporter (`export/boardExport.ts`), WebM, at the board's own size                         | how long it took, and what a minute would take                                   |
+| Three seconds of video exported          | the real exporter (`export/boardExport.ts`), at 720 on the short side                              | how long it took, and what a minute would take                                   |
 
 ## What it does not do
 
@@ -47,7 +47,7 @@ its name (`lib/bench/capabilities.ts`):
   and not 308, three seconds of video and not sixty, at the page's width and not 1920 by 1080. It says how fast a device is, not whether a film of any size will play on it.
 - **"Yes" is the browser's word.** `isConfigSupported` has been seen to say yes for a
   configuration that fails on its first frame; only the exported file tells. The export
-  it runs is WebM: there is no MP4 export to run yet.
+  it runs is an MP4 where the browser makes one, and a WebM where it does not.
 - **It does not test the microphone, the pencil, or a file a phone will accept.** Those
   are a person's to check (`docs/reference/device-checklist.md`).
 - **Every word is in `lib/bench/words.ts`**, in English; no translation is built.

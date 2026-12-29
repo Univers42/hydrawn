@@ -18,7 +18,7 @@
     VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import type { DrawPeer } from "@osionos/draw-engine/types";
+  import type { DrawPeer, FilmFacts, FilmSize } from "@osionos/draw-engine/types";
   import { cursorForTool } from "./style.ts";
   import { measureViewportOffsets } from "./viewportOffsets.ts";
   import {
@@ -204,12 +204,12 @@
   import RecordingPill from "./RecordingPill.svelte";
   import PanelChat from "./PanelChat.svelte";
   import ExportProgress from "./ExportProgress.svelte";
-  import {
-    EXPORT_LABEL,
-    exportBoard,
-    exportFormats,
-    type ExportFormat,
-  } from "../export/boardExport.ts";
+  import { decodeSound, exportFilm, type FilmFormat } from "../export/boardExport.ts";
+  import { filmCan } from "../export/encoders.ts";
+  import { gifSide, type DownloadHost, type FilmPicks } from "../export/filmChoice.ts";
+  import { FilmDownload, type FilmReady, type FilmState } from "../export/filmDownload.ts";
+  import { SOUND_RATE } from "../export/filmSound.ts";
+  import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
@@ -218,7 +218,8 @@
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
-  import type { SceneVoiceHost } from "../sound/voiceHost.ts";
+  import { soundBytes } from "../sound/clip.ts";
+  import { voiceFor, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import type { VoiceState } from "../sound/voiceSession.ts";
   import { SOUND_WORDS } from "../sound/words.ts";
   import VoicePrompter from "./VoicePrompter.svelte";
@@ -257,7 +258,7 @@
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
-  import { watchFonts } from "./fonts.ts";
+  import { loadTextFaces, watchFonts } from "./fonts.ts";
   import "./fonts.css";
   import DrawModals from "./DrawModals.svelte";
   import PeerCursors from "./PeerCursors.svelte";
@@ -635,10 +636,12 @@
    *  tell a follower's own pan (which breaks `following`) from the follow apart. */
   let followDriving = false;
   /** The screen rect the current frame occupies, for the dim overlay — `null` outside
-   *  Present, and for the whole-board slide of a frame-less scene, which has nothing
+   *  Present, while a video is made (the canvas is then its picture, and nothing is round
+   *  it), and for the whole-board slide of a frame-less scene, which has nothing
    *  around it worth dimming. */
   const spotlightRect = $derived.by(() => {
-    if (!presenting || !currentCamera || !currentSlide?.frameId || !currentSlide.bounds) {
+    if (!presenting || filmState?.making || !currentCamera) return null;
+    if (!currentSlide?.frameId || !currentSlide.bounds) {
       return null;
     }
     const { minX, minY, maxX, maxY } = currentSlide.bounds;
@@ -2425,7 +2428,11 @@
     level: 0,
     notice: null,
   });
-  /** The scenes' voices as the engine lists them, read again when the scene changes. */
+  /**
+   * The scenes' voices as the engine lists them, read again when the scene changes — and
+   * before anything is played or shown of them: a drawing opened with voices on it changes
+   * nothing, and was silent until something did.
+   */
   let sceneVoices = $state.raw<VoiceFacts[]>([]);
   let voicesRead = "";
   /** Scenes with no voice for which this browser keeps a take (`sound/takeStore.ts`). */
@@ -2545,6 +2552,7 @@
     }
     const scene = engine.scenePlan().find((each) => each.frameId === frameId);
     if (!scene) return;
+    refreshVoices();
     endPick();
     if (shownAct !== null) previewAct(null);
     // A moment being looked at gives way to the play, which starts the scene over.
@@ -2618,6 +2626,7 @@
   function beginPlay(from: number): void {
     if (!engine || !scenePlayer) return;
     boardVoice?.wake();
+    refreshVoices();
     const scenes = scenesToPlay(slides, engine.scenePlan());
     playing = scenes;
     const frameId = slides[from]?.frameId;
@@ -2658,6 +2667,7 @@
   async function recordVideo(): Promise<void> {
     if (!engine || !recordingSession || recording?.status !== "idle") return;
     boardVoice?.wake();
+    refreshVoices();
     if (!presenting) await enterPresent();
     // The chrome has left and the canvas has its presenting size: now it is the picture.
     await tick();
@@ -2671,7 +2681,9 @@
         (run) => requestAnimationFrame(run),
       );
     }
-    await recordingSession.start();
+    // The voices are heard as it plays, and recorded with it.
+    const voice = sceneVoices.length > 0 ? boardVoice : null;
+    await recordingSession.start(voice ? (microphone) => voice.tap(microphone) : undefined);
     if (recordingSession.current.status !== "recording") return;
     recordingThePlay = true;
     beginPlay(0);
@@ -2684,7 +2696,7 @@
         presenting,
         // A moment looked at from the slider is a show too: the board is not as drawn.
         playingHere: playingHere || scrubbed !== null,
-        exporting: exporting !== null,
+        exporting: (filmState?.making ?? null) !== null,
         recording: recording?.status ?? null,
       }),
     );
@@ -2711,64 +2723,117 @@
   }
 
   /**
-   * Exporting the board as a video, frame by frame (`export/videoExport.ts`,
-   * `docs/reference/playback.md` › Export). It presents, steps the board through every
-   * picture of the video, and keeps the file with the takes.
+   * Download: the board made into a video, a picture at a time (`export/filmDownload.ts`,
+   * `docs/reference/export.md` › "Download"). What it makes and what it says is decided
+   * there and in `export/filmChoice.ts`; this lends it the board and hands the rows what
+   * the engine says of the film.
    */
-  let exportable = $state<ExportFormat[]>([]);
-  let exporting = $state<{ format: ExportFormat; fraction: number } | null>(null);
-  let exportCancelled = false;
+  let filmDownload: FilmDownload | null = null;
+  let filmState = $state<FilmState | null>(null);
+  /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */
+  let filmFacts = $state<FilmFacts>({ rate: 30, paper: null });
+  let filmLengthMs = $state(0);
+  /** Goes up with each of those readings: the size of the picture is asked again. */
+  let filmRead = $state(0);
 
-  async function exportVideo(format: ExportFormat): Promise<void> {
-    if (!engine || !recordingSession || exporting || recording?.status !== "idle") return;
-    if (!presenting) await enterPresent();
-    // The chrome has left and the canvas has its presenting size: now it is the picture.
-    await tick();
+  const filmSize = $derived.by<FilmSize | null>(() => {
+    void filmRead;
+    const picks = filmState?.picks;
+    return (picks && engine?.filmSize(picks.shape, picks.side)) || null;
+  });
+
+  function refreshFilm(plan: readonly { drawMs: number; holdMs: number }[]): void {
+    if (!engine) return;
+    filmFacts = engine.filmFacts();
+    filmLengthMs = plan.reduce((sum, scene) => sum + scene.drawMs + scene.holdMs, 0);
+    filmRead += 1;
+  }
+
+  const downloadHost = $derived.by<DownloadHost | null>(() => {
+    if (!filmState || pathStops.length === 0) return null;
+    const said = pathStops.map((stop) => voiceFor(sceneVoices, stop.frameId ?? ""));
+    return {
+      film: filmState,
+      facts: filmFacts,
+      size: filmSize,
+      lengthMs: filmLengthMs,
+      board: {
+        voices: said.filter((voice) => voice !== null).length,
+        onTheWay: said.flatMap((voice, at) => (voice && !voice.hasSound ? [at + 1] : [])),
+        barred: filmSize?.barred ?? 0,
+      },
+      canRecord: (recording?.formats.length ?? 0) > 0,
+      onAsk: () => filmDownload?.ask(),
+      onPick: (patch) => filmDownload?.pick(patch),
+      onFilm: (patch) => {
+        runOnEngine((board) => board.setFilm(patch));
+        refreshPathStops();
+      },
+      onMake: (format, voiced, withoutUnheard) =>
+        void filmDownload?.make(format, voiced, withoutUnheard),
+      onRecord: () => void recordVideo(),
+    };
+  });
+
+  /**
+   * Gets the board ready to be filmed and hands it over. The chrome leaves as it does for
+   * a presentation — without the presentation: nobody else is told, and the window stays
+   * the size it is.
+   */
+  async function readyToFilm(
+    format: FilmFormat,
+    picks: FilmPicks,
+    voiced: boolean,
+  ): Promise<FilmReady | null> {
+    if (!engine || recording?.status !== "idle") return null;
+    const board = engine;
+    if (!presenting) await enterPresent({ quietly: true });
     scenePlayer?.stop();
     presentAnim?.cancel();
     // A picture still waiting for its plan would be scribbled in on this machine and
-    // drawn along its lines on the next: the video waits for every plan, and only then
-    // asks how long each scene is.
+    // drawn along its lines on the next, and a text whose face has not come would be in
+    // another: the video waits for both, and only then asks how long each scene is.
     await planMaker?.settled();
+    const faces = (id?: number): string => board.fontFamily(id);
+    if (await loadTextFaces(document.fonts, currentSlideElements(), faces)) board.fontsLoaded();
     const canvas = canvasHost?.querySelector("canvas");
-    const scenes = scenesToPlay(slides, engine.scenePlan());
-    const cameras = scenes.map((scene) => {
-      const bounds = slides.find((slide) => slide.frameId === scene.frameId)?.bounds;
-      return bounds ? fitCamera(bounds, viewportSize(), PRESENT_MARGIN) : engine!.camera;
-    });
-    if (!canvas || scenes.length === 0) {
-      await exitPresent();
-      return;
-    }
-    exportCancelled = false;
-    exporting = { format, fraction: 0 };
-    // A long export left alone must not die with the screen (`export/wakeLock.ts`).
-    const letScreenGo = holdScreenOn(browserScreen());
-    try {
-      const made = await exportBoard({
-        format,
-        scenes,
-        canvas,
-        deps: {
-          cameraFor: (index) => cameras[index]!,
-          viewport: viewportSize,
-          setCamera: (camera) => engine && setCameraExact(engine, camera),
-          show: (frameId, tMs, showMs) => engine?.setPlayback(frameId, tMs, showMs),
-          clear: () => engine?.clearPlayback(),
-          ready: (frameId) => engine?.sceneReady(frameId) ?? true,
-        },
-        onProgress: (fraction) => (exporting = { format, fraction }),
-        cancelled: () => exportCancelled,
-      });
-      if (made) await recordingSession.keep(made.blob, made.ext, made.durationMs);
-    } catch (error) {
-      const why = error instanceof Error ? error.message : "something went wrong";
-      notify(`The video could not be exported: ${why}.`);
-    } finally {
-      exporting = null;
-      await letScreenGo();
-      await exitPresent();
-    }
+    const scenes = scenesToPlay(slides, board.scenePlan());
+    const large = board.filmSize(picks.shape, picks.side);
+    const size = format === "gif" && large ? board.filmSize(picks.shape, gifSide(large)) : large;
+    if (!canvas || scenes.length === 0 || !size) return null;
+    const voices = board.sceneVoices();
+    const ofScene = (index: number) => voiceFor(voices, scenes[index]!.frameId);
+    return {
+      width: size.width,
+      height: size.height,
+      rate: board.filmFacts().rate,
+      scenes,
+      canvas,
+      engine: board,
+      ...(voiced
+        ? {
+            sound: {
+              voiced: (index) => ofScene(index) !== null,
+              clip: async (index) => {
+                const plan = ofScene(index)?.plan;
+                const bytes = soundBytes(board.sceneSound(scenes[index]!.frameId) ?? "");
+                if (!plan || !bytes) return null;
+                try {
+                  const channels = await decodeSound(bytes, SOUND_RATE);
+                  return { channels, fromMs: plan.fromMs, toMs: plan.toMs, gain: plan.gain };
+                } catch {
+                  return null;
+                }
+              },
+            },
+          }
+        : {}),
+    };
+  }
+
+  async function saveFilm(blob: Blob, ext: FilmFormat, durationMs: number): Promise<void> {
+    const name = await recordingSession?.keep(blob, ext, durationMs);
+    if (name) downloadBlob(name, blob);
   }
 
   function onPlayChange(state: PlayerState): void {
@@ -2824,6 +2889,7 @@
     const plan = engine.scenePlan();
     scriptRows = rowsOfScript(pathStops, elements, plan);
     scriptFlies = plan.some((scene) => scene.transition === "fly");
+    refreshFilm(plan);
   }
 
   /**
@@ -2863,6 +2929,7 @@
   function openPath(): void {
     showPath = true;
     refreshPathStops();
+    refreshVoices();
   }
 
   /** A click on a scene in the board tab: the camera flies to its frame, as it will
@@ -2887,7 +2954,8 @@
     showSlide(stepSlideIndex(step, slideIndex, slides.length));
   }
 
-  async function enterPresent(): Promise<void> {
+  /** `quietly`: only the chrome leaves — for a video being made, which nobody presents. */
+  async function enterPresent({ quietly = false } = {}): Promise<void> {
     if (!engine || presenting) return;
     endPick();
     stopPlayingHere();
@@ -2903,6 +2971,8 @@
     // set, which is also the instant `canvasHost` grows to fill the space they held —
     // `showSlide` reads that box, so it has to wait for Svelte to apply the change first.
     await tick();
+    if (quietly) return;
+    presentShared = true;
     showSlide(0, { instant: false });
     try {
       await themeHost().requestFullscreen?.();
@@ -2911,6 +2981,9 @@
       // Refused, or unavailable in this browser — presenting still works without it.
     }
   }
+
+  /** Whether the others in the room were told of this presentation, and so of its end. */
+  let presentShared = false;
 
   /** Whether Present put the page in fullscreen, so that leaving it leaves the show. */
   let presentFullscreen = false;
@@ -2940,7 +3013,8 @@
       handleToolSelect(restore.tool);
       if (engine.getToolLocked() !== restore.toolLocked) engine.setToolLocked(restore.toolLocked);
     }
-    if (realtime) realtime.sendPresentEnd();
+    if (realtime && presentShared) realtime.sendPresentEnd();
+    presentShared = false;
     presentFullscreen = false;
     if (document.fullscreenElement) {
       try {
@@ -3017,10 +3091,13 @@
     if (event.key === "Tab") return false;
     // An export is stepping the board through the video: a key must not step it too.
     // Escape cancels, and nothing else does anything.
-    if (exporting) {
+    if (filmState?.making) {
       event.preventDefault();
       event.stopPropagation();
-      if (event.key === "Escape") exportCancelled = true;
+      // The one button there is, pressed from the keyboard, is Cancel.
+      const pressed =
+        (event.key === "Enter" || event.key === " ") && event.target instanceof HTMLButtonElement;
+      if (event.key === "Escape" || pressed) filmDownload?.cancel();
       return true;
     }
     if (presenting) {
@@ -3092,7 +3169,25 @@
     });
     chat = chatSession.current;
     void chatSession.load();
-    void exportFormats().then((formats) => (exportable = formats));
+    filmDownload = new FilmDownload({
+      can: filmCan,
+      ready: readyToFilm,
+      release: exitPresent,
+      film: async (job) => {
+        // A long film left alone must not die with the screen (`export/wakeLock.ts`).
+        const letScreenGo = holdScreenOn(browserScreen());
+        try {
+          return await exportFilm(job);
+        } finally {
+          await letScreenGo();
+        }
+      },
+      save: saveFilm,
+      storage: typeof localStorage === "undefined" ? undefined : localStorage,
+      onChange: (state) => (filmState = state),
+      words: FILM_WORDS,
+    });
+    filmState = filmDownload.current;
     boardVoice = browserBoardVoice({
       slug: () => slug ?? "",
       engine: () => engine,
@@ -3786,6 +3881,7 @@
   <div
     bind:this={canvasHost}
     class="canvas-host"
+    class:filming={(filmState?.making ?? null) !== null}
     onpointermove={onCanvasPointerMove}
     onmouseleave={onCanvasPointerLeave}
     onpointerdowncapture={(e) => {
@@ -3866,6 +3962,7 @@
         shownAct = null;
         stopPlayingHere();
         refreshStyle();
+        refreshVoices();
         claimSelected(ids);
         if (shapeSwitch && engine?.canConvertSelection()) placeShapeSwitch();
         else closeShapeSwitch();
@@ -4099,7 +4196,8 @@
     <CollabInvite {title} profile={inviteDraft} onJoin={onInviteJoin} />
   {/if}
 
-  {#if ownProfile && !presenting && !zenMode}
+  <!-- Not over a phone's board panel: it sat on the panel's own close button. -->
+  {#if ownProfile && !presenting && !zenMode && !(formFactor === "phone" && showPath)}
     <CollabProfile
       profile={ownProfile}
       bind:open={profileOpen}
@@ -4242,8 +4340,7 @@
         onToggleOnionSkin={setOnionSkin}
         onNextFrame={addNextFrame}
         onRecordVideo={pathStops.length > 0 ? () => void recordVideo() : undefined}
-        exportFormats={pathStops.length > 0 ? exportable : []}
-        onExportVideo={(format) => void exportVideo(format)}
+        download={downloadHost}
         {recording}
         onRecordToggle={() => void recordingSession?.toggle()}
         onRecordFormat={(format) => recordingSession?.setFormat(format)}
@@ -4330,11 +4427,11 @@
     />
   {/if}
 
-  {#if exporting}
+  {#if filmState?.making}
     <ExportProgress
-      fraction={exporting.fraction}
-      label={EXPORT_LABEL[exporting.format]}
-      onCancel={() => (exportCancelled = true)}
+      fraction={filmState.making.fraction}
+      label={FILM_WORDS.formats[filmState.making.format]}
+      onCancel={() => filmDownload?.cancel()}
     />
   {/if}
 
@@ -4347,7 +4444,7 @@
     ></div>
   {/if}
 
-  {#if presenting}
+  {#if presenting && !filmState?.making}
     <DrawPresentBar
       index={slideIndex}
       count={slides.length}

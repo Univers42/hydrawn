@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { FILM_WORDS } from "../export/words.ts";
+  import { takeFocus } from "./focusHandback.ts";
+
   /**
-   * "Exporting 42% · Cancel", over the board while a video is being exported.
+   * "Making the video, MP4 · 42% · Cancel", over the board while a video is being exported.
    *
    * An export steps the board through every frame of the video, so for as long as it runs
    * the board is not hers to draw on: this covers it, says how far it is, and is the one
@@ -13,21 +17,32 @@
   }: {
     /** How far, 0 to 1. */
     fraction: number;
-    /** What is being made: "WebM", "GIF". */
+    /** What is being made: "MP4", "WebM", "GIF". */
     label: string;
     onCancel: () => void;
   } = $props();
 
+  const words = FILM_WORDS;
+  // The panel her press was in is gone: without the focus here, Escape would go nowhere.
+  let card = $state<HTMLElement>();
+  onMount(() => takeFocus(card));
   const percent = $derived(Math.round(Math.min(Math.max(fraction, 0), 1) * 100));
 </script>
 
 <div class="veil">
-  <div class="card" role="dialog" aria-modal="true" aria-label={`Exporting the video as ${label}`}>
-    <p class="what">Exporting the video as {label}</p>
+  <div
+    bind:this={card}
+    class="card"
+    role="dialog"
+    aria-modal="true"
+    aria-label={words.making(label)}
+    tabindex="-1"
+  >
+    <p class="what">{words.making(label)}</p>
     <div
       class="track"
       role="progressbar"
-      aria-label="Export progress"
+      aria-label={words.progress}
       aria-valuemin="0"
       aria-valuemax="100"
       aria-valuenow={percent}
@@ -36,9 +51,9 @@
     </div>
     <div class="row">
       <span class="percent" aria-hidden="true">{percent}%</span>
-      <button type="button" onclick={onCancel}>Cancel</button>
+      <button type="button" onclick={onCancel}>{words.cancel}</button>
     </div>
-    <p class="hint">Keep this tab in front: a tab in the background is given no frames to draw.</p>
+    <p class="hint">{words.keepFront}</p>
   </div>
 </div>
 
@@ -63,6 +78,7 @@
     background: var(--surface);
     box-shadow: var(--shadow-lg);
     color: var(--ink);
+    outline: none;
   }
 
   .what {

@@ -124,7 +124,7 @@ export const VIDEO_WORDS_EN: VideoWords = {
       look: "How things come in.",
       pictures: "Open a scene, then draw or bring in what it shows.",
       voice: "Say each scene's sentence.",
-      download: "Record the video, or export it.",
+      download: "Get the video as a file you can post.",
     },
   },
   script: {
@@ -196,7 +196,7 @@ export const VIDEO_WORDS_FR: VideoWords = {
       look: "Comment les choses apparaissent.",
       pictures: "Ouvrez une scène, puis dessinez ou importez ce qu'elle montre.",
       voice: "Dites la phrase de chaque scène.",
-      download: "Enregistrez la vidéo, ou exportez-la.",
+      download: "La vidéo en fichier, prête à publier.",
     },
   },
   script: {

@@ -48,6 +48,11 @@ export interface BrowserVoice {
    * answer is silence.
    */
   wake(): void;
+  /**
+   * What is played from now on, as a stream to be recorded, `microphone` with it when
+   * there is one. Heard as before too. Its own track ends when the recorder stops it.
+   */
+  tap(microphone: MediaStream | null): MediaStream;
   /** Asks the browser to keep this site's data: a take must not be the first thing it clears. */
   persist(): Promise<void>;
   close(): void;
@@ -140,6 +145,26 @@ export function browserVoice(host: Window): BrowserVoice {
     },
     wake: () => {
       audio();
+    },
+    tap: (microphone) => {
+      const { context: ctx, output: out } = audio();
+      const both = ctx.createMediaStreamDestination();
+      out.connect(both);
+      const heard = microphone ? ctx.createMediaStreamSource(microphone) : null;
+      heard?.connect(both);
+      const [track] = both.stream.getAudioTracks();
+      if (track) {
+        // The recorder ends a take by stopping its tracks, and nothing says so: `stop` is
+        // where the taps are taken off, and the microphone let go.
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          stop();
+          out.disconnect(both);
+          heard?.disconnect();
+          for (const mine of microphone?.getTracks() ?? []) mine.stop();
+        };
+      }
+      return both.stream;
     },
     persist: async () => {
       try {

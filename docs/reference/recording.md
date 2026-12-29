@@ -5,8 +5,8 @@ browser and nowhere else. **No oracle**: Excalidraw records nothing, so this is 
 design, like presentation mode.
 
 It is the **live** recorder: it records what the board painted, at the speed it painted it.
-The frame-exact export, which renders a timeline one frame at a time, is a different
-mechanism: `docs/reference/playback.md` › Export.
+Download, which makes the video a picture at a time, is a different mechanism and the one
+to use wherever it works: `docs/reference/export.md` › "Download".
 
 ## Where it is
 
@@ -222,10 +222,8 @@ tests.
   across scenes.
 - **A voice longer than its scene is cut with the scene.** That only happens where a time
   is typed in Stays for that is shorter than the voice.
-- **The exported video has no sound yet**, and neither has "Record the video" unless the
-  microphone hears the loudspeaker. The frame-exact export lays each scene's voice at its
-  first moment from `engine.scenePlan()` › `voice` and `VoiceBank.clipWhenDecoded`; that is
-  the export's work, not this page's.
+- **"Record the board" has no voices in it**, only the microphone when that is on: nothing
+  is being played. "Record the video" has them (below).
 - **An older page strips a voice.** A page opened before a scene could have a voice does
   not know the fields, and an edit of the frame there writes it back without them. The
   take is kept in the browser that recorded it and can be put back; nothing yet stops the
@@ -238,7 +236,11 @@ tests.
 - **A slow computer records a slow video.** The recorder cannot produce a frame the board
   did not paint. That is what the frame-exact export is for.
 - **Record the video** plays the board scene by scene and stops by itself
-  (`docs/reference/playback.md`). It is the same recorder: it records the play as it runs.
+  (`docs/reference/playback.md`). It is the same recorder: it records the play as it runs,
+  with the scenes' voices as they are heard — a copy of what the loudspeaker is given
+  (`sound/browserVoice.ts` › `tap`), the microphone joined to it when it is on, since a
+  recorder writes one sound. It is what Download sends her to where a browser puts no sound
+  in a file made picture by picture (Safari before 26).
 - **A background tab records fewer frames.** The copying runs on a browser timer. The recording
   keeps its real length and gets less smooth.
 - **Chromium's WebM has no duration in its header**, so some players cannot seek in it

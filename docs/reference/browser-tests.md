@@ -37,7 +37,7 @@ Six specs hold a cost, not a behaviour, and fail the build when it grows.
 | `motionBudget.spec.ts`  | 2,000 elements held in a scene with one moving: one element painted a frame, inside one frame on every machine                                                                                                              |
 | `filmBudget.spec.ts`    | a 50 MB board of 308 vector pictures: left alone, no gap over 100 ms between frames and a whole gallery picture; played, no faint box, every scene's first picture whole in its first frame, the film on its plan to 100 ms |
 | `flightBudget.spec.ts`  | ten seconds of the camera flying through twelve nested scenes in a show: no gap over 100 ms, our CPU a frame inside one frame (three on CI)                                                                                 |
-| `exportBudget.spec.ts`  | a 60 s film of 840 pictures exported at 1920 by 1080: in twice its length (eight times on CI), sixty seconds to a picture, no faint box, the pictures in the pictures                                                       |
+| `exportBudget.spec.ts`  | a 60 s film of 840 pictures downloaded at 1920 by 1080: in twice its length (eight times on CI), sixty seconds to a picture, no faint box, the pictures in the pictures                                                     |
 | `thumbnailStep.spec.ts` | the gallery's picture made a step at a time is the one made in one call, to 8 levels of 255                                                                                                                                 |
 
 Three rules they follow:
@@ -124,6 +124,11 @@ stamps each block of 128 samples with the time it is for — against the scene's
 every frame the engine is shown, and the two clocks are tied by watching both
 (`startListening`, `heardTones`). A `ScriptProcessorNode` was tried first and was 92 ms
 out by its own buffering: do not measure with one.
+
+**A video with a voice in it is checked in the WebKit run too**: `e2e/filmFiles.spec.ts` with
+`E2E_BROWSER=webkit` is the only place an MP4 with sound is made in the image (Chromium on
+Linux has no AAC encoder). Its two skipped tests are about Chromium's lack of one. In the
+image's Firefox every test of it is skipped, by name.
 
 What the other two engines of the image can and cannot say, run on 2026-12-29 over
 `e2e/voice.spec.ts` (`E2E_BROWSER=webkit`, `E2E_BROWSER=firefox`):

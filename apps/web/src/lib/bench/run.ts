@@ -1,6 +1,7 @@
 import type { DrawEngine } from "@osionos/draw-engine/engine";
 import { fitCamera, setCameraExact } from "../draw-chrome/camera.ts";
-import { exportBoard, exportFormats } from "../export/boardExport.ts";
+import { exportFilm } from "../export/boardExport.ts";
+import { filmCan } from "../export/encoders.ts";
 import { pace, shapes, shown } from "./measure.ts";
 import { SCENE_HEIGHT, SCENE_WIDTH, pictureFilm } from "./pictureFilm.ts";
 import { BENCH_WORDS } from "./words.ts";
@@ -150,18 +151,18 @@ async function pictures(engine: DrawEngine, canvas: HTMLCanvasElement): Promise<
   return [ready, thumbnail, played, await exported(engine, canvas, film.frameIds.slice(0, 3))];
 }
 
-/** Three scenes of a second each, through the real exporter, at the canvas's own size. */
+/** Three scenes of a second each, through the real exporter, at 720 on the short side. */
 async function exported(
   engine: DrawEngine,
   canvas: HTMLCanvasElement,
   frameIds: string[],
 ): Promise<BenchResult> {
   const name = BENCH_WORDS.results.export;
-  if (!(await exportFormats()).includes("webm")) {
-    return { name, lines: [BENCH_WORDS.results.noEncoder] };
-  }
-  const box = canvas.getBoundingClientRect();
-  const viewport = { width: box.width, height: box.height };
+  const none = { name, lines: [BENCH_WORDS.results.noEncoder] };
+  const can = await filmCan();
+  const format = can.mp4.pictures ? "mp4" : can.webm.pictures ? "webm" : null;
+  const size = engine.filmSize("scenes", 720);
+  if (!format || !size) return none;
   const scenes = frameIds.map((frameId) => ({
     frameId,
     drawMs: 0,
@@ -169,32 +170,24 @@ async function exported(
     transition: "cut" as const,
   }));
   const began = performance.now();
-  const made = await exportBoard({
-    format: "webm",
+  const made = await exportFilm({
+    format,
+    width: size.width,
+    height: size.height,
+    rate: 30,
     scenes,
+    engine,
     canvas,
-    deps: {
-      cameraFor: (index) =>
-        fitCamera(
-          { minX: index * 1200, minY: 0, maxX: index * 1200 + SCENE_WIDTH, maxY: SCENE_HEIGHT },
-          viewport,
-        ),
-      viewport: () => viewport,
-      setCamera: (camera) => setCameraExact(engine, camera),
-      show: (frameId, tMs, showMs) => engine.setPlayback(frameId, tMs, showMs),
-      clear: () => engine.clearPlayback(),
-      ready: (frameId) => engine.sceneReady(frameId),
-    },
     onProgress: () => undefined,
     cancelled: () => false,
   });
   const took = performance.now() - began;
-  if (!made) return { name, lines: [BENCH_WORDS.results.noEncoder] };
+  if (made.kind !== "made") return none;
   const seconds = made.durationMs / 1000;
   return {
     name,
     lines: [
-      `${seconds.toFixed(0)} s at ${canvas.width} by ${canvas.height} in ${(took / 1000).toFixed(1)} s, ${Math.round(made.blob.size / 1024)} kB`,
+      `${seconds.toFixed(0)} s at ${size.width} by ${size.height} in ${(took / 1000).toFixed(1)} s, ${Math.round(made.blob.size / 1024)} kB (${made.ext})`,
       `a minute of video would take about ${shown((took / 1000 / seconds) * 60)} s to export here`,
     ],
   };
