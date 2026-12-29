@@ -77,6 +77,16 @@ describe("what the guides say of a drawing that moves", () => {
     "clockwise",
     "stiff",
     "going",
+    // A cut-out film: the three entrances that draw nothing in, the side an uncover comes
+    // from, a thing that leaves, and a scene's rhythm.
+    '"cut"',
+    '"pieces"',
+    '"wipe"',
+    '"from"',
+    '"round"',
+    '"leave"',
+    '"stay"',
+    '"step"',
   ];
 
   for (const [name, guide] of [
@@ -182,6 +192,49 @@ describe("what the guides say of a drawing that moves", () => {
     for (const [index, document] of ours.entries()) {
       expect(JSON.parse(theirs[index]!)).toEqual(JSON.parse(document));
     }
+  });
+});
+
+describe("what the guides say of a stroke that carries its own width", () => {
+  for (const [name, guide] of [
+    ["static/ai-guide.md", GUIDE],
+    ["packages/ai-link/src/guide.ts", LINK_GUIDE],
+  ] as const) {
+    it(`${name} names the field, and says what it is one of for each`, () => {
+      // An AI that is not told the word cannot draw a marker's line: every stroke it
+      // writes thins where its points are far apart and ends in a point.
+      expect(guide).toContain("pressures");
+      expect(guide).toMatch(/one (number )?for each point/);
+    });
+  }
+
+  it("a sketch that says how hard each point was pressed is placed with it", async () => {
+    const sketch = {
+      type: "hydrawn-sketch",
+      elements: [
+        {
+          type: "freedraw",
+          x: 0,
+          y: 0,
+          strokeWidth: 4,
+          points: [
+            [0, 0],
+            [40, 0],
+            [80, 10],
+          ],
+          pressures: [1, 1, 1],
+        },
+      ],
+    };
+    const reply = readAiReply("```json\n" + JSON.stringify(sketch) + "\n```");
+    expect(reply.kind).toBe("sketch");
+    const elements = await replyElements(reply, { mermaid: async () => [] });
+    expect(elements[0]!.pressures).toEqual([1, 1, 1]);
+    // And through the contract, as a saved board goes: stripped there, the marker's line
+    // would come back from the server tapered.
+    expect(osidrawFileSchema.parse({ type: "osidraw", version: 1, elements }).elements).toEqual(
+      elements,
+    );
   });
 });
 

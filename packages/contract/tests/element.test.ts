@@ -483,6 +483,9 @@ describe("the entrances that move a thing into its place", () => {
       "slide",
       "grow",
       "scratch",
+      "cut",
+      "pieces",
+      "wipe",
     ]);
   });
 
@@ -494,7 +497,7 @@ describe("the entrances that move a thing into its place", () => {
       expect(parsed.success, JSON.stringify(enter)).toBe(true);
       if (parsed.success) expect(parsed.data.enter).toEqual(enter);
     }
-    expect(contract.ENTER_KINDS.at(-1)).toBe("scratch");
+    expect(contract.ENTER_KINDS).toContain("scratch");
     for (const kind of ["Scratch", "scratched", "scribble"]) {
       expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(false);
     }
@@ -505,6 +508,157 @@ describe("the entrances that move a thing into its place", () => {
     for (const kind of ["spin", "rise", "Build", ""]) {
       expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(false);
     }
+  });
+});
+
+describe("a picture drawn in along its own lines", () => {
+  const image = element({ type: "image" });
+  // As the engine packs one — a line across a picture's top and one down its right
+  // (`e2e/pictures.ts` › `TWO_LINES_PLAN`). Opaque here, as it is to everything but the
+  // engine: a generation, a colon, base64.
+  const PLAN = "p1:AAAAQAACAAEAAADlAAIAmhkzM5mZMzMBAAAATAECAGbmmhlm5mbm";
+
+  it("carries a picture's plan through, and refuses what is not one", () => {
+    const parsed = drawElementSchema.parse({ ...image, drawPlan: PLAN });
+    expect(parsed.drawPlan).toBe(PLAN);
+    for (const drawPlan of [
+      "",
+      "p1:",
+      "p1:not base64!",
+      "p2:AAAA",
+      "javascript:alert(1)",
+      `p1:${"A".repeat(contract.MAX_DRAW_PLAN_LENGTH)}`,
+      7,
+      null,
+      {},
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...image, drawPlan }).success,
+        JSON.stringify(drawPlan).slice(0, 40),
+      ).toBe(false);
+    }
+    // As long as the engine ever makes one.
+    const longest = `p1:${"A".repeat(contract.MAX_DRAW_PLAN_LENGTH - 3)}`;
+    expect(drawElementSchema.safeParse({ ...image, drawPlan: longest }).success).toBe(true);
+  });
+
+  it("is never added to a picture that has none", () => {
+    expect(drawElementSchema.parse(image)).not.toHaveProperty("drawPlan");
+  });
+
+  it("carries the order a picture is drawn in, and refuses one it does not know", () => {
+    expect([...contract.DRAW_ORDERS]).toEqual(["plan", "across", "down", "inward"]);
+    for (const order of contract.DRAW_ORDERS) {
+      expect(drawElementSchema.parse({ ...image, enter: { order } }).enter, order).toEqual({
+        order,
+      });
+    }
+    for (const order of ["left", "Across", "", 2, null]) {
+      expect(
+        drawElementSchema.safeParse({ ...image, enter: { order } }).success,
+        String(order),
+      ).toBe(false);
+    }
+  });
+});
+
+describe("a cut-out film: cut in, in pieces, uncovered, on a beat, and gone again", () => {
+  const shape = element({ type: "rectangle" });
+  const frame = element({ type: "frame", name: "Title" });
+
+  it("accepts cut, pieces and wipe, and carries each through", () => {
+    for (const kind of ["cut", "pieces", "wipe"]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, enter: { kind, speed: "slow" } });
+      expect(parsed.success, kind).toBe(true);
+      if (parsed.success) expect(parsed.data.enter, kind).toEqual({ kind, speed: "slow" });
+    }
+    for (const kind of ["Cut", "piece", "uncover", "wiped"]) {
+      expect(drawElementSchema.safeParse({ ...shape, enter: { kind } }).success, kind).toBe(false);
+    }
+  });
+
+  it("carries the side an uncover comes from, and refuses one it does not know", () => {
+    expect([...contract.WIPE_FROMS]).toEqual(["left", "right", "top", "bottom", "round"]);
+    for (const from of contract.WIPE_FROMS) {
+      const enter = { kind: "wipe", from };
+      expect(drawElementSchema.parse({ ...shape, enter }).enter, from).toEqual(enter);
+    }
+    // By itself too: a thing that enters as its scene says, and says only from where.
+    expect(drawElementSchema.parse({ ...shape, enter: { from: "top" } }).enter).toEqual({
+      from: "top",
+    });
+    for (const from of ["middle", "Left", "", 3, null]) {
+      expect(
+        drawElementSchema.safeParse({ ...shape, enter: { kind: "wipe", from } }).success,
+        String(from),
+      ).toBe(false);
+    }
+  });
+
+  it("carries a scene's rhythm and what everything in it enters as", () => {
+    const staged = { step: 2, enter: "pieces" };
+    expect(drawElementSchema.parse({ ...frame, scene: staged }).scene).toEqual(staged);
+    const all = { hold: 800, transition: "cut", step: contract.MAX_SCENE_STEP, enter: "cut" };
+    expect(drawElementSchema.parse({ ...frame, scene: all }).scene).toEqual(all);
+    for (const enter of contract.ENTER_KINDS) {
+      expect(drawElementSchema.safeParse({ ...frame, scene: { enter } }).success, enter).toBe(true);
+    }
+  });
+
+  it("refuses a step that is not a count of pictures, and an entrance it does not know", () => {
+    const bad = [
+      { step: 0 },
+      { step: -1 },
+      { step: 1.5 },
+      { step: contract.MAX_SCENE_STEP + 1 },
+      { step: "2" },
+      { enter: "spin" },
+      { enter: { kind: "cut" } },
+    ];
+    for (const scene of bad) {
+      expect(drawElementSchema.safeParse({ ...frame, scene }).success, JSON.stringify(scene)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("carries a thing's leaving through, with how long it stays or without", () => {
+    expect([...contract.LEAVE_KINDS]).toEqual(["cut"]);
+    for (const leave of [
+      { kind: "cut", stay: 120 },
+      { kind: "cut", stay: 0 },
+      { kind: "cut", stay: contract.MAX_STAY_MS },
+      { kind: "cut" },
+    ]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, leave });
+      expect(parsed.success, JSON.stringify(leave)).toBe(true);
+      if (parsed.success) expect(parsed.data.leave).toEqual(leave);
+    }
+  });
+
+  it("refuses a leaving with no kind, one it does not know, and a stay that is not a time", () => {
+    const bad = [
+      { stay: 120 },
+      { kind: "fade" },
+      { kind: "cut", stay: -1 },
+      { kind: "cut", stay: 1.5 },
+      { kind: "cut", stay: contract.MAX_STAY_MS + 1 },
+      { kind: "cut", stay: "soon" },
+      "cut",
+    ];
+    for (const leave of bad) {
+      expect(drawElementSchema.safeParse({ ...shape, leave }).success, JSON.stringify(leave)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("adds none of it to an element that has none", () => {
+    const parsed = drawElementSchema.parse({ ...shape, enter: { kind: "cut" } });
+    expect(parsed).not.toHaveProperty("leave");
+    expect(parsed.enter).toEqual({ kind: "cut" });
+    const timed = drawElementSchema.parse({ ...frame, scene: { hold: 500 } });
+    expect(timed.scene).toEqual({ hold: 500 });
   });
 });
 
@@ -922,6 +1076,101 @@ describe("patchElementsSchema", () => {
   });
 });
 
+describe("a stroke carries its own width: how hard the pen pressed at each point", () => {
+  const stroke = element({
+    type: "freedraw",
+    points: [
+      [0, 0],
+      [40, 10],
+      [80, 0],
+    ],
+  });
+
+  it("carries a stroke's pressures through, as they were written", () => {
+    // Excalidraw's `pressures` (`packages/element/src/types.ts@1118751f:434`). Stripped,
+    // a pen's line would come back from the server as a mouse's: one width worked out
+    // from the speed of the hand, and every marker line tapered to a point.
+    for (const pressures of [
+      [0.2, 0.5, 1],
+      [0, 0, 0],
+      [1, 1, 1],
+      [0.123, 0.5, 0.999],
+    ]) {
+      const parsed = drawElementSchema.safeParse({ ...stroke, pressures });
+      expect(parsed.success, JSON.stringify(pressures)).toBe(true);
+      if (parsed.success) expect(parsed.data.pressures).toEqual(pressures);
+    }
+  });
+
+  it("takes the oracle's empty list, and its simulatePressure either way", () => {
+    // What Excalidraw writes for a stroke whose width is worked out:
+    // `pressures: [], simulatePressure: true` (`App.tsx@1118751f:9926-9939`).
+    const simulated = drawElementSchema.parse({
+      ...stroke,
+      pressures: [],
+      simulatePressure: true,
+    });
+    expect(simulated.pressures).toEqual([]);
+    expect(simulated.simulatePressure).toBe(true);
+    const read = drawElementSchema.parse({ ...stroke, simulatePressure: false });
+    expect(read.simulatePressure).toBe(false);
+  });
+
+  it("adds neither to a stroke that has none", () => {
+    // Every stroke a mouse draws, and every stroke saved before this existed: it must
+    // come back byte for byte.
+    const parsed = drawElementSchema.parse(stroke);
+    expect("pressures" in parsed, "pressures").toBe(false);
+    expect("simulatePressure" in parsed, "simulatePressure").toBe(false);
+    expect(parsed).toEqual(stroke);
+  });
+
+  it("refuses a pressure no pen could give", () => {
+    // From 0 to 1 is all a pointer reports. The engine never writes another, and reads
+    // one from elsewhere as the nearest it can — but a document that says 7 is a
+    // document that means something else by the word.
+    for (const pressures of [
+      [0.2, 1.01, 0.5],
+      [-0.1, 0.5, 0.5],
+      [0.5, "1", 0.5],
+      [0.5, null, 0.5],
+      [Number.NaN, 0.5, 0.5],
+      [Number.POSITIVE_INFINITY, 0.5, 0.5],
+      [[0.5], [0.5], [0.5]],
+      "hard",
+      0.5,
+      null,
+      { 0: 0.5 },
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...stroke, pressures }).success,
+        JSON.stringify(pressures),
+      ).toBe(false);
+    }
+    for (const simulatePressure of ["yes", 1, 0, null]) {
+      expect(
+        drawElementSchema.safeParse({ ...stroke, simulatePressure }).success,
+        JSON.stringify(simulatePressure),
+      ).toBe(false);
+    }
+  });
+
+  it("bounds the list as it bounds the points it is for", () => {
+    const most = new Array<number>(MAX_POINTS_PER_ELEMENT).fill(0.5);
+    expect(drawElementSchema.safeParse({ ...stroke, pressures: most }).success).toBe(true);
+    expect(drawElementSchema.safeParse({ ...stroke, pressures: [...most, 0.5] }).success).toBe(
+      false,
+    );
+  });
+
+  it("does not judge how many there are against the points", () => {
+    // One for each point is what the engine reads; a list of any other length it reads
+    // as none and drops at the door (`scene/element.rs` › `normalize_pressures`). Refused
+    // here, a board that had one could never be saved again.
+    expect(drawElementSchema.safeParse({ ...stroke, pressures: [0.5] }).success).toBe(true);
+  });
+});
+
 describe("rig: a joint, what it is pinned to, and what it does once", () => {
   const shape = element({ type: "freedraw", points: [[0, 0] as [number, number], [40, 10]] });
 
@@ -1029,6 +1278,51 @@ describe("rig: a joint, what it is pinned to, and what it does once", () => {
       [[1, 2]],
       "elbow",
       null,
+    ]) {
+      expect(drawElementSchema.safeParse({ ...shape, cut }).success, JSON.stringify(cut)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("carries the pressures of the samples past a cut, one for each sample", () => {
+    // A stroke that carries its own width is as wide at a cut as the samples either side
+    // of it were pressed, and one of those is past the cut. Stripped, a piece would be a
+    // little too wide or too narrow at its cut after a reload: a step.
+    for (const cut of [
+      { before: [[-35, 0]], beforePressures: [0.4] },
+      { after: [[120, 0.5]], afterPressures: [1] },
+      {
+        before: [
+          [-35, 0],
+          [-15, 0],
+        ],
+        beforePressures: [0, 0.25],
+        after: [
+          [45, 0],
+          [65, -2.25],
+        ],
+        afterPressures: [0.5, 0.625],
+      },
+    ]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, cut });
+      expect(parsed.success, JSON.stringify(cut)).toBe(true);
+      if (parsed.success) expect(parsed.data.cut, JSON.stringify(cut)).toEqual(cut);
+    }
+    const plain = drawElementSchema.parse({ ...shape, cut: { before: [[-35, 0]] } }).cut;
+    expect(plain && "beforePressures" in plain, "never added").toBe(false);
+  });
+
+  it("refuses pressures past a cut that are not pressures, or are more than two", () => {
+    for (const cut of [
+      { before: [[1, 2]], beforePressures: [] },
+      { before: [[1, 2]], beforePressures: [1.5] },
+      { before: [[1, 2]], beforePressures: [-0.1] },
+      { before: [[1, 2]], beforePressures: ["0.5"] },
+      { before: [[1, 2]], beforePressures: [Number.NaN] },
+      { before: [[1, 2]], beforePressures: 0.5 },
+      { before: [[1, 2]], beforePressures: null },
+      { after: [[1, 2]], afterPressures: [0.1, 0.2, 0.3] },
     ]) {
       expect(drawElementSchema.safeParse({ ...shape, cut }).success, JSON.stringify(cut)).toBe(
         false,

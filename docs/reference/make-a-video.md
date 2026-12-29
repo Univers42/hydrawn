@@ -71,15 +71,15 @@ what would be made, and hands the sentences and the answers to the surface
 
 `engine/crates/draw-engine/src/engine/script.rs` › `add_scenes`, one step of undo.
 
-| what                      | how                                                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| a frame for each sentence | 1920×1080, 1080×1920 or 1080×1080 units. **A frame's shape is its own proportions: nothing is stored** |
-| where                     | a sheet about as wide as it is tall (`scene/script.rs` › `scene_places`), under whatever is there      |
-| in what order             | the script's, after every scene the path has placed; with no path, the order they were made in         |
-| `scene.note`              | the sentence. Not painted: it is what a voice will be read from                                        |
-| `scene.target`            | how long it is meant to last, drawing included: `max(2 s, words × 0.4 s)` (150 words a minute)         |
-| a text inside it          | the sentence, across the foot of the frame, centred, wrapped: a caption she can reword, move or delete |
-| selected                  | the new frames, which the surface then fits in the view                                                |
+| what                      | how                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| a frame for each sentence | 1920×1080, 1080×1920 or 1080×1080 units. **A frame's shape is its own proportions: nothing is stored**  |
+| where                     | a sheet about as wide as it is tall (`scene/script.rs` › `scene_places`), under whatever is there       |
+| in what order             | the script's, after every scene there is: on the path when every frame has a place on it, else unplaced |
+| `scene.note`              | the sentence. Not painted: it is what a voice will be read from                                         |
+| `scene.target`            | how long it is meant to last, drawing included: `max(2 s, words × 0.4 s)` (150 words a minute)          |
+| a text inside it          | the sentence, across the foot of the frame, centred, wrapped: a caption she can reword, move or delete  |
+| selected                  | the new frames, which the surface then fits in the view                                                 |
 
 The caption is a text like any other: it is written in when its scene is played, and
 rewording it does not touch the note. The note is reworded in the Script section, which
@@ -90,7 +90,8 @@ also works the scene's length out again (`engine.setSceneNote(frameId, note, wor
 `draw-chrome/PanelScript.svelte`, the first section of the board tab: each scene's
 sentence in play order, how long the scene lasts, and the total. A sentence is reworded
 where it stands (Enter, or leaving the field, writes it); its number flies the camera to
-its scene.
+its scene. One typed for a scene someone else in the room has is kept, and written once
+they let go of it — unless they changed the sentence themselves (`video/heldNotes.ts`).
 
 **A board of frames nobody wrote a sentence for is not a script.** Its scenes are listed
 once, in the Scenes section, and this one is a line and two buttons — **New video…** and

@@ -6,6 +6,11 @@
    * is immediate. Each change of preset or slider retraces — sliders after a pause, so a
    * drag is one trace, not thirty. The insert is one engine call, one undo step. The
    * numbers behind the presets and the caps are in `./vectorize.ts`.
+   *
+   * **Drawn lines** is the third way in: the picture read as a drawing — the strokes a
+   * pen would draw it with and its colour areas — by the same worker, once, with nothing
+   * to set (`docs/reference/vectorize.md` › "Drawn lines"). It has its own count and its
+   * own preview, and it says what it could not turn into lines.
    */
   import { onMount } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -13,19 +18,26 @@
     TraceCancelled,
     TraceWorker,
     svgDataUrl,
+    type PlanResult,
     type TracePreset,
     type TraceResult,
   } from "@osionos/draw-engine/vectorize";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import { scaledToFit } from "./imageFile.ts";
+  import { planBitmap } from "./drawPlans.ts";
   import { takeFocus } from "./focusHandback.ts";
   import {
     DIAL_RANGE,
+    INSERT_AS_OPTIONS,
+    LINES_WORDS,
     PRESETS,
     TRACE_MAX_SIDE,
     VECTORIZE_LIMITS,
     dialApplies,
     insertBlocker,
+    linesBlocker,
+    linesLine,
+    linesNotes,
     overallProgress,
     presetChoice,
     refusalMessage,
@@ -66,14 +78,37 @@
   let problem = $state<string | null>(null);
   let inserting = $state(false);
 
-  const blocker = $derived(result ? insertBlocker(result.stats, insertAs, preset) : null);
+  /** The picture read as a drawing: its count and a picture of it. Read once. */
+  let plan = $state<PlanResult | null>(null);
+  let planUrl = $state<string | null>(null);
+  let planning = $state(false);
+  const asLines = $derived(insertAs === "lines");
+
+  const blocker = $derived.by(() => {
+    if (asLines) return plan ? linesBlocker(plan.stats) : null;
+    return result ? insertBlocker(result.stats, insertAs, preset) : null;
+  });
+  /** What the plan could not turn into lines. */
+  const notes = $derived(asLines && plan ? linesNotes(plan.stats) : []);
+  const busy = $derived(asLines ? planning : status === "tracing" || status === "loading");
   const canInsert = $derived(
-    status === "ready" && result !== null && blocker === null && !inserting && engine !== null,
+    (asLines ? plan !== null && !planning : status === "ready" && result !== null) &&
+      blocker === null &&
+      !inserting &&
+      engine !== null,
   );
 
   let card: HTMLDivElement | undefined;
   let bitmap: ImageBitmap | null = null;
+  /** The picture as it was decoded: what its lines are read off, at a size of their own. */
+  let picture: HTMLImageElement | null = null;
   let tracer: TraceWorker | null = null;
+  /**
+   * The worker the lines are read in. Its own, because the lines are read at their own
+   * size — a small picture twice over (`drawPlans.ts` › `planSize`) — and are not the
+   * trace's to cancel.
+   */
+  let linesTracer: Promise<TraceWorker> | null = null;
   let opening: Promise<TraceWorker> | null = null;
   let settle: ReturnType<typeof setTimeout> | undefined;
   /** Counts trace requests: only the newest one's result is shown. */
@@ -92,8 +127,10 @@
       clearTimeout(settle);
       tracer?.terminate();
       void opening?.then((worker) => worker.terminate()).catch(() => undefined);
+      void linesTracer?.then((worker) => worker.terminate()).catch(() => undefined);
       bitmap?.close();
       if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (planUrl) URL.revokeObjectURL(planUrl);
     };
   });
 
@@ -105,7 +142,48 @@
       problem = "The picture could not be read. It may not have finished arriving yet.";
       return;
     }
-    if (!closed) await trace();
+    if (closed) return;
+    // Chosen while the picture was still being read.
+    if (asLines) void readLines();
+    await trace();
+  }
+
+  /** The lines' own worker, over the picture at the size its lines are read at. */
+  function linesWorker(): Promise<TraceWorker> {
+    linesTracer ??= (async () => {
+      if (!picture) throw new Error("no picture");
+      const sized = await planBitmap(picture);
+      try {
+        return await TraceWorker.open(sized, () => undefined);
+      } finally {
+        sized.close();
+      }
+    })();
+    return linesTracer;
+  }
+
+  /** Reads the picture as a drawing, once: asked for when Drawn lines is chosen. */
+  async function readLines(): Promise<void> {
+    if (plan || planning || !picture) return;
+    planning = true;
+    problem = null;
+    try {
+      const read = await (await linesWorker()).plan();
+      if (closed) return;
+      plan = read;
+      if (planUrl) URL.revokeObjectURL(planUrl);
+      planUrl = URL.createObjectURL(new Blob([read.preview], { type: "image/svg+xml" }));
+    } catch (error) {
+      if (error instanceof TraceCancelled || closed) return;
+      problem = `Tracing failed: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      planning = false;
+    }
+  }
+
+  function pickInsertAs(next: InsertAs): void {
+    insertAs = next;
+    if (next === "lines") void readLines();
   }
 
   /** The image's pixels, no larger than the size it is traced at. */
@@ -116,6 +194,7 @@
     const image = new Image();
     image.src = dataUrl;
     await image.decode();
+    picture = image;
     // An SVG with no intrinsic size reports 0; its box on the board stands in for it.
     const size = scaledToFit(
       image.naturalWidth || Math.abs(element.width),
@@ -202,19 +281,34 @@
   }
 
   async function insert(): Promise<void> {
-    if (!canInsert || !engine || !result || !tracer) return;
+    if (!canInsert || !engine) return;
     inserting = true;
     problem = null;
     try {
       const options = { keepOriginal, limits: VECTORIZE_LIMITS };
-      const outcome =
-        insertAs === "shapes"
-          ? engine.vectorizeImage(imageId, { as: "shapes", rings: await tracer.rings() }, options)
-          : engine.vectorizeImage(
-              imageId,
-              { as: "picture", dataUrl: svgDataUrl(result.svg) },
-              options,
-            );
+      let outcome;
+      if (insertAs === "lines") {
+        outcome = engine.vectorizeImage(
+          imageId,
+          { as: "lines", lines: await (await linesWorker()).lines() },
+          options,
+        );
+      } else if (!tracer) {
+        return;
+      } else if (insertAs === "shapes") {
+        outcome = engine.vectorizeImage(
+          imageId,
+          { as: "shapes", rings: await tracer.rings() },
+          options,
+        );
+      } else {
+        if (!result) return;
+        outcome = engine.vectorizeImage(
+          imageId,
+          { as: "picture", dataUrl: svgDataUrl(result.svg) },
+          options,
+        );
+      }
       if ("refused" in outcome) problem = refusalMessage(outcome.refused);
       else onClose();
     } catch (error) {
@@ -226,6 +320,10 @@
 
   const statusText = $derived.by(() => {
     if (status === "loading") return "Reading the picture…";
+    if (asLines) {
+      if (planning) return `${LINES_WORDS.reading}…`;
+      return plan ? linesLine(plan.stats) : "Nothing traced.";
+    }
     if (status === "tracing") return `${progress.label}…`;
     if (status === "cancelled") return "Tracing cancelled.";
     if (status === "failed" || !result) return "Nothing traced.";
@@ -240,11 +338,18 @@
       <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
     </div>
 
-    <div class="preview" aria-busy={status === "tracing" || status === "loading"}>
-      {#if previewUrl}
-        <img src={previewUrl} alt="Preview of the trace" />
+    <div class="preview" aria-busy={busy}>
+      {#if asLines ? planUrl : previewUrl}
+        <img src={asLines ? planUrl : previewUrl} alt="Preview of the trace" />
       {/if}
-      {#if status === "tracing" || status === "loading"}
+      {#if asLines && planning}
+        <!-- Reading the lines is one pass with no stages to report: the bar only runs. -->
+        <div class="working">
+          <progress aria-label="Tracing progress"></progress>
+        </div>
+      {:else if asLines}
+        <!-- Nothing to cancel or retry here: the lines are read, or the note says why not. -->
+      {:else if status === "tracing" || status === "loading"}
         <div class="working">
           <progress max="1" value={progress.value} aria-label="Tracing progress"></progress>
           {#if status === "tracing"}
@@ -259,24 +364,37 @@
     </div>
 
     <p class="stats" role="status" aria-live="polite">{statusText}</p>
-    {#if blocker && status === "ready"}
+    {#if blocker && (asLines || status === "ready")}
       <p class="warning" role="alert">{blocker}</p>
+    {/if}
+    {#if notes.length > 0}
+      <ul class="notes" aria-label="What is not kept">
+        {#each notes as note (note)}
+          <li>{note}</li>
+        {/each}
+      </ul>
     {/if}
     {#if problem}
       <p class="error" role="alert">{problem}</p>
     {/if}
 
     <div class="controls">
-      <InspectorSegmented
-        options={PRESETS.map((choice) => ({ label: choice.label, value: choice.preset }))}
-        value={preset}
-        ariaLabel="Preset"
-        onPick={(value) => pickPreset(value as TracePreset)}
-      />
+      <!-- The presets and the sliders set the traced regions; drawn lines have none. -->
+      <div class="dials" class:off={asLines} inert={asLines}>
+        <InspectorSegmented
+          options={PRESETS.map((choice) => ({ label: choice.label, value: choice.preset }))}
+          value={preset}
+          ariaLabel="Preset"
+          onPick={(value) => pickPreset(value as TracePreset)}
+        />
+      </div>
+      {#if asLines}
+        <p class="stats">{LINES_WORDS.noDials}</p>
+      {/if}
 
       {#each SLIDERS as slider (slider.dial)}
         {@const range = DIAL_RANGE[slider.dial]}
-        {@const applies = dialApplies(preset, slider.dial)}
+        {@const applies = !asLines && dialApplies(preset, slider.dial)}
         <label class="slider" class:off={!applies}>
           <span class="name">{slider.label}</span>
           <span class="end" aria-hidden="true">{slider.less}</span>
@@ -296,14 +414,18 @@
 
       <fieldset>
         <legend>Insert as</legend>
-        <label>
-          <input type="radio" name="vectorize-as" value="shapes" bind:group={insertAs} />
-          Editable shapes
-        </label>
-        <label>
-          <input type="radio" name="vectorize-as" value="picture" bind:group={insertAs} />
-          One vector picture
-        </label>
+        {#each INSERT_AS_OPTIONS as option (option.value)}
+          <label>
+            <input
+              type="radio"
+              name="vectorize-as"
+              value={option.value}
+              checked={insertAs === option.value}
+              onchange={() => pickInsertAs(option.value)}
+            />
+            {option.label}
+          </label>
+        {/each}
       </fieldset>
 
       <label class="check">
@@ -416,6 +538,18 @@
     color: var(--text);
   }
 
+  .notes {
+    margin: 0.375rem 0 0;
+    padding-left: 1.125rem;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .dials.off {
+    opacity: 0.5;
+  }
+
   .error {
     color: var(--danger, #e03131);
   }
@@ -451,7 +585,8 @@
 
   fieldset {
     display: flex;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0.375rem 1rem;
     margin: 0;
     padding: 0;
     border: none;

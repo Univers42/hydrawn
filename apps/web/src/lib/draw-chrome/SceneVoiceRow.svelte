@@ -93,6 +93,13 @@
     </div>
   {:else if mine === "reading"}
     <p class="status" role="status">{words.reading}</p>
+  {:else if mine === "waiting"}
+    <p class="status" role="status">{words.waiting}</p>
+    <div class="buttons">
+      <button type="button" onmousedown={(event) => event.preventDefault()} onclick={host.onCancel}
+        >{words.cancel}</button
+      >
+    </div>
   {:else}
     {#if voice}
       <div class="wave" class:away={!voice.hasSound}>

@@ -46,6 +46,8 @@ export interface Skeleton {
   roundness?: { type: number } | null;
   groupIds?: string[];
   points?: [number, number][];
+  /** A freehand stroke only: how hard the pen pressed at each point, 0 to 1. */
+  pressures?: number[];
   start?: { id?: string };
   end?: { id?: string };
   startArrowhead?: string | null;
@@ -237,6 +239,24 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 /**
+ * How hard a stroke's skeleton says it was pressed, as the element's `pressures`: taken
+ * only when there is one number for each of its points, each read from 0 to 1 as the
+ * engine reads one. Anything else is a stroke that says nothing of pressure, and its width
+ * is worked out from the speed of the hand, as every stroke's was
+ * (`docs/reference/drawing.md` › "A stroke carries its own width").
+ */
+function pressed(skeleton: Skeleton, pts: readonly unknown[]): { pressures?: number[] } {
+  const given: unknown = skeleton.pressures;
+  if (!Array.isArray(given) || given.length !== pts.length) return {};
+  const pressures: number[] = [];
+  for (const pressure of given as unknown[]) {
+    if (typeof pressure !== "number" || !Number.isFinite(pressure)) return {};
+    pressures.push(Math.min(1, Math.max(0, pressure)));
+  }
+  return { pressures };
+}
+
+/**
  * `result`'s skeletons as elements: shapes first with their labels just above them, then
  * the arrows between them, then frames around what they hold.
  *
@@ -326,7 +346,9 @@ export function skeletonToElements(
           throw new SkeletonError("a freehand stroke with no points");
         }
         const pts = points(skeleton);
-        return [{ ...base("freedraw", skeleton), ...extent(pts), points: pts }];
+        return [
+          { ...base("freedraw", skeleton), ...extent(pts), points: pts, ...pressed(skeleton, pts) },
+        ];
       }
       case "image": {
         const dataURL = skeleton.fileId ? result.files?.[skeleton.fileId]?.dataURL : undefined;

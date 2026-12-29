@@ -367,6 +367,181 @@ through_ the grid gate and then opted out of.
 away from zero. On a 20-unit grid that is every negative half-cell: a point at x = -10
 belongs on 0.
 
+## A stroke carries its own width
+
+A freehand stroke's width was one thing only: worked out from the speed of the hand
+(`engine/crates/draw-engine/src/freehand.rs` › `radius_at`), thinning as the samples get
+further apart and drawn to a point where it ends. That cannot hold a tablet pen's
+pressure, a line traced from a picture, or a path brought in with a width of its own. So a
+stroke may store **how hard the pen pressed at each of its points**, and is then as wide at
+each point as it was pressed.
+
+**VERIFIED** — the fields are Excalidraw's: `pressures: readonly number[]` and
+`simulatePressure: boolean` on a freedraw element
+(`packages/element/src/types.ts@1118751f:431-437`). Its outline reads them when
+`simulatePressure` is false: `element.points.map(([x, y], i) => [x, y, element.pressures[i]])`
+(`packages/element/src/shape.ts@1118751f:1228-1234`), handed to perfect-freehand 1.2.0
+(`packages/excalidraw/package.json@1118751f:106`) with `size: strokeWidth * 4.25`,
+`thinning: 0.6` and a sine easing (`shape.ts@1118751f:1200-1245`).
+
+### What is stored
+
+| field              | what                                                                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pressures`        | one number for each of `points`, from 0 (barely touching) to 1 (as hard as a pen goes). A freehand stroke only.                     |
+| `simulatePressure` | `true`: the pressures are not read and the width is worked out. Absent is `false`. The engine never writes it on a finished stroke. |
+
+- **A stroke with no `pressures` is the stroke it always was**, to the character of the
+  path the canvas fills. `ci_freehand_pressure.rs` › `todays_stroke` holds the
+  fingerprints of sixty paths and four cache keys taken from the engine before this
+  existed. A mouse writes neither field.
+- **One for every point, or none.** A list of any other length says nothing of which
+  point each is for: it is not read (`DrawElement::pressed`), and is dropped when a
+  document comes in (`scene/element.rs` › `normalize_pressures`), as is one on anything
+  that is not a stroke. A pressure that is not a number is read as the middle and one
+  outside 0 to 1 as the nearest end, which is the oracle's restore
+  (`packages/excalidraw/data/restore.ts@1118751f:186-217`); the oracle's empty list is read
+  as none. None of this refuses a board. The contract (`packages/contract/src/element.ts`)
+  is stricter about what may be **saved**: each a number from 0 to 1, no more than a
+  stroke has points.
+
+### How wide a pressure is
+
+`freehand.rs` › `radius_for_pressure`. Half the width at a sample pressed `p`:
+
+```text
+radius = strokeWidth / 2 × max(0.25, 1 − 0.6 × (1 − p))
+```
+
+The whole of `strokeWidth` at 1, seven tenths of it at a half, two fifths at 0. It is the
+law the speed already had — `radius_at` is `1 − 0.6 × fast`, with `fast` the speed as a
+share of the fastest — with the pressure where the slowness was: pressing as hard as it
+goes is moving as slowly as it goes. So every width a mouse's stroke has, a pressure can
+say, and `pressure_for_radius` is the law the other way round, for whatever measured a
+width and has to write it down.
+
+**Where it departs from the oracle, and why.** Excalidraw's is
+`size × easing(0.5 − thinning × (0.5 − p))` with `size = 4.25 × strokeWidth` and
+`easing = sin(tπ/2)`: the same straight line through the pressure, scaled 4.25 times and
+eased. Neither is here because this engine's line never had them: its width is
+`strokeWidth` at most, by `radius_at`, since before this existed, and one law has to serve
+both kinds of stroke. A stroke at pressure 1 being exactly `strokeWidth` wide is also what
+a path with a width of its own needs. The **range** is the oracle's to within a tenth: its
+thinnest is 0.33 of its widest, ours 0.4.
+
+### Its ends are round
+
+A stroke with pressures ends in a **half turn round its first sample and one round its
+last**, each as wide as the line is there (`freehand.rs` › `stroke_outline_of`,
+`round_cap`), where a stroke with none is drawn to a point. So one whose pressures are all
+one number is a line of one width from end to end: a marker's. The oracle's ends are the
+same: `getStroke` is called with no `start` and no `end` (`shape.ts@1118751f:1236-1244`),
+and perfect-freehand's are then round caps of the radius the line has there.
+
+A loop that begins and ends on a corner has no ends to round, as before.
+
+Two things keep it one width **on the canvas**, where the outline has been simplified for
+the zoom and smoothed through its half-way points (`render/path_data.rs`), and both were
+found by measuring pixels:
+
+- **The points where a side meets a round end are gone straight through**, as a corner's
+  are (`meets_round_end`). A point that is not a corner is rounded off by as much as its
+  neighbours are far, and on a straight side simplified to its two ends that is half the
+  stroke away: the line drew in towards its end over all of that run — a sixth of a unit a
+  side on a line 3.8 wide, 8% thinner than told, measured in `e2e/freedrawPressure.spec.ts`
+  before this.
+- **The outline is begun half way along a side**, not beside its round start
+  (`begin_mid_side`): where an outline begins is the one place its path is not smoothed,
+  and beside a round end simplified to a handful of points that showed as one flat side.
+
+### What the pointer records
+
+The host forwards one number, `PointerEvent.pressure` as it came, before the press and
+before each move (`engine/src/host/pointerInput.ts`, `setPointerPressure`). What it means
+is the engine's (`engine/pointer.rs`):
+
+- **A press of exactly a half begins no record**: it is what the platform reports for a
+  pointer that cannot tell, and the oracle's own test,
+  `const simulatePressure = event.pressure === 0.5` (`App.tsx@1118751f:9910`). The stroke
+  is a mouse's, and nothing is written.
+- Any other press begins a record, one pressure for each point, as the oracle's does
+  (`pressures: simulatePressure ? [] : [event.pressure]`, `:9937-9939`, and
+  `[...newElement.pressures, event.pressure]` on each move, `:11189-11191`). Written to a
+  thousandth.
+- **Two departures, both on what counts as a reading.** A press of **nothing** begins no
+  record either: a pointer that is down and pressing on nothing has not been measured, and
+  some platforms report a finger so. And the record is **not read until a sample differs**
+  from the press: a device that says one number for the whole stroke — a finger on most
+  screens says 1 — has told nothing, and read as a pressure it would turn every finger's
+  stroke into a line of one width. Until then the stroke says `simulatePressure: true`
+  beside its record and is drawn as a mouse's; at the release a record that never varied is
+  dropped, as the oracle drops the pressures of a simulated stroke (`:11686-11688`). The
+  oracle reads any press that is not a half.
+- The oracle adds a last point at the release, pressed as the release was
+  (`:11672-11692`). This engine adds no point at the release, so there is nothing to press.
+
+**Not ported.** The oracle has a second kind of stroke, `strokeOptions.variability:
+"constant"`, drawn at one width through its laser-pointer geometry
+(`shape.ts@1118751f:1247-1276`), with a button that switches a stroke between the two
+(`actions/actionProperties.tsx@1118751f:820-900`) and a `streamline` per stroke
+(`types.ts@1118751f:423-428`). None of the three is here: a line of one width is a stroke
+whose pressures are all one number, and nothing in the panel writes one yet. So there is
+no new row, on the desktop, a phone or a tablet.
+
+### Whatever carries a stroke's points carries its pressures
+
+| what is done                                                     | what the pressures do                                                                                                                                | where                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| moved, sized, turned, flipped, duplicated, copied, read at depth | nothing: each point is still the point it was                                                                                                        | —                                                                       |
+| cut or trimmed by the eraser                                     | each piece has its own, one for one; an end the cut made is pressed as far between the two samples it fell between as it lies                        | `scene/path_cut.rs` › `split_ranges`, `shape_path.rs` › `piece_element` |
+| carved by the eraser (a loop with a colour)                      | what is left is a new run of points; each is pressed as the stroke was at the place nearest to it                                                    | `shape_path.rs` › `pressures_along`                                     |
+| cut at a joint                                                   | as the eraser's pieces; and each piece keeps, with the samples past the cut, how hard each was pressed (`cut.beforePressures`, `cut.afterPressures`) | `engine/rig.rs` › `pressures_past`, `docs/reference/rig.md`             |
+| a point taken out                                                | its pressure goes with it                                                                                                                            | `engine/point_edit.rs` › `delete_points`                                |
+| turned into a shape by the auto-shape tool                       | dropped: a shape has no points for one to be for                                                                                                     | `engine/autoshape.rs`                                                   |
+| drawn in when its scene is played                                | the part drawn so far is pressed point for point, and the nib as far between two samples as it is                                                    | `render/reveal.rs` › `partial_pressures`                                |
+| painted                                                          | part of what the path is made from and of what it is cached under                                                                                    | `render/path_data.rs` › `freehand_path_data_of`, `freehand_key_of`      |
+| exported as PNG                                                  | the canvas's own painter                                                                                                                             | `wasm/paint.rs`                                                         |
+| exported as SVG                                                  | written as the filled outline the canvas paints, where a stroke with none is still a `<polyline>` of one width                                       | `export/svg.rs` › `pressed_stroke_svg`                                  |
+
+`ci_freehand_pressure.rs` counts the two lists after every one of these.
+
+### What an AI can write
+
+`pressures` is a field of a `freedraw` in a pasted sketch, in a whole document and in
+`add_elements` (`apps/web/static/ai-guide.md`, `packages/ai-link/src/guide.ts`,
+`packages/ai-link/src/tools.ts`). The tool refuses a list that is not one number from 0 to
+1 for each point and says which; a pasted sketch with such a list is drawn as a stroke with
+none (`mermaid/skeleton.ts` › `pressed`).
+
+### Known limits
+
+- **A corner needs samples on its sides.** A stroke's corner is kept sharp only when the
+  sample beside it turns by no more than 5° (`freehand.rs` › `corners`): a zigzag written
+  with one sample a corner is drawn as a wave, at any width. Two or more samples along
+  each straight run keep it a zigzag. Not new, and far more visible on a line twelve wide
+  than on one two wide.
+- **Round ends are simplified with the rest of the outline**, to a third of a pixel at the
+  zoom it is built for (`render/path_data.rs`): the end of a line two wide seen at 400% is
+  four chords, blunter than round. It is round again one zoom level in.
+- **A written SVG is built for 400%** (`export/svg.rs` › `PRESSED_STROKE_DETAIL`): opened
+  much larger than that, a round end shows facets.
+- **The thinnest a stroke gets is two fifths of its width.** A line traced from a picture
+  that tapers to a hair is written down blunter than it was.
+- **One sample a frame.** The host hands the engine one move a frame, the last it was
+  given; a pen that reports two hundred samples a second has most of them, and their
+  pressures, dropped. Not new.
+
+### Where it lives
+
+`freehand.rs` (`radius_for_pressure`, `pressure_for_radius`, `Pressed`, `Ink`,
+`stroke_outline_of`), `render/path_data.rs` (`freehand_shape_of`, `freehand_path_data_of`,
+`freehand_key_of`), `scene/element.rs` (`pressures`, `simulate_pressure`,
+`DrawElement::pressed`, `normalize_pressures`), `scene/rig.rs` (`pressed_of`, `ink_of`,
+`Cut::before_pressures`), `engine/pointer.rs` (`set_pointer_pressure`, `pen_reading`,
+`record_pressure`, `settle_pressures`). Tests: `ci_freehand_pressure.rs`,
+`engine/src/host/pointerInput.test.ts`, `e2e/freedrawPressure.spec.ts`,
+`packages/contract/tests/element.test.ts`.
+
 ## Dragging a label along its arrow
 
 An arrow's label can be moved along the arrow, and the number that records it is a

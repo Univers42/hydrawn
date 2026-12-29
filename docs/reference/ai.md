@@ -65,7 +65,11 @@ describes and the reader does not take is a failing test.
 - **A sketch holds shapes, text, arrows, lines, freehand strokes and frames.** No
   pictures: an AI describes those, and the person adds them on top. A stroke is a
   `freedraw` with its `points` (`mermaid/skeleton.ts`), the same in a pasted sketch and in
-  the link's `add_elements`.
+  the link's `add_elements`. It may say how hard each point was pressed (`pressures`, one
+  for each point, 0 to 1) and is then as wide as that with round ends — every one 1 is a
+  marker's line (`docs/reference/drawing.md` › "A stroke carries its own width"). A pasted
+  sketch whose `pressures` are not one number for each point is drawn as a stroke with
+  none; the link's tool refuses it and says which.
 - **A frame is sized around its children.** A position or a size given to a frame is ignored.
 - **The terminal agents listed are a convenience.** Their package names and commands were
   read off the npm registry on 28 December 2026; each row links to its package's page.

@@ -1,0 +1,41 @@
+/**
+ * Sentences typed in the Script section for a scene someone else in the room holds.
+ *
+ * Nobody else may write on it until they let go (`engine/peers.rs`), and having a scene
+ * selected is holding it: the engine refuses the sentence, and the field would go on
+ * showing words that are on no scene. So they are kept here, and written once the scene is
+ * let go — unless its sentence was changed meanwhile by whoever had it, when theirs stays
+ * and the field shows it.
+ */
+export class HeldNotes {
+  private readonly waiting = new Map<string, { note: string; over: string }>();
+
+  /** Keeps `note` for scene `frameId`, whose sentence is `over` now. */
+  keep(frameId: string, note: string, over: string): void {
+    const first = this.waiting.get(frameId)?.over ?? over;
+    if (note === over) this.waiting.delete(frameId);
+    else this.waiting.set(frameId, { note, over: first });
+  }
+
+  /** A sentence was written on `frameId`: nothing older is to be. */
+  drop(frameId: string): void {
+    this.waiting.delete(frameId);
+  }
+
+  /**
+   * The sentences to write now, taken out: those whose scene nobody holds any more and
+   * still says what it said. `noteOf` is a scene's sentence, `undefined` for no such scene.
+   */
+  due(
+    held: (frameId: string) => boolean,
+    noteOf: (frameId: string) => string | undefined,
+  ): { frameId: string; note: string }[] {
+    const ready: { frameId: string; note: string }[] = [];
+    for (const [frameId, { note, over }] of this.waiting) {
+      if (held(frameId)) continue;
+      this.waiting.delete(frameId);
+      if (noteOf(frameId) === over) ready.push({ frameId, note });
+    }
+    return ready;
+  }
+}

@@ -10,6 +10,7 @@ import {
   MAX_POINTS_PER_ELEMENT,
 } from "@drawnosaurus/contract";
 import type {
+  PlanStats,
   TraceConfig,
   TracePreset,
   TraceProgress,
@@ -147,7 +148,112 @@ export function pictureUrlLength(svgBytes: number): number {
   return "data:image/svg+xml;base64,".length + 4 * Math.ceil(svgBytes / 3);
 }
 
-export type InsertAs = "shapes" | "picture";
+export type InsertAs = "shapes" | "picture" | "lines";
+
+/**
+ * The three ways a picture is put back on the board, in the order the dialog offers
+ * them. Drawn lines is the picture read as a drawing — each mark a stroke of the board's
+ * own, each colour area a filled shape — where the other two are its traced regions.
+ */
+export const INSERT_AS_OPTIONS: ReadonlyArray<{ label: string; value: InsertAs }> = [
+  { label: "Editable shapes", value: "shapes" },
+  { label: "One vector picture", value: "picture" },
+  { label: "Drawn lines", value: "lines" },
+];
+
+export const INSERT_AS_FR: Record<InsertAs, string> = {
+  shapes: "Formes modifiables",
+  picture: "Une image vectorielle",
+  lines: "Traits dessinés",
+};
+
+// --- Drawn lines ---------------------------------------------------------------------
+//
+// What the dialog says of a picture read as a drawing (`docs/reference/vectorize.md` ›
+// "Drawn lines"). A fresh design (2026-12-29): no oracle. Every word of it is here, in
+// English and — beside it, since the app is to speak both — in French; the dialog reads
+// the English today and writes no sentence of its own.
+
+export interface LinesWords {
+  lines: (n: number) => string;
+  areas: (n: number) => string;
+  points: string;
+  /** Marks too small to draw, left out. */
+  specks: (n: number) => string;
+  /** A colour area is one flat colour. */
+  flat: string;
+  /** The picture has no paper and no line. */
+  photograph: string;
+  /** Nothing was found to draw. */
+  none: string;
+  /** More lines and areas than the board takes at once. */
+  many: (n: number) => string;
+  /** What the bar says while the lines are read. */
+  reading: string;
+  /** Why the sliders are greyed. */
+  noDials: string;
+}
+
+export const LINES_WORDS: LinesWords = {
+  lines: (n) => `${count(n)} ${n === 1 ? "line" : "lines"}`,
+  areas: (n) => `${count(n)} ${n === 1 ? "colour area" : "colour areas"}`,
+  points: "points",
+  specks: (n) =>
+    `${count(n)} ${n === 1 ? "mark too small to draw is" : "marks too small to draw are"} left out.`,
+  flat: "A colour area is one flat colour: shading and see-through washes are not kept.",
+  photograph:
+    "This looks like a photograph: it has no paper and no lines. What you get is a rough stencil of its darks, not a drawing.",
+  none: "No lines were found in this picture. Try editable shapes.",
+  many: (n) =>
+    `${count(n)} lines and areas is too many to edit — at most ${count(MAX_TRACE_SHAPES)} at once. Try editable shapes, or a smaller picture.`,
+  reading: "Finding lines",
+  noDials: "Drawn lines have nothing to set: the lines are read off the picture as they are.",
+};
+
+export const LINES_WORDS_FR: LinesWords = {
+  lines: (n) => `${count(n)} ${n === 1 ? "trait" : "traits"}`,
+  areas: (n) => `${count(n)} ${n === 1 ? "zone de couleur" : "zones de couleur"}`,
+  points: "points",
+  specks: (n) =>
+    `${count(n)} ${n === 1 ? "marque trop petite pour être dessinée est laissée" : "marques trop petites pour être dessinées sont laissées"} de côté.`,
+  flat: "Une zone de couleur est un aplat : les ombres et les lavis transparents ne sont pas gardés.",
+  photograph:
+    "Cela ressemble à une photographie : ni papier ni traits. Vous obtenez un pochoir grossier de ses zones sombres, pas un dessin.",
+  none: "Aucun trait n’a été trouvé dans cette image. Essayez les formes modifiables.",
+  many: (n) =>
+    `${count(n)} traits et zones, c’est trop pour être modifié — ${count(MAX_TRACE_SHAPES)} au plus à la fois. Essayez les formes modifiables, ou une image plus petite.`,
+  reading: "Recherche des traits",
+  noDials: "Les traits dessinés n’ont rien à régler : ils sont lus sur l’image tels qu’ils sont.",
+};
+
+/** The stats line under the preview, for a picture read as a drawing. */
+export function linesLine(stats: PlanStats, words: LinesWords = LINES_WORDS): string {
+  return [
+    words.lines(stats.lines),
+    ...(stats.areas > 0 ? [words.areas(stats.areas)] : []),
+    `${count(stats.points)} ${words.points}`,
+  ].join(" · ");
+}
+
+/**
+ * What the plan could not turn into lines, said to the person before they insert it: in
+ * the order that matters most first. Nothing when there is nothing to say.
+ */
+export function linesNotes(stats: PlanStats, words: LinesWords = LINES_WORDS): string[] {
+  return [
+    ...(stats.kind === "photograph" ? [words.photograph] : []),
+    ...(stats.specks > 0 ? [words.specks(stats.specks)] : []),
+    ...(stats.areas > 0 ? [words.flat] : []),
+  ];
+}
+
+/** Why these lines cannot be inserted, or `null` if they can. The engine checks again. */
+export function linesBlocker(stats: PlanStats, words: LinesWords = LINES_WORDS): string | null {
+  const things = stats.lines + stats.areas;
+  if (things === 0) return words.none;
+  if (things > MAX_TRACE_SHAPES) return words.many(things);
+  return null;
+}
 
 /** What would bring a trace under the caps, from where the dialog is now. */
 function advice(preset: TracePreset): string {

@@ -9,16 +9,31 @@ import type { DrawNotice } from "@osionos/draw-engine/types";
  * without touching any logic, and a headless one ignores the codes entirely.
  *
  * Exhaustive by construction — `Record<DrawNotice, string>` means adding a code to the
- * engine fails the typecheck here until it has something to say.
+ * engine fails the typecheck here until it has something to say, in both languages.
  *
- * The strings are Excalidraw's, verbatim from
- * `packages/excalidraw/locales/en.json:349-351`, so that someone moving between the two
- * reads the same sentence for the same situation.
+ * The first two are Excalidraw's, verbatim from `packages/excalidraw/locales/en.json` and
+ * `fr-FR.json` at 1118751f (`bucketfill.noRegion`, `bucketfill.tooComplex`), so that
+ * someone moving between the two reads the same sentence for the same situation. The last
+ * two are ours: its bucket closes no gap wider than 6 units and has nothing to say about
+ * one (`docs/reference/bucket.md`).
  */
-export const NOTICE_TEXT: Record<DrawNotice, string> = {
-  "fill-region-not-closed": "Couldn't find an enclosed region to fill here.",
-  "fill-region-too-complex": "This region is too complex to fill.",
+export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
+  en: {
+    "fill-region-not-closed": "Couldn't find an enclosed region to fill here.",
+    "fill-region-too-complex": "This region is too complex to fill.",
+    "fill-closed-a-gap": "Closed a gap to fill here. Undo if that is not what you meant.",
+    "fill-region-open": "This area is open. Close the gap.",
+  },
+  fr: {
+    "fill-region-not-closed": "Impossible de trouver une région à remplir ici.",
+    "fill-region-too-complex": "Cette région est trop complexe à remplir.",
+    "fill-closed-a-gap": "Un écart a été fermé pour remplir ici. Annulez si ce n'est pas voulu.",
+    "fill-region-open": "Cette zone est ouverte. Fermez l'écart.",
+  },
 };
+
+/** The words shown: the English, until there is a switch. */
+export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
 
 /**
  * What a click on something another person holds says, instead of doing nothing: whose

@@ -5,9 +5,12 @@ import {
   MAX_POINTS_PER_ELEMENT,
   drawElementSchema,
 } from "@drawnosaurus/contract";
-import type { TraceStats, VectorizeRefusal } from "@osionos/draw-engine/vectorize";
+import type { PlanStats, TraceStats, VectorizeRefusal } from "@osionos/draw-engine/vectorize";
 import {
   DIAL_RANGE,
+  INSERT_AS_OPTIONS,
+  LINES_WORDS,
+  LINES_WORDS_FR,
   MAX_GROUP_DEPTH,
   MAX_TRACE_SHAPES,
   PRESETS,
@@ -17,6 +20,9 @@ import {
   filterSpeckle,
   insertBlocker,
   layerDifference,
+  linesBlocker,
+  linesLine,
+  linesNotes,
   overallProgress,
   pictureUrlLength,
   presetChoice,
@@ -225,5 +231,85 @@ describe("messages", () => {
     expect(overallProgress({ phase: "segment", fraction: 1 }).value).toBeCloseTo(0.8);
     expect(overallProgress({ phase: "compose", fraction: 0.5 }).value).toBeCloseTo(0.85);
     expect(overallProgress({ phase: "optimize", fraction: 2 }).value).toBe(1);
+  });
+});
+
+describe("drawn lines", () => {
+  const plan = (over: Partial<PlanStats> = {}): PlanStats => ({
+    kind: "lines",
+    lines: 42,
+    areas: 5,
+    points: 1_230,
+    specks: 0,
+    paper: 0.8,
+    inverted: false,
+    width: 1024,
+    height: 600,
+    ...over,
+  });
+
+  it("is the third way to insert, after the two there were", () => {
+    expect(INSERT_AS_OPTIONS.map((option) => option.value)).toEqual(["shapes", "picture", "lines"]);
+    expect(INSERT_AS_OPTIONS.map((option) => option.label)).toEqual([
+      "Editable shapes",
+      "One vector picture",
+      "Drawn lines",
+    ]);
+  });
+
+  it("counts lines, colour areas and points, each in the singular when there is one", () => {
+    expect(linesLine(plan())).toBe("42 lines · 5 colour areas · 1,230 points");
+    expect(linesLine(plan({ lines: 1, areas: 1, points: 12_000 }))).toBe(
+      "1 line · 1 colour area · 12,000 points",
+    );
+    expect(linesLine(plan({ areas: 0 }))).toBe("42 lines · 1,230 points");
+    expect(linesLine(plan(), LINES_WORDS_FR)).toBe("42 traits · 5 zones de couleur · 1,230 points");
+  });
+
+  it("says what it could not turn into lines, and nothing when there is nothing to say", () => {
+    expect(linesNotes(plan({ areas: 0 }))).toEqual([]);
+    expect(linesNotes(plan({ specks: 12, areas: 0 }))).toEqual([
+      "12 marks too small to draw are left out.",
+    ]);
+    expect(linesNotes(plan({ specks: 1, areas: 0 }))).toEqual([
+      "1 mark too small to draw is left out.",
+    ]);
+    // A colour area is one flat colour: said whenever there is one.
+    expect(linesNotes(plan())).toEqual([LINES_WORDS.flat]);
+    expect(linesNotes(plan({ kind: "photograph" }))[0]).toBe(LINES_WORDS.photograph);
+    // Light marks on a dark ground lose nothing: the ground is laid under them.
+    expect(linesNotes(plan({ inverted: true, areas: 0 }))).toEqual([]);
+    expect(linesNotes(plan({ kind: "photograph", specks: 3, inverted: true }))).toHaveLength(3);
+  });
+
+  it("refuses nothing found, and more than the board takes at once", () => {
+    expect(linesBlocker(plan())).toBeNull();
+    expect(linesBlocker(plan({ lines: 0, areas: 0 }))).toBe(LINES_WORDS.none);
+    expect(linesBlocker(plan({ lines: 0, areas: 3 }))).toBeNull();
+    const many = linesBlocker(plan({ lines: MAX_TRACE_SHAPES, areas: 1 }));
+    expect(many).toContain("5,001");
+    expect(many).toContain("5,000");
+    expect(linesBlocker(plan({ lines: MAX_TRACE_SHAPES - 5, areas: 5 }))).toBeNull();
+  });
+
+  it("has every word in French too, and none of them left in English", () => {
+    const flat = (words: object): string[] =>
+      Object.values(words).flatMap((value) =>
+        typeof value === "function"
+          ? [(value as (n: number) => string)(2), (value as (n: number) => string)(1)]
+          : typeof value === "string"
+            ? [value]
+            : flat(value as object),
+      );
+    const english = flat(LINES_WORDS);
+    const french = flat(LINES_WORDS_FR);
+    expect(french).toHaveLength(english.length);
+    for (const [index, said] of french.entries()) {
+      expect(said.trim(), `the French for "${english[index]}"`).not.toBe("");
+      // "points" is one word in both.
+      if (english[index] !== "points") {
+        expect(said, `"${english[index]}" is left in English`).not.toBe(english[index]);
+      }
+    }
   });
 });

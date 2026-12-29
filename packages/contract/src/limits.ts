@@ -65,6 +65,15 @@ export const MAX_GROUP_DEPTH = 32;
 export const MAX_IMAGE_DATA_URL_LENGTH = 6 * 1024 * 1024;
 
 /**
+ * The longest plan a picture may carry (`drawPlan`): the strokes it is drawn in along,
+ * packed by the engine. The engine simplifies a plan until it is under this
+ * (`scene/draw_plan.rs` › `MAX_DRAW_PLAN_LENGTH`), so a longer one is not the engine's.
+ * Forty-eight thousand characters is some nine thousand points, far more than a picture
+ * needs to be uncovered along, and it travels with every edit of its picture.
+ */
+export const MAX_DRAW_PLAN_LENGTH = 48_000;
+
+/**
  * The longest sound a single frame may carry, as its `data:` URL: a scene's voice.
  *
  * The same ceiling as a picture, for the same reason — one always fits in one autosave

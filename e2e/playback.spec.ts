@@ -261,6 +261,140 @@ test("a frame is a scene: how long it stays and how it gives way are its own", a
   expect((await byId(page, "scene")).scene).toEqual({ hold: 3000, transition: "cut" });
 });
 
+test("an uncover has its From row and no other entrance has; Stays writes how long and reads it back to the hundredth, one step each", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
+  await clickElement(board, 1);
+  const enter = inspector(page).getByRole("group", { name: "How it enters" });
+  const from = inspector(page).getByRole("group", { name: "Where it is uncovered from" });
+  await expect(from, "a thing that is drawn comes from no side").toHaveCount(0);
+
+  await enter.getByRole("button", { name: "Uncover" }).click();
+  expect((await byId(page, "a")).enter).toEqual({ kind: "wipe" });
+  await expect(from.getByRole("button")).toHaveText(["Left", "Right", "Top", "Bottom", "Round"]);
+  await from.getByRole("button", { name: "Bottom" }).click();
+  await expect(from.getByRole("button", { name: "Bottom" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect((await byId(page, "a")).enter).toEqual({ kind: "wipe", from: "bottom" });
+  await focusBoard(board);
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(async () => (await byId(page, "a")).enter, "the side is one step of undo")
+    .toEqual({ kind: "wipe" });
+  await clickElement(board, 1);
+  await enter.getByRole("button", { name: "Fade" }).click();
+  await expect(from, "nor does a thing that fades").toHaveCount(0);
+
+  // Stays: to the end until told otherwise, and then for a time a person can read.
+  const stays = inspector(page).getByRole("group", { name: "How long it stays" });
+  const seconds = inspector(page).getByLabel("How long it stays, in seconds");
+  await expect(stays.getByRole("button", { name: "To the end" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(seconds, "no seconds to say for what stays").toHaveCount(0);
+  await stays.getByRole("button", { name: "For a while" }).click();
+  expect((await byId(page, "a")).leave, "the stay nothing said means is not stored").toEqual({
+    kind: "cut",
+  });
+  await expect(seconds).toHaveValue("1.2");
+  await seconds.fill("0.12");
+  await seconds.blur();
+  await expect.poll(async () => (await byId(page, "a")).leave).toEqual({ kind: "cut", stay: 120 });
+  await expect(seconds, "0.12 is shown as 0.12").toHaveValue("0.12");
+  // Emptied, it is no time at all: nothing changes, and the field says what is kept.
+  await seconds.fill("");
+  await seconds.blur();
+  await expect(seconds).toHaveValue("0.12");
+  expect((await byId(page, "a")).leave).toEqual({ kind: "cut", stay: 120 });
+  await focusBoard(board);
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(async () => (await byId(page, "a")).leave, "the typed time is one step of undo")
+    .toEqual({ kind: "cut" });
+  await clickElement(board, 1);
+  await stays.getByRole("button", { name: "To the end" }).click();
+  expect((await byId(page, "a")).leave).toBeUndefined();
+  await expect(seconds).toHaveCount(0);
+});
+
+test("a scene has a rhythm and says how everything in it enters: smooth or so many pictures a step, and a thing in it shows what the scene says until it says otherwise", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
+  await clickElement(board, 0);
+  const rhythm = inspector(page).getByRole("group", { name: "The rhythm of the scene" });
+  const pictures = inspector(page).getByLabel("How many pictures of the video a step lasts");
+  const all = inspector(page).getByRole("group", { name: "How everything in the scene enters" });
+  await expect(rhythm.getByRole("button", { name: "Smooth" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(pictures, "a smooth scene has no step to count").toHaveCount(0);
+
+  await rhythm.getByRole("button", { name: "In steps" }).click();
+  expect((await byId(page, "scene")).scene, "on twos").toEqual({ step: 2 });
+  await expect(pictures).toHaveValue("2");
+  // What a step comes to is the engine's to say: the line shows its milliseconds.
+  const step = await page.evaluate(() => window.__drawEngine!.selectionStyle().scene!.stepMs!);
+  await expect(inspector(page)).toContainText(
+    `2 pictures of the video to a step: ${Math.round(step)} ms.`,
+  );
+  await pictures.fill("3");
+  await pictures.blur();
+  await expect.poll(async () => (await byId(page, "scene")).scene).toEqual({ step: 3 });
+  await pictures.fill("400");
+  await pictures.blur();
+  await expect
+    .poll(async () => (await byId(page, "scene")).scene, "held to the longest step there is")
+    .toEqual({ step: 12 });
+  await expect(pictures).toHaveValue("12");
+  // Typed past the end again, nothing changes — and the field goes back to what is kept.
+  await pictures.fill("400");
+  await pictures.blur();
+  await expect(pictures, "the field says what is kept, not what was typed").toHaveValue("12");
+  await rhythm.getByRole("button", { name: "Smooth" }).click();
+  expect((await byId(page, "scene")).scene, "smooth is what nothing said means").toBeUndefined();
+  await expect(pictures).toHaveCount(0);
+
+  // What everything in it enters as: the same twelve, and Draw when nothing is said.
+  await expect(all.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all.getByRole("button")).toHaveCount(12);
+  await all.getByRole("button", { name: "Cut in" }).click();
+  expect((await byId(page, "scene")).scene).toEqual({ enter: "cut" });
+  await focusBoard(board);
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(async () => (await byId(page, "scene")).scene, "one step of undo")
+    .toBeUndefined();
+  await page.keyboard.press("Control+Shift+z");
+  await expect.poll(async () => (await byId(page, "scene")).scene).toEqual({ enter: "cut" });
+
+  // The box says nothing, so its row shows what its scene says; told to be drawn, it
+  // keeps the word, which in a scene that says nothing it never did.
+  await clickElement(board, 1);
+  const enter = inspector(page).getByRole("group", { name: "How it enters" });
+  await expect(enter.getByRole("button", { name: "Cut in" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect((await byId(page, "a")).enter).toBeUndefined();
+  await enter.getByRole("button", { name: "Draw" }).click();
+  expect((await byId(page, "a")).enter).toEqual({ kind: "draw" });
+
+  // A scene whose things are all there at once has neither to say.
+  await clickElement(board, 0);
+  await inspector(page)
+    .getByRole("group", { name: "Whether what it holds is drawn in" })
+    .getByRole("button", { name: "At once" })
+    .click();
+  await expect(rhythm).toHaveCount(0);
+  await expect(all).toHaveCount(0);
+});
+
 test("playing draws a scene in: what has not begun is not there, and at the end all of it is", async ({
   page,
 }) => {

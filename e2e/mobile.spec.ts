@@ -19,6 +19,7 @@ import {
   theLegIsShownWhereItWent,
   theTapMovedTheAct,
 } from "./smallRig.ts";
+import { plannedPictureScene, setsTheOrderByATap } from "./pictures.ts";
 
 /**
  * The phone layout.
@@ -748,6 +749,69 @@ test.describe("phone portrait 390×844", () => {
     await page.evaluate(() => window.__drawEngine!.select(["leg"]));
     sheet = await openSheet(page, "Animate");
     await expect(sheet.getByRole("group", { name: "Act 1" })).toContainText("After 0 s: moves");
+  });
+
+  test("the Animate sheet has an uncover's side and how long a thing stays, by a tap", async ({
+    page,
+  }) => {
+    await openRig(page, ["arm"]);
+    const sheet = await openSheet(page, "Animate");
+
+    await choice(sheet, "How it enters", "Uncover").tap();
+    await choice(sheet, "Where it is uncovered from", "Top").tap();
+    await expect(choice(sheet, "Where it is uncovered from", "Top")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect((await elementById(page, "arm")).enter).toEqual({ kind: "wipe", from: "top" });
+    await choice(sheet, "How it enters", "Cut in").tap();
+    await expect(
+      sheet.getByRole("group", { name: "Where it is uncovered from" }),
+      "a thing cut in comes from no side",
+    ).toHaveCount(0);
+    expect((await elementById(page, "arm")).enter, "its side is kept for when it is").toEqual({
+      kind: "cut",
+      from: "top",
+    });
+
+    await choice(sheet, "How long it stays", "For a while").tap();
+    const seconds = sheet.getByLabel("How long it stays, in seconds");
+    await expect(seconds).toHaveValue("1.2");
+    await seconds.fill("0.5");
+    await seconds.blur();
+    await expect
+      .poll(async () => (await elementById(page, "arm")).leave)
+      .toEqual({ kind: "cut", stay: 500 });
+    await expect(sheet, "the sheet is still open under the finger").toBeVisible();
+    await choice(sheet, "How long it stays", "To the end").tap();
+    expect((await elementById(page, "arm")).leave).toBeUndefined();
+  });
+
+  test("the Animate sheet has the order a picture is drawn in, by a tap", async ({ page }) => {
+    await openRig(page, ["picture"], plannedPictureScene());
+    const sheet = await openSheet(page, "Animate");
+    await setsTheOrderByATap(page, sheet);
+    await expect(sheet, "the sheet is still open under the finger").toBeVisible();
+  });
+
+  test("a frame's Scene sheet sets its rhythm and what everything in it enters as", async ({
+    page,
+  }) => {
+    await openRig(page, ["scene"]);
+    const sheet = await openSheet(page, "Scene");
+
+    await choice(sheet, "The rhythm of the scene", "In steps").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ step: 2 });
+    const pictures = sheet.getByLabel("How many pictures of the video a step lasts");
+    await expect(pictures).toHaveValue("2");
+    await pictures.fill("3");
+    await pictures.blur();
+    await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ step: 3 });
+    await choice(sheet, "How everything in the scene enters", "In pieces").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ step: 3, enter: "pieces" });
+    await expect(sheet, "still open").toBeVisible();
+    await choice(sheet, "The rhythm of the scene", "Smooth").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ enter: "pieces" });
   });
 
   test("a frame's Scene sheet sets how long it stays and how it gives way", async ({ page }) => {

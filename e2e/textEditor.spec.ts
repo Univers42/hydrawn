@@ -570,6 +570,68 @@ test("a new text is snapped to the grid when the grid is on", async ({ page }) =
   expect(text.top % grid.size).toBeCloseTo(0, 0);
 });
 
+/**
+ * A new text is placed by its anchor: the middle of a centred one, and the end of a
+ * right-aligned one, are where she clicked — and so is the caret before she has typed
+ * (`packages/element/src/newElement.ts@1118751f:303-333`, `:361-377`;
+ * `ci_text_click_anchor.rs`). The empty box's left edge used to go on the click whatever
+ * the alignment: a centred line's middle was two pixels to the right, a right-aligned
+ * line's end four.
+ *
+ * Measured as a place across the box, never as a width, so the face it is typed in does
+ * not matter.
+ */
+for (const by of ["a click with the Text tool", "a double click on the paper"] as const) {
+  for (const [radio, across, named] of [
+    ["Align text centre", 0.5, "a centred text's middle"],
+    ["Align text right", 1, "a right-aligned text's end"],
+  ] as const) {
+    test(`${named} is on ${by}, and so is its caret`, async ({ page }) => {
+      const board = await openBoard(page);
+      const at = { x: OPEN_CANVAS.left + 300, y: OPEN_CANVAS.top + 200 };
+      // The alignment the next text takes is the Text tool's row.
+      await pickTool(page, "Text");
+      await page.getByRole("radio", { name: radio }).click();
+      if (by === "a double click on the paper") {
+        await pickTool(page, "Select");
+        await page.mouse.dblclick(board.box.x + at.x, board.box.y + at.y);
+      } else {
+        await page.mouse.click(board.box.x + at.x, board.box.y + at.y);
+      }
+      await expect(editor(page)).toBeFocused();
+
+      // Nothing typed yet: the caret of an empty editor is where its alignment puts it
+      // across its box, and the box has no padding.
+      const empty = await editor(page).evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        return {
+          left: box.left,
+          width: box.width,
+          align: style.textAlign,
+          padding: [style.paddingLeft, style.paddingRight],
+        };
+      });
+      expect([empty.align, ...empty.padding]).toEqual([
+        across === 1 ? "right" : "center",
+        "0px",
+        "0px",
+      ]);
+      expect(
+        empty.left + empty.width * across - board.box.x,
+        "the caret, before a letter is typed",
+      ).toBeCloseTo(at.x, 0);
+
+      await page.keyboard.type("Hello");
+      await page.keyboard.press("Escape");
+      await expect(editor(page)).toHaveCount(0);
+      const text = await onCanvas(page, await settledText(page));
+      expect(text.right - text.left, "the words have a width").toBeGreaterThan(20);
+      expect(text.left + (text.right - text.left) * across, named).toBeCloseTo(at.x, 0);
+    });
+  }
+}
+
 test("a click on a text that was already the sole selection opens the caret there", async ({
   page,
 }) => {

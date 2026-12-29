@@ -81,7 +81,7 @@ Pictures are best effort and can be stale: a tab closed within 3 s of the last s
 the previous picture; edits inside the 10 s spacing wait for it; a scene whose PNG exceeds
 512 KiB keeps its old picture (or none) because the upload is skipped. A board of many
 pictures takes seconds of idle time to make one (3.1 s for 490, in the test browser), and
-an edit part-way starts it again; a tab hidden before then keeps the picture it had. Idle
+an edit, a font's arrival or another theme part-way starts it again; a tab hidden before then keeps the picture it had. Idle
 time is the browser's word: a hidden tab is given a step about once a second, and Safari,
 which has no `requestIdleCallback`, takes a 6 ms step every 50 ms whether idle or not. The gallery falls
 back to the badge alone when the image fails to load (`onerror`).

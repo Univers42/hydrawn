@@ -393,6 +393,17 @@ its scene's frame even when it rests wholly inside it: a cloud drifts out past t
 sign slides in from outside it. At rest and in an export nothing is clipped that was not
 before.
 
+**Three entrances neither draw nor travel** (`playback.md` › "Cut in, in pieces,
+uncovered", a fresh design of 2026-12-29): a thing cut in, or one part of a group in
+pieces, is not there and then is, and an uncovered thing stands where it rests behind
+one hard edge. `travels` is false for all three and `placed` has nothing to say of them,
+so each takes its motion up from rest the moment it has arrived — which for a thing cut
+in is the moment it appears.
+
+**A thing that leaves stops moving because it is gone** (`playback.md` › "Things that
+leave"): it is in the reveal at no progress, as a thing that has not begun is, so it has
+no motion and is in no picture.
+
 ## The panel
 
 In the Animate section, under the entrance and the joint's rows
@@ -454,6 +465,10 @@ and one act that moves the skirt they are all pinned to (`stories.md` › "What 
 - **"Play this scene" starts the show's clock with the scene.** One scene played where it
   stands is a show of one scene: what an earlier scene's loops would be doing by then is
   not shown.
+- **A motion is smooth in a scene that is in steps.** A scene's rhythm
+  (`playback.md` › "The rhythm") puts what comes in on a beat and nothing else: a thing
+  that bobs in a scene on twos is somewhere new at every picture, and so is a thing an
+  act moves. A cut-out film that moves its pieces on the beat too is not made here yet.
 - **Every motion is a loop.** A thing does the same thing for as long as its scene is held.
   What happens once — a head that turns, a hand that rises and stays — is an **act**
   (`docs/reference/rig.md`), with rows of its own in the same section. The one way a loop
@@ -553,6 +568,8 @@ and one act that moves the skirt they are all pinned to (`stories.md` › "What 
   and an entrance, in that order; the frame's edge.
 - `engine/…/tests/ci_playback.rs`, `ci_reveal.rs` — the four entrances' durations, a built
   group member by member, and where each is at a moment.
+- `engine/…/tests/ci_entrances.rs` — that what is cut in, comes in pieces or is uncovered
+  never travels and is never placed.
 - `packages/contract/tests/element.test.ts` — the field accepted, refused when malformed or
   longer than three, never added; `stiff` and `going` carried through, refused when not a
   yes or a no, and never added.

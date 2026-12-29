@@ -200,6 +200,7 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   "strokeStyle",
   "rounded",
   "points",
+  "pressures",
   "start",
   "end",
   "startArrowhead",
@@ -271,6 +272,24 @@ function skeleton(value: unknown, index: number): Skeleton {
         finite(pair[0], `${what}.points[${at}][0]`),
         finite(pair[1], `${what}.points[${at}][1]`),
       ];
+    });
+  }
+  if (el.pressures !== undefined) {
+    // How hard the pen pressed at each point: the stroke is then as wide at each as it
+    // was pressed. One for each point or it says nothing of which point each is for.
+    if (type !== "freedraw") {
+      throw new BadArgs(`${what}.pressures are for a freehand stroke: a ${type} has one width`);
+    }
+    const count = out.points?.length ?? 0;
+    if (!Array.isArray(el.pressures) || el.pressures.length !== count) {
+      throw new BadArgs(`${what}.pressures must be one number for each point: ${count} of them`);
+    }
+    out.pressures = el.pressures.map((pressure: unknown, at) => {
+      const value = typeof pressure === "number" ? pressure : Number.NaN;
+      if (!(value >= 0 && value <= 1)) {
+        throw new BadArgs(`${what}.pressures[${at}] must be a number from 0 to 1`);
+      }
+      return value;
     });
   }
   for (const key of ["start", "end"] as const) {

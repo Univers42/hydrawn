@@ -109,6 +109,10 @@ same row is in a selected scene's own rows, under how long it lasts
 (`SceneVoiceRow.svelte`, one component for the desktop's Scene section, a phone's sheet
 and a tablet's popover).
 
+A scene **someone else in the room holds** takes none of these, as nothing else on it can
+be changed: the press says whose it is. When they take it while she records, the take is
+kept waiting — the row says so — and goes on the scene once they let go.
+
 The bar has a place of its own for the reason the recording pill has: the panel that
 started the take can be closed, a phone's sheet covers the board, and that the microphone
 is on must never be out of sight.
@@ -163,7 +167,8 @@ between its two ends, at its gain (`engine.scenePlan()` › `voice`, `engine.sce
   away: **a page that does not know the fields** — an app left open from before a scene
   could have a voice — edits the frame and writes it back without them; and an undo too
   many. Where the frame still names the take and has lost its sound, the sound is put
-  back as soon as this page sees it gone; where the voice is gone altogether, the scene's
+  back as soon as this page sees it gone — by itself, so it is no step of undo, and not in
+  the middle of a drag; where the voice is gone altogether, the scene's
   row offers **Put back the last recording** and does nothing until she says. Removing a
   voice forgets its take; deleting a drawing deletes its takes.
 - **The first take asks the browser to keep this site's data** (`navigator.storage.persist`),
@@ -255,6 +260,9 @@ tests.
 - `e2e/recording.spec.ts` — a take is made, survives a reload, downloads as a file whose
   first bytes are a real container, plays in a `<video>` at the canvas's size, and deletes.
 - `sound/*.test.ts` — every module of a scene's voice, each alone.
+- `engine/…/tests/ci_review_data.rs` — a sound, or a picture and its plan, that arrives during
+  a drag, kept whether the drag is or not; a scene somebody holds refusing its sentence and
+  its voice; a sound put back being no step of undo.
 - `engine/…/tests/ci_voice.rs` — where a voice is kept, how long it makes its scene, and
   what every side keeps of a sound that arrives without its bytes.
 - `e2e/voice.spec.ts` — a voice is recorded in two presses, brought in, trimmed, heard,

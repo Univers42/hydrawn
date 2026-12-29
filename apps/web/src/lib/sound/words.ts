@@ -29,6 +29,8 @@ export interface SoundWords {
   onItsWay: string;
   asking: string;
   reading: string;
+  /** The voice is ready, and someone else holds its scene. */
+  waiting: string;
   /** "Recording 0:07". */
   recording: (clock: string) => string;
   /** How loud the microphone hears her, for a screen reader. */
@@ -93,6 +95,7 @@ export const SOUND_WORDS_EN: SoundWords = {
   onItsWay: "Its sound is still on its way to this device.",
   asking: "Waiting for the microphone…",
   reading: "Reading the sound…",
+  waiting: "Someone else is working on this scene. Your voice goes on it once they let go.",
   recording: (clock) => `Recording ${clock}`,
   level: "How loud the microphone hears you",
   waveform: (length) => `Voice, ${length}`,
@@ -142,6 +145,8 @@ export const SOUND_WORDS_FR: SoundWords = {
   onItsWay: "Son enregistrement n'est pas encore arrivé sur cet appareil.",
   asking: "En attente du microphone…",
   reading: "Lecture du son…",
+  waiting:
+    "Quelqu'un d'autre travaille sur cette scène. Votre voix y sera mise dès qu'il la laissera.",
   recording: (clock) => `Enregistrement ${clock}`,
   level: "Le niveau auquel le microphone vous entend",
   waveform: (length) => `Voix, ${length}`,

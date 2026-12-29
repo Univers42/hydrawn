@@ -3,25 +3,42 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type {
     ActPatch,
+    DrawOrder,
     EnterFacts,
     EnterKind,
     EnterSpeed,
     MotionAmount,
     MotionKind,
+    WipeFrom,
   } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import {
     ANIMATE_COLUMNS,
+    CUT_OUT_WORDS,
+    DRAW_ORDER_COLUMNS,
+    DRAW_ORDER_OPTIONS,
     ENTER_COLUMNS,
+    ENTER_FROM_COLUMNS,
+    ENTER_FROM_OPTIONS,
     ENTER_KIND_OPTIONS,
     ENTER_SPEED_OPTIONS,
     ENTER_START_OPTIONS,
     MOTION_AMOUNT_OPTIONS,
     MOTION_KIND_OPTIONS,
     MOTION_PACE_OPTIONS,
+    PICTURE_WORDS,
+    STAYS_OPTIONS,
+    STAY_RANGE,
+    drawsInOrder,
+    entersFrom,
     enterStart,
     motionChoice,
+    pictureSays,
+    readStay,
+    staySeconds,
+    staysChoice,
+    staysFor,
     type MotionChoice,
   } from "./inspector.ts";
   import {
@@ -74,8 +91,8 @@
   import { pickHoldsPose, samePick, type PickRequest, type Picking } from "./canvasPick.ts";
 
   /**
-   * The rows of the Animate section: how the selection enters, its joint and what it is
-   * pinned to, every way it keeps moving, and what it does once
+   * The rows of the Animate section: how the selection enters and how long it stays, its
+   * joint and what it is pinned to, every way it keeps moving, and what it does once
    * (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The panel").
    *
    * Ours — the oracle animates nothing. Every value shown is the engine's
@@ -157,6 +174,8 @@
   const note = $derived(sceneNote(enter.scene));
   const limbs = $derived(limbNote(enter.motions, several));
   const playable = $derived(sceneToPlay(enter.scene));
+  /** What is said under Enter of a picture that is drawn in. */
+  const pictureHint = $derived(pictureSays(enter.kind, enter.picture));
 
   // --- Moves ------------------------------------------------------------------------------
 
@@ -325,7 +344,11 @@
     else if (openAct !== null && openAct > index) openAct -= 1;
   }
 
-  const within = (range: NumberRange) => ({ min: range.min, max: range.max, step: range.step });
+  const within = (range: Readonly<NumberRange>) => ({
+    min: range.min,
+    max: range.max,
+    step: range.step,
+  });
 </script>
 
 <div class="animate">
@@ -370,6 +393,39 @@
       onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
     />
   </InspectorRow>
+  {#if enter.kind === "pieces"}
+    <p class="hint">{CUT_OUT_WORDS.pieces}</p>
+  {/if}
+  <!-- The side an Uncover comes from: its row, and no other entrance's. -->
+  {#if entersFrom(enter.kind)}
+    <InspectorRow label={CUT_OUT_WORDS.from.label}>
+      <InspectorSegmented
+        ariaLabel={CUT_OUT_WORDS.from.aria}
+        options={ENTER_FROM_OPTIONS}
+        columns={ENTER_FROM_COLUMNS}
+        value={enter.from}
+        onPick={(v) => run((e) => e.setEntrance({ from: v as WipeFrom }))}
+      />
+    </InspectorRow>
+  {/if}
+  <!--
+    A picture that is drawn in (`playback.md` › "A picture is drawn in"): the order its
+    own lines are taken in, when it has lines, and what happens to it either way.
+  -->
+  {#if drawsInOrder(enter.kind, enter.picture)}
+    <InspectorRow label={PICTURE_WORDS.order.label}>
+      <InspectorSegmented
+        ariaLabel={PICTURE_WORDS.order.aria}
+        options={DRAW_ORDER_OPTIONS}
+        columns={DRAW_ORDER_COLUMNS}
+        value={enter.order}
+        onPick={(v) => run((e) => e.setEntrance({ order: v as DrawOrder }))}
+      />
+    </InspectorRow>
+  {/if}
+  {#if pictureHint}
+    <p class="hint">{pictureHint}</p>
+  {/if}
   <InspectorRow label="Start">
     <InspectorSegmented
       ariaLabel="When it starts"
@@ -387,6 +443,38 @@
     />
   </InspectorRow>
   <p class="hint">Elements enter in the order they were drawn.</p>
+
+  <!--
+    Whether it stays (`playback.md` › "Things that leave"): to the end, as everything
+    always did, or for a time counted from its arrival, after which it is gone.
+  -->
+  <InspectorRow label={CUT_OUT_WORDS.stays.label}>
+    <div class="stack">
+      <InspectorSegmented
+        ariaLabel={CUT_OUT_WORDS.stays.aria}
+        options={STAYS_OPTIONS}
+        value={staysChoice(enter.stays)}
+        onPick={(v) => run((e) => e.setStays(v === "for" ? staysFor(enter.stays) : null))}
+      />
+      {#if typeof enter.stays === "number"}
+        <label class="field stay">
+          <input
+            type="number"
+            {...within(STAY_RANGE)}
+            aria-label={CUT_OUT_WORDS.stays.seconds}
+            data-shown={staySeconds(enter.stays)}
+            value={staySeconds(enter.stays)}
+            onchange={(event) =>
+              void typed(event, readStay, (stay) => run((e) => e.setStays(stay)))}
+          />
+          <span class="unit">{CUT_OUT_WORDS.stays.unit}</span>
+        </label>
+      {/if}
+    </div>
+  </InspectorRow>
+  {#if typeof enter.stays === "number"}
+    <p class="hint">{CUT_OUT_WORDS.stays.hint}</p>
+  {/if}
 
   <!--
     The joint: the point it turns about, and what it is pinned to (`rig.md`). Where it
@@ -1062,6 +1150,12 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
+  }
+
+  /* The seconds a thing stays, under the two choices: the panel is too narrow for both
+     on one line, and "For a while" broke in two. */
+  .field.stay {
+    width: 96px;
   }
 
   /* "Move the joint" is the longest word a button here has: its column is the wider. */

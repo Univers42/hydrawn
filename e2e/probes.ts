@@ -196,3 +196,55 @@ export function chromaInk(
     return coloured / (w * h);
   }, region);
 }
+
+/**
+ * How much ink is inside a region, in **square CSS pixels**, by how far each pixel is from
+ * paper towards ink: a pixel half covered counts as half.
+ *
+ * `regionInk` asks whether a pixel is ink at all, which makes every edge a pixel wider than
+ * it is, on both sides — fine for "is something there", and no use for "how wide is this
+ * line". Over a strip one pixel wide across a line this is the line's width there, to a
+ * fraction of a pixel; over a strip along it, its length.
+ *
+ * `ink` is the colour the line is drawn in, as `#rrggbb`. Paper is the canvas's corner, as
+ * for the probes above. Canvas-relative CSS pixels.
+ */
+export function inkArea(
+  page: Page,
+  region: { left: number; top: number; right: number; bottom: number },
+  ink = "#1e1e1e",
+): Promise<number> {
+  return page.evaluate(
+    ({ area, colour }) => {
+      const canvas = document.querySelector("canvas");
+      if (!canvas) throw new Error("no canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no 2d context");
+      const box = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / box.width;
+      const scaleY = canvas.height / box.height;
+      const x0 = Math.round(area.left * scaleX);
+      const y0 = Math.round(area.top * scaleY);
+      const w = Math.round((area.right - area.left) * scaleX);
+      const h = Math.round((area.bottom - area.top) * scaleY);
+      if (w <= 0 || h <= 0) throw new Error("empty region");
+      const paper = ctx.getImageData(0, 0, 1, 1).data;
+      const full = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
+      // The channel paper and ink are furthest apart in: the one that says most.
+      const channel = [1, 2].reduce(
+        (best, c) =>
+          Math.abs(paper[c]! - full[c]!) > Math.abs(paper[best]! - full[best]!) ? c : best,
+        0,
+      );
+      const span = full[channel]! - paper[channel]!;
+      if (span === 0) throw new Error("ink the colour of paper cannot be measured");
+      const { data } = ctx.getImageData(x0, y0, w, h);
+      let covered = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        covered += Math.min(1, Math.max(0, (data[i + channel]! - paper[channel]!) / span));
+      }
+      return covered / (scaleX * scaleY);
+    },
+    { area: region, colour: ink },
+  );
+}

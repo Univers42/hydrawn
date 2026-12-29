@@ -168,6 +168,9 @@ picture, for good. So:
 - **Everyone reads the stored copy** (`catchUp`) and the engine takes from it the bytes its
   element lacks, even from a copy older than the edit it has by now
   (`brings_picture`, `brings_sound`) — the image may have been moved again meanwhile.
+  A picture brings its line plan with it. Bytes that land on an element being dragged
+  outlive the drag, also one that is put back (`scene/store.rs` › `fill_in`), and are taken
+  from a newer copy that the drag itself refuses.
   What reached a page from the server is not saved back to it (`saved.note` in
   `fetchLatest`).
 - **The page is handed what the engine keeps, and nothing else**

@@ -5,6 +5,7 @@ import {
   MAX_FONT_FAMILY,
   MAX_GROUP_DEPTH,
   MAX_ID_LENGTH,
+  MAX_DRAW_PLAN_LENGTH,
   MAX_IMAGE_DATA_URL_LENGTH,
   MAX_LINE_HEIGHT,
   MAX_POINTS_PER_ELEMENT,
@@ -127,6 +128,12 @@ const color = z.string().min(1).max(MAX_COLOR_LENGTH);
 const point = z.tuple([finite, finite]);
 
 /**
+ * How hard a pen pressed at one point of a stroke: from 0, barely touching, to 1, as hard
+ * as it goes. All a pointer reports (`PointerEvent.pressure`), and all the engine writes.
+ */
+const pressure = finite.min(0).max(1);
+
+/**
  * Where on a shape an arrow end is anchored: a ratio of the shape's unrotated width and
  * height, `[0.5, 0.5]` its centre. Bounded as the engine clamps it
  * (`FIXED_POINT_BOUND`), so a document cannot put an arrow end unboundedly far away.
@@ -181,6 +188,11 @@ const figureSchema = z.object({
  * below, dropped from above, slid in from the side, or grown from its base. And `scratch`
  * neither draws nor moves it: it is whole from the first moment and covered, and a scribble
  * uncovers it.
+ *
+ * Three more are what a cut-out film is made of (a fresh design, 2026-12-29): `cut`, there
+ * whole at its turn; `pieces`, a group's parts one at a beat; `wipe`, uncovered by one hard
+ * edge from a side or going round (`WIPE_FROMS`) — "Cut in", "In pieces" and "Uncover" to a
+ * person.
  */
 export const ENTER_KINDS = [
   "draw",
@@ -192,11 +204,32 @@ export const ENTER_KINDS = [
   "slide",
   "grow",
   "scratch",
+  "cut",
+  "pieces",
+  "wipe",
 ] as const;
 export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
+/** Where the edge of an Uncover sets off from. Mirrors the engine's `WipeFrom`. */
+export const WIPE_FROMS = ["left", "right", "top", "bottom", "round"] as const;
+/**
+ * The order a picture is drawn in along its plan (`drawPlan`): as the plan has it, from
+ * the left, from the top, or from its edges in — the engine's `DrawOrder`
+ * (`scene/draw_plan.rs`). Read only of a picture that is drawn in.
+ */
+export const DRAW_ORDERS = ["plan", "across", "down", "inward"] as const;
 export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
 /** The longest a scene can be told to stay: ten minutes, the engine's `MAX_HOLD_MS`. */
 export const MAX_SCENE_HOLD_MS = 600_000;
+/**
+ * The most pictures of the video one step of a stepped scene lasts: the engine's
+ * `MAX_SCENE_STEP`. A step is a count of pictures and not of milliseconds, so that it is
+ * the same in every picture of an export (`docs/reference/playback.md` › "The rhythm").
+ */
+export const MAX_SCENE_STEP = 12;
+/** How a thing told to leave goes. Mirrors the engine's `LeaveKind`. */
+export const LEAVE_KINDS = ["cut"] as const;
+/** The longest a thing can be told to stay before it leaves: the engine's `MAX_STAY_MS`. */
+export const MAX_STAY_MS = 600_000;
 
 /**
  * Motion (`engine/crates/draw-engine/src/scene/motion.rs`): how an element that has
@@ -226,10 +259,31 @@ export const MOTION_AMOUNTS = ["small", "normal", "big"] as const;
 /** The most motions one element carries: the panel has a row for each. */
 export const MAX_MOTIONS = 3;
 
+/**
+ * `kind` absent is not "draw": it is "as its scene says everything in it enters"
+ * (`sceneTimingSchema.enter`), which is drawn when the scene says nothing. `from` is the
+ * side an Uncover comes from, absent being the left; no other entrance reads it, and it
+ * may stand by itself on a thing that enters as its scene says.
+ */
 const entranceSchema = z.object({
   kind: z.enum(ENTER_KINDS).optional(),
   speed: z.enum(ENTER_SPEEDS).optional(),
   with: z.boolean().optional(),
+  from: z.enum(WIPE_FROMS).optional(),
+  // The order a picture is drawn in along its plan; absent is the plan's own.
+  order: z.enum(DRAW_ORDERS).optional(),
+});
+
+/**
+ * An element that does not stay to the end: it is gone `stay` milliseconds after it has
+ * arrived. `kind` is required — it is how it goes, and more ways are to come — and an
+ * absent `stay` is the engine's `DEFAULT_STAY_MS`, 1,200. Absent altogether on everything
+ * that stays. Declared, or the schema would strip it and a card that flashes by would sit
+ * on the page for good after a reload.
+ */
+const leaveSchema = z.object({
+  kind: z.enum(LEAVE_KINDS),
+  stay: finiteInt.min(0).max(MAX_STAY_MS).optional(),
 });
 
 /**
@@ -301,6 +355,7 @@ const jointSchema = z.object({
 export const MAX_CUT_SAMPLES = 2;
 
 const cutSamples = z.array(point).min(1).max(MAX_CUT_SAMPLES).optional();
+const cutPressures = z.array(pressure).min(1).max(MAX_CUT_SAMPLES).optional();
 
 /**
  * What a freehand stroke cut in two at a joint keeps of the stroke it was: the samples
@@ -308,10 +363,17 @@ const cutSamples = z.array(point).min(1).max(MAX_CUT_SAMPLES).optional();
  * coordinates, as its points are. The engine makes the ink at the cut from them, so the
  * two pieces at rest are drawn as the one stroke was. An end that was not cut has none,
  * and neither list is ever empty.
+ *
+ * A stroke that carries its own width (`pressures`, below) keeps with those samples how
+ * hard the pen pressed at each — `beforePressures`, `afterPressures`, one for each sample
+ * of that end — because the line is as wide at the cut as the samples either side of it
+ * were pressed, and one of those is past the cut.
  */
 const cutSchema = z.object({
   before: cutSamples,
   after: cutSamples,
+  beforePressures: cutPressures,
+  afterPressures: cutPressures,
 });
 
 /**
@@ -378,6 +440,10 @@ const sceneTimingSchema = z.object({
   // the frame it follows, whose content is ghosted under it while it is drawn on.
   instant: z.boolean().optional(),
   after: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+  // Its rhythm — how many pictures of the video a step lasts; absent is smooth — and how
+  // everything in it enters that does not say how itself; absent is drawn.
+  step: finiteInt.min(1).max(MAX_SCENE_STEP).optional(),
+  enter: z.enum(ENTER_KINDS).optional(),
   // A scene made from a script (`engine/…/engine/script.rs`): the sentence said over it,
   // and how long it is meant to last, drawing included, as estimated from that sentence's
   // words. Both optional and undefaulted — a frame nobody scripted carries neither — and
@@ -417,6 +483,21 @@ export const drawElementSchema = z.object({
 
   seed: finite,
   points: z.array(point).max(MAX_POINTS_PER_ELEMENT).optional(),
+  // Only a freehand stroke's: how hard the pen pressed at each of its points (Excalidraw's
+  // `pressures` and `simulatePressure`, `packages/element/src/types.ts@1118751f:434-435`).
+  // With one for every point the stroke carries its own width — as wide at each point as it
+  // was pressed, with round ends, and one width from end to end when they are all one number
+  // (`docs/reference/drawing.md` › "A stroke carries its own width"). Optional and
+  // undefaulted like everything beside them: a stroke a mouse drew, and every stroke saved
+  // before this existed, carries neither and is drawn exactly as it was. Declared, or the
+  // schema would strip them and a pen's line would come back from the server as a mouse's.
+  //
+  // The oracle's empty list is taken (it is what Excalidraw writes for a stroke that has
+  // none), and how many there are is not judged against the points: the engine reads a
+  // list of any other length as none, and a board refused for one could never be saved.
+  // `simulatePressure: true` says the pressures are not read; absent is `false`.
+  pressures: z.array(pressure).max(MAX_POINTS_PER_ELEMENT).optional(),
+  simulatePressure: z.boolean().optional(),
   // A line closed on its first point, filled like a shape (Excalidraw's `polygon`,
   // `packages/element/src/types.ts@1118751f:382`). Optional and undefaulted: a line
   // saved before this existed carries none, and absent must read as `false` — the open
@@ -506,6 +587,7 @@ export const drawElementSchema = z.object({
   // carries neither. Absent from this schema they would be stripped on the way in, as
   // `dataUrl` once was, and every animation would be gone after a reload.
   enter: entranceSchema.optional(),
+  leave: leaveSchema.optional(),
   scene: sceneTimingSchema.optional(),
   // How an element keeps moving once it has arrived, applied in the order listed. The same
   // story again: optional and undefaulted, so a board saved before motion existed reads
@@ -526,6 +608,16 @@ export const drawElementSchema = z.object({
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.
   dataUrl: imageDataUrl.optional(),
+  // The strokes a picture is drawn in along, read off its pixels and packed by the
+  // engine (`scene/draw_plan.rs`). Opaque here: a generation, a colon, base64. Stripped,
+  // every machine would read the plan again for itself and draw the picture in an order
+  // of its own.
+  drawPlan: z
+    .string()
+    .min(4)
+    .max(MAX_DRAW_PLAN_LENGTH)
+    .regex(/^p1:[A-Za-z0-9+/]+={0,2}$/, { message: "must be a packed draw plan" })
+    .optional(),
   // A frame's voice as a scene, the bytes (`blobs.ts`). The same story: undeclared, zod
   // would strip it, and every narration would be gone after a reload.
   sound: soundDataUrl.optional(),
