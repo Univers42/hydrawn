@@ -96,8 +96,12 @@ export function samePick(picking: Picking | null, request: PickRequest): boolean
   return true;
 }
 
-const sameIds = (one: readonly string[], other: readonly string[]): boolean =>
-  one.length === other.length && [...one].sort().join("\n") === [...other].sort().join("\n");
+/** The same ids in any order. A selection names each of its elements once. */
+function sameIds(one: readonly string[], other: readonly string[]): boolean {
+  if (one.length !== other.length) return false;
+  const others = new Set(other);
+  return one.every((id) => others.has(id));
+}
 
 /**
  * A button of the panel is pressed. The one that started the picking under way ends it,
