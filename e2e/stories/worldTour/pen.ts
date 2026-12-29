@@ -52,6 +52,17 @@ export interface Motion {
   amount?: "small" | "normal" | "big";
   /** A share of its cycle it is ahead by, 0 to 1: the panel's "On the other beat" is 0.5. */
   offset?: number;
+  /**
+   * A swing or a flap turns the line as one stiff piece and does not bend it along its
+   * length: the panel's Bends row, "Not at all". A thigh, not a scarf.
+   */
+  stiff?: true;
+  /**
+   * It moves only while an act is taking the thing somewhere — the thing itself, what it
+   * is pinned to, or its group: the panel's "Only while it is going somewhere". A leg
+   * that steps while its figure walks, and stands when it has arrived.
+   */
+  going?: true;
 }
 
 /**

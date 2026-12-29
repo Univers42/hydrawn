@@ -58,6 +58,8 @@ export interface MotionRow {
   together: boolean;
   /** On the other beat; `null` for an offset a script wrote that is neither beat. */
   otherBeat: boolean | null;
+  /** It moves only while the thing is going somewhere (`Motion.going`). */
+  going: boolean;
 }
 
 /**
@@ -75,6 +77,7 @@ export function motionRows(motions: EnterFacts["motions"]): MotionRow[] | null {
       amount: motion.amount ?? "normal",
       together: motion.together ?? false,
       otherBeat: offset === 0 ? false : offset === OTHER_BEAT ? true : null,
+      going: motion.going ?? false,
     };
   });
 }
@@ -97,6 +100,43 @@ export function motionHasAmount(kind: MotionKind): boolean {
   return kind !== "blink";
 }
 
+/**
+ * What the Bends row says: a swing or a flap bends a drawn line along its length, as a
+ * tail does, or turns it as one stiff piece, as a thigh does (`Motion.stiff`).
+ */
+export type Bends = "along" | "stiff";
+
+export const BENDS_OPTIONS: Array<{ label: string; value: Bends }> = [
+  { label: "Along its length", value: "along" },
+  { label: "Not at all", value: "stiff" },
+];
+
+/**
+ * The Bends row of motion `index`: `null` when there is none to show, and otherwise what
+ * is pressed in it — nothing (`value: null`) when the lines selected differ, as every
+ * row's mixed value presses nothing.
+ *
+ * Whether a motion bends anything selected is the engine's answer (`enter.bends`,
+ * `scene/motion.rs` › `bending`): it knows which things are lines of three points or
+ * more and which motions are their own. Nothing here counts a point or reads a kind — a
+ * bob, a swing on a box, a swing on a line of two points have no row because the engine
+ * said `null`.
+ */
+export function bendsRow(
+  bends: EnterFacts["bends"],
+  index: number,
+): { value: Bends | null } | null {
+  const answer = bends[index];
+  if (answer === undefined || answer === null) return null;
+  if (answer === "mixed") return { value: null };
+  return { value: answer ? "along" : "stiff" };
+}
+
+/** What a pick in the Bends row writes: `setMotionAt`'s `stiff`. */
+export function bendsStiff(choice: Bends): boolean {
+  return choice === "stiff";
+}
+
 /** What each motion's rows are called: read by a screen reader, and by the specs. */
 export interface MotionRowNames {
   /** The label over its kinds. */
@@ -106,6 +146,7 @@ export interface MotionRowNames {
   kinds: string;
   pace: string;
   amount: string;
+  bends: string;
 }
 
 const MOTION_NAMES: readonly Omit<MotionRowNames, "label">[] = [
@@ -114,18 +155,21 @@ const MOTION_NAMES: readonly Omit<MotionRowNames, "label">[] = [
     kinds: "How it moves",
     pace: "How fast it moves",
     amount: "How much it moves",
+    bends: "How it bends",
   },
   {
     group: "What it also keeps doing",
     kinds: "How it also moves",
     pace: "How fast it also moves",
     amount: "How much it also moves",
+    bends: "How it also bends",
   },
   {
     group: "A third thing it keeps doing",
     kinds: "A third way it moves",
     pace: "How fast the third way moves",
     amount: "How much the third way moves",
+    bends: "How the third way bends",
   },
 ];
 
@@ -133,6 +177,49 @@ const MOTION_NAMES: readonly Omit<MotionRowNames, "label">[] = [
 export function motionRowNames(index: number, count: number): MotionRowNames {
   const names = MOTION_NAMES[Math.min(Math.max(index, 0), MOTION_NAMES.length - 1)]!;
   return { ...names, label: count > 1 ? `Moves ${index + 1}` : "Moves" };
+}
+
+/**
+ * What is said under a motion's boxes when "Only while it is going somewhere" is ticked
+ * and nothing ever takes the thing anywhere — the engine's answer
+ * (`enter.goingNowhere`, `scene/rig.rs` › `going_nowhere`): no act of its own, of what it
+ * is pinned to or of its group moves it. It then stands still for as long as its scene is
+ * played, which looked like a preset that did nothing: a leg given Walk beside a body it
+ * was never pinned to, or on a body with no act yet.
+ */
+export const GOING_NOWHERE =
+  "Nothing takes it anywhere yet, so it will stand still. It moves once an act moves it, what it is pinned to or its group: + Add an act, then Move it to…";
+
+/**
+ * Whether to say so under motion `going`'s boxes: that motion waits to go — `null` for a
+ * selection that differs on it, where some of it does — and the engine says nothing will
+ * take it.
+ */
+export function saysGoingNowhere(going: boolean | null, nowhere: boolean): boolean {
+  return going !== false && nowhere;
+}
+
+/**
+ * What is said under the presets when the motion of a leg — a swing told to be stiff,
+ * which is what Step and Walk write — is on several things at once: each of them then
+ * swings by itself, about its own joint, on the same beat. A whole figure given Walk
+ * rocked from head to foot, body and all, and nothing said the preset is one leg's.
+ * `null` when there is nothing to say: one thing, things that do not move alike, or no
+ * such motion.
+ *
+ * `several` is the selection's own count, more than one. The motions are the engine's.
+ */
+export function limbNote(motions: EnterFacts["motions"], several: boolean): string | null {
+  if (!several || motions === "mixed") return null;
+  const limb = motions.some(
+    (motion) =>
+      (motion.kind === "swing" || motion.kind === "flap") &&
+      motion.stiff === true &&
+      motion.together !== true,
+  );
+  return limb
+    ? "Every one of these now swings by itself, on the same beat. Step and Walk are for one leg: select a leg alone, and give the other the other foot."
+    : null;
 }
 
 /**
@@ -241,6 +328,14 @@ export function readSeconds(typed: string, range: NumberRange): number | null {
 /** A typed distance: any number, as the engine takes any. */
 export function readMove(typed: string): number | null {
   return readNumber(typed, { min: -Infinity, max: Infinity, step: 1 });
+}
+
+/**
+ * A distance as its field shows it: to the hundredth of a unit. A click on a zoomed board
+ * ("Move it to…") lands between whole units, and fifteen places do not fit a field.
+ */
+export function shownMove(distance: number): number {
+  return Math.round(distance * 100) / 100;
 }
 
 /** A scale as the per cent the Size field shows, and back. */

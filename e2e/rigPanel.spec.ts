@@ -8,6 +8,7 @@ import {
   rectangleElement,
   sceneElements,
   selection,
+  waitForCameraLanded,
   type Board,
   type SceneElement,
   type SelectHandle,
@@ -794,6 +795,267 @@ test("Point it at… turns an act to a click, and Reach for… bends both parts 
   expect("acts" in (await byId(page, "upper"))).toBe(false);
 });
 
+test("a line's swing says whether it bends and a box's is not asked, and any motion can wait until the thing is going somewhere", async ({
+  page,
+}) => {
+  // Two strokes of four points — a swing can bend them along their length — and a box,
+  // which nothing bends. Whether there is a row to show is the engine's answer.
+  const tail = (id: string, x: number, more: Partial<SceneElement>) => ({
+    ...stroke(id, x, 480, [
+      [0, 0],
+      [14, 30],
+      [4, 60],
+      [18, 90],
+    ]),
+    ...more,
+  });
+  const board = await openBoard(page, "rig-panel", {
+    scene: [
+      FRAME,
+      BODY,
+      tail("tail", 700, { motion: [{ kind: "swing" }] }),
+      tail("scarf", 800, { motion: [{ kind: "swing" }] }),
+      arm({ motion: [{ kind: "swing" }] }),
+    ],
+  });
+  const motionOf = async (id: string) => (await byId(page, id)).motion;
+  const pressed = (group: Locator) => group.locator('[aria-pressed="true"]');
+  const bends = rows(page, "How it bends");
+  const going = (group: string) =>
+    rows(page, group).getByRole("checkbox", { name: "Only while it is going somewhere" });
+
+  // A stroke: it bends along its length until it is told not to.
+  await select(page, ["tail"]);
+  await expect(pressed(bends)).toHaveText("Along its length");
+  await expect(bends.getByRole("button")).toHaveText(["Along its length", "Not at all"]);
+  await pick(bends, "Not at all").click();
+  expect(await motionOf("tail")).toEqual([{ kind: "swing", stiff: true }]);
+  await expect(pressed(bends)).toHaveText("Not at all");
+  // One step, and the row follows it back.
+  await undo(board);
+  await expect.poll(() => motionOf("tail")).toEqual([{ kind: "swing" }]);
+  await select(page, ["tail"]);
+  await expect(pressed(bends)).toHaveText("Along its length");
+
+  // It is one thing of the motion: another row leaves it, and it leaves the others.
+  await pick(bends, "Not at all").click();
+  await pick(rows(page, "How fast it moves"), "Fast").click();
+  expect(await motionOf("tail")).toEqual([{ kind: "swing", speed: "fast", stiff: true }]);
+  // A bob bends nothing, so there is nothing to ask; a swing again, and it is as it was.
+  await pick(rows(page, "How it moves"), "Bob").click();
+  await expect(bends, "a bob has no line to bend").toHaveCount(0);
+  await pick(rows(page, "How it moves"), "Swing").click();
+  await expect(pressed(bends)).toHaveText("Not at all");
+  await pick(bends, "Along its length").click();
+  expect(await motionOf("tail"), "bending is not stored").toEqual([
+    { kind: "swing", speed: "fast" },
+  ]);
+
+  // Only while it is going somewhere: a box on every Moves row, the second's its own.
+  await expect(going("What it keeps doing")).not.toBeChecked();
+  await going("What it keeps doing").check();
+  expect(await motionOf("tail")).toEqual([{ kind: "swing", speed: "fast", going: true }]);
+  await button(page, "+ It also…").click();
+  await pick(rows(page, "How it also moves"), "Flap").click();
+  await expect(going("What it also keeps doing"), "the second motion's own").not.toBeChecked();
+  await expect(pressed(rows(page, "How it also bends"))).toHaveText("Along its length");
+  await pick(rows(page, "How it also bends"), "Not at all").click();
+  await going("What it also keeps doing").check();
+  expect(await motionOf("tail"), "each row writes its own motion").toEqual([
+    { kind: "swing", speed: "fast", going: true },
+    { kind: "flap", stiff: true, going: true },
+  ]);
+  await expect(pressed(bends), "and the first is as it was").toHaveText("Along its length");
+  await going("What it keeps doing").uncheck();
+  expect((await motionOf("tail"))?.[0], "moving all the time is not stored").toEqual({
+    kind: "swing",
+    speed: "fast",
+  });
+
+  // No word of the new rows is cut off, and the panel does not scroll sideways.
+  const cut = await inspector(page)
+    .locator(".animate button")
+    .evaluateAll((buttons) =>
+      buttons
+        .filter((each) => each.scrollWidth > each.clientWidth)
+        .map((each) => each.textContent?.trim()),
+    );
+  expect(cut, "a word wider than its button").toEqual([]);
+  const sideways = await inspector(page).evaluate((panel) => panel.scrollWidth - panel.clientWidth);
+  expect(sideways, "the panel scrolls sideways").toBeLessThanOrEqual(0);
+
+  // A box: the same swing, and no line to bend. The box has the other row all the same.
+  await select(page, ["arm"]);
+  await expect(pressed(rows(page, "How it moves"))).toHaveText("Swing");
+  await expect(bends, "nothing bends a box").toHaveCount(0);
+  await going("What it keeps doing").check();
+  expect(await motionOf("arm")).toEqual([{ kind: "swing", going: true }]);
+  // And a box beside a stroke does not make the stroke's answer mixed: it is not asked.
+  await select(page, ["scarf", "arm"]);
+  await expect(pressed(bends)).toHaveText("Along its length");
+
+  // Two strokes that differ: one row, nothing pressed in it, and a pick says what both
+  // do. The box is neither ticked nor clear, and a tick says it for both.
+  await select(page, ["scarf"]);
+  await pick(bends, "Not at all").click();
+  await select(page, ["tail", "scarf"]);
+  await expect(inspector(page).getByText("These do not all move alike.")).toBeVisible();
+  await expect(bends.getByRole("button")).toHaveText(["Along its length", "Not at all"]);
+  await expect(pressed(bends), "neither is true of both").toHaveCount(0);
+  await pick(bends, "Along its length").click();
+  expect(await motionOf("scarf"), "the stiff one bends again").toEqual([{ kind: "swing" }]);
+  expect((await motionOf("tail"))?.[1], "and what the row does not show is kept").toEqual({
+    kind: "flap",
+    stiff: true,
+    going: true,
+  });
+  await select(page, ["scarf", "arm"]);
+  const both = going("What it keeps doing");
+  await expect(both).toHaveJSProperty("indeterminate", true);
+  await both.check();
+  expect(await motionOf("scarf")).toEqual([{ kind: "swing", going: true }]);
+  expect(await motionOf("arm")).toEqual([{ kind: "swing", going: true }]);
+  await expect(both).toBeChecked();
+  await expect(both).toHaveJSProperty("indeterminate", false);
+
+  // A preset hides nothing: Step is stiff, and on a line the row under it says so.
+  await select(page, ["scarf"]);
+  await pick(rows(page, "Presets"), "Step").click();
+  await expect(pressed(bends)).toHaveText("Not at all");
+  await expect(going("What it keeps doing")).not.toBeChecked();
+});
+
+test("Move it to… takes what an act moves to a click, shows it there, and is left as the other picks are", async ({
+  page,
+}) => {
+  // A body whose middle is at (590, 390), and an arm pinned to it.
+  const board = await openBoard(page, "rig-panel", { scene: [FRAME, BODY, pinnedArm()] });
+  await select(page, ["body"]);
+  const actsOf = async () => (await byId(page, "body")).acts;
+  /** How far act `index` takes it, across and down, to the thousandth. */
+  const goes = async (index: number) => {
+    const each = (await actsOf())?.[index];
+    return [each?.dx, each?.dy].map((far) =>
+      far === undefined ? null : Math.round(far * 1000) / 1000,
+    );
+  };
+  await button(page, "+ Add an act").click();
+  const first = act(page, 1);
+  const move = pick(first, "Move it to…");
+  await expect(pick(first, "Point it at…"), "beside the pointing").toBeVisible();
+  const untouched = async (why: string) => {
+    await expect(hint(page), why).toHaveCount(0);
+    await expect(move, why).toHaveAttribute("aria-pressed", "false");
+    expect(await actsOf(), `${why}: it goes nowhere`).toEqual([{ at: 0 }]);
+    expect(await selection(page), why).toEqual(["body"]);
+  };
+
+  // Asked for: the button is pressed, the bar says what the click is for.
+  await move.click();
+  await expect(move).toHaveAttribute("aria-pressed", "true");
+  await expect(hint(page)).toHaveText("Click where it goes — Esc to cancel");
+  expect(await cursor(page)).toBe("crosshair");
+  await expect(first, "its pose is held for the click").toHaveClass(/shown/);
+
+  // Left with nothing done: Escape, the button again, a right-click, another selection.
+  await page.keyboard.press("Escape");
+  await untouched("Escape");
+  await move.click();
+  await expect(hint(page)).toBeVisible();
+  await move.click();
+  await untouched("a second press");
+  await move.click();
+  await clickBoard(board, 900, 480, { button: "right" });
+  await untouched("a right-click");
+  await expect(page.getByRole("menu"), "no menu opened").toHaveCount(0);
+  await move.click();
+  await expect(hint(page)).toBeVisible();
+  await select(page, ["arm"]);
+  await expect(hint(page), "another selection").toHaveCount(0);
+  expect((await byId(page, "body")).acts, "another selection: it goes nowhere").toEqual([
+    { at: 0 },
+  ]);
+  await select(page, ["body"]);
+  // "Point it at…" pressed while this waits takes the click over: one picking at a time.
+  await move.click();
+  await pick(first, "Point it at…").click();
+  await expect(move).toHaveAttribute("aria-pressed", "false");
+  await expect(hint(page)).toHaveText("Click where it points — Esc to cancel");
+  await page.keyboard.press("Escape");
+  await untouched("the pointing, left");
+
+  // The click. Where the body was drawn is paper once it has gone; where it goes is paper
+  // until it has.
+  const from = { x: 560, y: 340, width: 60, height: 100 };
+  const to = { x: 870, y: 430, width: 60, height: 100 };
+  const [drawnFrom, drawnTo] = [await picture(page, from), await picture(page, to)];
+  await move.click();
+  await clickBoard(board, 900, 480);
+  await expect.poll(() => goes(0), "its middle is on the click").toEqual([310, 90]);
+  expect((await actsOf())?.length, "the act that was there, and no other").toBe(1);
+  await expect(hint(page)).toHaveCount(0);
+  await expect(move).toHaveAttribute("aria-pressed", "false");
+  expect(await selection(page), "the click selected nothing").toEqual(["body"]);
+  expect((await sceneElements(page)).length, "and drew nothing").toBe(3);
+  // The rows say it, where it can be typed too.
+  await expect(first.getByLabel("Move across")).toHaveValue("310");
+  await expect(first.getByLabel("Move down")).toHaveValue("90");
+  await expect(first.getByRole("button", { name: /^After/ })).toHaveText("After 0 s: moves");
+  // And the board shows it where it went, though the pointer is on the board: the pose
+  // is held after the click as it is after a pointing.
+  await expect(first).toHaveClass(/shown/);
+  expect(differing(drawnTo, await picture(page, to)), "it is shown where it goes").toBeGreaterThan(
+    4000,
+  );
+  expect(
+    differing(drawnFrom, await picture(page, from)),
+    "and not where it was drawn",
+  ).toBeGreaterThan(4000);
+
+  // A second act goes somewhere else: the click is that act's, and the first is left.
+  await button(page, "+ Add an act").click();
+  const second = act(page, 2);
+  await type(second.getByLabel("After, in seconds"), "1");
+  await pick(second, "Move it to…").click();
+  await expect(pick(second, "Move it to…")).toHaveAttribute("aria-pressed", "true");
+  await clickBoard(board, 600, 500);
+  await expect.poll(() => goes(1), "the second act's own click").toEqual([10, 110]);
+  expect(await goes(0), "and the first goes where it went").toEqual([310, 90]);
+  await expect(second, "the act that was moved is the one shown").toHaveClass(/shown/);
+
+  // One step for the click.
+  await undo(board);
+  await expect.poll(() => goes(1), "the second act goes nowhere again").toEqual([null, null]);
+  expect(await goes(0)).toEqual([310, 90]);
+
+  // The next press on the board is back to drawing: the picture is as it is drawn.
+  await clickBoard(board, 1000, 580);
+  expect(differing(drawnFrom, await picture(page, from)), "at rest again").toBe(0);
+
+  // A click on a zoomed board lands between whole units. The act has all of it; the rows
+  // show it to the hundredth, as a turn is shown, and not to the fifteenth place.
+  await select(page, ["body"]);
+  await page.evaluate(() => window.__drawEngine!.zoomAt(700, 400, 1.37));
+  await waitForCameraLanded(page);
+  const head = first.getByRole("button", { name: /^After/ });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await move.click();
+  await page.mouse.click(board.box.x + 801, board.box.y + 507);
+  await expect.poll(async () => (await goes(0))[0], "moved again").not.toBe(310);
+  await expect(first.getByLabel("Move across")).not.toHaveValue("310");
+  const far = (await actsOf())![0]!;
+  expect(Number.isInteger(far.dx! * 100), "the click is between hundredths").toBe(false);
+  const [across, down] = [
+    await first.getByLabel("Move across").inputValue(),
+    await first.getByLabel("Move down").inputValue(),
+  ];
+  expect(`${across} ${down}`, "no more than two places are shown").toMatch(
+    /^-?\d+(\.\d{1,2})? -?\d+(\.\d{1,2})?$/,
+  );
+  expect(Math.abs(Number(across) - far.dx!), "and it is the act's own").toBeLessThan(0.006);
+  expect(Math.abs(Number(down) - far.dy!)).toBeLessThan(0.006);
+});
+
 test("a preset is one step that fills the rows, and hides nothing in them", async ({ page }) => {
   const board = await openBoard(page, "rig-panel", { scene: [FRAME, BODY, pinnedArm()] });
   await select(page, ["arm"]);
@@ -803,6 +1065,8 @@ test("a preset is one step that fills the rows, and hides nothing in them", asyn
     "Nod",
     "Step",
     "Step, other foot",
+    "Walk",
+    "Walk, other foot",
     "Sway",
     "Breathe",
     "Wag",
@@ -811,6 +1075,14 @@ test("a preset is one step that fills the rows, and hides nothing in them", asyn
     "Appear later",
     "Still",
   ]);
+
+  // A foot and its other foot are side by side: no line of the row ends between them.
+  const line = async (name: string) => (await pick(presets, name).boundingBox())!.y;
+  expect(await line("Step, other foot"), "beside Step").toBe(await line("Step"));
+  expect(await line("Walk, other foot"), "beside Walk").toBe(await line("Walk"));
+  expect(await line("Walk"), "and the two pairs on a line each").toBeGreaterThan(
+    await line("Step"),
+  );
 
   await pick(presets, "Wave hello").click();
   const waving = await byId(page, "arm");
@@ -834,7 +1106,7 @@ test("a preset is one step that fills the rows, and hides nothing in them", asyn
   // A way of moving says how it keeps moving and nothing of what it does once: the arm
   // that was raised is still raised. (It used to drop, with nothing said.)
   await pick(presets, "Step, other foot").click();
-  expect((await byId(page, "arm")).motion).toEqual([{ kind: "swing", offset: 0.5 }]);
+  expect((await byId(page, "arm")).motion).toEqual([{ kind: "swing", offset: 0.5, stiff: true }]);
   expect((await byId(page, "arm")).acts, "a way of moving leaves what it does once").toEqual([
     { at: 0, turn: -70 },
   ]);
@@ -851,7 +1123,9 @@ test("a preset is one step that fills the rows, and hides nothing in them", asyn
     { at: 500, over: 300 },
   ]);
   expect(nodding.actsEvery).toBe(2400);
-  expect(nodding.motion, "a nod leaves the swing").toEqual([{ kind: "swing", offset: 0.5 }]);
+  expect(nodding.motion, "a nod leaves the swing").toEqual([
+    { kind: "swing", offset: 0.5, stiff: true },
+  ]);
   await expect(
     inspector(page).getByRole("checkbox", { name: "Again and again, every" }),
   ).toBeChecked();
@@ -873,8 +1147,24 @@ test("a preset is one step that fills the rows, and hides nothing in them", asyn
   await undo(board);
   await expect
     .poll(async () => (await byId(page, "arm")).motion, "back to the step")
-    .toEqual([{ kind: "swing", offset: 0.5 }]);
+    .toEqual([{ kind: "swing", offset: 0.5, stiff: true }]);
   expect((await byId(page, "arm")).joint?.loose, "the lag went in the same step").toBeUndefined();
+
+  // A walk is a step that waits until the thing is going somewhere, and the box under
+  // the rows says so. It is a way of moving: what the arm does once is left.
+  await select(page, ["arm"]);
+  await pick(rows(page, "Presets"), "Walk, other foot").click();
+  const walking = await byId(page, "arm");
+  expect(walking.motion).toEqual([{ kind: "swing", offset: 0.5, stiff: true, going: true }]);
+  expect(walking.acts, "and it still nods").toEqual(nodding.acts);
+  const boxes = rows(page, "What it keeps doing");
+  await expect(
+    boxes.getByRole("checkbox", { name: "Only while it is going somewhere" }),
+  ).toBeChecked();
+  await expect(boxes.getByRole("checkbox", { name: "On the other beat" })).toBeChecked();
+  await pick(rows(page, "Presets"), "Walk").click();
+  expect((await byId(page, "arm")).motion).toEqual([{ kind: "swing", stiff: true, going: true }]);
+  await expect(boxes.getByRole("checkbox", { name: "On the other beat" })).not.toBeChecked();
 
   await select(page, ["arm"]);
   await pick(rows(page, "Presets"), "Still").click();
@@ -1076,6 +1366,7 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
     "A little",
     "Swing",
     "On the other beat",
+    "Only while it is going somewhere",
     "Remove moves 2",
     "+ It also…",
     "After 0 s: turns 30°",
@@ -1089,6 +1380,7 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
     "Hidden",
     "With a bounce",
     "Point it at…",
+    "Move it to…",
     "Remove act 1",
     "+ Add an act",
     "Again and again, every",
@@ -1204,13 +1496,17 @@ test("a thing in no scene is told so, and one in a scene is played where it is, 
   expect(differing(rest, await picture(page, where)), "as it was drawn").toBe(0);
   expect(await selection(page)).toEqual(["arm"]);
 
-  // A row pressed while it plays ends the show and is written: the engine writes nothing
-  // to a scene being played.
+  // A row pressed while it plays is written, though the engine writes nothing to a scene
+  // being played: the show goes first — unless the row is how the thing keeps moving,
+  // which the next test has.
   await play.click();
   await expect(stop).toBeVisible();
-  await pick(rows(page, "How it moves"), "Sway").click();
-  await expect(play).toBeVisible();
-  expect((await byId(page, "arm")).motion?.[0]?.kind).toBe("sway");
+  await pick(rows(page, "How it enters"), "Fade").click();
+  await expect(play, "a row that is not a Moves row ends the show").toBeVisible({
+    timeout: 1000,
+  });
+  expect((await byId(page, "arm")).enter?.kind).toBe("fade");
+  await pick(rows(page, "How it enters"), "None").click();
 
   // Escape ends it, and keeps what was selected.
   await play.click();
@@ -1225,6 +1521,224 @@ test("a thing in no scene is told so, and one in a scene is played where it is, 
 
   await focusBoard(board);
   await expect(play, "the arm is no longer selected").toHaveCount(0);
+});
+
+test("a Moves row pressed while its scene plays is written and seen in the show, which plays on and holds the scene again", async ({
+  page,
+}) => {
+  // A leg drawn as a stroke of four points, which a swing bends along its length, in a
+  // scene that stays three seconds once it is drawn.
+  //
+  // The waits below are worked out from the clock, not typed: on GitHub's runner the looks
+  // at the canvas between two picks took over half a second, and a typed 1.4 s after a
+  // pick in a two-second hold ran past the end of the show (run 52523531614).
+  const HOLD = 3000;
+  const held = { ...FRAME, scene: { hold: HOLD } } as SceneElement;
+  const leg = {
+    ...stroke("leg", 700, 300, [
+      [0, 0],
+      [10, 50],
+      [4, 100],
+      [12, 150],
+    ]),
+    motion: [{ kind: "swing", amount: "big" }],
+  } as SceneElement;
+  await openBoard(page, "rig-panel", { scene: [held, BODY, leg] });
+  const play = button(page, "Play this scene");
+  const stop = button(page, "Stop");
+  const bends = rows(page, "How it bends");
+  // The leg and all it sweeps.
+  const where = { x: 620, y: 290, width: 180, height: 180 };
+  const moving = async () => {
+    const one = await picture(page, where);
+    await page.waitForTimeout(120);
+    return differing(one, await picture(page, where));
+  };
+  await select(page, ["leg"]);
+  await play.click();
+  // The show's clock started at the click; this is read a moment after, so the show ends
+  // by itself no later than `played + HOLD`.
+  const played = Date.now();
+  await expect(stop).toBeVisible();
+  await expect.poll(moving, "it swings").toBeGreaterThan(20);
+
+  // Part-way through the hold: "Not at all".
+  await page.waitForTimeout(Math.max(0, played + 1400 - Date.now()));
+  expect(Date.now() - played, "the pick is made while the scene is still held").toBeLessThan(
+    HOLD - 500,
+  );
+  const picked = Date.now();
+  await pick(bends, "Not at all").click();
+  expect((await byId(page, "leg")).motion, "written, in the middle of the show").toEqual([
+    { kind: "swing", amount: "big", stiff: true },
+  ]);
+  await expect(stop, "and the show plays on").toBeVisible();
+  expect(await moving(), "the leg still swings, now as one piece").toBeGreaterThan(20);
+  await expect(bends.locator('[aria-pressed="true"]')).toHaveText("Not at all");
+  // The scene is held again from the pick: 0.4 s after the show would have ended by
+  // itself it is still up, and the other answer can be looked at. That moment is at most
+  // 2 s after the pick, a second inside the new hold.
+  await page.waitForTimeout(Math.max(0, played + HOLD + 400 - Date.now()));
+  expect(Date.now() - picked, "looked at well inside the hold the pick began").toBeLessThan(
+    HOLD - 500,
+  );
+  await expect(stop, "held again: there is time to look").toBeVisible({ timeout: 300 });
+  await pick(bends, "Along its length").click();
+  expect((await byId(page, "leg")).motion).toEqual([{ kind: "swing", amount: "big" }]);
+  await expect(stop).toBeVisible();
+  // Its pace and its kind are Moves rows too.
+  await pick(rows(page, "How fast it moves"), "Fast").click();
+  await expect(stop).toBeVisible();
+  await pick(rows(page, "How it moves"), "Sway").click();
+  await expect(stop).toBeVisible();
+  expect((await byId(page, "leg")).motion).toEqual([
+    { kind: "sway", speed: "fast", amount: "big" },
+  ]);
+  // Left alone it ends by itself, a hold after the last pick, and the board is the
+  // drawing again.
+  await expect(play, "it ends when the scene has had its hold").toBeVisible({
+    timeout: HOLD + 2000,
+  });
+  expect(await moving(), "nothing moves at rest").toBe(0);
+  // One step each: the picks are undone one by one.
+  expect(await selection(page)).toEqual(["leg"]);
+});
+
+test("a leg told to walk that nothing takes anywhere says so, and so does a leg's preset on several things", async ({
+  page,
+}) => {
+  // A body and a leg pinned to it at the hip. The body has no act: it goes nowhere.
+  const leg = {
+    ...stroke("leg", 580, 470, [
+      [0, 0],
+      [6, 40],
+      [2, 80],
+      [8, 120],
+    ]),
+    joint: { x: 0, y: 0, to: "body" },
+  } as SceneElement;
+  const board = await openBoard(page, "rig-panel", { scene: [FRAME, BODY, leg] });
+  const nowhere = inspector(page).getByText(
+    /^Nothing takes it anywhere yet, so it will stand still\./,
+  );
+  const several = inspector(page).getByText(/^Every one of these now swings by itself/);
+  const going = rows(page, "What it keeps doing").getByRole("checkbox", {
+    name: "Only while it is going somewhere",
+  });
+
+  await select(page, ["leg"]);
+  await expect(nowhere, "nothing waits to go yet").toHaveCount(0);
+  await button(page, "Walk").click();
+  await expect(going).toBeChecked();
+  await expect(nowhere, "Walk on a leg whose body has no act").toBeVisible();
+  await expect(nowhere).toHaveText(
+    "Nothing takes it anywhere yet, so it will stand still. It moves once an act moves it, what it is pinned to or its group: + Add an act, then Move it to…",
+  );
+  await expect(nowhere).toHaveAttribute("role", "note");
+  await expect(several, "one leg: the preset is where it belongs").toHaveCount(0);
+  // It is said of the box: unticked, the leg always swings and nothing needs saying.
+  await going.uncheck();
+  await expect(nowhere).toHaveCount(0);
+  await going.check();
+  await expect(nowhere).toBeVisible();
+
+  // The body is sent somewhere: the leg goes with it, and nothing is said any more.
+  await select(page, ["body"]);
+  await expect(nowhere, "the body does not wait to go").toHaveCount(0);
+  await button(page, "+ Add an act").click();
+  await pick(act(page, 1), "Move it to…").click();
+  await clickBoard(board, 900, 400);
+  await expect.poll(async () => (await byId(page, "body")).acts?.[0]?.dx).toBe(310);
+  await select(page, ["leg"]);
+  await expect(going).toBeChecked();
+  await expect(nowhere, "it is pinned to a body that goes").toHaveCount(0);
+  // Unpinned, it is left behind again: said.
+  await button(page, "Unpin").click();
+  await expect(nowhere, "pinned to nothing").toBeVisible();
+
+  // Walk on the body and the leg together: each swings by itself, and the panel says the
+  // preset is a leg's.
+  await select(page, ["body", "leg"]);
+  await expect(several).toHaveCount(0);
+  await button(page, "Walk").click();
+  await expect(several).toBeVisible();
+  await expect(several).toHaveText(
+    "Every one of these now swings by itself, on the same beat. Step and Walk are for one leg: select a leg alone, and give the other the other foot.",
+  );
+  await expect(several).toHaveAttribute("role", "note");
+  // Sway is nobody's leg.
+  await pick(rows(page, "Presets"), "Sway").click();
+  await expect(several).toHaveCount(0);
+});
+
+test("a thing moved to a click is not dragged from where its pose shows it, and one moved off its scene says so", async ({
+  page,
+}) => {
+  // The arm, unpinned: 200 by 24, its middle at (740, 352).
+  const board = await openBoard(page, "rig-panel", { scene: [FRAME, BODY, arm()] });
+  await focusBoard(board);
+  await select(page, ["arm"]);
+  await button(page, "+ Add an act").click();
+  const first = act(page, 1);
+  const move = pick(first, "Move it to…");
+  const off = page.getByText("It goes outside its scene there, where it is not seen.");
+  const placed = async () => {
+    const { x, y, acts } = await byId(page, "arm");
+    return { x, y, dx: acts?.[0]?.dx ?? null, dy: acts?.[0]?.dy ?? null };
+  };
+
+  // Inside its scene: nothing to say.
+  await move.click();
+  await clickBoard(board, 940, 552);
+  await expect.poll(placed).toEqual({ x: ARM.x, y: ARM.y, dx: 200, dy: 200 });
+  await expect(first).toHaveClass(/shown/);
+  await expect(off).toHaveCount(0);
+
+  // Where it is shown it is not a thing to carry off: the cursor does not say so, and a
+  // drag from there moves nothing — the press lets the pose go, and it is back where it
+  // was drawn, 200 pixels from the pointer.
+  const shown = await onPage(board, 940, 552);
+  await page.mouse.move(shown.x, shown.y);
+  expect(await cursor(page), "over it where it is shown").not.toBe("move");
+  await page.mouse.down();
+  await page.mouse.move(shown.x + 30, shown.y + 20, { steps: 3 });
+  expect(await placed(), "mid-drag: where it rests").toEqual({
+    x: ARM.x,
+    y: ARM.y,
+    dx: 200,
+    dy: 200,
+  });
+  await page.mouse.move(shown.x + 60, shown.y + 40, { steps: 3 });
+  await page.mouse.up();
+  expect(await placed(), "it was not moved, and its act is as it was").toEqual({
+    x: ARM.x,
+    y: ARM.y,
+    dx: 200,
+    dy: 200,
+  });
+  expect(await selection(page), "still selected").toEqual(["arm"]);
+  await expect(first, "the press let the pose go").not.toHaveClass(/shown/);
+  // Where it is, it is picked up as ever.
+  const rests = await onPage(board, ARM.x + 100, ARM.y + 12);
+  await page.mouse.move(rests.x, rests.y);
+  expect(await cursor(page), "over it where it is").toBe("move");
+  await page.mouse.down();
+  await page.mouse.move(rests.x + 30, rests.y + 20, { steps: 3 });
+  await page.mouse.up();
+  expect(await placed()).toEqual({ x: ARM.x + 30, y: ARM.y + 20, dx: 200, dy: 200 });
+  await undo(board);
+  await expect.poll(placed).toEqual({ x: ARM.x, y: ARM.y, dx: 200, dy: 200 });
+
+  // Below its scene, which ends at 630: it is written — a thing may leave its scene —
+  // and the board says why its frame is drawn round nothing.
+  await select(page, ["arm"]);
+  const head = first.getByRole("button", { name: /^After/ });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await move.click();
+  await clickBoard(board, 760, 670);
+  await expect.poll(placed).toEqual({ x: ARM.x, y: ARM.y, dx: 20, dy: 318 });
+  await expect(off, "said, once it is seen to be nowhere").toBeVisible();
+  await expect(first).toHaveClass(/shown/);
 });
 
 test("a scene played from the panel is let go, while it plays, by another selection and by a press on the board", async ({

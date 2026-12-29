@@ -93,6 +93,11 @@ shows what comes back; it works out no position, no angle, no curve in time.
 | the ink of a cut stroke at the cut                                      | `engine/…/src/freehand.rs` › `stroke_outline_cut`                        |
 | a joint carried by a resize, a flip, a turn, a cut                      | `engine/…/src/scene/rig.rs` › `Places`, `carry_places`                   |
 | where the ring and the dashed line are; drawing them                    | `engine/rig.rs` › `joint_marks`; `wasm/paint.rs` › `paint_joint_marks`   |
+| how far a thing is going somewhere, and whose travel it is              | `scene/rig.rs` › `going_at`, `Cast::going`, `Cast::group_going`          |
+| how long it has been going (a wheel), and whether it ever goes          | `scene/rig.rs` › `gone_at`, `Cast::gone`, `going_nowhere`                |
+| a limb that does not bend, and what the panel is told of it             | `scene/motion.rs` › `bends`, `bending`; `engine/rig.rs` › `RigFacts`     |
+| an act moved by pointing                                                | `scene/rig.rs` › `acting_frame`; `engine/rig.rs` › `move_act_to_at`      |
+| the selection's frame where a pose shows it, and no handle taken there  | `engine/rig.rs` › `posed_selection`, `selection_posed`; `shown_as`       |
 | the bindings and the wrapper                                            | `engine/…/src/wasm/rig_api.rs`, `engine/src/engine.ts`                   |
 | the fields on the wire                                                  | `packages/contract/src/element.ts` › `joint`, `acts`, `actsEvery`, `cut` |
 
@@ -160,6 +165,13 @@ nearest place on it is. A wave hands down the rise it gives that place. A boil s
 by point and hands down nothing. The elbow is then on the end of the upper arm at every
 moment.
 
+**A stiff piece hands down its matrix and nothing else.** A swing or a flap told to be
+`stiff` (`docs/reference/motion.md` › "A limb that does not bend") turns the whole line as
+one piece: it has a real matrix, that matrix is in `total(parent)`, and `fastened` adds
+nothing to it. So a band pinned half-way down a stiff thigh is turned exactly as the thigh
+is — not by the lesser turn a bending line gives its middle — and a shin pinned to its
+knee stays on the knee at every millisecond.
+
 **Coming in.** A thing does nothing of its own until it has arrived: its acts count from
 then, and it takes its motion up from then (`docs/reference/motion.md`). But it is
 **pinned from the first of it**. While it is on its way in — part drawn, part faded up,
@@ -219,6 +231,11 @@ nor than the end of the last act. The thing is eased back to rest over the last
 `min(400, P − end of the last act)` ms of each cycle. **When that is 0 it snaps**: a list
 that fills its whole cycle has no time to come back in.
 
+**A scene waits for what happens once in it.** Its hold is never over before the last act
+of any of its things is done, and `ACTED_HOLD_MS` (400 ms) more: `scenePlan()` says so
+(`scene/rig.rs` › `acts_done_ms`, `docs/reference/playback.md` › "Playing"). What starts
+over (`actsEvery`) is never done, and makes no scene longer.
+
 **A whole group.** Acts put on a whole group selected as one are written the same on
 every member, and that is what makes them the group's (`scene/rig.rs` › `acts_as_one`):
 when a group — the run of siblings sharing their outermost group — has two members or
@@ -276,6 +293,57 @@ those angles less the directions the parts have as drawn (`reach_turns`): the pa
 about its joint, and the child's about the elbow **on top of** the parent's, since what is
 pinned goes with what it is pinned to. Each is stored nearest the turn before it, as
 pointing does. A target out of reach straightens the limb towards it. Two parts only.
+
+### Moved by pointing
+
+An act's whole matrix, for a thing pinned to something, is
+
+```
+lead · shift(dx·unit, dy·unit) · about(place, turn(θ) · scale(s))
+```
+
+`lead` being the matrix of everything it is pinned to, as their own acts have them at that
+moment. A turn and a change of size leave the thing's **place** where it is, so the place
+lands on `lead · (place + (dx, dy)·unit)`, and the shift that puts it on a point `w` of the
+world is
+
+```
+(dx, dy) = (lead⁻¹ · w − place) / unit                    (`acting_frame`, `move_act_to_at`)
+```
+
+- **Its place** is what its act turns it about: its joint when it has one, otherwise the
+  middle of its box; for a group that acts as one, the group's one joint or the middle of
+  the box round all of it.
+- **The convention is the one `dx`, `dy` always had**: units from as drawn, times the
+  thing's unit at depth, and said **before** what it is pinned to carries it. So a forearm
+  on an arm that hangs straight down is shifted along that arm's turn — `dx: 40` is forty
+  units down the page there — and its joint lands on the click all the same.
+- **The moment is the act's end**, with everything it is pinned to where its own acts have
+  it then, as for pointing.
+- **One thing answers for the selection, and one moment** (`engine/rig.rs` › `acting`):
+  the first, in the order of the scene, that nothing else selected carries, and the end
+  of **its** act. The pose shown, a click that points and a click that moves all ask
+  there — so what a click solved is what is shown straight after. Asked each its own way,
+  a shin drawn under the thigh it is pinned to (legs drawn first, selected with the leg)
+  was shown at the end of the shin's act and solved at the end of the thigh's: the hip
+  was 200 units from the click in the pose that followed it.
+- **Several things selected.** The one that is placed is that one: the first, in the order of the
+  scene, that is pinned to none of the others. The same shift is written on every one that
+  nothing else selected carries — so they keep their places among themselves — and on none
+  that another of them carries: it goes with what it is pinned to, and shifted as well it
+  would go twice. A group that acts as one is one body: every member is written alike,
+  which is what keeps its acts the group's, and a member pinned to another of its own
+  group is not moved twice (`Cast::carried_by_its_group`).
+- **Part of a group that acts as one is placed as what the click makes of it**
+  (`engine/rig.rs` › `as_written`). A click writes the act of what is selected and of
+  nothing else; one member of such a group, a double click in, has another act than the
+  rest from then on, and that ends the group's acting as one: each does its own, about its
+  own joint or middle, from its own arrival. So the shift is worked out for the member's
+  **own** place, on the drawing as the click leaves it — worked out about the group's, it
+  missed the click by how far the member is from the group's middle. "Point it at…" asks
+  the same way. All of the group selected is the group still.
+- A flip mirrors it like any `dx` (`acts_turned_over`): the mirrored thing goes to the
+  mirror of where it went.
 
 ## Editing
 
@@ -448,22 +516,24 @@ their other end.
 
 ### The rest
 
-| call                                                             | what                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cutJointAt(sx, sy)` → `boolean`                                 | "The next joint along", above: a cut on the selected stroke's line, or nothing                                                                                                                                                                                                                                                                                         |
-| `clearJoint()`                                                   | takes the joint off the selection. What was pinned to it stays pinned                                                                                                                                                                                                                                                                                                  |
-| `pinToAt(sx, sy)` → `boolean`                                    | pins the selection to the topmost eligible thing under the point (step 2's rules), leaving its joint where it is; one with no joint is first given one there. `false`, nothing changed, when nothing there can carry it                                                                                                                                                |
-| `unpin()`                                                        | the joint stays, pinned to nothing and trailing nothing                                                                                                                                                                                                                                                                                                                |
-| `setLoose(ms \| null)`                                           | how long it trails behind; only for what is pinned                                                                                                                                                                                                                                                                                                                     |
-| `addAct()` → `index \| null`                                     | adds an act 600 ms after the last one is done (or at 0), with nothing set. `null` at eight                                                                                                                                                                                                                                                                             |
-| `setAct(index, patch)` → `index \| null`                         | each field of `patch` (`at`, `over`, `turn`, `dx`, `dy`, `scale`, `seen`, `bounce`) is one thing to set; values are held in range, the list is put in order again, and the answer is where the act is now                                                                                                                                                              |
-| `removeAct(index)`, `clearActs()`                                | one, or all of them                                                                                                                                                                                                                                                                                                                                                    |
-| `setActsEvery(ms \| null)`                                       | 200 … 660,000; only for what has an act                                                                                                                                                                                                                                                                                                                                |
-| `aimActAt(index, sx, sy)` → `boolean`                            | sets the act's `turn` so the selection points at the place, about its pivot **as it is at that act**: what it is pinned to is where its own acts have it when this one is done, so a forearm is aimed from where the raised arm has put it                                                                                                                             |
-| `reachActAt(index, sx, sy)` → `boolean`                          | "Reaching": sets the `turn` of the act **and** of the act at the same `at` on what it is pinned to — made there, with the same `over`, when it has none. `false`, nothing changed, unless it is pinned to a thing with a joint (`canReach`)                                                                                                                            |
-| `previewAct(index \| null, draft?)`                              | "The preview", below                                                                                                                                                                                                                                                                                                                                                   |
-| `setMotionAt(index, kind, speed, amount, together, offset)`      | motion `index` of the selection, 0 to 2: `index` equal to how many it has adds one, a `null` kind takes that one away, a `null` anything else leaves it. `setMotion` stays as it is                                                                                                                                                                                    |
-| `setAnimation(motions \| null, acts \| null, actsEvery, loose?)` | in one step, held to what each may be: what a preset writes. Each of `motions` and `acts` is **said or left** — `null` leaves that half as it is (`actsEvery` goes with the acts), `[]` takes it all away. `loose`, when given, is said of every selected thing that is pinned in the same step (0 for not at all) and left alone otherwise (`set_animation_trailing`) |
+| call                                                                      | what                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cutJointAt(sx, sy)` → `boolean`                                          | "The next joint along", above: a cut on the selected stroke's line, or nothing                                                                                                                                                                                                                                                                                         |
+| `clearJoint()`                                                            | takes the joint off the selection. What was pinned to it stays pinned                                                                                                                                                                                                                                                                                                  |
+| `pinToAt(sx, sy)` → `boolean`                                             | pins the selection to the topmost eligible thing under the point (step 2's rules), leaving its joint where it is; one with no joint is first given one there. `false`, nothing changed, when nothing there can carry it                                                                                                                                                |
+| `unpin()`                                                                 | the joint stays, pinned to nothing and trailing nothing                                                                                                                                                                                                                                                                                                                |
+| `setLoose(ms \| null)`                                                    | how long it trails behind; only for what is pinned                                                                                                                                                                                                                                                                                                                     |
+| `addAct()` → `index \| null`                                              | adds an act 600 ms after the last one is done (or at 0), with nothing set. `null` at eight                                                                                                                                                                                                                                                                             |
+| `setAct(index, patch)` → `index \| null`                                  | each field of `patch` (`at`, `over`, `turn`, `dx`, `dy`, `scale`, `seen`, `bounce`) is one thing to set; values are held in range, the list is put in order again, and the answer is where the act is now                                                                                                                                                              |
+| `removeAct(index)`, `clearActs()`                                         | one, or all of them                                                                                                                                                                                                                                                                                                                                                    |
+| `setActsEvery(ms \| null)`                                                | 200 … 660,000; only for what has an act                                                                                                                                                                                                                                                                                                                                |
+| `aimActAt(index, sx, sy)` → `boolean`                                     | sets the act's `turn` so the selection points at the place, about its pivot **as it is at that act**: what it is pinned to is where its own acts have it when this one is done, so a forearm is aimed from where the raised arm has put it                                                                                                                             |
+| `reachActAt(index, sx, sy)` → `boolean`                                   | "Reaching": sets the `turn` of the act **and** of the act at the same `at` on what it is pinned to — made there, with the same `over`, when it has none. `false`, nothing changed, unless it is pinned to a thing with a joint (`canReach`)                                                                                                                            |
+| `moveActTo(index, sx, sy)` → `boolean`                                    | "Moved by pointing": sets the act's `dx` and `dy` so the selection's place — its joint, its middle, a whole group's one place — is on the point when that act is done. `false`, nothing changed, for a point that is not one and when nothing selected has an act there. Rust and the binding: `move_act_to_at`, `moveActToAt`                                         |
+| `posedOutOfScene()` → `boolean`                                           | whether the pose being looked at shows **all** of the selection outside its scene, where the frame cuts it off and nothing of it is painted. What the board says after a "Move it to…" that landed there ("Picking a place on the board"); `false` with no pose on, in a show, and when anything selected is in no scene or still shows inside its own                 |
+| `previewAct(index \| null, draft?)`                                       | "The preview", below                                                                                                                                                                                                                                                                                                                                                   |
+| `setMotionAt(index, kind, speed, amount, together, offset, stiff, going)` | motion `index` of the selection, 0 to 2: `index` equal to how many it has adds one, a `null` kind takes that one away, a `null` anything else leaves it; `stiff: false` and `going: false` take each off. `setMotion` stays as it is, and keeps both                                                                                                                   |
+| `setAnimation(motions \| null, acts \| null, actsEvery, loose?)`          | in one step, held to what each may be: what a preset writes. Each of `motions` and `acts` is **said or left** — `null` leaves that half as it is (`actsEvery` goes with the acts), `[]` takes it all away. `loose`, when given, is said of every selected thing that is pinned in the same step (0 for not at all) and left alone otherwise (`set_animation_trailing`) |
 
 Each act edit applies to every selected element that has an act at that index, so a group's
 members are set alike. `clearActs` is not in the design: it is the "remove all" a mixed
@@ -493,7 +563,8 @@ taken back through its pose, and a thing the pose hides is not there
 (`engine/pointer.rs` › `begin_pointer`), after it has been read. So after "Reach for…"
 the raised hand is selected by clicking the raised hand; clicking it where it was drawn —
 bare paper, as shown — used to be the only way, and a click on the hand as shown selected
-nothing and shut the panel.
+nothing and shut the panel. **Clicked, and not carried off**: a drag from there moves
+nothing ("The frame in a pose").
 
 **Nothing pinned is left behind.** A pose is looked at at rest, where everything is on the
 board, so a thing that has not arrived at that moment of its scene is carried all the
@@ -503,6 +574,13 @@ shown on the end of that arm when the arm's first act is looked at, not where it
 
 It is `motions_now()` that carries the pose, the map the painter is already handed
 (`PaintView::motion`), so nothing in the painter knows a preview from a show.
+
+**The selection's frame is where the pose shows it, and no handle is taken there.** "On
+the canvas", below: the frame goes with the thing, and while a pose moves anything
+selected, no corner, no rotation handle, no point of a line, no corner's radius and no
+arrow's label is offered to the cursor or to a press — neither where the thing is shown
+nor where it rests. `moveActTo`, `aimActAt` and `reachActAt` are edits and end the preview
+like any other; the panel asks for it again, which is what shows the new pose at once.
 
 `draft` — the fields `setAct` takes — is shown **in place of** what the act says and written
 nowhere: a slider being turned. `setAct` on release is then the one step of undo.
@@ -520,9 +598,22 @@ joint:     null | { to: string | null, toKind: string | null, loose: number, can
 acts:      Act[] | "mixed"          // in order: the index every act edit takes
 actsEvery: number | null | "mixed"
 motions:   Motion[] | "mixed"       // every one of them, not only the first
+bends:     (boolean | "mixed" | null)[]   // bends[i]: what motion i does to the lines it can bend
+motionGoing: boolean | null         // the first motion's `going`; null when they differ
 scene:     string | null | "mixed"  // the frame all of it is in
 canCut:    boolean                  // a click on its line would cut it
+goingNowhere: boolean               // a motion of it waits to go, and nothing ever takes it anywhere
 ```
+
+`bends` has one answer for each place a motion has in the selection — as long as the
+longest list of motions selected, whether or not the lists are alike. `bends[i]` is asked
+only of what motion `i` **can bend**: a swing or a flap of a thing's own, not its group's,
+on a stroke, a line or an arrow of three points or more (`scene/motion.rs` › `bending`).
+`true`: it bends them along their length. `false`: it was told to be stiff. `"mixed"`: they
+differ. `null`: it can bend nothing selected, and there is no "Bends" row to offer — a bob,
+a swing on a box, a swing on a line of two points, a group's swing. A box selected beside a
+thigh does not make the answer mixed: it is not asked. A motion's own `stiff` and `going`
+are in `motions`; `motionGoing` is the first motion's, for the one row a small screen has.
 
 `to` is the live element it is pinned to and `null` for one that is deleted. `scene` is
 the id of the live frame that holds **all** of the selection, `null` when none of it is in
@@ -530,6 +621,18 @@ a frame, and `"mixed"` when it is in more than one or only partly in one; a fram
 deleted, or an id that names something that is no frame, is no scene. `canCut` is true of
 exactly one open stroke or line — not a loop, not an arrow, no label, bound to nothing —
 which is all `setJointAt` and `cutJointAt` ever cut (`engine/rig.rs` › `can_be_cut`).
+
+`motions` is each motion **as it is stored**, with nothing the defaults already say
+(`Motion::normalized`): a document written by something else may say a "no" out loud —
+`stiff: false`, `going: false`, `together: false`, which the contract allows — and that
+is the same motion as one that says nothing. Read as it lay, two legs that move alike were
+`"mixed"`. The document itself is not rewritten by being read; the engine drops the "no"
+the next time it writes that motion.
+
+`goingNowhere` is true when anything selected has a motion that says `going` and no act
+of its own, of anything it is pinned to, or of its group changes where it is — for a
+motion its whole group moves by, none of any member's either (`scene/rig.rs` ›
+`going_nowhere`). Asked of the drawing as it is, not of a moment.
 
 ## On the canvas: the ring and the line
 
@@ -558,8 +661,8 @@ app positions nothing.
   `theme.background`, as the point handles use.
 - **In the pose.** While an act is previewed the places are put through what the preview
   moves (`motions_now()[id].matrix`): the ring is on the joint as it is shown, and the
-  line's far end on the parent as it is posed. The selection's frame and handles stay
-  where the element is at rest, as they did.
+  line's far end on the parent as it is posed. The selection's frame goes there too — "The
+  frame in a pose", below.
 - **Never in a show, never in an export.** `joint_marks` and `pinned_to` are empty while a
   scene is played — the selection may stand, a show has no editor over it — and an
   export's view is stripped of them with the rest of the chrome (`frame.rs` ›
@@ -581,23 +684,64 @@ No oracle. The ring follows the line editor's point handles (`paint_linear_handl
 how chrome is drawn, and is two pixels wider than one so a joint on the end of a line is a
 ring round the handle.
 
+### The frame in a pose
+
+While an act is looked at and its pose shows anything selected somewhere other than where
+it rests — moved, turned, sized or hidden (`engine/rig.rs` › `selection_posed`):
+
+- **The frame is drawn where the thing is shown.** One thing: its own box, padded, turned
+  and sized as the pose has it. Several: each traced along its own shape where it is
+  shown, and the dotted box round all of them as shown. A line edited by its points, which
+  has no frame at rest, is traced where it is shown. What the pose hides has neither. The
+  engine works out the four corners in the world (`posed_selection` →
+  `PaintView.posed`, a `PosedSelection { frame, several }`), from each thing **as an
+  element where the pose has it** (`scene/rig.rs` › `shown_as`: a pose is a turn, one size
+  both ways and a shift, so a posed thing is an element again), with the same functions
+  that frame it at rest. `wasm/paint.rs` › `paint_posed_selection` converts and strokes.
+- **No handle is drawn, and none can be taken** — not where the thing is shown, and not
+  where it rests. Both, and why: a press on the board lets the pose go
+  (`pointer.rs` › `begin_pointer`), so the thing is back where it rests before the first
+  move of the drag. A handle taken where the thing is **shown** would be dragging a thing
+  that is no longer under the pointer; one taken where it **rests** is a handle on bare
+  paper that nobody can see. And the painter draws only what can be taken
+  (`PaintView.handle_layout`). So `begin_select` and `hover_cursor` offer none while
+  `selection_posed()`, and `PaintView.linear_handles` and `radius_handles` are empty.
+  This is the answer for one thing and for several alike: the design allowed "drawn where
+  shown, with handles" or "not drawn"; a frame with no handles is what is true of both.
+- **Nothing is picked up from where it is not.** A press on a thing where the pose shows
+  it, or inside the selection's frame as shown (`pointer_is_inside_selection` asks each
+  thing as shown — for one thing, of the point taken back through the turn of its frame),
+  is a **click and no more** (`pointer.rs` › `begin_press`): it selects what it landed
+  on, or lets go of the selection inside whose frame it landed, exactly as a click at
+  rest does — and a drag from it moves nothing. The cursor there is not the one that
+  says "carry me". It is the rule the handles have, for the same reason: the press lets
+  the pose go, so the thing is back where it rests before the first move of the drag.
+  Picked up there — as it first was — a figure pressed where "Move it to…" had just
+  shown it jumped back to where it was drawn and was dragged from there, 340 pixels from
+  the hand, its rest place moved and its act untouched. The pose gone, the thing is where
+  it is, and is picked up as ever. Inside its frame at rest is bare paper.
+- **A pose that leaves all of the selection as it is drawn changes none of this** — an act
+  with nothing set, or one that moves only something else of the rig: the frame and its
+  handles are where the thing is, and work.
+- Never in a show and never in an export (`without_editor_chrome` clears it).
+
 ## The panel
 
 Everything above has a row in the Animate section of the desktop panel
 (`apps/web/src/lib/draw-chrome/AnimateRows.svelte`, mounted by `DrawInspector.svelte`), for
 any selection that can enter. Top to bottom:
 
-| row                              | what it shows                                                                                                                                                                                                           | what it writes                                                                      |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| a note, when not in one scene    | "It is in no scene yet…" for a thing in no frame, "These are not all in one scene…" for a selection in more than one. The rows stay: it keeps what it is given                                                          | nothing                                                                             |
-| **Presets**                      | eleven buttons ("Presets", below)                                                                                                                                                                                       | `setAnimation(motions, acts, actsEvery, loose)`, one step                           |
-| **Enter**, **Start**, **Speed**  | as before (`docs/reference/playback.md`)                                                                                                                                                                                | `setEntrance`                                                                       |
-| **Joint**                        | no joint: **Place its joint**. With one: "Turns about its joint, pinned to the ‹kind› under it.", **Move the joint**, **Remove**, **Pin it to…**, **Unpin** if pinned, and **Add a joint along it…** when it can be cut | a click on the board (`setJointAt`, `cutJointAt`, `pinToAt`), `clearJoint`, `unpin` |
-| **Trails behind**, when pinned   | Not at all / A little / A lot                                                                                                                                                                                           | `setLoose(0 \| 120 \| 260)`                                                         |
-| **Moves**, once for each motion  | the kinds, **Pace**, **Amount** (not for a blink), "The whole group moves as one" for a whole group, **On the other beat**, and **Remove** on the second and third                                                      | `setMotionAt(index, …)`; the first row's Still is `setMotion(null)`                 |
-| **+ It also…**                   | opens a row of kinds with none pressed; nothing is written until one is picked ("Not after all" closes it). Offered while it moves in fewer than three ways                                                             | `setMotionAt(count, kind)`                                                          |
-| **What it does once**            | the acts, in order ("Acts in the panel", below), **+ Add an act**, and "Again and again, every ‹n› s"                                                                                                                   | `addAct`, `setAct`, `removeAct`, `setActsEvery`                                     |
-| **Play this scene**, when in one | plays that one scene where it stands; it reads **Stop** while it does                                                                                                                                                   | nothing: a show is a way of looking                                                 |
+| row                              | what it shows                                                                                                                                                                                                                                                        | what it writes                                                                      |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| a note, when not in one scene    | "It is in no scene yet…" for a thing in no frame, "These are not all in one scene…" for a selection in more than one. The rows stay: it keeps what it is given                                                                                                       | nothing                                                                             |
+| **Presets**                      | thirteen buttons ("Presets", below), and under them, when a leg's motion is on several things at once, a line that says each of them swings by itself                                                                                                                | `setAnimation(motions, acts, actsEvery, loose)`, one step                           |
+| **Enter**, **Start**, **Speed**  | as before (`docs/reference/playback.md`)                                                                                                                                                                                                                             | `setEntrance`                                                                       |
+| **Joint**                        | no joint: **Place its joint**. With one: "Turns about its joint, pinned to the ‹kind› under it.", **Move the joint**, **Remove**, **Pin it to…**, **Unpin** if pinned, and **Add a joint along it…** when it can be cut                                              | a click on the board (`setJointAt`, `cutJointAt`, `pinToAt`), `clearJoint`, `unpin` |
+| **Trails behind**, when pinned   | Not at all / A little / A lot                                                                                                                                                                                                                                        | `setLoose(0 \| 120 \| 260)`                                                         |
+| **Moves**, once for each motion  | the kinds, **Pace**, **Amount** (not for a blink), **Bends** where the engine says that motion has a line to bend, "The whole group moves as one" for a whole group, "On the other beat", "Only while it is going somewhere", and **Remove** on the second and third | `setMotionAt(index, …)`; the first row's Still is `setMotion(null)`                 |
+| **+ It also…**                   | opens a row of kinds with none pressed; nothing is written until one is picked ("Not after all" closes it). Offered while it moves in fewer than three ways                                                                                                          | `setMotionAt(count, kind)`                                                          |
+| **What it does once**            | the acts, in order ("Acts in the panel", below), **+ Add an act**, and "Again and again, every ‹n› s"                                                                                                                                                                | `addAct`, `setAct`, `removeAct`, `setActsEvery`                                     |
+| **Play this scene**, when in one | plays that one scene where it stands; it reads **Stop** while it does                                                                                                                                                                                                | nothing: a show is a way of looking                                                 |
 
 Every row reads `selectionStyle().enter` and nothing else, once per `styleRevision`, so it
 follows undo, redo and a peer's edit; every write is one engine call and one step. What a
@@ -617,22 +761,66 @@ cuts it there — an elbow, a knee — and the far piece is pinned to this one."
 motion; the rows go through `setMotionAt`, which touches the one it names. The first row's
 **Still** is the exception, and means it: standing still is the absence of every motion.
 
+**Bends: Along its length | Not at all.** A swing or a flap bends a drawn line along its
+length — a tail, a scarf — unless it is told to turn it as one stiff piece, which is a
+thigh (`motion.md` › "A limb that does not bend"). The row is there for motion `i` exactly
+when `enter.bends[i]` is not `null`, and what is pressed is that answer: `true` is "Along
+its length", `false` "Not at all", `"mixed"` nothing (`animateRows.ts` › `bendsRow`). The
+web app counts no points and reads no kind for it: a bob, a swing on a box and a swing on
+a line of two points have no row because the engine said so. A pick writes `stiff`, the
+seventh argument of `setMotionAt` — `false` for "Along its length", which takes it off;
+`null` would leave it. `stiff` stays stored through a change of kind that has nothing to
+bend, so Swing → Bob → Swing reads "Not at all" again.
+
+**"Only while it is going somewhere"** is a box on every Moves row, the second's and the
+third's their own: `going`, the eighth argument (`motion.md` › "Only while it is going
+somewhere"). Ticked, the motion keeps its beat and reaches nothing until an act moves the
+thing, what it is pinned to, or its group. The three boxes of a motion stand together,
+six pixels apart, under its rows.
+
+**A motion that waits to go and never will says so.** Under the boxes of a motion whose
+box is ticked, when the engine says nothing ever takes the thing anywhere
+(`enter.goingNowhere`, `scene/rig.rs` › `going_nowhere`: no act of its own, of anything it
+is pinned to or of its group changes where it is): "Nothing takes it anywhere yet, so it
+will stand still. It moves once an act moves it, what it is pinned to or its group: + Add
+an act, then Move it to…" (`animateRows.ts` › `GOING_NOWHERE`, `role="note"`). A leg given
+Walk beside a body it was never pinned to, or on a body with no act yet, stood still for
+the whole of its scene and nothing said why. It is gone the moment the body is sent
+somewhere, and back if the leg is unpinned.
+
+**A Moves row pressed while the scene plays is seen in the show.** How a thing keeps
+moving is only ever seen while its scene is played, and the engine writes nothing to a
+scene being played — so a pick used to end the show, and comparing "Along its length"
+with "Not at all" meant pick, Play, and wait through the drawing-in, each time. Every
+write of a Moves row — its kind, Pace, Amount, Bends, its boxes, Remove, "+ It also…" —
+now goes through with `playOn` (`AnimateRows.svelte` › `moves`, `DrawSurface.svelte` ›
+`runOnEngine`): the show steps aside for the write and plays on from the moment it was
+at, with the change in it (`scenePlayer.ts` › `aside`). **And the scene is held again from
+the start of its hold**, so what was picked has as long to be looked at as the scene
+stays, however late the pick came, and one pick after another keeps it up; what happens
+once in the scene happens again with it. Any other row — Enter, a joint, an act, a preset —
+ends the show first, as before. With nothing playing a pick shows nothing on the board:
+press Play this scene, and pick while it plays.
+
 **A selection whose things differ** shows what is true of all of it and no more. Each of
 `joint`, `acts`, `actsEvery` and `motions` can be `"mixed"`:
 
 - joint: "These do not share one joint." Place, Remove, Pin and Unpin stay — each means
   the same for every one of them.
 - motions: one Moves row with nothing pressed (or the kind they share), and a pick in it
-  says what **all** of them do now (`setMotion`, as before). Pace, Amount and "as one"
-  only when the first kind is shared, set on that first motion alone. No second row, no
-  "+ It also…", no "On the other beat".
+  says what **all** of them do now (`setMotion`, as before). Pace, Amount, Bends, "as one"
+  and "Only while it is going somewhere" only when the first kind is shared, set on that
+  first motion alone. Bends has nothing pressed when the lines differ
+  (`bends[0] === "mixed"`), and the going box is neither ticked nor clear when the things
+  differ (`motionGoing === null`); a pick or a tick says it for all of them. No second
+  row, no "+ It also…", no "On the other beat".
 - acts: "These do not all do the same.", **+ Add an act** (each gets its own) and
   **Remove all** (`clearActs`). No list: an index would name a different act in each.
 
 ### Picking a place on the board
 
 **Place its joint**, **Move the joint**, **Add a joint along it…**, **Pin it to…**,
-**Point it at…** and **Reach for…** ask for a click on the board. The button stays
+**Point it at…**, **Move it to…** and **Reach for…** ask for a click on the board. The button stays
 pressed, the cursor over the board is a crosshair, and a bar under the tool bar says what
 the click is for (`PickHint.svelte`, `role="status"`):
 
@@ -643,6 +831,7 @@ the click is for (`PickHint.svelte`, `role="status"`):
 | Add a joint along it…                    | "Click on its line, where the next joint is — Esc to cancel"                                                                                                                 | `cutJointAt(x, y)`        |
 | Pin it to…                               | "Click what it is pinned to — Esc to cancel"                                                                                                                                 | `pinToAt(x, y)`           |
 | Point it at…                             | "Click where it points — Esc to cancel"                                                                                                                                      | `aimActAt(index, x, y)`   |
+| Move it to…                              | "Click where it goes — Esc to cancel"                                                                                                                                        | `moveActTo(index, x, y)`  |
 | Reach for…                               | "Click what it reaches for — Esc to cancel"                                                                                                                                  | `reachActAt(index, x, y)` |
 
 `x, y` are the pointer's own canvas pixels, as the host's pointer callback hands them; the
@@ -679,7 +868,16 @@ each seam (`canvasPick.test.ts`):
   text. One that comes while picking, or within half a second of a picked click, is
   stopped before the canvas hears it.
 - A click the engine could do nothing with says so in a notice: "There is nothing there
-  to pin it to."
+  to pin it to.", "It cannot be moved there."
+- **A move that put all of it outside its scene says so**: "It goes outside its scene
+  there, where it is not seen." (`canvasPick.ts` › `pickWarning`, asked of the engine's
+  `posedOutOfScene()` once the pose is shown again). It is written all the same — a thing
+  may well leave its scene; that is how it walks off — but a frame cuts off what it holds,
+  so the selection's frame is then drawn round nothing, below or beside the scene, and
+  nothing else said why. Half out is seen, and says nothing.
+- **A picking that is an act's shows that act's pose**: "Point it at…", "Move it to…" and
+  "Reach for…" (`canvasPick.ts` › `pickPose`, anything that names an `act`). The pose is
+  held while the click is waited for, with the pointer off the rows, and after it.
 
 ### Acts in the panel
 
@@ -687,16 +885,17 @@ One line an act — "After 1.2 s: turns 40°", or "as it was drawn" for an act w
 set — and **one open at a time**: eight acts unfolded would be eight screens of a 216-pixel
 panel. The open one has
 
-| control                          | writes (`setAct(index, …)`)                                                 |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| **After** ‹s›, **over** ‹s›      | `at`, `over`, in milliseconds                                               |
-| **Turn** ‹°› and a slider        | `turn`. The number is taken as typed (720 is two turns); the slider is ±180 |
-| **Move** ‹across› ‹down›         | `dx`, `dy`                                                                  |
-| **Size** ‹%›                     | `scale`                                                                     |
-| Shown / Hidden                   | `seen`                                                                      |
-| "With a bounce"                  | `bounce`                                                                    |
-| **Point it at…**, **Reach for…** | a click on the board. Reach only when the facts say `canReach`              |
-| **Remove**                       | `removeAct(index)`                                                          |
+| control                           | writes (`setAct(index, …)`)                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| **After** ‹s›, **over** ‹s›       | `at`, `over`, in milliseconds                                                   |
+| **Turn** ‹°› and a slider         | `turn`. The number is taken as typed (720 is two turns); the slider is ±180     |
+| **Move** ‹across› ‹down›          | `dx`, `dy`. Shown to the hundredth (`shownMove`): a pointing is no round number |
+| **Size** ‹%›                      | `scale`                                                                         |
+| Shown / Hidden                    | `seen`                                                                          |
+| "With a bounce"                   | `bounce`                                                                        |
+| **Point it at…**, **Move it to…** | a click on the board: the turn, or the `dx` and `dy`, that put it there         |
+| **Reach for…**                    | a click on the board. Only when the facts say `canReach`                        |
+| **Remove**                        | `removeAct(index)`                                                              |
 
 - **The act looked at is on the board.** The pointer over an act, or the focus in it, shows
   the pose (`previewAct(index)`); the pointer leaving the list, or the focus leaving it
@@ -706,10 +905,16 @@ panel. The open one has
   step of undo.
 - **Every edit ends a pose in the engine**, so the surface shows it again each time the
   panel is read back, for as long as the selection has that act (`animateRows.ts` ›
-  `keptPose`). That is also why an arm just pointed stays where it points: the pose is
-  held through "Point it at…" and "Reach for…", and after, until the next press on the
-  board — which is read **in the pose** before the pose is let go ("The preview"): the
+  `keptPose`). That is also why an arm just pointed stays where it points, and a body just
+  moved is seen where it went, in its frame ("The frame in a pose"): the pose is held
+  through "Point it at…", "Move it to…" and "Reach for…", and after, until the next press
+  on the board — which is read **in the pose** before the pose is let go ("The preview"): the
   hand of the raised arm is clicked where it is seen.
+- **"Move it to…" writes the two numbers above it.** The click is handed to the engine as
+  the pointer's own pixels (`moveActTo`), which works out the `dx` and `dy` that put the
+  thing's place — its joint, or its middle; a whole group's one place — on the click as it
+  is when that act is done ("Moved by pointing"). One step. The Move fields then read
+  them, where they can be typed over; the act's one line says "moves".
 - **An act moved in time moves in the list**, and `setAct` says where to: the open rows
   and the pose go with it, and the focus too when it was in the After field.
 - **At eight** "+ Add an act" is disabled and the line under it says why.
@@ -724,30 +929,57 @@ rows under it then show all of it and any of it can be changed. `animatePresets.
 holds each to the contract's schema.
 
 **A preset writes the half it is about.** A thing has what it keeps doing (its motions)
-and what it does once (its acts). A way of moving says the motions and leaves the acts;
+and what it does once (its acts). A way of moving says the motions and leaves the acts —
+so a leg told to **Walk** keeps the act that takes it somewhere;
 Nod and Appear later say the acts and leave the motions; only Wave hello, which is both,
 and Still, which is neither, replace both. An empty cell below is a half **left as it
 is**, not one taken away. (Every preset used to replace both: Wag pressed on an arm that
 had just been pointed took the pointing away, with nothing said.)
 
-| preset           | motions             | acts                                                | every | trails |
-| ---------------- | ------------------- | --------------------------------------------------- | ----- | ------ |
-| Wave hello       | swing, fast, small  | at 0: turn −70                                      |       |        |
-| Nod              | left                | at 0 over 0.3 s: turn 12; at 0.5 s over 0.3 s: back | 2.4 s |        |
-| Step             | swing               | left                                                |       |        |
-| Step, other foot | swing, `offset` 0.5 | left                                                |       |        |
-| Sway             | sway                | left                                                |       |        |
-| Breathe          | pulse, slow, small  | left                                                |       |        |
-| Wag              | swing, fast, small  | left                                                |       | 120 ms |
-| Talk             | talk                | left                                                |       |        |
-| Blink            | blink               | left                                                |       |        |
-| Appear later     | left                | at 0: hidden; at 1.5 s: shown, both at once         |       |        |
-| Still            | none                | none                                                |       | 0      |
+| preset           | motions                | acts                                                | every | trails |
+| ---------------- | ---------------------- | --------------------------------------------------- | ----- | ------ |
+| Wave hello       | swing, fast, small     | at 0: turn −70                                      |       |        |
+| Nod              | left                   | at 0 over 0.3 s: turn 12; at 0.5 s over 0.3 s: back | 2.4 s |        |
+| Step             | swing, stiff           | left                                                |       |        |
+| Step, other foot | the same, `offset` 0.5 | left                                                |       |        |
+| Walk             | swing, stiff, going    | left                                                |       |        |
+| Walk, other foot | the same, `offset` 0.5 | left                                                |       |        |
+| Sway             | sway                   | left                                                |       |        |
+| Breathe          | pulse, slow, small     | left                                                |       |        |
+| Wag              | swing, fast, small     | left                                                |       | 120 ms |
+| Talk             | talk                   | left                                                |       |        |
+| Blink            | blink                  | left                                                |       |        |
+| Appear later     | left                   | at 0: hidden; at 1.5 s: shown, both at once         |       |        |
+| Still            | none                   | none                                                |       | 0      |
 
 The design called the first one **Wave**. That is a word of the Moves row a few lines
 down, where it ripples a line: two buttons of one section with one word and two meanings.
 A preset that shares a word with a kind of motion is that motion and nothing else
 (`animatePresets.test.ts`) — Sway, Talk, Blink — and this one is **Wave hello**.
+
+**The four leg presets are stiff**, because a leg is: a swing that bent a drawn leg along
+its length was a rope. On a line the Bends row under them then reads "Not at all"; on a
+box or a line of two points there is nothing to bend and no row, and `stiff` is stored
+and does nothing — the one thing a preset writes that a row may not show, and it shows
+the moment the thing is a line that could bend. **Walk** is Step that waits: `going`, so
+the box "Only while it is going somewhere" is ticked, and the leg stands until an act
+moves the thing, what it is pinned to, or its group ("Move it to…" on the body).
+
+**A leg's preset is one leg's.** Pressed on a whole figure — a group, or a body and its
+legs selected together — Walk gave every one of them the same stiff swing: the body
+rocked with the legs, each about its own hinge and all on one beat, and nothing said the
+preset was meant for a leg. Under the presets the panel now says so whenever a swing or a
+flap told to be stiff, of a thing's own, is on more than one thing at once: "Every one of
+these now swings by itself, on the same beat. Step and Walk are for one leg: select a leg
+alone, and give the other the other foot." (`animateRows.ts` › `limbNote`, `role="note"`;
+"more than one" is the selection's own count.) The preset still writes what it writes: it
+cannot know which of them is a leg.
+
+**A foot and its other foot stay on one line of the row** (`animatePresets.ts` ›
+`presetGroups`, a preset named `‹id›-other` after the one before it). Thirteen buttons in
+a row that wraps ended a line on "Step", and began the next with "Step, other foot" and
+"Walk": the pairs read as three things. Each pair now wraps as one, which costs the
+216-pixel panel a sixth line, and the sheet of a phone 390 pixels wide none.
 
 A turn is clockwise when positive, so a raised arm is −70 for the arm on the right of a
 figure; the one on the left wants 70, which is what the Turn row is for. **Trails** is the
@@ -762,7 +994,8 @@ is given that one scene and plays it **where it stands** — no presenting, no c
 panel and the selection left as they were. The engine writes nothing to a scene being
 played, so the show is let go by whatever a person does next: the button again (**Stop**),
 Escape, a press on the board, a row of the panel (which is then written), another
-selection. While it plays nothing of the editor is over it — no selection frame, no
+selection — **but not by a Moves row**, which is written and seen in the show as it
+plays on ("The panel"). While it plays nothing of the editor is over it — no selection frame, no
 handles, no joint — and all of it is back when the show is let go. When the scene has
 had its hold, the board is the drawing again — a presented
 show keeps its last moment up until it is left (`docs/reference/playback.md` › "Playing");
@@ -780,6 +1013,9 @@ one played from the panel is let go at its end, because the panel is what is bei
   and the act shown on the board are in the accent.
 - The panel is 216 pixels wide at any width of window it is shown in. The bar is as wide
   as its words and never wider than the board less 24 pixels.
+- The two buttons of **Bends** are each as wide as their words and share what is left:
+  "Along its length" is twice "Not at all", and halves of the row left the one with no
+  margin at all.
 
 ## By hand
 
@@ -816,6 +1052,57 @@ row now says Swing, Fast, Small, and its **Trails behind** says A little — and
 reach made is two acts, one on the forearm and one on the upper arm, each with a **Turn**
 that can be dragged while the arm is watched.
 
+### A walk, by hand
+
+Five steps to a figure that walks across its scene and stops. The third test of
+`e2e/rigByHand.spec.ts` does **exactly these**, with a mouse; on a phone and a tablet they
+are the same steps with a finger, the Animate sheet for the panel, **Done** for Esc and
+the board panel's **Play** for the last.
+
+1. Pick **Frame** and drag a box; pick **Draw** and, inside it, draw a body — a loop —
+   and two legs, each a stroke from the body down (or from the foot up: it is the next
+   step that says which end is the hip).
+2. Pick **Select** and click a leg. Press **Place its joint** and click the end of the leg
+   that is on the body: its hip. The board asks for the next joint along it — a knee —
+   and a leg here has none: press Esc, or click the paper. The row now reads "pinned to
+   the stroke under it", and the body is traced in dashes.
+3. Press the preset **Walk**. Do the same for the other leg — its hip, then **Walk, other
+   foot**. Under the presets each leg's **Bends** now reads "Not at all" and "Only while
+   it is going somewhere" is ticked: a leg that stands until something takes it somewhere.
+4. Click the body. Press **+ Add an act**; type **1.5** in After and **2** in over; press
+   **Move it to…** and click where the figure is to go. It is shown there at once, in
+   its frame, legs and all, and the body is still selected.
+5. Press **Play this scene** — straight away, with the body still selected: it is the
+   last row of the body's own section, and playing lets the pose go. The figure is
+   drawn, stands a moment, walks to the click — its feet apart and together, one and then
+   the other — and stands there as it was drawn. Then the board is the drawing again.
+
+(Step 4 used to end "the next press on the board puts the picture back", and step 5 then
+asked for a button that press had taken away: a press on the bare paper lets go of the
+selection, and the Animate section — Play with it — is there only for a thing that is
+selected. The pose needs no press to be let go; and after one, click the body again.)
+
+What each of those is for:
+
+- **The hip is what makes a leg the body's.** A joint clicked on the body pins the leg to
+  it, and that is the whole of the walk: the body's act carries the leg, and "going
+  somewhere" is asked of what a leg is pinned to (`motion.md` › "Only while it is going
+  somewhere"). A leg with no joint swings where it was drawn while the body leaves.
+  **Anything else that goes with the body is pinned the same way** — a head at its neck,
+  a tail at its root — or it stays behind.
+- **After 1.5 s** is so that the body sets off once the legs are drawn. An act counts from
+  when its own thing arrived, the body is drawn first, and a body that leaves at 0 takes
+  two half-drawn legs with it.
+- **over 2 s** is the walk. A step is 0.45 s at the Normal pace, so two seconds is four of
+  them; the 0.4 s an act takes when nobody says is one hurried half step.
+- **The scene waits.** It is held until the act is done and a moment more, however short
+  its own hold: nothing has to be set on the frame for the walk to be seen
+  (`docs/reference/playback.md` › "Playing").
+
+What is not in the five steps and is one press each: **Amount: Big** on both legs for a
+stride (the story's Mia has it), a **Bob** on the body with "Only while it is going
+somewhere" for the bounce of a walk, and a second act with **Move it to…** to come back.
+
 **What goes wrong, and what is done about it.** Each of these stopped the first person to
 follow the steps who had not built them.
 
@@ -841,6 +1128,17 @@ follow the steps who had not built them.
 | presses **Play this scene** with the figure selected and sees two figures        | fixed: a show has no selection drawn over it                                                                                                                                                                                 |
 | cannot tell **which thing** a joint was pinned to where strokes cross            | the thing it is pinned to is traced in dashes while the pinned thing is selected ("On the canvas")                                                                                                                           |
 | on a phone, taps **Draw** straight after dragging a frame and nothing happens    | fixed: the board cancels its own touch moves, so the browser has no fling for the tap to stop (`docs/reference/mobile.md` › "A tap straight after a drag")                                                                   |
+| tells a body to walk for two seconds and **the scene ends** before it is there   | fixed: a scene is not over before what happens once in it has happened (`playback.md` › "Playing"). "Play this scene" and the camera used to leave after the 1.2 s a scene is held when nobody says                          |
+| **zooms in** on where the figure is to arrive, and it arrives without its legs   | fixed: what is on screen is asked of where a thing is shown (`rendering.md` › "While a show is on"). By its box at rest, only what had been drawn inside the window was painted                                              |
+| on a phone, sends a body across the scene and it is there **in a blink**         | fixed: an act's **over** is on a phone and a tablet too (`mobile.md` › "Animate and Scene"). There was no way to say how long, and 0.4 s is not a walk                                                                       |
+| presses Play and the body **leaves while its legs are being drawn**              | an act counts from when its own thing arrived, and the body was drawn first: its After wants to be past the legs (step 4). Not changed: it is what lets an arm rise while the rest of a figure is still coming               |
+| moves the body and the **head stays** where it was                               | the head was never pinned. **Place its joint** on it, at the neck: what is pinned goes with what it is pinned to, and nothing else does                                                                                      |
+| gives a leg **Walk** and it never steps                                          | said under its box: "Nothing takes it anywhere yet, so it will stand still…" — the leg has no hip on the body, or the body has no act that moves it ("The panel")                                                            |
+| selects the **whole figure** and presses Walk, and all of it rocks               | said under the presets: Step and Walk are for one leg ("Presets"). Not changed: the preset cannot know which of them is a leg                                                                                                |
+| clicks **outside the scene** with "Move it to…" and the figure is gone           | said in a notice: "It goes outside its scene there, where it is not seen." Written all the same: a thing may leave its scene                                                                                                 |
+| **drags the figure** where "Move it to…" has just shown it                       | fixed: nothing is picked up from where it is not ("The frame in a pose"). It used to jump back to where it was drawn and be dragged from there                                                                               |
+| presses the bare paper after step 4 and **Play this scene is gone**              | the section is the selected thing's: click the body again. The steps no longer ask for that press                                                                                                                            |
+| picks **Bends** and sees nothing change                                          | a motion is seen while its scene is played: press Play this scene and pick while it plays — the show plays on with the change in it, and holds the scene again                                                               |
 
 ## What stands still is kept
 
@@ -921,10 +1219,19 @@ before rigging anything by hand or by script:
   across its box at rest (`wasm/paint.rs`, the scratch clip), so a thing that scratches in
   while what it is pinned to has already moved it is cut to the wrong place until it has
   arrived. Give what is pinned another entrance.
-- **The selection's frame and handles stay where the thing is drawn while a pose is
-  shown.** The joint's ring and the trace of what it is pinned to follow the pose; the
-  frame does not. (In a show none of it is drawn.) A posed thing is still clicked where
-  it is shown.
+- **A posed thing has no handles.** Its frame is where it is shown, and nothing of it can
+  be resized, turned or reshaped until the pose is let go — by a press on the board, which
+  also picks it up ("The frame in a pose").
+- **The frame round several posed things is the box round their boxes as shown**, by the
+  same rule as at rest; it is not the box at rest put through the pose, which for a group
+  that turns would be a turned box.
+- **"Move it to…" places one point.** The thing's joint or middle lands on the click; where
+  the rest of it lands is its turn's and its size's. And with several things selected that
+  are not one group acting as one, only the first that nothing else selected carries is
+  put on the point: the others keep their places beside it.
+- **An act moved by pointing is solved at its own end**, with what it is pinned to where
+  its acts have it then. An act of the parent that is still under way at that moment is
+  read where it has got to, not where it will end.
 - **A flip mirrors what a thing does once, not how it keeps moving.** A motion has no
   stored direction to reverse: a drift still goes to the right and a spin the same way
   round on a flipped thing. Swing, sway, flap and dance read their side from the drawing
@@ -943,7 +1250,8 @@ before rigging anything by hand or by script:
 - **A joint is placed with a pointer or a finger.** There is no way to say where from the
   keyboard; every other row of the section is reached and worked by Tab.
 - **A phone and a tablet have these rows in a simpler form**, and place a joint by a tap:
-  the first motion, an act's when and turn, no reaching and no acts that start over
+  the first motion, an act's when, how long, turn and where it goes, no reaching and no
+  acts that start over
   (`docs/reference/mobile.md` › "Animate and Scene"). Their sheet shuts for the tap, which
   is why the picking is held by `DrawSurface.svelte` and not by the rows.
 - **An act's index is its place in time, not its name.** With two people setting the same
@@ -955,6 +1263,24 @@ before rigging anything by hand or by script:
   is what the act does.
 - **"Play this scene" plays one scene from its start**: what an earlier scene would still
   be doing is not shown, and the camera is not sent to the frame.
+- **An act says when it starts by a number somebody types.** It counts from when its own
+  thing arrived, so a body drawn before its legs sets off before they are drawn unless
+  its After is past them ("A walk, by hand"). Nothing says "once all of it is here" but
+  a whole group given the same act, which counts from the last of it ("A whole group").
+- **A walk's feet slide.** A leg that is going swings at its own pace and reach; an act
+  eases in and out. Nothing fits the one to the other: at the act's quickest a foot that
+  is down slips back.
+- **A posed figure cannot be dragged to where it should go.** A press on it where its pose
+  shows it is a click and no more ("The frame in a pose"); where it goes is said by "Move
+  it to…" again, or typed. Dragging it there — the drag writing the act's Move — would be
+  the natural gesture, and is not built ("Open questions").
+- **A move typed off the scene is not announced.** "It goes outside its scene…" is said
+  after a "Move it to…" click; numbers typed into Move that take the thing out of its
+  scene show the same empty frame and say nothing.
+- **Pointing several things, one of which carries another, turns each by the same
+  amount.** "Point it at…" writes its turn on every selected thing with that act, the
+  carried ones too — a thigh and its shin both selected fold at the knee and the foot is
+  not what points. "Move it to…" leaves the carried ones alone; pointing does not.
 - **"Move the joint" on a stroke's own line cuts it.** `setJointAt` is one rule whoever
   asks: a joint put on the line of an open stroke, away from its ends, is a cut. To move a
   shoulder along its arm without cutting, put it on the end.
@@ -962,6 +1288,22 @@ before rigging anything by hand or by script:
 ## Open questions
 
 Things a first user met that are a choice of design and were left as they are:
+
+- **Dragging a posed figure could set where it goes.** After "Move it to…" the figure is
+  shown at its place and the hand goes to it. That press is now a click and nothing more;
+  it could instead be the same edit as "Move it to…", followed under the pointer. A new
+  gesture with its own undo step and its own rules for a turned or pinned thing: the
+  owner's to ask for.
+- **"Play this scene" plays the scene once.** A Moves row pressed while it plays holds the
+  scene again, so two answers can be compared without playing it twice — but the first
+  pick has to come before the scene has had its hold (1.2 s when nobody says). It could
+  play on until Stop.
+- **A board drawn under the light theme is faint under the dark one**, the world tour
+  story among them: its line work is the light theme's ink, and in the dark theme Mia's
+  legs — which are what tell her walk — are dark lines on dark paper, only her shoes seen
+  moving. The engine has the answer (`oneInk`, `docs/reference/theme.md`), and the app
+  does not mount its boards with it: every board ever drawn would look different in the
+  dark theme the day it did.
 
 - **"Play this scene" is at the foot of the section**, under every act. The design put it
   there; a person looking for it scrolls past seven rows. It could sit beside Presets.
@@ -989,7 +1331,37 @@ Things a first user met that are a choice of design and were left as they are:
   zoomed, a group's one joint, what may carry a joint, the snap in pixels, the cut — its
   two halves, its root side, a turned stroke, what is not cut — the joint's edits, the
   acts' edits, only the fields set, nothing while playing, aiming a forearm, reaching, the
-  preview and what ends it, three motions, a preset, the facts, copies. **Pinned to**: the
+  preview and what ends it, three motions, a preset, the facts, copies. **Round two**: a
+  shin pinned to a stiff thigh on its knee at every millisecond of two cycles, and a band
+  on a stiff piece turned exactly as it is; a leg going where what it is pinned to is
+  going, on that thing's clock and not its own, half a step on the ramp, a whole one under
+  way, straight once there, and no jump of the foot; a leg going where its group goes as
+  one, on the group's clock; a group's own bob only while going, through a member that
+  carries it, and never when nothing does; an act moved to a click for a free thing with a
+  turn and a size on it, at 200%, with a joint, refused for what is no point, no act and a
+  show; a pinned thing landing through the arm that carries it, with the shift written in
+  that arm's turn; two things one of which carries the other; a whole group, a member
+  pinned inside it or not, written alike and still one body, one step; a flip mirroring
+  where an act was moved to; `stiff` and `going` set, left, taken off, kept by `set_motion`
+  and written by a preset, and `bends` and `motionGoing` for a line, a box, the two, two
+  lines that differ, and nothing while playing; a thing as a pose shows it, turned,
+  mirrored and drawn; the frame where the pose shows it, corner for corner, no handle
+  offered or taken where it rests or where it is shown, picked up inside the frame as
+  shown, back when the pose is over, untouched by a pose that moves nothing, absent from a
+  show and an export; and several things framed together as shown. **What review found**:
+  a wheel that spins only while going, through the two travels that flipped it and one
+  that did not — forwards at every millisecond and never faster than a spin, stopped where
+  `gone_at` says and staying, about its joint on the cart, from its own arrival, where it
+  stopped in a scene told earlier, and a group's as one; a leg standing under a body the
+  next act has stopped; part of a group that acts as one moved and pointed about its own
+  place, two of three keeping their places, all three the group still; the pose after a
+  click the moment that was solved, for a shin drawn under its thigh; a motion that says
+  every "no" out loud read as one that says nothing, and the document not rewritten;
+  nothing picked up from where a pose shows it — a filled thing, a hole in its frame, a
+  thing of its rig — with the cursor saying so and no step taken; `goingNowhere` for a
+  leg on a body with no act, with a turn, sent somewhere, unpinned, with its own act, and
+  for a group's own motion; and `posed_out_of_scene` below the scene, half out, inside,
+  beside a thing that stays, in no scene and in a show. **Pinned to**: the
   stroke under the point and not one whose box it is in, a bare shape's inside, a loop with
   and without a colour, a text's box, the nearest within 24 pixels and not the topmost, in
   pixels at 200%. **The joint with the geometry**: a box sized by number and dragged
@@ -1028,15 +1400,23 @@ Things a first user met that are a choice of design and were left as they are:
   body pinned to it; and the half-unit rule either side of the bound, at two depths.
 - `apps/web/src/lib/draw-chrome/canvasPick.test.ts` — whose click it is: what starts and
   ends a picking, the primary button alone claimed, the release as the click and a missed
-  one as none, the engine's five calls with the pointer's own pixels, a cut and a joint on
+  one as none, the engine's six calls with the pointer's own pixels — where an act goes
+  being `moveActTo` and never a turn, its pose held as a pointing's is — a cut and a joint on
   an end going on **along** the stroke — every click after being `cutJointAt` — and
   anything else ending, the selection compared by ids and not read while the engine cuts,
   a pinch and a long press, the double-click, the words, and no notice for the click that
   ends a run. `animateRows.test.ts` — what each row shows and reads, against the
-  contract's limits, and the line under the Joint row for what can and cannot be cut.
+  contract's limits, the line under the Joint row for what can and cannot be cut, a
+  Bends row for each of the engine's four answers and what a pick in it writes, the going
+  box, a move shown to the hundredth, when the line under the going box is said, and the
+  line under the presets for a leg's motion on several things. `canvasPick.test.ts` also
+  has the words for a move that landed out of sight. `scenePlayer.test.ts` — the show
+  stepping aside for a write with neither clock touched, a held scene held again, an ended
+  one played again, and the show put back when the write throws.
   `animatePresets.test.ts` — every preset accepted by `drawElementSchema` with nothing
-  dropped, one call each, none that uses a word of the Moves row for something else, and
-  which half each one writes and which it leaves. `stories/index.test.ts` — every story's
+  dropped, one call each, none that uses a word of the Moves row for something else,
+  which half each one writes and which it leaves, the two feet of a pair apart by the
+  beat alone, a walk a step that says `going`, and each pair on one line of the row. `stories/index.test.ts` — every story's
   `offset` and `loose` among the values the rows write (`OTHER_BEAT`, `TRAIL_OPTIONS`).
 - `engine/src/host/pointerInput.test.ts` — a finger's moves on the board cancelled, left
   alone when the browser has taken them, and not listened for once the canvas is let go.
@@ -1059,15 +1439,36 @@ Things a first user met that are a choice of design and were left as they are:
   turn is typed and while it is looked at — and one played where it is, let go **while
   it plays** by another selection and by a press on bare paper that draws, moves and
   selects nothing; a way of moving pressed on an arm that acts leaving the act, and a nod
-  leaving the swing.
+  leaving the swing. **Round two**: Bends on a stroke's swing and its flap — written, one
+  step, undone, kept through a bob, absent for a box and for a bob, not made mixed by a
+  box beside a stroke, nothing pressed for two strokes that differ and a pick saying it
+  for both; "Only while it is going somewhere" on each motion's own row, neither ticked
+  nor clear for things that differ; Step reading "Not at all" on a line; "Move it to…"
+  left by Escape, the button, a right-click, another selection and "Point it at…", then a
+  click that puts the body's middle on it — the two numbers in the rows, the body
+  painted there and not where it was drawn with the pointer on the board, a second act's
+  own click, one step — and a click on a zoomed board shown to the hundredth; Walk and
+  Walk, other foot; and each pair of presets on a line of its own. **What review found**:
+  a Moves row pressed while its scene plays — Bends, Pace, the kind — written with the
+  show playing on and still moving, the scene held again 2.8 s after Play where it would
+  have ended at 2, ending by itself after the last pick, and any other row ending the
+  show; the line under the going box for a leg whose body has no act, gone when the box is
+  cleared and when the body is sent somewhere, back when the leg is unpinned, and the line
+  under the presets for Walk on a body and a leg together; an arm sent to a click **not
+  dragged** from where its pose shows it — the cursor, mid-drag, the release, its act
+  untouched, still selected — and picked up where it is; and one sent below its scene
+  written, with the notice that says where it went.
 - `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` — the same rows in a phone's sheet and a
   tablet's popover, in their simpler form: a joint placed by a tap after the sheet has shut
-  for it, and an act pointed by one; and on the phone the joints of a drawn arm tapped one
+  for it, and an act pointed by one; the first motion's Bends and its going box, with the
+  second motion they do not show left as it was, and Walk; an act **moved** by a tap —
+  "Tap where it goes", Cancel, the hip under the finger, the leg painted where it went
+  with the sheet shut, and at rest again at the next press; and on the phone the joints of a drawn arm tapped one
   after another — the shoulder on its end, the bar staying with **Done**, the elbow, a tap
   on the body that ends it and moves nothing, and a wrist later by "Add a joint along it…"
   (`docs/reference/mobile.md` › "Animate and Scene").
 - `e2e/rigByHand.spec.ts` — the proof a person can do it, with no scene handed to the
-  board, no engine call that sets anything and **every entrance left as it comes**. Two
+  board, no engine call that sets anything and **every entrance left as it comes**. Three
   tests:
   - **The arm of the design.** A frame dragged, a body and an arm drawn with the pen, the
     arm selected by a click, "Place its joint" and a click on its middle (two strokes
@@ -1080,6 +1481,23 @@ Things a first user met that are a choice of design and were left as they are:
     and through two swings no ink out past the body off the arm, and the arm shorter by
     its fold. Shown red on an engine that keeps the pin in the document and carries
     nothing by it, and on one that writes no pin.
+  - **A walk, by hand**, the five steps as written: a body and two legs drawn with the
+    pen, each hip a click on the end of its leg — the board asking for a knee, and
+    told there is none by Esc and by a click on the paper — Walk and Walk, other foot
+    with Bends reading "Not at all" and the going box ticked, an act on the body typed
+    to 1.5 s and 2 s and moved to a click, and "Play this scene" watched until the body
+    is seen **on the click before the show is over** — pressed straight after the
+    click, the body still selected and still shown where it was sent; and a press on the
+    paper afterwards leaving no Play to press. Then the document — both legs
+    pinned to the body at the hips clicked, the two presets as they are, the act's
+    shift putting the body's middle on the click to a pixel — and every 50 ms of the
+    scene: all of it drawn and standing as drawn before it sets off; the body on the
+    click across and down, and staying; the feet apart and together twice or more on the
+    way, a stride forty pixels wider than standing; and from the act's end on, the legs
+    at knee height and at the feet where the drawing has them, moved by the act, to two
+    pixels. Shown red on a scene that is over after its own hold (the body is never seen
+    to arrive: 340 pixels short), on a panel that hands the click over as (y, x), and on
+    an engine that is always going (the feet are apart before it sets off).
   - **The ten steps of "By hand"**, as written: a whole figure, shoulder–elbow–wrist in
     one run of clicks with what the bar says at each, the click that ends it changing
     nothing, the reach shown at once with nothing left where the arm was drawn, **the hand
@@ -1091,12 +1509,18 @@ Things a first user met that are a choice of design and were left as they are:
     the feet stepping apart and together, the mouth opening and shutting. Shown red on an
     engine that carries nothing still coming in, on one whose joint on an end is the last
     click, and on a panel whose clicks along a stroke are `setJointAt`.
+- `engine/…/tests/ci_playback.rs` — a scene held until the last act in it is done and
+  400 ms more, from the acting thing's own arrival; `ci_show_layers.rs` and
+  `render/bounds.rs` — what an act carries into the window painted, and out of it not
+  (`docs/reference/playback.md`, `rendering.md`).
 - `e2e/stories/worldTour.spec.ts` — a whole story rigged with these fields: a hand that
   goes with its arm, an arm raised once that is still up a minute later and from the next
   scene, a mouth that opens when its bubble starts, eyes that blink, an arm whose two turns
   are the engine's own reach **and whose hand, played, is on the line from her shoulder to
   the top of the tower**, every offset the other beat and every lag "a little", and a file
-  the contract strips nothing from (`docs/reference/stories.md`).
+  the contract strips nothing from; and a walk — one act on her skirt, the engine's own
+  "Move it to…" at her mark, her feet stepping only while she travels, and the picture of
+  her on her mark the one a figure drawn there gives (`docs/reference/stories.md`).
 - `packages/contract/tests/element.test.ts` — the four fields accepted, refused when
   malformed or out of range, never added; `engineParity.test.ts` — none stripped.
 - `e2e/rig.spec.ts` — on the canvas: a pinned thing follows; an act holds; a hidden thing
@@ -1110,4 +1534,7 @@ Things a first user met that are a choice of design and were left as they are:
   is half-way up, on the arm's end, and in line once the lag has passed; a bounce past
   straight up at a quarter of its time and on it at the end; acts that start over giving
   the same picture a cycle on and another half a cycle on; an eye shut for a moment and a
-  mouth open, half shut and never held.
+  mouth open, half shut and never held; and a leg with a knee, in two colours — the stiff
+  thigh's middle on the straight line from hip to knee, both inks on the knee where the
+  turn puts it, and the trailing shin's foot on its end, every 60 ms of two cycles. Shown
+  red on an engine that reads no `stiff`.

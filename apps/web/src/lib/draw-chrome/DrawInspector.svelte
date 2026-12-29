@@ -151,7 +151,8 @@
     /** Shows a style without committing it — a slider in motion. */
     onPreview: (patch: StylePatch) => void;
     /** Runs an engine action and reads the panel back. */
-    run: (action: (engine: DrawEngine) => void) => void;
+    /** `playOn`: a scene played from the Animate section goes on playing (`AnimateRows`). */
+    run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The tab showing, and the tabs on offer — `panelPlan`. */
     tab?: PanelTab;
     tabs?: readonly PanelTab[];
@@ -874,6 +875,7 @@
           <AnimateRows
             enter={summary.enter}
             wholeGroup={can.motionTogether}
+            several={summary.count > 1}
             {run}
             {picking}
             {onPick}

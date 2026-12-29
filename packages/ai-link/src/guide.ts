@@ -193,11 +193,18 @@ Then any element may carry:
   uncovered by a scribble, like a scratch card) or \`"none"\`. Also \`"speed": "slow"\` or
   \`"fast"\`, and \`"with": true\` to arrive at the same time as the element before it.
 - \`motion\`: what it keeps doing, a list of up to three \`{ "kind", "speed", "amount",
-  "offset" }\`. Kinds: \`sway\`, \`bob\`, \`drift\`, \`wave\`, \`swing\`, \`flap\`, \`dance\`, \`spin\`,
+  "offset", "stiff", "going" }\`. Kinds: \`sway\`, \`bob\`, \`drift\`, \`wave\`, \`swing\`, \`flap\`, \`dance\`, \`spin\`,
   \`pulse\`, \`boil\`, and two for a face: \`talk\` on a mouth (draw the mouth open; it shuts and
   opens in bursts of syllables) and \`blink\` on an eye. \`amount\` is \`"small"\` or \`"big"\`.
   \`offset\` is a share of the cycle from 0 to 1: two legs with the same \`swing\`, one of them
-  with \`"offset": 0.5\`, step on opposite beats.
+  with \`"offset": 0.5\`, step on opposite beats. Two more, each \`true\` or left out, never
+  \`false\`: \`"stiff": true\` on a \`swing\` or a \`flap\` turns a line as one stiff piece — without
+  it a line of three points or more bends along its length, which is a tail or a scarf and
+  not a leg; \`"going": true\` lets the motion reach only while an act is moving the thing
+  somewhere (a \`dx\` or a \`dy\`): the thing itself, anything it is pinned to, or its group.
+  A \`spin\` with it is a wheel: it turns for as long as the thing has been going, and stays
+  where it stopped. Give \`"going": true\` only to what an act does move — its own, or one on
+  what it is pinned to — or it never moves at all.
 - \`joint\`: where it turns. \`{ "x", "y" }\` is a point in the element's own coordinates, the
   ones its \`points\` are in: measured from its own \`x\`, \`y\`. With a joint, every motion and
   every act turns the element about that point. \`"to"\` is the \`id\` of the element it is
@@ -229,6 +236,14 @@ What makes a figure work:
   \`"enter": { "with": true }\`.
 - **A face that changes is two drawings, one over the other**, each hidden in its turn
   with \`"seen": false\`: a shut mouth and an open one.
+- **A walk is one act and two legs.** Draw the figure where it sets off from. One act on
+  the body moves it (\`dx\`). Each leg is pinned to the body at its hip and has the same
+  \`swing\` with \`"stiff": true\` and \`"going": true\`, one of the two with \`"offset": 0.5\`: they
+  step while the body travels and stand, as drawn, when it has arrived. A small \`bob\` with
+  \`"going": true\` on the body is the bounce of it. Give the act an \`at\` late enough that the
+  legs have arrived, or let them arrive with the body (\`"enter": { "with": true }\`).
+- **A scene is held until what happens once in it is done**, and for as long as its frame
+  says besides: an act is never cut off by the next scene.
 - Leave out every field of \`enter\`, \`motion\`, \`joint\` and \`acts\` that you have nothing to
   say for.
 
@@ -272,6 +287,52 @@ the forearm is pinned to the upper arm at the elbow, bends further, and waves:
       "joint": { "x": 0, "y": 0, "to": "upper" },
       "acts": [{ "at": 300, "over": 500, "turn": -50 }],
       "motion": [{ "kind": "swing", "speed": "fast", "amount": "small" }] }
+  ]
+}
+\`\`\`
+
+A figure that walks across its scene and stops: one act on the body, and two stiff legs
+pinned to it that step only while it is going:
+
+\`\`\`json
+{
+  "type": "osidraw",
+  "version": 1,
+  "elements": [
+    { "id": "walk", "type": "frame", "name": "1. A walk",
+      "x": 0, "y": 0, "width": 560, "height": 340, "angle": 0,
+      "strokeColor": "#bbbbbb", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 11, "version": 1, "versionNonce": 11, "updated": 1,
+      "isDeleted": false },
+    { "id": "walker", "type": "rectangle", "frameId": "walk",
+      "x": 60, "y": 90, "width": 70, "height": 120, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "#a5d8ff", "fillStyle": "solid",
+      "strokeWidth": 4, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 12, "version": 1, "versionNonce": 12, "updated": 1,
+      "isDeleted": false,
+      "acts": [{ "at": 600, "over": 2000, "dx": 340 }],
+      "motion": [{ "kind": "bob", "amount": "small", "going": true }] },
+    { "id": "leg", "type": "line", "frameId": "walk",
+      "x": 80, "y": 210, "width": 0, "height": 80, "angle": 0,
+      "points": [[0, 0], [0, 40], [0, 80]],
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 4, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 13, "version": 1, "versionNonce": 13, "updated": 1,
+      "isDeleted": false,
+      "enter": { "with": true },
+      "joint": { "x": 0, "y": 0, "to": "walker" },
+      "motion": [{ "kind": "swing", "stiff": true, "going": true }] },
+    { "id": "other-leg", "type": "line", "frameId": "walk",
+      "x": 110, "y": 210, "width": 0, "height": 80, "angle": 0,
+      "points": [[0, 0], [0, 40], [0, 80]],
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 4, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 14, "version": 1, "versionNonce": 14, "updated": 1,
+      "isDeleted": false,
+      "enter": { "with": true },
+      "joint": { "x": 0, "y": 0, "to": "walker" },
+      "motion": [{ "kind": "swing", "offset": 0.5, "stiff": true, "going": true }] }
   ]
 }
 \`\`\`

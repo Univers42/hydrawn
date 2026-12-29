@@ -23,7 +23,8 @@ import {
  *
  * The first test is the arm of the design's §6. The second is the ten steps of the guide
  * in `rig.md`, done exactly as they are written there: change the one and the other is
- * wrong.
+ * wrong. The third is the guide's walk, the same way: a body and two legs, a click for
+ * each hip, two presets, and one act moved to a click.
  */
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -549,9 +550,9 @@ test("a figure drawn and rigged by the guide's ten steps waves, steps and talks 
     { kind: "swing", speed: "fast", amount: "small" },
   ]);
   expect(rigged[4]!.joint?.loose, "and trails a little").toBe(120);
-  expect(rigged[5]!.motion).toEqual([{ kind: "swing" }]);
+  expect(rigged[5]!.motion, "a leg is one stiff piece").toEqual([{ kind: "swing", stiff: true }]);
   expect(rigged[6]!.motion, "the other foot, on the other beat").toEqual([
-    { kind: "swing", offset: 0.5 },
+    { kind: "swing", offset: 0.5, stiff: true },
   ]);
   expect(rigged[7]!.motion).toEqual([{ kind: "talk" }]);
   expect(
@@ -634,4 +635,341 @@ test("a figure drawn and rigged by the guide's ten steps waves, steps and talks 
     `the mouth opens and shuts (${said.join(", ")})`,
   ).toBeGreaterThan(8);
   await rest(page);
+});
+
+/** Where the dark ink of a place on the canvas is: its four edges, or `null` for none. */
+function inkBox(
+  page: Page,
+  place: Box,
+): Promise<{ left: number; right: number; top: number; bottom: number } | null> {
+  return page.evaluate((place) => {
+    const canvas = document.querySelector("canvas")!;
+    const ratio = canvas.width / canvas.getBoundingClientRect().width;
+    const [width, height] = [Math.round(place.width * ratio), Math.round(place.height * ratio)];
+    const image = canvas
+      .getContext("2d")!
+      .getImageData(Math.round(place.x * ratio), Math.round(place.y * ratio), width, height);
+    let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let at = 0; at < image.data.length; at += 4) {
+      const [r, g, b, a] = image.data.subarray(at, at + 4);
+      if (!(a! > 128 && r! < 170 && g! < 170 && b! < 170)) continue;
+      const [x, y] = [(at / 4) % width, Math.floor(at / 4 / width)];
+      [left, right] = [Math.min(left, x), Math.max(right, x + 1)];
+      [top, bottom] = [Math.min(top, y), Math.max(bottom, y + 1)];
+    }
+    if (right < left) return null;
+    return {
+      left: place.x + left / ratio,
+      right: place.x + right / ratio,
+      top: place.y + top / ratio,
+      bottom: place.y + bottom / ratio,
+    };
+  }, place);
+}
+
+test("a figure drawn by hand walks to a click: its legs step only while its body travels, and it stands there as it was drawn", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const FRAME = { x: 440, y: 180, width: 660, height: 450 };
+  const BODY = { x: 560, y: 380, rx: 40, ry: 70 };
+  // On the body's line, at its foot: where each leg is drawn from.
+  const HIPS = [
+    { x: 548, y: 446 },
+    { x: 572, y: 446 },
+  ] as const;
+  const FEET = [
+    { x: 546, y: 560 },
+    { x: 574, y: 560 },
+  ] as const;
+  // Where the body is told to go: as high as it is, and well to the right.
+  const THERE = { x: 900, y: 380 };
+  const PAPER = { x: 760, y: 250 };
+
+  const board = await openBoard(page, "rig-by-hand");
+
+  // 1. A scene: the Frame tool, dragged.
+  await pickTool(page, "Frame");
+  await drag(board, [
+    { x: FRAME.x, y: FRAME.y },
+    { x: FRAME.x + FRAME.width / 2, y: FRAME.y + FRAME.height / 2 },
+    { x: FRAME.x + FRAME.width, y: FRAME.y + FRAME.height },
+  ]);
+  const frame = (await sceneElements(page)).find((element) => element.type === "frame");
+  expect(frame, "a frame was drawn").toBeDefined();
+
+  // 2. Draw: a body, a loop; and two legs, each from the hip down.
+  await pickTool(page, "Draw");
+  await drag(board, loop(BODY.x, BODY.y, BODY.rx, BODY.ry));
+  await drag(board, line(HIPS[0], FEET[0], 30));
+  await drag(board, line(HIPS[1], FEET[1], 30));
+  const drawn = await strokes(page);
+  expect(drawn.length, "a body and two legs").toBe(3);
+  const [body, legOne, legTwo] = drawn;
+
+  // 3. Select. Each leg in turn: click it, "Place its joint", click its hip — the end of
+  //    it that is on the body — and be done: Esc for the one, a click on the paper for
+  //    the other. Then its preset: Walk, and Walk, other foot.
+  await pickTool(page, "Select");
+  const legs = [
+    { leg: legOne!, hip: HIPS[0], foot: FEET[0], walk: "Walk", done: "Escape" },
+    { leg: legTwo!, hip: HIPS[1], foot: FEET[1], walk: "Walk, other foot", done: "paper" },
+  ] as const;
+  for (const { leg, hip, foot, walk, done } of legs) {
+    await click(board, { x: (hip.x + foot.x) / 2, y: 510 });
+    expect(await selection(page), "a leg, by a click on it").toEqual([leg.id]);
+    await button(page, "Place its joint").click();
+    await expect(hint(page)).toHaveText("Click where it turns — Esc to cancel");
+    await click(board, hip);
+    await expect(
+      hint(page),
+      "the hip is the end of the stroke: the board asks whether there is a knee",
+    ).toHaveText("Its joint is on that end. Click the next joint along it — Esc to finish");
+    if (done === "Escape") await page.keyboard.press("Escape");
+    else await click(board, PAPER);
+    await expect(hint(page)).toHaveCount(0);
+    expect(await selection(page), "the leg is still what is selected").toEqual([leg.id]);
+    await expect(rows(page, "Its joint")).toContainText("pinned to the stroke under it");
+    await preset(page, walk).click();
+    // The rows under the preset say what it wrote, and any of it can be changed.
+    await expect(
+      pick(rows(page, "How it bends"), "Not at all"),
+      "a leg does not bend",
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      rows(page, "What it keeps doing").getByRole("checkbox", {
+        name: "Only while it is going somewhere",
+      }),
+      "and steps only while it is going somewhere",
+    ).toBeChecked();
+  }
+  expect((await strokes(page)).length, "nothing was cut: a leg here has no knee").toBe(3);
+
+  // 4. The body: "+ Add an act"; After 1.5 s, so that it sets off once the legs are
+  //    drawn — an act counts from when its own thing arrived, and the body is drawn
+  //    first; over 2 s; then "Move it to…" and a click where it is to go.
+  await click(board, { x: BODY.x - BODY.rx, y: BODY.y });
+  expect(await selection(page), "the body, by a click on its line").toEqual([body!.id]);
+  await button(page, "+ Add an act").click();
+  const act = rows(page, "Act 1");
+  await act.getByLabel("After, in seconds").fill("1.5");
+  await act.getByLabel("After, in seconds").press("Enter");
+  await act.getByLabel("Over, in seconds").fill("2");
+  await act.getByLabel("Over, in seconds").press("Enter");
+  await pick(act, "Move it to…").click();
+  await expect(hint(page)).toHaveText("Click where it goes — Esc to cancel");
+  await click(board, THERE);
+  await expect(hint(page)).toHaveCount(0);
+  await expect.poll(async () => (await strokes(page))[0]!.acts?.[0]?.dx ?? 0).not.toBe(0);
+
+  // The document: two legs pinned to the body at their hips, walking on opposite beats;
+  // and one act on the body that puts its middle on the click.
+  const [walker, one, other] = await strokes(page);
+  expect([one!.joint?.to, other!.joint?.to], "both legs are pinned to the body").toEqual([
+    body!.id,
+    body!.id,
+  ]);
+  for (const [index, leg] of [one!, other!].entries()) {
+    const hip = jointOf(leg);
+    expect(
+      Math.hypot(hip.x - HIPS[index]!.x, hip.y - HIPS[index]!.y),
+      "its hip is where it was clicked",
+    ).toBeLessThan(6);
+  }
+  expect(one!.motion, "Walk").toEqual([{ kind: "swing", stiff: true, going: true }]);
+  expect(other!.motion, "Walk, other foot").toEqual([
+    { kind: "swing", offset: 0.5, stiff: true, going: true },
+  ]);
+  expect(walker!.joint, "the body has no joint: its place is its middle").toBeUndefined();
+  const moved = walker!.acts![0]!;
+  expect([moved.at, moved.over], "after 1.5 s, over 2 s").toEqual([1500, 2000]);
+  const middle = { x: walker!.x + walker!.width / 2, y: walker!.y + walker!.height / 2 };
+  const [across, down] = [moved.dx ?? 0, moved.dy ?? 0];
+  expect(
+    Math.hypot(middle.x + across - THERE.x, middle.y + down - THERE.y),
+    `the act puts its middle on the click: ${across} across and ${down} down from ${middle.x}, ${middle.y}`,
+  ).toBeLessThan(1);
+  expect(across, "which is a long way to the right").toBeGreaterThan(300);
+  expect(
+    (await strokes(page)).map((each) => each.enter),
+    "every entrance is as it came",
+  ).toEqual([undefined, undefined, undefined]);
+
+  // Shown at once: the body is drawn where it was sent, in its frame, and the legs with
+  // it. The next press on the board lets that pose go.
+  const inside = {
+    x: FRAME.x + 12,
+    y: FRAME.y + 12,
+    width: FRAME.width - 24,
+    height: FRAME.height - 24,
+  };
+  // Three strips across the scene, at the height of: the body, above its hips; the
+  // legs half way down; and the feet.
+  const strip = (top: number, bottom: number): Box => ({
+    x: inside.x,
+    y: top,
+    width: inside.width,
+    height: bottom - top,
+  });
+  const bodyStrip = strip(BODY.y - BODY.ry - 14, HIPS[0].y - 10);
+  const kneeStrip = strip(HIPS[0].y + 45, HIPS[0].y + 65);
+  const feetStrip = strip(FEET[0].y - 30, FEET[0].y + 10);
+  await painted(page);
+  const posed = await inkBox(page, bodyStrip);
+  expect(
+    Math.abs((posed!.left + posed!.right) / 2 - THERE.x),
+    "shown at once where it was sent",
+  ).toBeLessThan(4);
+
+  // 5. "Play this scene", at the foot of the section — straight away: the body is still
+  //    selected and still shown where it was sent, and Play lets that pose go. The
+  //    figure is drawn, sets off, and is seen to arrive — the scene is not over before
+  //    what happens once in it has happened — and then the board is the drawing again.
+  expect(await selection(page), "the click that sent it left it selected").toEqual([body!.id]);
+  const play = button(page, "Play this scene");
+  await play.click();
+  await expect(button(page, "Stop"), "the button stops it while it plays").toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        const now = await inkBox(page, bodyStrip);
+        return now ? Math.round(Math.abs((now.left + now.right) / 2 - THERE.x)) : -1;
+      },
+      {
+        message: "played: the body gets to where it was sent before the scene is over",
+        timeout: 12_000,
+        intervals: [50],
+      },
+    )
+    .toBeLessThan(4);
+  await expect(play, "and the show ends by itself").toBeVisible({ timeout: 10_000 });
+  // A press on the bare paper lets go of the selection, and the section goes with it:
+  // Play is there for a thing that is selected (the note under step 5 of the guide).
+  await click(board, PAPER);
+  expect(await selection(page)).toEqual([]);
+  await expect(play, "nothing selected: no Animate section, and no Play").toHaveCount(0);
+  await painted(page);
+
+  // As it is drawn: where its body is, and where its legs are at two heights.
+  const still = {
+    body: (await inkBox(page, bodyStrip))!,
+    knees: (await inkBox(page, kneeStrip))!,
+    feet: (await inkBox(page, feetStrip))!,
+  };
+  expect(
+    Math.abs((still.body.left + still.body.right) / 2 - BODY.x),
+    "at rest again: the body is where it was drawn",
+  ).toBeLessThan(4);
+  const sameAs = (
+    now: { left: number; right: number } | null,
+    then: { left: number; right: number },
+    shifted: number,
+    by = 2,
+  ) =>
+    now !== null &&
+    Math.abs(now.left - then.left - shifted) <= by &&
+    Math.abs(now.right - then.right - shifted) <= by;
+
+  // The same show, moment by moment (`setPlayback`, the call the player makes).
+  const [plan] = await page.evaluate(() => window.__drawEngine!.scenePlan());
+  expect(
+    plan!.drawMs + plan!.holdMs,
+    "the scene lasts until the walk is done: 1.5 s and 2 s after the body arrived",
+  ).toBeGreaterThan(3500);
+  const moments: {
+    t: number;
+    body: Awaited<ReturnType<typeof inkBox>>;
+    knees: Awaited<ReturnType<typeof inkBox>>;
+    feet: Awaited<ReturnType<typeof inkBox>>;
+  }[] = [];
+  for (let t = 0; t <= plan!.drawMs + 1500 + 2000 + 1200; t += 50) {
+    await show(page, frame!.id, t);
+    moments.push({
+      t,
+      body: await inkBox(page, bodyStrip),
+      knees: await inkBox(page, kneeStrip),
+      feet: await inkBox(page, feetStrip),
+    });
+  }
+  await rest(page);
+
+  // It is drawn where it stands, legs and all, and stands there a moment before it sets
+  // off. (A leg begins its first step a few frames before the body has gone a pixel:
+  // an act eases in.)
+  const leaves = moments.findIndex(
+    ({ t, body }) => t >= plan!.drawMs && !sameAs(body, still.body, 0, 1),
+  );
+  expect(leaves, "the body sets off after all of it is drawn").toBeGreaterThan(0);
+  const setOff = moments[leaves - 1]!;
+  const standing = moments.filter(({ t }) => t >= plan!.drawMs && t <= setOff.t - 150);
+  expect(
+    standing.length,
+    `it stands whole before it sets off: drawn by ${plan!.drawMs} ms, off at ${setOff.t}`,
+  ).toBeGreaterThan(2);
+  const edges = (box: { left: number; right: number } | null) =>
+    box ? `${Math.round(box.left)} to ${Math.round(box.right)}` : "nothing";
+  for (const { t, body, knees, feet } of standing) {
+    expect(sameAs(body, still.body, 0, 1), `at ${t} ms it stands where it was drawn`).toBe(true);
+    expect(
+      sameAs(feet, still.feet, 0),
+      `at ${t} ms, standing: its feet are as drawn (${edges(feet)}, drawn ${edges(still.feet)})`,
+    ).toBe(true);
+    expect(
+      sameAs(knees, still.knees, 0),
+      `at ${t} ms, standing: its legs are as drawn (${edges(knees)}, drawn ${edges(still.knees)})`,
+    ).toBe(true);
+  }
+  // It ends on the click, and stays.
+  const last = moments.map(({ body }) => !sameAs(body, still.body, across, 1)).lastIndexOf(true);
+  const arrived = moments[last + 1];
+  expect(arrived, "the body ends where it was sent, and stays").toBeDefined();
+  expect(
+    Math.abs((arrived!.body!.left + arrived!.body!.right) / 2 - THERE.x),
+    "on the click, across",
+  ).toBeLessThan(4);
+  expect(
+    Math.abs(arrived!.body!.top - still.body.top - down),
+    "and as high as the click",
+  ).toBeLessThan(2);
+  expect(
+    arrived!.t - setOff.t,
+    `the walk is the act: ${setOff.t} to ${arrived!.t} ms`,
+  ).toBeGreaterThan(1200);
+  expect(arrived!.t - setOff.t).toBeLessThanOrEqual(2050);
+
+  // While it travels its feet step: apart and together, more than once. Nothing told
+  // them when: they are pinned to the body and it is the body that goes.
+  const wide = still.feet.right - still.feet.left;
+  const widths = moments
+    .filter(({ t }) => t > setOff.t && t < arrived!.t)
+    .map(({ feet }) => (feet ? feet.right - feet.left : 0));
+  let [strides, together] = [0, true];
+  for (const width of widths) {
+    if (together && width > wide + 15) [strides, together] = [strides + 1, false];
+    else if (!together && width < wide + 6) together = true;
+  }
+  expect(
+    strides,
+    `its feet go apart and together as it goes (${widths.map(Math.round).join(" ")}, of ${Math.round(wide)} standing)`,
+  ).toBeGreaterThanOrEqual(2);
+  expect(Math.max(...widths), "a real stride").toBeGreaterThan(wide + 40);
+
+  // And only while it travels. Once it is there its legs are where a figure drawn at
+  // rest and shifted by the act would have them: at the knees and at the feet, to two
+  // pixels — a leg still a degree into its swing is two off at the foot. (The body is
+  // within a pixel of its place a few frames before the act is done, as it eases out;
+  // the legs come to rest with the act.)
+  const there = moments.filter(({ t }) => t >= arrived!.t + 150);
+  expect(there.length, "moments after it arrived").toBeGreaterThan(10);
+  for (const { t, body, knees, feet } of there) {
+    expect(sameAs(body, still.body, across, 1), `at ${t} ms the body stays`).toBe(true);
+    expect(
+      sameAs(feet, still.feet, across),
+      `at ${t} ms its feet are as drawn, moved ${Math.round(across)} (${edges(feet)}, drawn ${edges(still.feet)})`,
+    ).toBe(true);
+    expect(
+      sameAs(knees, still.knees, across),
+      `at ${t} ms its legs are as drawn, moved ${Math.round(across)} (${edges(knees)}, drawn ${edges(still.knees)})`,
+    ).toBe(true);
+  }
 });
