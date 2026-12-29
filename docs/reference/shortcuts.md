@@ -44,7 +44,8 @@ Escape:
 
 - **picking** — a button of the Animate section has asked for a click on the board
   (`canvasPick.ts`, `docs/reference/rig.md` › "Picking a place on the board");
-- a scene **played from the panel** ("Play this scene").
+- a scene **played from the panel** ("Play this scene"), or a moment of one looked at
+  from the slider beside it.
 
 `onPickKeydown` is the first thing the chrome root's capture-phase `onkeydown` asks, and
 it stops the key there. It has to be ahead of the engine: with the keys on the board —
@@ -206,13 +207,16 @@ Seventeen overlays in this app. Fifteen focus themselves on open and hand it bac
 | `DrawMermaidModal`     | the textarea       | the board                                                                       |
 | `VectorizeDialog`      | the card           | the board — whatever opened it (the canvas menu or the palette) is gone by then |
 | the panel's board tab  | the first scene    | the board or the menu's trigger — see below                                     |
+| `DrawVideoModal`       | the script field   | the board or the menu's trigger — see below                                     |
 | `InspectorColorPicker` | the picker         | the text being typed, else the board                                            |
 | `InspectorFontPicker`  | the search field   | the text being typed, else the board                                            |
 | `CollabInvite`         | the name field     | the board — and it keeps the focus inside itself until it is answered           |
 | `ConfirmDialog`        | Cancel             | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
 
 Either Share dialog puts the focus in its name field instead, for someone who has never
-chosen a name (`OwnProfileRow.svelte`).
+chosen a name (`OwnProfileRow.svelte`). The board tab lands on its first scene that is on
+screen: with the Scenes section folded — as it is on the Script step — the tab itself
+takes the focus, and the panel is put back at its top.
 
 The export, templates, share, AI-connect, mermaid and path overlays are opened from the main menu by
 `pick`, which runs the action and _then_ closes the menu (`:91-95`), so the menu is on its

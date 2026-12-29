@@ -67,6 +67,12 @@ export interface RenderDeps {
   /** The engine's `clearPlayback`. */
   clear: () => void;
   /**
+   * The engine's `sceneReady`: whether scene `frameId` can be shown whole, every picture
+   * in it decoded. A poll: each asking gets a few more of its pictures, and of the scene
+   * after it, under way (`scenePlayer.ts` › `PlayerDeps.ready`).
+   */
+  ready: (frameId: string) => boolean;
+  /**
    * Resolves once the board has painted what it was last told to show. `moved`: the
    * camera changed for this shot. The engine paints a moving camera quickly and roughly
    * and comes back for the full picture once it is still (`docs/reference/rendering.md`),
@@ -115,8 +121,13 @@ export async function renderVideo(
   let last: CameraLike | null = null;
   try {
     for (const shot of shots) {
-      if (deps.cancelled()) break;
       const scene = scenes[shot.index]!;
+      // A picture not decoded yet is a faint box on the board, and would be one in the
+      // video. Nothing of a scene is shown, and no picture taken, until it is whole: a
+      // frame goes by at each asking. The wait is nobody's time — the video's clock is
+      // the count of pictures taken.
+      while (!deps.cancelled() && !deps.ready(scene.frameId)) await deps.painted(false);
+      if (deps.cancelled()) break;
       const camera =
         shot.kind === "fly"
           ? wayTo(shot.index).at(easeInOutCubic(shot.at))

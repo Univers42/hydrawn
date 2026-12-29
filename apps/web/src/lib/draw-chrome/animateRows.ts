@@ -24,6 +24,7 @@ import {
   type MotionAmount,
   type MotionKind,
 } from "@osionos/draw-engine/types";
+import type { SceneVoiceHost } from "../sound/voiceHost.ts";
 import type { PickRequest, Picking } from "./canvasPick.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
 
@@ -42,6 +43,27 @@ export interface AnimateHost {
   shownAct: number | null;
   /** Shows the selection as it is when act `index` is done; `null` puts the picture back. */
   onPreviewAct: (index: number | null, draft?: ActPatch) => void;
+  /** Play, and the slider, at the top of a scene's rows; unset where nothing plays. */
+  play?: ScenePlayHost | undefined;
+  /** The scene's voice row (`SceneVoiceRow.svelte`); unset where no voice can be given. */
+  voice?: SceneVoiceHost | undefined;
+}
+
+/**
+ * What `ScenePlayRow.svelte` shows and forwards: the scene the selection is — a frame —
+ * or is in, whether it is being played where it stands, and the moment of it on the
+ * board. The board's holder has all of it (`DrawSurface.svelte`), as it has the picking.
+ */
+export interface ScenePlayHost {
+  /** That scene and how long it lasts by the engine's plan; `null` when there is none. */
+  scene: { frameId: string; lengthMs: number } | null;
+  playing: boolean;
+  /** The moment of that scene on the board, in milliseconds; `null` at rest. */
+  at: number | null;
+  /** Plays the scene from its start, or stops it. */
+  onPlay: (frameId: string) => void;
+  /** Looks at a moment of it; `null` lets the moment go. */
+  onScrub: (frameId: string, tMs: number | null) => void;
 }
 
 // --- Motions ----------------------------------------------------------------------------

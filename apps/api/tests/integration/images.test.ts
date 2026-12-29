@@ -218,3 +218,77 @@ describe("a picture is sent once per image", () => {
     expect((await board(slug))[0]?.dataUrl).toBe(PNG);
   });
 });
+
+describe("a scene's voice is big bytes too", () => {
+  /**
+   * A frame's `sound` is carried as an image's picture is (`BLOB_FIELDS`): it comes back
+   * after a reload, it is kept out of the board's own document, and a client sends it
+   * once. The one difference: a voice can be recorded again or taken away, so the server
+   * keeps a sound only for the take the scene still names.
+   */
+  const SOUND = "data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYEC";
+  const RETAKE = "data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYEC";
+  const voice = (id: string) => ({ voice: { id, ms: 4200, env: "AAECAwQ=" } });
+  const scene = (patch: Record<string, unknown>) =>
+    element({ id: "scene", type: "frame", ...patch } as never);
+  const board = async (slug: string) =>
+    (
+      (await app.inject({ method: "GET", url: `/v1/boards/${slug}` })).json() as {
+        scene: {
+          elements: { id: string; name?: string; sound?: string; scene?: { voice?: object } }[];
+        };
+      }
+    ).scene.elements;
+
+  it("comes back after a reload, and is kept out of the board's own document", async () => {
+    const slug = await createBoard(app);
+    const saved = await patch(slug, [scene({ scene: voice("t1"), sound: SOUND })]);
+    expect(saved.statusCode).toBe(200);
+
+    const [narrated] = await board(slug);
+    expect(narrated?.sound).toBe(SOUND);
+    expect(narrated?.scene).toEqual(voice("t1"));
+
+    const stored = await harness.db.collection("boards").findOne({ slug });
+    expect(JSON.stringify(stored), "the sound is inside the board's document").not.toContain(SOUND);
+    expect(await harness.db.collection("pictures").countDocuments({ dataUrl: SOUND })).toBe(1);
+  });
+
+  it("keeps the sound it has when the scene is renamed without one", async () => {
+    const slug = await createBoard(app);
+    await patch(slug, [scene({ scene: voice("t1"), sound: SOUND })]);
+    await patch(slug, [scene({ scene: voice("t1"), name: "Opening", version: 2 })]);
+
+    const [renamed] = await board(slug);
+    expect(renamed?.name).toBe("Opening");
+    expect(renamed?.sound, "the rename lost the voice").toBe(SOUND);
+  });
+
+  it("never gives a retake the take before it, and takes the retake's own when it comes", async () => {
+    const slug = await createBoard(app);
+    await patch(slug, [scene({ scene: voice("t1"), sound: SOUND })]);
+    // The retake's small part arrives first; its bytes follow.
+    await patch(slug, [scene({ scene: voice("t2"), version: 2 })]);
+    expect((await board(slug))[0]?.sound, "the first take played as the second").toBeUndefined();
+
+    await patch(slug, [scene({ scene: voice("t2"), version: 2, sound: RETAKE })]);
+    expect((await board(slug))[0]?.sound).toBe(RETAKE);
+  });
+
+  it("drops the sound with the voice", async () => {
+    const slug = await createBoard(app);
+    await patch(slug, [scene({ scene: voice("t1"), sound: SOUND })]);
+    await patch(slug, [scene({ version: 2 })]);
+    const [silent] = await board(slug);
+    expect(silent?.sound).toBeUndefined();
+    expect(silent?.scene).toBeUndefined();
+  });
+
+  it("refuses what is not a sound", async () => {
+    const slug = await createBoard(app);
+    for (const sound of ["javascript:alert(1)", "data:image/png;base64,AAAA", "https://x.test/a"]) {
+      const refused = await patch(slug, [scene({ scene: voice("t1"), sound })]);
+      expect(refused.statusCode, sound).toBe(400);
+    }
+  });
+});

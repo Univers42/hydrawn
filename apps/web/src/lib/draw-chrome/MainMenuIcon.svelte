@@ -23,6 +23,7 @@
     | "play"
     | "route"
     | "spark"
+    | "film"
     | "gallery";
 
   let { name }: { name: MenuIconName } = $props();
@@ -114,6 +115,14 @@
       paths: [
         "M10 4l1.8 4.7l4.7 1.8l-4.7 1.8l-1.8 4.7l-1.8 -4.7l-4.7 -1.8l4.7 -1.8z",
         "M18 14l.8 2.2l2.2 .8l-2.2 .8l-.8 2.2l-.8 -2.2l-2.2 -.8l2.2 -.8z",
+      ],
+    },
+    // Ours, for "New video…": a picture with a play mark in it.
+    film: {
+      width: 1.5,
+      paths: [
+        "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
+        "M10 9v6l5 -3z",
       ],
     },
     // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.

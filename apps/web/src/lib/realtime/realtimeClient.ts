@@ -13,6 +13,7 @@ import {
   type ChosenProfile,
   type CursorShape,
 } from "./collabProfile.ts";
+import { roomFrames } from "./liveBroadcast.ts";
 import { SMALL_ROOM, answersJoin, cursorInterval, presenceReplyDelay } from "./roomPacing.ts";
 import {
   authFrame,
@@ -140,6 +141,10 @@ export type RealtimeMessage<T extends StampedElement> =
    * over the relay's 64 KiB never arrives, so `to` reads the copy instead (the public
    * build, `sharing/storedCopy.ts`). Additive, like `present`: an old peer never sends it,
    * and ignores it.
+   *
+   * `to` is {@link EVERYONE} when it is for the whole room: the stored copy — the server's
+   * or the online one — now holds big bytes no frame could carry, a picture or a scene's
+   * voice (`liveBroadcast.ts` › `FRAME_BLOB_CHARS`).
    */
   | { type: "stored"; clientId: string; to: string }
   /**
@@ -150,6 +155,9 @@ export type RealtimeMessage<T extends StampedElement> =
   | { type: "chat"; clientId: string; message: unknown }
   /** For `to`, who joined: what was said before they came — see `ChatSession.joined`. */
   | { type: "chat-sync"; clientId: string; to: string; messages: unknown[] };
+
+/** A `stored` message's `to` when it is for everyone in the room. No client id is this. */
+export const EVERYONE = "*";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -585,7 +593,10 @@ export class RealtimeChannel<T extends StampedElement> {
     this.sendPresence();
   }
 
-  /** Tells `to`, who joined, that the online copy now has what this client had. */
+  /**
+   * Tells `to` — someone who joined, or {@link EVERYONE} — that the stored copy now has
+   * what this client had.
+   */
   sendStored(to: string): void {
     void this.send({ type: "stored", clientId: this.profile.clientId, to });
   }
@@ -600,12 +611,18 @@ export class RealtimeChannel<T extends StampedElement> {
     void this.send({ type: "chat-sync", clientId: this.profile.clientId, to, messages });
   }
 
+  /**
+   * Sends peers a patch — as several frames when one would be over what the relay carries
+   * (`roomFrames`): it drops a publish over 65,536 bytes without a word.
+   */
   sendPatch(patch: ScenePatch<T>): void {
-    void this.send({
-      type: "patch",
-      clientId: this.profile.clientId,
-      patch,
-    });
+    for (const part of roomFrames(patch)) {
+      void this.send({
+        type: "patch",
+        clientId: this.profile.clientId,
+        patch: part,
+      });
+    }
   }
 
   /** Says what this client now holds, and keeps saying it — see `PRESENCE_HEARTBEAT_MS`. */
@@ -943,7 +960,9 @@ export class RealtimeChannel<T extends StampedElement> {
     } else if (msg.type === "patch") {
       this.patchListeners.forEach((fn) => fn(msg.patch));
     } else if (msg.type === "stored") {
-      if (msg.to === this.profile.clientId) this.storedListeners.forEach((fn) => fn(msg.clientId));
+      if (msg.to === this.profile.clientId || msg.to === EVERYONE) {
+        this.storedListeners.forEach((fn) => fn(msg.clientId));
+      }
     } else if (msg.type === "chat") {
       this.chatListeners.forEach((fn) => fn(msg.message));
     } else if (msg.type === "chat-sync") {

@@ -23,6 +23,26 @@ const PUBLIC = process.env.E2E_MODE === "public";
 // browser suite could not start while the dev stack — which the editor-inspector needs —
 // was up, and failed with "port already in use" rather than anything about the tests. The
 // public run has a port of its own, so neither reuses the other's server.
+/**
+ * `E2E_BROWSER=webkit` runs the specs it is given in the image's WebKit instead of
+ * Chromium — for the phone and tablet specs, which name their own screens. It is the
+ * engine Safari is built on and **not** Safari on an iPad: no pencil, no real microphone,
+ * no hardware encoder, and none of iOS's rules about memory and sleeping tabs
+ * (`docs/reference/device-checklist.md`). CI installs Chromium only and never sets this.
+ *
+ * `E2E_BROWSER=firefox` does the same in the image's Firefox: the third engine a person
+ * may open the app in. It has no phone emulation (`isMobile`), so a spec that asks for
+ * one fails there by the rig and not by the app.
+ */
+const DEVICE =
+  devices[
+    process.env.E2E_BROWSER === "webkit"
+      ? "Desktop Safari"
+      : process.env.E2E_BROWSER === "firefox"
+        ? "Desktop Firefox"
+        : "Desktop Chrome"
+  ];
+
 const PORT = Number(process.env.E2E_PORT ?? (PUBLIC ? 5474 : 5473));
 const HOST = process.env.E2E_HOST ?? "127.0.0.1";
 const BASE_URL = process.env.E2E_BASE_URL ?? `http://${HOST}:${PORT}`;
@@ -72,7 +92,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["list"]] : [["list"]],
   use: {
     baseURL: BASE_URL,
-    ...devices["Desktop Chrome"],
+    ...DEVICE,
     // Fixed so a measurement in screen pixels means the same thing on every machine.
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 1,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MENU_SHORTCUTS, menuShortcuts } from "./mainMenu.ts";
+import { MENU_SHORTCUTS, OPEN_FILE_TYPES, menuShortcuts } from "./mainMenu.ts";
 
 /**
  * The main menu's keyboard shortcuts.
@@ -38,5 +38,13 @@ describe("menuShortcuts", () => {
     expect(MENU_SHORTCUTS.present).toBe("Ctrl+Alt+P");
     expect(MENU_SHORTCUTS.help).toBe("?");
     expect(MENU_SHORTCUTS.snap).toBe("Alt+S");
+  });
+});
+
+describe("OPEN_FILE_TYPES", () => {
+  it("offers the files the engine can open, and not one it cannot", () => {
+    // The engine reads its own format and nothing else (`export/json.rs` ›
+    // `elements_from_json`). `.excalidraw` was offered and opened as nothing.
+    expect(OPEN_FILE_TYPES.split(",")).toEqual([".osidraw", ".json"]);
   });
 });

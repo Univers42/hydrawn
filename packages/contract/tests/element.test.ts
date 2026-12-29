@@ -5,6 +5,7 @@ import * as contract from "../src/index.ts";
 import {
   MAX_IMAGE_DATA_URL_LENGTH,
   MAX_POINTS_PER_ELEMENT,
+  MAX_SOUND_DATA_URL_LENGTH,
   MAX_TEXT_LENGTH,
 } from "../src/limits.ts";
 import { element } from "./factory.ts";
@@ -345,6 +346,91 @@ describe("playback: an element's entrance and a frame's timing as a scene", () =
       expect(drawElementSchema.safeParse({ ...frame, scene }).success, JSON.stringify(scene)).toBe(
         false,
       );
+    }
+  });
+
+  it("carries a scene's voice through: the small part on its scene, the sound beside it", () => {
+    const voice = { id: "take-1", ms: 4200, env: "AAECAwQ=", gain: 250, from: 100, to: 4000 };
+    const sound = "data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibQ==";
+    const narrated = drawElementSchema.parse({ ...frame, scene: { voice }, sound });
+    expect(narrated.scene).toEqual({ voice });
+    expect(narrated.sound).toBe(sound);
+    // The least a voice says: which take, and how long.
+    expect(
+      drawElementSchema.parse({ ...frame, scene: { voice: { id: "t", ms: 1 } } }).scene,
+    ).toEqual({ voice: { id: "t", ms: 1 } });
+    // A frame nobody narrated says nothing of one, as before.
+    expect("sound" in drawElementSchema.parse(frame)).toBe(false);
+
+    for (const bad of [
+      { id: "", ms: 10 },
+      { id: "x".repeat(65), ms: 10 },
+      { ms: 10 },
+      { id: "t" },
+      { id: "t", ms: 0 },
+      { id: "t", ms: 600_001 },
+      { id: "t", ms: 10.5 },
+      { id: "t", ms: 10, env: "not base64!" },
+      { id: "t", ms: 10, env: "A".repeat(40_001) },
+      { id: "t", ms: 10, gain: 9 },
+      { id: "t", ms: 10, gain: 801 },
+      { id: "t", ms: 10, from: -1 },
+      { id: "t", ms: 10, to: 600_001 },
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...frame, scene: { voice: bad } }).success,
+        JSON.stringify(bad).slice(0, 60),
+      ).toBe(false);
+    }
+  });
+
+  it("takes a sound that is a base64 data:audio URL and nothing else", () => {
+    for (const sound of [
+      "data:audio/webm;base64,AAAA",
+      "data:audio/mp4;base64,AAAA",
+      "data:audio/mpeg;base64,AA==",
+      "data:audio/x-m4a;base64,",
+    ]) {
+      expect(drawElementSchema.safeParse({ ...frame, sound }).success, sound).toBe(true);
+    }
+    for (const sound of [
+      "https://example.com/voice.webm",
+      "javascript:alert(1)",
+      "data:image/png;base64,AAAA",
+      "data:audio/webm,AAAA",
+      "data:audio/webm;codecs=opus;base64,AAAA",
+      "data:audio/webm;base64,AA===",
+      "data:audio/webm;base64,not base64",
+      7,
+    ]) {
+      expect(drawElementSchema.safeParse({ ...frame, sound }).success, String(sound)).toBe(false);
+    }
+    const over = `data:audio/webm;base64,${"A".repeat(MAX_SOUND_DATA_URL_LENGTH)}`;
+    expect(drawElementSchema.safeParse({ ...frame, sound: over }).success).toBe(false);
+  });
+
+  it("carries a scripted scene's sentence and its length from its words through", () => {
+    const scripted = { note: "Comment fait-on une carte de géographie ?", target: 2400 };
+    expect(drawElementSchema.parse({ ...frame, scene: scripted }).scene).toEqual(scripted);
+    const held = { ...scripted, hold: 3000, transition: "cut" };
+    expect(drawElementSchema.parse({ ...frame, scene: held }).scene).toEqual(held);
+    expect(drawElementSchema.parse({ ...frame, scene: { target: 0 } }).scene).toEqual({
+      target: 0,
+    });
+    const tooLong = "x".repeat(10_001);
+    for (const scene of [
+      { note: "" },
+      { note: 7 },
+      { note: tooLong },
+      { target: -1 },
+      { target: 2400.5 },
+      { target: 600_001 },
+      { target: "2400" },
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...frame, scene }).success,
+        JSON.stringify(scene).slice(0, 40),
+      ).toBe(false);
     }
   });
 

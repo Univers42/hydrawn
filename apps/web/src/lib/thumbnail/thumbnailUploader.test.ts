@@ -5,7 +5,10 @@ import { ThumbnailUploader } from "./thumbnailUploader.ts";
 const png = (size = 100): Blob => new Blob([new Uint8Array(size)], { type: "image/png" });
 
 function setup(
-  overrides: { render?: () => Promise<Blob | null>; upload?: () => Promise<void> } = {},
+  overrides: {
+    render?: (urgent: boolean) => Promise<Blob | null>;
+    upload?: () => Promise<void>;
+  } = {},
 ) {
   const render = vi.fn(overrides.render ?? (async () => png()));
   const upload = vi.fn(overrides.upload ?? (async () => undefined));
@@ -143,6 +146,30 @@ describe("ThumbnailUploader", () => {
 
     await uploader.flushNow();
     expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for the picture in idle time after a save, and at once when the tab is hidden", async () => {
+    const { render, uploader } = setup();
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(render).toHaveBeenLastCalledWith(false);
+    uploader.noteChanged();
+    await uploader.flushNow();
+    expect(render).toHaveBeenLastCalledWith(true);
+  });
+
+  it("a picture that cannot be whole at once is not uploaded, and is made in idle time after", async () => {
+    // Hidden with pictures still to decode: nothing whole to send yet.
+    const { render, upload, uploader } = setup({
+      render: async (urgent) => (urgent ? null : png()),
+    });
+    uploader.noteChanged();
+    await uploader.flushNow();
+    expect(upload).not.toHaveBeenCalled();
+    // Still out of date, so it is made the ordinary way: no save has to come first.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(render).toHaveBeenLastCalledWith(false);
+    expect(upload).toHaveBeenCalledTimes(1);
   });
 
   it("backfill uploads once for a board that has none", async () => {

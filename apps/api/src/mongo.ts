@@ -44,10 +44,11 @@ export interface BoardFields {
 export type BoardDoc = WithId<BoardFields>;
 
 /**
- * An element as it is kept: an image's picture replaced by `picture`, the key of the
- * document in `pictures` that holds it. See `boards/pictures.ts`.
+ * An element as it is kept: an image's picture replaced by `picture`, and a scene's sound
+ * by `voiceKey`, each the key of the document in `pictures` that holds the bytes. See
+ * `boards/pictures.ts`.
  */
-export type StoredElement = DrawElementDto & { picture?: string };
+export type StoredElement = DrawElementDto & { picture?: string; voiceKey?: string };
 
 /**
  * One picture, out of its board's document: a board is one document, and MongoDB's
@@ -59,6 +60,7 @@ export type StoredElement = DrawElementDto & { picture?: string };
 export interface PictureDoc {
   _id: string;
   boardId: ObjectId;
+  /** The bytes as their `data:` URL: a picture's, or a scene's sound. */
   dataUrl: string;
   createdAt: Date;
 }

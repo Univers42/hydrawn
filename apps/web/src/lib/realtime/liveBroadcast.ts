@@ -5,26 +5,112 @@
  * exported JSON and reports soft-deletes as `removed` ids on deltas, so the wire
  * needs synthesised tombstones and an explicit `order` when z-order drifted.
  */
+import {
+  BLOB_FIELDS,
+  blobKept,
+  blobsOf,
+  isNewer,
+  withoutBlobs,
+  type BlobBearer,
+} from "@drawnosaurus/contract";
 import { fillPictures, PictureLedger } from "../autosave/pictures.ts";
 import { SceneDiffTracker, type ScenePatch, type StampedElement } from "../autosave/sceneDiff.ts";
 import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
 
 /**
  * Each element a client has, by id, with its stamp: `[version, versionNonce]`, and for a
- * live image a third entry, 1 when it has its picture and 0 when it has not.
+ * live element that should carry big bytes — an image its picture, a narrated scene its
+ * sound — a third entry, 1 when it has them and 0 when it has not.
  *
  * Sent by whoever joins, so everyone already there can send what they lack — and back,
  * so they can do the same. See {@link LiveSceneBroadcaster.missing}.
  */
 export type Inventory = Record<string, readonly number[]>;
 
-const isLiveImage = (element: object): boolean => {
-  const { type, isDeleted } = element as { type?: string; isDeleted?: boolean };
-  return type === "image" && !isDeleted;
-};
+/**
+ * The longest big bytes that ride a frame, in characters of their `data:` URL.
+ *
+ * The relay drops a publish whose payload is over 65,536 bytes, unanswered
+ * (`packages/relay/src/relay.ts` › `MAX_PAYLOAD_BYTES`; the Rust relay does the same),
+ * and sealing writes a frame's bytes in base64, a third larger. Measured before this
+ * rule: a picture of 58,582 characters made a frame of 78,738, which never arrived — and
+ * its sender went on believing the room had it, so the next edit of the image reached
+ * everyone as an image with no picture, for good.
+ *
+ * So bytes over this are **held back**: the element goes without them, they go to the
+ * stored copy — the server, or the shared drawing's online copy — and the room is told to
+ * read it ({@link LiveSceneBroadcaster.takeHeldBack}). At the 32 kbit/s a voice is
+ * recorded at, this is the first five and a half seconds of one.
+ */
+export const FRAME_BLOB_CHARS = 30_000;
 
-const hasPicture = (element: object): boolean =>
-  (element as { dataUrl?: string }).dataUrl !== undefined;
+/**
+ * The most one patch frame carries, in bytes of its elements as JSON: sealed, 44,000
+ * bytes are about 58,900, which leaves the envelope and the order room under the relay's
+ * 65,536. A patch over it goes as several ({@link roomFrames}).
+ */
+export const ROOM_PATCH_BYTES = 44_000;
+
+const bearer = (element: object): BlobBearer => element as BlobBearer;
+
+/** Whether a live element is one that carries big bytes, and whether they are here. */
+function bigBytes(element: object): { expected: boolean; here: boolean } {
+  const { type, isDeleted, dataUrl, sound, scene } = bearer(element);
+  if (isDeleted) return { expected: false, here: false };
+  const image = type === "image";
+  const narrated = scene?.voice?.id !== undefined;
+  return {
+    expected: image || narrated,
+    here: (!image || dataUrl !== undefined) && (!narrated || sound !== undefined),
+  };
+}
+
+/** `element` without the big bytes too long for a frame, and whether any were. */
+function fitFrame<T extends object>(element: T): { sent: T; held: boolean } {
+  let sent = element;
+  for (const [field, bytes] of blobsOf(element)) {
+    if (bytes.length <= FRAME_BLOB_CHARS) continue;
+    if (sent === element) sent = { ...element };
+    delete (sent as BlobBearer)[field];
+  }
+  return { sent, held: sent !== element };
+}
+
+const utf8 = new TextEncoder();
+
+/**
+ * `patch` as the frames the relay will carry: its elements in order, as few frames as
+ * fit {@link ROOM_PATCH_BYTES} each, and its `order` on the last, when everything it
+ * names has gone. A patch that fits is returned as it is.
+ *
+ * An element bigger than a frame by itself — a freehand stroke of thousands of points —
+ * still goes, alone: the relay may drop it, and holding it back here would drop it for
+ * certain. ponytail: nothing tells the sender a frame was dropped; the stored copy has it,
+ * and a peer gets it when they next read that — on joining, reconnecting or reloading.
+ */
+export function roomFrames<T extends StampedElement>(
+  patch: ScenePatch<T>,
+  maxBytes: number = ROOM_PATCH_BYTES,
+): ScenePatch<T>[] {
+  const batches: T[][] = [];
+  let batch: T[] = [];
+  let size = 0;
+  for (const element of patch.elements) {
+    const bytes = utf8.encode(JSON.stringify(element)).length;
+    if (batch.length > 0 && size + bytes > maxBytes) {
+      batches.push(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(element);
+    size += bytes;
+  }
+  if (batch.length > 0 || batches.length === 0) batches.push(batch);
+  if (batches.length === 1) return [patch];
+  return batches.map((elements, at) =>
+    at === batches.length - 1 && patch.order ? { elements, order: patch.order } : { elements },
+  );
+}
 
 export interface SceneDeltaEvent {
   type: "osidraw-delta";
@@ -52,16 +138,26 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
    */
   private readonly live = new SceneMirror<T>();
   /**
-   * The pictures the room already has, left off what is sent to it — see
+   * The big bytes the room already has, left off what is sent to it — see
    * `autosave/pictures.ts`. Everyone in it loaded the board, or was sent it on joining.
    */
   private readonly pictures = new PictureLedger();
+  /**
+   * The big bytes held back from the room because no frame carries them: the stored copy
+   * was asked to take them and the room told to read it. Left off every later edit too,
+   * so moving a large photo is not one more fetch for everyone.
+   */
+  private readonly byStore = new PictureLedger();
+  /** Whether bytes were held back since {@link takeHeldBack} was last asked. */
+  private heldBack = false;
 
   /** Seed from the board load so the first stroke is a diff, not a full dump. */
   reset(elements: readonly T[]): void {
     this.live.replace(elements);
     this.tracker.reset(elements);
     this.pictures.reset(elements);
+    this.byStore.reset([]);
+    this.heldBack = false;
   }
 
   /**
@@ -112,24 +208,87 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
   /**
    * What peers do not have yet, marked as theirs. Null when they have everything.
    *
-   * Without the pictures they already have: moving a photo sent the photo to everyone,
-   * every time.
+   * Without the big bytes they already have: moving a photo sent the photo to everyone,
+   * every time. And without those too long for a frame ({@link FRAME_BLOB_CHARS}), which
+   * go by the stored copy — {@link takeHeldBack} then says so.
    */
   takePatch(now = Date.now(), nonce: () => number = secureNonce): ScenePatch<T> | null {
     const patch = this.tracker.diff(this.live.elements, now, nonce, this.live.lookup);
     if (!patch) return null;
     this.tracker.acknowledge(patch);
-    const elements = this.pictures.strip(patch.elements);
-    this.pictures.note(patch.elements);
+    const elements = this.forRoom(patch.elements);
     return patch.order ? { elements, order: patch.order } : { elements };
   }
 
   /**
-   * A peer's elements, each image that came without its picture given the one here: its
-   * sender left it off because the room had it.
+   * `elements` as the room is sent them: without the big bytes it has, without those the
+   * stored copy was already asked to carry, and without those no frame carries — which
+   * are noted as held back. The room is counted as having exactly what went.
+   */
+  private forRoom(elements: readonly T[]): T[] {
+    const fresh = this.byStore.strip(this.pictures.strip(elements));
+    const sent = fresh.map((element) => {
+      const fitted = fitFrame(element);
+      if (fitted.held) this.heldBack = true;
+      return fitted.sent;
+    });
+    this.pictures.note(sent);
+    // The store is asked to carry what was held back just now, bytes and all. Everything
+    // else is noted without bytes, which only ever makes it forget: a retake, or a voice
+    // taken away, ends what it carried for the take before (`PictureLedger.note`).
+    this.byStore.note(
+      fresh.map((element, at) => (sent[at] === element ? withoutBlobs(element) : element)),
+    );
+    return sent;
+  }
+
+  /**
+   * Whether big bytes were held back from the room since this was last asked: too long
+   * for a frame, so whoever sends has the stored copy take them and tells the room to
+   * read it (`realtime/heldBack.ts`). Asking forgets.
+   */
+  takeHeldBack(): boolean {
+    const held = this.heldBack;
+    this.heldBack = false;
+    return held;
+  }
+
+  /**
+   * A peer's elements, each that came without its big bytes given the ones here: its
+   * sender left them off because the room had them.
    */
   withPictures(elements: readonly T[]): T[] {
     return fillPictures(elements, this.live.lookup);
+  }
+
+  /**
+   * What this client takes of `elements`, a board read whole from the stored copy: a copy
+   * it has not got, or one newer than its own — and, of one that is older or the same,
+   * only the big bytes its own lacks (`blobKept`), on its own copy. The merge rule and
+   * the bytes rule the engine applies (`reconcile.ts`, `engine/clipboard.rs` ›
+   * `brings_picture`), so the page is handed what the engine keeps and nothing else.
+   *
+   * The stored copy is what was saved, and may be behind this screen by the second it
+   * takes an edit to be saved. Handed to the page whole, a copy older than an edit made
+   * here put that edit's element back as it was in the page's own record of the scene —
+   * and the save then had nothing to send for it.
+   */
+  taken(elements: readonly T[]): T[] {
+    const out: T[] = [];
+    for (const theirs of elements) {
+      const ours = this.live.lookup(theirs.id);
+      if (!ours || isNewer(theirs, ours)) {
+        out.push(theirs);
+        continue;
+      }
+      let filled: T | null = null;
+      for (const field of BLOB_FIELDS) {
+        const bytes = blobKept(field, bearer(filled ?? ours), bearer(theirs));
+        if (bytes !== undefined) filled = { ...(filled ?? ours), [field]: bytes };
+      }
+      if (filled) out.push(filled);
+    }
+    return out;
   }
 
   /** What this client has — see {@link Inventory}. Call after sending what is pending. */
@@ -137,7 +296,8 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
     const have: Record<string, number[]> = {};
     for (const element of this.tracker.knownElements()) {
       const stamp = [element.version, element.versionNonce];
-      if (isLiveImage(element)) stamp.push(hasPicture(element) ? 1 : 0);
+      const bytes = bigBytes(element);
+      if (bytes.expected) stamp.push(bytes.here ? 1 : 0);
       have[element.id] = stamp;
     }
     return have;
@@ -145,24 +305,38 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
 
   /**
    * What a peer with `have` lacks: whatever they have not got, or have an older copy
-   * of, or have without its picture — whole, pictures included. Deletions only of what
-   * they have. Call after sending what is pending, so it is all known here.
+   * of, or have without its big bytes — with those bytes when a frame carries them
+   * ({@link FRAME_BLOB_CHARS}), and otherwise without, held back for the stored copy to
+   * bring ({@link takeHeldBack}). Deletions only of what they have. Call after sending
+   * what is pending, so it is all known here.
    */
   missing(have: Inventory): T[] {
     const lacking: T[] = [];
     for (const element of this.tracker.knownElements()) {
       const theirs = have[element.id];
       if (!theirs) {
-        if (!element.isDeleted) lacking.push(element);
+        if (!element.isDeleted) lacking.push(this.fitted(element));
         continue;
       }
-      const [version = 0, nonce = 0, picture] = theirs;
+      const [version = 0, nonce = 0, bytes] = theirs;
       const newer =
         element.version > version || (element.version === version && element.versionNonce > nonce);
-      const pictureOnly = picture === 0 && isLiveImage(element) && hasPicture(element);
-      if (newer || pictureOnly) lacking.push(element);
+      const ours = bigBytes(element);
+      const bytesOnly = bytes === 0 && ours.expected && ours.here;
+      if (!newer && !bytesOnly) continue;
+      const sent = this.fitted(element);
+      // Nothing newer and no bytes a frame can bring: nothing worth a frame.
+      if (!newer && BLOB_FIELDS.every((field) => !(field in sent))) continue;
+      lacking.push(sent);
     }
     return lacking;
+  }
+
+  /** `element` as a frame carries it; bytes it cannot carry are noted as held back. */
+  private fitted(element: T): T {
+    const { sent, held } = fitFrame(element);
+    if (held) this.heldBack = true;
+    return sent;
   }
 
   /**

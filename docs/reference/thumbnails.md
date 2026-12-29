@@ -9,15 +9,32 @@ The gallery (`apps/web/src/lib/gallery/Gallery.svelte`) shows a picture of each 
    here, so a board open in three tabs uploads from the tab that was drawn in.
 2. `ThumbnailUploader` (`apps/web/src/lib/thumbnail/thumbnailUploader.ts`) waits 3 s for
    quiet, keeps uploads at least 10 s apart, and runs one at a time.
-3. It asks the engine for the picture: `engine.exportThumbnail()`. The engine owns the
-   size (at most 480 px on the long side, never enlarged) and leaves the scene out of the
-   PNG; the front passes no number (`exportParity.test.ts` enforces it).
-4. `PUT /v1/boards/:slug/thumbnail` with `Content-Type: image/png`. A hidden tab flushes at
-   once. A board with elements and no picture uploads once when it opens (backfill).
+3. It asks the engine for the picture **in idle time, a step at a time**
+   (`thumbnail/idleThumbnail.ts` › `idleThumbnail`, the engine's `thumbnailStep`): each
+   idle moment the browser offers, the engine decodes a few more of the board's pictures
+   or paints a few more elements, for at most 12 ms, and says "not yet" until the picture
+   is whole. **Never while the board is shown, recorded or exported**
+   (`draw-chrome/showBusy.ts`, told to the page by `DrawSurface`'s `onBusy`): it looks
+   again half a second later. The engine owns the size (at most 480 px on the long side,
+   never enlarged) and leaves the scene out of the PNG; the front passes no number but
+   how long a step may take (`exportParity.test.ts` enforces the rest).
+4. `PUT /v1/boards/:slug/thumbnail` with `Content-Type: image/png`. A tab being hidden
+   asks for the picture at once, in one call (`engine.exportThumbnail()`), **and only if
+   every picture on the board is already decoded** (`engine.picturesReady()`): otherwise
+   nothing is sent, the stored picture stays, and it is made the ordinary way afterwards. A
+   board with elements and no picture uploads once when it opens (backfill).
 5. The list and the board carry `thumbnailAt`; the card shows
    `GET /v1/boards/:slug/thumbnail?v=<thumbnailAt>`. It asks the store for that address
    (`BoardStore.thumbnail`) through `lib/gallery/cardPicture.ts`, which releases every
    address it was given: in the public build each is an object URL for a Blob in IndexedDB.
+
+**Why a step at a time.** It was one call, three seconds after a board opened. On a board
+of 490 vector pictures that call handed every picture to the browser to decode at once —
+no animation frame for 2.1 s, and 3 to 4.5 s if Play was pressed just then — and then
+painted the 476 that were not ready as faint boxes, so the gallery showed one scene and
+thirty-four grids of grey lines. Measured, with the cause isolated, in
+`docs/reference/rendering.md` › "Pictures, ahead of the scene that shows them"; held by
+`e2e/filmBudget.spec.ts`.
 
 ## The API
 
@@ -62,10 +79,16 @@ Leaving a board by any in-app navigation saves what is pending: the board page's
 
 Pictures are best effort and can be stale: a tab closed within 3 s of the last save leaves
 the previous picture; edits inside the 10 s spacing wait for it; a scene whose PNG exceeds
-512 KiB keeps its old picture (or none) because the upload is skipped. The gallery falls
+512 KiB keeps its old picture (or none) because the upload is skipped. A board of many
+pictures takes seconds of idle time to make one (3.1 s for 490, in the test browser), and
+an edit part-way starts it again; a tab hidden before then keeps the picture it had. Idle
+time is the browser's word: a hidden tab is given a step about once a second, and Safari,
+which has no `requestIdleCallback`, takes a 6 ms step every 50 ms whether idle or not. The gallery falls
 back to the badge alone when the image fails to load (`onerror`).
 
 Tests: `packages/contract/tests/thumbnail.test.ts`,
 `apps/api/tests/integration/thumbnails.test.ts`,
 `apps/web/src/lib/thumbnail/thumbnailUploader.test.ts`,
+`apps/web/src/lib/thumbnail/idleThumbnail.test.ts`, `e2e/thumbnailStep.spec.ts`,
+`e2e/filmBudget.spec.ts`,
 `apps/web/src/lib/gallery/cardPicture.test.ts`, `e2e/galleryThumbnail.spec.ts`.

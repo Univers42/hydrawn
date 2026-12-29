@@ -86,7 +86,7 @@ export interface BoardExport {
   scenes: readonly PlayerScene[];
   /** The board's canvas: what the engine paints. */
   canvas: HTMLCanvasElement;
-  deps: Pick<RenderDeps, "cameraFor" | "viewport" | "setCamera" | "show" | "clear">;
+  deps: Pick<RenderDeps, "cameraFor" | "viewport" | "setCamera" | "show" | "clear" | "ready">;
   onProgress: (fraction: number) => void;
   cancelled: () => boolean;
 }

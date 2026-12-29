@@ -22,6 +22,7 @@
   import { createShareSession } from "../sharing/shareSession.ts";
   import { StoredCopy } from "../sharing/storedCopy.ts";
   import { isUnsent, sharedLine, type SharedLine } from "../sharing/status.ts";
+  import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
 
   /**
@@ -166,8 +167,31 @@
   /** Torn down: a load still under way must not seed a page that is gone. */
   let destroyed = false;
 
+  /** Whether the board is being shown, recorded or exported: `DrawSurface` says. */
+  let surfaceBusy = false;
+
+  /**
+   * The gallery's picture. In idle time and a step at a time, and never while a show, a
+   * recording or an export runs (`idleThumbnail.ts`): made in one call it stopped a heavy
+   * board for seconds, three seconds after it opened. `urgent` — the tab is being hidden
+   * — makes it at once, and only if every picture on the board is already decoded: a
+   * thumbnail with a picture's faint box in it is worse than the one before.
+   */
+  function renderThumbnail(urgent: boolean): Promise<Blob | null> {
+    const from = engine;
+    if (from === null) return Promise.resolve(null);
+    if (urgent) return from.picturesReady() ? from.exportThumbnail() : Promise.resolve(null);
+    return idleThumbnail({
+      step: (budgetMs) => from.thumbnailStep(budgetMs),
+      busy: () => surfaceBusy,
+      idle: browserIdle(window),
+      later: (ms, work) => void setTimeout(work, ms),
+      abandoned: () => destroyed || engine !== from,
+    });
+  }
+
   const thumbnails = new ThumbnailUploader({
-    render: async () => (engine === null ? null : await engine.exportThumbnail()),
+    render: renderThumbnail,
     upload: (blob) => store.putThumbnail(slug, blob),
     now: () => Date.now(),
   });
@@ -259,6 +283,24 @@
    */
   async function onPeerJoined(): Promise<void> {
     await online?.saveNow();
+  }
+
+  /**
+   * Big bytes were held back from the room — a picture or a scene's voice no frame of the
+   * live link carries (`realtime/liveBroadcast.ts` › `FRAME_BLOB_CHARS`): the stored copy
+   * takes them now, and the room is told to read it once this resolves. The server in the
+   * Docker build, the online copy in the public one. Rejects when the save did not land,
+   * so nobody is told to read a copy that lacks them (`realtime/heldBack.ts`).
+   */
+  async function onStoreNow(): Promise<void> {
+    if (browser) {
+      if (!online) throw new Error("this drawing has no online copy");
+      await online.saveNow();
+      if (sharedStatus !== "idle") throw new Error(`the online copy is ${sharedStatus}`);
+      return;
+    }
+    await saver.flush();
+    if (status !== "idle") throw new Error(`the save is ${status}`);
   }
 
   /** What the header says about the online copy, or nothing when there is none. */
@@ -398,7 +440,12 @@
       return stored?.elements ?? [];
     }
     const board = await store.get(slug, { tombstones: true });
-    return elementsFromJson(JSON.stringify(board.scene)) ?? [];
+    const elements = elementsFromJson(JSON.stringify(board.scene)) ?? [];
+    // The server has these, big bytes and all: a picture or a voice that reached this
+    // page from it is not saved back to it (`saved.strip`). Without this, every person
+    // in a room sent the server the megabytes it had just given them.
+    saved.note(elements);
+    return elements;
   }
 
   onDestroy(() => {
@@ -499,6 +546,7 @@
         status={saveLine(status, unread)}
         {onSceneChange}
         {onReady}
+        onBusy={(busy) => (surfaceBusy = busy)}
         {fetchLatest}
         {browser}
         {collaboration}
@@ -510,6 +558,7 @@
         {roomSecret}
         onShareLive={shareLive}
         {onPeerJoined}
+        {onStoreNow}
         {shared}
         ariaLabel="Board canvas"
       />

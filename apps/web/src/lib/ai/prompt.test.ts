@@ -87,6 +87,14 @@ describe("what the guides say of a drawing that moves", () => {
       for (const word of WORDS) expect(guide, word).toContain(word);
     });
 
+    it(`${name} says what a scene itself may carry, and that its voice is not an AI's to write`, () => {
+      for (const word of ['"hold"', '"transition"', '"note"', '"target"', '"voice"']) {
+        expect(guide, word).toContain(word);
+      }
+      // A document rewritten whole without a frame's sound is a narration lost.
+      expect(guide).toMatch(/leave a frame's `sound` and its\s+`scene.voice` exactly as they were/);
+    });
+
     it(`${name} shows a two-piece arm as a document the board places with nothing lost`, async () => {
       const shown = documents(guide);
       expect(shown.length, "two whole documents: an arm, and a walk").toBe(2);

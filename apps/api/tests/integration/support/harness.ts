@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import type { Db } from "mongodb";
 import type { DrawElementDto } from "@drawnosaurus/contract";
 import { buildApp } from "../../../src/app.ts";
 import { loadConfig } from "../../../src/config.ts";
@@ -17,6 +18,8 @@ import { connectMongo, ensureIndexes } from "../../../src/mongo.ts";
  */
 export interface TestApp {
   app: FastifyInstance;
+  /** The test's own database, for what only storage can say: where bytes are kept. */
+  db: Db;
   close: () => Promise<void>;
 }
 
@@ -38,6 +41,7 @@ export async function startTestApp(): Promise<TestApp> {
 
   return {
     app,
+    db: mongo.db,
     close: async () => {
       await mongo.db.dropDatabase();
       await app.close();

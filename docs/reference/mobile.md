@@ -134,7 +134,8 @@ on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The pa
 | an act: After, over, Turn, Point it at, Move it to, Remove | the same, with the slider                               |
 | an act: the Move numbers, Size, Seen, a bounce             | not shown                                               |
 | "Reach for…", "Again and again, every"                     | not shown                                               |
-| "Play this scene"                                          | not shown: Play is the board panel's                    |
+| "Play this scene", and its slider                          | the same, first in the sheet and in the popover         |
+| Scene: how long it lasts, and what from                    | the same                                                |
 | Scene: Stays for, Then, Shows                              | the same three; the flipbook buttons stay the desktop's |
 
 **What is not shown is not touched.** A second motion, a size, a bounce or a cycle set on
@@ -189,9 +190,9 @@ Known limits:
   need a desktop to set, and are only kept here. A walk needs none of them: the body's
   act is moved by a tap, and each leg is one motion — the presets Walk and Walk, other
   foot.
-- **No "Play this scene".** A scene is played from the board panel's ▶ Play. So a pick in
-  the Moves rows is never seen in a show as it is made, as it is on a desktop
-  (`rig.md` › "The panel"): the sheet is over the board, and the scene is played after.
+- **The sheet is over the board while a scene plays from it.** Play this scene and its
+  slider are in the sheet, which covers the lower third of a phone: what is played is seen
+  above it, and a scene that lies under the sheet has to be brought up first.
 - **The lines that say why are here too**: under "Only while it is going somewhere" when
   nothing ever takes the thing anywhere, under the presets when a leg's motion is on
   several things, and the notice for a tap of "Move it to…" outside the scene — each the
@@ -202,6 +203,31 @@ Known limits:
   new tap, not by dragging the ring.
 - **A tablet with a keyboard is told to tap.** The bar's words go by the form factor, not
   by what is plugged in; Esc works there all the same.
+
+## Making a video
+
+**DESIGN, ours** (`docs/reference/make-a-video.md`). Nothing of it is a second layout:
+
+- **New video…** is a row of the main menu, as on a desktop. Its dialog is one column on a
+  phone — the script, the shape, how it is cut, then the scenes it makes — capped at the
+  screen's height and scrolled inside it; no row runs past its side.
+- **The strip of steps** is at the top of the board tab, which on a phone and a tablet is
+  the panel on the right. Its steps wrap, each as wide as its word.
+- **The Script section** is the desktop's: a sentence is reworded where it stands.
+- **Play this scene and its slider** are the first row of the Scene sheet and of the
+  Animate sheet, and of the tablet's two popovers (`ScenePlayRow.svelte` through
+  `ShapeActionRows.svelte`), with how long the scene lasts under it in the Scene one.
+- **A scene's voice** (`docs/reference/recording.md` › "A voice on each scene") is the
+  desktop's row in the same two places: the Voice step of the board tab, every scene with
+  its sentence, and the Scene sheet or popover of a selected scene, between how long it
+  lasts and its timing (`SceneVoiceRow.svelte`). Its buttons wrap to the sheet's width and
+  are a finger tall under a coarse pointer, as are its two trim sliders.
+- **The prompter** (`VoicePrompter.svelte`) is as wide as the screen on a phone, above the
+  board and above the name chip, with **Stop and keep** and **Cancel** 44 px tall: a phone's
+  sheet covers the board, and the bar is where the sentence and the way out are while the
+  microphone is on.
+- **Bring in a sound…** opens the device's own picker; on a phone that is its files and,
+  where the system offers it, its voice memos.
 
 ## The header
 
@@ -430,6 +456,9 @@ motion's Bends and "Only while it is going somewhere" write `stiff` and `going` 
 the second motion as it was; an act is moved by a tap, the bar saying "Tap where it
 goes", and the leg is painted where it went with the sheet shut; a frame's
 hold and transition are set; and at 360px no row runs past the sheet.
+`e2e/newVideo.spec.ts` holds the video flow on a phone and a tablet: the dialog inside the
+screen with nothing running past its side, the scenes made, the strip in the board tab
+with no step cut short, and Play with its slider first in a scene's sheet and popover.
 
 `e2e/tablet.spec.ts` is the tablet's: at 768×1024, 1024×768, 820×1180 and 600×960 the
 top bar's parts never overlap one another and never leave the screen, the style panel is

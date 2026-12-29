@@ -57,3 +57,10 @@ export function menuShortcuts(
   if (formFactor === "phone") return {};
   return mac ? labels(true) : MENU_SHORTCUTS;
 }
+
+/**
+ * What "Open" lets a person pick: the files the engine can read, which are its own
+ * (`engine/…/export/json.rs` › `elements_from_json`). An `.excalidraw` file was offered
+ * here and opened as nothing; it comes back when one can be opened.
+ */
+export const OPEN_FILE_TYPES = ".osidraw,.json";

@@ -53,7 +53,14 @@ describe("planShots", () => {
   });
 });
 
-function setup(options: { cancelAfter?: number } = {}) {
+function setup(
+  options: {
+    cancelAfter?: number;
+    /** How many times each scene says it is not ready before it says it is. */
+    notReady?: Record<string, number>;
+    cancelWhen?: () => boolean;
+  } = {},
+) {
   const log: string[] = [];
   const progress: number[] = [];
   let taken = 0;
@@ -70,8 +77,17 @@ function setup(options: { cancelAfter?: number } = {}) {
       taken += 1;
       log.push(`take ${Math.round(timestampMs)}+${Math.round(durationMs)}`);
     },
+    ready: (frameId) => {
+      const waits = options.notReady?.[frameId] ?? 0;
+      if (waits <= 0) return true;
+      options.notReady![frameId] = waits - 1;
+      log.push(`not ready ${frameId}`);
+      return false;
+    },
     onProgress: (fraction) => void progress.push(fraction),
-    cancelled: () => options.cancelAfter !== undefined && taken >= options.cancelAfter,
+    cancelled: () =>
+      (options.cancelAfter !== undefined && taken >= options.cancelAfter) ||
+      (options.cancelWhen?.() ?? false),
   };
   return { deps, log, progress };
 }
@@ -159,6 +175,40 @@ describe("renderVideo", () => {
     await renderVideo(flying, 10, first.deps);
     expect(first.log).toEqual(again);
     expect(again.filter((line) => line.startsWith("show")).length).toBeGreaterThan(4);
+  });
+
+  it("neither shows a scene nor takes a picture of it until it can be shown whole", async () => {
+    // Scene two's pictures take two frames to decode.
+    const { deps, log } = setup({ notReady: { two: 2 } });
+    const result = await renderVideo(TWO, 10, deps);
+    expect(log.slice(log.indexOf("take 100+100") + 1)).toEqual([
+      // Asked before anything of it is on the board; a frame goes by each time.
+      "not ready two",
+      "painted",
+      "not ready two",
+      "painted",
+      "camera -1000",
+      "show two 0 @200",
+      "painted after a move",
+      "take 200+100",
+      "clear",
+    ]);
+    // The wait is nobody's time: the video is as long as its plan, picture for picture.
+    expect(result).toEqual({ complete: true, frames: 3, durationMs: 300 });
+  });
+
+  it("can be cancelled while it waits for a scene", async () => {
+    let asked = 0;
+    const { deps, log } = setup({ notReady: { one: 1000 }, cancelWhen: () => asked >= 3 });
+    const ready = deps.ready;
+    deps.ready = (frameId) => {
+      asked += 1;
+      return ready(frameId);
+    };
+    const result = await renderVideo(TWO, 10, deps);
+    expect(result).toEqual({ complete: false, frames: 0, durationMs: 0 });
+    expect(log.filter((line) => line.startsWith("show"))).toEqual([]);
+    expect(log.at(-1)).toBe("clear");
   });
 
   it("reports how far it is, ending at the whole", async () => {

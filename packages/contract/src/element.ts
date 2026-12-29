@@ -8,6 +8,7 @@ import {
   MAX_IMAGE_DATA_URL_LENGTH,
   MAX_LINE_HEIGHT,
   MAX_POINTS_PER_ELEMENT,
+  MAX_SOUND_DATA_URL_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_URL_LENGTH,
   MIN_LINE_HEIGHT,
@@ -331,6 +332,45 @@ const actSchema = z.object({
   ease: z.enum(ACT_EASES).optional(),
 });
 
+/**
+ * A scene's voice, the bytes: a base64 `data:audio/…` URL and nothing else.
+ *
+ * Only ever handed to the browser's audio decoder; the pattern still refuses anything
+ * that is not a sound, so a crafted document cannot use the field to carry a
+ * `javascript:` or remote URL into the page. The engine's `is_sound`.
+ */
+const soundDataUrl = z
+  .string()
+  .max(MAX_SOUND_DATA_URL_LENGTH)
+  .regex(/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]*={0,2}$/, {
+    message: "must be a base64 data:audio URL",
+  });
+
+/** The longest a take's id may be, and its loudness: a byte every 20 ms of ten minutes, in base64. */
+export const MAX_VOICE_ID_LENGTH = 64;
+export const MAX_VOICE_ENV_LENGTH = 40_000;
+/** What a take may be turned down or up to, in percent of how it was recorded. */
+export const MIN_VOICE_GAIN = 10;
+export const MAX_VOICE_GAIN = 800;
+
+/**
+ * A scene's voice, the small part (`engine/…/scene/voice.rs` › `SceneVoice`): which take
+ * it is, how long, how loud every 20 ms, and the two ends it is trimmed to. The bytes are
+ * the frame's `sound`, which is big bytes (`blobs.ts`) and travels apart.
+ */
+const sceneVoiceSchema = z.object({
+  id: z.string().min(1).max(MAX_VOICE_ID_LENGTH),
+  ms: finiteInt.min(1).max(MAX_SCENE_HOLD_MS),
+  env: z
+    .string()
+    .max(MAX_VOICE_ENV_LENGTH)
+    .regex(/^[A-Za-z0-9+/]*={0,2}$/, { message: "must be base64" })
+    .optional(),
+  gain: finiteInt.min(MIN_VOICE_GAIN).max(MAX_VOICE_GAIN).optional(),
+  from: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
+  to: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
+});
+
 const sceneTimingSchema = z.object({
   hold: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
   transition: z.enum(SCENE_TRANSITIONS).optional(),
@@ -338,6 +378,17 @@ const sceneTimingSchema = z.object({
   // the frame it follows, whose content is ghosted under it while it is drawn on.
   instant: z.boolean().optional(),
   after: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+  // A scene made from a script (`engine/…/engine/script.rs`): the sentence said over it,
+  // and how long it is meant to last, drawing included, as estimated from that sentence's
+  // words. Both optional and undefaulted — a frame nobody scripted carries neither — and
+  // both have to be here, or they would be stripped on the way in and a video's scenes
+  // would lose their sentences and fall back to the default length after a reload.
+  note: z.string().min(1).max(MAX_TEXT_LENGTH).optional(),
+  target: finiteInt.min(0).max(MAX_SCENE_HOLD_MS).optional(),
+  // What is said over the scene, the small part. Optional and undefaulted like the rest:
+  // a frame nobody narrated carries none. Declared, or a narrated scene would come back
+  // from the server silent and as long as its words.
+  voice: sceneVoiceSchema.optional(),
 });
 
 export const drawElementSchema = z.object({
@@ -475,6 +526,9 @@ export const drawElementSchema = z.object({
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.
   dataUrl: imageDataUrl.optional(),
+  // A frame's voice as a scene, the bytes (`blobs.ts`). The same story: undeclared, zod
+  // would strip it, and every narration would be gone after a reload.
+  sound: soundDataUrl.optional(),
   // The page an embed shows — a video, a document. The same story as `dataUrl`: absent
   // from this schema, it was stripped, and every embed came back from the server as an
   // empty box, for whoever opened the board next. Bounded and nothing more: the engine

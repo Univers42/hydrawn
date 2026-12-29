@@ -59,3 +59,45 @@ describe("keepPictures", () => {
     expect(keepPictures([shape], [{ ...shape, picture: "key" }], [])).toEqual([shape]);
   });
 });
+
+/**
+ * The same for a scene's voice, with the one difference that a voice can be recorded
+ * again or taken away: a frame keeps the sound stored for it only while it names the
+ * same take (`packages/contract/src/blobs.ts` › `blobKept`).
+ */
+describe("keepPictures and a scene's sound", () => {
+  const scene = (take: string | null, patch: Partial<StoredElement> = {}): StoredElement => ({
+    ...image({ id: "scene", type: "frame" }),
+    ...(take === null ? {} : { scene: { voice: { id: take, ms: 4200 } } }),
+    ...patch,
+  });
+  const SOUND = "data:audio/webm;base64,AAAA";
+
+  it("gives a renamed scene the sound kept for it", () => {
+    const stored = scene("t1", { voiceKey: "key" });
+    const renamed = scene("t1", { name: "Opening", version: 2 });
+    expect(keepPictures([renamed], [stored], [renamed])).toEqual([{ ...renamed, voiceKey: "key" }]);
+  });
+
+  it("takes the sound from an incoming copy when the one kept has none", () => {
+    const stored = scene("t1", { version: 2 });
+    const late = scene("t1", { version: 2, sound: SOUND });
+    expect(keepPictures([stored], [stored], [late])[0]?.sound).toBe(SOUND);
+  });
+
+  it("gives a retake, and a scene whose voice was taken away, nothing of the take before", () => {
+    const stored = scene("t1", { voiceKey: "key" });
+    for (const next of [scene("t2", { version: 2 }), scene(null, { version: 2 })]) {
+      const [kept] = keepPictures([next], [stored], [next]);
+      expect(kept).not.toHaveProperty("voiceKey");
+      expect(kept).not.toHaveProperty("sound");
+    }
+  });
+
+  it("keeps none on a deleted scene", () => {
+    const tombstone = scene("t1", { version: 2, isDeleted: true, voiceKey: "key" });
+    const [kept] = keepPictures([tombstone], [scene("t1", { voiceKey: "key" })], [tombstone]);
+    expect(kept).not.toHaveProperty("voiceKey");
+    expect(kept).not.toHaveProperty("sound");
+  });
+});

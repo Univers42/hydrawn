@@ -12,6 +12,9 @@ interface Shape extends StampedElement {
   type: string;
   text?: string;
   dataUrl?: string;
+  sound?: string;
+  name?: string;
+  scene?: { voice?: { id: string; ms: number } };
 }
 
 const SLUG = "sharedsharedsharedshared12";
@@ -32,6 +35,18 @@ const picture = (bytes: number): string =>
 
 const image = (id: string, dataUrl: string, version = 1): Shape =>
   shape(id, version, { type: "image", dataUrl });
+
+/** A voice as the app holds one: a base64 `data:audio` URL of `bytes` random bytes. */
+const voice = (bytes: number): string =>
+  `data:audio/webm;base64,${randomBytes(bytes).toString("base64")}`;
+
+/** A frame narrated with take `take`, with or without the take's sound on it. */
+const scene = (id: string, take: string, sound: string | undefined, version = 1): Shape =>
+  shape(id, version, {
+    type: "frame",
+    scene: { voice: { id: take, ms: 4200 } },
+    ...(sound === undefined ? {} : { sound }),
+  });
 
 const secret = () => new Uint8Array(randomBytes(32));
 
@@ -164,6 +179,73 @@ describe("StoredCopy", () => {
     expect(pictures.map((request) => request.method)).toEqual(["PUT"]);
     const read = await copyOf(net, raw).read();
     expect(read?.elements).toEqual([image("img", photo, 3), image("pasted", photo)]);
+  });
+
+  it("sends a scene's voice once, however often the scene is renamed, and reads it back", async () => {
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    const sound = voice(3000);
+
+    await copy.save({ elements: [scene("s", "t1", sound, 1)] });
+    // Renamed, twice: the scene changes, its sound does not.
+    await copy.save({ elements: [{ ...scene("s", "t1", sound, 2), name: "Opening" }] });
+    await copy.save({ elements: [{ ...scene("s", "t1", undefined, 3), name: "The opening" }] });
+
+    const sounds = net.sent.filter((request) => request.path.includes("/pictures/"));
+    expect(
+      sounds.map((request) => request.method),
+      "the sound crossed once",
+    ).toEqual(["PUT"]);
+    // The scene itself never carries it: every write of it is small.
+    const scenes = net.sent.filter(
+      (request) => request.method === "PUT" && !request.path.includes("/pictures/"),
+    );
+    expect(scenes.length).toBe(3);
+    for (const write of scenes) expect(write.body.byteLength).toBeLessThan(1000);
+
+    const read = await copyOf(net, raw).read();
+    expect(read?.elements).toEqual([{ ...scene("s", "t1", sound, 3), name: "The opening" }]);
+  });
+
+  it("stores a retake as a new sound, and no longer hands out the take before it", async () => {
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    const first = voice(2000);
+    const second = voice(2500);
+    await copy.save({ elements: [scene("s", "t1", first, 1)] });
+    await copy.save({ elements: [scene("s", "t2", second, 2)] });
+    expect((await copyOf(net, raw).read())?.elements).toEqual([scene("s", "t2", second, 2)]);
+
+    // A retake whose bytes never reached the copy: the scene comes back naming it, with
+    // no sound — never with the first take's.
+    await copy.save({ elements: [scene("s", "t3", undefined, 3)] });
+    expect((await copyOf(net, raw).read())?.elements).toEqual([scene("s", "t3", undefined, 3)]);
+  });
+
+  it("gives a scene whose voice was taken away no sound back", async () => {
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    await copy.save({ elements: [scene("s", "t1", voice(2000), 1)] });
+    const silent = shape("s", 2, { type: "frame" });
+    await copy.save({ elements: [silent] });
+    expect((await copyOf(net, raw).read())?.elements).toEqual([silent]);
+    // Another browser, which read the copy while it was narrated, saves a rename of it.
+    expect((await copy.read())?.elements).toEqual([silent]);
+  });
+
+  it("keeps a board's pictures and voices side by side", async () => {
+    const net = network();
+    const raw = secret();
+    const photo = picture(1500);
+    const sound = voice(1500);
+    await copyOf(net, raw).save({
+      elements: [image("img", photo), scene("s", "t1", sound, 1)],
+    });
+    const read = await copyOf(net, raw).read();
+    expect(read?.elements).toEqual([image("img", photo), scene("s", "t1", sound, 1)]);
   });
 
   it("takes a picture another browser already sent as stored, and sends it no further", async () => {

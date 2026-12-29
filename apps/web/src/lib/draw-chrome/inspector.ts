@@ -377,8 +377,12 @@ export const SCENE_TRANSITION_OPTIONS: Array<{ label: string; value: SceneTransi
 /** A scene's hold, in the seconds the panel shows: the engine keeps milliseconds. */
 export const SCENE_HOLD_RANGE = { min: 0, max: 600, step: 0.5 } as const;
 
+/**
+ * A hold as the field shows it: seconds, to the millisecond the engine keeps. What was
+ * typed is what is read back — 0.12 is 0.12, where it used to come back as 0.1.
+ */
 export function holdSeconds(ms: number | null): number | null {
-  return ms === null ? null : Math.round(ms / 100) / 10;
+  return ms === null ? null : Math.round(ms) / 1000;
 }
 
 /** What was typed as a hold, in milliseconds — or null when it is not a time. */

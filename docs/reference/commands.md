@@ -30,6 +30,7 @@ target. The two exceptions are the targets that _deliberately_ run on the host â
 | `make test-integration`              | API tests against a real MongoDB                                            |
 | `make test-e2e`                      | Playwright **on the host** (runs `playwright install chromium` first)       |
 | `make test-e2e-public`               | the public build's specs, `e2e/public/`, in the pinned Playwright image     |
+| `make test-budgets`                  | the six budget specs alone, in the pinned Playwright image                  |
 | `make conformance`                   | the `prompt/*.md` coverage matrix                                           |
 | `make fuzz-mermaid`                  | 1,000 seeds per Mermaid diagram type, ~35 min                               |
 | `make wasm`                          | build `engine/pkg` from the Rust crate                                      |
