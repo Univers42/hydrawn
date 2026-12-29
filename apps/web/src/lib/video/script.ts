@@ -66,7 +66,9 @@ const NOT_AN_END = new Set([
 
 /** Whether `piece` ends on an abbreviation or an initial, so the sentence goes on. */
 function endsOnAbbreviation(piece: string): boolean {
-  const last = /(\S+)\.\s*$/u.exec(piece)?.[1];
+  // Only its end is looked at: an abbreviation is short, and from the whole piece a run of
+  // sixty thousand full stops took four seconds.
+  const last = /(\S+)\.\s*$/u.exec(piece.slice(-24))?.[1];
   if (last === undefined) return false;
   // An initial: "J. Dupont". One capital letter and its full stop.
   if (/^\p{Lu}$/u.test(last)) return true;

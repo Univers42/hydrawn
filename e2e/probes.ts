@@ -231,8 +231,10 @@ export function inkArea(
       const paper = ctx.getImageData(0, 0, 1, 1).data;
       const full = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
       // The channel paper and ink are furthest apart in: the one that says most.
-      const channel = [0, 1, 2].reduce((best, c) =>
-        Math.abs(paper[c]! - full[c]!) > Math.abs(paper[best]! - full[best]!) ? c : best,
+      const channel = [1, 2].reduce(
+        (best, c) =>
+          Math.abs(paper[c]! - full[c]!) > Math.abs(paper[best]! - full[best]!) ? c : best,
+        0,
       );
       const span = full[channel]! - paper[channel]!;
       if (span === 0) throw new Error("ink the colour of paper cannot be measured");
