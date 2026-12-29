@@ -35,7 +35,11 @@ export interface PictureFilmOptions {
   regions: number;
   /** How long each scene stays, in milliseconds. Never on the 60 Hz grid by accident. */
   holdMs: number;
-  /** How long after the one before it each picture of a scene cuts in. */
+  /**
+   * How long after the one before it each picture of a scene cuts in. The last must be in
+   * 400 ms before `holdMs`: a scene is never over sooner than that after the last thing
+   * that happens once in it (`scene/rig.rs` › `ACTED_HOLD_MS`), so it would be made longer.
+   */
   stepMs: number;
 }
 
@@ -56,7 +60,7 @@ export const STUDY_WEIGHT: PictureFilmOptions = {
   pictures: 14,
   regions: 735,
   holdMs: 960,
-  stepMs: 80,
+  stepMs: 40,
 };
 
 /** The board a budget opens: 308 of the same pictures, 50 MB. */

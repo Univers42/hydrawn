@@ -446,9 +446,9 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
 
 /**
  * Every scene of the gallery's story as the engine planned it before a scene's length
- * could come from anything but a typed hold — engine `46031c6`, read off the story's own
- * file: how long it takes to draw and how long it then stays, in milliseconds, to the last
- * digit of a double. 46,052.4476268371 ms in all.
+ * could come from anything but a typed hold — engine `46031c6`, given the story's own file
+ * as it is since she walks in Japan: how long it takes to draw and how long it then stays, in milliseconds, to the last
+ * digit of a double. 46,052.44762683709 ms in all.
  *
  * It is here so that a board made before the length rule
  * (`docs/reference/playback.md` › "How long a scene lasts") **cannot change by a
@@ -460,7 +460,7 @@ const PLAN_BEFORE_THE_LENGTH_RULE = [
   { frameId: "home", drawMs: 3930.0000000000036, holdMs: 2400, transition: "fly" },
   { frameId: "france", drawMs: 4374.061845537547, holdMs: 2400, transition: "fly" },
   { frameId: "egypt", drawMs: 6220.000000000003, holdMs: 2400, transition: "fly" },
-  { frameId: "japan", drawMs: 5230, holdMs: 2400, transition: "fly" },
+  { frameId: "japan", drawMs: 5229.999999999998, holdMs: 2400, transition: "fly" },
   { frameId: "brazil", drawMs: 6098.385781299544, holdMs: 2400, transition: "fly" },
   { frameId: "end", drawMs: 1020, holdMs: 4000, transition: "fly" },
 ];
@@ -489,7 +489,7 @@ test("the gallery's story lasts to the millisecond what it lasted before a scene
   expect(
     plan.reduce((sum, scene) => sum + scene.drawMs + scene.holdMs, 0),
     "the whole of it",
-  ).toBe(46052.4476268371);
+  ).toBe(46052.44762683709);
 
   // And the engine writes it back character for character: not one new word on a frame
   // that says none, nothing reordered, nothing rounded.

@@ -45,14 +45,14 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
 }, testInfo) => {
   const budgetMs = TIMES_ITS_LENGTH * SCENES * SCENE_MS;
   test.setTimeout(budgetMs + 240_000);
-  // 840 small vector pictures, fourteen a scene, each cutting in a tenth of a second
-  // after the one before: 11 MB.
+  // 840 small vector pictures, fourteen a scene, each cutting in 45 ms after the one
+  // before, the last of them 400 ms before its scene ends: 11 MB.
   const film = pictureFilm({
     scenes: SCENES,
     pictures: 14,
     regions: 60,
     holdMs: SCENE_MS,
-    stepMs: 100,
+    stepMs: 45,
   });
   await openFilm(page, film);
   await page.getByRole("button", { name: "Board panel", exact: true }).click();
@@ -158,7 +158,7 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
     1 / 30 + 0.001,
   );
   // One picture of fourteen is there from a scene's first moment: a fifteenth of the
-  // frame, which fills the window. Ten are there a moment before its end.
+  // frame, which fills the window. All fourteen are there a moment before its end.
   for (const ink of first) {
     expect(ink, "a scene's first picture is in the first picture taken of it").toBeGreaterThan(
       0.05,
@@ -166,8 +166,8 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
     expect(ink, "and only that one").toBeLessThan(0.1);
   }
   for (const ink of last) {
-    // Ten pictures of fifteen cells measure 61 %; nine would be 55 %.
-    expect(ink, "ten of them by the scene's end").toBeGreaterThan(0.58);
+    // Ten pictures of fifteen cells measured 61 %: fourteen are 85 %, thirteen 79 %.
+    expect(ink, "all of them by the scene's end").toBeGreaterThan(0.82);
   }
   expect(took, "the export took too long").toBeLessThan(budgetMs);
 });
