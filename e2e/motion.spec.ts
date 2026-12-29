@@ -562,7 +562,11 @@ test("what a motion reshapes is built for its moment and kept nowhere: a hundred
   // there (GitHub run 52471765196): an export draws every stroke at rest, on a canvas of
   // its own, and what it looks up is no frame's.
   await play(page, held + 16.7, 50, 16.7);
-  await page.evaluate(() => window.__drawEngine!.exportThumbnail());
+  await page.evaluate(() =>
+    (
+      window.__drawEngine as unknown as { exportThumbnail(): Promise<Blob | null> }
+    ).exportThumbnail(),
+  );
   await play(page, held + 16.7 * 51, 50, 16.7);
   const after = await caches(page);
 
