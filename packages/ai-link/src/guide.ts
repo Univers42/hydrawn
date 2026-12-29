@@ -196,7 +196,10 @@ your AI** dialog, and press Play in the Board panel.
   \`"scene": { "step": 2, "enter": "cut" }\`: \`"step"\` is a rhythm — everything comes in a
   step at a time, each step so many pictures of the video (2 is a cut-out film's beat) —
   and \`"enter"\` is how its things arrive when they do not say. Leave either out for a
-  scene that is smooth, and drawn in.
+  scene that is smooth, and drawn in. Two more are the whole video's, the same on every
+  frame: \`"rate"\`, 24, 25, 30 or 60 pictures a second (30 when left out: 25 makes a step
+  of 2 the 80 milliseconds of a cut-out film), and \`"paper"\`, \`"#rrggbb"\`, what it is
+  played and downloaded on.
 
 Then any element may carry:
 

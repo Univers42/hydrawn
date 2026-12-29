@@ -1,6 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { downloadFilm, openDownload, pickFilm } from "./film.ts";
 import { openFilm, pictureFilm } from "./pictureFilm.ts";
 
 /**
@@ -23,10 +24,6 @@ const SCENE_MS = 1000;
 const PROBED = [0, 1, 17, 38, SCENES - 1];
 /** How long the export may take, as a multiple of the film's own length. */
 const TIMES_ITS_LENGTH = process.env["CI"] ? 8 : 2;
-
-const inspector = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
-const takes = (page: Page) => inspector(page).getByRole("list", { name: "Recordings" });
-const progress = (page: Page) => page.getByRole("dialog", { name: /^Exporting the video as / });
 
 const placeholders = (page: Page): Promise<number> =>
   page.evaluate(
@@ -55,18 +52,19 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
     stepMs: 45,
   });
   await openFilm(page, film);
-  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await openDownload(page);
+  await pickFilm(page, { Format: "WebM", Size: "1080" });
   const boxesBefore = await placeholders(page);
   // Read again as the export lets the board go, before the board is the editor's again:
   // back at rest the editor paints a faint box for a picture it no longer holds, as it
   // does when a board opens, and that is not the video's.
   await page.evaluate(() => {
     const engine = window.__drawEngine! as unknown as {
-      clearPlayback: () => void;
+      endFilm: () => void;
       debugSnapshot: () => { rendering: { picturePlaceholders: number } };
     };
-    const real = engine.clearPlayback.bind(engine);
-    engine.clearPlayback = () => {
+    const real = engine.endFilm.bind(engine);
+    engine.endFilm = () => {
       Object.assign(window, {
         __boxesAtTheEnd: engine.debugSnapshot().rendering.picturePlaceholders,
       });
@@ -87,6 +85,8 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
       window.VideoFrame = class extends Real {
         constructor(source: CanvasImageSource, init?: VideoFrameInit) {
           super(source, init);
+          // The encoder's own trial, on a canvas of no page, is not the film's.
+          if (!(source as HTMLCanvasElement).isConnected) return;
           const index = Math.round(((init?.timestamp ?? 0) * 30) / 1e6);
           if (!wanted.includes(index)) return;
           context.drawImage(source, 0, 0, small.width, small.height);
@@ -102,22 +102,12 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
     PROBED.flatMap((scene) => [scene * 30, scene * 30 + 29]),
   );
   const started = Date.now();
-  await inspector(page).getByRole("button", { name: "Export as WebM" }).click();
-  await expect(progress(page)).toBeVisible();
-  await expect(progress(page), "the export never finished").toHaveCount(0, {
-    timeout: budgetMs + 120_000,
-  });
+  const { bytes } = await downloadFilm(page, { timeout: budgetMs + 120_000 });
   const took = Date.now() - started;
   const boxes =
     (await page.evaluate(
       () => (window as unknown as { __boxesAtTheEnd: number }).__boxesAtTheEnd,
     )) - boxesBefore;
-  await expect(takes(page).getByRole("listitem")).toHaveCount(1);
-  const downloading = page.waitForEvent("download");
-  await takes(page)
-    .getByRole("button", { name: /^Download / })
-    .click();
-  const bytes = await readFile(await (await downloading).path());
   await writeFile(testInfo.outputPath("film.webm"), bytes);
 
   // The browser's own player, on a page of its own: the film's length and its size.
@@ -158,7 +148,7 @@ test("a 60 s film of pictures exports at 1920 by 1080 in twice its length, sixty
     1 / 30 + 0.001,
   );
   // One picture of fourteen is there from a scene's first moment: a fifteenth of the
-  // frame, which fills the window. All fourteen are there a moment before its end.
+  // frame, which fills the picture. All fourteen are there a moment before its end.
   for (const ink of first) {
     expect(ink, "a scene's first picture is in the first picture taken of it").toBeGreaterThan(
       0.05,

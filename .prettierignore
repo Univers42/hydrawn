@@ -38,3 +38,6 @@ apps/web/src/lib/templates/*.osidraw.json
 # A story is one line on purpose: it is fetched when somebody opens it, and twelve thousand
 # points pretty-printed are three times the bytes (`docs/reference/stories.md`).
 apps/web/src/lib/stories/*.osidraw.json
+
+# Copied in whole with its licence, and kept as it came (its README says from where).
+apps/web/src/lib/export/vendor

@@ -270,6 +270,12 @@
   inset: 0;
 }
 
+/* While a video is made the canvas is its picture, whatever shape the window is: shown
+   whole, never stretched to it. */
+.canvas-host.filming canvas {
+  object-fit: contain;
+}
+
 .eraser-trail-canvas {
   position: absolute;
   inset: 0;
