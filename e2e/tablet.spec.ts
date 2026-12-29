@@ -2,12 +2,18 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   openBoard,
   rectangleElement,
-  regionInk,
   sceneElements,
   selection,
   waitForCameraLanded,
   type SceneElement,
 } from "./board.ts";
+import {
+  WALKING_LEG,
+  legInk,
+  nothingIsCutOff,
+  theLegIsShownWhereItWent,
+  theTapMovedTheAct,
+} from "./smallRig.ts";
 
 /**
  * The tablet layout.
@@ -270,21 +276,8 @@ const FEET = [
 ];
 const RIG = [SCENE_FRAME, BODY, ARM, ...FEET];
 
-/**
- * A leg drawn with a finger, hanging under the body from its hip at (-75, 40): a line a
- * swing can bend, with its joint on the hip, and a second motion a tablet does not show.
- */
-const LEG = {
-  ...rectangleElement("leg", -75, 40),
-  type: "freedraw",
-  width: 4,
-  height: 48,
-  strokeWidth: 4,
-  points: Array.from({ length: 9 }, (_, index) => [Math.round(Math.sin(index) * 2), index * 6]),
-  frameId: "scene",
-  joint: { x: 0, y: 0 },
-  motion: [{ kind: "swing" }, { kind: "bob", amount: "small" }],
-} as SceneElement;
+/** The leg both small screens walk (`smallRig.ts`), under this spec's body. */
+const LEG = WALKING_LEG;
 const WALKER = [SCENE_FRAME, BODY, LEG];
 
 test.describe("tablet 820×1180, Animate and Scene by touch", () => {
@@ -421,21 +414,6 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     });
   });
 
-  /** How much of a strip of paper, 12 wide and 36 long under `hip`, is ink: the leg there. */
-  async function legInk(page: Page, hip: { x: number; y: number }): Promise<number> {
-    const canvas = (await page.locator("canvas").first().boundingBox())!;
-    const [a, b] = [
-      await onScreen(page, { x: hip.x - 6, y: hip.y + 6 }),
-      await onScreen(page, { x: hip.x + 6, y: hip.y + 42 }),
-    ];
-    return regionInk(page, {
-      left: a.x - canvas.x,
-      top: a.y - canvas.y,
-      right: b.x - canvas.x,
-      bottom: b.y - canvas.y,
-    });
-  }
-
   test("the first motion's rows say whether a line bends and when it moves, and leave the motion they do not show", async ({
     page,
   }) => {
@@ -477,16 +455,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     const box = (await popover.boundingBox())!;
     expect(box.y, "the popover's top edge").toBeGreaterThanOrEqual(-0.5);
     expect(box.y + box.height, "the popover's bottom edge").toBeLessThanOrEqual(size.height + 0.5);
-    expect(
-      await popover.evaluate((node) => node.scrollWidth - node.clientWidth),
-      "no row is wider than the popover",
-    ).toBeLessThanOrEqual(0);
-    const cut = await popover.evaluate((node) =>
-      Array.from(node.querySelectorAll("button"))
-        .filter((button) => button.scrollWidth > button.clientWidth)
-        .map((button) => button.textContent?.trim()),
-    );
-    expect(cut, "a word wider than its button").toEqual([]);
+    await nothingIsCutOff(popover, "popover");
   });
 
   test("an act is moved by a tap on the board, and the leg is shown where it went", async ({
@@ -515,21 +484,10 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await move().tap();
     const at = await onScreen(page, there);
     await page.touchscreen.tap(at.x, at.y);
-    await expect
-      .poll(async () => Math.round((await actsOf())?.[0]?.dx ?? 0), {
-        message: "across: from its hip to the finger",
-      })
-      .toBe(there.x - hip.x);
-    expect(Math.round((await actsOf())![0]!.dy!), "and up").toBe(there.y - hip.y);
-    await expect(pickBar(page), "one tap, and it is over").toHaveCount(0);
-    expect(await selection(page), "the tap selected nothing else").toEqual(["leg"]);
-    expect((await sceneElements(page)).length, "and drew nothing").toBe(WALKER.length);
+    await theTapMovedTheAct(page, { hip, there, bar: pickBar(page), elements: WALKER.length });
 
     // Shown where it went, with the popover shut and no pointer over the act's rows.
-    await expect
-      .poll(() => legInk(page, there), "the leg, where it was sent")
-      .toBeGreaterThan(0.15);
-    expect(await legInk(page, hip), "and not where it was drawn").toBe(0);
+    await theLegIsShownWhereItWent(page, hip, there);
     const away = await onScreen(page, { x: 100, y: 60 });
     await page.touchscreen.tap(away.x, away.y);
     await expect.poll(() => legInk(page, hip), "at rest again").toBeGreaterThan(0.15);

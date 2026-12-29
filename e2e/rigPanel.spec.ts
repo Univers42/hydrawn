@@ -1527,8 +1527,13 @@ test("a Moves row pressed while its scene plays is written and seen in the show,
   page,
 }) => {
   // A leg drawn as a stroke of four points, which a swing bends along its length, in a
-  // scene that stays two seconds once it is drawn.
-  const held = { ...FRAME, scene: { hold: 2000 } } as SceneElement;
+  // scene that stays three seconds once it is drawn.
+  //
+  // The waits below are worked out from the clock, not typed: on GitHub's runner the looks
+  // at the canvas between two picks took over half a second, and a typed 1.4 s after a
+  // pick in a two-second hold ran past the end of the show (run 52523531614).
+  const HOLD = 3000;
+  const held = { ...FRAME, scene: { hold: HOLD } } as SceneElement;
   const leg = {
     ...stroke("leg", 700, 300, [
       [0, 0],
@@ -1551,11 +1556,18 @@ test("a Moves row pressed while its scene plays is written and seen in the show,
   };
   await select(page, ["leg"]);
   await play.click();
+  // The show's clock started at the click; this is read a moment after, so the show ends
+  // by itself no later than `played + HOLD`.
+  const played = Date.now();
   await expect(stop).toBeVisible();
   await expect.poll(moving, "it swings").toBeGreaterThan(20);
 
-  // 1.4 s in, with 0.6 s of the scene left: "Not at all".
-  await page.waitForTimeout(1400);
+  // Part-way through the hold: "Not at all".
+  await page.waitForTimeout(Math.max(0, played + 1400 - Date.now()));
+  expect(Date.now() - played, "the pick is made while the scene is still held").toBeLessThan(
+    HOLD - 500,
+  );
+  const picked = Date.now();
   await pick(bends, "Not at all").click();
   expect((await byId(page, "leg")).motion, "written, in the middle of the show").toEqual([
     { kind: "swing", amount: "big", stiff: true },
@@ -1563,10 +1575,14 @@ test("a Moves row pressed while its scene plays is written and seen in the show,
   await expect(stop, "and the show plays on").toBeVisible();
   expect(await moving(), "the leg still swings, now as one piece").toBeGreaterThan(20);
   await expect(bends.locator('[aria-pressed="true"]')).toHaveText("Not at all");
-  // The scene is held again from the pick: 1.4 s later — 2.8 s after Play, where it
-  // would have ended at 2 — it is still up, and the other answer can be looked at.
-  await page.waitForTimeout(1400);
-  await expect(stop, "held again: there is time to look").toBeVisible();
+  // The scene is held again from the pick: 0.4 s after the show would have ended by
+  // itself it is still up, and the other answer can be looked at. That moment is at most
+  // 2 s after the pick, a second inside the new hold.
+  await page.waitForTimeout(Math.max(0, played + HOLD + 400 - Date.now()));
+  expect(Date.now() - picked, "looked at well inside the hold the pick began").toBeLessThan(
+    HOLD - 500,
+  );
+  await expect(stop, "held again: there is time to look").toBeVisible({ timeout: 300 });
   await pick(bends, "Along its length").click();
   expect((await byId(page, "leg")).motion).toEqual([{ kind: "swing", amount: "big" }]);
   await expect(stop).toBeVisible();
@@ -1578,9 +1594,11 @@ test("a Moves row pressed while its scene plays is written and seen in the show,
   expect((await byId(page, "leg")).motion).toEqual([
     { kind: "sway", speed: "fast", amount: "big" },
   ]);
-  // Left alone it ends by itself, two seconds after the last pick, and the board is the
+  // Left alone it ends by itself, a hold after the last pick, and the board is the
   // drawing again.
-  await expect(play, "it ends when the scene has had its hold").toBeVisible({ timeout: 4000 });
+  await expect(play, "it ends when the scene has had its hold").toBeVisible({
+    timeout: HOLD + 2000,
+  });
   expect(await moving(), "nothing moves at rest").toBe(0);
   // One step each: the picks are undone one by one.
   expect(await selection(page)).toEqual(["leg"]);

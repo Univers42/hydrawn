@@ -12,6 +12,13 @@ import {
   type Board,
   type SceneElement,
 } from "./board.ts";
+import {
+  WALKING_LEG,
+  legInk,
+  nothingIsCutOff,
+  theLegIsShownWhereItWent,
+  theTapMovedTheAct,
+} from "./smallRig.ts";
 
 /**
  * The phone layout.
@@ -265,37 +272,9 @@ async function tapAt(page: Page, at: Point): Promise<void> {
 /** The bar over the board while the next tap is the sheet's. */
 const pickBar = (page: Page) => page.locator(".pick-hint");
 
-/**
- * A leg drawn with a finger, hanging under the body from its hip at (-75, 40): a line a
- * swing can bend, with its joint on the hip, and a second motion a phone does not show.
- */
-const LEG = {
-  ...rectangleElement("leg", -75, 40),
-  type: "freedraw",
-  width: 4,
-  height: 48,
-  strokeWidth: 4,
-  points: Array.from({ length: 9 }, (_, index) => [Math.round(Math.sin(index) * 2), index * 6]),
-  frameId: "scene",
-  joint: { x: 0, y: 0 },
-  motion: [{ kind: "swing" }, { kind: "bob", amount: "small" }],
-} as SceneElement;
+/** The leg both small screens walk (`smallRig.ts`), under this spec's body. */
+const LEG = WALKING_LEG;
 const WALKER = [SCENE_FRAME, BODY, LEG];
-
-/** How much of a strip of paper, 12 wide and 36 long under `hip`, is ink: the leg there. */
-async function legInk(page: Page, hip: Point): Promise<number> {
-  const canvas = (await page.locator("canvas").first().boundingBox())!;
-  const [a, b] = [
-    await onScreen(page, { x: hip.x - 6, y: hip.y + 6 }),
-    await onScreen(page, { x: hip.x + 6, y: hip.y + 42 }),
-  ];
-  return regionInk(page, {
-    left: a.x - canvas.x,
-    top: a.y - canvas.y,
-    right: b.x - canvas.x,
-    bottom: b.y - canvas.y,
-  });
-}
 
 test.describe("phone portrait 390×844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -714,17 +693,7 @@ test.describe("phone portrait 390×844", () => {
     );
     await expect(going).toBeChecked();
 
-    // Nothing runs past the sheet, and no word past its button.
-    expect(
-      await sheet.evaluate((node) => node.scrollWidth - node.clientWidth),
-      "no row is wider than the sheet",
-    ).toBeLessThanOrEqual(0);
-    const cut = await sheet.evaluate((node) =>
-      Array.from(node.querySelectorAll("button"))
-        .filter((button) => button.scrollWidth > button.clientWidth)
-        .map((button) => button.textContent?.trim()),
-    );
-    expect(cut, "a word wider than its button").toEqual([]);
+    await nothingIsCutOff(sheet, "sheet");
   });
 
   test("an act is moved by a tap on the board: the sheet shuts for it, and the leg is shown where it went", async ({
@@ -762,25 +731,14 @@ test.describe("phone portrait 390×844", () => {
     await move().tap();
     await expect(pickBar(page)).toContainText("Tap where it goes");
     await tapAt(page, await onScreen(page, there));
-    await expect
-      .poll(async () => Math.round((await actsOf())?.[0]?.dx ?? 0), {
-        message: "across: from its hip to the finger",
-      })
-      .toBe(there.x - hip.x);
-    expect(Math.round((await actsOf())![0]!.dy!), "and up").toBe(there.y - hip.y);
-    await expect(pickBar(page), "one tap, and it is over").toHaveCount(0);
-    expect(await selection(page), "the tap selected nothing else").toEqual(["leg"]);
-    expect((await sceneElements(page)).length, "and drew nothing").toBe(WALKER.length);
+    await theTapMovedTheAct(page, { hip, there, bar: pickBar(page), elements: WALKER.length });
     expect((await elementById(page, "leg")).motion, "its motions are as they were").toEqual(
       LEG.motion,
     );
 
     // The board shows it where it went, though the sheet is shut and no pointer was ever
     // over the act's rows.
-    await expect
-      .poll(() => legInk(page, there), "the leg, where it was sent")
-      .toBeGreaterThan(0.15);
-    expect(await legInk(page, hip), "and not where it was drawn").toBe(0);
+    await theLegIsShownWhereItWent(page, hip, there);
     // The next press on the board is back to drawing.
     await tapAt(page, await onScreen(page, { x: 100, y: 60 }));
     await expect.poll(() => legInk(page, hip), "at rest again").toBeGreaterThan(0.15);
