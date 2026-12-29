@@ -556,8 +556,14 @@ test("what a motion reshapes is built for its moment and kept nowhere: a hundred
   const before = await caches(page);
   const pictureBefore = await picture(page, inside(SCENE, 4));
 
-  // 16.7 ms apart: no two of them the same wave.
-  await play(page, held + 16.7, 100, 16.7);
+  // 16.7 ms apart: no two of them the same wave. Half-way through, the board's small
+  // picture is taken, as the autosaver takes it three seconds after a board is opened —
+  // which on a slow machine is in the middle of this, and was what made this test fail
+  // there (GitHub run 52471765196): an export draws every stroke at rest, on a canvas of
+  // its own, and what it looks up is no frame's.
+  await play(page, held + 16.7, 50, 16.7);
+  await page.evaluate(() => window.__drawEngine!.exportThumbnail());
+  await play(page, held + 16.7 * 51, 50, 16.7);
   const after = await caches(page);
 
   // Each moment is a frame, and each frame paints the three that wave — from the points

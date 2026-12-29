@@ -19,6 +19,15 @@ healthy renderer shows **high `reuses`** and **frozen** cache counters — and
 `shapeCacheHits` in particular sits at zero forever, because `SHAPES` is only asked when
 the Path2D cache misses.
 
+**`pathCacheHits` and `pathCacheMisses` are the board's own frames'.** An export looks
+paths up too: the gallery's small picture is taken three seconds after a board is opened
+(`thumbnailUploader.ts`), draws every stroke at rest at a scale of its own, and misses on
+each. Counted page-wide, those misses landed in whatever was being measured at the time —
+on a slow machine, in the middle of `e2e/motion.spec.ts`'s hundred moments. They are
+summed over frames now, as `elementsPaintedTotal` is (`wasm/mod.rs` › `FrameLog`), and that
+spec takes a thumbnail half-way through to hold it. `pathCacheLen` and the three `shape*`
+counters are still the page's.
+
 **A `reuse` is not "nothing was painted".** While a gesture runs or a show is on, a frame
 that kept both its layers is a `reuse` too, and it replays every live element between them
 ("Kept layers round what is live", below). What a frame painted is its own counter:
