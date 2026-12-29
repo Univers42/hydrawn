@@ -39,9 +39,23 @@ const CHIRP: Motion = { kind: "talk" };
 const WAVE: Motion = { kind: "swing", speed: "fast", amount: "small" };
 /** An arm thrown about in a dance. */
 const FLING: Motion = { kind: "swing", amount: "big" };
-/** A leg that steps, and the other leg, which steps on the other beat. */
-const STEP: Motion = { kind: "swing" };
-const STEP_OTHER: Motion = { kind: "swing", offset: 0.5 };
+/**
+ * A leg that steps, and the other leg, which steps on the other beat: the panel's presets
+ * **Step** and **Step, other foot**. Stiff — a leg turns at the hip as one piece; told
+ * only to swing, a drawn leg bends along its length like a rope.
+ */
+const STEP: Motion = { kind: "swing", stiff: true };
+const STEP_OTHER: Motion = { kind: "swing", offset: 0.5, stiff: true };
+/**
+ * A leg that walks, and the other: the presets **Walk** and **Walk, other foot**, with the
+ * Amount row at Big — a stride, which at the size of a figure in a scene reads where a
+ * shuffle does not. The same step, taken only while an act is carrying the figure
+ * somewhere (`going`): the leg is pinned to her skirt, and it is the skirt an act moves.
+ */
+const WALK: Motion = { ...STEP, amount: "big", going: true };
+const WALK_OTHER: Motion = { ...STEP_OTHER, amount: "big", going: true };
+/** The bounce of a walk: she rises and falls a little, and only while she is going. */
+const BOUNCE: Motion = { kind: "bob", amount: "small", going: true };
 
 /**
  * How long hair and feathers trail behind the head that carries them, in milliseconds:
@@ -75,6 +89,8 @@ export interface Mia {
   facing: 1 | -1;
   /** Her skirt: what the rest of her is carried by, and what stands on her legs. */
   skirt: StoryElement;
+  /** Her legs, from the hip: the one behind her as she faces, and the one in front. */
+  legs: StoryElement[];
   /** Her body, from the waist up: what bows. */
   body: StoryElement;
   head: StoryElement;
@@ -97,15 +113,31 @@ export type MiaPose = "stand" | "wave" | "cheer";
  * - `waving`: the hand on the side she faces waves, from the elbow.
  * - `dancing`: the whole of her hops and leans, her legs step on opposite beats and her
  *   forearms are thrown about.
+ * - `walking`: her legs step on opposite beats and she bounces a little, but only while an
+ *   act is taking her somewhere (`walks`). She is drawn where she sets off from.
  */
 export function mia(
   pen: Pen,
   x: number,
   y: number,
   facing: 1 | -1,
-  how: { pose?: MiaPose; speaking?: boolean; waving?: boolean; dancing?: boolean } = {},
+  how: {
+    pose?: MiaPose;
+    speaking?: boolean;
+    waving?: boolean;
+    dancing?: boolean;
+    walking?: boolean;
+  } = {},
 ): Mia {
-  const { pose = "stand", speaking = false, waving = false, dancing = false } = how;
+  const {
+    pose = "stand",
+    speaking = false,
+    waving = false,
+    dancing = false,
+    walking = false,
+  } = how;
+  // How a leg moves, the first and the other: a step in a dance, a step of a walk.
+  const stepping = dancing ? [STEP, STEP_OTHER] : walking ? [WALK, WALK_OTHER] : null;
   const at = (lx: number, ly: number): Pt => [x + lx * facing, y + ly];
   const all = (points: readonly Pt[]): Pt[] => points.map(([lx, ly]) => at(lx, ly));
   let her: Mia | null = null;
@@ -124,7 +156,7 @@ export function mia(
           [hx + Math.sign(hx), -36],
           [hx + 2 * Math.sign(hx), -4],
         ]),
-        dancing ? { motion: index === 0 ? STEP : STEP_OTHER } : {},
+        stepping ? { motion: stepping[index]! } : {},
       ),
     );
     const shoes = [-9, 23].map((sx) => pen.round(...at(sx, 0), 17, 8, { fill: SHOE, width: 3 }));
@@ -140,7 +172,7 @@ export function mia(
         [-46, -68],
         [-40, -96],
       ]),
-      { fill: DRESS },
+      { fill: DRESS, ...(walking ? { motion: BOUNCE } : {}) },
     );
     const body = pen.shape(
       all([
@@ -250,6 +282,7 @@ export function mia(
     her = {
       facing,
       skirt,
+      legs,
       body,
       head,
       arms: { near, far },
@@ -463,6 +496,17 @@ export function cheers(pen: Pen, her: Mia, at: number, bounce = false): void {
   const when = bounce ? ({ at, over: 600, ease: "bounce" } as const) : { at, over: 450 };
   raise(pen, her, her.arms.near, bounce ? RAISED.wow : RAISED.cheer, when);
   raise(pen, her, her.arms.far, bounce ? RAISED.wow : RAISED.cheer, when);
+}
+
+/**
+ * She walks: `by` across the scene, from where she is drawn, setting off `at` after she
+ * arrived and taking `over`. One act on her skirt, and the rest of her is pinned to it —
+ * what "Move it to…" and a click on her mark write (`moveActTo`, `docs/reference/rig.md` ›
+ * "Moved by pointing"). Her legs are told nothing here: a figure drawn `walking` steps
+ * while this act is under way and stands when it is done.
+ */
+export function walks(pen: Pen, her: Mia, at: number, over: number, by: number): void {
+  pen.acts(her.skirt, [{ at, over, dx: by }]);
 }
 
 /**

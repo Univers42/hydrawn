@@ -241,6 +241,14 @@ const entranceSchema = z.object({
  * `offset` is how far into its cycle the motion already is when the clock starts, as a
  * share of one cycle: two legs with the same swing, one of them at 0.5, step. Declared, or
  * the schema would strip it and they would swing together after a reload.
+ *
+ * `stiff` and `going` are each a yes or a no, absent being no: a swing or a flap that
+ * turns its line as one piece and does not bend it, and a motion that moves only while
+ * the thing is going somewhere (`docs/reference/motion.md`). The engine writes each only
+ * when it is `true`. A `false` is taken all the same, as `together`'s is: the engine
+ * hands a document's motion back as it read it, and a board that could not be saved for
+ * saying "no" would be worse than one that says it. Declared, or the schema would strip
+ * them and a walk would be a bend that never stops after a reload.
  */
 const motionSchema = z.object({
   kind: z.enum(MOTION_KINDS),
@@ -248,6 +256,8 @@ const motionSchema = z.object({
   amount: z.enum(MOTION_AMOUNTS).optional(),
   together: z.boolean().optional(),
   offset: finite.min(0).max(1).optional(),
+  stiff: z.boolean().optional(),
+  going: z.boolean().optional(),
 });
 
 /**

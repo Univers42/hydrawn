@@ -1,14 +1,14 @@
 /**
  * Picking a place on the canvas for the panel: "Place its joint", "Add a joint along
- * it…", "Pin it to…", "Point it at…", "Reach for…" (`docs/reference/rig.md` › "The
- * panel").
+ * it…", "Pin it to…", "Point it at…", "Move it to…", "Reach for…"
+ * (`docs/reference/rig.md` › "The panel").
  *
  * A button in the panel starts it, and the next click on the board is not a click of the
  * tool in hand: it is where the joint goes, what the thing is pinned to, where an act
- * points. The engine owns what that click means — it is handed the pointer's canvas
- * pixels and nothing this file worked out (`setJointAt`, `cutJointAt`, `pinToAt`,
- * `aimActAt`, `reachActAt`). What is here is only **whose click it is**: a state, and what each thing
- * that can happen to it does. No DOM, no engine, no clock of its own, so every rule is a
+ * points or takes it. The engine owns what that click means — it is handed the pointer's
+ * canvas pixels and nothing this file worked out (`setJointAt`, `cutJointAt`, `pinToAt`,
+ * `aimActAt`, `moveActTo`, `reachActAt`). What is here is only **whose click it is**: a
+ * state, and what each thing that can happen to it does. No DOM, no engine, no clock of its own, so every rule is a
  * line of `canvasPick.test.ts`; `DrawSurface.svelte` holds one `PickState` and asks.
  *
  * The rules, each of which a first try got wrong:
@@ -43,6 +43,7 @@ export type PickRequest =
   | { kind: "along" }
   | { kind: "pin" }
   | { kind: "aim"; act: number }
+  | { kind: "move"; act: number }
   | { kind: "reach"; act: number };
 
 /**
@@ -59,6 +60,7 @@ export type Picking =
   | { kind: "along"; cuts: number; onEnd: boolean }
   | { kind: "pin" }
   | { kind: "aim"; act: number }
+  | { kind: "move"; act: number }
   | { kind: "reach"; act: number };
 
 export interface PickState {
@@ -90,9 +92,7 @@ export const DOUBLE_CLICK_MS = 500;
 /** Whether `picking` is what `request` asks for: the button that started it is pressed. */
 export function samePick(picking: Picking | null, request: PickRequest): boolean {
   if (picking === null || picking.kind !== request.kind) return false;
-  if (picking.kind === "aim" || picking.kind === "reach") {
-    return picking.act === (request as { act: number }).act;
-  }
+  if ("act" in picking) return picking.act === (request as { act: number }).act;
   return true;
 }
 
@@ -163,12 +163,13 @@ export function releasePick(
 /** What the engine answered a picked click. */
 export type PickAnswer = JointPlaced | boolean;
 
-/** The engine's five calls a click can end in, as `engine/src/engine.ts` has them. */
+/** The engine's six calls a click can end in, as `engine/src/engine.ts` has them. */
 export interface PickEngine {
   setJointAt(sx: number, sy: number): JointPlaced;
   cutJointAt(sx: number, sy: number): boolean;
   pinToAt(sx: number, sy: number): boolean;
   aimActAt(index: number, sx: number, sy: number): boolean;
+  moveActTo(index: number, sx: number, sy: number): boolean;
   reachActAt(index: number, sx: number, sy: number): boolean;
 }
 
@@ -184,6 +185,8 @@ export function applyPick(engine: PickEngine, click: PickedClick): PickAnswer {
       return engine.pinToAt(x, y);
     case "aim":
       return engine.aimActAt(picking.act, x, y);
+    case "move":
+      return engine.moveActTo(picking.act, x, y);
     case "reach":
       return engine.reachActAt(picking.act, x, y);
   }
@@ -259,11 +262,12 @@ export function pickCursor(state: PickState): "crosshair" | null {
 
 /**
  * The act whose pose the board shows for a picking, `null` when it shows none: the act
- * being pointed, as it will be. The rows show a pose under a pointer or the focus, and a
- * finger is neither — and a phone's sheet is shut by then — so the picking says it.
+ * being pointed or moved, as it will be. The rows show a pose under a pointer or the
+ * focus, and a finger is neither — and a phone's sheet is shut by then — so the picking
+ * says it.
  */
 export function pickPose(picking: Picking | null): number | null {
-  return picking?.kind === "aim" || picking?.kind === "reach" ? picking.act : null;
+  return picking !== null && "act" in picking ? picking.act : null;
 }
 
 /** Whether the pose of act `index` stays on the board: its own pointing is under way. */
@@ -291,6 +295,8 @@ export function pickHint(picking: Picking, by: "click" | "tap" = "click"): strin
       return `${press} what it is pinned to${leave("cancel")}`;
     case "aim":
       return `${press} where it points${leave("cancel")}`;
+    case "move":
+      return `${press} where it goes${leave("cancel")}`;
     case "reach":
       return `${press} what it reaches for${leave("cancel")}`;
   }
@@ -319,7 +325,25 @@ export function pickRefusal(picking: Picking, answer: PickAnswer): string | null
       return "There is nothing there to pin it to.";
     case "aim":
       return "It cannot be pointed there.";
+    case "move":
+      return "It cannot be moved there.";
     case "reach":
       return "It cannot reach: it is not pinned to something with a joint.";
   }
+}
+
+/**
+ * What to tell a person whose click was done and left something they cannot see; `null`
+ * when there is nothing to say. `outOfScene` is the engine's answer once the pose is
+ * shown again (`posedOutOfScene`): the act put all of the selection outside its scene,
+ * whose frame cuts off what it holds. That is written all the same — a thing may well
+ * leave its scene — but its frame is then drawn round nothing, and this is why.
+ */
+export function pickWarning(
+  picking: Picking,
+  answer: PickAnswer,
+  outOfScene: boolean,
+): string | null {
+  if (picking.kind !== "move" || answer !== true || !outOfScene) return null;
+  return "It goes outside its scene there, where it is not seen.";
 }

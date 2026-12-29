@@ -7,6 +7,7 @@ import {
   pip,
   points,
   speaks,
+  walks,
   waves,
   type Mia,
   type Pip,
@@ -38,8 +39,8 @@ import { INK, Pen, scene, type Entrance, type Motion, type Pt, type StoryElement
  *
  * **And things happen once** (`docs/reference/rig.md`): at home Mia raises her arm to wave
  * and it stays up, in France she points at the top of the tower, in Egypt Pip's head
- * follows the pyramid up and lands on its cap as the cap does, in Japan she bows and comes
- * back. Each is an act — a time and a turn — on one part of a figure whose parts are pinned
+ * follows the pyramid up and lands on its cap as the cap does, in Japan she walks in
+ * through the gate to her mark, bows and comes back. Each is an act — a time and a turn — on one part of a figure whose parts are pinned
  * to one another (`cast.ts`), and a mouth talks while its bubble is written and for a
  * while after.
  */
@@ -615,6 +616,16 @@ function egypt(): Visit {
   return { elements: pen.elements, her, bird, said: { her: spoken, bird: chirped } };
 }
 
+/**
+ * Japan: Mia walks in through the gate. Where she is drawn — under it — and where her mark
+ * is, both across the scene; when she sets off and how long she takes, counted from when
+ * her skirt arrived, which is what its act counts from; and when her bubble starts to be
+ * drawn, counted from when the last of her did. That last one is read off the canvas, as
+ * `WATCHED` is: the blossom and the two keywords are drawn in between, and she is on her
+ * mark, standing, a moment before it. `worldTour.spec.ts` holds the story to it there.
+ */
+export const STROLL = { from: 1036, to: 760, at: 350, over: 1250, says: 1300 } as const;
+
 /** Scene 5 — Japan: Mount Fuji and a torii gate. */
 function japan(): Visit {
   const pen = page("japan", 55);
@@ -693,6 +704,11 @@ function japan(): Visit {
       { fill: red, sharp: true, width: 3 },
     );
   });
+  // She comes in through the gate. Drawn under it, where she sets off from, and before
+  // the blossom and the words: she walks to her mark while those arrive, and is there,
+  // standing, when it is her turn to speak.
+  const her = mia(pen, STROLL.from, GROUND + 14, -1, { speaking: true, walking: true });
+  walks(pen, her, STROLL.at, STROLL.over, STROLL.to - STROLL.from);
   // Cherry blossom, drifting.
   const petals: Pt[] = [
     [700, 110],
@@ -719,11 +735,11 @@ function japan(): Visit {
   });
   pen.tag(420, 60, "Japan", 40);
   pen.tag(420, 140, "Fuji: a sleeping volcano");
-  // She bows as she says it, and comes back.
-  const her = mia(pen, 760, GROUND + 14, -1, { speaking: true });
-  bows(pen, her, 250);
+  // She bows as she says it, and comes back. Her bubble is the next thing drawn, which is
+  // `STROLL.says` after she arrived.
+  bows(pen, her, STROLL.says + 250);
   const spoken = pen.say(600, 220, "Konnichiwa!", [752, 340], { size: 26 });
-  speaks(pen, her, SAYS.from, SAYS.mia);
+  speaks(pen, her, STROLL.says + SAYS.from, STROLL.says + SAYS.mia);
   // Pip has found a perch, and looks down from it.
   const bird = pip(pen, 1050, 322, -1, { speaking: true });
   const chirped = pen.say(1090, 110, "Shhh...", [1068, 204], { size: 26 });

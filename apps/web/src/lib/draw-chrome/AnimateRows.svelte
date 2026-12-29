@@ -34,17 +34,22 @@
     ACT_TURN_RANGE,
     ACT_TURN_SLIDER,
     ALSO_KIND_OPTIONS,
+    BENDS_OPTIONS,
+    GOING_NOWHERE,
     OTHER_BEAT,
     TRAIL_OPTIONS,
     actRow,
     actSeen,
     actSummary,
     alsoMoves,
+    bendsRow,
+    bendsStiff,
     canAddAct,
     canAddMotion,
     everyDefault,
     jointHint,
     jointSays,
+    limbNote,
     motionHasAmount,
     motionRowNames,
     motionRows,
@@ -52,17 +57,20 @@
     readNumber,
     readSeconds,
     readSize,
+    saysGoingNowhere,
     sceneNote,
     sceneToPlay,
     seconds,
+    shownMove,
     shownTurn,
     sizePercent,
     sliderTurn,
     trailChoice,
+    type Bends,
     type MotionRow,
     type NumberRange,
   } from "./animateRows.ts";
-  import { ANIMATE_PRESETS, applyPreset } from "./animatePresets.ts";
+  import { applyPreset, presetGroups } from "./animatePresets.ts";
   import { pickHoldsPose, samePick, type PickRequest, type Picking } from "./canvasPick.ts";
 
   /**
@@ -83,12 +91,15 @@
    * `simple` is how those two mount it (`ShapeActionRows.svelte`,
    * `docs/reference/mobile.md` › "Animate and Scene"): the same rows writing the same
    * fields, fewer of them — the first motion without "+ It also…", and of an act only
-   * when, the turn, the pointing and Remove. What `simple` does not show it does not
-   * touch: a second motion, a size or a bounce set on a wider screen stay as they are.
+   * when, how long it takes, the turn, the pointing, where it goes and Remove. (How long
+   * came with where it goes: a thing sent across a scene in the 0.4 s an act takes when
+   * nobody says is not a walk.) What `simple` does not show it does not touch: a second
+   * motion, a size or a bounce set on a wider screen stay as they are.
    */
   let {
     enter,
     wholeGroup,
+    several = false,
     run,
     picking = null,
     onPick = () => {},
@@ -102,8 +113,14 @@
     enter: EnterFacts;
     /** Whether the selection is one whole group: only then can it move as one. */
     wholeGroup: boolean;
-    /** Runs an engine action and reads the panel back. */
-    run: (action: (engine: DrawEngine) => void) => void;
+    /** Whether more than one thing is selected: what a leg's preset is not meant for. */
+    several?: boolean;
+    /**
+     * Runs an engine action and reads the panel back. `playOn` for what a Moves row
+     * writes: a scene being played from here goes on playing, with the change in it
+     * (`scenePlayer.ts` › `aside`). Anything else ends that show, as it always did.
+     */
+    run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** What the next click on the board is for, while a button here has asked for one. */
     picking?: Picking | null;
     /** A button asks for a click on the board — or, pressed again, lets it go. */
@@ -125,8 +142,8 @@
 
   /**
    * Leaving the rows ends the pose they were showing — a sheet shut, another tab — unless
-   * that act is being pointed: a phone's sheet shuts for the tap, and the pose it shuts
-   * on is the one being aimed.
+   * that act is being pointed or moved: a phone's sheet shuts for the tap, and the pose it
+   * shuts on is the one being set.
    */
   onDestroy(() => letGo());
 
@@ -135,12 +152,17 @@
     event.preventDefault();
   }
 
+  const PRESET_GROUPS = presetGroups();
+
   const note = $derived(sceneNote(enter.scene));
+  const limbs = $derived(limbNote(enter.motions, several));
   const playable = $derived(sceneToPlay(enter.scene));
 
   // --- Moves ------------------------------------------------------------------------------
 
   const motions = $derived(motionRows(enter.motions));
+  /** The box every Moves row has: it stands still until an act takes the thing somewhere. */
+  const GOING = "Only while it is going somewhere";
   /** "+ It also…" is open: a row of kinds with none pressed, until one is picked. */
   let adding = $state(false);
   const mayAdd = $derived(canAddMotion(motions));
@@ -148,44 +170,58 @@
     if (!mayAdd) adding = false;
   });
 
+  /** What one press of a motion's rows changes: one thing, the rest left as it is. */
+  interface Tuning {
+    speed?: EnterSpeed;
+    amount?: MotionAmount;
+    together?: boolean;
+    offset?: number;
+    stiff?: boolean;
+    going?: boolean;
+  }
+
   /** One thing about motion `row`, the rest left as it is: the engine takes the kind again. */
-  function tune(
-    row: MotionRow,
-    patch: { speed?: EnterSpeed; amount?: MotionAmount; together?: boolean; offset?: number },
-  ): void {
-    run((e) =>
+  function tune(row: MotionRow, patch: Tuning): void {
+    tuneAt(row.index, row.kind, patch);
+  }
+
+  function tuneAt(index: number, kind: MotionKind, patch: Tuning): void {
+    moves((e) =>
       e.setMotionAt(
-        row.index,
-        row.kind,
+        index,
+        kind,
         patch.speed ?? null,
         patch.amount ?? null,
         patch.together ?? null,
         patch.offset ?? null,
+        patch.stiff ?? null,
+        patch.going ?? null,
       ),
     );
   }
 
+  /**
+   * What a Moves row writes. A scene being played from here plays on, with the change
+   * in it: how a thing keeps moving is only ever seen in a show, and a pick that ended
+   * the show left nothing to see the pick by.
+   */
+  function moves(action: (engine: DrawEngine) => void): void {
+    run(action, true);
+  }
+
   /** The first row's pick. Still is no motion at all: every one of them goes. */
   function pickFirst(choice: MotionChoice): void {
-    if (choice === "still") run((e) => e.setMotion(null));
-    else run((e) => e.setMotionAt(0, choice));
+    if (choice === "still") moves((e) => e.setMotion(null));
+    else moves((e) => e.setMotionAt(0, choice));
   }
 
   /**
    * A selection that does not all move alike has one row, and a pick in it says what all
-   * of it does now. Its pace, amount and as-one are the first motion's, where the kind is
-   * shared, and are set on that one alone.
+   * of it does now. Its pace, amount, bend, as-one and only-while-going are the first
+   * motion's, where the kind is shared, and are set on that one alone.
    */
-  function tuneShared(patch: {
-    speed?: EnterSpeed;
-    amount?: MotionAmount;
-    together?: boolean;
-  }): void {
-    const kind = enter.motion;
-    if (kind === null) return;
-    run((e) =>
-      e.setMotionAt(0, kind, patch.speed ?? null, patch.amount ?? null, patch.together ?? null),
-    );
+  function tuneShared(patch: Tuning): void {
+    if (enter.motion !== null) tuneAt(0, enter.motion, patch);
   }
 
   // --- Acts -------------------------------------------------------------------------------
@@ -204,7 +240,7 @@
     if (shownAct !== index) onPreviewAct(index);
   }
 
-  /** The pose is let go, unless that act is being pointed: then it is what is aimed. */
+  /** The pose is let go, unless that act's own picking is under way: it is what is set. */
   function letGo(): void {
     if (shownAct === null || pickHoldsPose(picking, shownAct)) return;
     onPreviewAct(null);
@@ -303,19 +339,27 @@
   -->
   <InspectorRow label="Presets">
     <div class="chips" role="group" aria-label="Presets">
-      {#each ANIMATE_PRESETS as preset (preset.id)}
-        <button
-          type="button"
-          class="chip"
-          title={preset.says}
-          onmousedown={hold}
-          onclick={() => run((e) => applyPreset(e, preset))}
-        >
-          {preset.label}
-        </button>
+      {#each PRESET_GROUPS as group (group[0]?.id)}
+        <!-- A foot and its other foot wrap as one: no line ends between the two. -->
+        <span class="chip-group">
+          {#each group as preset (preset.id)}
+            <button
+              type="button"
+              class="chip"
+              title={preset.says}
+              onmousedown={hold}
+              onclick={() => run((e) => applyPreset(e, preset))}
+            >
+              {preset.label}
+            </button>
+          {/each}
+        </span>
       {/each}
     </div>
   </InspectorRow>
+  {#if limbs}
+    <p class="hint note" role="note">{limbs}</p>
+  {/if}
 
   <InspectorRow label="Enter">
     <InspectorSegmented
@@ -450,7 +494,7 @@
           options={MOTION_KIND_OPTIONS}
           columns={ANIMATE_COLUMNS}
           value={motionChoice(enter)}
-          onPick={(v) => run((e) => e.setMotion(v === "still" ? null : (v as MotionKind)))}
+          onPick={(v) => moves((e) => e.setMotion(v === "still" ? null : (v as MotionKind)))}
         />
       </InspectorRow>
       {#if enter.motion !== null}
@@ -472,17 +516,33 @@
             />
           </InspectorRow>
         {/if}
-        {#if wholeGroup}
-          <!-- Neither ticked nor clear when some of the group move as one and some alone. -->
+        {@render bending(0, "How it bends", (stiff) => tuneShared({ stiff }))}
+        <div class="checks">
+          {#if wholeGroup}
+            <!-- Neither ticked nor clear when some of the group move as one and some alone. -->
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={enter.motionTogether === true}
+                indeterminate={enter.motionTogether === null}
+                onchange={(event) => tuneShared({ together: event.currentTarget.checked })}
+              />
+              <span>The whole group moves as one</span>
+            </label>
+          {/if}
+          <!-- Neither ticked nor clear when some of them move all the time and some do not. -->
           <label class="check">
             <input
               type="checkbox"
-              checked={enter.motionTogether === true}
-              indeterminate={enter.motionTogether === null}
-              onchange={(event) => tuneShared({ together: event.currentTarget.checked })}
+              checked={enter.motionGoing === true}
+              indeterminate={enter.motionGoing === null}
+              onchange={(event) => tuneShared({ going: event.currentTarget.checked })}
             />
-            <span>The whole group moves as one</span>
+            <span>{GOING}</span>
           </label>
+        </div>
+        {#if saysGoingNowhere(enter.motionGoing, enter.goingNowhere)}
+          <p class="hint note" role="note">{GOING_NOWHERE}</p>
         {/if}
       {/if}
       <p class="hint">These do not all move alike. A pick says what all of them do.</p>
@@ -513,7 +573,7 @@
             options={ALSO_KIND_OPTIONS}
             columns={ANIMATE_COLUMNS}
             value={row.kind}
-            onPick={(v) => run((e) => e.setMotionAt(row.index, v as MotionKind))}
+            onPick={(v) => moves((e) => e.setMotionAt(row.index, v as MotionKind))}
           />
         </InspectorRow>
         {@render tuning(row, count)}
@@ -522,7 +582,7 @@
           class="plain"
           aria-label={`Remove ${names.label.toLowerCase()}`}
           onmousedown={hold}
-          onclick={() => run((e) => e.setMotionAt(row.index, null))}
+          onclick={() => moves((e) => e.setMotionAt(row.index, null))}
         >
           Remove
         </button>
@@ -544,7 +604,7 @@
             onPick={(v) => {
               const at = motions.length;
               adding = false;
-              run((e) => e.setMotionAt(at, v as MotionKind));
+              moves((e) => e.setMotionAt(at, v as MotionKind));
             }}
           />
         </InspectorRow>
@@ -642,26 +702,24 @@
                         />
                         <span class="unit">s</span>
                       </label>
-                      {#if !simple}
-                        <label class="field">
-                          <span>over</span>
-                          <input
-                            type="number"
-                            {...within(ACT_OVER_RANGE)}
-                            aria-label="Over, in seconds"
-                            data-field="over"
-                            data-shown={seconds(row.over)}
-                            value={seconds(row.over)}
-                            onchange={(event) =>
-                              void typed(
-                                event,
-                                (text) => readSeconds(text, ACT_OVER_RANGE),
-                                (over) => writeAct(index, { over }),
-                              )}
-                          />
-                          <span class="unit">s</span>
-                        </label>
-                      {/if}
+                      <label class="field">
+                        <span>over</span>
+                        <input
+                          type="number"
+                          {...within(ACT_OVER_RANGE)}
+                          aria-label="Over, in seconds"
+                          data-field="over"
+                          data-shown={seconds(row.over)}
+                          value={seconds(row.over)}
+                          onchange={(event) =>
+                            void typed(
+                              event,
+                              (text) => readSeconds(text, ACT_OVER_RANGE),
+                              (over) => writeAct(index, { over }),
+                            )}
+                        />
+                        <span class="unit">s</span>
+                      </label>
                     </div>
                     <div class="turn">
                       <label class="field">
@@ -715,8 +773,8 @@
                             step="1"
                             aria-label="Move across"
                             data-field="dx"
-                            data-shown={row.dx}
-                            value={row.dx}
+                            data-shown={shownMove(row.dx)}
+                            value={shownMove(row.dx)}
                             oninput={(event) =>
                               draft(index, readMove(event.currentTarget.value), (dx) => ({ dx }))}
                             onchange={(event) =>
@@ -730,8 +788,8 @@
                             step="1"
                             aria-label="Move down"
                             data-field="dy"
-                            data-shown={row.dy}
-                            value={row.dy}
+                            data-shown={shownMove(row.dy)}
+                            value={shownMove(row.dy)}
                             oninput={(event) =>
                               draft(index, readMove(event.currentTarget.value), (dy) => ({ dy }))}
                             onchange={(event) =>
@@ -784,6 +842,19 @@
                         onclick={() => onPick({ kind: "aim", act: index })}
                       >
                         Point it at…
+                      </button>
+                      <!--
+                        Where the act takes it: a click on the board, and the engine
+                        writes the Move across and down that put its place there.
+                      -->
+                      <button
+                        type="button"
+                        class="plain"
+                        aria-pressed={samePick(picking, { kind: "move", act: index })}
+                        onmousedown={hold}
+                        onclick={() => onPick({ kind: "move", act: index })}
+                      >
+                        Move it to…
                       </button>
                       {#if canReach && !simple}
                         <button
@@ -900,27 +971,61 @@
       />
     </InspectorRow>
   {/if}
-  {#if wholeGroup}
+  {@render bending(row.index, names.bends, (stiff) => tune(row, { stiff }))}
+  <div class="checks">
+    {#if wholeGroup}
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={row.together}
+          onchange={(event) => tune(row, { together: event.currentTarget.checked })}
+        />
+        <span>The whole group moves as one</span>
+      </label>
+    {/if}
+    {#if !simple}
+      <!-- Neither ticked nor clear for a share of the cycle a script wrote that is neither. -->
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={row.otherBeat === true}
+          indeterminate={row.otherBeat === null}
+          onchange={(event) => tune(row, { offset: event.currentTarget.checked ? OTHER_BEAT : 0 })}
+        />
+        <span>On the other beat</span>
+      </label>
+    {/if}
     <label class="check">
       <input
         type="checkbox"
-        checked={row.together}
-        onchange={(event) => tune(row, { together: event.currentTarget.checked })}
+        checked={row.going}
+        onchange={(event) => tune(row, { going: event.currentTarget.checked })}
       />
-      <span>The whole group moves as one</span>
+      <span>{GOING}</span>
     </label>
+  </div>
+  {#if saysGoingNowhere(row.going, enter.goingNowhere)}
+    <p class="hint note" role="note">{GOING_NOWHERE}</p>
   {/if}
-  {#if !simple}
-    <!-- Neither ticked nor clear for a share of the cycle a script wrote that is neither. -->
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={row.otherBeat === true}
-        indeterminate={row.otherBeat === null}
-        onchange={(event) => tune(row, { offset: event.currentTarget.checked ? OTHER_BEAT : 0 })}
-      />
-      <span>On the other beat</span>
-    </label>
+{/snippet}
+
+<!--
+  Whether a swing or a flap bends a drawn line or turns it as one stiff piece. Only where
+  the engine says motion `index` has a line to bend (`enter.bends`): a box has no such row.
+-->
+{#snippet bending(index: number, ariaLabel: string, write: (stiff: boolean) => void)}
+  {@const bends = bendsRow(enter.bends, index)}
+  {#if bends}
+    <InspectorRow label="Bends">
+      <div class="bends">
+        <InspectorSegmented
+          {ariaLabel}
+          options={BENDS_OPTIONS}
+          value={bends.value}
+          onPick={(v) => write(bendsStiff(v as Bends))}
+        />
+      </div>
+    </InspectorRow>
   {/if}
 {/snippet}
 
@@ -968,6 +1073,20 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+
+  .chip-group {
+    display: flex;
+    gap: 4px;
+  }
+
+  /*
+    "Along its length" is twice the words of "Not at all": halves of the row left the one
+    with no margin and the other with a wide one. Each is as wide as its words, and they
+    share what is left.
+  */
+  .bends :global(.seg button) {
+    flex: 1 1 auto;
   }
 
   .chip {
@@ -1028,6 +1147,17 @@
   .motion.also > .plain {
     width: 100%;
     margin-bottom: 12px;
+  }
+
+  /* A motion's boxes are one block: nearer each other than the rows are. */
+  .checks {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .checks .check {
+    margin-bottom: 0;
   }
 
   .check {

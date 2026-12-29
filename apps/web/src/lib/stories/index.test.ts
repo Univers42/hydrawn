@@ -2,7 +2,13 @@ import { existsSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { osidrawFileSchema } from "@drawnosaurus/contract";
-import { OTHER_BEAT, TRAIL_OPTIONS, trailChoice } from "../draw-chrome/animateRows.ts";
+import {
+  BENDS_OPTIONS,
+  OTHER_BEAT,
+  TRAIL_OPTIONS,
+  bendsStiff,
+  trailChoice,
+} from "../draw-chrome/animateRows.ts";
 import { STORIES } from "./index.ts";
 
 const staticDir = fileURLToPath(new URL("../../../static/stories/", import.meta.url));
@@ -56,6 +62,64 @@ describe("stories", () => {
         `every lag is one of ${trails.join(", ")}`,
       ).toEqual([]);
       for (const lag of lags) expect(trailChoice(lag), `${lag} ms shows as a choice`).toBe(lag);
+    });
+
+    it(`${story.name} bends no line and stops no motion in a way the rows cannot say`, async () => {
+      // Two more that are picked: a line bends "Along its length" or "Not at all"
+      // (`stiff`), and a motion runs all the while or "Only while it is going somewhere"
+      // (`going`). Each is stored as a yes or not at all — the engine never writes a no,
+      // so a no in a file is a script's, and a file that says one is not what the rows
+      // made.
+      const file = osidrawFileSchema.parse(await story.load());
+      const motions = file.elements.flatMap((element) => element.motion ?? []);
+      const picks = BENDS_OPTIONS.map((option) => bendsStiff(option.value));
+      expect(picks, "the row's two answers: it bends, or it is stiff").toEqual([false, true]);
+      expect(
+        motions.filter((motion) => motion.stiff !== undefined && motion.stiff !== true),
+        "stiff is said, or it is not there",
+      ).toEqual([]);
+      expect(
+        motions.filter((motion) => motion.going !== undefined && motion.going !== true),
+        "going is said, or it is not there",
+      ).toEqual([]);
+      // "Not at all" is an answer about a line that a swing or a flap would bend, and
+      // about the thing's own motion: a group moved as one is one stiff body already,
+      // and has no such row.
+      expect(
+        motions.filter(
+          (motion) =>
+            motion.stiff === true &&
+            (!["swing", "flap"].includes(motion.kind) || motion.together === true),
+        ),
+        "what is told not to bend is a thing's own swing or flap",
+      ).toEqual([]);
+      // And a motion that waits for its thing to go somewhere is on a thing that does:
+      // an act moves it, or something it is pinned to, or one of its group. Anywhere
+      // else it is a word that never plays — the box is ticked and nothing ever moves.
+      const byId = new Map(file.elements.map((element) => [element.id, element]));
+      const moved = (id: string) =>
+        (byId.get(id)?.acts ?? []).some((act) => (act.dx ?? 0) !== 0 || (act.dy ?? 0) !== 0);
+      const carried = (id: string, seen = new Set<string>()): boolean => {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        const to = byId.get(id)?.joint?.to;
+        return moved(id) || (to !== undefined && carried(to, seen));
+      };
+      const goes = (id: string) => {
+        const group = byId.get(id)?.groupIds?.at(-1);
+        return (
+          carried(id) ||
+          (group !== undefined &&
+            file.elements.some((other) => other.groupIds?.at(-1) === group && carried(other.id)))
+        );
+      };
+      expect(
+        file.elements
+          .filter((element) => (element.motion ?? []).some((motion) => motion.going === true))
+          .filter((element) => !goes(element.id))
+          .map((element) => element.id),
+        "told to move only while going somewhere, and never taken anywhere",
+      ).toEqual([]);
     });
 
     it(`${story.name} has a name, a one-line description and a length`, () => {

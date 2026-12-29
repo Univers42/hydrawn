@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { MAX_ACTS, MAX_LOOSE_MS, MAX_MOTIONS, drawElementSchema } from "@drawnosaurus/contract";
-import { ANIMATE_PRESETS, applyPreset, type AnimatePreset } from "./animatePresets.ts";
+import {
+  ANIMATE_PRESETS,
+  applyPreset,
+  presetGroups,
+  type AnimatePreset,
+} from "./animatePresets.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
 
 /** A thing a preset could be put on: a valid element, pinned, so a lag can be stored. */
@@ -51,12 +56,14 @@ const preset = (id: string): AnimatePreset => {
 };
 
 describe("the presets", () => {
-  it("are the eleven the design lists, in its order, by its words but for one", () => {
+  it("are the thirteen the design lists, in its order, by its words but for one", () => {
     expect(ANIMATE_PRESETS.map((each) => each.label)).toEqual([
       "Wave hello",
       "Nod",
       "Step",
       "Step, other foot",
+      "Walk",
+      "Walk, other foot",
       "Sway",
       "Breathe",
       "Wag",
@@ -107,6 +114,8 @@ describe("the presets", () => {
         expect(motion.amount, "normal is not stored").not.toBe("normal");
         expect(motion.together, "alone is not stored").not.toBe(false);
         expect(motion.offset, "the first beat is not stored").not.toBe(0);
+        expect(motion.stiff, "bending is not stored").not.toBe(false);
+        expect(motion.going, "moving all the time is not stored").not.toBe(false);
       }
       for (const act of acts) {
         expect(act.over, "400 ms is not stored").not.toBe(400);
@@ -144,9 +153,15 @@ describe("the presets", () => {
       ],
       actsEvery: 2400,
     });
-    expect(preset("step").motions).toEqual([{ kind: "swing" }]);
+    // A leg is one stiff piece: a swing that bent it along its length was a rope.
+    expect(preset("step").motions).toEqual([{ kind: "swing", stiff: true }]);
     expect(preset("step-other").motions, "the other beat").toEqual([
-      { kind: "swing", offset: 0.5 },
+      { kind: "swing", offset: 0.5, stiff: true },
+    ]);
+    // A walk is a step that stops when the figure has arrived.
+    expect(preset("walk").motions).toEqual([{ kind: "swing", stiff: true, going: true }]);
+    expect(preset("walk-other").motions, "the other beat").toEqual([
+      { kind: "swing", offset: 0.5, stiff: true, going: true },
     ]);
     expect(preset("sway").motions).toEqual([{ kind: "sway" }]);
     expect(preset("breathe").motions).toEqual([{ kind: "pulse", speed: "slow", amount: "small" }]);
@@ -175,6 +190,8 @@ describe("the presets", () => {
       nod: "acts",
       step: "moves",
       "step-other": "moves",
+      walk: "moves",
+      "walk-other": "moves",
       sway: "moves",
       breathe: "moves",
       wag: "moves",
@@ -192,6 +209,41 @@ describe("the presets", () => {
   it("say nothing of how far a thing trails, but for the two that are about it", () => {
     const saying = ANIMATE_PRESETS.filter((each) => each.loose !== null).map((each) => each.id);
     expect(saying).toEqual(["wag", "still"]);
+  });
+
+  it("set the two feet of a pair apart by the beat and by nothing else", () => {
+    // What "Step" and "Step, other foot" are to each other, "Walk" and "Walk, other
+    // foot" are: two legs so set are on opposite beats and alike in all the rest.
+    for (const [one, other] of [
+      ["step", "step-other"],
+      ["walk", "walk-other"],
+    ] as const) {
+      const [first] = preset(one).motions!;
+      const [second] = preset(other).motions!;
+      expect(first!.offset, one).toBeUndefined();
+      expect(second, other).toEqual({ ...first, offset: 0.5 });
+      expect(preset(other).label, "named after its pair").toBe(`${preset(one).label}, other foot`);
+    }
+    // And a walk is a step that says one thing more.
+    expect(preset("walk").motions).toEqual([{ ...preset("step").motions![0]!, going: true }]);
+    // The acts are left: a leg told to walk keeps the act that takes it somewhere.
+    expect(preset("walk").acts).toBeNull();
+    expect(preset("walk-other").acts).toBeNull();
+  });
+
+  it("keep a foot and its other foot on one line of the row, and every other alone", () => {
+    const groups = presetGroups().map((group) => group.map((each) => each.id));
+    expect(groups.flat(), "every one of them, once, in order").toEqual(
+      ANIMATE_PRESETS.map((each) => each.id),
+    );
+    expect(groups.filter((group) => group.length > 1)).toEqual([
+      ["step", "step-other"],
+      ["walk", "walk-other"],
+    ]);
+    // Only what is named after the one before it: two that merely stand together do not.
+    const [step, other, walk] = [preset("step"), preset("step-other"), preset("walk")];
+    expect(presetGroups([other, step, walk]).map((group) => group.length)).toEqual([1, 1, 1]);
+    expect(presetGroups([])).toEqual([]);
   });
 
   it("use a person's words", () => {

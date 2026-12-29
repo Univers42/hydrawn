@@ -56,6 +56,7 @@
     pickLeave,
     pickPose,
     pickRefusal,
+    pickWarning,
     pressPick,
     releasePick,
     resumePick,
@@ -965,7 +966,7 @@
 
   /**
    * Picking a place on the board for the panel (`canvasPick.ts`): "Place its joint",
-   * "Pin it to…", "Point it at…", "Reach for…". The state is here and nowhere else — a
+   * "Pin it to…", "Point it at…", "Move it to…", "Reach for…". The state is here and nowhere else — a
    * panel that held it would lose it as it re-renders — and every rule of it is that
    * module's. This only tells it what happened and does what it answers.
    */
@@ -1749,6 +1750,10 @@
       if (refused) notify(refused);
       // A "set" that changed nothing emits nothing: the panel is read back here.
       refreshStyle();
+      // Read back, the pose is shown again as the act now is (`keepPose`): only then
+      // can the engine say that it shows the selection where its scene does not.
+      const warned = pickWarning(released.click.picking, answer, engine.posedOutOfScene());
+      if (warned) notify(warned);
       return;
     }
     // The engine's host ends a gesture whose release never reached the canvas, on the
@@ -2324,6 +2329,28 @@
     if (!playingHere) return;
     playingHere = false;
     scenePlayer?.stop();
+  }
+
+  /**
+   * What the panel, a phone's sheet and a tablet's popover write through: an engine
+   * action, and the panel read back.
+   *
+   * The engine writes nothing while a scene is played, so a scene played from the Animate
+   * section goes first — unless the write is one of **how a thing keeps moving**
+   * (`playOn`, a Moves row of `AnimateRows.svelte`): then the show steps aside for the
+   * write and plays on with the change in it (`scenePlayer.ts` › `aside`). A motion is
+   * only ever seen in a show; a pick that ended the show left nothing to see the pick by.
+   */
+  function runOnEngine(action: (engine: DrawEngine) => void, playOn = false): void {
+    const board = engine;
+    if (!board) return;
+    if (playOn && playingHere && scenePlayer) {
+      scenePlayer.aside(() => action(board));
+    } else {
+      stopPlayingHere();
+      action(board);
+    }
+    refreshStyle();
   }
 
   /** Starts playing from the slide at `from`. Presenting already. */
@@ -3706,13 +3733,7 @@
           onApply={applyStyle}
           onPreview={previewStyle}
           animate={animateHost}
-          run={(action) => {
-            if (!engine) return;
-            // The engine writes nothing while a scene is played: the show goes first.
-            stopPlayingHere();
-            action(engine);
-            refreshStyle();
-          }}
+          run={runOnEngine}
         />
       {/if}
       {#if eraserOptionsVisible && eraser}
@@ -3776,13 +3797,7 @@
         onApply={applyStyle}
         onPreview={previewStyle}
         animate={animateHost}
-        run={(action) => {
-          if (!engine) return;
-          // The engine writes nothing while a scene is played: the show goes first.
-          stopPlayingHere();
-          action(engine);
-          refreshStyle();
-        }}
+        run={runOnEngine}
       />
     {/if}
     <!--
@@ -3844,13 +3859,7 @@
         onOpenPicker={(kind) => (openPicker = kind)}
         onApply={applyStyle}
         onPreview={previewStyle}
-        run={(action) => {
-          if (!engine) return;
-          // The engine writes nothing while a scene is played: the show goes first.
-          stopPlayingHere();
-          action(engine);
-          refreshStyle();
-        }}
+        run={runOnEngine}
       />
     {/if}
   {/if}

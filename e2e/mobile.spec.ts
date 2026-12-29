@@ -265,6 +265,38 @@ async function tapAt(page: Page, at: Point): Promise<void> {
 /** The bar over the board while the next tap is the sheet's. */
 const pickBar = (page: Page) => page.locator(".pick-hint");
 
+/**
+ * A leg drawn with a finger, hanging under the body from its hip at (-75, 40): a line a
+ * swing can bend, with its joint on the hip, and a second motion a phone does not show.
+ */
+const LEG = {
+  ...rectangleElement("leg", -75, 40),
+  type: "freedraw",
+  width: 4,
+  height: 48,
+  strokeWidth: 4,
+  points: Array.from({ length: 9 }, (_, index) => [Math.round(Math.sin(index) * 2), index * 6]),
+  frameId: "scene",
+  joint: { x: 0, y: 0 },
+  motion: [{ kind: "swing" }, { kind: "bob", amount: "small" }],
+} as SceneElement;
+const WALKER = [SCENE_FRAME, BODY, LEG];
+
+/** How much of a strip of paper, 12 wide and 36 long under `hip`, is ink: the leg there. */
+async function legInk(page: Page, hip: Point): Promise<number> {
+  const canvas = (await page.locator("canvas").first().boundingBox())!;
+  const [a, b] = [
+    await onScreen(page, { x: hip.x - 6, y: hip.y + 6 }),
+    await onScreen(page, { x: hip.x + 6, y: hip.y + 42 }),
+  ];
+  return regionInk(page, {
+    left: a.x - canvas.x,
+    top: a.y - canvas.y,
+    right: b.x - canvas.x,
+    bottom: b.y - canvas.y,
+  });
+}
+
 test.describe("phone portrait 390×844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -438,17 +470,30 @@ test.describe("phone portrait 390×844", () => {
     expect(waved.acts?.map((act) => act.turn)).toEqual([-70]);
     await expect(choice(sheet, "How it moves", "Swing")).toHaveAttribute("aria-pressed", "true");
 
-    // What it does once, in its simplest form: when, the turn, and Remove.
+    // What it does once, in its simplest form: when, how long it takes, the turn, and
+    // Remove. How long is here because "Move it to…" is: a thing sent across a scene in
+    // the two fifths of a second an act takes when nobody says is not a walk, and a
+    // phone had no way to say.
     const act = sheet.getByRole("group", { name: "Act 1" });
     const after = act.getByLabel("After, in seconds");
     await after.fill("1.5");
     await after.blur();
     await expect.poll(async () => (await elementById(page, "arm")).acts?.[0]?.at).toBe(1500);
+    const over = act.getByLabel("Over, in seconds");
+    await expect(over, "what an act takes when nobody says").toHaveValue("0.4");
+    await over.fill("2");
+    await over.blur();
+    await expect.poll(async () => (await elementById(page, "arm")).acts?.[0]?.over).toBe(2000);
+    await over.fill("0.4");
+    await over.blur();
+    await expect
+      .poll(async () => (await elementById(page, "arm")).acts?.[0]?.over, "and that is not stored")
+      .toBeUndefined();
     const turn = act.getByLabel("Turn, in degrees");
     await turn.fill("40");
     await turn.blur();
     await expect.poll(async () => (await elementById(page, "arm")).acts?.[0]?.turn).toBe(40);
-    for (const more of ["Over, in seconds", "Move across", "Size, in per cent"]) {
+    for (const more of ["Move across", "Size, in per cent"]) {
       await expect(act.getByLabel(more), `${more}: a wider screen's`).toHaveCount(0);
     }
     await expect(act.getByRole("button", { name: "Point it at…" })).toBeVisible();
@@ -617,6 +662,134 @@ test.describe("phone portrait 390×844", () => {
     await expect
       .poll(() => inkAt({ x: 60, y: -66 }, { x: 100, y: -54 }), "at rest again")
       .toBeGreaterThan(0.8);
+  });
+
+  test("the first motion's rows say whether a line bends and when it moves, and leave the motion they do not show", async ({
+    page,
+  }) => {
+    await openRig(page, ["leg"], WALKER);
+    const sheet = await openSheet(page, "Animate");
+    const motionOf = async () => (await elementById(page, "leg")).motion;
+
+    // Bends: there because the engine says this swing has a line to bend.
+    await expect(choice(sheet, "How it bends", "Along its length")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await choice(sheet, "How it bends", "Not at all").tap();
+    await expect(sheet, "a tap on a row is not a tap outside the sheet").toBeVisible();
+    expect(await motionOf(), "the first motion is stiff, and the second is kept").toEqual([
+      { kind: "swing", stiff: true },
+      { kind: "bob", amount: "small" },
+    ]);
+    await expect(choice(sheet, "How it bends", "Not at all")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Only while it is going somewhere: one box, the first motion's.
+    const going = sheet.getByRole("checkbox", { name: "Only while it is going somewhere" });
+    await expect(going).toHaveCount(1);
+    await expect(going).not.toBeChecked();
+    await going.tap();
+    await expect(going).toBeChecked();
+    expect(await motionOf()).toEqual([
+      { kind: "swing", stiff: true, going: true },
+      { kind: "bob", amount: "small" },
+    ]);
+    await expect(sheet).toContainText("It also moves one other way, which is kept as it is.");
+    await going.tap();
+    await choice(sheet, "How it bends", "Along its length").tap();
+    expect(await motionOf(), "neither is stored when it is not so").toEqual([
+      { kind: "swing" },
+      { kind: "bob", amount: "small" },
+    ]);
+
+    // A preset is as on a wider screen: Walk says both, and the rows show both.
+    await choice(sheet, "Presets", "Walk").tap();
+    expect(await motionOf()).toEqual([{ kind: "swing", stiff: true, going: true }]);
+    await expect(choice(sheet, "How it bends", "Not at all")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(going).toBeChecked();
+
+    // Nothing runs past the sheet, and no word past its button.
+    expect(
+      await sheet.evaluate((node) => node.scrollWidth - node.clientWidth),
+      "no row is wider than the sheet",
+    ).toBeLessThanOrEqual(0);
+    const cut = await sheet.evaluate((node) =>
+      Array.from(node.querySelectorAll("button"))
+        .filter((button) => button.scrollWidth > button.clientWidth)
+        .map((button) => button.textContent?.trim()),
+    );
+    expect(cut, "a word wider than its button").toEqual([]);
+  });
+
+  test("an act is moved by a tap on the board: the sheet shuts for it, and the leg is shown where it went", async ({
+    page,
+  }) => {
+    await openRig(page, ["leg"], WALKER);
+    const hip = { x: -75, y: 40 };
+    const there = { x: 70, y: -60 };
+    const actsOf = async () => (await elementById(page, "leg")).acts;
+    expect(await legInk(page, hip), "the leg hangs where it was drawn").toBeGreaterThan(0.15);
+    expect(await legInk(page, there), "and there is paper where it will go").toBe(0);
+
+    let sheet = await openSheet(page, "Animate");
+    await sheet.getByRole("button", { name: "+ Add an act" }).tap();
+    const move = () =>
+      sheet.getByRole("group", { name: "Act 1" }).getByRole("button", { name: "Move it to…" });
+    await expect(move(), "beside Point it at…, on a phone too").toBeVisible();
+    await expect(
+      sheet.getByRole("group", { name: "Act 1" }).getByLabel("Move across"),
+      "the numbers are a wider screen's",
+    ).toHaveCount(0);
+
+    // Asking for the tap shuts the sheet; the bar says what the tap is for, and has the
+    // way out a phone has.
+    await move().tap();
+    await expect(sheet, "out of the way of the board").toBeHidden();
+    await expect(pickBar(page)).toContainText("Tap where it goes");
+    await expect(pickBar(page), "a phone has no Esc").not.toContainText("Esc");
+    await pickBar(page).getByRole("button", { name: "Cancel" }).tap();
+    await expect(pickBar(page)).toHaveCount(0);
+    expect(await actsOf(), "cancelled: it goes nowhere").toEqual([{ at: 0 }]);
+
+    // Again, and the tap: its hip lands under the finger.
+    sheet = await openSheet(page, "Animate");
+    await move().tap();
+    await expect(pickBar(page)).toContainText("Tap where it goes");
+    await tapAt(page, await onScreen(page, there));
+    await expect
+      .poll(async () => Math.round((await actsOf())?.[0]?.dx ?? 0), {
+        message: "across: from its hip to the finger",
+      })
+      .toBe(there.x - hip.x);
+    expect(Math.round((await actsOf())![0]!.dy!), "and up").toBe(there.y - hip.y);
+    await expect(pickBar(page), "one tap, and it is over").toHaveCount(0);
+    expect(await selection(page), "the tap selected nothing else").toEqual(["leg"]);
+    expect((await sceneElements(page)).length, "and drew nothing").toBe(WALKER.length);
+    expect((await elementById(page, "leg")).motion, "its motions are as they were").toEqual(
+      LEG.motion,
+    );
+
+    // The board shows it where it went, though the sheet is shut and no pointer was ever
+    // over the act's rows.
+    await expect
+      .poll(() => legInk(page, there), "the leg, where it was sent")
+      .toBeGreaterThan(0.15);
+    expect(await legInk(page, hip), "and not where it was drawn").toBe(0);
+    // The next press on the board is back to drawing.
+    await tapAt(page, await onScreen(page, { x: 100, y: 60 }));
+    await expect.poll(() => legInk(page, hip), "at rest again").toBeGreaterThan(0.15);
+    expect(await legInk(page, there)).toBe(0);
+
+    // The sheet says what the act does now, in the one line it has for it.
+    await page.evaluate(() => window.__drawEngine!.select(["leg"]));
+    sheet = await openSheet(page, "Animate");
+    await expect(sheet.getByRole("group", { name: "Act 1" })).toContainText("After 0 s: moves");
   });
 
   test("a frame's Scene sheet sets how long it stays and how it gives way", async ({ page }) => {

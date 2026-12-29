@@ -49,7 +49,7 @@
     themeMode?: ThemeMode;
     onApply: (patch: StylePatch) => void;
     onPreview: (patch: StylePatch) => void;
-    run: (action: (engine: DrawEngine) => void) => void;
+    run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose of the Animate sheet, held by whoever holds the board. */
     animate?: AnimateHost | undefined;
   } = $props();
