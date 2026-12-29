@@ -204,6 +204,19 @@ test-e2e-public: $(ENGINE_PKG) ## Browser tests of the public build (e2e/public)
 		-v "$(CURDIR):/app" -w /app $(PLAYWRIGHT_IMAGE) node node_modules/@playwright/test/cli.js test
 	@echo -e "$(GREEN)✔ public e2e green$(RESET)"
 
+# The budgets: what a heavy board may cost to open, play, fly through and export
+# (docs/reference/browser-tests.md, "The budgets"). In the pinned image, so the numbers
+# are the image's and not the host browser's. CI runs them with the rest of the suite;
+# this runs them alone, which is how to read one. Never beside another browser run of
+# this tree: both write apps/web/.svelte-kit.
+BUDGET_SPECS := e2e/cameraBudget.spec.ts e2e/motionBudget.spec.ts e2e/filmBudget.spec.ts \
+	e2e/flightBudget.spec.ts e2e/exportBudget.spec.ts e2e/thumbnailStep.spec.ts
+test-budgets: $(ENGINE_PKG) ## The budget specs (open, play, fly, export a heavy board), in the Playwright image
+	docker run --rm --ipc=host $(RUN_AS_HOST) $(E2E_DOCKER_FLAGS) -e CI=$(CI) -e HOME=/tmp \
+		-v "$(CURDIR):/app" -w /app $(PLAYWRIGHT_IMAGE) node node_modules/@playwright/test/cli.js test \
+		$(BUDGET_SPECS) --trace=off
+	@echo -e "$(GREEN)✔ budgets held$(RESET)"
+
 fuzz-mermaid: $(ENGINE_PKG) reclaim-host-files ## Mermaid import fuzz, 1000 seeds per diagram type (~35 min)
 	@mkdir -p "$(or $(PLAYWRIGHT_BROWSERS_PATH),$(HOME)/.cache/ms-playwright)"
 	PLAYWRIGHT_BROWSERS_PATH="$(or $(PLAYWRIGHT_BROWSERS_PATH),$(HOME)/.cache/ms-playwright)" \
@@ -406,6 +419,6 @@ clean: ## Remove containers, volumes, images, and build output
 	@echo -e "$(GREEN)✔ clean$(RESET)"
 
 .PHONY: all help submodules wasm install lock typecheck lint format test build-public osionos-image \
-	test-integration test-e2e test-e2e-public fuzz-mermaid reclaim-host-files conformance parity parity-deps quality verify \
+	test-integration test-e2e test-e2e-public test-budgets fuzz-mermaid reclaim-host-files conformance parity parity-deps quality verify \
 	dev dev-public mcp-bridge build up down logs shell clean \
 	oracle oracle-fixtures bench inspector-smoke stale

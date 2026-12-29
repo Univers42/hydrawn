@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import {
+  NAME_LENGTH,
+  browserSegments,
+  clock,
+  estimate,
+  sceneName,
+  scriptRows,
+  scriptTotal,
+  splitScript,
+  type Segments,
+} from "./script.ts";
+
+/** The roadmap's proof: seven sentences, in French, pasted as one paragraph. */
+const SCRIPT =
+  "Comment fait-on une carte de géographie ? D'abord, il faut mesurer le terrain. " +
+  "Des géomètres parcourent le pays avec leurs instruments, village après village, pendant des années. " +
+  "Ensuite, on dessine. Chaque route, chaque rivière et chaque maison reçoit son symbole. " +
+  "C'est long ! Aujourd'hui, les satellites font ce travail en quelques heures, et la carte tient dans une poche.";
+
+const fr = browserSegments("fr");
+
+describe("a script cut into scenes", () => {
+  it("makes a scene of each sentence, in order, with nothing lost", () => {
+    const scenes = splitScript(SCRIPT, "sentence", fr);
+    expect(scenes.map((scene) => scene.note)).toEqual([
+      "Comment fait-on une carte de géographie ?",
+      "D'abord, il faut mesurer le terrain.",
+      "Des géomètres parcourent le pays avec leurs instruments, village après village, pendant des années.",
+      "Ensuite, on dessine.",
+      "Chaque route, chaque rivière et chaque maison reçoit son symbole.",
+      "C'est long !",
+      "Aujourd'hui, les satellites font ce travail en quelques heures, et la carte tient dans une poche.",
+    ]);
+    // Every word of the script is in one scene or another.
+    expect(scenes.map((scene) => scene.note).join(" ")).toBe(SCRIPT);
+  });
+
+  it("counts the words as the browser does: an elision is one word, a question mark none", () => {
+    const words = splitScript(SCRIPT, "sentence", fr).map((scene) => scene.words);
+    expect(words).toEqual([7, 6, 14, 3, 10, 2, 16]);
+  });
+
+  it("starts a new scene at a new line, and makes none of a blank one", () => {
+    const scenes = splitScript("  Un.  Deux.\r\n\r\n\n   \nTrois,\ttrois  ! ", "sentence", fr);
+    expect(scenes.map((scene) => scene.note)).toEqual(["Un.", "Deux.", "Trois, trois !"]);
+    expect(splitScript("", "sentence", fr)).toEqual([]);
+    expect(splitScript(" \n\t\n", "line", fr)).toEqual([]);
+  });
+
+  it("makes a scene of each line when she asks for lines, whatever the sentences", () => {
+    const scenes = splitScript("Un. Deux.\nTrois", "line", fr);
+    expect(scenes.map((scene) => scene.note)).toEqual(["Un. Deux.", "Trois"]);
+    expect(scenes.map((scene) => scene.words)).toEqual([2, 1]);
+  });
+
+  it("does not end a sentence at a title or an initial", () => {
+    const notes = (text: string) => splitScript(text, "sentence", fr).map((scene) => scene.note);
+    expect(notes("M. Dupont arrive. Mme Martin aussi.")).toEqual([
+      "M. Dupont arrive.",
+      "Mme Martin aussi.",
+    ]);
+    expect(notes("Le Dr. Martin et J. Verne dessinent. C'est tout.")).toEqual([
+      "Le Dr. Martin et J. Verne dessinent.",
+      "C'est tout.",
+    ]);
+    // What it is not: a sentence that ends on a full word still ends.
+    expect(notes("Il dessine la mer. Elle dessine le ciel.")).toHaveLength(2);
+    // An abbreviation with nothing after it is the end of the script.
+    expect(notes("Je vous présente le Dr.")).toEqual(["Je vous présente le Dr."]);
+  });
+
+  it("names a scene by its sentence, cut at a word", () => {
+    expect(sceneName("C'est long !")).toBe("C'est long !");
+    const long = sceneName("Des géomètres parcourent le pays avec leurs instruments.");
+    expect(long).toBe("Des géomètres parcourent le pays…");
+    expect(long.length).toBeLessThanOrEqual(NAME_LENGTH + 1);
+    expect(sceneName("Anticonstitutionnellementparlantvraimentbeaucoup trop")).toBe(
+      "Anticonstitutionnellementparlant…",
+    );
+    for (const scene of splitScript(SCRIPT, "sentence", fr)) {
+      expect(scene.name).toBe(sceneName(scene.note));
+    }
+  });
+
+  it("cuts and counts without the browser's segmenter, less well", () => {
+    const intl = globalThis.Intl;
+    let plain: Segments;
+    try {
+      // A browser with no `Intl.Segmenter`: the rule of thumb takes over.
+      Object.defineProperty(globalThis, "Intl", { value: { ...intl, Segmenter: undefined } });
+      plain = browserSegments("fr");
+    } finally {
+      Object.defineProperty(globalThis, "Intl", { value: intl });
+    }
+    const scenes = splitScript(SCRIPT, "sentence", plain);
+    expect(scenes).toHaveLength(7);
+    expect(scenes[5]?.note).toBe("C'est long !");
+    // "fait-on" is one word to a space, two to the browser: the estimate is a word short.
+    expect(scenes.map((scene) => scene.words)).toEqual([6, 6, 14, 3, 10, 2, 16]);
+  });
+});
+
+describe("a script's length", () => {
+  it("is the engine's estimate for each sentence, added up", () => {
+    const scenes = splitScript(SCRIPT, "sentence", fr);
+    const asked: number[] = [];
+    const total = estimate(scenes, (words) => {
+      asked.push(words);
+      return Math.max(2000, words * 400);
+    });
+    expect(asked).toEqual([7, 6, 14, 3, 10, 2, 16]);
+    expect(total).toBe(2800 + 2400 + 5600 + 2000 + 4000 + 2000 + 6400);
+    expect(estimate([], () => 5000)).toBe(0);
+  });
+
+  it("is written as a player writes it", () => {
+    expect(clock(0)).toBe("0:00");
+    expect(clock(25_200)).toBe("0:25");
+    expect(clock(59_600)).toBe("1:00");
+    expect(clock(725_000)).toBe("12:05");
+    expect(clock(-40)).toBe("0:00");
+  });
+});
+
+describe("the board's scenes as the Script section lists them", () => {
+  const stops = [
+    { frameId: "b", name: "Second" },
+    { frameId: "a", name: "First" },
+    { frameId: null, name: "Board" },
+    { frameId: "c", name: "Frame" },
+  ];
+  const elements = [
+    { id: "a", scene: { note: "Un." } },
+    { id: "b", scene: { hold: 300 } },
+    { id: "c" },
+    { id: "text", scene: null },
+  ];
+  const plan = [
+    { frameId: "a", drawMs: 600, holdMs: 1400 },
+    { frameId: "b", drawMs: 0, holdMs: 300 },
+  ];
+
+  it("keeps the path's order, and gives each its sentence and the engine's length", () => {
+    expect(scriptRows(stops, elements, plan)).toEqual([
+      { frameId: "b", name: "Second", note: "", lengthMs: 300 },
+      { frameId: "a", name: "First", note: "Un.", lengthMs: 2000 },
+      { frameId: "c", name: "Frame", note: "", lengthMs: 0 },
+    ]);
+  });
+
+  it("adds the scenes up", () => {
+    expect(scriptTotal(scriptRows(stops, elements, plan))).toBe(2300);
+    expect(scriptTotal([])).toBe(0);
+  });
+});

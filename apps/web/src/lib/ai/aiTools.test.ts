@@ -177,6 +177,27 @@ const dataOf = (result: ToolResult): Record<string, unknown> => {
 };
 
 describe("get_board", () => {
+  it("says a narrated scene has a voice and how long it is, never its bytes", async () => {
+    const board = new FakeBoard();
+    const sound = `data:audio/webm;base64,${"A".repeat(20_000)}`;
+    board.elements = [
+      stored("scene", {
+        type: "frame",
+        scene: { note: "Bonjour.", voice: { id: "t1", ms: 4200, env: "AAEC", from: 200 } },
+        sound,
+      }),
+      stored("quiet", { type: "frame" }),
+    ];
+    const result = await runTool(board, "get_board", {});
+    const [narrated, quiet] = dataOf(result).elements as { voice?: object }[];
+    expect(narrated!.voice).toEqual({ ms: 4200, from: 200 });
+    expect(quiet).not.toHaveProperty("voice");
+    const said = textOf(result);
+    expect(said.length, "megabytes of sound in a model's context").toBeLessThan(2_000);
+    expect(said).not.toContain("data:audio");
+    expect(said).not.toContain("AAEC");
+  });
+
   it("lists what is there, compactly, with a shape's label on the shape", async () => {
     const board = new FakeBoard();
     board.elements = [

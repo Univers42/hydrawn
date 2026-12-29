@@ -11,7 +11,19 @@
   import type { StylePreset } from "./stylePresets.ts";
   import PanelSection from "./PanelSection.svelte";
   import PanelScenes from "./PanelScenes.svelte";
+  import PanelScript from "./PanelScript.svelte";
+  import PanelSteps from "./PanelSteps.svelte";
+  import ScenePlayRow from "./ScenePlayRow.svelte";
+  import SceneLengthRow from "./SceneLengthRow.svelte";
+  import type { ScenePlayHost } from "./animateRows.ts";
+  import type { ScriptRow } from "../video/script.ts";
+  import { currentStep, openStep, stepsOnOffer } from "../video/steps.ts";
+  import { VIDEO_WORDS } from "../video/words.ts";
   import PanelVideo from "./PanelVideo.svelte";
+  import PanelVoice from "./PanelVoice.svelte";
+  import SceneVoiceRow from "./SceneVoiceRow.svelte";
+  import { voiceFor, type SceneVoiceHost } from "../sound/voiceHost.ts";
+  import { SOUND_WORDS } from "../sound/words.ts";
   import PanelChat from "./PanelChat.svelte";
   import type { ChatMessage } from "../chat/chat.ts";
   import type { ChatState } from "../chat/session.ts";
@@ -111,8 +123,16 @@
     onPick = () => {},
     shownAct = null,
     onPreviewAct = () => {},
-    playingScene = false,
-    onPlayScene,
+    scenePlay = null,
+    voice = null,
+    voiceSharedCap = null,
+    voiceSharedOver = false,
+    scriptRows = [],
+    scriptFlies = false,
+    onSceneNote = () => {},
+    onNewVideo,
+    onFold = () => {},
+    stepSections = [],
     onionSkin = false,
     onToggleOnionSkin = () => {},
     onNextFrame = () => {},
@@ -200,9 +220,36 @@
     /** The act whose pose the board shows, and a row asking for one — or a value tried. */
     shownAct?: number | null;
     onPreviewAct?: (index: number | null, draft?: ActPatch) => void;
-    /** One scene played where it is, from the Animate section; unset with no player. */
-    playingScene?: boolean;
-    onPlayScene?: ((frameId: string) => void) | undefined;
+    /**
+     * Play and the slider at the top of the Scene and the Animate rows: the scene the
+     * selection is or is in, played where it stands or looked at a moment at a time.
+     * `null` with no player.
+     */
+    scenePlay?: ScenePlayHost | null;
+    /**
+     * The scenes' voices and what the voice rows do (`sound/voiceHost.ts`): the Voice
+     * step of the board tab, and the voice row of a selected scene. `null` where no voice
+     * can be given — no engine yet.
+     */
+    voice?: SceneVoiceHost | null;
+    /** What a shared drawing holds in all, in bytes, where that limit applies; else `null`. */
+    voiceSharedCap?: number | null;
+    /** The shared copy refused the drawing for its size. */
+    voiceSharedOver?: boolean;
+    /** The board tab's Script section: each scene's sentence and length, in play order. */
+    scriptRows?: readonly ScriptRow[];
+    /** Whether any scene gives way by flying: the flights are not in the scenes' total. */
+    scriptFlies?: boolean;
+    onSceneNote?: (frameId: string, note: string) => void;
+    /** Opens "New video"; unset where there is no engine to make scenes with. */
+    onNewVideo?: (() => void) | undefined;
+    /**
+     * The sections of the board tab a step of the strip opens, in order: what the strip
+     * offers (`video/steps.ts` › `stepsOnOffer`).
+     */
+    stepSections?: readonly PanelSectionId[];
+    /** The sections folded after a step of the strip was pressed: all of them at once. */
+    onFold?: (collapsed: PanelSectionId[]) => void;
     /** Whether the frame before is ghosted under a flipbook's frame, and the switch for it. */
     onionSkin?: boolean;
     onToggleOnionSkin?: (on: boolean) => void;
@@ -245,7 +292,15 @@
    * the chrome's shortcuts skip what it holds and a letter typed on a scene swaps no tool.
    */
   function boardFocus(node: HTMLElement): { destroy: () => void } {
-    const handBack = takeFocus(node.querySelector<HTMLButtonElement>(".stop") ?? node);
+    // The first scene that is on screen: one in a folded section cannot take the focus,
+    // and the tab's keys would then never be its own.
+    const scene = Array.from(node.querySelectorAll<HTMLButtonElement>(".stop")).find(
+      (stop) => stop.offsetParent !== null,
+    );
+    const handBack = takeFocus(scene ?? node);
+    // With no scene to land on, the tab itself has the focus — and the browser has
+    // scrolled the panel to it, past the tab row and the strip. Back to its top.
+    if (!scene) node.closest(".draw-panel")?.scrollTo({ top: 0 });
     return { destroy: handBack };
   }
 
@@ -254,6 +309,9 @@
     event.stopPropagation();
     onCloseBoard();
   }
+
+  const steps = $derived(stepsOnOffer(stepSections));
+  const step = $derived(currentStep(collapsed, stepSections));
 
   /** Whether the selection has anything to arrange — the rows under that heading. */
   const hasArrange = $derived(
@@ -425,6 +483,29 @@
       use:boardFocus
       onkeydown={onBoardKeydown}
     >
+      <!--
+        Ours: the order a video is made in. A step opens its section and folds the other
+        steps' (`PanelSteps.svelte`); the sections under it are all still there.
+      -->
+      <PanelSteps
+        {steps}
+        current={step}
+        onStep={(id) => onFold(openStep(collapsed, id, [...stepSections]))}
+      />
+      <PanelSection
+        id="script"
+        title={VIDEO_WORDS.script.title}
+        collapsed={collapsed.includes("script")}
+        onToggle={onToggleSection}
+      >
+        <PanelScript
+          rows={scriptRows}
+          flies={scriptFlies}
+          onNote={onSceneNote}
+          onVisit={onVisitStop}
+          {onNewVideo}
+        />
+      </PanelSection>
       <PanelSection
         id="scenes"
         title="Scenes"
@@ -439,6 +520,23 @@
           onPlay={onPlayScenes ? () => onPlayScenes(false) : undefined}
         />
       </PanelSection>
+      {#if voice}
+        <!-- Ours: what is said over each scene (`PanelVoice.svelte`). The oracle has no sound. -->
+        <PanelSection
+          id="voice"
+          title={SOUND_WORDS.title}
+          collapsed={collapsed.includes("voice")}
+          onToggle={onToggleSection}
+        >
+          <PanelVoice
+            rows={scriptRows}
+            host={voice}
+            sharedCap={voiceSharedCap}
+            sharedOver={voiceSharedOver}
+            onVisit={onVisitStop}
+          />
+        </PanelSection>
+      {/if}
       {#if recording}
         <PanelSection
           id="video"
@@ -871,6 +969,20 @@
           collapsed={collapsed.includes("animate")}
           onToggle={onToggleSection}
         >
+          <!--
+            Play and the slider first: the scene it is in. It used to be one button at the
+            foot of a long section (`AnimateRows.svelte`, which is no longer handed it).
+          -->
+          {#if scenePlay?.scene}
+            <ScenePlayRow
+              frameId={scenePlay.scene.frameId}
+              lengthMs={scenePlay.scene.lengthMs}
+              playing={scenePlay.playing}
+              at={scenePlay.at}
+              onPlay={scenePlay.onPlay}
+              onScrub={scenePlay.onScrub}
+            />
+          {/if}
           <AnimateRows
             enter={summary.enter}
             wholeGroup={can.motionTogether}
@@ -879,8 +991,6 @@
             {onPick}
             {shownAct}
             {onPreviewAct}
-            {playingScene}
-            {onPlayScene}
           />
         </PanelSection>
       {/if}
@@ -891,6 +1001,28 @@
           collapsed={collapsed.includes("scene")}
           onToggle={onToggleSection}
         >
+          <!-- Play and a moment of it, then how long it lasts and what that comes from. -->
+          {#if scenePlay?.scene}
+            <ScenePlayRow
+              frameId={scenePlay.scene.frameId}
+              lengthMs={scenePlay.scene.lengthMs}
+              playing={scenePlay.playing}
+              at={scenePlay.at}
+              onPlay={scenePlay.onPlay}
+              onScrub={scenePlay.onScrub}
+            />
+          {/if}
+          <SceneLengthRow scene={summary.scene} {run} />
+          <!-- Its voice, for the one scene selected: the row a phone and a tablet show too. -->
+          {#if voice && summary.scene.frameId}
+            <InspectorRow label={SOUND_WORDS.title}>
+              <SceneVoiceRow
+                frameId={summary.scene.frameId}
+                voice={voiceFor(voice.voices, summary.scene.frameId)}
+                host={voice}
+              />
+            </InspectorRow>
+          {/if}
           <!-- Its timing: the rows a phone and a tablet show too (`SceneRows.svelte`). -->
           <SceneRows scene={summary.scene} {run} />
           <!--
@@ -900,7 +1032,7 @@
           -->
           {#if summary.count === 1}
             <InspectorRow label="Flipbook">
-              <div class="flip">
+              <div class="cels">
                 <button
                   type="button"
                   onmousedown={(event) => event.preventDefault()}
@@ -1179,16 +1311,17 @@
   }
 
   .play-here:hover,
-  .flip button:hover {
+  .cels button:hover {
     background: var(--bg-hover);
   }
 
-  .flip {
+  /* Not `.flip`: that is the arrowhead's mirrored glyph below, and it mirrored these. */
+  .cels {
     display: grid;
     gap: 4px;
   }
 
-  .flip button {
+  .cels button {
     height: 28px;
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -1218,7 +1351,7 @@
     accent-color: var(--accent);
   }
 
-  .flip button:focus-visible,
+  .cels button:focus-visible,
   .check input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;

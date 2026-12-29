@@ -438,6 +438,62 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
   await expect.poll(() => inkIn(board, frame("France"))).toBeGreaterThan(0.1);
 });
 
+/**
+ * Every scene of the gallery's story as the engine planned it before a scene's length
+ * could come from anything but a typed hold — engine `46031c6`, read off the story's own
+ * file: how long it takes to draw and how long it then stays, in milliseconds, to the last
+ * digit of a double. 46,052.4476268371 ms in all.
+ *
+ * It is here so that a board made before the length rule
+ * (`docs/reference/playback.md` › "How long a scene lasts") **cannot change by a
+ * millisecond without this failing**. If the story itself is redrawn, these are read off
+ * the new file and written here again; a change to the engine never moves them.
+ */
+const PLAN_BEFORE_THE_LENGTH_RULE = [
+  { frameId: "world", drawMs: 1979.9999999999998, holdMs: 1200, transition: "fly" },
+  { frameId: "home", drawMs: 3930.0000000000036, holdMs: 2400, transition: "fly" },
+  { frameId: "france", drawMs: 4374.061845537547, holdMs: 2400, transition: "fly" },
+  { frameId: "egypt", drawMs: 6220.000000000003, holdMs: 2400, transition: "fly" },
+  { frameId: "japan", drawMs: 5230, holdMs: 2400, transition: "fly" },
+  { frameId: "brazil", drawMs: 6098.385781299544, holdMs: 2400, transition: "fly" },
+  { frameId: "end", drawMs: 1020, holdMs: 4000, transition: "fly" },
+];
+
+test("the gallery's story lasts to the millisecond what it lasted before a scene's length could come from its words, and is written as it was", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  // The file the gallery opens, not what the script would write today: this is about a
+  // board that was already made.
+  const text = await readFile(STORY, "utf8");
+  const file = JSON.parse(text) as { elements: SceneElement[] };
+  for (const element of file.elements) {
+    expect(element.scene?.note, `${element.id} was made before a scene had a sentence`).toBe(
+      undefined,
+    );
+    expect(element.scene?.target, `${element.id} was made before a scene had a target`).toBe(
+      undefined,
+    );
+  }
+  await openBoard(page, "world-tour", { scene: file.elements });
+
+  // Exactly: `toEqual` on a number is `Object.is`, so the last bit of each double counts.
+  const plan = await page.evaluate(() => window.__drawEngine!.scenePlan());
+  expect(plan).toEqual(PLAN_BEFORE_THE_LENGTH_RULE);
+  expect(
+    plan.reduce((sum, scene) => sum + scene.drawMs + scene.holdMs, 0),
+    "the whole of it",
+  ).toBe(46052.4476268371);
+
+  // And the engine writes it back character for character: not one new word on a frame
+  // that says none, nothing reordered, nothing rounded.
+  const written = await page.evaluate(
+    () => (JSON.parse(window.__drawEngine!.exportJson()) as { elements: unknown[] }).elements,
+  );
+  expect(written).toHaveLength(file.elements.length);
+  expect(JSON.stringify(written)).toBe(JSON.stringify(file.elements));
+});
+
 test("the two of them are rigged: a hand goes with its arm, a raised arm stays up, a mouth talks while its bubble is written", async ({
   page,
 }) => {

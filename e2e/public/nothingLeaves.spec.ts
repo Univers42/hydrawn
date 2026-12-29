@@ -2,8 +2,10 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Request } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
-import { drawAndSave, drawingReady, openApp, pictureStoredAt } from "./drawing.ts";
+import { fakeMicrophone, sceneSound } from "../voice.ts";
+import { drawAndSave, drawingReady, openApp, pictureStoredAt, saveLine } from "./drawing.ts";
 
 /**
  * A drawing never shared goes nowhere — the spec's scenario 5, and its anti-goal "an
@@ -46,10 +48,11 @@ function ownFile(request: Request, origin: string): boolean {
   return isFile(join(WEB, path)) || isFile(join(WEB, "static", path));
 }
 
-test("a drawing never shared sends nothing: opened, drawn on, saved and opened again", async ({
-  page,
-  baseURL,
-}) => {
+/**
+ * Everything `page` asks for from here on that is not a read of one of the app's own
+ * files, and every websocket it opens that is not the dev server's hot reload.
+ */
+function watch(page: Page, baseURL: string | undefined): { left: string[]; sockets: string[] } {
   const origin = new URL(baseURL ?? "http://unset").origin;
   const left: string[] = [];
   const sockets: string[] = [];
@@ -67,6 +70,14 @@ test("a drawing never shared sends nothing: opened, drawn on, saved and opened a
       url.host === new URL(origin).host && url.pathname === "/" && url.searchParams.has("token");
     if (!hotReload) sockets.push(socket.url());
   });
+  return { left, sockets };
+}
+
+test("a drawing never shared sends nothing: opened, drawn on, saved and opened again", async ({
+  page,
+  baseURL,
+}) => {
+  const { left, sockets } = watch(page, baseURL);
 
   const { board, slug } = await openApp(page);
   await drawAndSave(board);
@@ -77,6 +88,49 @@ test("a drawing never shared sends nothing: opened, drawn on, saved and opened a
   await drawingReady(page);
 
   // Soft, so a failure lists both.
+  expect.soft(left, "what the page asked for that is not one of the app's files").toEqual([]);
+  expect.soft(sockets, "the websockets the page opened").toEqual([]);
+});
+
+test("a voice recorded on a drawing never shared goes nowhere either", async ({
+  page,
+  baseURL,
+}) => {
+  // The microphone is a known sound made in the page (`voice.ts`): no device, no prompt.
+  await fakeMicrophone(page);
+  const { left, sockets } = watch(page, baseURL);
+
+  await openApp(page);
+  const frameId = await page.evaluate(
+    () =>
+      (
+        window.__drawEngine as unknown as {
+          addScenes(shape: string, script: { note: string; words: number }[]): string[];
+        }
+      ).addScenes("landscape", [{ note: "Bonjour.", words: 1 }])[0]!,
+  );
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "The steps of a video" })
+    .getByRole("button", { name: "Voice" })
+    .click();
+  const row = page
+    .getByRole("dialog", { name: "Board" })
+    .getByRole("group", { name: "Voice of scene 1", exact: true });
+  await row.getByRole("button", { name: "Record" }).click();
+  const prompter = page.getByRole("status", { name: /^Recording/ });
+  await expect(prompter.getByText("Recording 0:01")).toBeVisible({ timeout: 15_000 });
+  await prompter.getByRole("button", { name: "Stop and keep" }).click();
+  await expect(row.getByRole("button", { name: "Record again" })).toBeVisible({ timeout: 15_000 });
+  await expect(saveLine(page)).toHaveText("Saved");
+
+  // Opened again: the voice is this browser's, and came back from this browser.
+  await page.reload();
+  await drawingReady(page);
+  expect(await sceneSound(page, frameId), "the voice did not come back after a reload").toMatch(
+    /^data:audio\//,
+  );
+
   expect.soft(left, "what the page asked for that is not one of the app's files").toEqual([]);
   expect.soft(sockets, "the websockets the page opened").toEqual([]);
 });

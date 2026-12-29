@@ -757,6 +757,11 @@ argument reaches.
 
 ### Play this scene
 
+The first row of the section (`ScenePlayRow.svelte`, mounted above `AnimateRows.svelte` by
+whoever draws the section; it was the last row, under every act, and a person looking for
+it scrolled past seven). Beside it, a slider over the scene: one moment of it on the
+board (`docs/reference/make-a-video.md` › "Play this scene, and a moment of it").
+
 For a selection all in one frame (`enter.scene`): the existing player (`scenePlayer.ts`)
 is given that one scene and plays it **where it stands** — no presenting, no camera, the
 panel and the selection left as they were. The engine writes nothing to a scene being
@@ -806,7 +811,7 @@ change the one and the other is wrong.
    press the preset **Wag**.
 8. Click one leg and press **Step**; click the other and press **Step, other foot**.
 9. Click the mouth and press **Talk**.
-10. Press **Play this scene**, at the foot of the section. The figure is drawn stroke by
+10. Press **Play this scene**, at the top of the section. The figure is drawn stroke by
     stroke; its arm comes up as soon as it is there, the hand wagging on the end of it;
     the legs step, one and then the other; the mouth talks. When the scene has had its
     hold, the board is the drawing again.
@@ -830,7 +835,7 @@ follow the steps who had not built them.
 | clicks a thing and **draws a dot** on it                                         | after a stroke the tool is still Draw: pick Select first (step 5). Not changed: it is how the pen works everywhere                                                                                                           |
 | draws a leg **from the foot up** and it swings from the foot                     | a stroke with no joint swings about where the pen first touched down. **Place its joint** on the hip and click away                                                                                                          |
 | raises the **left** arm with Wave hello and it goes down                         | a turn is clockwise when positive, whichever side of the figure it is on: its Turn wants 70 and not −70                                                                                                                      |
-| cannot find **Play this scene**                                                  | it is the last row of a long section. Not changed; see "Open questions"                                                                                                                                                      |
+| cannot find **Play this scene**                                                  | fixed: it is the first row of the section, with a slider over the scene beside it (`make-a-video.md`)                                                                                                                        |
 | clicks the **raised hand** after "Reach for…" and the panel shuts                | fixed: a posed thing is clicked where it is shown ("The preview"). The click used to land on bare paper, because the hand was hit-tested where it was drawn                                                                  |
 | starts the arm **well inside** a hand-drawn body and clicks where it leaves it   | fixed: the inside of a loop is the loop, coloured or not, so the piece left in the body is pinned to the body and the arm to that piece. It used to cut off a stub pinned to nothing, and the arm stayed when the body moved |
 | puts the **wrist in first** and the elbow after                                  | fixed: what was pinned past a cut goes to the far piece. The hand used to stay pinned to the upper arm                                                                                                                       |
@@ -963,8 +968,6 @@ before rigging anything by hand or by script:
 
 Things a first user met that are a choice of design and were left as they are:
 
-- **"Play this scene" is at the foot of the section**, under every act. The design put it
-  there; a person looking for it scrolls past seven rows. It could sit beside Presets.
 - **A preset shows nothing pressed.** It is one step that writes rows, not a state — but
   the rows it wrote are a screen further down, so a press seems to do nothing until the
   scene is played.

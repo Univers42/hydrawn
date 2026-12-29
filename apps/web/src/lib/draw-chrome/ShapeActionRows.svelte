@@ -24,6 +24,11 @@
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
+  import ScenePlayRow from "./ScenePlayRow.svelte";
+  import SceneLengthRow from "./SceneLengthRow.svelte";
+  import SceneVoiceRow from "./SceneVoiceRow.svelte";
+  import { voiceFor } from "../sound/voiceHost.ts";
+  import { SOUND_WORDS } from "../sound/words.ts";
   import type { AnimateHost } from "./animateRows.ts";
   import {
     ARROW_TYPES,
@@ -453,6 +458,17 @@
     the board hears (`animate`); without one, those buttons ask nobody.
   -->
   {#if can.animate && summary.enter}
+    <!-- The scene it is in, played or looked at a moment at a time: the desktop's row. -->
+    {#if animate?.play?.scene}
+      <ScenePlayRow
+        frameId={animate.play.scene.frameId}
+        lengthMs={animate.play.scene.lengthMs}
+        playing={animate.play.playing}
+        at={animate.play.at}
+        onPlay={animate.play.onPlay}
+        onScrub={animate.play.onScrub}
+      />
+    {/if}
     <AnimateRows
       simple
       enter={summary.enter}
@@ -466,6 +482,27 @@
   {/if}
 {:else if section === "scene"}
   {#if can.scene && summary.scene}
+    {#if animate?.play?.scene}
+      <ScenePlayRow
+        frameId={animate.play.scene.frameId}
+        lengthMs={animate.play.scene.lengthMs}
+        playing={animate.play.playing}
+        at={animate.play.at}
+        onPlay={animate.play.onPlay}
+        onScrub={animate.play.onScrub}
+      />
+    {/if}
+    <SceneLengthRow scene={summary.scene} {run} />
+    <!-- Its voice: the desktop's row, for the one scene selected. -->
+    {#if animate?.voice && summary.scene.frameId}
+      <InspectorRow label={SOUND_WORDS.title}>
+        <SceneVoiceRow
+          frameId={summary.scene.frameId}
+          voice={voiceFor(animate.voice.voices, summary.scene.frameId)}
+          host={animate.voice}
+        />
+      </InspectorRow>
+    {/if}
     <SceneRows scene={summary.scene} {run} />
   {/if}
 {/if}

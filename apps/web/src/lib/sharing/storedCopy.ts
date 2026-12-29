@@ -1,4 +1,4 @@
-import { applyOrder, reconcileElements } from "@drawnosaurus/contract";
+import { applyOrder, blobsOf, reconcileElements, withoutBlobs } from "@drawnosaurus/contract";
 import { MAX_PARTS, PART_BYTES } from "@drawnosaurus/store/limits";
 import { ApiClientError } from "../api/client.ts";
 import type { FailureKind } from "../autosave/autosaver.ts";
@@ -19,8 +19,13 @@ import { compress, decompress } from "./compress.ts";
  * gone. The store (`packages/store/src/handlers.ts`, whose header is the protocol) keeps
  * sealed bytes and can open none of them; this end compresses, seals, merges and opens.
  *
- * - The scene is stored without its pictures, each image naming its picture by a keyed id
- *   (`pictureStoreId`), and every picture is stored once, write-once.
+ * - The scene is stored without its big bytes (`BLOB_FIELDS`, `packages/contract`): each
+ *   image names its picture, and each narrated scene its voice's sound, by a keyed id
+ *   (`pictureStoreId`), and each of those is stored once, write-once. To the store a sound
+ *   is one more picture: sealed bytes under a name it cannot read.
+ * - A sound is named with the take it is (`scene.voice.id`), and handed back only to a
+ *   scene that still names that take: a voice can be recorded again or taken away, and
+ *   the sound of the take before is then nobody's.
  * - A save merges what this page changed into the copy as the API merges a patch
  *   (`reconcileElements`, then `applyOrder`), and writes it back on the rev it read; when
  *   another save landed first, it reads again and merges again, at most ATTEMPTS times.
@@ -43,26 +48,48 @@ const NEWLINE = 0x0a;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-/** What the store holds, sealed: the scene without pictures, and each image's picture. */
+/** A scene's sound as the copy names it: the take it is, and the stored item that holds it. */
+interface SoundRef {
+  take: string;
+  pid: string;
+}
+
+/** What the store holds, sealed: the scene without big bytes, and where each of those is. */
 interface CopyDocument<T> {
   type: "hydrawn-copy";
   version: 1;
   elements: T[];
   /** Element id → picture id, for each live image whose picture is stored. */
   pictures: Record<string, string>;
+  /**
+   * Element id → its sound, for each live narrated scene whose sound is stored. Absent
+   * from a copy with no voices, which is every copy written before a scene could have one.
+   */
+  sounds?: Record<string, SoundRef>;
 }
+
+/** Where each element's big bytes are stored, by element id. */
+interface Refs {
+  pictures: Map<string, string>;
+  sounds: Map<string, SoundRef>;
+}
+
+const noRefs = (): Refs => ({ pictures: new Map(), sounds: new Map() });
 
 interface Stored<T> {
   rev: number;
   elements: T[];
-  refs: Map<string, string>;
+  refs: Refs;
 }
 
 interface Pictured {
   id: string;
   isDeleted: boolean;
-  dataUrl?: string;
+  scene?: { voice?: { id?: string } | null } | null;
 }
+
+/** The take a scene's voice names, or undefined for a scene with none. */
+const takeOf = (element: object): string | undefined => (element as Pictured).scene?.voice?.id;
 
 export interface StoredCopyOptions {
   slug: string;
@@ -75,13 +102,6 @@ export interface StoredCopyOptions {
 const MOVED = Symbol("moved");
 
 const pictured = (element: object): Pictured => element as Pictured;
-
-function withoutPicture<T extends object>(element: T): T {
-  if (!("dataUrl" in element)) return element;
-  const bare = { ...element } as T & { dataUrl?: string };
-  delete bare.dataUrl;
-  return bare;
-}
 
 const tooLarge = (): ApiClientError =>
   new ApiClientError(413, "drawing_too_large", "the drawing is larger than its online copy holds");
@@ -169,8 +189,9 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /**
- * A picture as it is sealed. Its bytes, not their base64: a third smaller against the
- * store's cap, which then holds two pictures of the app's largest beside a scene.
+ * A picture — or a sound: any `data:` URL — as it is sealed. Its bytes, not their base64:
+ * a third smaller against the store's cap, which then holds two pictures of the app's
+ * largest beside a scene.
  */
 function pictureBytes(dataUrl: string): Uint8Array {
   const comma = dataUrl.indexOf(",");
@@ -188,18 +209,40 @@ function pictureUrl(bytes: Uint8Array): string | null {
   return `${textDecoder.decode(bytes.subarray(1, newline))},${toBase64(bytes.subarray(newline + 1))}`;
 }
 
-/** Each live element's picture id, from the first of `sources` that has one. */
-function refsFor(
-  elements: readonly StampedElement[],
-  ...sources: ReadonlyMap<string, string>[]
-): Map<string, string> {
-  const refs = new Map<string, string>();
-  for (const { id, isDeleted } of elements) {
-    if (isDeleted) continue;
-    const pid = sources.map((source) => source.get(id)).find((found) => found !== undefined);
-    if (pid !== undefined) refs.set(id, pid);
+/**
+ * Where each live element's big bytes are, from the first of `sources` that says. A
+ * picture is its image's for good; a sound is its scene's only while the scene names the
+ * take it is.
+ */
+function refsFor(elements: readonly StampedElement[], ...sources: Refs[]): Refs {
+  const refs = noRefs();
+  for (const element of elements) {
+    if (element.isDeleted) continue;
+    const { id } = element;
+    const pid = sources
+      .map((source) => source.pictures.get(id))
+      .find((found) => found !== undefined);
+    if (pid !== undefined) refs.pictures.set(id, pid);
+    const take = takeOf(element);
+    if (take === undefined) continue;
+    const sound = sources
+      .map((source) => source.sounds.get(id))
+      .find((found) => found?.take === take);
+    if (sound !== undefined) refs.sounds.set(id, sound);
   }
   return refs;
+}
+
+/** The sounds a copy names, each read as untrusted: an entry that is not one is none. */
+function soundsOf(doc: CopyDocument<unknown>): Map<string, SoundRef> {
+  const sounds = new Map<string, SoundRef>();
+  if (!doc.sounds || typeof doc.sounds !== "object") return sounds;
+  for (const [id, ref] of Object.entries(doc.sounds)) {
+    if (ref && typeof ref.take === "string" && typeof ref.pid === "string") {
+      sounds.set(id, { take: ref.take, pid: ref.pid });
+    }
+  }
+  return sounds;
 }
 
 function isDocument(value: unknown): value is CopyDocument<unknown> {
@@ -242,11 +285,11 @@ export class StoredCopy<T extends StampedElement> {
   private token: Promise<string> | null = null;
   /** The copy as last read or written, without pictures; null when it must be read. */
   private current: Stored<T> | null = null;
-  /** What the store holds as each element's picture, so a save leaves those off. */
+  /** What the store holds as each element's big bytes, so a save leaves those off. */
   private readonly held = new PictureLedger();
-  /** Element id → picture id, for every picture this page sent or read. */
-  private readonly pictureOf = new Map<string, string>();
-  /** Picture id → its data URL, for every picture the store is known to hold. */
+  /** Where the big bytes of each element are stored, for all this page sent or read. */
+  private readonly placed = noRefs();
+  /** Stored id → its data URL, for every picture and sound the store is known to hold. */
   private readonly stored = new Map<string, string>();
 
   constructor({ slug, secret, fetch: send }: StoredCopyOptions) {
@@ -255,34 +298,57 @@ export class StoredCopy<T extends StampedElement> {
     this.fetch = send ?? ((input, init) => fetch(input, init));
   }
 
-  /** The copy, pictures in, tombstones kept; null when nothing is stored for the drawing. */
+  /**
+   * The copy, pictures and sounds in, tombstones kept; null when nothing is stored for the
+   * drawing.
+   */
   async read(): Promise<{ rev: number; elements: T[] } | null> {
     const found = await this.readScene();
     if (found === null) return null;
     const elements: T[] = [];
-    // One picture at a time: each is up to megabytes, and most are already here.
+    // One at a time: each is up to megabytes, and most are already here.
     for (const element of found.elements) {
-      const pid = found.refs.get(element.id);
-      const dataUrl = pid === undefined ? undefined : await this.picture(pid);
-      if (pid !== undefined) this.pictureOf.set(element.id, pid);
-      elements.push(dataUrl === undefined ? element : { ...element, dataUrl });
+      let filled = element;
+      const pid = found.refs.pictures.get(element.id);
+      if (pid !== undefined) {
+        this.placed.pictures.set(element.id, pid);
+        const dataUrl = await this.picture(pid);
+        if (dataUrl !== undefined) filled = { ...filled, dataUrl };
+      }
+      const voice = found.refs.sounds.get(element.id);
+      // Only for the take the scene still names (`refsFor` writes no other, and a copy
+      // written by anything else is not trusted to have kept to that).
+      if (voice !== undefined && voice.take === takeOf(element)) {
+        this.placed.sounds.set(element.id, voice);
+        const sound = await this.picture(voice.pid);
+        if (sound !== undefined) filled = { ...filled, sound };
+      }
+      elements.push(filled);
     }
     this.held.note(elements);
     return { rev: found.rev, elements };
   }
 
-  /** Merges `patch` — this page's own edits — into the copy, its new pictures sent first. */
+  /** Merges `patch` — this page's own edits — into the copy, its new big bytes sent first. */
   async save(patch: ScenePatch<T>): Promise<void> {
     const incoming: T[] = [];
-    const sent = new Map<string, string>();
+    const sent = noRefs();
     for (const element of this.held.strip(patch.elements)) {
-      const { id, isDeleted, dataUrl } = pictured(element);
-      if (!isDeleted && dataUrl !== undefined) {
-        const pid = await this.sendPicture(dataUrl);
-        this.pictureOf.set(id, pid);
-        sent.set(id, pid);
+      const { id, isDeleted } = pictured(element);
+      for (const [field, bytes] of isDeleted ? [] : blobsOf(element)) {
+        const pid = await this.sendPicture(bytes);
+        if (field === "dataUrl") {
+          this.placed.pictures.set(id, pid);
+          sent.pictures.set(id, pid);
+          continue;
+        }
+        const take = takeOf(element);
+        // A sound on a scene that names no take is nobody's: stored, and never named.
+        if (take === undefined) continue;
+        this.placed.sounds.set(id, { take, pid });
+        sent.sounds.set(id, { take, pid });
       }
-      incoming.push(withoutPicture(element));
+      incoming.push(withoutBlobs(element));
     }
 
     // The rev a conflict named, for a copy that then reads as none: one a year unwritten,
@@ -290,10 +356,10 @@ export class StoredCopy<T extends StampedElement> {
     let named = 0;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
       const base = this.current ??
-        (await this.readScene()) ?? { rev: named, elements: [], refs: new Map() };
+        (await this.readScene()) ?? { rev: named, elements: [], refs: noRefs() };
       const merged = reconcileElements(base.elements, incoming).elements;
       const elements = patch.order === undefined ? merged : applyOrder(merged, patch.order);
-      const refs = refsFor(elements, sent, this.pictureOf, base.refs);
+      const refs = refsFor(elements, sent, this.placed, base.refs);
       const written = await this.writeScene(await this.seal(elements, refs), base.rev);
       if (written.landed) {
         this.current = { rev: written.rev, elements, refs };
@@ -364,7 +430,11 @@ export class StoredCopy<T extends StampedElement> {
       if (item === null) return null;
       const rev = revOf(item.etag);
       const doc = await this.open(item.bytes);
-      const found = { rev, elements: doc.elements, refs: new Map(Object.entries(doc.pictures)) };
+      const found = {
+        rev,
+        elements: doc.elements,
+        refs: { pictures: new Map(Object.entries(doc.pictures)), sounds: soundsOf(doc) },
+      };
       // A read slower than a save that followed it must not take the copy back.
       if (this.current === null || rev >= this.current.rev) this.current = found;
       return found;
@@ -384,12 +454,14 @@ export class StoredCopy<T extends StampedElement> {
     throw unreadable();
   }
 
-  private async seal(elements: T[], refs: Map<string, string>): Promise<Uint8Array> {
+  private async seal(elements: T[], refs: Refs): Promise<Uint8Array> {
     const doc: CopyDocument<T> = {
       type: "hydrawn-copy",
       version: 1,
       elements,
-      pictures: Object.fromEntries(refs),
+      pictures: Object.fromEntries(refs.pictures),
+      // Not written at all for a drawing with no voices: its copy is what it always was.
+      ...(refs.sounds.size > 0 ? { sounds: Object.fromEntries(refs.sounds) } : {}),
     };
     return sealBytes(await this.key(), await compress(textEncoder.encode(JSON.stringify(doc))));
   }
@@ -432,7 +504,10 @@ export class StoredCopy<T extends StampedElement> {
     throw error;
   }
 
-  /** Sends a picture the store does not hold yet, under a fresh upload id; its id. */
+  /**
+   * Sends a picture — or a sound, which the store cannot tell from one — that the store
+   * does not hold yet, under a fresh upload id; its id.
+   */
   private async sendPicture(dataUrl: string): Promise<string> {
     const plain = pictureBytes(dataUrl);
     const pid = await pictureStoreId(this.secret, plain);

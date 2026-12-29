@@ -436,15 +436,20 @@ test("the show has one clock: a cloud of the first scene drifts on through the f
 test("a show is not stranded: a window resized while the camera flies lands it, and a slide asked for by its number takes it back", async ({
   page,
 }) => {
-  await openBoard(page, "play", { scene: twoScenes(4000, 4000) });
+  // The first scene is cut to (Play opens on it) and gives way by flying, 600 ms later.
+  await openBoard(page, "play", { scene: twoScenes(600, 4000) });
   await watchTheClock(page);
-  // Eight frames into the first flight, the window is resized. That puts the camera
-  // straight on the slide and cancels the flight, which then never says it landed.
+  // Eight frames into the flight to the second scene, the window is resized. That puts
+  // the camera straight on the slide and cancels the flight, which then never says it
+  // landed.
   await page.evaluate(() => {
-    const watch = (window as unknown as { __clockWatch: { calls: unknown[]; resizedAt?: number } })
-      .__clockWatch;
+    const watch = (
+      window as unknown as { __clockWatch: { calls: unknown[][]; resizedAt?: number } }
+    ).__clockWatch;
     const wait = () => {
-      if (watch.calls.length < 8) return void requestAnimationFrame(wait);
+      if (watch.calls.filter((call) => call[1] === "two").length < 8) {
+        return void requestAnimationFrame(wait);
+      }
       watch.resizedAt = performance.now();
       window.dispatchEvent(new Event("resize"));
     };
@@ -457,11 +462,15 @@ test("a show is not stranded: a window resized while the camera flies lands it, 
 
   // The scene's clock starts all the same, and at once: not after a flight nobody is on.
   await expect
-    .poll(async () => (await watched(page)).calls.at(-1)?.[2] ?? 0, {
-      message: "the scene never started: the player is still waiting for a landing",
-    })
+    .poll(
+      async () => {
+        const last = (await watched(page)).calls.at(-1);
+        return last?.[1] === "two" ? last[2] : 0;
+      },
+      { message: "the scene never started: the player is still waiting for a landing" },
+    )
     .toBeGreaterThan(300);
-  const { calls } = await watched(page);
+  const calls = (await watched(page)).calls.filter((call) => call[1] === "two");
   const resizedAt = await page.evaluate(
     () => (window as unknown as { __clockWatch: { resizedAt: number } }).__clockWatch.resizedAt,
   );
@@ -472,9 +481,10 @@ test("a show is not stranded: a window resized while the camera flies lands it, 
   ).toBeLessThan(14);
   expect(started[0] - resizedAt, "ms from the resize to the scene starting").toBeLessThan(150);
   // Eight frames of flight are in the show's clock and none in the scene's.
-  expect(started[3]! - started[2], "the show's clock kept the time of the flight").toBeGreaterThan(
-    60,
-  );
+  expect(
+    started[3]! - started[2] - calls[0]![3]!,
+    "the show's clock kept the time of the flight",
+  ).toBeGreaterThan(60);
 
   // A slide's number and Enter is a step by hand: the show is the presenter's again, the
   // board is as it is drawn — the second scene's box, not yet told, is there.

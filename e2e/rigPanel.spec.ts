@@ -1043,9 +1043,9 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
   });
   await select(page, ["arm"]);
 
-  // Tab from the first preset to "Play this scene": every control on the way, in order,
-  // each with a ring round it.
-  await pick(rows(page, "Presets"), "Wave hello").focus();
+  // Tab from "Play this scene", at the top of the section, to its last row: every control
+  // on the way, in order, each with a ring round it.
+  await button(page, "Play this scene").focus();
   const reached: string[] = [];
   for (let step = 0; step < 120; step += 1) {
     const here = await page.evaluate(() => {
@@ -1056,7 +1056,7 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
       return {
         name: (said ?? "").trim().replace(/\s+/g, " "),
         ring: style.outlineStyle === "solid" && parseFloat(style.outlineWidth) >= 2,
-        inside: el.closest(".animate") !== null,
+        inside: el.closest("#panel-section-animate") !== null,
       };
     });
     if (!here.inside) break;
@@ -1066,6 +1066,8 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
     await page.keyboard.press("Tab");
   }
   for (const name of [
+    "▶ Play this scene",
+    "A moment of the scene",
     "Wave hello",
     "Still",
     "Scratch",
@@ -1092,11 +1094,14 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
     "Remove act 1",
     "+ Add an act",
     "Again and again, every",
-    "▶ Play this scene",
   ]) {
     expect(reached, `Tab reaches "${name}"`).toContain(name);
   }
-  expect(reached.at(-1), "and the section ends on its last button").toBe("▶ Play this scene");
+  expect(reached.slice(0, 2), "the section begins with Play and its slider").toEqual([
+    "▶ Play this scene",
+    "A moment of the scene",
+  ]);
+  expect(reached.at(-1), "and ends on its last row").toBe("Again and again, every");
 
   // A header is worked from the keyboard, and what it opens is the next stop.
   const head = act(page, 1).getByRole("button", { name: /^After/ });
@@ -1111,7 +1116,7 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
 
   // No word wider than its button, and the panel does not scroll sideways.
   const cut = await inspector(page)
-    .locator(".animate button")
+    .locator("#panel-section-animate button")
     .evaluateAll((buttons) =>
       buttons
         .filter((each) => each.scrollWidth > each.clientWidth)
@@ -1123,7 +1128,7 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
 
   // Reduced motion: the section's own controls ease nothing.
   const eased = await inspector(page)
-    .locator(".animate button, .animate input")
+    .locator("#panel-section-animate button, #panel-section-animate input")
     .evaluateAll((controls) =>
       controls
         .filter((each) =>

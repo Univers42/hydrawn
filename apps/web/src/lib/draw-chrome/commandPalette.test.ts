@@ -275,6 +275,7 @@ describe("buildCommands", () => {
       toggleZenMode: vi.fn(),
       openExport: vi.fn(),
       openTemplates: vi.fn(),
+      openVideo: vi.fn(),
       openMermaid: vi.fn(),
       openAi: vi.fn(),
       enterPresent: vi.fn(),

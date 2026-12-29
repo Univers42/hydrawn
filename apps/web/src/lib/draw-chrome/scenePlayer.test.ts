@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { ScenePlayer, scenesToPlay, type PlayerScene, type PlayerState } from "./scenePlayer.ts";
+import {
+  ScenePlayer,
+  scenesToPlay,
+  untilReady,
+  type PlayerScene,
+  type PlayerState,
+} from "./scenePlayer.ts";
 
 const SCENES: PlayerScene[] = [
   { frameId: "one", drawMs: 1000, holdMs: 500, transition: "fly" },
@@ -11,8 +17,10 @@ const SCENES: PlayerScene[] = [
  * `atOnce`: the camera is there inside `goTo`, as it is for a cut, for reduced motion and
  * for a scene with no place on the board.
  */
-function setup(options: { atOnce?: boolean } = {}) {
+function setup(options: { atOnce?: boolean; ready?: (frameId: string) => boolean } = {}) {
   let now = 0;
+  /** Every scene the engine was asked about, in order. */
+  const asked: string[] = [];
   const frames = new Map<number, () => void>();
   let handle = 0;
   // All three, as the engine is given them: a player that drops the show's clock on the
@@ -33,12 +41,17 @@ function setup(options: { atOnce?: boolean } = {}) {
       if (options.atOnce) land();
     },
     show: (...said) => shown.push([said[0], said[1], said[2]]),
+    ready: (frameId) => {
+      asked.push(frameId);
+      return options.ready?.(frameId) ?? true;
+    },
     clear,
     onChange: (state) => states.push(state),
   });
   return {
     player,
     shown,
+    asked,
     moves,
     states,
     clear,
@@ -65,7 +78,9 @@ describe("ScenePlayer", () => {
     expect(last()).toEqual({ status: "playing", index: 0 });
     expect(shown, "nothing of the scene is there when the camera arrives").toEqual([["one", 0, 0]]);
     expect(moves).toHaveLength(1);
-    expect(moves[0]).toMatchObject({ index: 0, cut: false });
+    // Play opens on its first scene, as an export does: the camera is put there, not
+    // flown. (It flew, and the first scene's clock stood at 0 for 0.41 s of every show.)
+    expect(moves[0]).toMatchObject({ index: 0, cut: true });
 
     // The scene's clock does not run during the flight: a long flight eats none of the
     // drawing. The show's does: what moves is moving under the camera.
@@ -380,6 +395,152 @@ describe("ScenePlayer", () => {
     expect(moves).toEqual([]);
     expect(last()).toEqual({ status: "idle", index: 0 });
     expect(pending()).toBe(0);
+  });
+});
+
+describe("ScenePlayer keeps time across a cut", () => {
+  it("starts the next scene's clock from when the one before ran out, not from the frame that noticed", () => {
+    const { player, shown, tick } = setup({ atOnce: true });
+    // Two (600 ms) cuts to three.
+    player.play(SCENES, 1);
+    tick(650);
+    // The frame came 50 ms after two's hold ran out. Three is shown from its first
+    // moment — a thing there at once is never skipped — and its clock is 50 ms in.
+    expect(shown.at(-1)).toEqual(["three", 0, 650]);
+    tick(100);
+    expect(shown.at(-1)).toEqual(["three", 150, 750]);
+  });
+
+  it("carries nothing over a flight, nor over a wait for a scene that was not ready", () => {
+    const flown = setup();
+    // One (1,500 ms) flies to two.
+    flown.player.play(SCENES);
+    flown.land();
+    flown.tick(1550);
+    flown.land();
+    flown.tick(100);
+    expect(flown.shown.at(-1)).toEqual(["two", 100, 1650]);
+
+    let whole = true;
+    const waited = setup({ atOnce: true, ready: (frameId) => whole || frameId !== "three" });
+    waited.player.play(SCENES, 1);
+    whole = false;
+    waited.tick(650);
+    whole = true;
+    waited.tick(30);
+    expect(waited.shown.at(-1)).toEqual(["three", 0, 680]);
+    waited.tick(100);
+    expect(waited.shown.at(-1)).toEqual(["three", 100, 780]);
+  });
+});
+
+describe("ScenePlayer and pictures that are not ready", () => {
+  it("shows nothing of the first scene until it can be shown whole, then begins it at 0", () => {
+    let whole = false;
+    const { player, shown, moves, last, tick, pending } = setup({
+      atOnce: true,
+      ready: () => whole,
+    });
+    player.play(SCENES);
+    expect(last()).toEqual({ status: "playing", index: 0 });
+    expect(shown, "no moment of it, and the camera has not moved").toEqual([]);
+    expect(moves).toEqual([]);
+    expect(pending(), "it asks again at the next frame").toBe(1);
+    tick(16);
+    tick(16);
+    expect(shown).toEqual([]);
+
+    whole = true;
+    tick(16);
+    // The show's clock has run since Play; the scene's starts now.
+    expect(shown).toEqual([["one", 0, 48]]);
+    expect(moves).toHaveLength(1);
+    tick(100);
+    expect(shown.at(-1)).toEqual(["one", 100, 148]);
+  });
+
+  it("holds a scene's last moment until the one after it can be shown whole", () => {
+    const whole = new Set(["one"]);
+    const { player, shown, moves, last, tick } = setup({
+      atOnce: true,
+      ready: (frameId) => whole.has(frameId),
+    });
+    player.play(SCENES);
+    tick(1000);
+    tick(500);
+    // One is over and two is not ready: one's last moment stays, and what loops in it
+    // keeps moving on the show's clock.
+    expect(shown.at(-1)).toEqual(["one", 1500, 1500]);
+    expect(last()).toEqual({ status: "playing", index: 0 });
+    tick(40);
+    expect(shown.at(-1)).toEqual(["one", 1500, 1540]);
+    expect(moves, "the camera has not left").toHaveLength(1);
+
+    whole.add("two");
+    tick(40);
+    expect(last()).toEqual({ status: "playing", index: 1 });
+    expect(shown.at(-1), "two begins at its own 0").toEqual(["two", 0, 1580]);
+    expect(moves.at(-1)).toMatchObject({ index: 1, cut: false });
+  });
+
+  it("asks about the scene on screen at every frame, so the one after it is got ready meanwhile", () => {
+    const { player, asked, land, tick } = setup();
+    player.play(SCENES);
+    expect(asked).toEqual(["one"]);
+    tick(100);
+    land();
+    tick(100);
+    tick(100);
+    expect(asked, "flying, and landed").toEqual(["one", "one", "one", "one"]);
+    tick(1500);
+    expect(asked.at(-1), "and the next, before it is gone to").toBe("two");
+  });
+
+  it("a pause while waiting stops the asking, and Play takes it up again", () => {
+    let whole = false;
+    const { player, shown, tick, pending } = setup({ atOnce: true, ready: () => whole });
+    player.play(SCENES);
+    player.pause();
+    expect(pending()).toBe(0);
+    whole = true;
+    tick(500);
+    expect(shown).toEqual([]);
+    player.resume();
+    tick(16);
+    expect(shown, "the time paused is nobody's").toEqual([["one", 0, 16]]);
+  });
+
+  it("stop while waiting leaves nothing to come", () => {
+    let whole = false;
+    const { player, shown, moves, tick, pending } = setup({ atOnce: true, ready: () => whole });
+    player.play(SCENES);
+    player.stop();
+    whole = true;
+    tick(100);
+    expect(pending()).toBe(0);
+    expect(shown).toEqual([]);
+    expect(moves).toEqual([]);
+  });
+});
+
+describe("untilReady", () => {
+  it("asks once a frame and resolves on the first yes, asking no more", async () => {
+    const frames: Array<() => void> = [];
+    let asked = 0;
+    let done = false;
+    void untilReady(
+      () => (asked += 1) >= 3,
+      (run) => frames.push(run),
+    ).then(() => (done = true));
+    expect(asked).toBe(1);
+    frames.shift()!();
+    await Promise.resolve();
+    expect(done).toBe(false);
+    frames.shift()!();
+    await Promise.resolve();
+    expect(done).toBe(true);
+    expect(asked).toBe(3);
+    expect(frames).toEqual([]);
   });
 });
 

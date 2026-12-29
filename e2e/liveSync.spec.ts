@@ -1,6 +1,8 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { clickTrackWav, sceneSound } from "./voice.ts";
 import {
+  boardServer,
   clickElement,
   listenForPicker,
   OPEN_CANVAS,
@@ -34,11 +36,22 @@ const around = (x: number, y: number, width = 160, height = 110) => ({
 });
 
 type Live = ReturnType<typeof relay>;
+type Server = ReturnType<typeof boardServer>;
 
-/** The first page on the board, with a room another page can join. */
-async function host(page: Page): Promise<{ board: Board; live: Live; hash: string }> {
-  const live = relay();
-  const board = await openBoard(page, "e2e", { live: live.join });
+/** What the real relays carry in one frame: a publish over it is dropped, unanswered. */
+const RELAY_CAP = 64 * 1024;
+
+/**
+ * The first page on the board, with a room another page can join. With a `server`, the
+ * room is the real thing for big bytes: a relay that drops what the real ones drop, and a
+ * server that keeps what is saved — the only other way a page has to anything.
+ */
+async function host(
+  page: Page,
+  server?: Server,
+): Promise<{ board: Board; live: Live; hash: string }> {
+  const live = relay(server ? { payloadCap: RELAY_CAP } : {});
+  const board = await openBoard(page, "e2e", { live: live.join, ...(server ? { server } : {}) });
   return { board, live, hash: new URL(page.url()).hash };
 }
 
@@ -48,6 +61,7 @@ async function colleague(
   live: Live,
   hash: string,
   init?: () => void,
+  server?: Server,
 ): Promise<{ board: Board; context: BrowserContext; done: () => Promise<void> }> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   if (init) await context.addInitScript(init);
@@ -55,7 +69,11 @@ async function colleague(
   // The fixture watches the first page only.
   const thrown: string[] = [];
   page.on("pageerror", (error) => thrown.push(error.message));
-  const board = await openBoard(page, "e2e", { live: live.join, hash });
+  const board = await openBoard(page, "e2e", {
+    live: live.join,
+    hash,
+    ...(server ? { server } : {}),
+  });
   const done = async () => {
     expect(thrown, "the colleague's page threw").toEqual([]);
     await context.close();
@@ -213,12 +231,16 @@ async function noisyPng(page: Page): Promise<Buffer> {
   return Buffer.from(base64, "base64");
 }
 
-test("a photo moved reaches the other screen without being sent again", async ({
+test("a photo too big for a frame reaches the other screen by the server, once, and is moved without it", async ({
   page,
   browser,
 }) => {
-  const { board, live, hash } = await host(page);
-  const other = await colleague(browser, live, hash);
+  // Measured before this was so: the photo's first patch was a frame of 78,738 characters,
+  // the relay dropped it without a word, and the next move reached the other screen as an
+  // image with no picture — for good.
+  const server = boardServer();
+  const { board, live, hash } = await host(page, server);
+  const other = await colleague(browser, live, hash, undefined, server);
   const theirs = other.board.page;
 
   const listening = await listenForPicker(page);
@@ -231,12 +253,23 @@ test("a photo moved reaches the other screen without being sent again", async ({
     (await sceneElements(target)).find((el) => el.type === "image") as
       { x: number; y: number; width: number; height: number; dataUrl?: string } | undefined;
   await expect
-    .poll(async () => (await picture(theirs))?.dataUrl?.length ?? 0)
+    .poll(async () => (await picture(page))?.dataUrl?.length ?? 0)
     .toBeGreaterThan(50_000);
   const pictureSize = (await picture(page))!.dataUrl!.length;
+  // It arrives, whole — by the server, since no frame could carry it.
   await expect
-    .poll(() => patchedElements(page).then((sent) => sent.some((el) => el.type === "image")))
-    .toBe(true);
+    .poll(async () => (await picture(theirs))?.dataUrl?.length ?? 0, {
+      message: "the picture never reached the other screen",
+    })
+    .toBe(pictureSize);
+  expect(
+    Math.max(...live.frames.map((frame) => frame.length)),
+    "a frame the relay would have dropped",
+  ).toBeLessThan(RELAY_CAP);
+  expect(
+    live.frames.reduce((sum, frame) => sum + frame.length, 0),
+    "the picture rode the live link",
+  ).toBeLessThan(pictureSize / 4);
 
   const framesBefore = live.frames.length;
   const savesBefore = (await patchedElements(page)).length;
@@ -267,5 +300,114 @@ test("a photo moved reaches the other screen without being sent again", async ({
     saved.filter((el) => el.type === "image" && "dataUrl" in el),
     "the save of the move carried the picture",
   ).toEqual([]);
+  // Let the other screen's own save of the move land, then: one upload in all. Whoever
+  // was handed the picture by the server did not hand it back.
+  await expect
+    .poll(() => server.received.filter((el) => el.type === "image").length)
+    .toBeGreaterThan(1);
+  expect(
+    server.received.filter((el) => "dataUrl" in el).length,
+    "the picture crossed to the server more than once",
+  ).toBe(1);
+  await other.done();
+});
+
+test("a scene's voice reaches the other screen once, and the scene is renamed, resized and reordered without it", async ({
+  page,
+  browser,
+}) => {
+  const server = boardServer();
+  const { live, hash } = await host(page, server);
+  const other = await colleague(browser, live, hash, undefined, server);
+  const theirs = other.board.page;
+
+  // Two scenes, drawn by the engine as "New video" draws them.
+  const [first, second] = await page.evaluate(() =>
+    (
+      window.__drawEngine as unknown as {
+        addScenes(shape: string, script: { note: string; words: number }[]): string[];
+      }
+    ).addScenes("landscape", [
+      { note: "Un.", words: 1 },
+      { note: "Deux.", words: 1 },
+    ]),
+  );
+  const frames = async (target: Page) =>
+    (await sceneElements(target)).filter((el) => el.type === "frame");
+  await expect.poll(async () => (await frames(theirs)).length).toBe(2);
+
+  // A voice brought in on the first scene: two seconds of uncompressed sound, a quarter
+  // of a megabyte — four times what the relay carries in a frame.
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "The steps of a video" })
+    .getByRole("button", { name: "Voice" })
+    .click();
+  const row = page
+    .getByRole("dialog", { name: "Board" })
+    .getByRole("group", { name: "Voice of scene 1", exact: true });
+  const framesBefore = live.frames.length;
+  await row
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "clicks.wav", mimeType: "audio/wav", buffer: clickTrackWav() });
+  await expect(row.getByRole("button", { name: "Remove the voice" })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  const soundOf = sceneSound;
+  const sound = (await soundOf(page, first!))!;
+  expect(sound.length, "setup: a sound no frame carries").toBeGreaterThan(RELAY_CAP * 3);
+
+  // The other screen has it, whole, and its scene lasts what it lasts here.
+  await expect
+    .poll(async () => (await soundOf(theirs, first!))?.length ?? 0, {
+      message: "the voice never reached the other screen",
+      timeout: 15_000,
+    })
+    .toBe(sound.length);
+  expect(await soundOf(theirs, first!)).toBe(sound);
+  const lengthOf = async (target: Page) => {
+    const plan = await target.evaluate(() => window.__drawEngine!.scenePlan());
+    const scene = plan.find((each) => each.frameId === plan[0]!.frameId)!;
+    return Math.round(scene.drawMs + scene.holdMs);
+  };
+  expect(await lengthOf(theirs)).toBe(await lengthOf(page));
+
+  // Renamed, resized and reordered: each reaches the other screen, none carries the sound.
+  await page.evaluate(
+    ([one, two]) => {
+      const engine = window.__drawEngine as unknown as {
+        renameFrame(id: string, name: string): void;
+        editElements(json: string): unknown;
+        setPresentationPath(ids: string[]): void;
+      };
+      engine.renameFrame(one!, "Opening");
+      engine.editElements(JSON.stringify({ edits: [{ id: one, width: 1600, height: 900 }] }));
+      engine.setPresentationPath([two!, one!]);
+    },
+    [first, second],
+  );
+  await expect
+    .poll(async () => {
+      const scene = (await frames(theirs)).find((frame) => frame.id === first);
+      return [scene?.name, scene?.width, scene?.pathStep];
+    })
+    .toEqual(["Opening", 1600, 1]);
+  expect(await soundOf(theirs, first!), "an edit of the scene lost its voice").toBe(sound);
+
+  const sent = live.frames.slice(framesBefore).map((frame) => frame.length);
+  expect(Math.max(...sent), "a frame the relay would have dropped").toBeLessThan(RELAY_CAP);
+  expect(
+    sent.reduce((sum, length) => sum + length, 0),
+    "the voice rode the live link",
+  ).toBeLessThan(sound.length / 8);
+  // One upload in all, by whoever brought it in; every save after it is without.
+  await expect
+    .poll(() => server.received.filter((el) => el.id === first && el.name === "Opening").length)
+    .toBeGreaterThan(0);
+  expect(
+    server.received.filter((el) => "sound" in el).length,
+    "the voice crossed to the server more than once",
+  ).toBe(1);
   await other.done();
 });

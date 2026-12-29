@@ -22,6 +22,7 @@ import { FONT_CHOICES } from "./fonts.ts";
 import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
+import { VIDEO_WORDS } from "../video/words.ts";
 
 export interface Command {
   id: string;
@@ -190,6 +191,8 @@ export interface PaletteHost {
   toggleZenMode: () => void;
   openExport: () => void;
   openTemplates: () => void;
+  /** "New video…": a script made into scenes. */
+  openVideo: () => void;
   openMermaid: () => void;
   openAi: () => void;
   enterPresent: () => void;
@@ -731,6 +734,12 @@ export function buildCommands(host: PaletteHost): Command[] {
       label: "Templates…",
       category: "File",
       run: host.openTemplates,
+    },
+    {
+      id: "file:video",
+      label: VIDEO_WORDS.newVideo.menu,
+      category: "File",
+      run: host.openVideo,
     },
   );
 

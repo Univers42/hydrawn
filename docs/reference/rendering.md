@@ -70,7 +70,10 @@ picture it has, moved or scaled, and paints the edges that came into view
 (`render/scroll.rs` › `plan_motion`, `MotionBlit`). Those frames are the `scrolls`.
 `e2e/cameraBudget.spec.ts` prints the split for 2,000 elements — 15 frames repainted in
 full of 591 in a pan and 24 of 604 in a zoom, in the Playwright image on 2026-12-29 — and
-holds each against a 60 Hz frame. The 2026-09-23 figures above are of the renderer before
+holds each against a 60 Hz frame. It holds 5,000 the same way: 16 of 589 and 26 of 613
+repainted in full, p95 1.1 ms in the pan and 9.9 ms in the zoom, where one frame in
+twenty of the window read is a full repaint of all 5,000 — inside a frame on that machine
+and held to four on CI, whose runner is three to four times slower. The 2026-09-23 figures above are of the renderer before
 that; what they show about the caches still holds.
 
 ## Kept layers round what is live
@@ -150,7 +153,14 @@ scene of still things is one picture, painted once.
 **Under a moving camera a show keeps nothing.** No kept picture outlives a frame of a
 flight, and painting two of them and the span costs more than painting the screen once, so
 while `in_motion` a show is painted as a whole picture each frame — as it was before any
-of this — and `above` is let go until the camera lands.
+of this — and `above` is let go until the camera lands. What that costs is held for one
+case, `e2e/flightBudget.spec.ts`: eleven flights of 0.95 s through twelve nested scenes of
+a hundred shapes each, 2.4 to 3.2 ms a frame at the 95th percentile and sixty moments a
+second shown (Playwright image, a developer's machine, 2026-12-29). A flight over
+thousands of shapes or hundreds of pictures is not measured. **And one thing that spec
+found and does not hold:** the same shapes written without a `sizeScale` — at a depth of
+two million, things as the engine would never write them — cost 270 to 540 ms a frame from
+the ninth scene down. Not chased; a board drawn in the app carries the scale.
 
 **A layer on nothing is not bit for bit a full repaint.** `above` is painted on a
 transparent canvas and laid over the board; a full repaint paints each thing onto what is
@@ -181,6 +191,83 @@ shapes with no scene round them and nothing played build in 0.1 to 0.2 ms
 (`e2e/cameraBudget.spec.ts`); how the other 0.7 ms splits between the scene's 2,000
 children and the show is not measured. The timer the figures come from ticks in tenths of
 a millisecond.
+
+## Pictures, ahead of the scene that shows them
+
+**VERIFIED**, 2026-12-29: `scene/ready.rs`, `wasm/pictures.rs`, `wasm/thumbnail.rs`,
+`wasm/paint.rs` › `decoded_image`, `evict_images`; `e2e/filmBudget.spec.ts`. A fresh
+design: Excalidraw plays nothing and keeps its pictures in a file store.
+
+A browser decodes a picture some time after it is handed one, and until then the painter
+has only the element's faint box to paint. A vector picture (an SVG `data:` URL, what
+Vectorize's "one picture" writes) is parsed **on the page's own thread**: 3.6 ms each for
+the 120 to 160 kB ones of the board this was measured on, in the test browser. Two things
+followed, both measured before anything was changed (a generated board of 490 such
+pictures in 35 scenes, 65 MB; `e2e/pictureFilm.ts`):
+
+| what a person did                      | what happened                                                                                                            | why                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| opened the board and touched nothing   | 2.5 s after it opened, no animation frame for 2.1 s (one task of 1.7 s); 2.7 s on the private board it was first seen on | the gallery's small picture paints the **whole board**: it handed all 476 pictures not on screen to the browser in one call, and painted a faint box for each |
+| the same, with that picture never made | no gap, no long task                                                                                                     | so it is that, and not the save (no request, no IndexedDB write) and not the board's own frames                                                               |
+| played the board                       | a scene's first frame had faint boxes for its pictures                                                                   | they were decoded when first painted                                                                                                                          |
+
+So pictures are got ready **a few at a time, ahead of being shown**, and nothing is shown
+that is not whole:
+
+- **`engine.sceneReady(frameId)`** — a poll, once a frame; the engine has no promise to
+  give. It names the pictures on show in that scene (`scene/ready.rs` › `scene_pictures`:
+  the scene's own, and those in no scene or in a scene already told that lie on its frame
+  or within half its size of it), begins the decoding of at most `PICTURES_AT_ONCE` (3)
+  at a time — this scene's first, then those of the scene after it on the path — and
+  answers whether every one of this scene's is there. The player and the exporter hold a
+  scene back until it is (`docs/reference/playback.md` › "Playing").
+- **What is asked for is kept.** The cache held 32 decoded pictures and, past that,
+  dropped everything not on screen at the next full repaint — which is what a scene about
+  to be shown is. `evict_images` keeps what the last poll named as well. `clearPlayback`
+  lets it go.
+- **A picture got ready ahead repaints nothing.** A decode used to throw away the kept
+  layers and ask for a frame, whoever had asked for it; a scene got ready during the one
+  before would have repainted that one fourteen times. Now only a picture whose faint box
+  has been painted does (`pictures.rs` › `arrived`).
+- **`engine.picturesReady()`** is the same poll for every picture on the board, and
+  **`engine.thumbnailStep(budgetMs)`** is the gallery's picture made over as many calls as
+  it takes: it asks `picturesReady`, then paints a run of eight elements at a time onto a
+  canvas of its own and lays it over the picture so far, until about `budgetMs` have
+  gone; it answers `null` until the picture is whole. One call for that board was a third
+  of a second (331 ms). The host takes a step in idle time
+  (`docs/reference/thumbnails.md`). The picture is `exportThumbnail`'s: the same scope,
+  frame and painter, held together by `e2e/thumbnailStep.spec.ts` — within 5 levels of 255
+  on a board that is all translucent boxes over each other, for the reason in "A layer on
+  nothing is not bit for bit a full repaint" above.
+
+**`picturePlaceholders`** in `debugSnapshot().rendering` counts every faint box painted in
+place of a picture, by a frame or by an export, since the page loaded. The editor at rest
+still paints them — a board that opens, a picture scrolled into view, the board after a
+show has let its pictures go — which is the placeholder doing its job. A played scene, an
+exported one and the gallery's picture never should, and the budgets read it either side
+of each.
+
+After, on the same boards (`e2e/filmBudget.spec.ts`, Playwright image, a developer's
+machine, 2026-12-29):
+
+|                                              | before                             | now                                                  |
+| -------------------------------------------- | ---------------------------------- | ---------------------------------------------------- |
+| longest gap between frames, board left alone | 2,111 ms (65 MB), 1,441 ms (50 MB) | none over 100 ms                                     |
+| the gallery's picture of the 50 MB board     | 12 % ink, 294 faint boxes          | 57 % ink, none; 181 steps, 16 ms the longest (65 MB) |
+| faint boxes in a play of 22 scenes           | 87                                 | 0                                                    |
+| ink of a scene's first picture, first frame  | 0 % in 21 scenes of 22             | 100 % in all                                         |
+
+What it does not do:
+
+- **It does not make a decode cheaper.** A scene of more pictures than can be decoded
+  while the one before it plays (three a frame) is waited for: the scene before keeps its
+  last moment on screen, and the film ends that much later.
+- **It does not bound memory by bytes.** What is kept is a scene's pictures and the next
+  scene's, whatever they weigh; the gallery's picture needs every picture on the board
+  decoded at one moment, as it always did.
+- **The editor still shows a faint box** for a picture it has to decode on the spot, for a
+  frame or more. Coming back from a show to the board is one of those moments.
+- **Fonts are not waited for**, only pictures.
 
 ## Frame cost is two different numbers
 

@@ -92,6 +92,16 @@ What else keeps that workable, each found by review and each pinned by a test:
   "Saved". The draft now lives in IndexedDB, written a change at a time off the frame
   that made it, and a failed write is dropped rather than thrown (`draftStore.test.ts`).
 
+- **A picture too big for a frame of the live link goes by the stored copy.** The relay
+  drops a publish over 65,536 bytes without a word, and a picture of 58,582 characters is a
+  frame of 78,738: it never arrived, and the next move of the image reached everyone as an
+  image with no picture. A picture over 30,000 characters is now held back from the room,
+  saved, and the room told to read it (`docs/reference/architecture.md` › "Big bytes";
+  `e2e/liveSync.spec.ts` › a photo too big for a frame).
+
+A scene's voice is carried the same way, from the same list (`BLOB_FIELDS`,
+`packages/contract/src/blobs.ts`): `docs/reference/recording.md` › "A voice on each scene".
+
 The wire still carries the picture on the element rather than a file id, and nothing
 removes a picture no element names any more. Recorded as a gap in the conformance registry
 ("Image IDs", "Image file store").
@@ -104,6 +114,14 @@ an image hashed megabytes of it.
 The first paint finds the image still decoding and draws the placeholder frame; `onload`
 must then **invalidate the static layer**, not only request a frame — the layer plan would
 otherwise reuse the cached bitmap with the placeholder in it until something else moved.
+
+**IMPLEMENTATION DETAIL** — a picture's first paint is no longer the only thing that
+starts its decode. A scene about to be played or exported, and the gallery's small
+picture, name the pictures they need and the engine decodes them a few at a time ahead of
+painting (`sceneReady`, `picturesReady`); those are kept past the cache's 32 while they
+are wanted, and one that arrives without its placeholder ever having been painted
+repaints nothing. `docs/reference/rendering.md` › "Pictures, ahead of the scene that
+shows them".
 
 **VERIFIED** — SVG export writes an `<image href>` with `preserveAspectRatio="none"`, and
 nothing at all for an image with no picture yet, rather than a broken reference

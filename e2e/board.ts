@@ -204,7 +204,19 @@ export interface SceneElement {
   actsEvery?: number;
   /** What a stroke cut at a joint keeps of the stroke it was: the samples past each cut end. */
   cut?: { before?: [number, number][]; after?: [number, number][] };
-  scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
+  scene?: {
+    hold?: number;
+    transition?: string;
+    instant?: boolean;
+    after?: string;
+    /** A scripted scene's sentence, and its length from that sentence's words, in ms. */
+    note?: string;
+    target?: number;
+    /** The small part of its voice: which take, how long, how loud every 20 ms. */
+    voice?: { id: string; ms: number; env?: string; gain?: number; from?: number; to?: number };
+  };
+  /** A frame's voice as a scene, the bytes: a `data:audio/…` URL. */
+  sound?: string;
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;
   endBinding?: string | null;
@@ -368,6 +380,69 @@ export function relay(options: { payloadCap?: number } = {}) {
   return { join, frames, hold };
 }
 
+/**
+ * A server that keeps what it is sent, for the specs about what reaches a page **by the
+ * stored copy**: big bytes no frame of the live link carries (`liveBroadcast.ts` ›
+ * `FRAME_BLOB_CHARS`) are saved, and the room is told to read the board again.
+ *
+ * Shared by the pages of one room (`openBoard`'s `server`). It merges as the API does, as
+ * far as these specs need: per element the higher stamp wins, a copy that arrives
+ * without its big bytes keeps the ones stored when it is still theirs (an image's
+ * picture; a scene's sound for the same take), and a tombstone keeps none.
+ */
+export function boardServer() {
+  const stored = new Map<string, SceneElement>();
+  /** Every element a `PATCH` carried, in the order they came. */
+  const received: SceneElement[] = [];
+  let reads = 0;
+  type Borne = SceneElement & { dataUrl?: string; versionNonce?: number };
+  const newer = (a: Borne, b: Borne): boolean =>
+    (a.version ?? 0) !== (b.version ?? 0)
+      ? (a.version ?? 0) > (b.version ?? 0)
+      : (a.versionNonce ?? 0) > (b.versionNonce ?? 0);
+  const merge = (elements: readonly SceneElement[]): void => {
+    for (const incoming of elements as Borne[]) {
+      received.push(incoming);
+      const had = stored.get(incoming.id) as Borne | undefined;
+      const wins = !had || newer(incoming, had);
+      const kept: Borne = { ...(wins ? incoming : had) };
+      /** The copy that lost: what it has of big bytes may still be the winner's. */
+      const other = wins ? had : incoming;
+      if (kept.isDeleted) {
+        delete kept.dataUrl;
+        delete kept.sound;
+      } else if (other && !other.isDeleted) {
+        if (kept.type === "image" && kept.dataUrl === undefined && other.dataUrl !== undefined) {
+          kept.dataUrl = other.dataUrl;
+        }
+        const take = kept.scene?.voice?.id;
+        if (
+          take !== undefined &&
+          kept.sound === undefined &&
+          other.sound !== undefined &&
+          other.scene?.voice?.id === take
+        ) {
+          kept.sound = other.sound;
+        }
+      }
+      stored.set(kept.id, kept);
+    }
+  };
+  return {
+    merge,
+    /** The board as a read returns it: every element, tombstones included. */
+    elements: (): SceneElement[] => {
+      reads += 1;
+      return [...stored.values()];
+    },
+    received,
+    /** How many times the board was read. */
+    get reads() {
+      return reads;
+    },
+  };
+}
+
 /** The invitation someone gets on opening a shared link — `CollabInvite.svelte`. */
 export function invitation(page: Page) {
   return page.getByRole("dialog", { name: "You’re invited" });
@@ -401,6 +476,11 @@ export async function openBoard(
      *  prove the real load path reconstructs the same scene through the app's own code,
      *  not a test-side `loadScene`. */
     scene?: SceneElement[];
+    /**
+     * A server that keeps what is saved and serves it back ({@link boardServer}), in
+     * place of the one that has nothing: for what reaches a page by the stored copy.
+     */
+    server?: ReturnType<typeof boardServer>;
     /**
      * Who to join as, when `hash` makes this page an invited guest: the board greets
      * whoever opens a shared link and does not join the room until they have given a name
@@ -437,6 +517,7 @@ export async function openBoard(
       // patch arms a retry timer, which is background work under every later assertion.
       const body = route.request().postDataJSON() as { elements?: SceneElement[] } | null;
       patches.get(page)?.push(body?.elements ?? []);
+      options.server?.merge(body?.elements ?? []);
       await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
       return;
     }
@@ -447,7 +528,12 @@ export async function openBoard(
         body: JSON.stringify({
           slug,
           title: "E2E",
-          scene: { type: "osidraw", version: 1, source: "e2e", elements: options.scene ?? [] },
+          scene: {
+            type: "osidraw",
+            version: 1,
+            source: "e2e",
+            elements: options.server?.elements() ?? options.scene ?? [],
+          },
         }),
       });
       return;

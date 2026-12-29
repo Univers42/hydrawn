@@ -1,3 +1,4 @@
+import { blobsOf } from "@drawnosaurus/contract";
 import type { ScenePatch, StampedElement } from "./sceneDiff.ts";
 
 /**
@@ -10,14 +11,14 @@ import type { ScenePatch, StampedElement } from "./sceneDiff.ts";
  */
 export const MAX_REQUEST_CHARS = 7 * 1024 * 1024;
 
-const hasPicture = (element: StampedElement): boolean =>
-  typeof (element as { dataUrl?: unknown }).dataUrl === "string";
+/** Whether it carries big bytes: a picture, or a scene's voice (`BLOB_FIELDS`). */
+const hasPicture = (element: StampedElement): boolean => blobsOf(element).length > 0;
 
 /**
  * Splits a patch into requests the server will take one at a time.
  *
- * Every element carrying a picture travels **alone and last**; the rest go first, as
- * few requests as fit. So a picture the server refuses — too large for the request, or
+ * Every element carrying big bytes — a picture, a scene's voice — travels **alone and
+ * last**; the rest go first, as few requests as fit. So a picture the server refuses — too large for the request, or
  * for the board — refuses only itself: everything else in the patch has already been
  * merged by then. The server merges per element, so a request that lands twice (a
  * retry after a later one failed) changes nothing.

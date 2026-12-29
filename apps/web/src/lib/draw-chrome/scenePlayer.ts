@@ -18,6 +18,14 @@
  * Pause stops both. During a flight the scene's stands at 0 — a long flight eats none of
  * the drawing — and the show's goes on, so what moves keeps moving under the camera.
  *
+ * **No scene is shown before it can be shown whole.** A picture takes the browser a moment
+ * to decode, and until then the engine has only a faint box to paint for it. So the player
+ * asks the engine about a scene (`ready`) before it goes there: the first scene is waited
+ * for with the board as it was, and a scene whose successor is not ready keeps its last
+ * moment on screen — the show's clock running, the next scene's not begun. It asks about
+ * the scene on screen at every frame too, which is what gets the one after it ready
+ * meanwhile (`engine.sceneReady`), so in the ordinary case nothing is ever waited for.
+ *
  * Pure and injected: the clock, the frame callback and the camera come from outside, so
  * every state of the player is a unit test.
  *
@@ -55,6 +63,12 @@ export interface PlayerDeps {
    * fits this type, and every motion then starts again in every scene.
    */
   show: (frameId: string, tMs: number, showMs: number) => void;
+  /**
+   * The engine's `sceneReady`: whether scene `frameId` can be shown whole, every picture
+   * in it decoded. A poll — each asking gets a few more pictures of that scene and of the
+   * one after it under way.
+   */
+  ready: (frameId: string) => boolean;
   /** The engine's `clearPlayback`: the board is painted as it is. */
   clear: () => void;
   onChange: (state: PlayerState) => void;
@@ -75,6 +89,21 @@ export function scenesToPlay(
   });
 }
 
+/**
+ * Resolves once `ready` says so, asking once a frame. For whoever has to wait for a scene
+ * before something that cannot wait with the player: a recording begun before its first
+ * scene is whole would film the board as it is edited until it was.
+ */
+export function untilReady(ready: () => boolean, raf: (run: () => void) => unknown): Promise<void> {
+  return new Promise((resolve) => {
+    const ask = (): void => {
+      if (ready()) resolve();
+      else raf(ask);
+    };
+    ask();
+  });
+}
+
 export class ScenePlayer {
   private state: PlayerState = { status: "idle", index: 0 };
   private scenes: PlayerScene[] = [];
@@ -92,6 +121,8 @@ export class ScenePlayer {
   private journey = 0;
   /** The landing being waited for, so a flight that was cut short can still be landed. */
   private landing: (() => void) | null = null;
+  /** The scene to go to as soon as it can be shown whole, and how. */
+  private waiting: { index: number; cut: boolean } | null = null;
 
   constructor(private readonly deps: PlayerDeps) {}
 
@@ -128,6 +159,8 @@ export class ScenePlayer {
     this.cancelFrame();
     this.journey += 1;
     this.landing = null;
+    this.waiting = null;
+    this.landed = false;
     this.scenes = [...scenes];
     if (this.scenes.length === 0) {
       this.set({ status: "idle", index: 0 });
@@ -138,18 +171,42 @@ export class ScenePlayer {
     this.showMs = 0;
     this.readAt = this.deps.now();
     this.set({ status: "playing", index });
-    // The first scene is flown to from wherever the board was left.
-    this.enter(index, false);
+    // The show opens on its first scene, as an export does: the camera is put there. It
+    // used to fly there from wherever the board was left, and the scene's clock stood at
+    // 0 for the length of that flight at the start of every show.
+    this.leaveFor(index, true);
+  }
+
+  /**
+   * Goes to scene `index` — now when it can be shown whole, and otherwise as soon as it
+   * can: what is on screen stays until then, and the loop keeps asking. Whether it went.
+   */
+  private leaveFor(index: number, cut: boolean, owed = 0): boolean {
+    if (!this.deps.ready(this.scenes[index]!.frameId)) {
+      this.waiting = { index, cut };
+      this.arm();
+      return false;
+    }
+    this.waiting = null;
+    if (index !== this.state.index) this.set({ status: "playing", index });
+    this.enter(index, cut, owed);
+    return true;
   }
 
   /**
    * Empties scene `index`, sends the camera there, and starts the scene's clock on
    * arrival. The show's clock is left alone, and the loop runs through the flight.
+   *
+   * `owed` is how long ago the scene before ran out, when this one follows it by a cut:
+   * the scene's clock starts that far in. The scene is still shown from its first moment
+   * — a thing that is there at once is never skipped — and the frame after is on time.
+   * Without it every cut lost half a frame, and a film of many short scenes ended late by
+   * as many half-frames (157 ms over 22 scenes, measured).
    */
-  private enter(index: number, cut: boolean): void {
+  private enter(index: number, cut: boolean, owed = 0): void {
     const scene = this.scenes[index]!;
     const journey = ++this.journey;
-    this.elapsed = 0;
+    this.elapsed = owed;
     this.landed = false;
     // Before the camera moves: the scene it arrives at has nothing drawn in it yet.
     this.deps.show(scene.frameId, 0, this.showMs);
@@ -186,6 +243,18 @@ export class ScenePlayer {
     this.showMs += passed;
     const index = this.state.index;
     const scene = this.scenes[index]!;
+    if (this.waiting) {
+      // The scene on screen is over — or none is yet — and the one to come is not whole.
+      // Its last moment stays, and what loops in it goes on moving.
+      const held = this.landed;
+      if (!this.leaveFor(this.waiting.index, this.waiting.cut) && held) {
+        this.deps.show(scene.frameId, scene.drawMs + scene.holdMs, this.showMs);
+      }
+      return;
+    }
+    // Asked for what it sets going, not for its answer: the pictures of the scene after
+    // this one, a few at a time while this one plays.
+    this.deps.ready(scene.frameId);
     if (!this.landed) {
       // On the way: nothing of this scene yet, and everything told before it still moving.
       this.deps.show(scene.frameId, 0, this.showMs);
@@ -209,9 +278,12 @@ export class ScenePlayer {
       this.set({ status: "ended", index });
       return;
     }
-    this.set({ status: "playing", index: index + 1 });
-    // A fade is a cut for now: nothing here blends two scenes.
-    this.enter(index + 1, scene.transition !== "fly");
+    // A fade is a cut for now: nothing here blends two scenes. And where the next scene
+    // has to be waited for, this one is held at the moment its hold ran out.
+    const cut = scene.transition !== "fly";
+    if (!this.leaveFor(index + 1, cut, cut ? this.elapsed - whole : 0)) {
+      this.deps.show(scene.frameId, whole, this.showMs);
+    }
   }
 
   /**
@@ -246,6 +318,7 @@ export class ScenePlayer {
     this.cancelFrame();
     this.journey += 1;
     this.landing = null;
+    this.waiting = null;
     this.deps.clear();
     this.set({ status: "idle", index: this.state.index });
   }

@@ -15,6 +15,7 @@
     Scene,
     StylePatch,
     TextEditRequest,
+    VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { DrawPeer } from "@osionos/draw-engine/types";
@@ -66,7 +67,7 @@
     type PickRequest,
     type PickState,
   } from "./canvasPick.ts";
-  import { keptPose, type AnimateHost } from "./animateRows.ts";
+  import { keptPose, sceneToPlay, type AnimateHost, type ScenePlayHost } from "./animateRows.ts";
   import ShapeStrip from "./ShapeStrip.svelte";
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
@@ -148,6 +149,7 @@
     readImageFile,
   } from "./imageFile.ts";
   import {
+    EVERYONE,
     RealtimeChannel,
     type ConnectionStatus,
     type Peer,
@@ -172,6 +174,7 @@
   import { isInvited, rememberJoined, tabStore } from "../realtime/invite.ts";
   import { liveKeyFor } from "../realtime/liveRoom.ts";
   import { importRoomKey } from "../realtime/roomCrypto.ts";
+  import { HeldBackBytes } from "../realtime/heldBack.ts";
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
   import type { StampedElement, ScenePatch } from "../autosave/sceneDiff.ts";
   import { liveLabel, type SaveLine } from "./status.ts";
@@ -209,7 +212,24 @@
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
-  import { ScenePlayer, scenesToPlay, type PlayerState } from "./scenePlayer.ts";
+  import { ScenePlayer, scenesToPlay, untilReady, type PlayerState } from "./scenePlayer.ts";
+  import { showBusy } from "./showBusy.ts";
+  import { SceneScrub, type Moment } from "../video/scrub.ts";
+  import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
+  import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
+  import type { SceneVoiceHost } from "../sound/voiceHost.ts";
+  import type { VoiceState } from "../sound/voiceSession.ts";
+  import { SOUND_WORDS } from "../sound/words.ts";
+  import VoicePrompter from "./VoicePrompter.svelte";
+  import {
+    browserSegments,
+    scriptRows as rowsOfScript,
+    type ScriptRow,
+    type Sentence,
+  } from "../video/script.ts";
+  import type { VideoAnswers } from "../video/newVideo.ts";
+  import { openStep } from "../video/steps.ts";
+  import { browserScreen, holdScreenOn } from "../export/wakeLock.ts";
   import type { ChatSession, ChatState } from "../chat/session.ts";
   import {
     keepCollapsed,
@@ -255,12 +275,14 @@
     ariaLabel = "Drawing canvas",
     onSceneChange,
     onReady,
+    onBusy,
     fetchLatest,
     browser = false,
     collaboration = true,
     roomSecret = null,
     onShareLive,
     onPeerJoined,
+    onStoreNow,
     shared = null,
     theme: hostTheme,
     themeRoot,
@@ -296,6 +318,12 @@
      * had before the newcomer reads it.
      */
     onPeerJoined?: () => Promise<void>;
+    /**
+     * Writes what this page has to the stored copy now — the server, or the shared
+     * drawing's online copy — and rejects when it did not land. Asked when big bytes were
+     * held back from the room because no frame carries them (`realtime/heldBack.ts`).
+     */
+    onStoreNow?: () => Promise<void>;
     /** What to say about the shared copy, or null when the drawing is not shared. */
     shared?: SharedLine | null;
     /**
@@ -326,6 +354,8 @@
      */
     onSceneChange?: (json: string, origin: "local" | "remote") => void;
     onReady?: (engine: DrawEngine) => void;
+    /** Whether the board is being shown, recorded or exported (`showBusy.ts`). */
+    onBusy?: (busy: boolean) => void;
     /**
      * The board as the server has it now, deleted elements included — read after the
      * live connection comes back, to catch up on what peers did while it was down. The
@@ -638,6 +668,8 @@
   let showMermaid = $state(false);
   let showAi = $state(false);
   let showTemplates = $state(false);
+  /** "New video": the dialog that asks for a script and a shape (`DrawVideoModal`). */
+  let showVideo = $state(false);
   let showShare = $state(false);
   /** What Share opens: the dialog of this build — `DrawModals` picks it by the mode. */
   const openShare = $derived(() => (showShare = true));
@@ -779,6 +811,12 @@
   let showPath = $state(false);
   let pathStops = $state<Slide[]>([]);
   /**
+   * The board tab's Script section: each scene's sentence and the engine's length for
+   * it, read with the stops; and whether any scene gives way by flying.
+   */
+  let scriptRows = $state<ScriptRow[]>([]);
+  let scriptFlies = $state(false);
+  /**
    * On a desktop the eraser's options are a section of the one panel, in the selection
    * tab's place: the eraser clears the selection, so there is never both. A tablet and a
    * phone have no such panel on their left and show the options in chrome of their own.
@@ -796,7 +834,30 @@
   );
 
   function toggleSectionFold(section: PanelSectionId): void {
-    collapsedSections = toggleSection(collapsedSections, section);
+    foldSections(toggleSection(collapsedSections, section));
+  }
+
+  /**
+   * The sections of the board tab that a step of the strip opens (`video/steps.ts`), in
+   * the order they are drawn. **A new section that is a step — Look, Voice — is named
+   * here**, drawn in `DrawInspector.svelte` and added to `PANEL_SECTIONS`; the strip then
+   * offers its step with nothing else done.
+   */
+  /** Whether a scene can be given a voice yet: the engine is up, and so is `lib/sound/`. */
+  let voiceReady = $state(false);
+
+  const stepSections = $derived.by<PanelSectionId[]>(() => [
+    "script",
+    "scenes",
+    // Drawn once the engine is up: a voice is the engine's to keep.
+    ...(voiceReady ? (["voice"] as const) : []),
+    // The Video section is drawn only where the browser can record or export.
+    ...(recording ? (["video"] as const) : []),
+  ]);
+
+  /** The sections folded, all at once: a step of the strip opens one and folds others. */
+  function foldSections(collapsed: PanelSectionId[]): void {
+    collapsedSections = collapsed;
     keepCollapsed(typeof localStorage === "undefined" ? null : localStorage, collapsedSections);
   }
 
@@ -1012,16 +1073,43 @@
   }
 
   /**
+   * The scene Play and its slider are for, at the top of the Scene and the Animate rows:
+   * the one the selection is, or is in, and how long the engine says it lasts. The plan
+   * is asked for once a `styleRevision` and only while such a scene is selected — never
+   * once a frame, which is how often the playhead below moves.
+   */
+  const playScene = $derived.by(() => {
+    const frameId =
+      summary.scene?.frameId ?? (summary.enter ? sceneToPlay(summary.enter.scene) : null);
+    const planned = frameId
+      ? engine?.scenePlan().find((scene) => scene.frameId === frameId)
+      : undefined;
+    return planned ? { frameId: planned.frameId, lengthMs: planned.drawMs + planned.holdMs } : null;
+  });
+  const scenePlay = $derived.by<ScenePlayHost>(() => {
+    const moment = playingHere ? herePlayhead : scrubbed;
+    return {
+      scene: playScene,
+      playing: playingHere,
+      at: moment !== null && moment.frameId === playScene?.frameId ? moment.tMs : null,
+      onPlay: playSceneHere,
+      onScrub: scrubSceneHere,
+    };
+  });
+
+  /**
    * The picking and the pose, for the Animate rows of a phone's sheet and a tablet's
    * popover (`animateRows.ts` › `AnimateHost`). Here, where the desktop panel's are: the
    * sheet shuts for the tap it asked for, and the picking has to outlive it.
    */
-  const animateHost = $derived<AnimateHost>({
+  const animateHost = $derived.by<AnimateHost>(() => ({
     picking: pick.picking,
     onPick: togglePick,
     shownAct,
     onPreviewAct: previewAct,
-  });
+    play: scenePlay,
+    voice: voiceHost ?? undefined,
+  }));
 
   /**
    * A press on the board lets the pose go — but not before the engine has read the
@@ -1892,6 +1980,7 @@
     onSceneChange?.(json, "local");
     refreshEmbedFrames();
     refreshPathStops();
+    refreshVoices();
     if (shapeSwitch) placeShapeSwitch();
     if (!realtime) return;
     liveBroadcast.observe(json);
@@ -1910,6 +1999,18 @@
     if (!realtime || realtime.connectionStatus !== "connected") return;
     const patch = liveBroadcast.takePatch();
     if (patch) realtime.sendPatch(patch);
+    tellOfHeldBack();
+  }
+
+  /**
+   * A picture or a scene's voice too long for a frame of the live link went without its
+   * bytes (`liveBroadcast.ts` › `FRAME_BLOB_CHARS`): the stored copy takes them, and the
+   * room is told to read it once it has (`realtime/heldBack.ts`).
+   */
+  let heldBack: HeldBackBytes | null = null;
+
+  function tellOfHeldBack(): void {
+    if (liveBroadcast.takeHeldBack()) heldBack?.note();
   }
 
   /**
@@ -2135,6 +2236,7 @@
     );
     refreshEmbedFrames();
     refreshPathStops();
+    refreshVoices();
   }
 
   /**
@@ -2161,7 +2263,9 @@
         } catch {
           return;
         }
-        applyRemote({ elements });
+        // What is newer than what is here, and the big bytes what is here lacks: the copy
+        // may be behind this screen by the second an edit takes to be saved.
+        applyRemote({ elements: liveBroadcast.taken(elements) });
       } while (catchUpAgain);
     } finally {
       catchingUp = false;
@@ -2287,6 +2391,111 @@
   }
 
   /**
+   * A scene's voice (`docs/reference/recording.md` › "A voice on each scene"): recorded or
+   * brought in from its row, written on its frame by the engine, and heard with the scene
+   * whenever the scene is played. Everything of it is `lib/sound/`; this holds what the
+   * rows are drawn from and forwards what they ask.
+   */
+  let boardVoice: BoardVoice | null = null;
+  let voiceState = $state<VoiceState>({
+    status: "idle",
+    frameId: null,
+    ms: 0,
+    level: 0,
+    notice: null,
+  });
+  /** The scenes' voices as the engine lists them, read again when the scene changes. */
+  let sceneVoices = $state.raw<VoiceFacts[]>([]);
+  let voicesRead = "";
+  /** Scenes with no voice for which this browser keeps a take (`sound/takeStore.ts`). */
+  let voiceOffers = $state<string[]>([]);
+
+  function refreshVoices(): void {
+    if (!engine || !boardVoice) return;
+    const voices = engine.sceneVoices();
+    const read = JSON.stringify(voices);
+    if (read === voicesRead) return;
+    voicesRead = read;
+    sceneVoices = voices;
+    // A voice came, went or lost its sound: what this browser keeps is looked at again.
+    void boardVoice.lookForLost().then((offers) => (voiceOffers = offers));
+  }
+
+  /** The scene a take is being recorded for, while the microphone is asked for or on. */
+  const promptedId = $derived(
+    voiceState.status === "asking" || voiceState.status === "recording" ? voiceState.frameId : null,
+  );
+  /**
+   * That scene's place in the film, its name and its sentence: what the prompter shows.
+   * Read once a take, not once a tick of its clock — it reads the whole scene.
+   */
+  const prompted = $derived.by(() => {
+    if (promptedId === null) return null;
+    const all = currentSlideElements() as (SlideElement & { scene?: { note?: string } })[];
+    const stops = slidesFromScene(all).filter((stop) => stop.frameId);
+    const at = stops.findIndex((stop) => stop.frameId === promptedId);
+    return {
+      title: SOUND_WORDS.scene(at + 1, stops[at]?.name ?? ""),
+      sentence: all.find((element) => element.id === promptedId)?.scene?.note ?? "",
+    };
+  });
+
+  const voiceHost = $derived.by<SceneVoiceHost | null>(() => {
+    const voice = boardVoice;
+    if (!voiceReady || !voice) return null;
+    return {
+      voices: sceneVoices,
+      state: voiceState,
+      canRecord: voice.canRecord,
+      offers: voiceOffers,
+      listening: playingHere ? (playing[0]?.frameId ?? null) : null,
+      onRecord: (frameId) => {
+        voice.wake();
+        void voice.session.record(frameId);
+      },
+      onStop: () => void voice.session.stop(),
+      onCancel: () => voice.session.cancel(),
+      onBringIn: (frameId, file) => {
+        stopPlayingHere();
+        void voice.session.bringIn(frameId, file);
+      },
+      onRemove: (frameId) => {
+        stopPlayingHere();
+        void voice.remove(frameId);
+      },
+      onTrim: (frameId, from, to) => {
+        stopPlayingHere();
+        if (engine?.trimSceneVoice(frameId, from, to)) voiceWritten();
+      },
+      onListen: playSceneHere,
+      onPutBack: (frameId) => void voice.putBack(frameId),
+      onDismiss: () => voice.session.dismiss(),
+      onWake: () => voice.wake(),
+    };
+  });
+
+  /** The engine wrote a voice: the panel and the lengths that follow from it are read again. */
+  function voiceWritten(): void {
+    refreshStyle();
+    refreshVoices();
+    refreshPathStops();
+  }
+
+  /**
+   * Whether scene `frameId` can be shown whole **and heard**: its pictures decoded
+   * (`engine.sceneReady`) and its voice (`sound/voiceBank.ts`). Both are polls that start
+   * the work when first asked, so both are asked every time — and the voice of the scene
+   * after it too, which is then decoded while this one plays.
+   */
+  function sceneWhole(frameId: string): boolean {
+    const pictures = engine?.sceneReady(frameId) ?? true;
+    const voice = boardVoice?.bank.ready(frameId) ?? true;
+    const next = playing[playing.findIndex((scene) => scene.frameId === frameId) + 1];
+    if (next) boardVoice?.bank.ready(next.frameId);
+    return pictures && voice;
+  }
+
+  /**
    * Playing the board as a video (`scenePlayer.ts`, `docs/reference/playback.md`): the
    * presentation, with each scene drawn in and held and the next one followed on its own.
    * The player owns the clock; what a scene looks like at a moment is the engine's.
@@ -2307,6 +2516,8 @@
 
   function playSceneHere(frameId: string): void {
     if (!engine || !scenePlayer || presenting) return;
+    // Inside her press: a browser gives no sound that is asked for a frame later.
+    boardVoice?.wake();
     if (playingHere) {
       stopPlayingHere();
       return;
@@ -2315,20 +2526,55 @@
     if (!scene) return;
     endPick();
     if (shownAct !== null) previewAct(null);
+    // A moment being looked at gives way to the play, which starts the scene over.
+    sceneScrub?.stop();
     playing = [scene];
     playingHere = true;
     scenePlayer.play([scene], 0);
   }
 
   function stopPlayingHere(): void {
+    // A moment looked at from the slider is let go by the same things a play is.
+    sceneScrub?.stop();
+    boardVoice?.player.stop();
     if (!playingHere) return;
     playingHere = false;
+    herePlayhead = null;
     scenePlayer?.stop();
+  }
+
+  /**
+   * One moment of a scene, from the slider beside "Play this scene" (`video/scrub.ts`):
+   * the board shows the scene as it is that long after it began, until the next thing a
+   * person does to the board or the panel. Like a play, it is a way of looking — the
+   * engine writes nothing while it lasts.
+   */
+  let sceneScrub: SceneScrub | null = null;
+  let scrubbed = $state<Moment | null>(null);
+  /** Where the scene played here has got to: what the slider follows. */
+  let herePlayhead = $state<Moment | null>(null);
+
+  function scrubSceneHere(frameId: string, tMs: number | null): void {
+    if (!engine || !sceneScrub || presenting) return;
+    boardVoice?.wake();
+    if (tMs === null) {
+      sceneScrub.stop();
+      return;
+    }
+    if (playingHere) {
+      playingHere = false;
+      herePlayhead = null;
+      scenePlayer?.stop();
+    }
+    endPick();
+    if (shownAct !== null) previewAct(null);
+    sceneScrub.to(frameId, tMs);
   }
 
   /** Starts playing from the slide at `from`. Presenting already. */
   function beginPlay(from: number): void {
     if (!engine || !scenePlayer) return;
+    boardVoice?.wake();
     const scenes = scenesToPlay(slides, engine.scenePlan());
     playing = scenes;
     const frameId = slides[from]?.frameId;
@@ -2344,6 +2590,8 @@
   /** Presents, and plays: from the selected scene when asked and there is one, else the first. */
   async function playScenes(fromSelection: boolean): Promise<void> {
     if (!engine) return;
+    // Before anything is waited for: this is still her press.
+    boardVoice?.wake();
     const selected = fromSelection
       ? engine.getSelectedElements().find((element) => element.type === "frame")?.id
       : undefined;
@@ -2358,6 +2606,7 @@
 
   /** The presentation bar's Play: pauses and resumes a play, or starts one from this slide. */
   function togglePlay(): void {
+    boardVoice?.wake();
     if (play.status === "playing" || play.status === "paused") scenePlayer?.toggle();
     else beginPlay(slideIndex);
   }
@@ -2365,14 +2614,38 @@
   /** Records the whole board as a video: plays it from the first scene, and stops with it. */
   async function recordVideo(): Promise<void> {
     if (!engine || !recordingSession || recording?.status !== "idle") return;
+    boardVoice?.wake();
     if (!presenting) await enterPresent();
     // The chrome has left and the canvas has its presenting size: now it is the picture.
     await tick();
+    // The first scene's pictures, decoded before anything is filmed: the player shows
+    // nothing of a scene that is not whole, and the take would open on the board as it
+    // is edited until it was.
+    const first = scenesToPlay(slides, engine.scenePlan())[0];
+    if (first) {
+      await untilReady(
+        () => engine?.sceneReady(first.frameId) ?? true,
+        (run) => requestAnimationFrame(run),
+      );
+    }
     await recordingSession.start();
     if (recordingSession.current.status !== "recording") return;
     recordingThePlay = true;
     beginPlay(0);
   }
+
+  /** The page above is told when the board is shown, recorded or exported, and when not. */
+  $effect(() => {
+    onBusy?.(
+      showBusy({
+        presenting,
+        // A moment looked at from the slider is a show too: the board is not as drawn.
+        playingHere: playingHere || scrubbed !== null,
+        exporting: exporting !== null,
+        recording: recording?.status ?? null,
+      }),
+    );
+  });
 
   /**
    * The flipbook's onion skin (`docs/reference/playback.md` › Flipbook): the frame before,
@@ -2422,6 +2695,8 @@
     }
     exportCancelled = false;
     exporting = { format, fraction: 0 };
+    // A long export left alone must not die with the screen (`export/wakeLock.ts`).
+    const letScreenGo = holdScreenOn(browserScreen());
     try {
       const made = await exportBoard({
         format,
@@ -2433,6 +2708,7 @@
           setCamera: (camera) => engine && setCameraExact(engine, camera),
           show: (frameId, tMs, showMs) => engine?.setPlayback(frameId, tMs, showMs),
           clear: () => engine?.clearPlayback(),
+          ready: (frameId) => engine?.sceneReady(frameId) ?? true,
         },
         onProgress: (fraction) => (exporting = { format, fraction }),
         cancelled: () => exportCancelled,
@@ -2443,15 +2719,21 @@
       notify(`The video could not be exported: ${why}.`);
     } finally {
       exporting = null;
+      await letScreenGo();
       await exitPresent();
     }
   }
 
   function onPlayChange(state: PlayerState): void {
     play = state;
+    // The voice has no clock of its own: paused it waits, and a show that is over or
+    // was left is silent (`sound/voicePlayer.ts`).
+    if (state.status === "paused") boardVoice?.player.hold();
+    else if (state.status !== "playing") boardVoice?.player.stop();
     if (playingHere && state.status !== "playing") {
       // Played to its end where it stood: the board is what is being drawn on again.
       playingHere = false;
+      herePlayhead = null;
       if (state.status !== "idle") scenePlayer?.stop();
       return;
     }
@@ -2487,7 +2769,48 @@
 
   /** The scenes the board tab lists: the frames, in path order. */
   function refreshPathStops(): void {
-    if (showPath) pathStops = slidesFromScene(currentSlideElements()).filter((s) => s.frameId);
+    if (!showPath || !engine) return;
+    const elements = currentSlideElements();
+    pathStops = slidesFromScene(elements).filter((s) => s.frameId);
+    // The Script section's rows, from the same read: the sentences are the frames' own,
+    // the lengths the engine's plan.
+    const plan = engine.scenePlan();
+    scriptRows = rowsOfScript(pathStops, elements, plan);
+    scriptFlies = plan.some((scene) => scene.transition === "fly");
+  }
+
+  /**
+   * "New video": the scenes of a script, made by the engine in one step
+   * (`engine.addScenes`), fitted in the view, with the board tab on its Script step.
+   * **Each answer of the dialog is used here** (`video/newVideo.ts`): the shape sizes the
+   * scenes; a look, once there is one, is one more call after `addScenes`.
+   */
+  function makeVideo(sentences: Sentence[], answers: VideoAnswers): void {
+    if (!engine) return;
+    stopPlayingHere();
+    if (engine.addScenes(answers.shape, sentences).length === 0) return;
+    refreshStyle();
+    measureRoom();
+    engine.zoomToFitSelectionInViewport();
+    // On the first step: her sentences, each with its length, and the total.
+    foldSections(openStep(collapsedSections, "script", stepSections));
+    openPath();
+  }
+
+  /** A sentence changed in the Script section: the engine works its scene's length out. */
+  function setSceneNote(frameId: string, note: string): void {
+    if (!engine) return;
+    stopPlayingHere();
+    engine.setSceneNote(frameId, note, wordsIn(note));
+    refreshStyle();
+    refreshPathStops();
+  }
+
+  /** How many words a sentence has, by the browser's own rules (`video/script.ts`). */
+  let segments: ReturnType<typeof browserSegments> | null = null;
+  function wordsIn(text: string): number {
+    segments ??= browserSegments(navigator.language);
+    return segments.words(text);
   }
 
   function openPath(): void {
@@ -2632,7 +2955,9 @@
    * set (`docs/reference/shortcuts.md`).
    */
   function onPickKeydown(event: KeyboardEvent): boolean {
-    if (event.key !== "Escape" || (pick.picking === null && !playingHere)) return false;
+    if (event.key !== "Escape" || (pick.picking === null && !playingHere && scrubbed === null)) {
+      return false;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (pick.picking !== null) endPick(true);
@@ -2721,6 +3046,20 @@
     chat = chatSession.current;
     void chatSession.load();
     void exportFormats().then((formats) => (exportable = formats));
+    boardVoice = browserBoardVoice({
+      slug: () => slug ?? "",
+      engine: () => engine,
+      voices: () => sceneVoices,
+      prompt: (frameId) => {
+        stopPlayingHere();
+        playSceneHere(frameId);
+      },
+      unprompt: stopPlayingHere,
+      onChange: (state) => (voiceState = state),
+      onWritten: voiceWritten,
+    });
+    voiceReady = engine !== null;
+    refreshVoices();
     scenePlayer = new ScenePlayer({
       now: () => performance.now(),
       raf: (run) => requestAnimationFrame(run),
@@ -2735,9 +3074,28 @@
         const slide = slides.findIndex((each) => each.frameId === frameId);
         showSlide(Math.max(0, slide), { instant: cut, onDone: landed });
       },
-      show: (frameId, tMs, showMs) => engine?.setPlayback(frameId, tMs, showMs),
+      show: (frameId, tMs, showMs) => {
+        engine?.setPlayback(frameId, tMs, showMs);
+        // Its voice, wherever the scene's clock is.
+        boardVoice?.player.follow(frameId, tMs);
+        // Played where it stands: the panel's slider follows the scene's clock.
+        if (playingHere) herePlayhead = { frameId, tMs };
+      },
+      ready: sceneWhole,
       clear: () => engine?.clearPlayback(),
       onChange: onPlayChange,
+    });
+    sceneScrub = new SceneScrub({
+      ready: sceneWhole,
+      show: (frameId, tMs, showMs) => {
+        engine?.setPlayback(frameId, tMs, showMs);
+        // A short piece of what is said there, as the picture is a moment of what is drawn.
+        boardVoice?.player.blip(frameId, tMs);
+      },
+      clear: () => engine?.clearPlayback(),
+      raf: (run) => requestAnimationFrame(run),
+      caf: (handle) => cancelAnimationFrame(handle),
+      onChange: (at) => (scrubbed = at),
     });
     // In case the engine was ready first; `onReady` covers the usual order.
     engine?.setObjectsSnap(objectsSnap);
@@ -2800,6 +3158,7 @@
       unsubPatch?.();
       unsubJoin?.();
       unsubStored?.();
+      heldBack?.dispose();
       unsubChat.forEach((off) => off());
       realtime?.disconnect();
     };
@@ -2885,8 +3244,18 @@
       },
       missing: (have) => {
         flushLive();
-        return liveBroadcast.missing(have);
+        const lacking = liveBroadcast.missing(have);
+        // What a frame could not bring them, the stored copy does.
+        tellOfHeldBack();
+        return lacking;
       },
+    });
+    heldBack?.dispose();
+    heldBack = new HeldBackBytes({
+      store: () => onStoreNow?.() ?? Promise.reject(new Error("nowhere to store it")),
+      announce: () => realtime?.sendStored(EVERYONE),
+      later: (ms, run) => setTimeout(run, ms),
+      cancel: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
     });
     unsubStatus = realtime.onStatus((next) => {
       const reconnected = next === "connected" && liveHistory.everConnected;
@@ -2970,6 +3339,8 @@
     realtime?.disconnect();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.dispose();
+    boardVoice?.dispose();
+    boardVoice = null;
     aiLink?.turnOff();
     aiPointer?.leave();
     webToolsGone = true;
@@ -3260,6 +3631,7 @@
     toggleZenMode,
     openExport: () => (showExport = true),
     openTemplates: () => (showTemplates = true),
+    openVideo: () => (showVideo = true),
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
@@ -3348,6 +3720,7 @@
             onOpenMermaid={() => (showMermaid = true)}
             onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
+            onOpenVideo={() => (showVideo = true)}
             onOpenShare={collaboration ? openShare : undefined}
             onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
@@ -3420,6 +3793,8 @@
         toldEngine = "";
         syncPeers();
         offerWebTools();
+        voiceReady = boardVoice !== null;
+        refreshVoices();
         onReady?.(next);
       }}
       onToolChange={(next: DrawTool) => {
@@ -3804,6 +4179,12 @@
         onEraserMode={handleEraserMode}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
+        onFold={foldSections}
+        {stepSections}
+        {scriptRows}
+        {scriptFlies}
+        onSceneNote={setSceneNote}
+        onNewVideo={() => (showVideo = true)}
         onTab={pickPanelTab}
         onCloseBoard={() => (showPath = false)}
         stops={pathStops}
@@ -3815,8 +4196,10 @@
         onPick={togglePick}
         {shownAct}
         onPreviewAct={previewAct}
-        playingScene={playingHere}
-        onPlayScene={playSceneHere}
+        {scenePlay}
+        voice={voiceHost}
+        voiceSharedCap={browser ? MAX_DRAWING_BYTES : null}
+        voiceSharedOver={shared === "too-large"}
         {onionSkin}
         onToggleOnionSkin={setOnionSkin}
         onNextFrame={addNextFrame}
@@ -3905,6 +4288,16 @@
     <RecordingPill elapsedMs={recording.elapsedMs} onStop={() => void recordingSession?.stop()} />
   {/if}
 
+  {#if prompted && voiceHost}
+    <VoicePrompter
+      state={voiceState}
+      title={prompted.title}
+      sentence={prompted.sentence}
+      onStop={voiceHost.onStop}
+      onCancel={voiceHost.onCancel}
+    />
+  {/if}
+
   {#if exporting}
     <ExportProgress
       fraction={exporting.fraction}
@@ -3989,6 +4382,8 @@
       bind:showMermaid
       bind:showAi
       bind:showTemplates
+      bind:showVideo
+      onMakeVideo={makeVideo}
       bind:showShare
       bind:showAiConnect
       aiLink={aiState}

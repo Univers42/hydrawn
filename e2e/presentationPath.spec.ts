@@ -151,7 +151,11 @@ test("ten nested frames: the path is set in the editor, and each stop lands to t
   await expect(page.locator(".path-badge")).toHaveCount(10);
 
   // A drag moves Close to the end.
-  const rows = panel(page).locator("li");
+  // The Scenes section's own rows: the board tab has other lists (the strip of steps).
+  const rows = panel(page).locator("li:has(.stop)");
+  // The strip and the Script section are above the list now, and ten scenes no longer
+  // end inside the panel: she scrolls to see both ends before dragging one to the other.
+  await rows.last().scrollIntoViewIfNeeded();
   await rows.first().dragTo(rows.last());
   await expect.poll(() => stopNames(page)).toEqual(PATH.map((frame) => frame.name));
   const steps = new Map((await sceneElements(page)).map((el) => [el.id, el.pathStep]));

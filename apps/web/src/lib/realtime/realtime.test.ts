@@ -11,7 +11,7 @@ import {
   subscribeFrame,
 } from "./realtimeProtocol.ts";
 import { PROFILE_COLORS } from "./collabProfile.ts";
-import { RealtimeChannel, getCollaboratorProfile, guestId } from "./realtimeClient.ts";
+import { EVERYONE, RealtimeChannel, getCollaboratorProfile, guestId } from "./realtimeClient.ts";
 import { answersJoin } from "./roomPacing.ts";
 import { generateRoomKeyBytes, importRoomKey, isSealedEnvelope } from "./roomCrypto.ts";
 
@@ -1128,6 +1128,52 @@ describe("realtimeClient keeping everyone up to date", () => {
     vi.advanceTimersByTime(60_000);
     expect(socket.closed).toBe(false);
     expect(FakeSocket.made).toHaveLength(1);
+    channel.disconnect();
+  });
+
+  it("sends a patch too big for one frame as several, each one the relay will carry", async () => {
+    // The relay drops a publish over 65,536 bytes, unanswered: thirty shapes moved at
+    // once reached nobody.
+    browser();
+    const channel = new RealtimeChannel<El>("abc");
+    channel.connect("ws://rt/ws");
+    const socket = FakeSocket.made[0]!;
+    handshake(socket);
+    await tick();
+    socket.sent = [];
+
+    const wide = (id: string) => ({ ...el(id), text: "x".repeat(20_000) }) as El;
+    channel.sendPatch({ elements: [wide("a"), wide("b"), wide("c")], order: ["a", "b", "c"] });
+    await tick();
+
+    const patches = socket.messages().filter((msg) => msg.type === "patch") as unknown as {
+      patch: { elements: El[]; order?: string[] };
+    }[];
+    expect(patches.map((msg) => msg.patch.elements.map((element) => element.id))).toEqual([
+      ["a", "b"],
+      ["c"],
+    ]);
+    expect(patches.map((msg) => msg.patch.order)).toEqual([undefined, ["a", "b", "c"]]);
+    for (const frame of socket.sent) expect(frame.length).toBeLessThan(65_536);
+    channel.disconnect();
+  });
+
+  it("tells the whole room to read the stored copy, and hears it told", async () => {
+    browser();
+    const channel = new RealtimeChannel<El>("abc");
+    channel.connect("ws://rt/ws");
+    const socket = FakeSocket.made[0]!;
+    handshake(socket);
+    await tick();
+    socket.sent = [];
+    const heard: string[] = [];
+    channel.onStored((from) => heard.push(from));
+
+    channel.sendStored(EVERYONE);
+    await tick();
+    expect(socket.messages().find((msg) => msg.type === "stored")).toMatchObject({ to: "*" });
+    channel.handleMessage({ type: "stored", clientId: "ben", to: EVERYONE });
+    expect(heard).toEqual(["ben"]);
     channel.disconnect();
   });
 
