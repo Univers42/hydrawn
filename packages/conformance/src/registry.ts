@@ -1673,10 +1673,13 @@ export const RULES: readonly Rule[] = [
     tests: [`${ENGINE}/ci_freehand_stroke.rs`],
   },
   {
+    // "Pressure support" and "Pressure → width if desired": a pen's pressure is recorded
+    // with each point of a stroke (Excalidraw's `pressures`), and the stroke is as wide at
+    // each point as it was pressed. A mouse's stroke still takes its width from its speed.
     section: "8. Freedraw / pencil",
     text: /[Pp]ressure/,
-    status: "gap",
-    why: "Width comes from speed, as perfect-freehand simulates for a mouse (freehand.rs thinning, ci_freehand_stroke.rs); a pen's own pressure is never read.",
+    status: "covered",
+    tests: [`${ENGINE}/ci_freehand_pressure.rs`, "e2e/freedrawPressure.spec.ts"],
   },
   {
     section: "8. Freedraw / pencil",

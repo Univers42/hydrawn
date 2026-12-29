@@ -166,7 +166,11 @@ life of the process.
 `add_elements` draws rectangles, ellipses, diamonds, texts, arrows, lines and **freehand
 strokes** (`freedraw`: a pen line through up to 5,000 points, which is how an AI sketches a
 thing rather than a diagram). The stroke is the Mermaid import's skeleton with one more
-case (`mermaid/skeleton.ts`), so a pasted sketch takes it too (`docs/reference/ai.md`).
+case (`mermaid/skeleton.ts`), so a pasted sketch takes it too (`docs/reference/ai.md`). A
+stroke may carry `pressures`, one number from 0 to 1 for each point: it is then as wide at
+each point as it was pressed, with round ends (`docs/reference/drawing.md` › "A stroke
+carries its own width"). Not one for each point, out of range, or on anything that is not
+a stroke: refused, with the field named.
 
 **The engine law holds.** A tool places nothing and measures nothing: a batch is centred
 on a point by `insertJson` or put where it says by `insertPlaced`, a label is laid out by

@@ -565,6 +565,22 @@ the scene is replaced on the one path that succeeded.
   `ci_export_clipboard.rs`, and the `<metadata>` element and `svg-source` comment are in
   **both** — `exportToSvg` appends them unconditionally (`export.ts@1118751f:363-370`).
 
+## A freehand stroke in an SVG: a line of one width, or its outline
+
+A stroke whose width is worked out from the speed of the hand is written as it always
+was: a `<polyline>` through its points, `stroke-width` its `strokeWidth`, round joins and
+caps. The file is small and the line is one width, which the canvas's is not: that
+difference is old, and stands.
+
+A stroke that **carries its own width** (`pressures`, `docs/reference/drawing.md` › "A
+stroke carries its own width") cannot be a line of one width, so it is written as the
+filled outline the canvas paints: one `<path>`, `fill` the stroke's colour, `stroke="none"`,
+placed with `transform="translate(x y)"` and, made at depth, `scale(sizeScale)`
+(`export/svg.rs` › `pressed_stroke_svg`, the path from `render/path_data.rs` ›
+`freehand_path_data_of`). Built for a view at 400% (`PRESSED_STROKE_DETAIL`): a third of a
+pixel at that zoom is a twelfth of a unit, and past about 800% a round end shows facets.
+A PNG is the canvas's own painter and needs nothing.
+
 ## What is not here yet
 
 Phase 4's other export tasks, and what each would need:
@@ -687,3 +703,6 @@ Phase 4's other export tasks, and what each would need:
 - `apps/web/src/lib/draw-chrome/exportParity.test.ts` — that the dialog hands both switches to
   the **vector** card as well as the raster one, which is the defect 4.5 exists to fix and the
   one place it can come back.
+- `crates/draw-engine/tests/ci_freehand_pressure.rs` › `drawn_in_and_written_out` — a
+  stroke that carries its own width is written as its outline, placed and scaled where the
+  stroke is, and one with none as the `<polyline>` it always was, character for character.

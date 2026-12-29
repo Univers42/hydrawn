@@ -122,19 +122,31 @@ The rows are **the desktop's own components**, mounted and not written again:
 of `ShapeActionRows.svelte`. So a row writes the same field through the same engine call
 on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The panel").
 
-| the desktop's Animate section                              | on a phone and a tablet                                 |
-| ---------------------------------------------------------- | ------------------------------------------------------- |
-| Presets                                                    | the same                                                |
-| Enter, Start, Speed                                        | the same                                                |
-| Joint: place, move, a joint along it, remove, pin, unpin   | the same, by a tap on the board (below)                 |
-| Trails behind                                              | the same                                                |
-| Moves, Pace, Amount, Bends, as one, only while going       | the **first** motion's                                  |
-| "+ It also…", "On the other beat"                          | not shown; a line says how many more ways it moves      |
-| an act: After, over, Turn, Point it at, Move it to, Remove | the same, with the slider                               |
-| an act: the Move numbers, Size, Seen, a bounce             | not shown                                               |
-| "Reach for…", "Again and again, every"                     | not shown                                               |
-| "Play this scene"                                          | not shown: Play is the board panel's                    |
-| Scene: Stays for, Then, Shows                              | the same three; the flipbook buttons stay the desktop's |
+| the desktop's Animate section                               | on a phone and a tablet                                 |
+| ----------------------------------------------------------- | ------------------------------------------------------- |
+| Presets                                                     | the same                                                |
+| Enter, Start, Speed                                         | the same                                                |
+| Order (a picture drawn in along its own lines)              | the same, and the line under it saying how it is drawn  |
+| From (an Uncover's side), Stays and its seconds             | the same                                                |
+| Joint: place, move, a joint along it, remove, pin, unpin    | the same, by a tap on the board (below)                 |
+| Trails behind                                               | the same                                                |
+| Moves, Pace, Amount, Bends, as one, only while going        | the **first** motion's                                  |
+| "+ It also…", "On the other beat"                           | not shown; a line says how many more ways it moves      |
+| an act: After, over, Turn, Point it at, Move it to, Remove  | the same, with the slider                               |
+| an act: the Move numbers, Size, Seen, a bounce              | not shown                                               |
+| "Reach for…", "Again and again, every"                      | not shown                                               |
+| "Play this scene"                                           | not shown: Play is the board panel's                    |
+| Scene: Stays for, Then, Shows                               | the same three; the flipbook buttons stay the desktop's |
+| Scene: Rhythm, a step's pictures, Everything here enters as | the same                                                |
+
+**The rows of a cut-out film are all here** (`playback.md` › "Cut in, in pieces,
+uncovered", "The rhythm", "Things that leave"; a fresh design of 2026-12-29). They are
+rows of the two shared components, so nothing was written for a small screen: Enter has
+its three more choices, From shows under it for an Uncover alone, and Stays sits under
+Speed with its seconds on a line of their own — beside the two choices they broke "For a
+while" in two on a tablet's popover and a desktop's panel alike. The Scene rows gain
+Rhythm, the pictures a step lasts when it is in steps, and "Everything here enters as";
+a scene whose things are all there at once shows none of the three.
 
 **What is not shown is not touched.** A second motion, a size, a bounce or a cycle set on
 a wider screen is kept as it is: the first row writes motion 0 with `setMotionAt` — its
@@ -421,14 +433,17 @@ the canvas menu. The
 touch goes through CDP's own input pipeline, so the page sees the same PointerEvents a
 real finger produces — a failure means the layout or the input handling changed, never
 the viewport or the data. And the Animate and Scene sheets: each row tapped writes its
-field — an act's After and its over among them — and the sheet stays open under the
+field — an act's After and its over among them, and the order a picture is drawn in
+(`e2e/pictures.ts` › `setsTheOrderByATap`, the one proof the phone and the tablet share) — and the sheet stays open under the
 finger; a joint is placed by a tap on the board
 after the sheet has shut for it, pinned to what is under it, with nothing else selected
 and nothing drawn; Cancel leaves with nothing done; an act is pointed by a tap; the first
 motion's Bends and "Only while it is going somewhere" write `stiff` and `going` and leave
 the second motion as it was; an act is moved by a tap, the bar saying "Tap where it
 goes", and the leg is painted where it went with the sheet shut; a frame's
-hold and transition are set; and at 360px no row runs past the sheet.
+hold and transition are set; an Uncover's side and how long a thing stays are tapped and
+typed in the Animate sheet, and a scene's rhythm, its step and what everything in it
+enters as in the Scene sheet; and at 360px no row runs past the sheet.
 
 `e2e/tablet.spec.ts` is the tablet's: at 768×1024, 1024×768, 820×1180 and 600×960 the
 top bar's parts never overlap one another and never leave the screen, the style panel is
@@ -436,7 +451,9 @@ the compact column and covers less than a fifteenth of it, and a stroke colour p
 the column's popover reaches the shape. At 820×1180 by touch: the Animate popover's rows
 write their fields, a group is set to move as one, the popover with every row in it is
 still on the screen, a joint is placed by a tap, the first motion's Bends and going box
-write their two fields, an act is moved by a tap and shown where it went, and a frame's
-Scene popover sets its hold. At 1280×800 the desktop's own chrome is exactly
+write their two fields, an act is moved by a tap and shown where it went, a frame's
+Scene popover sets its hold, and the rows of a cut-out film write theirs — an Uncover's
+side, a stay shown to the hundredth, a scene's rhythm and entrance — with the popover
+still on the screen. At 1280×800 the desktop's own chrome is exactly
 as it was: the full inspector, where it was, and the tool bar centred in the header's
 row.

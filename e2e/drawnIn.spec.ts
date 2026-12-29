@@ -1,6 +1,21 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
+import {
+  clickElement,
+  openBoard,
+  rectangleElement,
+  sceneElements,
+  type SceneElement,
+} from "./board.ts";
+import {
+  drawnPicture,
+  pictureScene,
+  planOf,
+  regionMarks,
+  regionPixels,
+  showAt,
+  slopedPicture,
+} from "./pictures.ts";
 
 /**
  * Drawn in, not faded in (`docs/reference/playback.md` › "How a thing is drawn in").
@@ -225,4 +240,220 @@ test("while a scene is played its frame has no border and no name, and the scene
 
   await rest(page);
   expect(await marks(edge(two)), "and out of the show the frames are back").toBeGreaterThan(50);
+});
+
+// --- A picture is drawn in (`docs/reference/playback.md` › "A picture is drawn in") ----------
+
+const PICTURE_SCENE = { x: 440, y: 190, width: 680, height: 380 };
+const PICTURE_BOX = { x: 480, y: 230, width: 600, height: 300 };
+/** A region of the picture, given in the picture's own pixels: it is on the board 1 to 1. */
+const inPicture = (x: number, y: number, width: number, height: number): Box => ({
+  x: PICTURE_BOX.x + x,
+  y: PICTURE_BOX.y + y,
+  width,
+  height,
+});
+/** The picture, clear of its own edge. */
+const WHOLE_PICTURE = inPicture(4, 4, 592, 292);
+
+test("a picture is drawn in along its own lines, each at full strength, and ends as it was", async ({
+  page,
+}) => {
+  // Two thick lines, the left one first as a page is read.
+  const dataUrl = await drawnPicture(page, { width: 600, height: 300 }, [
+    { from: [60, 150], to: [240, 150], width: 10 },
+    { from: [360, 150], to: [540, 150], width: 10 },
+  ]);
+  await openBoard(page, "drawn", { scene: pictureScene(dataUrl, PICTURE_SCENE, PICTURE_BOX) });
+  await planOf(page);
+  const left = inPicture(50, 130, 200, 40);
+  const right = inPicture(350, 130, 200, 40);
+
+  await rest(page);
+  const whole = await regionMarks(page, left);
+  expect(whole.dark, "setup: at rest the left line is there").toBeGreaterThan(1200);
+  const atRest = await regionPixels(page, WHOLE_PICTURE);
+
+  // A third of the way: the pen is on the left line, and has not been near the right.
+  const draw = await drawMs(page);
+  await showAt(page, "scene", draw * 0.3);
+  const early = await regionMarks(page, left);
+  expect(early.dark, "some of the left line is drawn").toBeGreaterThan(300);
+  expect(early.dark, "and not all of it").toBeLessThan(whole.dark * 0.9);
+  const untouched = await regionMarks(page, right);
+  expect(untouched.paper, "the right line is not there at all: no tint of it").toBe(untouched.all);
+
+  // Two thirds: the left line is whole, the right one under way.
+  await showAt(page, "scene", draw * 0.66);
+  expect((await regionMarks(page, left)).dark, "the left line, whole").toBe(whole.dark);
+  const later = await regionMarks(page, right);
+  expect(later.dark).toBeGreaterThan(200);
+  expect(later.dark).toBeLessThan(whole.dark * 0.9);
+
+  // And what ends on the board is the picture as it was, pixel for pixel.
+  await showAt(page, "scene", draw + 1000);
+  expect(await regionPixels(page, WHOLE_PICTURE)).toEqual(atRest);
+});
+
+test("a picture with no lines to it is scribbled in from the top, and ends as it was", async ({
+  page,
+}) => {
+  const dataUrl = await slopedPicture(page, { width: 600, height: 300 });
+  await openBoard(page, "drawn", { scene: pictureScene(dataUrl, PICTURE_SCENE, PICTURE_BOX) });
+  // Told a photograph: a plan that says so, and no lines in it.
+  expect((await planOf(page)).length, "a plan with no lines").toBeLessThan(24);
+  await rest(page);
+  const atRest = await regionPixels(page, WHOLE_PICTURE);
+  const top = inPicture(40, 8, 520, 24);
+  const bottom = inPicture(40, 268, 520, 24);
+
+  const draw = await drawMs(page);
+  await showAt(page, "scene", draw * 0.45);
+  const uncovered = await regionMarks(page, top);
+  expect(uncovered.other, "the marker has been across the top: it is the picture").toBe(
+    uncovered.all,
+  );
+  const covered = await regionMarks(page, bottom);
+  expect(covered.paper, "and not yet across the bottom: it is paper").toBe(covered.all);
+
+  await showAt(page, "scene", draw + 1000);
+  expect(await regionPixels(page, WHOLE_PICTURE)).toEqual(atRest);
+});
+
+test("a traced picture — flat colours in a group — is scribbled in as one, not laid down patch by patch", async ({
+  page,
+}) => {
+  const patch = (id: string, x: number, colour: string): SceneElement =>
+    ({
+      ...rectangleElement(id, x, 250),
+      type: "line",
+      width: 200,
+      height: 260,
+      points: [
+        [0, 0],
+        [200, 0],
+        [200, 260],
+        [0, 260],
+        [0, 0],
+      ],
+      strokeColor: "transparent",
+      backgroundColor: colour,
+      fillStyle: "solid",
+      roughness: 0,
+      roundness: null,
+      groupIds: ["traced"],
+      frameId: "scene",
+    }) as SceneElement;
+  await openBoard(page, "drawn", {
+    scene: [
+      frame("scene", PICTURE_SCENE, 0),
+      patch("a", 520, "#a5d8ff"),
+      patch("b", 760, "#ffc9c9"),
+    ],
+  });
+  const draw = await drawMs(page);
+  // Half way, the marker has crossed the top of both and the foot of neither.
+  await showAt(page, "scene", draw * 0.45);
+  for (const [id, x] of [
+    ["a", 520],
+    ["b", 760],
+  ] as const) {
+    const head = await regionMarks(page, { x: x + 30, y: 256, width: 140, height: 20 });
+    expect(head.other, `the top of ${id} is uncovered`).toBe(head.all);
+    const foot = await regionMarks(page, { x: x + 30, y: 484, width: 140, height: 20 });
+    expect(foot.paper, `the foot of ${id} is still covered`).toBe(foot.all);
+  }
+});
+
+test("the Order row says which of a picture's lines is drawn first, and is not there for a scribbled one", async ({
+  page,
+}) => {
+  // One line top right, one bottom left: as a page is read the top one comes first.
+  const dataUrl = await drawnPicture(page, { width: 600, height: 300 }, [
+    { from: [360, 60], to: [540, 60], width: 10 },
+    { from: [60, 240], to: [240, 240], width: 10 },
+  ]);
+  const board = await openBoard(page, "drawn", {
+    scene: pictureScene(dataUrl, PICTURE_SCENE, PICTURE_BOX),
+  });
+  await planOf(page);
+  const topRight = inPicture(350, 40, 200, 40);
+  const bottomLeft = inPicture(50, 220, 200, 40);
+  const draw = await drawMs(page);
+  await showAt(page, "scene", draw * 0.3);
+  expect((await regionMarks(page, topRight)).dark, "as it comes: the top line").toBeGreaterThan(
+    300,
+  );
+  expect((await regionMarks(page, bottomLeft)).dark).toBe(0);
+  await rest(page);
+
+  await clickElement(board, 1);
+  const panel = page.getByRole("complementary", { name: "Style inspector" });
+  const order = panel.getByRole("group", { name: "The order the picture is drawn in" });
+  await expect(order.getByRole("button")).toHaveText([
+    "As it comes",
+    "Left to right",
+    "Top to bottom",
+    "Outside in",
+  ]);
+  await expect(order.getByRole("button", { name: "As it comes" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await order.getByRole("button", { name: "Left to right" }).click();
+  await expect(order.getByRole("button", { name: "Left to right" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const stored = async () => (await sceneElements(page)).find((el) => el.id === "picture")!.enter;
+  expect(await stored()).toEqual({ order: "across" });
+
+  // And on the board: now the left line is first.
+  await showAt(page, "scene", draw * 0.3);
+  expect((await regionMarks(page, bottomLeft)).dark, "left to right").toBeGreaterThan(300);
+  expect((await regionMarks(page, topRight)).dark).toBe(0);
+  await rest(page);
+
+  // Faded in, a picture is not drawn, and has no order to be drawn in.
+  await panel
+    .getByRole("group", { name: "How it enters" })
+    .getByRole("button", { name: "Fade" })
+    .click();
+  await expect(order).toHaveCount(0);
+  await panel
+    .getByRole("group", { name: "How it enters" })
+    .getByRole("button", { name: "Draw" })
+    .click();
+  await order.getByRole("button", { name: "As it comes" }).click();
+  expect(await stored(), "as it comes is what nothing said means").toBeUndefined();
+});
+
+test("a picture told to be drawn after it was brought in has its plan read then, and the panel says so", async ({
+  page,
+}) => {
+  const dataUrl = await drawnPicture(page, { width: 600, height: 300 }, [
+    { from: [60, 150], to: [540, 150], width: 10 },
+  ]);
+  // Brought in to fade: nothing is drawn, so nothing reads its lines.
+  const board = await openBoard(page, "drawn", {
+    scene: pictureScene(dataUrl, PICTURE_SCENE, PICTURE_BOX, { enter: { kind: "fade" } }),
+  });
+  await clickElement(board, 1);
+  const panel = page.getByRole("complementary", { name: "Style inspector" });
+  const enter = panel.getByRole("group", { name: "How it enters" });
+  await expect(enter.getByRole("button", { name: "Fade" })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("group", { name: "The order the picture is drawn in" })).toHaveCount(
+    0,
+  );
+  expect(
+    (await sceneElements(page)).find((el) => el.id === "picture")!.drawPlan,
+    "a picture that fades has no plan",
+  ).toBeUndefined();
+
+  await enter.getByRole("button", { name: "Draw" }).click();
+  await planOf(page);
+  await expect(panel).toContainText("The picture is drawn along its own lines");
+  await expect(
+    panel.getByRole("group", { name: "The order the picture is drawn in" }),
+  ).toBeVisible();
 });

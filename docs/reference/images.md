@@ -96,6 +96,30 @@ The wire still carries the picture on the element rather than a file id, and not
 removes a picture no element names any more. Recorded as a gap in the conformance registry
 ("Image IDs", "Image file store").
 
+## The way a picture is drawn in
+
+**DESIGN, ours** — a picture a scene draws in carries the plan it is drawn along:
+`drawPlan`, an opaque text (`p1:` and base64, at most `MAX_DRAW_PLAN_LENGTH` = 48,000
+characters; `packages/contract/src/element.ts`). It is read off the picture's pixels once,
+by whichever machine first needs it (`drawPlans.ts` › `PlanMaker`), and kept on the
+element so that every machine draws the picture in the same order: a board saved, opened
+elsewhere or sent to a peer plays the same.
+
+- **It is the picture's, not an edit.** `DrawEngine.setDrawPlan` takes no step of undo,
+  and undo of an older step does not take it away: it is inherited wherever the picture's
+  bytes are — a remote patch, a replayed step (`stamp.rs` › `replay_step`), a paste
+  (`clipboard.rs` › `inherit_picture`). It is stamped, because the stamp is what gets it
+  saved and sent.
+- **Only pictures that need one have one**: those in a scene whose timeline draws them in
+  (`picturesWantingPlan`). A board of photographs costs nothing.
+- **A text that is not a plan reads as none** (`scene/draw_plan.rs` › `stored`): an older
+  build, a hand-written file or a newer format never refuses the picture, which is then
+  scribbled in.
+- **Never written by an AI or by hand**: it is derived, and the engine derives it again.
+
+What it holds and how it is read: [`vectorize.md` › The line plan](vectorize.md#the-line-plan).
+How it is played: [`playback.md` › A picture is drawn in](playback.md#a-picture-is-drawn-in).
+
 ## Rendering
 
 **IMPLEMENTATION DETAIL** — decoded `<img>`s are cached by element id in `wasm/paint.rs`,

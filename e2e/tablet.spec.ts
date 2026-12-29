@@ -14,6 +14,7 @@ import {
   theLegIsShownWhereItWent,
   theTapMovedTheAct,
 } from "./smallRig.ts";
+import { plannedPictureScene, setsTheOrderByATap } from "./pictures.ts";
 
 /**
  * The tablet layout.
@@ -491,6 +492,41 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     const away = await onScreen(page, { x: 100, y: 60 });
     await page.touchscreen.tap(away.x, away.y);
     await expect.poll(() => legInk(page, hip), "at rest again").toBeGreaterThan(0.15);
+  });
+
+  test("the Animate popover has an uncover's side and how long a thing stays, and the Scene popover the rhythm and what everything enters as", async ({
+    page,
+  }) => {
+    await openRig(page, ["left"]);
+    let popover = await openPopover(page, "Animate");
+    await choice(popover, "How it enters", "Uncover").tap();
+    await choice(popover, "Where it is uncovered from", "Round").tap();
+    expect((await elementById(page, "left")).enter).toEqual({ kind: "wipe", from: "round" });
+    await choice(popover, "How long it stays", "For a while").tap();
+    const seconds = popover.getByLabel("How long it stays, in seconds");
+    await expect(seconds, "its seconds, once it is to leave").toHaveValue("1.2");
+    await seconds.fill("0.12");
+    await seconds.blur();
+    await expect
+      .poll(async () => (await elementById(page, "left")).leave)
+      .toEqual({ kind: "cut", stay: 120 });
+    await expect(seconds, "to the hundredth on a tablet too").toHaveValue("0.12");
+
+    await page.evaluate(() => window.__drawEngine!.select(["scene"]));
+    popover = await openPopover(page, "Scene");
+    await choice(popover, "The rhythm of the scene", "In steps").tap();
+    await choice(popover, "How everything in the scene enters", "Cut in").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ step: 2, enter: "cut" });
+    const size = page.viewportSize()!;
+    const box = (await popover.boundingBox())!;
+    expect(box.y, "the popover's head is on the screen").toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, "and its foot").toBeLessThanOrEqual(size.height);
+  });
+
+  test("the Animate popover has the order a picture is drawn in, by a tap", async ({ page }) => {
+    await openRig(page, ["picture"], plannedPictureScene());
+    const popover = await openPopover(page, "Animate");
+    await setsTheOrderByATap(page, popover);
   });
 
   test("a frame's Scene popover sets how long it stays and how it gives way", async ({ page }) => {

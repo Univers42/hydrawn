@@ -88,7 +88,13 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
   element. \`strokeColor\` and \`strokeWidth\` apply; a stroke has no label. One that
   ends exactly where it began (last point equal to its first) and has a
   \`backgroundColor\` is filled with it, under its line: that is how a drawing is
-  coloured in. Draw what is behind first.
+  coloured in. Draw what is behind first. Drawn from \`points\` alone a stroke thins
+  where its points are far apart and ends in a point, as a quick pen does. Give it
+  \`pressures\` as well — one number for each point, how hard the pen pressed there,
+  from 0 to 1 — and it is as wide at each point as it was pressed (the whole
+  \`strokeWidth\` at 1, two fifths of it at 0) with round ends: every pressure 1 is a
+  marker's line, exactly \`strokeWidth\` wide from end to end, and numbers that rise and
+  fall are a brush that swells and thins.
 - \`id\` is a name you choose, used only inside one call so arrows can name shapes. The
   board assigns its own ids, which get_board and the tool answers report.
 
@@ -181,10 +187,16 @@ your AI** dialog, and press Play in the Board panel.
   none), \`fillStyle\`, \`strokeWidth\`, \`strokeStyle\`, \`roughness\` (1 for hand-drawn,
   0 for clean), \`opacity\` (100), \`roundness\` (null), \`seed\` and \`versionNonce\`
   (any whole number), \`version\` (1), \`updated\` (1), \`isDeleted\` (false). A line or a
-  freedraw also has \`points\`.
+  freedraw also has \`points\`, and a freedraw may have \`pressures\`, one for each
+  point.
 - **A thing moves only inside a scene, and only while the scene is played.** A scene is a
   \`frame\` element with a \`name\` and a size of its own; everything in it says
   \`"frameId": "<the frame's id>"\`.
+  The frame may say two things of everything in it, in
+  \`"scene": { "step": 2, "enter": "cut" }\`: \`"step"\` is a rhythm — everything comes in a
+  step at a time, each step so many pictures of the video (2 is a cut-out film's beat) —
+  and \`"enter"\` is how its things arrive when they do not say. Leave either out for a
+  scene that is smooth, and drawn in.
 
 Then any element may carry:
 
@@ -192,6 +204,14 @@ Then any element may carry:
   \`"pop"\`, \`"build"\`, \`"drop"\`, \`"slide"\`, \`"grow"\`, \`"scratch"\` (there but covered, and
   uncovered by a scribble, like a scratch card) or \`"none"\`. Also \`"speed": "slow"\` or
   \`"fast"\`, and \`"with": true\` to arrive at the same time as the element before it.
+  Three more are for a cut-out film, where nothing is drawn in: \`"cut"\` (there, whole, at
+  its turn), \`"pieces"\` (a group's parts one at a beat: say it on the first element of the
+  group; a group inside the group is one part, and a text on its own comes line by line)
+  and \`"wipe"\` (covered, and uncovered by one hard edge — add \`"from"\`: \`"left"\`, which
+  is what leaving it out means, \`"right"\`, \`"top"\`, \`"bottom"\`, or \`"round"\` to go round
+  it as a clock's hand does).
+- \`leave\`: it does not stay to the end. \`"leave": { "kind": "cut", "stay": 800 }\` and it
+  is gone, at once, 800 milliseconds after it has arrived. Leave it out and it stays.
 - \`motion\`: what it keeps doing, a list of up to three \`{ "kind", "speed", "amount",
   "offset", "stiff", "going" }\`. Kinds: \`sway\`, \`bob\`, \`drift\`, \`wave\`, \`swing\`, \`flap\`, \`dance\`, \`spin\`,
   \`pulse\`, \`boil\`, and two for a face: \`talk\` on a mouth (draw the mouth open; it shuts and

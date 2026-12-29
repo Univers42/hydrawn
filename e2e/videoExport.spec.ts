@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
+import { drawnPicture, pictureScene } from "./pictures.ts";
 
 /**
  * Exporting a board as a video, frame by frame (`export/videoExport.ts`): every picture of
@@ -94,6 +95,63 @@ test("a WebM is as long as its scenes say, to the frame, and a player can seek i
   // The take says how long it is, and the board is the board again.
   await expect(takes(page).getByRole("listitem")).toContainText("0:01 · ");
   await expect(page.getByRole("group", { name: "Presentation controls" })).toHaveCount(0);
+});
+
+test("an export waits for a picture's plan: the video is the length the drawn picture takes, not a scribble's", async ({
+  page,
+}) => {
+  // A picture of two lines in a scene that holds 0.3 s. Drawn along its lines it takes
+  // 0.6 s; scribbled in, as it is while its plan is not read yet, 0.9 s.
+  const dataUrl = await drawnPicture(page, { width: 600, height: 300 }, [
+    { from: [60, 150], to: [240, 150], width: 10 },
+    { from: [360, 150], to: [540, 150], width: 10 },
+  ]);
+  const elements = pictureScene(
+    dataUrl,
+    { x: 420, y: 200, width: 680, height: 380 },
+    { x: 460, y: 240, width: 600, height: 300 },
+  );
+  elements[0] = { ...elements[0]!, scene: { hold: 300 } } as SceneElement;
+  // Told to fade, a picture is not drawn in and nothing reads its plan.
+  elements[1] = { ...elements[1]!, enter: { kind: "fade" } } as SceneElement;
+  await openBoard(page, "export", { scene: elements });
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  const wanting = () => page.evaluate(() => window.__drawEngine!.picturesWantingPlan().length);
+  expect(await wanting(), "setup: a picture that fades wants no plan").toBe(0);
+
+  // Now it is to be drawn — and the video is asked for in the same breath, before the
+  // plan can have been read.
+  await page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    engine.select(["picture"]);
+    engine.setEntrance({ kind: "draw" });
+  });
+  expect(await wanting(), "setup: it has no plan yet").toBe(1);
+  await inspector(page).getByRole("button", { name: "Export as WebM" }).click();
+
+  await expect(progress(page)).toBeVisible({ timeout: 20_000 });
+  expect(await wanting(), "the plan was read before the first picture was taken").toBe(0);
+  await expect(progress(page), "it ends by itself").toHaveCount(0, { timeout: 60_000 });
+  await expect(takes(page).getByRole("listitem")).toHaveCount(1);
+  const downloading = page.waitForEvent("download");
+  await takes(page)
+    .getByRole("button", { name: /^Download / })
+    .click();
+  const bytes = await readFile(await (await downloading).path());
+  const duration = await page.evaluate(async (base64) => {
+    const raw = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const video = document.createElement("video");
+    video.muted = true;
+    video.src = URL.createObjectURL(new Blob([raw], { type: "video/webm" }));
+    await new Promise<void>((resolve, reject) => {
+      video.onloadeddata = () => resolve();
+      video.onerror = () => reject(new Error(`cannot play: ${video.error?.message ?? "?"}`));
+    });
+    return video.duration;
+  }, bytes.toString("base64"));
+  // 0.6 s of drawing and 0.3 s of hold; a scribble would make it 1.2 s.
+  expect(duration).toBeGreaterThan(0.85);
+  expect(duration).toBeLessThan(0.97);
 });
 
 test("a GIF has a frame for every tenth of a second, and a browser decodes every one", async ({

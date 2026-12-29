@@ -481,11 +481,10 @@ the cut — its first sample has no speed, so it was as wide as the pen ever is,
 last was drawn to a point — and the two met at a step: a nick a pixel or two wide on a
 line two thick, a plain step on one four thick with its samples far apart.
 
-The engine does not store pressures (the oracle does; this engine's width is its own
-`radius_at(speed)`), so there was nothing to bake a piece's widths into. Instead each
-piece **keeps the samples that were past the cut**, two an end (`cut.before`,
-`cut.after`), and its ink is made as the whole stroke's was (`freehand.rs` ›
-`stroke_outline_cut`):
+A stroke's width is worked out from its samples (`radius_at(speed)`), so a piece cannot be
+told how wide it was: it has to be shown the samples. Each piece **keeps the samples that
+were past the cut**, two an end (`cut.before`, `cut.after`), and its ink is made as the
+whole stroke's was (`freehand.rs` › `stroke_outline_cut`):
 
 - its two sides are laid from the samples of the stroke as it was drawn — the piece's own
   less the point the cut made, with the kept ones in their places — so every sample has
@@ -494,6 +493,14 @@ piece **keeps the samples that were past the cut**, two an end (`cut.before`,
   step the cut is in. Both pieces work out the same two places;
 - the end is closed by a **half turn** round the cut, as wide as the line is there. At
   rest it lies inside the other piece's ink; bent at the joint, the two are a round elbow.
+
+**A stroke that carries its own width** (`pressures`, `docs/reference/drawing.md`) is cut
+the same way, and keeps one thing more: how hard the pen pressed at each of the samples
+past the cut (`cut.beforePressures`, `cut.afterPressures`, one for each sample). Its width
+at the cut is the width that far between the two samples the cut fell between, and one of
+those is past the cut; without its pressure each piece would be a little too wide or too
+narrow there (`ci_freehand_pressure.rs` › `a_cut_stroke_is_as_wide_at_the_cut_as_it_was`).
+The end of a piece no cut made keeps the round end the pen made.
 
 A piece cut again keeps what it had at its other end, and a cut on a sample has that
 sample on both sides. The samples go where the piece goes ("The joint goes where the

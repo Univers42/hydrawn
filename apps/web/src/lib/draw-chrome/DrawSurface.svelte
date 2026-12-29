@@ -211,6 +211,7 @@
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
   import { ScenePlayer, scenesToPlay, type PlayerState } from "./scenePlayer.ts";
+  import { PlanMaker } from "./drawPlans.ts";
   import type { ChatSession, ChatState } from "../chat/session.ts";
   import {
     keepCollapsed,
@@ -1891,9 +1892,23 @@
     };
   });
 
+  /**
+   * Reads the line plans of the pictures a scene draws in, and has the engine keep each
+   * with its picture (`drawPlans.ts`, `docs/reference/playback.md` › "A picture is drawn
+   * in"). Told to look whenever the board may hold a picture that wants one: once it is
+   * loaded, and at every change made here or by a peer.
+   */
+  let planMaker: PlanMaker | null = null;
+  $effect(() => {
+    // The board as it was loaded: the canvas hands it to the engine as it arrives.
+    void scene;
+    if (engine) planMaker?.nudge();
+  });
+
   function handleSceneChange(json: string): void {
     touched = true;
     refreshStyle();
+    planMaker?.nudge();
     onSceneChange?.(json, "local");
     refreshEmbedFrames();
     refreshPathStops();
@@ -2131,6 +2146,7 @@
     if (!engine.applyRemotePatch(JSON.stringify(payload))) return;
     touched = true;
     refreshStyle();
+    planMaker?.nudge();
     liveBroadcast.adoptRemote(patch);
     // Order-only patches carry no elements; exportJson is the safe host sync.
     // Otherwise a delta keeps tombstones visible to the autosave tracker.
@@ -2437,6 +2453,10 @@
     await tick();
     scenePlayer?.stop();
     presentAnim?.cancel();
+    // A picture still waiting for its plan would be scribbled in on this machine and
+    // drawn along its lines on the next: the video waits for every plan, and only then
+    // asks how long each scene is.
+    await planMaker?.settled();
     const canvas = canvasHost?.querySelector("canvas");
     const scenes = scenesToPlay(slides, engine.scenePlan());
     const cameras = scenes.map((scene) => {
@@ -2997,6 +3017,7 @@
     realtime?.disconnect();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.dispose();
+    planMaker?.stop();
     aiLink?.turnOff();
     aiPointer?.leave();
     webToolsGone = true;
@@ -3441,6 +3462,8 @@
         next.setDynamicSize(dynamicSize);
         eraser = bootEraser(next, eraserPrefs, eraserTrail);
         next.setOnionSkin(onionSkin);
+        planMaker?.stop();
+        planMaker = new PlanMaker(next);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
         refreshEmbedFrames();

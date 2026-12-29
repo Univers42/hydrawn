@@ -13,15 +13,20 @@ the order they were drawn.** Array order is creation order and z-order
 (`docs/reference/zorder.md`), so a board she drew top to bottom plays top to bottom with
 nothing set. The settings are the three ways to depart from that.
 
-| setting                         | where      | what it changes                                                                                        |
-| ------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| Enter: Draw, Fade, Pop, None    | an element | how it comes in. Draw traces it; None is there from the scene's first moment                           |
-| Enter: Build, Drop, Slide, Grow | an element | it arrives whole, and moves into its place (below)                                                     |
-| Enter: Scratch                  | an element | it is there whole and covered, and a scribble uncovers it (below)                                      |
-| Start: After, With              | an element | whether it waits for the one before it, or starts with it                                              |
-| Speed: Slow, Normal, Fast       | an element | how long its entrance takes                                                                            |
-| Stays for                       | a frame    | how long the finished scene is held before the next, and never less than what happens once in it takes |
-| Then: Fly, Cut                  | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
+| setting                               | where      | what it changes                                                                                        |
+| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| Enter: Draw, Fade, Pop, None          | an element | how it comes in. Draw traces it; None is there from the scene's first moment                           |
+| Enter: Build, Drop, Slide, Grow       | an element | it arrives whole, and moves into its place (below)                                                     |
+| Enter: Scratch                        | an element | it is there whole and covered, and a scribble uncovers it (below)                                      |
+| Enter: Cut in, In pieces, Uncover     | an element | it is simply there at its turn; a group's parts one at a beat; uncovered by one hard edge (below)      |
+| From: Left, Right, Top, Bottom, Round | an element | the side an Uncover comes from                                                                         |
+| Start: After, With                    | an element | whether it waits for the one before it, or starts with it                                              |
+| Speed: Slow, Normal, Fast             | an element | how long its entrance takes                                                                            |
+| Stays: To the end, For a while        | an element | whether it is gone again, and how long after it arrived ("Things that leave")                          |
+| Stays for                             | a frame    | how long the finished scene is held before the next, and never less than what happens once in it takes |
+| Then: Fly, Cut                        | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
+| Rhythm: Smooth, In steps              | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
+| Everything here enters as             | a frame    | how its things enter when they do not say: in place of Draw                                            |
 
 An element nobody has animated stores nothing. A board saved before any of this reads
 exactly as it did.
@@ -38,6 +43,13 @@ clock and nothing else, as it does for the presentation's flight.
 | drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                    |
 | where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`              |
 | what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes` |
+| what an Uncover's edge has passed; the lines of a text in pieces             | `engine/…/src/render/reveal.rs` › `wipe_clip`, `partial_lines`     |
+| what of a picture is uncovered so far: along its plan, or by a scribble      | `engine/…/src/render/reveal.rs` › `uncover`, `scribble`            |
+| a picture's plan as it is kept, and the order it is drawn in                 | `engine/…/src/scene/draw_plan.rs`                                  |
+| which pictures want a plan, and keeping one                                  | `engine/…/src/engine/picture_plan.rs`                              |
+| reading a picture's plan off its pixels                                      | `engine/crates/draw-trace/src/plan` (in the tracer's worker)       |
+| having the plans read: when, and waiting for them                            | `apps/web/src/lib/draw-chrome/drawPlans.ts`                        |
+| a scene's step, and the moment a stepped scene shows                         | `engine/…/src/scene/playback.rs` › `scene_step_ms`, `on_step`      |
 | the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
 | painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
 | the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
@@ -77,7 +89,10 @@ strength, a part at a time.
 - **A label**: written letter by letter **once its shape is drawn** — a speech bubble, then
   what is said in it — and what comes next waits for its last letter. Under a shape that
   fades or pops in, it does as its shape does.
-- **A picture, a page, a note**: nothing to trace, so Draw fades them in.
+- **A picture** someone brought in: uncovered along the lines a pen would have drawn it
+  with, then its colours brushed in — or, when it has no lines, by a marker scribbling
+  across it ("A picture is drawn in", below). Never faded.
+- **A page, a note**: nothing to trace, so Draw fades them in.
 
 ### Arriving without being drawn
 
@@ -142,6 +157,117 @@ back and forth across it uncovers it, as a coin does a scratch card.
   that does not go with what a thing is pinned to (`docs/reference/rig.md` › "Known
   limits").
 
+### A picture is drawn in
+
+**A fresh design, 2026-12-29; no oracle** — Excalidraw animates nothing. It is what the
+tools made for whiteboard videos do with a picture someone brings in (Doodly's draw path,
+VideoScribe's reveal stroke), worked out by the app instead of clicked in by hand.
+
+A picture has no strokes to trace. So it is **whole from the first moment and covered**,
+as a scratched thing is, and uncovered by a **fat line** laid along the way a pen would
+have drawn it. What is under the line is the picture itself, at full strength; nothing is
+re-drawn, so what ends on the board is the picture as it was, pixel for pixel
+(`e2e/drawnIn.spec.ts`).
+
+- **Its plan** is that way: the picture's marks as strokes along their middles, and its
+  colour areas as outlines, thing by thing in the order a hand would take them. It is
+  read off the picture's pixels by the tracer, in its worker
+  ([`vectorize.md` › The line plan](vectorize.md#the-line-plan)), and **kept with the
+  picture** — `drawPlan` on the element, a text the engine packs
+  (`scene/draw_plan.rs`). Kept and not worked out again at play time so that **every
+  machine draws the picture in the same order**: two browsers do not bring a picture
+  down to the very same pixels, and would not read the very same plan.
+- **A line is drawn**, at an even speed along the whole of the pen's way: each thing's
+  lines, then that thing's colours, then the next thing. A line of the plan is laid a
+  quarter wider than the widest its mark was measured, and a pixel and a half more, so a
+  mark's soft edge is under it too (`render/reveal.rs` › `uncover`, `Uncovered`).
+- **A colour is brushed in** by the marker's six slanted sweeps across its box
+  (`brush_sweeps`), shown where the area's outline and the sweeps both are. That is two
+  clips and one painting of the picture: a see-through picture is not painted twice.
+- **What the plan missed comes up at the end.** A plan covers marks; a soft shadow, a
+  mark too small to plan and the paper's own tone are in no line. Over the last tenth of
+  the entrance (`PLAN_DRAWN_BY`) the whole picture comes up under what is drawn.
+- **How long**: 0.6 ms for each unit of the pen's way, as a stroke takes, and never under
+  0.6 s nor over 2.4 s (`MIN_PICTURE_MS`, `MAX_PICTURE_MS`). Slow and Fast as for every
+  entrance.
+- **With no plan it is scribbled in**: a marker goes back and forth across its box in
+  slanted rows a fourteenth of its longer side apart, 1.3 rows wide so no hairline is left
+  between two, from the top row down, 900 ms (`scribble`, `SCRIBBLE_MS`). That is a
+  picture whose plan has not been read yet — for the half second that takes — and a
+  **photograph**, which has no paper and no line: its plan says so, and it is scribbled
+  in for good. It is also **a traced picture**: a group every member of which is a flat
+  colour with no line round it (what Vectorize's editable shapes are) has nothing to draw
+  it along, and laid down colour by colour it comes in as a pile of patches. Such a group
+  is scribbled in as one, over the box of all of it (`scene/playback.rs` ›
+  `is_flat_picture`; the engine's own name for that entrance is `EnterKind::Scribble`,
+  which nobody can say and nothing stores).
+- **The order** a picture's plan is drawn in is its entrance's (`enter.order`): **As it
+  comes** — the plan's own, one thing at a time as a page is read, the pen taking the
+  nearest stroke next — **Left to right**, **Top to bottom**, or **Outside in**. The
+  three sort the picture's things, and each thing's lines, by where they begin; a thing's
+  colour still follows its own lines. As it comes is what nothing said means and is not
+  stored. The row is offered for a picture drawn along its lines and for nothing else
+  (`inspector.ts` › `drawsInOrder`): a scribble has no line to take in any order.
+- **Who reads the plans.** The engine says which pictures want one
+  (`picturesWantingPlan`): those a scene **draws in**, that have none. A picture in no
+  scene, or one that fades or pops in, wants none, so a board of photographs costs
+  nothing. The web app has each read once, one at a time, a moment after the board last
+  changed (`drawPlans.ts` › `PlanMaker`), and hands the answer to the engine
+  (`setDrawPlan`), which refuses it while something is being dragged or played — the
+  maker asks again — and otherwise keeps it: **stamped**, so it is saved and sent like
+  any edit, and **no step of undo**. An undo of an older step, and a peer's copy made
+  before the plan reached them, do not take it away: it is read off the picture, which
+  has not changed (`clipboard.rs` › `inherit_picture`).
+- **The video waits.** A picture still waiting for its plan would be scribbled in here
+  and drawn along its lines on the next machine, and its scene would be a different
+  length. The export waits for every plan before it asks how long a scene is
+  (`DrawSurface.svelte` › `exportVideo`, `PlanMaker.settled`), and gives up on a picture
+  that cannot be read or taken rather than wait for good.
+
+A plan is the picture's however its element is sized, turned or mirrored: every point of
+it is a fraction of the picture, and a line is as fat in a box pulled out of shape as it
+was in the picture (the mean of the two ways it was pulled).
+
+### Cut in, in pieces, uncovered
+
+**A fresh design, 2026-12-29: no oracle, and beyond the pace below.** Everything above
+draws a thing in or carries it in, which is what a whiteboard video does. A cut-out film
+does neither: every piece of it is simply **there**, whole, at its turn, on a beat. These
+three entrances are that film, and with a scene's rhythm ("The rhythm") they are all of it.
+
+- **Cut in** (`cut`): not there before its turn, and all of it at it. Never a part of it,
+  never a strength of it. It takes no time; what comes next comes one gap later. A group
+  cuts in as one, its labels with it. Slow and Fast change nothing: there is nothing to be
+  slow about.
+- **In pieces** (`pieces`): **a group's parts one at a beat**, in the order they are in,
+  each cut in at its own turn — the first at the group's. A beat is the gap between two
+  entrances: 90 ms, and in a stepped scene one step. Slow is 1.8 beats (two steps), Fast
+  half a beat (one step: never less).
+  - **A group inside the group is one part**: the two strokes of an eye, grouped, arrive
+    together. A part is a run of members that share the group one in from the outermost.
+  - **A label is on its part.**
+  - **A text on its own comes line by line**, its first line at its turn. A line is whole
+    or not there (`partial_lines`); the lines are the text's own, as it is stored. A text
+    inside a group is one part like any other.
+  - **One thing that is not a text is one part**: a picture set to In pieces cuts in. In
+    pieces is for things drawn or brought in separately; for one picture, Uncover.
+  - Nothing travels and nothing is traced: a reveal of a part is 0 or it is not in the map.
+- **Uncover** (`wipe`): the whole thing is there from the first moment and covered, as a
+  scratched thing is, and **one hard edge** uncovers it — from the left, the right, the
+  top or the bottom, straight across; or **going round**, what a clock's hand has passed
+  since twelve about the middle of its box, so a quarter of the way is exactly the top
+  right quarter (`wipe_clip`). The painter clips the thing to that outline and changes
+  nothing else about it: what the edge has passed is the drawing at full strength, and
+  what it has not is paper.
+  - It takes **four beats** (`WIPE_BEATS`): 360 ms in a smooth scene, and four steps in a
+    stepped one — so there it comes in four chunks, and going round, in the four quarters.
+  - **A group is uncovered as one**, over the box of all of it, from the side its first
+    member says; the box is the one a scratch uses, at rest and a little over, and like a
+    scratch it does not go with what a thing is pinned to.
+  - The side is `enter.from`, and the left is what nothing said means. It is kept through
+    a change of entrance — a thing told to come from the top and then to fade still says
+    the top, for when it is uncovered again — and read by no other entrance.
+
 ### The pace
 
 **Measured, not chosen.** The timings are the ones of the series the look is modelled on,
@@ -161,7 +287,10 @@ time being built — the wrong way round.
 | a build, a slide, a grow; a drop  | 420 ms; 520 ms                                    |
 | a scratch                         | 700 ms                                            |
 | a group that is built or dropped  | 1,100 ms, the whole of it                         |
-| between one entrance and the next | 90 ms                                             |
+| a thing cut in                    | none: it is there at its turn                     |
+| a group in pieces                 | one part a beat: 90 ms, or one step               |
+| an uncover                        | four beats: 360 ms, or four steps                 |
+| between one entrance and the next | 90 ms; in a stepped scene, one step               |
 | Slow, Fast                        | 1.8 times, half                                   |
 
 **A group is one entrance.** A drawing is many strokes and arrives as one thing: a run of
@@ -176,6 +305,73 @@ by stroke it took six.
 **A colour with no line** — a wash — is laid in from the first moment of its entrance: it
 has no outline to wait for (`render/reveal.rs` › `laying_in`).
 
+### The rhythm
+
+**A fresh design, 2026-12-29.** A scene is **smooth**, as every scene was, or **in steps**:
+its frame says how many pictures of the video one step lasts (`scene.step`, 1 to 12), and
+then everything in it comes in a step at a time.
+
+- **A step is a count of pictures, not of milliseconds.** That is the one length that is
+  the same in every picture of an exported video: a step of 80 ms in a video of thirty
+  pictures a second is two pictures and three by turns, which is what the first film
+  rebuilt here could not be rid of. What a step comes to in time is the count over the
+  rate the scene is shown at (`step_ms`, `scene_rate`).
+- **Every entrance begins on a step and takes a whole number of them**: the number
+  nearest what it takes in a smooth scene, and never fewer than one. The gap between two
+  entrances is one step, in place of 90 ms.
+- **The first step's worth is there at its turn**, so no step shows nothing new. A line
+  of four steps is a quarter drawn on its first, half on its second, whole on its fourth;
+  words land a few letters a step; an entrance of one step is a thing cut in. In the
+  timeline this is a cue's `lead`: how much of the entrance is behind it at its turn.
+- **All through a step the picture is the same one.** The engine asks its timeline about
+  the moment the step began (`on_step`), with a millionth of a step's slack so that the
+  picture a step begins on — whose time is its number over the rate, in floating point —
+  never falls a hair before it.
+- **Only what comes in is stepped.** What moves once it has arrived (`motion.md`) and
+  what a thing does once (`rig.md`) go by the clocks as they are.
+- A group that is drawn is still one entrance: the whole of it in whole steps, its
+  members end to end inside them.
+
+**The rate, and what was decided about it.** A step needs a number of pictures a second,
+and a board cannot choose one yet. Until it can, every scene is shown at **30**
+(`PICTURES_A_SECOND`), which is the video export's own rate (`boardExport.ts` ›
+`EXPORT_FPS.webm`) — so a step of two is two pictures of the exported file, exactly, and
+67 ms. `inspector.test.ts` holds the two numbers together and fails if either moves alone.
+The rate is read in one place, `scene_rate`: when a frame can say its own (25 for a
+cut-out film, whose two pictures are then the 80 ms that film moves on), that function
+reads it and nothing else here changes; the export then has to take its pictures at the
+same rate, which is what the test is there to say.
+
+**Everything here enters as** (`scene.enter`) is the other thing a frame says of all it
+holds: how a thing enters that does not say how itself, in place of Draw. A thing's own
+Enter row shows what its scene says until it says otherwise, and stores nothing for it.
+A thing told to be **drawn**, in a scene that says otherwise, keeps the word
+(`enter.kind: "draw"`) — left out, it would enter as the scene says; in a scene that says
+nothing, Draw is still what nothing said means and is still not stored. Neither row is
+shown for a scene whose things are all there at once.
+
+### Things that leave
+
+**A fresh design, 2026-12-29.** A thing stays to the end unless it is told otherwise:
+`leave: { kind: "cut", stay }` and it is **gone `stay` milliseconds after it has
+arrived**, at once, as it would have been cut in. A card that flashes by used to cost
+three of a thing's eight acts.
+
+- Its stay is counted from its **arrival**, the end of its entrance; for a group, from
+  when the last of it arrived, so a drawing leaves as it came, as one. A label goes with
+  its shape.
+- When it does not say how long, 1,200 ms (`DEFAULT_STAY_MS`), which is not stored. The
+  longest is ten minutes.
+- **In a stepped scene it stays the whole number of steps nearest that, and never none.**
+  A card told to stay 0.12 s on ones is gone three pictures later at twenty-five a
+  second, and four at thirty.
+- **Leaving holds nothing up.** What comes next comes a gap after the thing arrived, not
+  after it left; and a scene is no longer for a stay that outlasts it.
+- **A scene that is over is over for all it held**: what was told to leave is not there
+  in the scenes after its own, however long it was to stay.
+- A thing that has left is not painted: it is in the reveal at no progress, as a thing
+  that has not begun is.
+
 ### A freehand loop with a colour is filled
 
 Ported from the oracle, which this project had left out: a `freedraw` whose last point is
@@ -184,6 +380,15 @@ on its first and that has a `backgroundColor` is filled, under its ink
 points simplified to 0.75, with `stroke: "none"`). It is what puts a flat colour under a
 hand-drawn outline: a face, a dress, a wash of sky. `render/shape.rs` › `unit_drawable`;
 the SVG export writes the same points as a `<polygon>` under the `<polyline>`.
+
+### A stroke that carries its own width is drawn in at that width
+
+A freehand stroke with `pressures` (`docs/reference/drawing.md` › "A stroke carries its own
+width") is traced as wide, place for place, as it will be when it is whole: the part drawn
+so far has a pressure for each of its points, and the nib — the point between two samples
+it ends on — the pressure that far between theirs (`render/reveal.rs` ›
+`partial_pressures`). Its far end is round while it is drawn, as its end will be: the nib
+of a marker. A stroke with none is traced as it always was.
 
 ### A freehand line keeps its corners
 
@@ -380,11 +585,47 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 
 ## Known limits
 
+- **A step is thirty to a second until a board can choose.** Two pictures a step is 67 ms
+  here, not the 80 ms of a film made at twenty-five ("The rhythm" › "The rate"). And a GIF
+  is ten pictures a second, so in a GIF a step of two is one picture and none by turns.
+- **A motion and an act are smooth in a stepped scene.** Only entrances and leavings are
+  on the beat: a thing that bobs in a scene on twos bobs at every picture.
+- **Each part of a group in pieces has the same beat.** The time between two parts cannot
+  be said part by part, nor a part held back; Start and Speed are the group's.
+- **An uncover has no count of its own.** Four chunks, two when fast and seven when slow:
+  the number is Speed's, not a field.
+- **Nothing leaves softly.** A thing that leaves is gone at once; nothing fades or slides
+  out, and a thing cannot leave and come back but by an act that hides it (`rig.md`).
+- **A stay does not lengthen its scene**, and a played scene's length does not count it:
+  a thing told to stay longer than its scene lasts is there until the scene ends.
 - **A stroke is traced at an even speed.** A freehand element stores its points and not when
   each was drawn, so the tracing is not in her original rhythm.
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
-- **No pen and no hand.** Nothing follows the tip of the line being drawn.
+- **No pen and no hand.** Nothing follows the tip of the line being drawn — though the
+  engine now knows where it is for a picture too (`Uncovered::tip`).
+- **A picture's order is geometry, not sense.** As it comes may draw an eye before the
+  head it is in; and a drawing whose every part touches one line — a ground everything
+  stands on — is one thing to it, drawn in one sweep of the pen from its top-left corner
+  rather than figure by figure. Left to right is the row for that.
+- **A picture's plan is read for a dark or coloured line on a plain ground.** What it
+  makes of scans, phone pictures, light on dark and photographs, picture by picture, is in
+  [`vectorize.md` › What it was tried on](vectorize.md#what-it-was-tried-on).
+- **A picture that is all ground comes in with its last fade.** What a picture is drawn
+  on — a dark board, a coloured tile — is no part of its plan, and comes up with the rest
+  over the last tenth. Chalk on a board reads well that way, each line with a dark edge
+  and the board last; a white mark on a tile has nothing to show until then.
+- **A see-through picture is a shade strong for a tenth of its entrance.** While what the
+  plan missed comes up, the picture is painted under what is already uncovered as well:
+  on a picture with soft see-through edges those read a little heavy until the entrance
+  ends. An opaque picture shows nothing of it.
+- **A plan travels with every edit of its picture**, up to 48,000 characters
+  (`MAX_DRAW_PLAN_LENGTH`; the engine simplifies a plan until it fits). It is a
+  top-level text field so that it can ride the path a picture's own bytes do — sent once
+  — when that path takes more than `dataUrl`.
+- **A traced group is told by what it is made of**: flat colours with no line. A person
+  who paints a picture out of closed, filled, lineless shapes and groups them gets the
+  scribble too.
 - **Pause does not stop a camera already on its way.** The flight is the presentation's
   (`animateCamera`), which can be cancelled and not held: paused mid-flight, both clocks
   stop and nothing on the board moves, and the camera glides on and lands on the empty
@@ -405,6 +646,8 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   not folded into one row.
 - **A phone and a tablet have the Animate and Scene rows in a simpler form**
   (`docs/reference/mobile.md` › "Animate and Scene"): the first motion and an act's turn.
+  The rows of a cut-out film — From, Stays, Rhythm, a step's pictures, "Everything here
+  enters as" — are all there.
   The flipbook buttons and "Play this scene" are the desktop's.
 - **Record the video is the live recorder's**: a slow computer records a slow video. The
   export above is the one that is the same everywhere.
@@ -419,6 +662,30 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 
 ## Tests
 
+- `engine/…/tests/ci_entrances.rs` — a thing cut in not there before its turn and whole
+  at it, a group as one; a group in pieces one part a beat and never part-way, a group
+  inside it one part, a label on its part, Slow and Fast, a text line by line and a line
+  whole or absent; an uncover's one edge from each side, nothing at first and the whole
+  box at the end, the top right quarter a quarter of the way round, four beats, a group
+  over one box from its first member's side; a step as a count of pictures, every
+  picture of a video at four rates on the step it is in, every entrance on a step and
+  whole steps long, a line a segment a step from its first, words a few letters a step,
+  a drawn group in whole steps, parts and chunks a step each, the engine's picture the
+  same all through a step; a scene's entrance for what says nothing and the word kept
+  by a thing told to be drawn; a stay counted from arrival, in whole steps, three
+  pictures at twenty-five, a group and a label leaving as one, gone from the scenes
+  after; each edit one step of undo, every field through a document and none added.
+- `e2e/stories/cutOut.spec.ts` — through the panel alone, on a neutral drawing
+  (`e2e/stories/cutOut/drawing.ts`): a group of seventeen in pieces and a title of two
+  lines in a stepped scene, each part first painted on its own step and no element
+  given an act; a card cut in and told to stay 0.12 s, gone that many pictures later; an
+  uncover's edge hard from the side it was told and its first quarter going round; a
+  scene whose things all cut in storing nothing on them, and one told to be drawn drawn.
+- `e2e/playback.spec.ts` — the From, Stays, Rhythm, step and "Everything here enters as"
+  rows write and read back, a step of undo each. `e2e/mobile.spec.ts`,
+  `e2e/tablet.spec.ts` — the same by a tap.
+- `apps/web/…/inspector.test.ts` — the rows' words and what each reads and writes; the
+  French beside every new word; the engine's rate and the export's are one number.
 - `engine/…/tests/ci_playback.rs` — the timeline, the reveal at a moment, the fields through
   a scene document, playback writing nothing, the two edits as one step each; the four
   travelling entrances' durations, a built group member by member and never slower than its
@@ -437,7 +704,9 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   and offset, and its absence while playing and in an export.
 - `e2e/flipbook.spec.ts` — the buttons; ink where the frame before would be, and none with
   the onion skin off.
-- `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added.
+- `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added;
+  the three entrances, an uncover's side, a scene's step and entrance and a thing's
+  leaving carried through, refused when malformed or out of range, and never added.
 - `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock, each
   `show` recorded with all three of its arguments: the show's clock from Play through the
   flights and the scene changes and never from 0 again; one loop, landed or flying or
@@ -481,3 +750,19 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   with almost nothing in between (the same test on a box told to fade fails), a label has
   no ink before its shape is drawn, and a played scene has no frame border, no name and
   nothing of the scene after it.
+  And a picture: uncovered along its plan — some of its first line before any of its
+  second, paper where the pen has not been — scribbled in when it has no plan, a traced
+  group scribbled in as one, the Order row writing `enter.order` and changing which line
+  comes first, and a picture told to be drawn only later given its plan then.
+- `engine/…/tests/ci_draw_plan.rs` — the plan from the tracer's lines and back from its
+  text, the same on every machine, held under its length, nothing for what is not one;
+  the four orders; what is uncovered at a moment (capsules along the lines so far, each
+  colour brushed in between its outline and a band, the rest at the end, where the pen
+  is); the scribble; how long a picture takes; which pictures want a plan and when the
+  engine takes one; a plan kept through undo, a remote patch and a paste; the Order row's
+  facts; and drawn lines ([`vectorize.md` › Drawn lines](vectorize.md#drawn-lines)).
+- `apps/web/…/drawPlans.test.ts` — the maker: one picture at a time, a busy board asked
+  again and then left, what could not be read left to be scribbled in, `settled()` for
+  the export and never left waiting, `stop()` calling off its timer; and `planSize`.
+- `e2e/videoExport.spec.ts` — an export started before a picture's plan has been read
+  waits for it, so the film draws the picture along its lines.

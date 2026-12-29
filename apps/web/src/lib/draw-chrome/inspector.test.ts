@@ -6,7 +6,20 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  CUT_OUT_WORDS,
+  CUT_OUT_WORDS_FR,
   ENTER_COLUMNS,
+  DRAW_ORDER_COLUMNS,
+  DRAW_ORDER_FR,
+  DRAW_ORDER_OPTIONS,
+  ENTER_FROM_COLUMNS,
+  ENTER_FROM_FR,
+  ENTER_FROM_OPTIONS,
+  PICTURE_WORDS,
+  PICTURE_WORDS_FR,
+  drawsInOrder,
+  pictureSays,
+  ENTER_KIND_FR,
   ENTER_KIND_OPTIONS,
   ENTER_SPEED_OPTIONS,
   ERASER_MODE_OPTIONS,
@@ -22,10 +35,18 @@ import {
   MOTION_KIND_OPTIONS,
   MOTION_PACE_OPTIONS,
   SCENE_HOLD_RANGE,
+  SCENE_RHYTHM_FR,
+  SCENE_RHYTHM_OPTIONS,
   SCENE_SHOWS_OPTIONS,
+  SCENE_STEP_PICTURES,
+  SCENE_STEP_RANGE,
   SCENE_TRANSITION_OPTIONS,
+  STAYS_FR,
+  STAYS_OPTIONS,
+  STAY_RANGE,
   STICKY_NOTE_BACKGROUND_PICKS,
   colorRow,
+  entersFrom,
   enterStart,
   getFillSwatches,
   getStrokeSwatches,
@@ -33,17 +54,32 @@ import {
   motionChoice,
   motionKind,
   readHold,
+  readStay,
+  readStep,
+  rhythmStep,
+  sceneRhythm,
   sceneShows,
+  staySeconds,
+  staysChoice,
+  staysFor,
+  stepSays,
   textWrap,
 } from "./inspector.ts";
 import {
+  DEFAULT_STAY_MS,
+  DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
   ERASER_MODES,
+  MAX_SCENE_STEP,
+  MAX_STAY_MS,
   MOTION_AMOUNTS,
   MOTION_KINDS,
   SCENE_TRANSITIONS,
+  WIPE_FROMS,
 } from "@osionos/draw-engine/types";
+import { picturesASecond } from "@osionos/draw-engine/playbackMath";
+import { EXPORT_FPS } from "../export/boardExport.ts";
 import { ICONS } from "./icons.ts";
 
 describe("quick colour picks", () => {
@@ -266,7 +302,7 @@ describe("the playback rows", () => {
     expect(ENTER_SPEED_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
   });
 
-  it("names the nine entrances as the design does: the four that move a thing in, then Scratch", () => {
+  it("names the twelve entrances as the design does: the four that move a thing in, Scratch, then the three a cut-out film is made of", () => {
     expect(ENTER_KIND_OPTIONS.map((option) => option.label)).toEqual([
       "Draw",
       "Fade",
@@ -277,16 +313,181 @@ describe("the playback rows", () => {
       "Slide",
       "Grow",
       "Scratch",
+      "Cut in",
+      "In pieces",
+      "Uncover",
     ]);
   });
 
-  it("puts the entrances three to a line, in as many lines as four to a line would take", () => {
-    // "Scratch" does not fit a quarter of the panel (`e2e/motionPanel.spec.ts` measures
-    // it); a third costs no height while nine entrances are three lines either way.
+  it("puts the entrances three to a line: twelve of them in four full lines", () => {
+    // "Scratch" does not fit a quarter of the panel, and "In pieces" less
+    // (`e2e/motionPanel.spec.ts` measures both), so they are three to a line; twelve
+    // leave no line short.
     expect(ENTER_COLUMNS).toBe(3);
-    expect(Math.ceil(ENTER_KIND_OPTIONS.length / ENTER_COLUMNS)).toBe(
-      Math.ceil(ENTER_KIND_OPTIONS.length / ANIMATE_COLUMNS),
+    expect(ENTER_KIND_OPTIONS.length % ENTER_COLUMNS).toBe(0);
+    expect(ENTER_COLUMNS).toBeLessThan(ANIMATE_COLUMNS);
+  });
+
+  it("offers From for an Uncover alone, with every side the engine has", () => {
+    expect(ENTER_FROM_OPTIONS.map((option) => option.value)).toEqual([...WIPE_FROMS]);
+    expect(ENTER_FROM_OPTIONS.map((option) => option.label)).toEqual([
+      "Left",
+      "Right",
+      "Top",
+      "Bottom",
+      "Round",
+    ]);
+    expect(ENTER_FROM_COLUMNS, "five words do not fit one line of the panel").toBe(3);
+    expect(entersFrom("wipe")).toBe(true);
+    for (const kind of ENTER_KINDS.filter((each) => each !== "wipe")) {
+      expect(entersFrom(kind), kind).toBe(false);
+    }
+    expect(entersFrom(null), "a mixed selection has no one side to show").toBe(false);
+  });
+
+  it("reads the Stays row off the engine's facts: to the end, for a while, or mixed", () => {
+    expect(STAYS_OPTIONS.map((option) => option.value)).toEqual(["end", "for"]);
+    expect(staysChoice(null)).toBe("end");
+    expect(staysChoice(120)).toBe("for");
+    expect(staysChoice(0), "no time at all is still a time").toBe("for");
+    expect(staysChoice("mixed")).toBeNull();
+  });
+
+  it("shows a stay in seconds to the hundredth, and keeps it in milliseconds", () => {
+    // A card of three pictures at twenty-five a second: 0.12, not 0.1.
+    expect(staySeconds(120)).toBe(0.12);
+    expect(staySeconds(1200)).toBe(1.2);
+    expect(staySeconds(null)).toBeNull();
+    expect(staySeconds("mixed")).toBeNull();
+    expect(readStay("0.12")).toBe(120);
+    expect(readStay("0,12"), "a comma is a decimal point to half the world").toBe(120);
+    expect(readStay("2")).toBe(2000);
+    expect(readStay("0"), "held to the shortest a thing is seen for").toBe(STAY_RANGE.min * 1000);
+    expect(readStay("99999")).toBe(MAX_STAY_MS);
+    expect(STAY_RANGE.max * 1000).toBe(MAX_STAY_MS);
+    expect(readStay("")).toBeNull();
+    expect(readStay("soon")).toBeNull();
+  });
+
+  it("writes the stay it had, or the engine's own when it had none, when For a while is picked", () => {
+    expect(staysFor(null)).toBe(DEFAULT_STAY_MS);
+    expect(staysFor("mixed")).toBe(DEFAULT_STAY_MS);
+    expect(staysFor(120)).toBe(120);
+  });
+
+  it("reads the Rhythm row off the scene's step: smooth, in steps, or mixed", () => {
+    expect(SCENE_RHYTHM_OPTIONS.map((option) => option.value)).toEqual(["smooth", "steps"]);
+    expect(SCENE_RHYTHM_OPTIONS.map((option) => option.label)).toEqual(["Smooth", "In steps"]);
+    expect(sceneRhythm(0)).toBe("smooth");
+    expect(sceneRhythm(2)).toBe("steps");
+    expect(sceneRhythm(null)).toBeNull();
+  });
+
+  it("writes two pictures to a step when In steps is first picked, and keeps a step it had", () => {
+    expect(SCENE_STEP_PICTURES, "on twos: the beat a cut-out film moves on").toBe(2);
+    expect(rhythmStep("steps", 0)).toBe(2);
+    expect(rhythmStep("steps", null)).toBe(2);
+    expect(rhythmStep("steps", 3), "pressed again, it changes nothing").toBe(3);
+    expect(rhythmStep("smooth", 3)).toBe(0);
+    expect(rhythmStep("smooth", 0)).toBe(0);
+  });
+
+  it("reads a typed step as a whole count of pictures, held to what a scene can be told", () => {
+    expect(SCENE_STEP_RANGE).toEqual({ min: 1, max: MAX_SCENE_STEP, step: 1 });
+    expect(readStep("3")).toBe(3);
+    expect(readStep("2.6"), "a step is whole pictures").toBe(3);
+    expect(readStep("0")).toBe(1);
+    expect(readStep("400")).toBe(MAX_SCENE_STEP);
+    expect(readStep("")).toBeNull();
+    expect(readStep("twos")).toBeNull();
+  });
+
+  it("says what a step lasts in the engine's own milliseconds, and nothing for a smooth scene", () => {
+    expect(stepSays(2, 66.66666666666667)).toBe(
+      "2 pictures of the video to a step: 67 ms. Everything here comes in a step at a time.",
     );
+    expect(stepSays(1, 40)).toBe(
+      "1 picture of the video to a step: 40 ms. Everything here comes in a step at a time.",
+    );
+    expect(stepSays(2, 80, CUT_OUT_WORDS_FR)).toBe(
+      "2 images de la vidéo par pas : 80 ms. Tout ici arrive un pas à la fois.",
+    );
+    expect(stepSays(0, null)).toBeNull();
+    expect(stepSays(null, null)).toBeNull();
+    expect(stepSays(2, null), "the time is the engine's, and is not worked out here").toBeNull();
+  });
+
+  it("has French beside the English for every new word", () => {
+    const flat = (words: object): string[] =>
+      Object.values(words).flatMap((value: unknown) =>
+        typeof value === "string"
+          ? [value]
+          : typeof value === "function"
+            ? [(value as (pictures: number, ms: number) => string)(2, 80)]
+            : flat(value as object),
+      );
+    const english = flat(CUT_OUT_WORDS);
+    const french = flat(CUT_OUT_WORDS_FR);
+    expect(french).toHaveLength(english.length);
+    for (const [index, said] of french.entries()) {
+      expect(said.trim(), `the French for "${english[index]}"`).not.toBe("");
+      expect(said, `"${english[index]}" is left in English`).not.toBe(english[index]);
+    }
+    expect(Object.keys(ENTER_KIND_FR).sort()).toEqual(["cut", "pieces", "wipe"]);
+    expect(Object.keys(ENTER_FROM_FR).sort()).toEqual([...WIPE_FROMS].sort());
+    expect(Object.keys(STAYS_FR).sort()).toEqual(["end", "for"]);
+    expect(Object.keys(SCENE_RHYTHM_FR).sort()).toEqual(["smooth", "steps"]);
+    for (const map of [ENTER_KIND_FR, ENTER_FROM_FR, STAYS_FR, SCENE_RHYTHM_FR]) {
+      for (const said of Object.values(map)) expect(said.trim()).not.toBe("");
+    }
+  });
+
+  it("offers an order for a picture drawn along its own lines, and for nothing else", () => {
+    expect(DRAW_ORDER_OPTIONS.map((option) => option.value)).toEqual([...DRAW_ORDERS]);
+    expect(DRAW_ORDER_OPTIONS.map((option) => option.label)).toEqual([
+      "As it comes",
+      "Left to right",
+      "Top to bottom",
+      "Outside in",
+    ]);
+    expect(DRAW_ORDER_COLUMNS, "four choices of two or three words: two lines of two").toBe(2);
+    expect(drawsInOrder("draw", "lines")).toBe(true);
+    // Scribbled in, there is no line to take in any order; faded in, nothing is drawn.
+    expect(drawsInOrder("draw", "scribble")).toBe(false);
+    expect(drawsInOrder("fade", "lines")).toBe(false);
+    expect(drawsInOrder("draw", null), "not a picture, or pictures that differ").toBe(false);
+    expect(drawsInOrder(null, "lines"), "a mixed selection").toBe(false);
+  });
+
+  it("says how a drawn picture comes in, and nothing of one that is not drawn", () => {
+    expect(pictureSays("draw", "lines")).toBe(PICTURE_WORDS.lines);
+    expect(pictureSays("draw", "scribble")).toBe(PICTURE_WORDS.scribble);
+    expect(pictureSays("draw", "scribble", PICTURE_WORDS_FR)).toBe(PICTURE_WORDS_FR.scribble);
+    expect(pictureSays("fade", "lines")).toBeNull();
+    expect(pictureSays("draw", null)).toBeNull();
+    expect(pictureSays(null, "lines")).toBeNull();
+  });
+
+  it("has the picture's words in French too", () => {
+    expect(Object.keys(DRAW_ORDER_FR).sort()).toEqual([...DRAW_ORDERS].sort());
+    for (const said of Object.values(DRAW_ORDER_FR)) expect(said.trim()).not.toBe("");
+    const pairs: Array<[string, string]> = [
+      [PICTURE_WORDS.order.label, PICTURE_WORDS_FR.order.label],
+      [PICTURE_WORDS.order.aria, PICTURE_WORDS_FR.order.aria],
+      [PICTURE_WORDS.lines, PICTURE_WORDS_FR.lines],
+      [PICTURE_WORDS.scribble, PICTURE_WORDS_FR.scribble],
+    ];
+    for (const [english, french] of pairs) {
+      expect(french.trim(), `the French for "${english}"`).not.toBe("");
+      expect(french, `"${english}" is left in English`).not.toBe(english);
+    }
+  });
+
+  it("counts a step in the pictures the video export takes", () => {
+    // A scene's step is so many pictures at the engine's rate. The export takes its
+    // pictures at its own; the two are one number, or a step of two pictures is two in
+    // the file and three by turns (`docs/reference/playback.md` › "The rhythm").
+    expect(picturesASecond()).toBe(EXPORT_FPS.webm);
   });
 
   it("offers only the transitions that play as they are named", () => {

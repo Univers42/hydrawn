@@ -366,6 +366,53 @@ describe("add_elements, freehand", () => {
     expect(board.placed[0]![0]).toMatchObject({ type: "freedraw", x: 500, y: 300, points: wave });
   });
 
+  it("draws a stroke as wide as it says it was pressed, one pressure for each point", async () => {
+    const board = new FakeBoard();
+    const pressures = wave.map((_, i) => Math.round((0.2 + (0.8 * i) / 39) * 1000) / 1000);
+    await runTool(board, "add_elements", {
+      elements: [{ type: "freedraw", x: 0, y: 0, points: wave, pressures }],
+    });
+    expect(board.elements.at(-1)!.pressures).toEqual(pressures);
+    // A marker's line: every pressure 1, the whole of `strokeWidth` from end to end.
+    await runTool(board, "add_elements", {
+      exact: true,
+      elements: [{ type: "freedraw", x: 0, y: 0, points: wave, pressures: wave.map(() => 1) }],
+    });
+    expect(board.placed.at(-1)![0]!.pressures).toEqual(wave.map(() => 1));
+  });
+
+  const two = [
+    [0, 0],
+    [1, 1],
+  ];
+  const EACH = "one number for each point";
+  const RANGE = "a number from 0 to 1";
+  it.each([
+    ["pressures that are not one for each point", { points: two, pressures: [1] }, EACH],
+    ["pressures that are not a list", { points: two, pressures: 1 }, EACH],
+    ["a pressure above 1", { points: two, pressures: [0.5, 1.5] }, RANGE],
+    ["a pressure below 0", { points: two, pressures: [-0.1, 0.5] }, RANGE],
+    ["a pressure that is not a number", { points: two, pressures: [0.5, "1"] }, RANGE],
+  ])("refuses %s, and says what is wrong with it", async (_what, stroke, why) => {
+    const board = new FakeBoard();
+    const result = await runTool(board, "add_elements", {
+      elements: [{ type: "freedraw", x: 0, y: 0, ...stroke }],
+    });
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).toContain(why);
+    expect(board.log).toEqual([]);
+  });
+
+  it("refuses pressures on anything that is not a stroke", async () => {
+    const board = new FakeBoard();
+    const result = await runTool(board, "add_elements", {
+      elements: [{ type: "line", x: 0, y: 0, points: two, pressures: [1, 1] }],
+    });
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).toContain("freehand stroke");
+    expect(board.log).toEqual([]);
+  });
+
   it.each([
     ["a stroke with no points", { type: "freedraw", x: 0, y: 0 }],
     ["a stroke of one point", { type: "freedraw", x: 0, y: 0, points: [[0, 0]] }],

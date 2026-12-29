@@ -9,7 +9,7 @@ import {
 // The pixel probes live in `probes.ts` so `tools/editor-inspector` can import them
 // without dragging in the test runner. Re-exported here because every spec already
 // reaches for them through `board.ts`.
-export { canvasInk, chromaInk, inkCentroidX, pixelColor, regionInk } from "./probes.ts";
+export { canvasInk, chromaInk, inkArea, inkCentroidX, pixelColor, regionInk } from "./probes.ts";
 
 /**
  * Opening a board in a browser, with nothing behind it.
@@ -126,6 +126,20 @@ declare global {
        * the scene's clock runs the loops too (`docs/reference/motion.md` › "Two clocks").
        */
       setPlayback(frameId: string, tMs: number, showMs?: number): void;
+      /** Ends the show: the board is as it is drawn again. */
+      clearPlayback(): void;
+      /** The pictures a scene draws in that have no line plan yet, by id. */
+      picturesWantingPlan(): string[];
+      /** Sets how the selection enters, as the panel's Enter rows do. */
+      setEntrance(patch: { kind?: string; order?: string }): void;
+      /**
+       * What the panel reads of the selection. Of it, here: a selected scene's rhythm as
+       * the engine has it — how many pictures a step lasts, 0 for a smooth scene, and what
+       * that comes to in milliseconds at the rate the scene is shown at.
+       */
+      selectionStyle(): {
+        scene: { step: number | null; stepMs: number | null; enter: string | null } | null;
+      };
       clearSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
       canConvertSelection(): boolean;
@@ -159,6 +173,14 @@ export interface SceneElement {
   frameId?: string | null;
   /** Point-based kinds only — a line, an arrow or a freehand stroke. */
   points?: [number, number][];
+  /**
+   * A freehand stroke only: how hard the pen pressed at each point, 0 to 1, one for each
+   * point. Present, the stroke is as wide at each point as it was pressed and has round
+   * ends; absent, its width is worked out from the speed of the hand.
+   */
+  pressures?: number[];
+  /** `true`: the pressures are not read. Absent reads as false. */
+  simulatePressure?: boolean;
   /** A line closed on its first point, painted filled: absent reads as false. */
   polygon?: boolean;
   /** An arrow routed square between the shapes it binds: absent reads as false. */
@@ -177,7 +199,15 @@ export interface SceneElement {
   name?: string | null;
   /** A frame's place on the presentation path; absent on a frame nobody placed. */
   pathStep?: number;
-  enter?: { kind?: string; speed?: string; with?: boolean };
+  /**
+   * How it enters. `from`: the side an Uncover (`wipe`) comes from. `order`: the order a
+   * picture is drawn in along its plan.
+   */
+  enter?: { kind?: string; speed?: string; with?: boolean; from?: string; order?: string };
+  /** A picture's line plan, packed by the engine: what Draw uncovers it along. */
+  drawPlan?: string;
+  /** That it does not stay to the end: gone `stay` ms after it has arrived. */
+  leave?: { kind: string; stay?: number };
   /** How it keeps moving once it has arrived; absent on what nobody set moving. */
   motion?: {
     kind: string;
@@ -207,8 +237,25 @@ export interface SceneElement {
   /** Milliseconds after which its acts start over. */
   actsEvery?: number;
   /** What a stroke cut at a joint keeps of the stroke it was: the samples past each cut end. */
-  cut?: { before?: [number, number][]; after?: [number, number][] };
-  scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
+  cut?: {
+    before?: [number, number][];
+    after?: [number, number][];
+    /** How hard the pen pressed at each sample past a cut, for a stroke that has pressures. */
+    beforePressures?: number[];
+    afterPressures?: number[];
+  };
+  /**
+   * A frame's timing as a scene. `step`: its rhythm, pictures of the video to a step;
+   * `enter`: how everything in it enters that does not say how itself.
+   */
+  scene?: {
+    hold?: number;
+    transition?: string;
+    instant?: boolean;
+    after?: string;
+    step?: number;
+    enter?: string;
+  };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;
   endBinding?: string | null;

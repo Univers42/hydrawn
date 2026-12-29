@@ -90,6 +90,14 @@ const element = {
       minItems: 2,
       maxItems: 5000,
     },
+    pressures: {
+      type: "array",
+      description:
+        "For a `freedraw` stroke only, and optional: how hard the pen pressed at each point, from 0 to 1 — one number for each point. The stroke is then as wide at each point as it was pressed (the whole `strokeWidth` at 1, two fifths of it at 0) and has round ends: all 1 is a marker's line of one width, rising and falling numbers a line that swells and thins. Without it the stroke thins where its points are far apart and ends in a point.",
+      items: { type: "number", minimum: 0, maximum: 1 },
+      minItems: 2,
+      maxItems: 5000,
+    },
     start: {
       type: "object",
       description:

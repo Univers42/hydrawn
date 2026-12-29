@@ -299,6 +299,11 @@ and add the story to `STORIES`. Or have an AI draw one: a closed `freedraw` with
   the story is opened from the collection, it lands on a new drawing with the seven scenes,
   and the gallery then has both with "hello" as empty as it was.
 - `e2e/stories/worldTour.spec.ts` — above.
+- `e2e/stories/cutOut.spec.ts` — not a story of the collection: a neutral drawing of the
+  project's own, a house on a hill in seventeen flat pieces and a title of two lines
+  (`e2e/stories/cutOut/drawing.ts`), that opens with nothing animated and is made a
+  cut-out film through the panel alone (`playback.md` › "Tests"). It is the drawing a
+  finished cut-out example can grow from.
 
 ## Not there, against the reference
 
@@ -340,7 +345,10 @@ happens once every 80), what is still theirs and not ours:
 - **Pip looks where its head is turned and no further.** Its eye does not move in its
   head, and a head cannot turn round: in Egypt it faces the pyramid from the start.
 - **Line, then colour.** Theirs arrive together; here a member's line is traced and its
-  colour laid in after it, inside the same half second.
+  colour laid in after it, inside the same half second. That is this story's choice now
+  and no longer the app's limit: a thing cut in, or brought in in pieces, arrives whole,
+  line and colour at once (`docs/reference/playback.md` › "Cut in, in pieces, uncovered").
+  The story is still told drawn in, as the series it is modelled on is.
 - **A scene is built from about ten drawings, theirs from three or four**, so ours still
   takes three times as long to build: four to six seconds against one or two. The pyramid
   alone is two.

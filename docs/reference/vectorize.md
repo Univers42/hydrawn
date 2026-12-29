@@ -1,14 +1,17 @@
 # Vectorize
 
 Right-click one unlocked image → **Vectorize image…** traces the picture and puts the trace
-where the image was, as either:
+where the image was, as one of:
 
 - **editable shapes** (the default) — every traced region a filled, closed line, all of them
-  in one new group; or
+  in one new group;
 - **one vector picture** — a single image element whose picture is the trace as an SVG,
-  which stays sharp however far the board is zoomed.
+  which stays sharp however far the board is zoomed; or
+- **drawn lines** — the lines a pen would have drawn the picture with, each a freehand
+  stroke as wide as the line was, over its colours as filled shapes, in the order a hand
+  would draw them: [The line plan](#the-line-plan), [Drawn lines](#drawn-lines).
 
-Either way it is one engine call and one step of history: one undo takes the trace away
+Whichever it is, it is one engine call and one step of history: one undo takes the trace away
 and gives the image back. Confidence markers as in the other references: **VERIFIED**
 (pinned by a test named here), **MEASURED** (a number from the command in
 [Performance](#performance)), **DESIGN** (a choice, with its reason).
@@ -25,6 +28,8 @@ and gives the image back. Confidence markers as in the other references: **VERIF
 | the dialog          | `VectorizeDialog.svelte`, opened from `DrawModals.svelte`                                                                                                                            |
 | the menu entry      | `menu.ts` › `vectorizeId` (one selected, unlocked image) and `vectorizeAction`, the one declaration both menus read — `DrawContextMenu.svelte` and the palette's `commandPalette.ts` |
 | the benchmark       | `perf/vectorize/` — not a test, nothing gates on it                                                                                                                                  |
+| the line plan       | `engine/crates/draw-trace/src/plan/` — in the tracer's WASM, read by `TraceSession.plan()` and handed over flat by `.lines()`                                                        |
+| the plan, kept      | `engine/crates/draw-engine/src/scene/draw_plan.rs` (`TraceLines`, `DrawPlan`), `engine/picture_plan.rs`; read for scenes by `apps/web/src/lib/draw-chrome/drawPlans.ts`              |
 
 The boundary rule holds: the tracer runs in the browser, the server never sees anything
 but the elements the insert makes.
@@ -122,6 +127,147 @@ measures the anti-aliased ramp across the right edge of a traced square at 8× z
 raster original's is 6 px wide (the spec requires > 4, so it would notice a blurry control),
 the SVG's 0 px (required ≤ 3).
 
+## The line plan
+
+**DESIGN, ours** — a traced region is the _outline_ of a mark; a hand draws its _middle_.
+The plan is the picture as the strokes it was drawn with: each stroke a line along the
+middle of a mark with half the mark's width at every point, each colour a closed outline,
+grouped into the things they make up and put in the order a hand would draw them. It has
+two uses and one reader: [Drawn lines](#drawn-lines) puts it on the board, and
+`Enter: Draw` on a picture uncovers the picture along it
+([`playback.md` › A picture is drawn in](playback.md#a-picture-is-drawn-in)).
+
+It is read in the tracer's worker, by `engine/crates/draw-trace/src/plan` — std-only Rust,
+no new dependency — in these steps, each its own file:
+
+| step       | file       | what                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ink        | `ink.rs`   | the paper is the commonest brightness; a dark one is a board and the picture is read turned over; a sheet in uneven light has its light evened out block by block; a mark is ink from **half way** to the darkest ink near it, so a soft edge is cut where the eye puts it; colour is what is off the paper and not dark; specks join the mark they lie in or are counted |
+| line, area | `thin.rs`  | an exact distance map says how wide everything is; what is wider than 2.2 times a typical line and a pixel is an **area**, the rest is **line** and is thinned to its middle (Zhang and Suen)                                                                                                                                                                             |
+| strokes    | `graph.rs` | the thinned lines as a graph: spurs no longer than the line is wide go, the short stub a thick crossing thins to is closed up, and at a meeting the two arms that run straightest on are one stroke through it                                                                                                                                                            |
+| widths     | `mod.rs`   | each point's width is measured **between pixels** on the picture's own soft edge, each end is moved to where a round end just reaches the end of the ink, and the stroke is thinned out keeping its place and its width                                                                                                                                                   |
+| areas      | `areas.rs` | the areas' colours (at most a handful, the picture's own) and their outlines, holes cut in; a patch with no middle — a band of an in-between colour along an area's edge, which is what a soft edge is once a small picture has been enlarged — joins the area beside it                                                                                                  |
+| order      | `order.rs` | marks that touch are one thing; things are taken as a page is read, each finished before the next, its colour before its lines; within a thing the pen goes to the nearest end next                                                                                                                                                                                       |
+
+- **A photograph is told apart** — no paper, or under 35% of it, or more strokes than a
+  drawing has — and its plan says so (`PlanStats.kind`): Draw scribbles it in, and Drawn
+  lines says what it would be, a rough stencil of its darks
+  (`a_photograph_is_told_apart_and_still_given_something`).
+- **What it is drawn on is kept beside the marks**, when that is not white paper: a dark
+  board, a coloured card, the tile an app's mark sits on (`LinePlan.ground`: its colour and
+  how far it reaches — the whole picture, or what of a see-through one is not see-through).
+  A paper within forty levels of white is paper; so is a sheet that had its light evened
+  out. On such a ground what is see-through is no mark
+  (`chalk_keeps_its_board_and_paper_is_no_ground`,
+  `a_mark_on_a_see_through_tile_keeps_the_tile_and_its_clear_corners_are_no_marks`).
+- **A line at 45 degrees keeps its length.** An even number of pixels wide, it thins to a
+  staircase, and Zhang and Suen's rule eats a staircase from one end for as long as
+  anything else is still being thinned. The board's own X came back with one arm 14 units
+  short of 170; `thin.rs` › `stair_end` keeps the end
+  (`a_slanted_line_of_an_even_width_keeps_its_length`, red at "it starts at row 161, not
+  10").
+- **It crosses flat** (`FlatLines` → `TraceLines`): typed arrays in fractions of the
+  picture, a half-width a fraction of its width, so the engine never needs the size it was
+  read at (`what_crosses_to_the_engine_is_in_fractions_of_the_picture_and_adds_up`).
+- **The size it is read at** is `drawPlans.ts` › `planSize`: brought down to 1024 px when
+  larger, and **read at twice its size under 720 px** — a small picture's lines are a pixel
+  or two wide and thin to dashes ([What it was tried on](#what-it-was-tried-on), 13).
+
+## Drawn lines
+
+`DrawEngine.vectorizeImage(id, { as: "lines", lines }, options)` →
+`vectorize_to_lines` (`engine/vectorize.rs`). One group, one step, where the picture was
+— placed, turned and mirrored as a trace is ([Where the trace goes](#where-the-trace-goes)).
+
+- **A mark is a freehand stroke that carries its own width**: `strokeWidth` is the mark's
+  widest, and `pressures` say the rest (`drawing.md`; `freehand.rs` ›
+  `pressure_for_radius`). Round ends, no taper; the eraser cuts it, a joint can be put on
+  it, and it is drawn in at that width.
+- **A colour is a closed filled shape**, as a traced region is.
+- **Stacked thing by thing in the plan's order**, each thing's colour under its lines —
+  so in a scene the picture is drawn a thing at a time
+  (`drawn_lines_are_strokes_that_carry_their_width_over_filled_shapes_in_one_group`).
+- **Its ground first, under all of it**, when the plan has one — or white chalk comes back
+  white on a white board
+  (`what_a_picture_is_drawn_on_is_laid_under_its_drawn_lines_and_is_no_part_of_its_plan`;
+  `e2e/vectorize.spec.ts` › "white chalk on a dark board…").
+
+**The dialog** — the third choice of _Insert as_. It reads the picture itself, at
+`planSize`, in a worker of its own (the traced regions' worker holds the picture at the
+size the dials want). It shows **the count** (lines, colour areas, points: `4 lines · 1 colour area · …`),
+**the plan's own picture** as the preview, and, under _What is not kept_, what the plan
+could not turn into lines (`vectorize.ts` › `linesNotes`): marks too small to draw and how
+many, that a colour area is one flat colour, that the picture looks like a photograph.
+The dials are out of reach and say why: the lines are read off the picture as they are.
+No lines at all, or more than the cap, and Insert is off with the reason
+(`linesBlocker`). Every word is in `LINES_WORDS` with `LINES_WORDS_FR` beside it.
+
+**MEASURED — the round trip** (`e2e/vectorize.spec.ts` › "the board's own strokes, made a
+picture, come back as the same lines"): eight strokes drawn on the board with a marker's
+even width — a flat line, a slanted one, a red wave, a ring, a cross, a corner and a dot —
+exported as a picture at 2×, read at 1024 px (1.65 px a unit), and inserted as drawn lines.
+
+| what                                     | figure                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------ |
+| lines back                               | 8 of 8, the red one red                                                        |
+| farthest any point is from its stroke    | 0.07 to 0.59 units (required ≤ 1.5)                                            |
+| each end, from the end of what came back | 0.19 to 0.72 units (required < 1.5)                                            |
+| length back                              | 0.995 to 1.000 of what was drawn (required 0.97 to 1.03)                       |
+| width back, the mean along the line      | 3.96 to 4.03 for 4, 5.00 for 5, 5.95 and 5.96 for 6                            |
+| points                                   | 2 to 62 a line: 4 for the flat one, 51 for the wave's 47, 62 for the ring's 49 |
+
+The corner came back 4.04 wide for 5 (3.15 to 5.12 along it): the board itself draws a
+five-point stroke thinner into a right angle, and the plan measured what was drawn.
+
+## What it was tried on
+
+**MEASURED, and looked at** — twenty pictures of the project's own making (the World Tour
+story's scenes exported and then spoiled as a scan, a phone, a chalk board, a small JPEG;
+its lettering, its mark, its architecture template; a made-up photograph), each read
+through the worker at `planSize`, in Playwright 1.63's Chromium on a shared, loaded
+machine. For each: the plan drawn over the picture enlarged, the drawn lines beside the
+picture, and the picture being uncovered at eight moments. _Lines_ and _areas_ are the
+plan's; _on ink_ is the share of the plan's points within a pixel of the picture's ink.
+The pictures and the sheets are scratch files, not in the repository; the scans, the
+phone and the photograph are synthetic, which is the weakest thing about this table.
+
+| #   | picture                             | read at      | lines · areas  | on ink  | drawn lines                                                                               | uncovering                                               |
+| --- | ----------------------------------- | ------------ | -------------- | ------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 1–5 | five story scenes, clean, colour    | 1024         | 90–137 · 27–57 | ≥ 0.996 | **pass** — everything there and in its colour; 8 px captions come back garbled            | **pass** — lines, then each colour brushed in            |
+| 6–7 | two scenes, lines only              | 1024         | 98, 119 · 1, 0 | 1.000   | **pass**                                                                                  | **pass**                                                 |
+| 8   | pencil scan, lines only             | 1024         | 77 · 18        | 0.989   | **pass** — one letter of a heading and the small writing lost; hatching read as areas     | **pass** — the grey paper comes in with the rest         |
+| 9   | pencil scan, lines only             | 1024         | 112 · 31       | 0.985   | **pass, weak** — two gaps in a long outline, a heading misread                            | **pass**                                                 |
+| 10  | phone photograph of a sheet         | 1024         | 80 · 19        | 0.999   | **pass** — the shadow is gone, the lines are black; small writing lost                    | **pass**                                                 |
+| 11  | phone photograph, colour            | 1024         | 86 · 50        | 0.997   | **pass, weak** — colours even again; lines under a dark colour lost, some white specks    | **pass**                                                 |
+| 12  | white chalk on a dark board         | 1024         | 97 · 1         | 1.000   | **pass** — on its board (before the ground was kept: white on white)                      | **pass** — each line with a dark edge, the board last    |
+| 13  | a 480 px JPEG                       | 960 (twice)  | 213 · 30       | 0.768   | **fail** — the thin outlines come in dashes; colours and bold lines right (at 480: worse) | **weak** — the outline arrives in dashes                 |
+| 14  | a see-through PNG                   | 1024         | 114 · 57       | 1.000   | **pass** — as its opaque twin, 3                                                          | **pass**                                                 |
+| 15  | lines three times as wide           | 1024         | 154 · 31       | 1.000   | **pass** — 6.4 px lines for the clean scene's 2.9                                         | **pass**                                                 |
+| 16  | lettering                           | 1024         | 43 · 0         | 0.987   | **pass**                                                                                  | **pass** — written letter by letter as it is read        |
+| 17  | the app's mark, a white H on a tile | 1024 (twice) | 0 · 1          | —       | **pass** — the tile and the H (before the ground was kept: nothing to see)                | **fail** — nothing until the picture fades in at the end |
+| 18  | the architecture diagram            | 1024         | 147 · 3        | 0.999   | **pass** — the writing readable                                                           | **pass**                                                 |
+| 19  | pencil scan with pale washes        | 1024         | 105 · 32       | 0.957   | **weak** — washes come back grey and speckled, writing lost                               | **pass**                                                 |
+| 20  | a photograph                        | 1024         | told apart     | —       | not offered as a drawing: it says it is a photograph                                      | **pass** — scribbled in, row by row                      |
+
+**MEASURED — the worker's time**, best of five, each picture at its own size (`open` — the
+WASM and the pixels into a new worker — is 14 to 29 ms more, once):
+
+| picture             | 512 px | 1024 px | 2048 px |
+| ------------------- | ------ | ------- | ------- |
+| a line drawing      | 30 ms  | 83 ms   | 326 ms  |
+| a noisy pencil scan | 35 ms  | 101 ms  | 379 ms  |
+| a photograph        | 41 ms  | 133 ms  | 571 ms  |
+
+Two earlier runs of the same pictures, the machine at twice the load, gave 34 · 99 · 387,
+40 · 121 · 460 and 45 · 154 · 687: read the second digit loosely. Four times the pixels
+is four times the time and no better a plan, which is why a picture is read at 1024.
+Natively (`cargo test`, no browser) the same plans take about a third of that.
+
+**MEASURED — what the plan added to the downloads**: `draw_trace_bg.wasm` 462,252 →
+658,753 bytes (+196,501; 233,215 gzipped), loaded only by the worker;
+`draw_engine_bg.wasm` 3,208,950 → 3,344,185 (+135,235; 1,229,901 gzipped) for the plan
+kept on a picture, the uncovering and the insert.
+
 ## Where the trace goes
 
 The trace arrives as fractions of the traced picture (`0,0` top-left, `1,1` bottom-right),
@@ -215,15 +361,35 @@ reported: it can paint before the SVG has decoded.
 
 ## Tests
 
-| suite                                             | what                                                                                                                                         |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine/crates/draw-trace/tests/trace.rs`         | flattening, holes, caps, flat rings, stats (+ config unit tests)                                                                             |
-| `engine/crates/draw-engine/tests/ci_vectorize.rs` | mapping, elements, stacking, groups, history, bindings, every refusal                                                                        |
-| `apps/web/.../vectorize.test.ts`, `menu.test.ts`  | presets, slider maps, caps, messages, the one menu/palette declaration, and the scan that fails on a second copy of the label                |
-| `apps/web/.../commandPalette.test.ts:509`         | that the palette's Vectorize command is that same row — same label, same image id, offered in the five selection cases the menu offers it in |
-| `e2e/vectorize.spec.ts`                           | both modes end to end, autosave, undo, the zoom sharpness                                                                                    |
+| suite                                             | what                                                                                                                                                                                                             |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine/crates/draw-trace/tests/trace.rs`         | flattening, holes, caps, flat rings, stats (+ config unit tests)                                                                                                                                                 |
+| `engine/crates/draw-engine/tests/ci_vectorize.rs` | mapping, elements, stacking, groups, history, bindings, every refusal                                                                                                                                            |
+| `apps/web/.../vectorize.test.ts`, `menu.test.ts`  | presets, slider maps, caps, messages, the one menu/palette declaration, and the scan that fails on a second copy of the label                                                                                    |
+| `apps/web/.../commandPalette.test.ts:509`         | that the palette's Vectorize command is that same row — same label, same image id, offered in the five selection cases the menu offers it in                                                                     |
+| `e2e/vectorize.spec.ts`                           | both modes end to end, autosave, undo, the zoom sharpness; drawn lines through the dialog, chalk on its board, the round trip of eight strokes                                                                   |
+| `engine/crates/draw-trace/tests/plan.rs`          | the line plan on drawn sheets: five marks where they were and as wide, widths between pixels, a cross, light on dark, a scan, a photograph, the order, the ground, the flat form (+ unit tests beside each step) |
+| `engine/crates/draw-engine/tests/ci_draw_plan.rs` | the plan kept on a picture, the uncovering, and `vectorize_to_lines`: strokes with their widths over filled shapes, the ground under them, turned and mirrored, every refusal                                    |
+| `apps/web/.../drawPlans.test.ts`                  | `planSize`, and the maker that reads the plans a scene needs                                                                                                                                                     |
 
 ## Known limits
+
+- **Drawn lines: writing under about ten pixels high is not read**, and neither is a line
+  under two pixels wide — it thins to dashes. A small picture is read at twice its size,
+  which helps and does not cure it (13 above).
+- **Drawn lines: a dot twice as wide as the picture's lines is an area**, not a stroke —
+  wider than 2.2 times a typical line is colour. It comes back as a filled shape.
+- **Drawn lines: a colour is one flat colour.** A scan's pale wash comes back greyed and
+  speckled (19), and lines under a dark colour are lost with it (11).
+- **Drawn lines: a very soft picture grows bands.** The soft edge between a colour and
+  its line is told from a colour of its own by having no middle, two pixels in at the
+  size it is read. Softer than that — six pixels of edge — and the edge is read as
+  areas of an in-between colour (`a_small_picture_read_at_twice_its_size_…`).
+- **Drawn lines: one ground, one outline.** A see-through picture's ground is the outside
+  of its largest opaque part: holes in it, and a second island, are not kept.
+- **A picture that is all ground is uncovered by its last fade.** A white mark on a tile
+  (17) has nothing to draw until the tile is there, and the tile is the rest of the
+  picture: Draw on it is a fade a tenth of the entrance long. Fade is the honest choice.
 
 - **An arrow bound to the image is let go of it, not carried onto the trace.** The image
   is removed exactly as a delete removes it, and the delete releases the arrows bound to

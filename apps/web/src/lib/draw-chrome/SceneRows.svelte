@@ -1,20 +1,33 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import type { SceneFacts, SceneTransition } from "@osionos/draw-engine/types";
+  import type { EnterKind, SceneFacts, SceneTransition } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import {
+    CUT_OUT_WORDS,
+    ENTER_COLUMNS,
+    ENTER_KIND_OPTIONS,
     SCENE_HOLD_RANGE,
+    SCENE_RHYTHM_OPTIONS,
     SCENE_SHOWS_OPTIONS,
+    SCENE_STEP_RANGE,
     SCENE_TRANSITION_OPTIONS,
     holdSeconds,
     readHold,
+    readStep,
+    rhythmStep,
+    sceneRhythm,
     sceneShows,
+    stepSays,
+    type SceneRhythm,
   } from "./inspector.ts";
 
   /**
    * A scene's own timing: how long it stays once it is drawn, how it gives way to the
    * next, and whether what it holds is drawn in at all (`docs/reference/playback.md`).
+   * And what it says of everything in it: its rhythm — smooth, or a step at a time — and
+   * how its things enter when they do not say (`playback.md` › "The rhythm").
    *
    * Ours — the oracle plays nothing. The selection is frames and nothing else, the values
    * are the engine's (`selectionStyle().scene`), and each row writes through the engine
@@ -31,6 +44,21 @@
     /** Runs an engine action and reads the panel back. */
     run: (action: (engine: DrawEngine) => void) => void;
   } = $props();
+
+  const stepped = $derived(sceneRhythm(scene.step) === "steps");
+  const says = $derived(stepSays(scene.step, scene.stepMs));
+
+  /**
+   * What was typed as a step: written when it reads as one, and the field then shows what
+   * the engine holds — which, held in range, may be what it showed before.
+   */
+  async function typedStep(event: Event): Promise<void> {
+    const field = event.currentTarget as HTMLInputElement;
+    const step = readStep(field.value);
+    if (step !== null) run((e) => e.setSceneTiming({ step }));
+    await tick();
+    if (field.isConnected) field.value = field.dataset.shown ?? "";
+  }
 </script>
 
 <InspectorRow label="Stays for (seconds)">
@@ -65,6 +93,49 @@
     onPick={(v) => run((e) => e.setSceneTiming({ instant: v === "instant" }))}
   />
 </InspectorRow>
+<!--
+  What the scene says of everything in it. Not for a scene whose things are all there at
+  once — a flipbook's cel — where nothing comes in, on a beat or otherwise.
+-->
+{#if scene.instant !== true}
+  <InspectorRow label={CUT_OUT_WORDS.rhythm.label}>
+    <InspectorSegmented
+      ariaLabel={CUT_OUT_WORDS.rhythm.aria}
+      options={SCENE_RHYTHM_OPTIONS}
+      value={sceneRhythm(scene.step)}
+      onPick={(v) =>
+        run((e) => e.setSceneTiming({ step: rhythmStep(v as SceneRhythm, scene.step) }))}
+    />
+  </InspectorRow>
+  {#if stepped}
+    <InspectorRow label={CUT_OUT_WORDS.step.label}>
+      <input
+        type="number"
+        class="hold"
+        min={SCENE_STEP_RANGE.min}
+        max={SCENE_STEP_RANGE.max}
+        step={SCENE_STEP_RANGE.step}
+        aria-label={CUT_OUT_WORDS.step.aria}
+        data-shown={scene.step ?? ""}
+        value={scene.step ?? ""}
+        onchange={(event) => void typedStep(event)}
+      />
+    </InspectorRow>
+    {#if says}
+      <p class="hint">{says}</p>
+    {/if}
+  {/if}
+  <InspectorRow label={CUT_OUT_WORDS.enters.label}>
+    <InspectorSegmented
+      ariaLabel={CUT_OUT_WORDS.enters.aria}
+      options={ENTER_KIND_OPTIONS}
+      columns={ENTER_COLUMNS}
+      value={scene.enter}
+      onPick={(v) => run((e) => e.setSceneTiming({ enter: v as EnterKind }))}
+    />
+  </InspectorRow>
+  <p class="hint">{CUT_OUT_WORDS.enters.hint}</p>
+{/if}
 
 <style>
   .hold {
@@ -83,5 +154,12 @@
   .hold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+  }
+
+  .hint {
+    margin: 0 0 12px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
   }
 </style>

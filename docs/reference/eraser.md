@@ -95,6 +95,11 @@ A piece is the element it was cut from in every way but its geometry — style, 
   head is unset is drawn with one.
 - **A label stays where it was on the board**: `labelPosition` is read again on the piece
   that keeps it, rather than left at the middle of a shorter arrow.
+- **A pen's stroke keeps how hard it was pressed**, point for point
+  (`docs/reference/drawing.md` › "A stroke carries its own width"): each piece has the
+  pressures of the samples it kept, and an end the eraser made is pressed as far between
+  the two samples it fell between as it lies. What is left of a carved loop is a new run
+  of points, each pressed as the stroke was nearest to it.
 - **Debris is dropped**: a piece shorter than its stroke is wide, or than 3 screen pixels.
 
 ### A shape that is cut

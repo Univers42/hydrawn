@@ -1,19 +1,25 @@
-import type {
-  ArrowType,
-  ColorDomain,
-  EnterFacts,
-  EnterKind,
-  EnterSpeed,
-  EraserMode,
-  FigureKind,
-  FillStyle,
-  MotionAmount,
-  MotionKind,
-  SceneTransition,
-  SelectionStyle,
-  StrokeStyle,
-  TextAlign,
-  VerticalAlign,
+import {
+  DEFAULT_STAY_MS,
+  MAX_SCENE_STEP,
+  MAX_STAY_MS,
+  type ArrowType,
+  type ColorDomain,
+  type DrawOrder,
+  type EnterFacts,
+  type EnterKind,
+  type EnterSpeed,
+  type EraserMode,
+  type FigureKind,
+  type FillStyle,
+  type MotionAmount,
+  type MotionKind,
+  type PictureDraws,
+  type SceneTransition,
+  type SelectionStyle,
+  type StrokeStyle,
+  type TextAlign,
+  type VerticalAlign,
+  type WipeFrom,
 } from "@osionos/draw-engine/types";
 import type { ColorKind } from "./colors.ts";
 import { COLOR_PALETTE } from "./colors.ts";
@@ -278,18 +284,30 @@ export const ENTER_KIND_OPTIONS: Array<{ label: string; value: EnterKind }> = [
   { label: "Slide", value: "slide" },
   { label: "Grow", value: "grow" },
   { label: "Scratch", value: "scratch" },
+  // The three a cut-out film is made of (`docs/reference/playback.md` › "Cut in, in
+  // pieces, uncovered"): the engine's `cut`, `pieces` and `wipe`.
+  { label: "Cut in", value: "cut" },
+  { label: "In pieces", value: "pieces" },
+  { label: "Uncover", value: "wipe" },
 ];
 
+/** The French for the entrances named since the app was to speak it (2026-12-29). */
+export const ENTER_KIND_FR: Pick<Record<EnterKind, string>, "cut" | "pieces" | "wipe"> = {
+  cut: "D’un coup",
+  pieces: "En morceaux",
+  wipe: "Dévoiler",
+};
+
 /**
- * How many choices the Animate section puts on one line. Nine entrances and thirteen ways
- * of moving do not fit one row of the panel, so they wrap, and they wrap on a grid so the
- * second line sits under the first. Four is what a five-letter word still fits in.
+ * How many choices the Animate section puts on one line. Twelve entrances and thirteen
+ * ways of moving do not fit one row of the panel, so they wrap, and they wrap on a grid so
+ * the second line sits under the first. Four is what a five-letter word still fits in.
  */
 export const ANIMATE_COLUMNS = 4;
 
 /**
- * And for the entrances, three: "Scratch" is seven letters, and wider than a quarter of
- * the panel. Nine entrances are three lines either way, so three to a line costs no height.
+ * And for the entrances, three: "Scratch" is seven letters and "In pieces" nine, and
+ * wider than a quarter of the panel. Twelve entrances are four full lines of three.
  */
 export const ENTER_COLUMNS = 3;
 
@@ -310,6 +328,262 @@ export const ENTER_START_OPTIONS: Array<{ label: string; value: EnterStart }> = 
 /** The Start row's value: `null` for a mixed selection, as every row's is. */
 export function enterStart(withPrevious: boolean | null): EnterStart | null {
   return withPrevious === null ? null : withPrevious ? "with" : "after";
+}
+
+// --- A cut-out film: uncovered from a side, gone again, and a scene on a beat ------------
+//
+// The rows of `docs/reference/playback.md` › "Cut in, in pieces, uncovered", "The rhythm"
+// and "Things that leave". A fresh design (2026-12-29): no oracle. Every word of them is
+// here, in English and — beside it, since the app is to speak both — in French; the
+// components read the English today and write no sentence of their own.
+
+/** The words of those rows that are not a choice in a list. */
+export interface CutOutWords {
+  from: { label: string; aria: string };
+  stays: { label: string; aria: string; seconds: string; unit: string; hint: string };
+  /** Said under the Enter row of a thing that comes in pieces. */
+  pieces: string;
+  rhythm: { label: string; aria: string };
+  step: { label: string; aria: string; says: (pictures: number, ms: number) => string };
+  enters: { label: string; aria: string; hint: string };
+}
+
+export const CUT_OUT_WORDS: CutOutWords = {
+  from: { label: "From", aria: "Where it is uncovered from" },
+  stays: {
+    label: "Stays",
+    aria: "How long it stays",
+    seconds: "How long it stays, in seconds",
+    unit: "s",
+    hint: "Then it is gone, at once. The time counts from when all of it has arrived.",
+  },
+  pieces:
+    "A group comes in one part at a time, a group inside it as one part. A text on its own comes in line by line.",
+  rhythm: { label: "Rhythm", aria: "The rhythm of the scene" },
+  step: {
+    label: "A step lasts (pictures)",
+    aria: "How many pictures of the video a step lasts",
+    says: (pictures, ms) =>
+      `${pictures} ${pictures === 1 ? "picture" : "pictures"} of the video to a step: ${ms} ms. Everything here comes in a step at a time.`,
+  },
+  enters: {
+    label: "Everything here enters as",
+    aria: "How everything in the scene enters",
+    hint: "Unless a thing says otherwise in its own Enter row.",
+  },
+};
+
+export const CUT_OUT_WORDS_FR: CutOutWords = {
+  from: { label: "Depuis", aria: "D’où il est dévoilé" },
+  stays: {
+    label: "Reste",
+    aria: "Combien de temps il reste",
+    seconds: "Combien de temps il reste, en secondes",
+    unit: "sec.",
+    hint: "Puis il disparaît d’un coup. Le temps compte à partir du moment où tout est arrivé.",
+  },
+  pieces:
+    "Un groupe arrive une partie à la fois, un groupe à l’intérieur comme une seule partie. Un texte seul arrive ligne par ligne.",
+  rhythm: { label: "Rythme", aria: "Le rythme de la scène" },
+  step: {
+    label: "Un pas dure (images)",
+    aria: "Combien d’images de la vidéo dure un pas",
+    says: (pictures, ms) =>
+      `${pictures} ${pictures === 1 ? "image" : "images"} de la vidéo par pas : ${ms} ms. Tout ici arrive un pas à la fois.`,
+  },
+  enters: {
+    label: "Tout ici entre en",
+    aria: "Comment tout entre dans la scène",
+    hint: "Sauf si une chose dit autrement dans sa propre ligne Entrée.",
+  },
+};
+
+/** Where the edge of an Uncover sets off from: the engine's `from`. */
+export const ENTER_FROM_OPTIONS: Array<{ label: string; value: WipeFrom }> = [
+  { label: "Left", value: "left" },
+  { label: "Right", value: "right" },
+  { label: "Top", value: "top" },
+  { label: "Bottom", value: "bottom" },
+  { label: "Round", value: "round" },
+];
+
+export const ENTER_FROM_FR: Record<WipeFrom, string> = {
+  left: "La gauche",
+  right: "La droite",
+  top: "Le haut",
+  bottom: "Le bas",
+  round: "En tournant",
+};
+
+/** Five sides do not fit one line of the panel: three and two. */
+export const ENTER_FROM_COLUMNS = 3;
+
+/**
+ * Whether the From row shows: for a thing that is uncovered, and no other. `null` — a
+ * selection that does not all enter alike — has no one side to show.
+ */
+export function entersFrom(kind: EnterKind | null): boolean {
+  return kind === "wipe";
+}
+
+// --- A picture drawn in along its own lines ----------------------------------------------
+//
+// The rows of `docs/reference/playback.md` › "A picture is drawn in". A fresh design
+// (2026-12-29): no oracle. English, and French beside it, as above.
+
+/** The words of a drawn picture's rows that are not a choice in a list. */
+export interface PictureWords {
+  order: { label: string; aria: string };
+  /** Said under Enter of a picture that is drawn along its own lines. */
+  lines: string;
+  /** Said under Enter of one that is scribbled in. */
+  scribble: string;
+}
+
+export const PICTURE_WORDS: PictureWords = {
+  order: { label: "Order", aria: "The order the picture is drawn in" },
+  lines: "The picture is drawn along its own lines, each thing's colour after them.",
+  scribble:
+    "A marker scribbles across the picture and it shows through. A drawing is drawn along its own lines once they have been found.",
+};
+
+export const PICTURE_WORDS_FR: PictureWords = {
+  order: { label: "Ordre", aria: "L’ordre dans lequel l’image est dessinée" },
+  lines: "L’image est dessinée le long de ses propres traits, puis la couleur de chaque chose.",
+  scribble:
+    "Un feutre gribouille sur l’image et elle apparaît dessous. Un dessin est tracé le long de ses propres traits une fois qu’ils ont été trouvés.",
+};
+
+/** The order a picture is drawn in along its plan: the engine's `order`. */
+export const DRAW_ORDER_OPTIONS: Array<{ label: string; value: DrawOrder }> = [
+  { label: "As it comes", value: "plan" },
+  { label: "Left to right", value: "across" },
+  { label: "Top to bottom", value: "down" },
+  { label: "Outside in", value: "inward" },
+];
+
+export const DRAW_ORDER_FR: Record<DrawOrder, string> = {
+  plan: "Comme ça vient",
+  across: "De gauche à droite",
+  down: "De haut en bas",
+  inward: "De l’extérieur vers l’intérieur",
+};
+
+/** Four choices of two or three words do not fit one line of the panel: two and two. */
+export const DRAW_ORDER_COLUMNS = 2;
+
+/**
+ * Whether the Order row shows: for pictures that are drawn in along their own lines, and
+ * nothing else — a picture scribbled in has no line to take in any order, and one that
+ * fades is not drawn. Both are the engine's to say (`EnterFacts.kind`, `.picture`).
+ */
+export function drawsInOrder(kind: EnterKind | null, picture: PictureDraws | null): boolean {
+  return kind === "draw" && picture === "lines";
+}
+
+/** What is said under Enter of a picture that is drawn in; `null` for anything else. */
+export function pictureSays(
+  kind: EnterKind | null,
+  picture: PictureDraws | null,
+  words: PictureWords = PICTURE_WORDS,
+): string | null {
+  if (kind !== "draw" || picture === null) return null;
+  return picture === "lines" ? words.lines : words.scribble;
+}
+
+/** Whether a thing stays to the end or is gone after a while: the engine's `leave`. */
+export type Stays = "end" | "for";
+
+export const STAYS_OPTIONS: Array<{ label: string; value: Stays }> = [
+  { label: "To the end", value: "end" },
+  { label: "For a while", value: "for" },
+];
+
+export const STAYS_FR: Record<Stays, string> = {
+  end: "Jusqu’à la fin",
+  for: "Un moment",
+};
+
+/** The Stays row's value: `null` for a mixed selection, as every row's is. */
+export function staysChoice(stays: EnterFacts["stays"]): Stays | null {
+  if (stays === "mixed") return null;
+  return stays === null ? "end" : "for";
+}
+
+/**
+ * A stay, in the seconds its field shows: to the hundredth, because a card that flashes
+ * by stays three pictures — 0.12 s at twenty-five a second — and a tenth would show 0.1.
+ * No shorter than one picture of that film; no longer than the engine keeps.
+ */
+export const STAY_RANGE = { min: 0.04, max: MAX_STAY_MS / 1000, step: 0.01 } as const;
+
+export function staySeconds(stays: EnterFacts["stays"]): number | null {
+  return typeof stays === "number" ? Math.round(stays / 10) / 100 : null;
+}
+
+/** What was typed as a stay, in milliseconds — or null when it is not a time. */
+export function readStay(typed: string): number | null {
+  const seconds = Number(typed.replace(",", "."));
+  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
+  const clamped = Math.min(Math.max(seconds, STAY_RANGE.min), STAY_RANGE.max);
+  return Math.round(clamped * 1000);
+}
+
+/** What "For a while" writes: the stay it has, or the engine's own for one that had none. */
+export function staysFor(stays: EnterFacts["stays"]): number {
+  return typeof stays === "number" ? stays : DEFAULT_STAY_MS;
+}
+
+/** A scene's rhythm: smooth, or everything in it a step at a time. The engine's `step`. */
+export type SceneRhythm = "smooth" | "steps";
+
+export const SCENE_RHYTHM_OPTIONS: Array<{ label: string; value: SceneRhythm }> = [
+  { label: "Smooth", value: "smooth" },
+  { label: "In steps", value: "steps" },
+];
+
+export const SCENE_RHYTHM_FR: Record<SceneRhythm, string> = {
+  smooth: "Fluide",
+  steps: "Par à-coups",
+};
+
+/** The Rhythm row's value: `step` is 0 for a smooth scene and `null` for a mixed selection. */
+export function sceneRhythm(step: number | null): SceneRhythm | null {
+  if (step === null) return null;
+  return step > 0 ? "steps" : "smooth";
+}
+
+/** What "In steps" writes first: on twos, the beat a cut-out film moves on. */
+export const SCENE_STEP_PICTURES = 2;
+
+/** How many pictures of the video a step lasts, as its field takes it. */
+export const SCENE_STEP_RANGE = { min: 1, max: MAX_SCENE_STEP, step: 1 } as const;
+
+/** What a pick in the Rhythm row writes: no step for Smooth, and the step it has or two. */
+export function rhythmStep(choice: SceneRhythm, step: number | null): number {
+  if (choice === "smooth") return 0;
+  return step !== null && step > 0 ? step : SCENE_STEP_PICTURES;
+}
+
+/** What was typed as a step, in whole pictures — or null when it is not a number. */
+export function readStep(typed: string): number | null {
+  const pictures = Number(typed.replace(",", "."));
+  if (typed.trim() === "" || !Number.isFinite(pictures)) return null;
+  return Math.min(Math.max(Math.round(pictures), SCENE_STEP_RANGE.min), SCENE_STEP_RANGE.max);
+}
+
+/**
+ * The line under the step's field: what a step comes to, in the engine's own milliseconds
+ * (`scene.stepMs` — nothing here knows how many pictures a second the video has). `null`
+ * for a smooth scene, and for scenes that differ.
+ */
+export function stepSays(
+  step: number | null,
+  stepMs: number | null,
+  words: CutOutWords = CUT_OUT_WORDS,
+): string | null {
+  if (step === null || step <= 0 || stepMs === null) return null;
+  return words.step.says(step, Math.round(stepMs));
 }
 
 /**

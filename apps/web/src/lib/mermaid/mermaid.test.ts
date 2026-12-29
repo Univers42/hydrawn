@@ -79,6 +79,37 @@ describe("skeletonToElements", () => {
     );
   });
 
+  it("keeps how hard a stroke was pressed, when there is one pressure for each point", () => {
+    // A stroke that carries its own width (`docs/reference/drawing.md`): a sketch may say
+    // a marker's line — every pressure 1 — or one that swells and thins.
+    const points: [number, number][] = [
+      [0, 0],
+      [10, -20],
+      [40, 5],
+    ];
+    const pressed = (pressures: unknown) =>
+      skeletonToElements({
+        elements: [{ type: "freedraw", x: 0, y: 0, points, pressures: pressures as number[] }],
+      })[0]!;
+    expect(pressed([1, 1, 1]).pressures).toEqual([1, 1, 1]);
+    expect(pressed([0.2, 0.6, 1]).pressures).toEqual([0.2, 0.6, 1]);
+    // What no pen could press is the nearest it could, as the engine reads one.
+    expect(pressed([-1, 0.5, 7]).pressures).toEqual([0, 0.5, 1]);
+    // Not one for each point, or not numbers: a stroke with none, drawn as a mouse's.
+    for (const astray of [[1, 1], [1, 1, 1, 1], [1, "1", 1], [1, Number.NaN, 1], "hard", []]) {
+      expect("pressures" in pressed(astray), JSON.stringify(astray)).toBe(false);
+    }
+    // And never on a stroke that said nothing, or on anything that is not a stroke.
+    const [plain, line] = skeletonToElements({
+      elements: [
+        { type: "freedraw", x: 0, y: 0, points },
+        { type: "line", x: 0, y: 0, points, pressures: [1, 1, 1] },
+      ],
+    });
+    expect("pressures" in plain!).toBe(false);
+    expect("pressures" in line!).toBe(false);
+  });
+
   it("says which element each named skeleton became, when asked", () => {
     // For a caller that has to find its own shapes afterwards: the AI's exact insert
     // (`ai/aiTools.ts`) names shapes already on the board beside ones it is adding.
