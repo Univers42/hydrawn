@@ -105,6 +105,10 @@ dock is the tool bar alone. With a drawing tool in hand and nothing selected, th
 colour rows act on the _next_ shape — the engine's own next style, the way Excalidraw's
 canvas properties work — so a thumb can pick a look before it draws one.
 
+**The eraser's row** (`DrawEraserOptions.svelte`, `layout="strip"`) takes the strip's place
+while the eraser is in hand: its sizes, and nothing else. The eraser clears the selection
+and is not a drawing tool, so the style strip is never there with it. `eraser.md`.
+
 ## Animate and Scene
 
 **DESIGN, ours** — the oracle animates nothing, so there is no row of its to port. The
@@ -376,6 +380,7 @@ desktop has always had.
 | the form factor      | `apps/web/src/lib/draw-chrome/formFactor.ts` (+ its test)                           |
 | the bottom bar       | `apps/web/src/lib/draw-chrome/DrawMobileToolbar.svelte`, plan in `mobileToolbar.ts` |
 | the style strip      | `apps/web/src/lib/draw-chrome/DrawMobileActions.svelte`, plan in `mobileActions.ts` |
+| the eraser's row     | `apps/web/src/lib/draw-chrome/DrawEraserOptions.svelte` (`eraser.md`)               |
 | the gestures         | `apps/web/src/lib/draw-chrome/touchGesture.ts` (+ its test)                         |
 | the touch wiring     | `DrawSurface.svelte` — the capture-phase listeners on the canvas host               |
 | the tablet's panel   | `apps/web/src/lib/draw-chrome/DrawTabletActions.svelte`, plan in `tabletActions.ts` |

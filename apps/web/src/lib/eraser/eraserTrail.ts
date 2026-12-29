@@ -37,6 +37,17 @@ export class EraserTrail {
     this.onUpdate = options.onUpdate;
   }
 
+  /**
+   * How wide the trail is at full strength, from now on — the next frame included.
+   *
+   * The width is the eraser's: the engine's `eraserSize()`, handed straight here
+   * (`eraserOptions.ts`), so the streak a sweep leaves is as wide as what the sweep takes.
+   * Anything that is not a positive number is ignored.
+   */
+  setSize(size: number): void {
+    if (Number.isFinite(size) && size > 0) this.size = size;
+  }
+
   /** Start a new stroke at (x, y). */
   start(x: number, y: number): void {
     this.points = [];

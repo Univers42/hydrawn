@@ -179,8 +179,10 @@ jobs:
     name: Browser tests
     runs-on: ubuntu-latest
     # The suite alone ran 14.4-19.9 min on main (Sept 2026) and 19.3 min on run 38574584839,
-    # which 20 cut at 20m10s: the ceiling, not a test, decided the verdict.
-    timeout-minutes: 30
+    # which 20 cut at 20m10s: the ceiling, not a test, decided the verdict. It did again at
+    # 30: on 2026-12-28 the three steps took 25m25s on run 52367261339 and, on the same
+    # commit, 30m02s on run 52367271341 — every step green, the job cancelled.
+    timeout-minutes: 45
     # The specs drive the real engine through a real wheel, so they need the real WASM.
     # Nothing else: every spec stubs /v1/** and the board route falls back to an empty
     # scene, so there is no API and no Mongo here on purpose — a browser test that talks
