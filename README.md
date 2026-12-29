@@ -195,3 +195,9 @@ not handle (parameter properties, enums) instead of letting it fail at container
   lint, format, 66 unit tests, 25 integration tests — is green today.
 - Board titles are not editable after creation, and there is no export path (the engine has SVG/JSON
   export; nothing surfaces it yet).
+
+## Licence
+
+Hydrawn is released under the MIT licence: see [`LICENSE`](LICENSE). The engine submodule
+carries its own `LICENSE`, also MIT. The fonts the web app ships keep their own licences,
+recorded in `apps/web/static/fonts/LICENSES.md`.
