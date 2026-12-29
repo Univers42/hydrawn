@@ -62,7 +62,8 @@ function setup(options: { cancelAfter?: number } = {}) {
     cameraFor: (index) => ({ x: -index * 1000, y: 0, scale: 1 }),
     viewport: () => ({ width: 800, height: 600 }),
     setCamera: (camera) => void log.push(`camera ${Math.round(camera.x)}`),
-    show: (frameId, tMs) => void log.push(`show ${frameId} ${Math.round(tMs)}`),
+    // All three, as the engine is given them: the show's clock after the `@`.
+    show: (...said) => void log.push(`show ${said[0]} ${Math.round(said[1])} @${said[2]}`),
     clear: vi.fn(() => void log.push("clear")),
     painted: async (moved) => void log.push(moved ? "painted after a move" : "painted"),
     take: async (timestampMs, durationMs) => {
@@ -86,15 +87,16 @@ describe("renderVideo", () => {
     const result = await renderVideo(TWO, 10, deps);
     expect(log).toEqual([
       "camera 0",
-      "show one 0",
+      "show one 0 @0",
       "painted after a move",
       "take 0+100",
       // The same scene, the same camera: it is not set again, and nothing has to settle.
-      "show one 100",
+      "show one 100 @100",
       "painted",
       "take 100+100",
       "camera -1000",
-      "show two 0",
+      // A new scene starts at its own 0; the show's clock is the frame's time in the video.
+      "show two 0 @200",
       "painted after a move",
       "take 200+100",
       "clear",
@@ -111,9 +113,10 @@ describe("renderVideo", () => {
     await renderVideo(flying, 10, deps);
     // After the first scene's one frame, everything shown is scene two with nothing drawn.
     const shown = log.filter((line) => line.startsWith("show"));
-    expect(shown[0]).toBe("show one 0");
+    expect(shown[0]).toBe("show one 0 @0");
     expect(shown.length).toBeGreaterThan(3);
-    expect(shown.slice(1).every((line) => line === "show two 0")).toBe(true);
+    // The scene waits at 0 all the way, and the show goes on: a frame's worth a picture.
+    expect(shown.slice(1)).toEqual(shown.slice(1).map((_, i) => `show two 0 @${(i + 1) * 100}`));
 
     const xs = log
       .filter((line) => line.startsWith("camera"))
@@ -123,6 +126,39 @@ describe("renderVideo", () => {
     // The flight pulls back on the way, so the cameras between are not on a straight
     // line: only that there are some is asserted, and that each is its own.
     expect(new Set(xs).size).toBeGreaterThan(3);
+  });
+
+  it("gives every picture the show's clock of the frame it is taken as, flights included", async () => {
+    const flying: PlayerScene[] = [
+      { frameId: "one", drawMs: 100, holdMs: 100, transition: "fly" },
+      { frameId: "two", drawMs: 100, holdMs: 100, transition: "cut" },
+      { frameId: "three", drawMs: 0, holdMs: 200, transition: "fly" },
+    ];
+    const { deps, log } = setup();
+    await renderVideo(flying, 10, deps);
+    const clocks = log.filter((line) => line.startsWith("show")).map((line) => line.split("@")[1]);
+    const stamps = log
+      .filter((line) => line.startsWith("take"))
+      .map((line) => line.slice(5).split("+")[0]);
+    expect(clocks.length).toBeGreaterThan(6);
+    expect(clocks, "the clock a picture is shown at is the time it is taken as").toEqual(stamps);
+    // It never starts again: not at the second scene, not after the flight, not at a cut.
+    expect(clocks.map(Number)).toEqual(clocks.map((_, i) => i * 100));
+  });
+
+  it("shows the same pictures the second time through: a GIF is rendered twice", async () => {
+    const flying: PlayerScene[] = [
+      { frameId: "one", drawMs: 100, holdMs: 100, transition: "fly" },
+      { frameId: "two", drawMs: 100, holdMs: 100, transition: "fly" },
+    ];
+    const first = setup();
+    await renderVideo(flying, 10, first.deps);
+    // The same plugs again, as `boardExport.ts` does for the palette and then the frames.
+    const again = [...first.log];
+    first.log.length = 0;
+    await renderVideo(flying, 10, first.deps);
+    expect(first.log).toEqual(again);
+    expect(again.filter((line) => line.startsWith("show")).length).toBeGreaterThan(4);
   });
 
   it("reports how far it is, ending at the whole", async () => {

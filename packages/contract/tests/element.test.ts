@@ -869,6 +869,59 @@ describe("rig: a joint, what it is pinned to, and what it does once", () => {
     }
   });
 
+  it("carries what a cut stroke keeps of the stroke it was, either end or both", () => {
+    // Stripped, the two pieces of an arm cut at its elbow would each be inked as a stroke
+    // of its own after a reload, and the cut would show as a nick.
+    expect(contract.MAX_CUT_SAMPLES, "MAX_CUT_SAMPLES").toBe(2);
+    for (const cut of [
+      { before: [[-35, 0]] },
+      { after: [[120, 0.5]] },
+      {
+        before: [
+          [-35, 0],
+          [-15, 0],
+        ],
+        after: [
+          [45, 0],
+          [65, -2.25],
+        ],
+      },
+    ]) {
+      const parsed = drawElementSchema.safeParse({ ...shape, cut });
+      expect(parsed.success, JSON.stringify(cut)).toBe(true);
+      if (parsed.success) expect(parsed.data.cut, JSON.stringify(cut)).toEqual(cut);
+    }
+    expect("cut" in drawElementSchema.parse(shape), "never added").toBe(false);
+  });
+
+  it("refuses a cut whose samples are not places, or are more than two", () => {
+    for (const cut of [
+      { before: [] },
+      { after: [] },
+      { before: [[1]] },
+      { before: [[1, 2, 3]] },
+      { before: [[1, "2"]] },
+      { before: [[Number.NaN, 2]] },
+      { after: [[1, Number.POSITIVE_INFINITY]] },
+      {
+        after: [
+          [1, 2],
+          [3, 4],
+          [5, 6],
+        ],
+      },
+      { before: [1, 2] },
+      { before: null },
+      [[1, 2]],
+      "elbow",
+      null,
+    ]) {
+      expect(drawElementSchema.safeParse({ ...shape, cut }).success, JSON.stringify(cut)).toBe(
+        false,
+      );
+    }
+  });
+
   it("carries acts through, whole or as their time alone, in the order written", () => {
     const acts = [
       { at: 0 },

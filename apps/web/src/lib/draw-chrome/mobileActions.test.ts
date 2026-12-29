@@ -68,13 +68,36 @@ describe("mobileActionBarPlan", () => {
       "text",
       "figure",
       "opacity",
+      "animate",
+      "scene",
       "layer actions",
     ]);
   });
 
   it("shows only what a plain rectangle needs", () => {
-    const plan = mobileActionBarPlan(360, rectangle);
+    // What the engine says of a rectangle: it can be animated, and it is no scene.
+    const plan = mobileActionBarPlan(360, { ...rectangle, scene: false });
     expect(plan.left).toEqual([
+      "stroke",
+      "background",
+      "shape properties",
+      "opacity",
+      "animate",
+      "layer actions",
+    ]);
+  });
+
+  it("gives a scene its own button and no Animate: a frame does not enter, its children do", () => {
+    // Ours, not the oracle's, which animates nothing: the two sit after the look and
+    // before the layer actions, so the oracle's own order is unbroken around them.
+    const frame: ShapeActions = { ...rectangle, animate: false, scene: true };
+    const plan = mobileActionBarPlan(360, frame);
+    expect(plan.left).toContain("scene");
+    expect(plan.left).not.toContain("animate");
+    expect(plan.left.indexOf("scene")).toBeLessThan(plan.left.indexOf("layer actions"));
+
+    const neither: ShapeActions = { ...rectangle, animate: false, scene: false };
+    expect(mobileActionBarPlan(360, neither).left).toEqual([
       "stroke",
       "background",
       "shape properties",

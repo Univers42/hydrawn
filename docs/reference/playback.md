@@ -41,15 +41,19 @@ clock and nothing else, as it does for the presentation's flight.
 | the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
 | painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
 | the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
-| the clock: play, pause, on to the next scene                                 | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
-| the rows                                                                     | `DrawInspector.svelte` › Animate, Scene; `inspector.ts`            |
+| the two clocks: play, pause, on to the next scene                            | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
+| the rows                                                                     | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`           |
+| the rows on a phone and a tablet                                             | the same two, through `ShapeActionRows.svelte` (`mobile.md`)       |
 
-`engine.setPlayback(frameId, tMs)` shows a scene as it looks `tMs` after it began. (A third
-argument, `showMs`, is the show's own clock: it runs what loops and draws nothing in —
-`docs/reference/motion.md` › "Two clocks".)
+`engine.setPlayback(frameId, tMs, showMs)` shows a scene as it looks `tMs` after it began,
+`showMs` after the show did. The third is the show's own clock: it runs what loops and
+draws nothing in (`docs/reference/motion.md` › "Two clocks"). The player and the export
+both hand it on ("Playing", "Export" below).
 **It writes nothing**: no element changes, no step of undo, no event, nothing synced or
 saved. It is session state like the eraser's marks, and painted the same way: a revision
-the cached layer is keyed on (`render/scroll.rs` › `chrome_digest`). `clearPlayback()` ends
+the cached layer is keyed on (`render/scroll.rs` › `chrome_digest`). What is coming in and
+what moves is painted afresh at each moment over two kept layers of what stands still
+(`docs/reference/rendering.md` › "While a show is on"). `clearPlayback()` ends
 it. What has arrived is not in the reveal map at all and is painted as it always is, so a
 scene at its end is the scene, byte for byte.
 
@@ -134,6 +138,9 @@ back and forth across it uncovers it, as a coin does a scratch card.
 - **The box is the one it rests in**, turned or not, and six units and a line's width over
   on every side, so the last pass leaves no edge of a line still covered. It does not
   travel (`travels` is false for it), and its motion does not begin until it has arrived.
+  The marks are laid across the box **where it is drawn**: of the entrances it is the one
+  that does not go with what a thing is pinned to (`docs/reference/rig.md` › "Known
+  limits").
 
 ### The pace
 
@@ -244,17 +251,48 @@ geometry; a part of it is a different path every frame for the second an entranc
 
 ## Playing
 
-`ScenePlayer` (`scenePlayer.ts`) is the presentation with the next step taken for her:
+`ScenePlayer` (`scenePlayer.ts`) is the presentation with the next step taken for her. It
+keeps **two clocks** and reads both in one loop, a frame at a time:
 
-1. It empties a scene **before** the camera gets there, so nothing is drawn on arrival.
-2. The clock does not run during the flight, so a long flight eats none of the drawing.
-3. It shows the scene at each frame, holds it, and goes on the way the scene says.
-4. At the end the last scene stays, drawn as it is.
+- the **scene's**, which starts when the camera lands on a scene: what has been drawn, who
+  has arrived;
+- the **show's**, which starts at Play and at nothing after: what every looping motion
+  runs from, through every scene and every flight (`motion.md` › "Two clocks").
+
+1. It empties a scene **before** the camera gets there — `show(frame, 0, showMs)` — so
+   nothing is drawn on arrival.
+2. **During the flight the scene's clock stands at 0 and the show's goes on.** A long
+   flight eats none of the drawing, and the loop keeps showing the scene being flown to,
+   empty, once a frame — so a cloud of the scene before, which is whole and still on
+   screen, keeps drifting under the moving camera and is where it had got to when the
+   next scene begins. It has not gone back to where its drift starts.
+3. On landing the time up to that frame is the show's, and the scene's clock starts from
+   it. It shows the scene at each frame, holds it, and goes on the way the scene says.
+4. **Pause stops both clocks**, during a flight too, and the time paused is in neither.
+5. **At the end the last moment stays.** The player shows the scene at exactly the moment
+   its hold ran out and stops: an arm an act raised is still up, a cloud is where it had
+   got to, nothing ticks. It is still a show — the engine is still playing — until she
+   leaves it or plays again: Exit, a step by hand and Stop are what call `clearPlayback`
+   and put the board back as it is drawn. (The show used to be cleared at its last frame,
+   so every pose dropped and every loop snapped back just as the video ended.)
+
+One loop, never two: only `arm` asks for a frame, and asks for none while one is asked
+for — a landing inside `goTo` (a cut, reduced motion, a scene with no place) and the loop
+armed for the flight would otherwise be two loops, of which Pause could stop one. A flight
+that is **cut short** never says it landed (`camera.ts` › `animateCamera`'s `cancel` calls
+nothing), so whoever cuts one short tells the player: a window resized mid-flight puts
+the camera on the slide and calls `ScenePlayer.arrive()`.
 
 **▶ Play** is in the panel's Scenes section and on the presentation bar, which also pauses
-it. A step by hand (an arrow key, Next) takes the show back from the player.
+it. A step by hand (an arrow key, Next, a slide's number typed) takes the show back from
+the player, and the board is as it is drawn again.
+**Play this scene**, at the foot of the Animate section, hands the same player the one
+scene the selection is in and plays it where it stands — no presenting and no camera — so
+a thing's entrance, motions and acts can be checked from the panel
+(`docs/reference/rig.md` › "Play this scene").
 **Record the video**, in the Video section, plays from the first scene, records, and stops
-by itself when the last scene has had its hold.
+by itself when the last scene has had its hold. It films the board, so the show's clock in
+a take is the player's; nothing in `recording/` knows of either clock.
 
 ## Flipbook
 
@@ -296,6 +334,11 @@ video — a moment of a scene, or a point on the camera's flight between two —
 `renderVideo` puts each on the board, waits for it to be painted, and takes it, however long
 that takes. Every frame is exactly `1/fps` apart, and the file is the same on every machine.
 
+**The show's clock in an export is the frame's own time in the video**: `n / fps` for the
+nth picture, a flight's pictures included (`renderVideo`, `taken * step`). It is read off
+the count and off no clock, so what loops goes on through a scene change and a flight as
+it does when played, and the same shots are the same pictures every time they are rendered.
+
 | what                                                                | where                   |
 | ------------------------------------------------------------------- | ----------------------- |
 | every picture of the video, and the loop that takes them            | `export/videoExport.ts` |
@@ -309,7 +352,9 @@ that takes. Every frame is exactly `1/fps` apart, and the file is the same on ev
   live recorder's WebM cannot promise (`docs/reference/recording.md`).
 - **GIF** is 10 frames a second and at most 480 wide. It is rendered twice — once to count the
   colours, once to write the frames with them — so a long video is never held in memory as
-  pixels.
+  pixels. The two passes are the same pictures because nothing is carried from one to the
+  next: each picture is told its scene, its moment and its place in the video, all three
+  from the plan (`videoExport.test.ts` › "shows the same pictures the second time through").
 - **After the camera moves, a shot waits.** The engine paints a moving camera quickly and
   comes back for the full picture once it is still (`docs/reference/rendering.md`), so a
   shot after a move waits for that second paint.
@@ -327,18 +372,27 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
 - **No pen and no hand.** Nothing follows the tip of the line being drawn.
-- **A character moves, but does not act.** Once drawn a thing can sway, bob, swing or dance
-  for as long as its scene is held (`docs/reference/motion.md`): a loop, not a performance.
-  A change of pose is still a flipbook, a frame at a time.
+- **Pause does not stop a camera already on its way.** The flight is the presentation's
+  (`animateCamera`), which can be cancelled and not held: paused mid-flight, both clocks
+  stop and nothing on the board moves, and the camera glides on and lands on the empty
+  scene, which waits for Play.
+- **A played show and its export are not the same length.** The clocks are handed to the
+  engine the same way, but the timelines differ: an export has no flight into its first
+  scene and its flights are a whole number of frames, where a played flight takes the time
+  it takes. So a loop is at another point of its cycle at a given scene's start in the two
+  — it never starts again in either.
+- **A character acts by a pose at a time.** What happens once — an arm that rises and
+  stays — is an act (`docs/reference/rig.md`); a drawing that changes shape from one
+  moment to the next is still a flipbook, a frame at a time.
 - **No sound.** A voice is recorded over a play with the recorder's microphone
   (`docs/reference/recording.md`), not stored with the scenes.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
   plays as a cut, and the panel offers Fly and Cut.
 - **The scene list shows every flipbook frame as a scene of its own.** A run of them is
   not folded into one row.
-- **A phone and a tablet have no Animate or Scene rows yet.** Their compact style chrome
-  (`docs/reference/mobile.md`) does not carry them; a board animated on a desktop still
-  plays there.
+- **A phone and a tablet have the Animate and Scene rows in a simpler form**
+  (`docs/reference/mobile.md` › "Animate and Scene"): the first motion and an act's turn.
+  The flipbook buttons and "Play this scene" are the desktop's.
 - **Record the video is the live recorder's**: a slow computer records a slow video. The
   export above is the one that is the same everywhere.
 - **No MP4 from the export.** A browser's `VideoEncoder` gives H.264 frames, but an MP4's
@@ -367,8 +421,15 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - `e2e/flipbook.spec.ts` — the buttons; ink where the frame before would be, and none with
   the onion skin off.
 - `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added.
-- `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock.
-- `apps/web/…/export/*.test.ts` — the plan of shots, the loop's order and its cancelling;
+- `apps/web/…/scenePlayer.test.ts` — every state of the player with a fake clock, each
+  `show` recorded with all three of its arguments: the show's clock from Play through the
+  flights and the scene changes and never from 0 again; one loop, landed or flying or
+  landed at once; the landing frame's time given to the show; both clocks stopped by a
+  pause, in a flight too; the last moment shown at the end, exactly, with nothing cleared
+  and nothing armed; `stop` clearing; a flight cut short landed by `arrive`.
+- `apps/web/…/export/*.test.ts` — the plan of shots, the loop's order and its cancelling,
+  the show's clock of every picture as its place in the video, and a second render of the
+  same plan showing the same pictures;
   a GIF read back pixel for pixel through a full code table; a WebM walked as the tree it
   claims to be, its cues pointing at its clusters.
 - `e2e/videoExport.spec.ts` — a `<video>` plays the WebM at the length its scenes say and
@@ -376,7 +437,14 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   export keeps nothing.
 - `e2e/playback.spec.ts` — the rows write and read back; while paused an element that has
   not begun has no ink on the canvas; the drawing is untouched by a play; Record the video
-  ends by itself with a take kept.
+  ends by itself with a take kept. And the clocks, read off the canvas through a real
+  flight: a cloud that drifts in the first of two scenes never jumps at the scene change,
+  is still moving while the camera flies, stands still while paused, and through the
+  second scene is somewhere other than where a clock started again there would have it;
+  and at the end of a show an arm an act raised is still up after the hold is over, until
+  the show is left.
+- `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` — the Animate and Scene rows on a phone and a
+  tablet write the same fields, and a joint is placed by a tap.
 - `engine/…/tests/ci_drawn_in.rs` — the marker's sweeps (nothing, growing, all), a
   hatching by length, a coloured freehand loop filled and an open one never, at depth, and
   in the SVG. `ci_playback.rs` — a label written after its shape, the path's order, later

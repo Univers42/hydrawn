@@ -11,6 +11,10 @@
    * The groups are the oracle's: the shape rows that travel together
    * (`CombinedShapeProperties`), the arrow's own, the typing's, and the selection's
    * actions (`CombinedExtraActions`) — `Actions.tsx@1118751f:226-588`.
+   *
+   * Two groups are ours, since the oracle animates nothing: `animate` and `scene`. They
+   * are the desktop panel's own components (`AnimateRows.svelte` in its `simple` form,
+   * `SceneRows.svelte`), mounted here and not written again.
    */
   import type { DrawElementStyle, SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -18,6 +22,9 @@
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorIconRow from "./InspectorIconRow.svelte";
+  import AnimateRows from "./AnimateRows.svelte";
+  import SceneRows from "./SceneRows.svelte";
+  import type { AnimateHost } from "./animateRows.ts";
   import {
     ARROW_TYPES,
     EDGES,
@@ -41,7 +48,8 @@
   import { ARROWHEAD_KINDS, ARROWHEAD_GLYPH, ARROWHEAD_LABEL } from "./menu.ts";
 
   /** The group of rows to draw. */
-  type ActionSection = "shape" | "arrow" | "text" | "figure" | "opacity" | "actions";
+  type ActionSection =
+    "shape" | "arrow" | "text" | "figure" | "opacity" | "actions" | "animate" | "scene";
 
   let {
     section,
@@ -51,6 +59,7 @@
     onApply,
     onPreview,
     run,
+    animate,
   }: {
     section: ActionSection;
     summary: SelectionStyle;
@@ -63,6 +72,8 @@
     onPreview: (patch: StylePatch) => void;
     /** Runs an engine action and reads the panel back. */
     run: (action: (engine: DrawEngine) => void) => void;
+    /** The picking and the pose, for the `animate` group: the board's holder has them. */
+    animate?: AnimateHost | undefined;
   } = $props();
 
   const wrap = $derived(textWrap(summary));
@@ -434,6 +445,28 @@
         ]}
       />
     </InspectorRow>
+  {/if}
+{:else if section === "animate"}
+  <!--
+    Ours: the desktop's Animate rows in their simplest form. Where a joint goes, what a
+    thing is pinned to and where an act points are a tap on the board, which whoever holds
+    the board hears (`animate`); without one, those buttons ask nobody.
+  -->
+  {#if can.animate && summary.enter}
+    <AnimateRows
+      simple
+      enter={summary.enter}
+      wholeGroup={can.motionTogether}
+      {run}
+      picking={animate?.picking ?? null}
+      onPick={(request) => animate?.onPick(request)}
+      shownAct={animate?.shownAct ?? null}
+      onPreviewAct={(index, draft) => animate?.onPreviewAct(index, draft)}
+    />
+  {/if}
+{:else if section === "scene"}
+  {#if can.scene && summary.scene}
+    <SceneRows scene={summary.scene} {run} />
   {/if}
 {/if}
 

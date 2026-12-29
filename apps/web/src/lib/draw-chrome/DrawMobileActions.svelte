@@ -30,6 +30,7 @@
   import { colorRow, type ThemeMode } from "./inspector.ts";
   import { loadFontFamily } from "./fonts.ts";
   import { mostUsedCustomColors, type ColorKind } from "./colors.ts";
+  import type { AnimateHost } from "./animateRows.ts";
 
   let {
     summary,
@@ -39,6 +40,7 @@
     onApply,
     onPreview,
     run,
+    animate,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -48,10 +50,28 @@
     onApply: (patch: StylePatch) => void;
     onPreview: (patch: StylePatch) => void;
     run: (action: (engine: DrawEngine) => void) => void;
+    /** The picking and the pose of the Animate sheet, held by whoever holds the board. */
+    animate?: AnimateHost | undefined;
   } = $props();
 
   /** Which popover is open; one at a time. */
   let open = $state<StripItem | null>(null);
+  let sheet: HTMLDivElement | undefined = $state();
+
+  /**
+   * The Animate sheet's buttons that ask for a tap on the board. The sheet is over the
+   * board, so it shuts for the tap — and what the tap is for is not the sheet's to
+   * remember: it is `animate`'s, which is still there when the sheet is not.
+   */
+  const animateHost = $derived<AnimateHost | undefined>(
+    animate && {
+      ...animate,
+      onPick: (request) => {
+        animate.onPick(request);
+        open = null;
+      },
+    },
+  );
   /** Which colour picker is open — the strip's own, over the row. */
   let openPicker = $state<ColorKind | null>(null);
   /** The font list, which is a picker of its own. */
@@ -127,7 +147,10 @@
 
   function onWindowPointerDown(event: PointerEvent): void {
     const target = eventOrigin(event) as Node | null;
-    if (target && row?.contains(target)) return;
+    // A press on the row or in the open sheet is a press on its controls. The sheet is the
+    // row's sibling: unless it is spared too, it shuts under the finger and the control
+    // that was pressed is gone before its click.
+    if (target && (row?.contains(target) || sheet?.contains(target))) return;
     open = null;
     openPicker = null;
     openFont = false;
@@ -161,6 +184,8 @@
     text: "Text properties",
     figure: "Figure properties",
     opacity: "Opacity",
+    animate: "Animate",
+    scene: "Scene",
     "layer actions": "Layer actions",
   };
 
@@ -174,6 +199,8 @@
     text: "text",
     figure: "figure",
     opacity: "opacity",
+    animate: "motion",
+    scene: "scene",
     "layer actions": "sendToBack",
   };
 </script>
@@ -300,7 +327,7 @@
 </div>
 
 {#if open}
-  <div class="sheet draw-panel" role="dialog" aria-label={slotLabel[open]}>
+  <div class="sheet draw-panel" role="dialog" aria-label={slotLabel[open]} bind:this={sheet}>
     {#if open === "shape properties"}
       <ShapeActionRows section="shape" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "arrow properties"}
@@ -324,6 +351,19 @@
       <ShapeActionRows section="figure" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "opacity"}
       <ShapeActionRows section="opacity" {summary} {can} {engine} {onApply} {onPreview} {run} />
+    {:else if open === "animate"}
+      <ShapeActionRows
+        section="animate"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        animate={animateHost}
+      />
+    {:else if open === "scene"}
+      <ShapeActionRows section="scene" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "layer actions"}
       <ShapeActionRows section="actions" {summary} {can} {engine} {onApply} {onPreview} {run} />
       {#if plan.overflow.includes("duplicate")}
@@ -414,7 +454,8 @@
     z-index: 40;
   }
 
-  .sheet :global(.row:last-child) {
+  /* The sheet's own last row, not the last row of every group inside it. */
+  .sheet > :global(.row:last-child) {
     margin-bottom: 0;
   }
 

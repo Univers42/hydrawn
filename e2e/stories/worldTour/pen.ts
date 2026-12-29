@@ -13,12 +13,18 @@
  * A stroke can also be told how it **moves** once it is drawn (`docs/reference/motion.md`):
  * the pen only writes the word — `sway`, `flap`, `wave` — on the element. Where the thing is
  * at a moment is the engine's to work out, and nothing here computes a position in time.
+ *
+ * And it can be **rigged** (`docs/reference/rig.md`), with what a person sets in the Animate
+ * section of the panel and nothing that section cannot write: a **joint** — where it turns,
+ * a place in the scene, as a click is — what it is **pinned to**, how far it trails behind
+ * that, and **acts**: what it does once, at a time after it arrived. All of it is a few
+ * numbers on the element. No pose is worked out here.
  */
 
 export type Pt = readonly [number, number];
 
 export interface Entrance {
-  kind?: "draw" | "fade" | "pop" | "none" | "build" | "drop" | "slide" | "grow";
+  kind?: "draw" | "fade" | "pop" | "none" | "build" | "drop" | "slide" | "grow" | "scratch";
   speed?: "slow" | "normal" | "fast";
   with?: boolean;
 }
@@ -29,9 +35,43 @@ export interface Entrance {
  * is given, on a stroke or on a whole `together`.
  */
 export interface Motion {
-  kind: "sway" | "bob" | "drift" | "wave" | "swing" | "flap" | "dance" | "spin" | "pulse" | "boil";
+  kind:
+    | "sway"
+    | "bob"
+    | "drift"
+    | "wave"
+    | "swing"
+    | "flap"
+    | "dance"
+    | "spin"
+    | "pulse"
+    | "boil"
+    | "talk"
+    | "blink";
   speed?: "slow" | "normal" | "fast";
   amount?: "small" | "normal" | "big";
+  /** A share of its cycle it is ahead by, 0 to 1: the panel's "On the other beat" is 0.5. */
+  offset?: number;
+}
+
+/**
+ * Something a thing does **once**, and stays: the engine's `Act`. `at` is milliseconds
+ * after the thing itself arrived, `over` how long it takes (400 when not said), and the
+ * rest is where it ends up, **from as it was drawn** — an act that says nothing is "back to
+ * how it was drawn". `turn` is in degrees about its joint, clockwise; `dx`, `dy` are in the
+ * scene's own units, as every place the pen is given is.
+ */
+export interface Act {
+  at: number;
+  over?: number;
+  turn?: number;
+  dx?: number;
+  dy?: number;
+  scale?: number;
+  /** `false`: it is not there from `at` on, at once, until an act that does not say so. */
+  seen?: boolean;
+  /** It goes past its mark and settles. */
+  ease?: "bounce";
 }
 
 /** The most motions the engine reads off one element: its `MAX_MOTIONS`. */
@@ -66,11 +106,22 @@ export interface Ink {
   enter?: Entrance;
   /**
    * How this stroke moves by itself: an arm that swings, a wing that flaps. It turns about
-   * its **first** place — a limb is drawn from the shoulder out.
+   * its `joint` when it has one, and about its **first** place when it has none — a limb is
+   * drawn from where it is jointed.
    */
   motion?: Motion | readonly Motion[];
   /** Its opacity, 0 to 100. */
   opacity?: number;
+  /** Where it turns — a shoulder, a hip, a hinge: a place in the scene (`Pen.joint`). */
+  joint?: Pt;
+  /** What it is pinned to: when that moves, this goes with it. Wants a `joint`. */
+  pinnedTo?: StoryElement;
+  /** How long it trails behind what it is pinned to, in milliseconds. */
+  loose?: number;
+  /** What it does once (`Pen.acts`). */
+  acts?: readonly Act[];
+  /** After how long its acts start over, in milliseconds. Not said: once, and it stays. */
+  actsEvery?: number;
 }
 
 export const INK = "#1e1e1e";
@@ -123,6 +174,42 @@ function path(places: readonly Pt[], closed: boolean, sharp: boolean): [number, 
   const last = at(runs);
   out.push([last[0], last[1]]);
   return out;
+}
+
+/** How far apart the places round a soft corner are, in radians of the corner's turn. */
+const CORNER_STEPS = 5;
+
+/**
+ * The way round `corners` with every corner taken wide: each is left `radius` before it is
+ * reached and joined `radius` after it, along a curve between the two. Places close enough
+ * together that straight runs between them are a curve — which is how they are then drawn,
+ * so the engine finds no corner to keep (`docs/reference/playback.md` › "A freehand line
+ * keeps its corners") and a patch of colour is a soft patch.
+ */
+function rounded(corners: readonly Pt[], radius: number): Pt[] {
+  const count = corners.length;
+  const places: Pt[] = [];
+  corners.forEach((corner, index) => {
+    const before = corners[(index + count - 1) % count]!;
+    const after = corners[(index + 1) % count]!;
+    const towards = (other: Pt): Pt => {
+      const [dx, dy] = [other[0] - corner[0], other[1] - corner[1]];
+      const length = Math.hypot(dx, dy);
+      // Never more than half a side: two corners do not take the same stretch of it.
+      const reach = Math.min(radius, length / 2);
+      return [corner[0] + (dx / length) * reach, corner[1] + (dy / length) * reach];
+    };
+    const [from, to] = [towards(before), towards(after)];
+    for (let step = 0; step <= CORNER_STEPS; step += 1) {
+      const t = step / CORNER_STEPS;
+      const [a, b, c] = [(1 - t) * (1 - t), 2 * (1 - t) * t, t * t];
+      places.push([
+        a * from[0] + b * corner[0] + c * to[0],
+        a * from[1] + b * corner[1] + c * to[1],
+      ]);
+    }
+  });
+  return places;
 }
 
 /** One scene's worth of drawing, in the scene's own coordinates. */
@@ -265,6 +352,59 @@ export class Pen {
     return element;
   }
 
+  /** What `ink` says of a joint and of acts, on an element that is now where it is drawn. */
+  private rigged(element: StoryElement, ink: Ink): StoryElement {
+    if (ink.joint) this.joint(element, ink.joint, ink.pinnedTo, ink.loose);
+    if (ink.acts) this.acts(element, ink.acts, ink.actsEvery);
+    return element;
+  }
+
+  /**
+   * Gives `element` a **joint** at `at`, a place in the scene: what it turns about, when a
+   * motion or an act turns it. `to` is what it is **pinned to** there — when that moves,
+   * this goes with it, joint and all — and `loose` how many milliseconds it trails behind.
+   *
+   * What "Place its joint" and a click write (`docs/reference/rig.md`): the place, in the
+   * element's own coordinates — the space its points are in — and the id of what it is on.
+   * Which thing that is, is said here and not found: a script has no pointer to be under.
+   * Nothing is written by a pen in no scene, as for a motion.
+   */
+  joint(element: StoryElement, at: Pt, to?: StoryElement, loose?: number): void {
+    if (!this.moves) return;
+    const [px, py] = this.placed(at);
+    const joint: Record<string, unknown> = {
+      x: Math.round((px + this.left - element.x) * 100) / 100,
+      y: Math.round((py + this.top - element.y) * 100) / 100,
+    };
+    if (to) joint["to"] = to.id;
+    if (to && loose !== undefined && loose > 0) joint["loose"] = loose;
+    element["joint"] = joint;
+  }
+
+  /**
+   * What `element` does **once**, in the order it happens; `every`, when given, is after
+   * how many milliseconds it does it all again. What the panel's "What it does once" rows
+   * write, with a move said in the scene's units as everything else here is. What an act
+   * would say by saying nothing is not written, as the engine never writes it.
+   */
+  acts(element: StoryElement, acts: readonly Act[], every?: number): void {
+    if (!this.moves || acts.length === 0) return;
+    element["acts"] = [...acts]
+      .sort((one, other) => one.at - other.at)
+      .map((act) => {
+        const written: Record<string, unknown> = { at: act.at };
+        if (act.over !== undefined && act.over !== 400) written["over"] = act.over;
+        if (act.turn) written["turn"] = act.turn;
+        if (act.dx) written["dx"] = this.sized(act.dx);
+        if (act.dy) written["dy"] = this.sized(act.dy);
+        if (act.scale !== undefined && act.scale !== 1) written["scale"] = act.scale;
+        if (act.seen === false) written["seen"] = false;
+        if (act.ease) written["ease"] = act.ease;
+        return written;
+      });
+    if (every !== undefined) element["actsEvery"] = every;
+  }
+
   /** The pen's path as a hand follows it: a little off it, and never twice the same way. */
   private wobbled(points: readonly Pt[], wobble: number): [number, number][] {
     const [phaseX, phaseY] = [this.random() * 7, this.random() * 7];
@@ -308,7 +448,7 @@ export class Pen {
       Math.round((x - minX) * 100) / 100,
       Math.round((y - minY) * 100) / 100,
     ]);
-    return element;
+    return this.rigged(element, ink);
   }
 
   /** A line through `places`. */
@@ -322,10 +462,9 @@ export class Pen {
   }
 
   /**
-   * A limb with what is on the end of it — an arm and its hand — as **one** stroke: out
-   * along the limb, round the hand, and back the way it came. One stroke, because a stroke
-   * that swings is bent about its first place by the engine, and a hand drawn apart would
-   * be left in the air by the arm that carried it. And a closed one, ending where it began,
+   * A limb with what is on the end of it — a forearm and its hand — as **one** stroke: out
+   * along the limb, round the hand, and back the way it came. One stroke, so that a hand
+   * needs no pin of its own to stay on its wrist; and a closed one, ending where it began,
    * so the hand takes its colour: the way out and the way back enclose nothing.
    */
   limb(places: readonly Pt[], radius: number, ink: Ink = {}): StoryElement {
@@ -411,12 +550,21 @@ export class Pen {
       roundness: 8,
       strokeStyle: "dashed",
     });
-    return element;
+    return this.rigged(element, ink);
   }
 
   /** A patch of colour with no edge: a cheek, a shadow, a wash of sky. */
   wash(places: readonly Pt[], fill: string, ink: Ink = {}): StoryElement {
     return this.stroke(places, true, { stroke: "transparent", width: 1, ...ink, fill });
+  }
+
+  /**
+   * A patch of colour with no edge and **soft corners**: a stroke of highlighter, a piece
+   * of ground. `corners` are where it would turn if it were a block; each is taken
+   * `radius` wide.
+   */
+  patch(corners: readonly Pt[], radius: number, fill: string, ink: Ink = {}): StoryElement {
+    return this.wash(rounded(corners, radius), fill, { sharp: true, ...ink });
   }
 
   /** A round thing, `rx` by `ry` about `(cx, cy)`. */
@@ -470,14 +618,15 @@ export class Pen {
       textAlign: ink.align ?? "left",
       roughness: 0,
     });
-    return element;
+    return this.rigged(element, ink);
   }
 
   /**
    * A speech bubble with its tail towards whoever is speaking, and what they say in it.
    * The bubble is sized for the words; the words are written once the bubble is drawn.
+   * Answers the bubble itself: the round the words are in.
    */
-  say(x: number, y: number, words: string, towards: Pt, ink: { size?: number } = {}): void {
+  say(x: number, y: number, words: string, towards: Pt, ink: { size?: number } = {}): StoryElement {
     const size = ink.size ?? 26;
     const lines = words.split("\n");
     const textWidth = Math.max(...lines.map((line) => line.length)) * size * 0.55;
@@ -485,6 +634,7 @@ export class Pen {
     // An ellipse round a box is the box's half-sizes times the square root of two.
     const [rx, ry] = [(textWidth / 2) * 1.42 + 14, (textHeight / 2) * 1.42 + 10];
     const [cx, cy] = [x + rx, y + ry];
+    let bubble: StoryElement | null = null;
     this.together(`say-${this.count}`, () => {
       // The tail first, so the bubble's own white covers where it joins.
       const root: Pt = [
@@ -496,9 +646,10 @@ export class Pen {
         width: 3,
         sharp: true,
       });
-      this.round(cx, cy, rx, ry, { fill: "#ffffff", width: 3 });
+      bubble = this.round(cx, cy, rx, ry, { fill: "#ffffff", width: 3 });
       this.write(cx, cy - textHeight / 2, words, size, { align: "center" });
     });
+    return bubble!;
   }
 
   /**
@@ -509,15 +660,17 @@ export class Pen {
     const width = words.length * size * 0.6 + 28;
     const height = size * 1.25 + 14;
     this.together("tag", () => {
-      this.wash(
+      // One pass of a highlighter: a little askew, and round at both ends.
+      this.patch(
         [
           [x, y + 4],
           [x + width, y],
           [x + width - 4, y + height],
           [x + 6, y + height - 3],
         ],
+        height * 0.42,
         "#fff3bf",
-        { sharp: true, ...ink },
+        ink,
       );
       this.write(x + 14, y + 7, words.toUpperCase(), size, { stroke: "#e03131" });
     });

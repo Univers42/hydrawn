@@ -237,24 +237,41 @@ async function inkAndBlue(page: Page, region: Box): Promise<{ ink: Seen; blue: S
 }
 
 interface Caches {
-  redraws: number;
   pathCacheLen: number;
   pathCacheMisses: number;
   shapeCacheLen: number;
   shapeCacheMisses: number;
 }
 
-/** What the painter has kept, and how often it had to build what it did not have. */
+/** What the frames have cost: how many there were, what they painted, what they kept. */
+interface Painted {
+  frames: number;
+  /** Frames that painted a kept layer again. */
+  redraws: number;
+  /** Elements painted, over all of the frames. */
+  elements: number;
+}
+
+/**
+ * What the painter has kept and how often it had to build what it did not have; and
+ * beside it what its frames painted.
+ */
 const caches = (page: Page) =>
   page.evaluate(() => {
-    const rendering = window.__drawEngine!.debugSnapshot().rendering as unknown as Caches;
-    return {
-      redraws: rendering.redraws,
+    const rendering = window.__drawEngine!.debugSnapshot().rendering as unknown as Caches &
+      Painted & { elementsPaintedTotal: number };
+    const kept: Caches = {
       pathCacheLen: rendering.pathCacheLen,
       pathCacheMisses: rendering.pathCacheMisses,
       shapeCacheLen: rendering.shapeCacheLen,
       shapeCacheMisses: rendering.shapeCacheMisses,
     };
+    const painted: Painted = {
+      frames: rendering.frames,
+      redraws: rendering.redraws,
+      elements: rendering.elementsPaintedTotal,
+    };
+    return { kept, painted };
   });
 
 /** `count` moments of the scene from `from`, `step` ms apart, one a frame as the player does. */
@@ -543,15 +560,27 @@ test("what a motion reshapes is built for its moment and kept nowhere: a hundred
   await play(page, held + 16.7, 100, 16.7);
   const after = await caches(page);
 
-  expect(after.redraws - before.redraws, "every one of them was painted").toBeGreaterThan(90);
+  // Each moment is a frame, and each frame paints the three that wave — from the points
+  // of that moment — over a kept picture of the box that stands still
+  // (`docs/reference/rendering.md` › "While a show is on").
+  const moments = after.painted.frames - before.painted.frames;
+  expect(moments, "every one of them was painted").toBeGreaterThan(90);
+  expect(
+    after.painted.elements - before.painted.elements,
+    "the three that wave at every moment, and never the box that stands still",
+  ).toBe(3 * moments);
+  expect(
+    after.painted.redraws - before.painted.redraws,
+    "what stands still is kept: no moment painted it again",
+  ).toBe(0);
   expect(
     differing(await picture(page, inside(SCENE, 4)), pictureBefore),
     "and the picture is another one",
   ).toBeGreaterThan(200);
   expect(
-    { ...after, redraws: 0 },
+    after.kept,
     "a path or a shape built for one moment was kept, or looked for in a cache",
-  ).toEqual({ ...before, redraws: 0 });
+  ).toEqual(before.kept);
 });
 
 test("a thing that is scratched out is whole where the scribble has been and paper where it has not, never a tint of itself, and a group is uncovered as one", async ({

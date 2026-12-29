@@ -103,6 +103,13 @@ declare global {
       /** Places a scene document's elements as the Mermaid dialog's Insert does. */
       insertJson(json: string, at?: { x: number; y: number }): boolean;
       zoomToFitSelection(): void;
+      /** Fits the whole drawing in the view, as the zoom bar's button does. */
+      zoomToFit(): void;
+      /**
+       * Shows a scene `tMs` after it began, `showMs` after the show did; with no `showMs`
+       * the scene's clock runs the loops too (`docs/reference/motion.md` › "Two clocks").
+       */
+      setPlayback(frameId: string, tMs: number, showMs?: number): void;
       clearSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
       canConvertSelection(): boolean;
@@ -179,6 +186,8 @@ export interface SceneElement {
   }[];
   /** Milliseconds after which its acts start over. */
   actsEvery?: number;
+  /** What a stroke cut at a joint keeps of the stroke it was: the samples past each cut end. */
+  cut?: { before?: [number, number][]; after?: [number, number][] };
   scene?: { hold?: number; transition?: string; instant?: boolean; after?: string };
   /** Arrows only: the shape each end is attached to. */
   startBinding?: string | null;

@@ -7,11 +7,17 @@ const SCENES: PlayerScene[] = [
   { frameId: "three", drawMs: 0, holdMs: 300, transition: "fly" },
 ];
 
-function setup() {
+/**
+ * `atOnce`: the camera is there inside `goTo`, as it is for a cut, for reduced motion and
+ * for a scene with no place on the board.
+ */
+function setup(options: { atOnce?: boolean } = {}) {
   let now = 0;
   const frames = new Map<number, () => void>();
   let handle = 0;
-  const shown: Array<[string, number]> = [];
+  // All three, as the engine is given them: a player that drops the show's clock on the
+  // way is a red test here, where the type alone would let it through.
+  const shown: Array<[frameId: string, tMs: number, showMs: number | undefined]> = [];
   const moves: Array<{ index: number; cut: boolean; land: () => void }> = [];
   const states: PlayerState[] = [];
   const clear = vi.fn();
@@ -22,8 +28,11 @@ function setup() {
       return handle;
     },
     caf: (id) => void frames.delete(id),
-    goTo: (index, cut, land) => moves.push({ index, cut, land }),
-    show: (frameId, tMs) => shown.push([frameId, tMs]),
+    goTo: (index, cut, land) => {
+      moves.push({ index, cut, land });
+      if (options.atOnce) land();
+    },
+    show: (...said) => shown.push([said[0], said[1], said[2]]),
     clear,
     onChange: (state) => states.push(state),
   });
@@ -43,6 +52,8 @@ function setup() {
       frames.clear();
       due.forEach((run) => run());
     },
+    /** Time passes and no frame has run yet: the flight's own frame comes first. */
+    wait: (ms: number) => void (now += ms),
     pending: () => frames.size,
   };
 }
@@ -52,19 +63,25 @@ describe("ScenePlayer", () => {
     const { player, shown, moves, last, land, tick } = setup();
     player.play(SCENES);
     expect(last()).toEqual({ status: "playing", index: 0 });
-    expect(shown, "nothing of the scene is there when the camera arrives").toEqual([["one", 0]]);
+    expect(shown, "nothing of the scene is there when the camera arrives").toEqual([["one", 0, 0]]);
     expect(moves).toHaveLength(1);
     expect(moves[0]).toMatchObject({ index: 0, cut: false });
 
-    // The clock does not run during the flight: a long flight eats none of the drawing.
-    tick(5000);
-    expect(shown).toHaveLength(1);
+    // The scene's clock does not run during the flight: a long flight eats none of the
+    // drawing. The show's does: what moves is moving under the camera.
+    tick(2000);
+    tick(3000);
+    expect(shown).toEqual([
+      ["one", 0, 0],
+      ["one", 0, 2000],
+      ["one", 0, 5000],
+    ]);
 
     land();
     tick(250);
-    expect(shown.at(-1)).toEqual(["one", 250]);
+    expect(shown.at(-1)).toEqual(["one", 250, 5250]);
     tick(250);
-    expect(shown.at(-1)).toEqual(["one", 500]);
+    expect(shown.at(-1)).toEqual(["one", 500, 5500]);
   });
 
   it("holds the finished scene, then goes to the next the way the scene says", () => {
@@ -78,7 +95,7 @@ describe("ScenePlayer", () => {
     tick(2);
     // One gives way by flying; the next scene is emptied before the flight.
     expect(moves.at(-1)).toMatchObject({ index: 1, cut: false });
-    expect(shown.at(-1)).toEqual(["two", 0]);
+    expect(shown.at(-1)).toEqual(["two", 0, 1501]);
     expect(last()).toEqual({ status: "playing", index: 1 });
 
     land();
@@ -87,20 +104,141 @@ describe("ScenePlayer", () => {
     expect(moves.at(-1)).toMatchObject({ index: 2, cut: true });
   });
 
-  it("ends on the last scene, drawn as it is, and says so once", () => {
-    const { player, clear, states, last, land, tick, pending } = setup();
+  it("keeps one clock for the whole show: it starts at Play and at no scene after", () => {
+    const { player, shown, land, tick } = setup();
+    player.play(SCENES);
+    tick(400);
+    land();
+    tick(1500);
+    // The first scene is over. The second starts at its own 0, and the show does not.
+    expect(shown.at(-1)).toEqual(["two", 0, 1900]);
+    tick(700);
+    expect(shown.at(-1), "flying: the scene waits and the show goes on").toEqual(["two", 0, 2600]);
+    land();
+    tick(100);
+    expect(shown.at(-1)).toEqual(["two", 100, 2700]);
+    tick(500);
+    expect(shown.at(-1), "into the third, by a cut").toEqual(["three", 0, 3200]);
+
+    // Played again: a new show, from nothing.
+    player.play(SCENES, 1);
+    expect(shown.at(-1)).toEqual(["two", 0, 0]);
+    tick(50);
+    expect(shown.at(-1)).toEqual(["two", 0, 50]);
+  });
+
+  it("runs one loop and never a second: a frame asks for one frame, landed or flying", () => {
+    const { player, shown, land, tick, pending } = setup();
+    player.play(SCENES);
+    expect(pending(), "armed at once, for the flight").toBe(1);
+    tick(100);
+    expect(pending()).toBe(1);
+    land();
+    expect(pending(), "the landing arms nothing more").toBe(1);
+    const before = shown.length;
+    tick(100);
+    tick(100);
+    expect(shown.length - before, "one frame, one picture").toBe(2);
+    expect(pending()).toBe(1);
+    // Into the next scene and its flight.
+    tick(1400);
+    expect(pending()).toBe(1);
+    tick(100);
+    expect(pending()).toBe(1);
+  });
+
+  it("runs one loop when the camera is there at once, as for a cut or reduced motion", () => {
+    const { player, shown, tick, pending } = setup({ atOnce: true });
+    player.play(SCENES);
+    expect(pending()).toBe(1);
+    tick(100);
+    expect(shown, "landed inside goTo: the scene's clock is running already").toEqual([
+      ["one", 0, 0],
+      ["one", 100, 100],
+    ]);
+    expect(pending()).toBe(1);
+    tick(1400);
+    expect(shown.at(-1)).toEqual(["two", 0, 1500]);
+    expect(pending()).toBe(1);
+    tick(100);
+    expect(shown.at(-1)).toEqual(["two", 100, 1600]);
+    expect(shown, "and never two pictures for one frame").toHaveLength(4);
+  });
+
+  it("gives the show the time up to the landing, and the scene the time from it", () => {
+    const { player, shown, land, tick, wait } = setup();
+    player.play(SCENES);
+    tick(100);
+    // The flight's frame comes before the player's in the same frame: it lands at 116,
+    // and only then does the player look at the clock.
+    wait(16);
+    land();
+    tick(0);
+    expect(shown.at(-1), "the 16 ms are the show's, and none of the scene's").toEqual([
+      "one",
+      0,
+      116,
+    ]);
+    tick(16);
+    expect(shown.at(-1)).toEqual(["one", 16, 132]);
+  });
+
+  it("ends on the last scene with its last moment still shown, and says so once", () => {
+    const { player, shown, clear, states, last, land, tick, pending } = setup();
+    player.play(SCENES, 2);
+    tick(1000);
+    land();
+    tick(290);
+    // The frame that finds the hold over comes 30 ms late: what stays is the moment the
+    // hold ran out, not the moment somebody noticed.
+    tick(40);
+    expect(last()).toEqual({ status: "ended", index: 2 });
+    expect(shown.at(-1), "the last moment, exactly").toEqual(["three", 300, 1300]);
+    expect(clear, "an arm that rose is still up: nothing is put back").not.toHaveBeenCalled();
+    expect(pending(), "and nothing ticks").toBe(0);
+    expect(states.filter((state) => state.status === "ended")).toHaveLength(1);
+
+    const before = shown.length;
+    tick(5000);
+    player.resume();
+    player.pause();
+    tick(5000);
+    expect(shown, "ended is not paused: it stays as it is").toHaveLength(before);
+    expect(last().status).toBe("ended");
+  });
+
+  it("leaves an ended show by stop, which is what puts the board back", () => {
+    const { player, clear, last, land, tick, pending } = setup();
     player.play(SCENES, 2);
     land();
     tick(300);
-    expect(last()).toEqual({ status: "ended", index: 2 });
-    expect(clear, "the board is the board again").toHaveBeenCalledOnce();
+    expect(last().status).toBe("ended");
+    player.stop();
+    expect(clear).toHaveBeenCalledOnce();
+    expect(last()).toEqual({ status: "idle", index: 2 });
     expect(pending()).toBe(0);
-    expect(states.filter((state) => state.status === "ended")).toHaveLength(1);
+    player.stop();
+    expect(clear, "idle already: nothing to leave").toHaveBeenCalledOnce();
   });
 
-  it("pauses where it is and resumes from there, not from where the clock went", () => {
+  it("plays again from an ended show, on a new clock", () => {
+    const { player, shown, clear, last, land, tick } = setup();
+    player.play(SCENES, 2);
+    land();
+    tick(300);
+    player.play(SCENES, 2);
+    expect(last()).toEqual({ status: "playing", index: 2 });
+    expect(shown.at(-1)).toEqual(["three", 0, 0]);
+    land();
+    tick(100);
+    expect(shown.at(-1)).toEqual(["three", 100, 100]);
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it("pauses both clocks where they are and resumes from there, not from where time went", () => {
     const { player, shown, last, land, tick, pending } = setup();
     player.play(SCENES);
+    tick(200);
     land();
     tick(300);
     player.pause();
@@ -108,17 +246,91 @@ describe("ScenePlayer", () => {
     expect(pending()).toBe(0);
 
     tick(10_000);
-    expect(shown.at(-1)).toEqual(["one", 300]);
+    expect(shown.at(-1)).toEqual(["one", 300, 500]);
 
     player.resume();
     expect(last().status).toBe("playing");
     tick(100);
-    expect(shown.at(-1)).toEqual(["one", 400]);
+    expect(shown.at(-1), "ten seconds paused are in neither clock").toEqual(["one", 400, 600]);
 
     player.toggle();
     expect(last().status).toBe("paused");
     player.toggle();
     expect(last().status).toBe("playing");
+    expect(pending()).toBe(1);
+  });
+
+  it("pauses during a flight too: the show stands still, and goes on when resumed", () => {
+    const { player, shown, land, tick, pending } = setup();
+    player.play(SCENES);
+    tick(100);
+    player.pause();
+    expect(pending()).toBe(0);
+    tick(10_000);
+    expect(shown.at(-1)).toEqual(["one", 0, 100]);
+
+    player.resume();
+    expect(pending(), "still flying, and the loop is back").toBe(1);
+    tick(50);
+    expect(shown.at(-1)).toEqual(["one", 0, 150]);
+    land();
+    tick(50);
+    expect(shown.at(-1)).toEqual(["one", 50, 200]);
+  });
+
+  it("starts nothing when the camera lands while paused, and draws the scene from its start when resumed", () => {
+    const { player, shown, land, tick, pending } = setup();
+    player.play(SCENES);
+    tick(100);
+    player.pause();
+    // The flight is the camera's: it finishes, paused or not.
+    tick(700);
+    land();
+    expect(pending()).toBe(0);
+    tick(10_000);
+    expect(shown.at(-1)).toEqual(["one", 0, 100]);
+
+    player.resume();
+    expect(pending()).toBe(1);
+    tick(60);
+    expect(shown.at(-1)).toEqual(["one", 60, 160]);
+  });
+
+  it("lands when told the camera is there, for a flight that was cut short", () => {
+    const { player, shown, moves, tick, pending } = setup();
+    player.play(SCENES);
+    tick(100);
+    // The flight was cancelled and the camera put on the slide: nobody calls `landed`.
+    player.arrive();
+    tick(50);
+    expect(shown.at(-1)).toEqual(["one", 50, 150]);
+    expect(pending()).toBe(1);
+
+    // Told again, and the cancelled flight's own landing turning up late: neither starts
+    // the scene over.
+    player.arrive();
+    moves[0]!.land();
+    tick(50);
+    expect(shown.at(-1)).toEqual(["one", 100, 200]);
+    expect(pending()).toBe(1);
+  });
+
+  it("has nowhere to arrive when it is not on its way", () => {
+    const { player, shown, land, tick, pending } = setup();
+    player.arrive();
+    expect(shown).toEqual([]);
+
+    player.play(SCENES, 2);
+    land();
+    tick(300);
+    player.arrive();
+    expect(pending(), "ended").toBe(0);
+
+    player.play(SCENES);
+    player.stop();
+    player.arrive();
+    tick(100);
+    expect(pending(), "stopped").toBe(0);
   });
 
   it("stops at once: nothing more is drawn, and the board is the board again", () => {
@@ -135,6 +347,18 @@ describe("ScenePlayer", () => {
     expect(shown).toHaveLength(before);
   });
 
+  it("stops during a flight: the loop that was showing it is gone", () => {
+    const { player, shown, clear, tick, pending } = setup();
+    player.play(SCENES);
+    tick(100);
+    const before = shown.length;
+    player.stop();
+    expect(clear).toHaveBeenCalledOnce();
+    expect(pending()).toBe(0);
+    tick(1000);
+    expect(shown).toHaveLength(before);
+  });
+
   it("ignores a landing that comes after it was stopped or sent elsewhere", () => {
     const { player, shown, moves, tick } = setup();
     player.play(SCENES);
@@ -142,19 +366,20 @@ describe("ScenePlayer", () => {
     player.stop();
     stale();
     tick(100);
-    expect(shown).toEqual([["one", 0]]);
+    expect(shown).toEqual([["one", 0, 0]]);
 
     player.play(SCENES, 1);
     stale();
     tick(100);
-    expect(shown.at(-1), "the old flight's landing started nothing").toEqual(["two", 0]);
+    expect(shown.at(-1), "the old flight's landing started nothing").toEqual(["two", 0, 100]);
   });
 
   it("has nothing to play with no scenes, and says idle", () => {
-    const { player, moves, last } = setup();
+    const { player, moves, last, pending } = setup();
     player.play([]);
     expect(moves).toEqual([]);
     expect(last()).toEqual({ status: "idle", index: 0 });
+    expect(pending()).toBe(0);
   });
 });
 

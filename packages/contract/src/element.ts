@@ -222,7 +222,7 @@ export const MOTION_KINDS = [
   "blink",
 ] as const;
 export const MOTION_AMOUNTS = ["small", "normal", "big"] as const;
-/** The most motions one element carries: the panel writes one, a script may write three. */
+/** The most motions one element carries: the panel has a row for each. */
 export const MAX_MOTIONS = 3;
 
 const entranceSchema = z.object({
@@ -284,6 +284,23 @@ const jointSchema = z.object({
   y: finite,
   to: z.string().min(1).max(MAX_ID_LENGTH).optional(),
   loose: finite.min(0).max(MAX_LOOSE_MS).optional(),
+});
+
+/** The most samples a cut stroke keeps from past one of its cut ends. */
+export const MAX_CUT_SAMPLES = 2;
+
+const cutSamples = z.array(point).min(1).max(MAX_CUT_SAMPLES).optional();
+
+/**
+ * What a freehand stroke cut in two at a joint keeps of the stroke it was: the samples
+ * that were past each cut end — `before` its first point, `after` its last — in its own
+ * coordinates, as its points are. The engine makes the ink at the cut from them, so the
+ * two pieces at rest are drawn as the one stroke was. An end that was not cut has none,
+ * and neither list is ever empty.
+ */
+const cutSchema = z.object({
+  before: cutSamples,
+  after: cutSamples,
 });
 
 /**
@@ -441,6 +458,9 @@ export const drawElementSchema = z.object({
   joint: jointSchema.optional(),
   acts: z.array(actSchema).max(MAX_ACTS).optional(),
   actsEvery: finite.min(MIN_ACTS_EVERY_MS).max(MAX_ACTS_EVERY_MS).optional(),
+  // What a stroke cut at a joint keeps of the stroke it was. Stripped, each piece would
+  // be inked as a stroke of its own after a reload and the cut would show.
+  cut: cutSchema.optional(),
   // The picture an image element shows. Without it here zod stripped it on the way in,
   // so every image saved as an empty frame and came back after a reload as the grey
   // placeholder.

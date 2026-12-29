@@ -10,6 +10,9 @@ import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
  * between two — and each is put on the board, painted, and taken, however long that takes.
  * The result is the same on every machine, and every frame is exactly `1/fps` apart.
  *
+ * The show's clock — what a looping motion runs from, through every scene and every
+ * flight — is the frame's own timestamp: `n / fps` for the nth picture.
+ *
  * Nothing here knows what a scene looks like at a moment (`engine.setPlayback`), where the
  * camera is on its way (`camera.ts` › `flight`), or how frames become a file
  * (`sinks.ts`). It is the order of things, and that is a pure function and a loop.
@@ -55,8 +58,12 @@ export interface RenderDeps {
   cameraFor: (index: number) => CameraLike;
   viewport: () => { width: number; height: number };
   setCamera: (camera: CameraLike) => void;
-  /** The engine's `setPlayback`. */
-  show: (frameId: string, tMs: number) => void;
+  /**
+   * The engine's `setPlayback`: scene `frameId`, `tMs` after it began, `showMs` after the
+   * video began. The third is what every looping motion runs from
+   * (`scenePlayer.ts` › `PlayerDeps.show`).
+   */
+  show: (frameId: string, tMs: number, showMs: number) => void;
   /** The engine's `clearPlayback`. */
   clear: () => void;
   /**
@@ -118,8 +125,11 @@ export async function renderVideo(
         last === null || last.x !== camera.x || last.y !== camera.y || last.scale !== camera.scale;
       if (moved) deps.setCamera(camera);
       last = camera;
-      // The scene being flown to has nothing drawn in it yet, as when it is played.
-      deps.show(scene.frameId, shot.kind === "fly" ? 0 : shot.tMs);
+      // The scene being flown to has nothing drawn in it yet, as when it is played. The
+      // show's clock is this picture's place in the video and nothing else — no wall
+      // clock, nothing carried from one call to the next — so the same shots are the same
+      // pictures every time: a GIF is rendered twice and needs exactly that.
+      deps.show(scene.frameId, shot.kind === "fly" ? 0 : shot.tMs, taken * step);
       await deps.painted(moved);
       await deps.take(taken * step, step);
       taken += 1;

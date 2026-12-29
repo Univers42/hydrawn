@@ -38,23 +38,27 @@ The law holds: **the engine owns the render data**. Where a thing is at a moment
 The web app sets the word and owns the clock; it computes no position, no angle and no
 curve in time.
 
-| what                                                                  | where                                                               |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| the model, the tables, every matrix and every displaced point         | `engine/crates/draw-engine/src/scene/motion.rs`                     |
-| who is moving at a moment, the clock, the edit, the selection's facts | `engine/…/src/engine/playback.rs`                                   |
-| one placement for an element: its motion in front of its entrance     | `engine/…/src/render/reveal.rs` › `placed`                          |
-| the frame's edge cutting off what the show has moved                  | `engine/…/src/engine/frame.rs` › `clip_what_the_show_moves`         |
-| painting it: the matrix, and a line drawn from its displaced points   | `engine/…/src/wasm/paint.rs` › `PLACED`, `FRESH`, `replay_fresh`    |
-| the binding and the wrapper                                           | `engine/…/src/wasm/playback_api.rs`, `engine/src/engine.ts`         |
-| the field on the wire                                                 | `packages/contract/src/element.ts` › `motion`                       |
-| the rows                                                              | `DrawInspector.svelte` › Animate; `inspector.ts`; `shapeActions.ts` |
+| what                                                                  | where                                                                     |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| the model, the tables, every matrix and every displaced point         | `engine/crates/draw-engine/src/scene/motion.rs`                           |
+| who is moving at a moment, the clock, the edit, the selection's facts | `engine/…/src/engine/playback.rs`                                         |
+| one placement for an element: its motion in front of its entrance     | `engine/…/src/render/reveal.rs` › `placed`                                |
+| the frame's edge cutting off what the show has moved                  | `engine/…/src/engine/frame.rs` › `clip_what_the_show_moves`               |
+| painting it: the matrix, and a line drawn from its displaced points   | `engine/…/src/wasm/paint.rs` › `PLACED`, `FRESH`, `replay_fresh`          |
+| what a moment paints and what it keeps: the live set, the two layers  | `engine/…/src/engine/live.rs`, `render/scroll.rs`, `rendering.md`         |
+| the binding and the wrapper                                           | `engine/…/src/wasm/playback_api.rs`, `engine/src/engine.ts`               |
+| the field on the wire                                                 | `packages/contract/src/element.ts` › `motion`                             |
+| the rows                                                              | `AnimateRows.svelte`; `animateRows.ts`, `inspector.ts`; `shapeActions.ts` |
 
 `engine.setMotion(kind, speed, amount, together)` sets the selection's motion as one step of
 undo. A `null` kind takes it away; a `null` speed, amount or together leaves that one as it
-is. It **replaces** the element's list with one motion: the panel sets one, and a script or
-an AI may write up to three in the document. It says nothing of the `offset` and takes none
-away: the one the motion it replaces had is kept. `selectionStyle().enter` reads it back
-(`motion`, `motionSpeed`, `motionAmount`, `motionTogether`, `motionMixed`).
+is. It **replaces** the element's list with one motion, which is what the panel's Still
+and a pick for a selection that does not all move alike mean; every other row of the panel
+goes through `setMotionAt(index, …)`, which sets the one motion it names and leaves the
+other two (`docs/reference/rig.md` › "The rest"). `setMotion` says nothing of the `offset`
+and takes none away: the one the motion it replaces had is kept. `selectionStyle().enter`
+reads it back (`motion`, `motionSpeed`, `motionAmount`, `motionTogether`, `motionMixed` for
+the first motion, `motions` for all of them).
 
 ## Two clocks
 
@@ -72,6 +76,13 @@ away: the one the motion it replaces had is kept. `selectionStyle().enter` reads
 for both, which is how every motion ran before there were two: it starts again with each
 scene. `motion_clock_ms()` reads back the clock the phases are on.
 
+**Both hosts hand it on.** The player (`scenePlayer.ts`) counts it from Play, through
+every flight — during which it keeps showing the next scene at 0, so what an earlier scene
+moves keeps moving under the camera — and stops it with Pause. The export
+(`export/videoExport.ts`) gives each picture its own time in the video, `n / fps`
+(`docs/reference/playback.md` › "Playing", "Export"). Neither passes two arguments any
+more; a script or a spec that does still gets the scene's clock for both.
+
 In Rust the two-argument `set_playback(frame_id, t_ms)` stands, and
 `set_playback_at(frame_id, t_ms, show_ms: Option<f64>)` is the one that takes both
 (`engine/playback.rs`). The same two clocks twice are one picture, painted once; the same
@@ -79,7 +90,10 @@ In Rust the two-argument `set_playback(frame_id, t_ms)` stands, and
 
 ## What moves, and when
 
-- **Only what has arrived.** An element still coming in is not moving yet.
+- **Only what has arrived.** An element still coming in is not moving yet: it has taken
+  none of its motion up and none of its acts has begun. It **is carried**, though, by what
+  it is pinned to, from the first of it — a forearm is drawn on the end of an arm that is
+  already swinging (`docs/reference/rig.md` › "Coming in").
 - **A thing takes its motion up; it does not snap into it.** It is drawn where it rests,
   and the clock did not wait for it — the moment it arrives a bob is some way up and a sway
   some way over. So for 400 ms (`SETTLE_MS`) its reach grows from nothing to what was said,
@@ -255,17 +269,27 @@ before.
 
 ## The panel
 
-In the Animate section, under the entrance rows (`docs/reference/playback.md`):
+In the Animate section, under the entrance and the joint's rows
+(`docs/reference/playback.md`, `docs/reference/rig.md` › "The panel"), once **for each
+motion** a thing has — up to three:
 
-| row                            | what                                                                |
-| ------------------------------ | ------------------------------------------------------------------- |
-| Moves ("How it moves")         | Still, then the twelve kinds. Still is pressed when nothing is set  |
-| Pace ("How fast it moves")     | Slow, Normal, Fast. Only when it moves                              |
-| Amount ("How much it moves")   | Small, Normal, Big. Only when it moves                              |
-| "The whole group moves as one" | a checkbox. Only when it moves and the selection is one whole group |
+| row                            | what                                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Moves ("How it moves")         | Still, then the twelve kinds. Still is pressed when nothing is set, and takes every motion away |
+| Pace ("How fast it moves")     | Slow, Normal, Fast. Only when it moves                                                          |
+| Amount ("How much it moves")   | Small, Normal, Big. Only when it moves, and not for a blink, which is one size                  |
+| "The whole group moves as one" | a checkbox. Only when it moves and the selection is one whole group                             |
+| "On the other beat"            | a checkbox: `offset` 0.5. Neither ticked nor clear for an offset a script wrote that is neither |
+| "+ It also…"                   | a second and a third motion: a row of kinds, then rows of its own and a Remove                  |
 
-A selection that moves in more than one way presses nothing and offers no Pace or Amount:
-there is no one kind to say. Picking a motion sets it on all of them.
+With one motion the row is "Moves"; with more they are "Moves 1", "Moves 2", "Moves 3". A
+row writes its own motion and no other (`setMotionAt`): the first row's pace set with two
+more under it leaves both. Presets — Step, Sway, Breathe, Talk, Blink and the rest — are
+in `rig.md` › "Presets".
+
+A selection that does not all move alike has one row, presses nothing unless the first
+kind is shared, and offers no second row and no "On the other beat": there is no one list
+to show. Picking a motion in it sets that one motion on all of them.
 
 `prefers-reduced-motion` does not stop a played scene's motion: the person pressed Play.
 Nothing in the panel itself animates.
@@ -275,29 +299,45 @@ Nothing in the panel itself animates.
 The world tour (`docs/reference/stories.md`) is drawn by a script, and its pen
 (`e2e/stories/worldTour/pen.ts`) writes the word and nothing else: `motion` on a stroke is
 the stroke's own, `together(name, draw, enter, motion)` writes the group's on every member
-with `together: true`, and `limb` draws an arm and its hand as one stroke from the shoulder,
-because a stroke that swings turns about its first point and a hand drawn apart would be
-left in the air.
+with `together: true`, and `limb` draws a forearm and its hand as one stroke from the elbow.
+What carries that hand when the arm above it moves is no longer the stroke: the forearm is
+pinned to the upper arm (`docs/reference/rig.md` › "In a story"). An `offset` in it is
+always the other beat, which is what the panel writes: the legs in Brazil are the same
+swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
 
 ## Known limits
 
-- **The player does not pass the show's clock yet.** The engine takes it ("Two clocks"),
-  and with it nothing starts again when a scene does. But `scenePlayer.ts` and the video
-  export still call `setPlayback(frameId, tMs)` with the scene's clock alone, and do not
-  tick during a flight — so on screen what is still moving from an earlier scene still
-  jumps back to where its motion begins, until they hand `showMs` on and keep showing the
-  next scene at 0 while the camera flies. At the end of a play the last scene stands
-  still: the show is over.
+- **At the end of a play everything stands still where it was.** The last moment stays on
+  screen — a loop stopped part-way, an act's pose held — until the show is left or played
+  again (`playback.md` › "Playing"). Nothing goes on moving once the show is over.
+- **A loop is not at the same point of its cycle in a played show and in its export.**
+  Neither starts it again at a scene, but a played flight takes the time it takes and an
+  exported one a whole number of frames, and an export has no flight into its first scene
+  (`playback.md` › "Known limits").
+- **"Play this scene" starts the show's clock with the scene.** One scene played where it
+  stands is a show of one scene: what an earlier scene's loops would be doing by then is
+  not shown.
 - **Every motion is a loop.** A thing does the same thing for as long as its scene is held.
   What happens once — a head that turns, a hand that rises and stays — is an **act**
-  (`docs/reference/rig.md`), which the engine has and the panel does not yet.
+  (`docs/reference/rig.md`), with rows of its own in the same section.
 - **A grown group scales each member about its own base, and a popped one each about its
   own middle.** There is no box of the group in the reveal.
-- **One thing moving repaints the whole picture at every new moment.** A new picture is a
-  full repaint of everything on screen: nothing like the layers a drag keeps is kept for
-  what stands still beside a mover. `e2e/motionBudget.spec.ts` holds the cost inside a 60 Hz
-  frame for 2,000 elements with one of them bobbing; it is many times a pan of the same
-  board all the same.
+- **What a moment paints is the span from the first thing the show moves to the last, not
+  the movers alone.** What stands still under the first and over the last is kept in two
+  layers, as a drag keeps what it does not hold (`docs/reference/rendering.md` › "While a
+  show is on"); what stands still **between** two movers is painted with them at every
+  moment, because that is the only way it stays over the one and under the other. Two
+  layers, not one a run: one thing bobbing among 2,000 paints one element a frame
+  (`e2e/motionBudget.spec.ts`, 0.9 to 1.3 ms p95 where a full repaint was 7.0), and a
+  story whose movers are spread through its stack paints most of what is on screen, as
+  before: a held scene of the world tour paints 35 to 67 of the 54 to 77 things it shows,
+  and its last sheet 295 of 330 (a probe on 2026-12-29, held by no test).
+- **Under a moving camera a show is a full repaint a frame.** No layer is kept through a
+  flight between two scenes, a pan or a zoom: each frame paints what is on screen, as it
+  did before anything was kept, until the camera lands.
+- **A frame of a show costs the whole board to work out, whatever it paints.** Who moves
+  and where, the frame clips and the cull are worked out afresh for every frame
+  (`paint_view`): 0.8 to 1.0 ms for 2,000 elements, which is now most of the frame.
 - **A built piece passes in front of the one below it** on its way up: that is z-order.
 - **Culling uses the box at rest.** A thing that rests off screen is not painted even when
   its motion or its entrance would bring it on.
@@ -305,19 +345,27 @@ left in the air.
   that sways by itself comes off its branch: give it a joint where it grows from
   (`docs/reference/rig.md`), a `swing`, which turns about its first point, or sway the
   group.
-- **Amount does nothing for `spin` or `blink`**, and the panel offers `wave` and `boil` on
+- **Amount does nothing for `spin`** (nor for `blink`, which has no Amount row), and the panel offers `wave` and `boil` on
   shapes they fall back on, and "as one" beside them on a group, where a wave is a bob and
   a boil nothing. The panel does not know the fallbacks.
-- **The panel has no row for `offset`.** A script or an AI writes it; the rows keep it.
+- **"On the other beat" is half a cycle and nothing else.** Any other `offset` is a
+  script's or an AI's; the rows keep it and show the box as neither ticked nor clear.
 - **A mouth shuts towards its middle** unless it has a joint. `talk` and `blink` scale
   about the middle of the box, so a mouth drawn as a smile flattens rather than drops its
   jaw; given a joint at its hinge, it shuts towards that.
 - **An element in no frame keeps a motion it was given and never plays it.** The panel
-  shows it; nothing moves. The story's pen writes none there (`pen.ts`).
-- **A phone and a tablet have no Animate rows**, as for the entrances.
+  shows it under a line that says so ("It is in no scene yet…"); nothing moves. The
+  story's pen writes none there (`pen.ts`).
+- **A phone and a tablet set the first motion only**: Moves, Pace, Amount and "as one".
+  A second and a third, and "On the other beat", are a desktop's, and are kept untouched
+  there (`docs/reference/mobile.md` › "Animate and Scene").
 - **The AI's sketch format does not carry `motion` or `enter`**
-  (`apps/web/src/lib/mermaid/skeleton.ts`), so the AI guides do not offer them. An AI that
-  writes a whole `.osidraw` document can.
+  (`apps/web/src/lib/mermaid/skeleton.ts`), nor do the MCP tools. An AI that writes a
+  whole `.osidraw` document can, and both guides say how — the fields of an entrance, a
+  motion, a joint and an act, and a two-piece arm worked through
+  (`apps/web/static/ai-guide.md` › "Format C", `packages/ai-link/src/guide.ts` ›
+  "Drawings that move"; `apps/web/src/lib/ai/prompt.test.ts` holds that document to the
+  contract).
 
 ## Tests
 
@@ -349,11 +397,27 @@ left in the air.
   was drawn; a built group's first piece is in place while its last is not there, and a
   piece rises from below; a swinging stroke's joint stays put while its tip crosses over;
   a coloured loop that swings takes its colour with its line; a line that waves leaves
-  nothing in the path cache.
+  nothing in the path cache, and a hundred moments of three waving things paint those
+  three and never the box that stands still beside them.
   And the show's clock: the same moment of a scene at another moment of the show is
   another picture for what bobs, the same one for what is still, and the same two clocks
   again are the same picture.
-- `e2e/motionBudget.spec.ts` — 2,000 elements held in a scene with one of them bobbing:
-  every moment a full repaint, and inside a 60 Hz frame.
+- `engine/…/tests/ci_show_layers.rs` — what the painter keeps by: what a show moves and
+  what is coming in are live, what has not begun is not, and none of it is a gesture sent
+  to a peer; the kept layers' key from moment to moment, across an arrival, across a seek
+  that moves nothing live, with a show on and off; an act looked at; where the span falls.
+- `e2e/motionBudget.spec.ts` — 2,000 elements held in a scene with one of them bobbing: a
+  moment paints one element and neither kept layer, inside one 60 Hz frame with no
+  exception for CI; the same 2,000 with nothing moving are painted once.
+- `e2e/showLayers.spec.ts` — movers and still things alternating eight times through the
+  stack, against a full repaint of the same board: at each moment, held, sought back and
+  on, under a moved camera, in a resized window, and at rest again when the show is over;
+  an act looked at, in its pose over one box and under another, and put back exactly.
+- `apps/web/…/scenePlayer.test.ts`, `export/videoExport.test.ts` — the show's clock as
+  each host hands it on, every `show` recorded with its three arguments.
+- `e2e/playback.spec.ts` — the show's clock on the canvas, played through a real flight: a
+  drifting cloud of the first scene does not jump at the scene change, moves during the
+  flight, stands still while paused, and is not where a clock started again would put it.
 - `e2e/stories/worldTour.spec.ts` — a held Brazil is a different picture a moment later;
-  the pyramid's first stone is laid before its cap.
+  the pyramid's first stone is laid before its cap; a mouth talks while its bubble is
+  written, eyes blink and the clouds of an earlier scene still drift, on the show's clock.

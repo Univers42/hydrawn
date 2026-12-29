@@ -86,6 +86,13 @@ Delete is promoted from 374px and duplicate from 412 (`showDeleteOutside`,
 `showDuplicateOutside`, `Actions.tsx@1118751f:771-774`); what is not promoted stays in the
 layer popover.
 
+**VERIFIED** — a press inside an open sheet is a press on its rows. The sheet is the
+row's sibling, and the strip shuts whatever is open on any press outside itself: until the
+sheet was counted as inside, it shut under the finger and the row that was pressed was gone
+before its click — no row of any sheet wrote anything on a phone
+(`e2e/mobile.spec.ts` › "the Animate sheet's rows write what they say…", which fails on its
+first tap without it).
+
 **DESIGN** — one deliberate narrowing: the text rows are coalesced into one popover rather
 than two. The oracle coalesces rows for the same reason (two 32px buttons for one
 selection's typing is a row of near-identical squares), and every text property stays
@@ -97,6 +104,80 @@ rule (`shouldRenderSelectedShapeActions`, the same predicate the desktop's panel
 dock is the tool bar alone. With a drawing tool in hand and nothing selected, the two
 colour rows act on the _next_ shape — the engine's own next style, the way Excalidraw's
 canvas properties work — so a thumb can pick a look before it draws one.
+
+## Animate and Scene
+
+**DESIGN, ours** — the oracle animates nothing, so there is no row of its to port. The
+strip has an **Animate** button for a selection that enters a scene and a **Scene** button
+for frames, after the look and before the layer actions; the tablet's column has the same
+two after its text buttons and before duplicate. Which of them shows is the engine's
+answer (`shapeActions.ts` › `animate`, `scene`), the one the desktop panel reads.
+
+The rows are **the desktop's own components**, mounted and not written again:
+`AnimateRows.svelte` in its `simple` form and `SceneRows.svelte`, through two new groups
+of `ShapeActionRows.svelte`. So a row writes the same field through the same engine call
+on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The panel").
+
+| the desktop's Animate section                            | on a phone and a tablet                                 |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| Presets                                                  | the same                                                |
+| Enter, Start, Speed                                      | the same                                                |
+| Joint: place, move, a joint along it, remove, pin, unpin | the same, by a tap on the board (below)                 |
+| Trails behind                                            | the same                                                |
+| Moves, Pace, Amount, as one                              | the **first** motion's                                  |
+| "+ It also…", "On the other beat"                        | not shown; a line says how many more ways it moves      |
+| an act: After, Turn, Point it at, Remove                 | the same, with the slider                               |
+| an act: over, Move, Size, Seen, a bounce                 | not shown                                               |
+| "Reach for…", "Again and again, every"                   | not shown                                               |
+| "Play this scene"                                        | not shown: Play is the board panel's                    |
+| Scene: Stays for, Then, Shows                            | the same three; the flipbook buttons stay the desktop's |
+
+**What is not shown is not touched.** A second motion, a size, a bounce or a cycle set on
+a wider screen is kept as it is: the first row writes motion 0 with `setMotionAt` and an
+act's fields are a patch. The one thing that removes what is not shown is the first row's
+**Still**, which is no motion at all, and a preset, which says what all of it is.
+
+**A place on the board is a tap.** "Place its joint", "Move the joint", "Add a joint
+along it…", "Pin it to…" and "Point it at…" ask for the next tap on the board, as they ask
+the desktop for a click (`canvasPick.ts`):
+
+- **The sheet shuts for the tap**, since it lies over the board, and the tablet's popover
+  with it. What the tap is for is therefore **not the sheet's to remember**: the picking
+  lives in `DrawSurface.svelte` (`pick`), where the desktop panel's does, and reaches the
+  rows as `AnimateHost` (`animateRows.ts`). A state kept in the sheet would shut with it.
+- **A bar over the board says what the tap is for** — "Tap where it turns" — and carries a
+  button, **Cancel**, or **Done** once a joint is on the stroke or the stroke has been
+  cut: a phone has no Esc
+  (`pickHint(picking, "tap")`, `pickLeave`). The bar still takes no pointer; its button
+  alone does. On a phone it hangs a line lower, under the collaboration chip.
+- **The tap is the sheet's alone**: it selects, draws and drags nothing. It is the
+  finger's lift that counts, so a second finger arriving makes it a pinch and no tap
+  (`canvasPick.ts` › `holdPick`).
+- **What is being pointed is shown as it stands.** The desktop shows an act's pose under
+  the pointer or the focus, and a finger is neither, on a sheet that has shut: so the
+  picking itself says which pose the board shows (`canvasPick.ts` › `pickPose`), and after
+  the tap the arm is seen where it now points, until the next press on the board.
+- A joint tapped onto the end of a stroke, and a stroke that the tap cut, keep the picking
+  on along it, as on the desktop: shoulder, elbow, wrist are three taps, and Done ends it
+  — as does a tap that cuts nothing, which changes nothing (`rig.md` › "Picking a place on
+  the board").
+
+**The tablet's popover is placed again once it is drawn.** It opens beside its button for
+a popover of a few rows; the Animate rows are many and grow as acts are added, so its
+foot is kept on the screen whatever its height (`DrawTabletActions.svelte` ›
+`keepOnScreen`).
+
+Known limits:
+
+- **One motion, and an act's turn.** A second and third motion, an act's travel, size and
+  bounce, a limb reaching and acts that start over need a desktop to set, and are only
+  kept here.
+- **No "Play this scene".** A scene is played from the board panel's ▶ Play.
+- **The joint's ring is small under a finger.** It is seven pixels in radius at every zoom
+  (`rig.md` › "On the canvas: the ring and the line"); a joint is moved by asking for a
+  new tap, not by dragging the ring.
+- **A tablet with a keyboard is told to tap.** The bar's words go by the form factor, not
+  by what is plugged in; Esc works there all the same.
 
 ## The header
 
@@ -172,6 +253,32 @@ just opened. The click cannot be prevented at the source (the press was not, and
 engine needs it), so the controller claims it (`consumeClick`) and the caller swallows it
 on the window's capture phase.
 
+### A tap straight after a drag
+
+**VERIFIED** — a finger that leaves the board still moving is, to the browser, a
+**fling**: its gesture recogniser "runs" one for about a second even on a page that
+scrolls nowhere and a board whose `touch-action` is `none`, and a touch that lands while
+it runs stops the fling and is **not a tap** — the element under it gets `pointerdown`
+and `pointerup` and no `click`. So a tool tapped straight after a quick stroke was not
+taken (draw a frame, tap Draw: nothing, and the stroke meant for the body dragged the
+frame), and Undo tapped straight after one undid nothing. Any quick drag — a frame, a
+rectangle, a marquee — and any button; a drag that ends at rest, or a mouse, never showed
+it. Measured in the Playwright image, 390×844 by touch: a tap 0, 100, 200 … 900 ms
+after the lift was not taken, eight times of eight; one 1,200 ms and one 3,000 ms after
+were; and with the last move repeated at rest before the lift, a tap 150 ms after was.
+
+The board cancels its own touch moves (`engine/src/host/pointerInput.ts`: a non-passive
+`touchmove` listener on the canvas that calls `preventDefault`). A cancelled touch move
+is no scroll, so there is no fling to stop, and the next tap is a tap. Pointer events
+are untouched by it — every gesture is read from those — and a move the browser has
+already taken (`cancelable` false) is left alone. `e2e/mobile.spec.ts` drags a frame and
+taps Draw once; `engine/src/host/pointerInput.test.ts` holds the wiring.
+
+**INFERRED** — it is older than the Animate rows. It was not measured on the tree
+before them; but it shows on a blank board with the rectangle tool and with a marquee,
+no `click` is dispatched at all, and the tool bar's own file is not one that work
+touched.
+
 **VERIFIED** — `zoomAt`'s factor multiplies the scale the engine holds _now_
 (`engine/src/cameraMath.ts`, `target.scale / after.scale` at the WASM boundary), so the
 ratio is measured against where the last paired move left the fingers, not the gesture's
@@ -198,17 +305,19 @@ them (`CombinedShapeProperties`, `CombinedArrowProperties`, `CombinedTextPropert
 tall as the screen, over the drawing; the column is 48px wide and as tall as it needs to
 be. The oracle's answer for a tablet is the column, and it is the same answer here.
 
-| the oracle's              | here              | what it opens                             |
-| ------------------------- | ----------------- | ----------------------------------------- |
-| `changeStrokeColor`       | the stroke swatch | the stroke colour picker                  |
-| `changeBackgroundColor`   | the fill swatch   | the background colour picker              |
-| `CombinedShapeProperties` | one button        | fill, width, stroke style, edges, opacity |
-| `CombinedArrowProperties` | one button        | the arrow's type and its heads            |
-| `changeFontFamily`        | one button        | the font list                             |
-| `CombinedTextProperties`  | one button        | size, alignment, vertical alignment       |
-| `duplicateSelection`      | one button        | —                                         |
-| `deleteSelectedElements`  | one button        | —                                         |
-| `CombinedExtraActions`    | one button        | layers, mirror, grouping, alignment       |
+| the oracle's              | here              | what it opens                              |
+| ------------------------- | ----------------- | ------------------------------------------ |
+| `changeStrokeColor`       | the stroke swatch | the stroke colour picker                   |
+| `changeBackgroundColor`   | the fill swatch   | the background colour picker               |
+| `CombinedShapeProperties` | one button        | fill, width, stroke style, edges, opacity  |
+| `CombinedArrowProperties` | one button        | the arrow's type and its heads             |
+| `changeFontFamily`        | one button        | the font list                              |
+| `CombinedTextProperties`  | one button        | size, alignment, vertical alignment        |
+| — (ours)                  | one button        | Animate: entrance, joint, motion, acts     |
+| — (ours)                  | one button        | Scene: a frame's hold and how it gives way |
+| `duplicateSelection`      | one button        | —                                          |
+| `deleteSelectedElements`  | one button        | —                                          |
+| `CombinedExtraActions`    | one button        | layers, mirror, grouping, alignment        |
 
 The plan is `tabletActions.ts`, and the rows the popovers open are the phone's own
 (`ShapeActionRows.svelte`), so a property cannot behave one way on a phone and another
@@ -271,6 +380,7 @@ desktop has always had.
 | the touch wiring     | `DrawSurface.svelte` — the capture-phase listeners on the canvas host               |
 | the tablet's panel   | `apps/web/src/lib/draw-chrome/DrawTabletActions.svelte`, plan in `tabletActions.ts` |
 | the panel's rows     | `apps/web/src/lib/draw-chrome/ShapeActionRows.svelte`                               |
+| Animate and Scene    | `AnimateRows.svelte` (`simple`), `SceneRows.svelte`; the tap in `canvasPick.ts`     |
 | the top bar's plan   | `apps/web/src/lib/draw-chrome/topBar.ts` (+ its test)                               |
 | the menu's shortcuts | `apps/web/src/lib/draw-chrome/mainMenu.ts` (+ its test)                             |
 | the phone's CSS      | `apps/web/src/lib/draw-chrome/draw-chrome.css`, under `.draw-chrome.phone`          |
@@ -281,14 +391,22 @@ desktop has always had.
 `e2e/mobile.spec.ts` is the phone's contract: the chrome stays inside the screen and the
 bars do not overlap, a rectangle drawn by touch is never covered by chrome, the style
 strip changes a stroke colour, a pinch zooms and a two-finger drag pans and neither
-draws, every dialog and menu fits 360px, and the long press opens the canvas menu. The
+draws, a tool tapped straight after a quick drag is taken at the first tap (and Undo
+after a stroke undoes it), every dialog and menu fits 360px, and the long press opens
+the canvas menu. The
 touch goes through CDP's own input pipeline, so the page sees the same PointerEvents a
 real finger produces — a failure means the layout or the input handling changed, never
-the viewport or the data.
+the viewport or the data. And the Animate and Scene sheets: each row tapped writes its
+field and the sheet stays open under the finger; a joint is placed by a tap on the board
+after the sheet has shut for it, pinned to what is under it, with nothing else selected
+and nothing drawn; Cancel leaves with nothing done; an act is pointed by a tap; a frame's
+hold and transition are set; and at 360px no row runs past the sheet.
 
 `e2e/tablet.spec.ts` is the tablet's: at 768×1024, 1024×768, 820×1180 and 600×960 the
 top bar's parts never overlap one another and never leave the screen, the style panel is
 the compact column and covers less than a fifteenth of it, and a stroke colour picked in
-the column's popover reaches the shape. At 1280×800 the desktop's own chrome is exactly
+the column's popover reaches the shape. At 820×1180 by touch: the Animate popover's rows
+write their fields, a group is set to move as one, the popover with every row in it is
+still on the screen, a joint is placed by a tap, and a frame's Scene popover sets its hold. At 1280×800 the desktop's own chrome is exactly
 as it was: the full inspector, where it was, and the tool bar centred in the header's
 row.

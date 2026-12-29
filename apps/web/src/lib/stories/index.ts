@@ -6,7 +6,7 @@ import type { OsidrawFile } from "@drawnosaurus/contract";
  *
  * A story is a `.osidraw` scene like a template's, with scenes, entrances and timings in
  * it. It is not in `TEMPLATES`: a template is small and goes in the app's own bundle,
- * and a story is a few hundred freehand strokes — a third of a megabyte — that nobody
+ * and a story is a few hundred freehand strokes — four tenths of a megabyte — that nobody
  * should download to draw a rectangle. So a story is **loaded when it is opened**, and
  * until then the gallery has only its name and its picture.
  */

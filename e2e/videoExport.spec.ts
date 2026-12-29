@@ -143,6 +143,137 @@ test("a GIF has a frame for every tenth of a second, and a browser decodes every
   );
 });
 
+test("an exported video has one clock: a cloud of the first scene drifts on through the flight and into the next, and never jumps", async ({
+  page,
+}) => {
+  // A small scene inside a large one, so what the first holds is still in the picture
+  // while the second is flown to and shown: a red cloud that drifts — Big and Fast, 80
+  // units each way in 4.5 s — and two dots that do not, 300 units apart.
+  const part = (
+    id: string,
+    type: string,
+    at: { x: number; y: number; width: number; height: number },
+    more: Partial<SceneElement> = {},
+  ): SceneElement =>
+    ({ ...rectangleElement(id, at.x, at.y), type, ...at, ...more }) as SceneElement;
+  const dot = (id: string, x: number, colour: string) =>
+    part(
+      id,
+      "rectangle",
+      { x, y: 440, width: 16, height: 16 },
+      { strokeColor: colour, backgroundColor: colour, frameId: "one", enter: { kind: "none" } },
+    );
+  await openBoard(page, "export", {
+    scene: [
+      part("one", "frame", { x: 500, y: 300, width: 400, height: 200 }, { scene: { hold: 1700 } }),
+      part("two", "frame", { x: 300, y: 150, width: 800, height: 500 }, { scene: { hold: 1000 } }),
+      dot("left", 540, "#2f9e44"),
+      dot("right", 840, "#1971c2"),
+      part(
+        "cloud",
+        "ellipse",
+        { x: 670, y: 360, width: 60, height: 36 },
+        {
+          strokeColor: "#e03131",
+          backgroundColor: "#e03131",
+          frameId: "one",
+          enter: { kind: "none" },
+          motion: [{ kind: "drift", speed: "fast", amount: "big" }],
+        },
+      ),
+      part(
+        "later",
+        "rectangle",
+        { x: 400, y: 560, width: 80, height: 50 },
+        { backgroundColor: "#ffec99", frameId: "two" },
+      ),
+    ],
+  });
+  const bytes = await exportAs(page, "GIF");
+
+  // Every frame, through the browser's own decoder: where the cloud is between the two
+  // dots, in board units, read off the picture alone — wherever the camera was.
+  const frames = await page.evaluate(async (base64) => {
+    const raw = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const decoder = new ImageDecoder({ data: raw, type: "image/gif" });
+    await decoder.tracks.ready;
+    const count = decoder.tracks.selectedTrack!.frameCount;
+    const seen: Array<{ cloud: number | null; apart: number }> = [];
+    for (let frameIndex = 0; frameIndex < count; frameIndex++) {
+      const { image } = await decoder.decode({ frameIndex });
+      const canvas = new OffscreenCanvas(image.displayWidth, image.displayHeight);
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      image.close();
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const sums = { red: [0, 0, 0], green: [0, 0, 0], blue: [0, 0, 0] };
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const i = (y * width + x) * 4;
+          const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+          const which =
+            r > 190 && g < 90 && b < 90
+              ? sums.red
+              : g > 130 && r < 90 && b < 110
+                ? sums.green
+                : b > 160 && r < 70 && g < 150
+                  ? sums.blue
+                  : null;
+          if (!which) continue;
+          which[0]! += x;
+          which[1]! += y;
+          which[2]! += 1;
+        }
+      }
+      if (!sums.red[2] || !sums.green[2] || !sums.blue[2]) {
+        seen.push({ cloud: null, apart: 0 });
+        continue;
+      }
+      const at = (sum: number[]) => [sum[0]! / sum[2]!, sum[1]! / sum[2]!] as const;
+      const [red, green, blue] = [at(sums.red), at(sums.green), at(sums.blue)];
+      const along = [blue[0] - green[0], blue[1] - green[1]] as const;
+      const from = [red[0] - green[0], red[1] - green[1]] as const;
+      const length = Math.hypot(along[0], along[1]);
+      seen.push({
+        cloud: ((from[0] * along[0] + from[1] * along[1]) / (length * length)) * 300,
+        apart: length,
+      });
+    }
+    return seen;
+  }, bytes.toString("base64"));
+
+  expect(frames.filter((frame) => frame.cloud === null).length, "frames with no cloud").toBe(0);
+  const cloud = frames.map((frame) => frame.cloud!);
+  // The first scene is its 1.7 s; the dots are closest in the picture once the camera
+  // has pulled back to the second, so the flight and the second scene are both in it.
+  expect(frames.length, "a frame for every tenth of a second of both scenes").toBeGreaterThan(24);
+  expect(frames.at(-1)!.apart, "the camera pulled back").toBeLessThan(frames[0]!.apart * 0.7);
+  expect(Math.max(...cloud) - Math.min(...cloud), "the cloud drifted at all").toBeGreaterThan(60);
+
+  // A tenth of a second apart, a drift at its fastest is 11 units on. A clock that began
+  // again with the flight would put the cloud back where its drift starts — some 60 units,
+  // in one frame, at the end of a first scene of 1.7 s.
+  const fastest = ((80 * 2 * Math.PI) / 4500) * 100;
+  const jumps = cloud
+    .slice(1)
+    .map((at, index) => ({ frame: index + 1, moved: Math.abs(at - cloud[index]!) }))
+    .filter((step) => step.moved > fastest * 1.5 + 3);
+  expect(jumps, "the cloud jumped").toEqual([]);
+
+  // And it does not stand still while the camera is on its way: the frames in which the
+  // dots are neither as far apart as in the first scene nor as near as in the second.
+  const near = frames.at(-1)!.apart;
+  const far = frames[0]!.apart;
+  const flying = frames
+    .map((frame, index) => ({ ...frame, index }))
+    .filter((frame) => frame.apart > near * 1.01 && frame.apart < far * 0.99);
+  expect(flying.length, "frames of the flight").toBeGreaterThan(1);
+  const travelled = cloud[flying.at(-1)!.index + 1]! - cloud[flying[0]!.index - 1]!;
+  expect(Math.abs(travelled), "how far the cloud went over the flight, in units").toBeGreaterThan(
+    15,
+  );
+});
+
 test("an export can be cancelled: nothing is kept, and the board is hers again", async ({
   page,
 }) => {
