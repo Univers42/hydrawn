@@ -6,6 +6,8 @@ export const TEXT_FAMILIES: ReadonlySet<string> = new Set([
   "Nunito",
   "Lilita One",
   "Comic Shanns",
+  "League Gothic",
+  "Oswald",
 ]);
 
 /** What of a `FontFace` this reads. */
@@ -71,7 +73,7 @@ export type FontIcon = "freedraw" | "fontNormal" | "fontHeading" | "fontCode";
 
 /** A family the picker offers. */
 export interface FontChoice {
-  /** Excalidraw's `FONT_FAMILY` id, what the engine's `setFontFamily` takes. */
+  /** The family's id — Excalidraw's `FONT_FAMILY` for its own — as `setFontFamily` takes it. */
   readonly id: number;
   /** Its `FONT_FAMILY` key, as the oracle labels it (`getFontFamilyLabel`, `:96-103`). */
   readonly label: string;
@@ -84,14 +86,23 @@ export interface FontChoice {
  * The families the picker lists — the oracle's registered fonts less the private and
  * fallback ones (`FontPickerList.tsx@1118751f:126-155`), sorted by label. Liberation Sans
  * is private there too; Helvetica is the system's.
+ *
+ * League Gothic (61) and Oswald (60) are not the oracle's, which ships no condensed face:
+ * a fresh design of 2026-12-29. Their ids come from the top of the range the contract
+ * stores (`MAX_FONT_FAMILY`), so the oracle's next id never meets them, and an app that
+ * does not know them keeps the id and draws the system stack. A label here is the face's
+ * own name, the same in every language: it is not a word of the interface, and "League
+ * Gothic" is a Reserved Font Name (`static/fonts/LICENSES.md`).
  */
 export const FONT_CHOICES: readonly FontChoice[] = [
   { id: 3, label: "Cascadia", icon: "fontCode", deprecated: true },
   { id: 8, label: "Comic Shanns", icon: "fontCode", deprecated: false },
   { id: 5, label: "Excalifont", icon: "freedraw", deprecated: false },
   { id: 2, label: "Helvetica", icon: "fontNormal", deprecated: true },
+  { id: 61, label: "League Gothic", icon: "fontHeading", deprecated: false },
   { id: 7, label: "Lilita One", icon: "fontHeading", deprecated: false },
   { id: 6, label: "Nunito", icon: "fontNormal", deprecated: false },
+  { id: 60, label: "Oswald", icon: "fontHeading", deprecated: false },
   { id: 1, label: "Virgil", icon: "freedraw", deprecated: true },
 ];
 
@@ -124,6 +135,30 @@ export function fontGroups(
   return {
     inScene: shown.filter((font) => sceneFamilies.includes(font.id)),
     available: shown.filter((font) => !sceneFamilies.includes(font.id) && !font.deprecated),
+  };
+}
+
+/**
+ * Where the list of families opens: beside its trigger, level with the row, and whole on
+ * the screen. On a desktop that is beside the panel. A phone has no "beside": the trigger
+ * is at the right edge of the sheet, so there the list is brought back in and lies over
+ * the sheet it was opened from.
+ *
+ * ponytail: the list is taken to be 240 by 320, its 15rem at a 16px root and its tallest
+ * state. A larger root font size leaves the right edge out by the difference; measuring
+ * the list once it is shown is the upgrade.
+ */
+export function fontListPlace(
+  trigger: { right: number; top: number },
+  screen: { width: number; height: number },
+): { left: number; top: number } {
+  const margin = 8;
+  const list = { width: 240, height: 320 };
+  const within = (wanted: number, room: number): number =>
+    Math.max(margin, Math.min(wanted, room - margin));
+  return {
+    left: within(trigger.right + 16, screen.width - list.width),
+    top: within(trigger.top - 12, screen.height - list.height),
   };
 }
 

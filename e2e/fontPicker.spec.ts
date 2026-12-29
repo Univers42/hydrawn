@@ -6,8 +6,10 @@ import {
   focusBoard,
   openBoard,
   patchedElements,
+  rectangleElement,
   sceneElements,
   selection,
+  type SceneElement,
 } from "./board.ts";
 import { clickOn, editor, element, writeText, type BoardElement } from "./textBoard.ts";
 
@@ -64,7 +66,13 @@ test("a family picked from the list is loaded, then the text is laid out in it",
   const available = picker(page).getByRole("group", { name: "Available fonts" });
   await expect(inScene.getByRole("button")).toHaveText(["Excalifont"]);
   // Label order, and none of the deprecated families the board does not use.
-  await expect(available.getByRole("button")).toHaveText(["Comic Shanns", "Lilita One", "Nunito"]);
+  await expect(available.getByRole("button")).toHaveText([
+    "Comic Shanns",
+    "League Gothic",
+    "Lilita One",
+    "Nunito",
+    "Oswald",
+  ]);
 
   await available.getByRole("button", { name: "Lilita One" }).click();
   await expect(picker(page)).toBeHidden();
@@ -126,7 +134,10 @@ test("the list is searched and walked from the keyboard, and shows a family befo
   await expect(picker(page)).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await expect(picker(page).locator('[data-hovered="true"]')).toHaveText("Comic Shanns");
+  // Up from the first goes round to the last, then on up the list.
   await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(picker(page).locator('[data-hovered="true"]')).toHaveText("Oswald");
   await page.keyboard.press("ArrowUp");
   await expect(picker(page).locator('[data-hovered="true"]')).toHaveText("Nunito");
   await page.keyboard.press("Enter");
@@ -240,4 +251,224 @@ test("a family only hovered while typing is not the one a press on the board com
     .toBe(true);
   const sent = await patchedElements(page);
   expect(sent.some((each) => (each as BoardElement).fontFamily === 6)).toBe(false);
+});
+
+/**
+ * The two condensed faces, League Gothic (61) and Oswald (60). They are not Excalidraw's,
+ * which ships no condensed face: a fresh design of 2026-12-29, in the oracle's own picker.
+ *
+ * The widths below are compared with each other and never with a number of pixels: every
+ * face in the comparison is a file this app ships, so the ratio is the same on every
+ * machine, where a system fallback's is not. On the specimen the faces were chosen from,
+ * one line was 10.73 em in League Gothic and 19.12 em in Nunito: a little over half.
+ */
+const SPECIMEN = "Condensed lettering, wide enough to tell";
+
+/** Picks `name` from the list, the text being selected. */
+async function pickFromList(page: Page, name: string): Promise<void> {
+  await panel(page).getByRole("button", { name: "Show font picker" }).click();
+  await expect(picker(page)).toBeVisible();
+  await picker(page).getByRole("button", { name }).click();
+  await expect(picker(page)).toBeHidden();
+}
+
+test("the same words are narrower in League Gothic than in Nunito, and in Oswald", async ({
+  page,
+}) => {
+  const board = await openBoard(page);
+  const text = await writeText(board, AT, SPECIMEN);
+  await clickOn(board, text.id);
+
+  // Whether each face was in when the engine was told, as the first test asks of Lilita One.
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as {
+      setFontFamily(id: number): void;
+      fontFamily(id: number): string;
+    };
+    const original = engine.setFontFamily.bind(engine);
+    const seen: Array<[number, boolean]> = [];
+    (window as unknown as { loadedWhenSet: Array<[number, boolean]> }).loadedWhenSet = seen;
+    engine.setFontFamily = (id) => {
+      const name = engine.fontFamily(id).split(",")[0];
+      seen.push([id, document.fonts.check(`20px "${name}"`)]);
+      original(id);
+    };
+  });
+
+  await pickFromList(page, "Nunito");
+  await expect.poll(async () => (await element(board, text.id)).fontFamily).toBe(6);
+  const nunito = (await element(board, text.id)).width;
+
+  // Each is listed in its own face, so the list shows what a pick would give.
+  await panel(page).getByRole("button", { name: "Show font picker" }).click();
+  for (const name of ["League Gothic", "Oswald"]) {
+    const listed = picker(page).getByRole("button", { name }).locator(".name");
+    await expect(listed).toHaveCSS("font-family", new RegExp(`^"?${name}"?, sans-serif`));
+  }
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toBeHidden();
+
+  await pickFromList(page, "League Gothic");
+  await expect.poll(async () => (await element(board, text.id)).fontFamily).toBe(61);
+  const league = await element(board, text.id);
+  expect(league.width).toBeCloseTo(await measured(page, SPECIMEN, '"League Gothic"'), 0);
+  expect(league.width / nunito).toBeLessThan(0.7);
+  // Its own line height: the file's ascent and descent fill 1.2 em, and one line is one.
+  expect(league).toMatchObject({ lineHeight: 1.2, height: 24 });
+
+  await pickFromList(page, "Oswald");
+  await expect.poll(async () => (await element(board, text.id)).fontFamily).toBe(60);
+  const oswald = await element(board, text.id);
+  expect(oswald.width).toBeCloseTo(await measured(page, SPECIMEN, '"Oswald"'), 0);
+  expect(oswald.width / nunito).toBeLessThan(0.9);
+  expect(league.width).toBeLessThan(oswald.width);
+  expect(oswald).toMatchObject({ lineHeight: 1.48 });
+  expect(oswald.height).toBeCloseTo(20 * 1.48, 5);
+
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { loadedWhenSet: Array<[number, boolean]> }).loadedWhenSet,
+    ),
+    "laid out before its face was in",
+  ).toEqual([
+    [6, true],
+    [61, true],
+    [60, true],
+  ]);
+});
+
+test("a French capital with a mark is drawn by the face's own second file", async ({ page }) => {
+  await openBoard(page);
+  // Ÿ is in the Latin Extended shard and in no other. A range that left it out would send
+  // it to the fallback: a letter about twice as wide, in the middle of a word.
+  const asked = await page.evaluate(async () => {
+    const probe = document.createElement("canvas").getContext("2d")!;
+    const width = (font: string): number => {
+      probe.font = font;
+      return probe.measureText("ŸÉÀÇŒ").width;
+    };
+    await document.fonts.load("20px Nunito", "ŸÉÀÇŒ");
+    const out: Record<string, { faces: number; range: string; width: number }> = {};
+    for (const family of ["League Gothic", "Oswald"]) {
+      const faces = await document.fonts.load(`20px "${family}"`, "Ÿ");
+      await document.fonts.load(`20px "${family}"`, "ÉÀÇŒ");
+      out[family] = {
+        faces: faces.length,
+        range: faces[0]?.unicodeRange ?? "",
+        width: width(`20px "${family}"`),
+      };
+    }
+    return { faces: out, nunito: width("20px Nunito") };
+  });
+  for (const [family, ratio] of [
+    ["League Gothic", 0.7],
+    ["Oswald", 0.9],
+  ] as const) {
+    const face = asked.faces[family];
+    if (!face) throw new Error(`nothing was asked of ${family}`);
+    expect(face.faces, family).toBe(1);
+    expect(face.range, family).toMatch(/^U\+100-2BA\b/i);
+    expect(face.width / asked.nunito, family).toBeLessThan(ratio);
+  }
+});
+
+test("an exported SVG, opened on its own, draws the words in the face it carries", async ({
+  page,
+}) => {
+  const board = await openBoard(page);
+  const text = await writeText(board, AT, SPECIMEN);
+  await clickOn(board, text.id);
+  await pickFromList(page, "Nunito");
+  await expect.poll(async () => (await element(board, text.id)).fontFamily).toBe(6);
+  const nunito = (await element(board, text.id)).width;
+
+  for (const [name, id, ratio] of [
+    ["League Gothic", 61, 0.7],
+    ["Oswald", 60, 0.9],
+  ] as const) {
+    await pickFromList(page, name);
+    await expect.poll(async () => (await element(board, text.id)).fontFamily).toBe(id);
+    const onBoard = (await element(board, text.id)).width;
+    const svg = await page.evaluate(
+      () => (window.__drawEngine as unknown as { exportSvg(): string | null }).exportSvg() ?? "",
+    );
+    expect(svg.match(/@font-face/g) ?? [], name).toHaveLength(2);
+
+    // A document of its own: nothing of the app is in it, so the only place the face can
+    // come from is the file. Served rather than typed in as a `data:` address, which a
+    // browser will not open as a page.
+    const alone = await page.context().newPage();
+    await alone.route("**/drawing.svg", (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: svg }),
+    );
+    await alone.goto("http://exported.invalid/drawing.svg");
+    const drawn = await alone.evaluate(async (family) => {
+      const words = document.querySelector("text") as SVGTextElement;
+      await document.fonts.load(`20px "${family}"`, words.textContent ?? "");
+      await document.fonts.ready;
+      return {
+        loaded: [...document.fonts].filter((face) => face.status === "loaded").length,
+        family: words.getAttribute("font-family"),
+        length: words.getComputedTextLength(),
+      };
+    }, name);
+    await alone.close();
+
+    expect(drawn.family, name).toBe(`${name}, sans-serif, Segoe UI Emoji`);
+    // The Latin shard is the one these words need; the other stays unloaded.
+    expect(drawn.loaded, name).toBeGreaterThanOrEqual(1);
+    expect(drawn.length, name).toBeCloseTo(onBoard, 0);
+    expect(drawn.length / nunito, name).toBeLessThan(ratio);
+  }
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  /** A text the board opens with: nothing is typed on a phone to make one. */
+  const WRITTEN: SceneElement = {
+    ...rectangleElement("words", 60, 300),
+    type: "text",
+    width: 150,
+    height: 25,
+    text: WORDS,
+    originalText: WORDS,
+    fontSize: 20,
+    fontFamily: 5,
+    lineHeight: 1.25,
+  } as SceneElement;
+
+  test("the list of families is whole on the screen, and a condensed face is picked from it", async ({
+    page,
+  }) => {
+    const board = await openBoard(page, "e2e", { scene: [WRITTEN] });
+    const camera = await page.evaluate(() => window.__drawEngine!.camera);
+    const written = await element(board, "words");
+    await page.touchscreen.tap(
+      board.box.x + (written.x + written.width / 2) * camera.scale + camera.x,
+      board.box.y + (written.y + written.height / 2) * camera.scale + camera.y,
+    );
+    expect(await selection(page)).toEqual(["words"]);
+
+    // The sheet's font row has the three quick picks and the trigger; every other family,
+    // the two condensed faces among them, is reached through the list alone.
+    await page.getByRole("button", { name: "Text properties" }).tap();
+    await page.getByRole("button", { name: "Show font picker" }).tap();
+    await expect(picker(page)).toBeVisible();
+    const list = await picker(page).boundingBox();
+    const screen = page.viewportSize()!;
+    if (!list) throw new Error("the list has no box");
+    expect(list.x, "its left edge").toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width, "its right edge").toBeLessThanOrEqual(screen.width);
+    expect(list.y, "its top edge").toBeGreaterThanOrEqual(0);
+    expect(list.y + list.height, "its bottom edge").toBeLessThanOrEqual(screen.height);
+
+    await picker(page).getByRole("button", { name: "League Gothic" }).tap();
+    await expect(picker(page)).toBeHidden();
+    await expect.poll(async () => (await element(board, "words")).fontFamily).toBe(61);
+    expect((await element(board, "words")).width).toBeCloseTo(
+      await measured(page, WORDS, '"League Gothic"'),
+      0,
+    );
+  });
 });

@@ -1,9 +1,11 @@
 # Fonts shipped with the web app
 
-Each file is byte-identical to the one Excalidraw ships at the commit this project is held to
-(`scripts/oracle-sha.txt`, `packages/excalidraw/fonts/<Family>/<file>`), so text measures and
-draws as it does there. Only the Latin and Latin Extended shards are shipped; other scripts fall
-back through each family's stack (`engine/crates/draw-engine/src/text/font.rs`).
+Each file of the six families Excalidraw ships is byte-identical to the one it ships at the
+commit this project is held to (`scripts/oracle-sha.txt`,
+`packages/excalidraw/fonts/<Family>/<file>`), so text measures and draws as it does there. Two
+more canvas faces are not Excalidraw's and have a section of their own below. Only the Latin
+and Latin Extended shards are shipped; other scripts fall back through each family's stack
+(`engine/crates/draw-engine/src/text/font.rs`).
 
 The licence of every file was read from the file itself — the OpenType `name` table, IDs 0
 (copyright), 13 (licence) and 14 (licence URL) — with fontTools. Where the file does not say
@@ -22,6 +24,42 @@ release the file comes from. A font whose licence none of these establishes is n
 
 The files are shipped unmodified, under their own names; "Lilita One" and "Cascadia Code" are
 Reserved Font Names and are used only for the unmodified fonts.
+
+## The two condensed faces
+
+League Gothic (61) and Oswald (60) are canvas faces that are not in Excalidraw's tree, which
+holds no condensed face: they were added on 2026-12-29, and the rule at the top of this file
+does not apply to them. Their files are the ones Google Fonts served on that day for
+`family=League+Gothic` and `family=Oswald:wght@200..700` (CSS API v2; `leaguegothic/v13`,
+`oswald/v57`), byte for byte, under Google's names prefixed `LeagueGothic-Regular-` and
+`Oswald-`: the Latin and the Latin Extended shard of each. League Gothic is "Version 2.001"
+(ID 5), built 2021-12-03 (`head.modified`), one static weight. Oswald is "Version
+4.103;gftools[0.9.33.dev8+g029e19f]", built 2023-07-20, and each of its files is one variable
+face, `wght` 200 to 700. Every file has `fsType` 0: no embedding restriction.
+
+| Family (id)        | Files                                                                                                         | Copyright                                                                                       | Licence, and where it is stated                                                                                                                                                                                                                                                                                                                                                                                                         | Full text                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| League Gothic (61) | `LeagueGothic/…H_9ahg9U.woff2` (Latin), `LeagueGothic/…H_9avg9UKQw.woff2` (Latin Ext)                         | Copyright 2020 The League Gothic Project Authors (https://github.com/theleagueof/league-gothic) | SIL OFL 1.1. The file: ID 14 `https://scripts.sil.org/OFL` (no ID 13). Upstream: `OFL.md` of `github.com/theleagueof/league-gothic` at `f3cd0a18` (its head on 2026-12-29) is the OFL 1.1, the same words as `OFL-1.1.txt` set as Markdown, under three notices: "Copyright (c) 2020, Caleb Maclennan", "Copyright (c) 2010-2012, Micah Rich, with Reserved Font Name: "League Gothic"" and "Copyright (c) 2010, Caroline Hadilaksono". | `LeagueGothic-OFL.txt` (upstream's `OFL.md`, byte for byte) |
+| Oswald (60)        | `Oswald/Oswald-TK3iWkUHHAIjg752GT8G.woff2` (Latin), `Oswald/Oswald-TK3iWkUHHAIjg752Fz8Ghe4.woff2` (Latin Ext) | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont)           | SIL OFL 1.1. The file: ID 14 `https://scripts.sil.org/OFL` (no ID 13). Upstream: `OFL.txt` of `github.com/googlefonts/OswaldFont` at `89795261` (its head on 2026-12-29) is the OFL 1.1, the same words as `OFL-1.1.txt` but for `https` in the licence's address, under the one notice the file carries. It reserves no font name.                                                                                                     | `Oswald-OFL.txt` (upstream, byte for byte)                  |
+
+Both are shipped unmodified, under their own names. "League Gothic" is a Reserved Font Name
+and is used only for the font as it is served: the two shards are Google Fonts' own split of
+the upstream font by script, the same kind of file as the Nunito and Lilita One shards above,
+and this project changes no byte of them.
+
+Where each file comes from, and what it must hash to:
+
+| File                                                                                         | From                                                                                                    | Bytes  | SHA-256                                                            |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------ |
+| `LeagueGothic/LeagueGothic-Regular-qFdR35CBi4tvBz81xy7WG7ep-BQAY7Krj7feObpH_9ahg9U.woff2`    | `https://fonts.gstatic.com/s/leaguegothic/v13/qFdR35CBi4tvBz81xy7WG7ep-BQAY7Krj7feObpH_9ahg9U.woff2`    | 10,436 | `44dceee4d918f5928d05ad0711d17e1edd421ce7fd7bed91d05642d8d693a8b1` |
+| `LeagueGothic/LeagueGothic-Regular-qFdR35CBi4tvBz81xy7WG7ep-BQAY7Krj7feObpH_9avg9UKQw.woff2` | `https://fonts.gstatic.com/s/leaguegothic/v13/qFdR35CBi4tvBz81xy7WG7ep-BQAY7Krj7feObpH_9avg9UKQw.woff2` | 6,792  | `5ea3287205fe2f2c4ef2f5e7039b021172673441cb98e1497e755238ae87fa2b` |
+| `Oswald/Oswald-TK3iWkUHHAIjg752GT8G.woff2`                                                   | `https://fonts.gstatic.com/s/oswald/v57/TK3iWkUHHAIjg752GT8G.woff2`                                     | 28,488 | `bd73278ee0c50041b91b4c03d1229e35b501637f46b6409e7da2d3a758446ea5` |
+| `Oswald/Oswald-TK3iWkUHHAIjg752Fz8Ghe4.woff2`                                                | `https://fonts.gstatic.com/s/oswald/v57/TK3iWkUHHAIjg752Fz8Ghe4.woff2`                                  | 23,952 | `7989ccc7770f5aeffa67e088bcd3b294d42fae2f8b0eca3c3c51b953d1f735cc` |
+
+The `unicode-range` of each rule in `src/lib/draw-chrome/fonts.css` is the one Google's
+stylesheet gave that file. Between them the two shards of each family hold every French
+letter and mark (`ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸàâæçéèêëîïôœùûüÿ«»’–—€`, read from each file's `cmap`); Ÿ
+is in the Latin Extended one.
 
 ## The app's own typeface
 
@@ -44,4 +82,5 @@ Cyrillic Ext, Greek, Greek Ext, Vietnamese, Latin Ext and Latin. Each is Inter "
 | Helvetica (2)               | A system font in Excalidraw too (`local: true`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | the system's Helvetica / sans-serif |
 | Xiaolai, Segoe UI Emoji     | Out of scope: CJK and emoji fallbacks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | the system's fallback               |
 | Excalifont shards 3 to 7    | Cyrillic, Greek, combining marks and a few symbols — not Latin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `Xiaolai, sans-serif`               |
+| League Gothic/Oswald shards | The Vietnamese shard of both and Oswald's two Cyrillic shards, which Google Fonts also serves: not Latin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `sans-serif`                        |
 | Comic Shanns shards 2 and 3 | Arrows, maths symbols and λ — not Latin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `monospace`                         |

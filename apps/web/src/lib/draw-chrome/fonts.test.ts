@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { drawElementSchema } from "@drawnosaurus/contract";
 import {
   FONT_CHOICES,
   QUICK_FONTS,
@@ -8,6 +9,7 @@ import {
   TEXT_FAMILIES,
   fontGroups,
   fontLabel,
+  fontListPlace,
   fontPickerKey,
   loadFontFamily,
   readFontSize,
@@ -91,6 +93,68 @@ describe("TEXT_FAMILIES", () => {
 });
 
 /**
+ * The two condensed faces, as `fonts.css` declares them.
+ *
+ * They are not Excalidraw's, so there is no `fonts/<Family>/index.ts` to copy descriptors
+ * from: the ranges are the ones Google Fonts serves each shard with (its stylesheet of
+ * 2026-12-29, `static/fonts/LICENSES.md`), and a range is what decides which file a letter
+ * is asked of. A range that left a letter out would draw it in the fallback, in a face
+ * about twice as wide, in the middle of a word.
+ */
+describe("the condensed faces in fonts.css", () => {
+  const css = readFileSync(new URL("./fonts.css", import.meta.url), "utf8");
+  /** Every `@font-face` block of `family`, in the order the file declares them. */
+  const rules = (family: string) =>
+    [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)]
+      .map((match) => match[1] ?? "")
+      .filter((body) => body.includes(`font-family: "${family}"`));
+  /** The code point ranges a rule asks its file for. */
+  const ranges = (body: string): Array<[number, number]> =>
+    [
+      ...(/unicode-range:([^;]*);/.exec(body)?.[1] ?? "").matchAll(
+        /U\+([0-9a-f]+)(?:-([0-9a-f]+))?/gi,
+      ),
+    ].map((match) => [Number.parseInt(match[1]!, 16), Number.parseInt(match[2] ?? match[1]!, 16)]);
+  const FRENCH = "ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸàâæçéèêëîïôœùûüÿ«»’'–—€";
+
+  it("declares each in two shards, Latin Extended first, as the engine's table has them", () => {
+    for (const family of ["League Gothic", "Oswald"]) {
+      const bodies = rules(family);
+      expect(bodies.length, family).toBe(2);
+      // U+0100 is in the Latin Extended shard and in no other; U+0041 in the Latin one.
+      const holds = (body: string, point: number) =>
+        ranges(body).some(([from, to]) => from <= point && point <= to);
+      expect(holds(bodies[0]!, 0x100) && !holds(bodies[0]!, 0x41), `${family}: first`).toBe(true);
+      expect(holds(bodies[1]!, 0x41) && !holds(bodies[1]!, 0x100), `${family}: second`).toBe(true);
+      for (const body of bodies) expect(body, family).toContain("font-display: swap");
+    }
+  });
+
+  it("asks one of the two shards for every French letter and mark", () => {
+    for (const family of ["League Gothic", "Oswald"]) {
+      const asked = rules(family).flatMap(ranges);
+      const left = [...FRENCH].filter(
+        (letter) =>
+          !asked.some(
+            ([from, to]) => from <= letter.codePointAt(0)! && letter.codePointAt(0)! <= to,
+          ),
+      );
+      expect(left, family).toEqual([]);
+    }
+  });
+
+  it("declares Oswald over its whole weight axis, and League Gothic at one weight", () => {
+    // Oswald's two files are one variable face, `wght` 200 to 700. Declared without the
+    // range, the browser takes the file for a face of weight 400 only and draws any other
+    // weight by smearing that one. Until a text carries a weight the canvas asks for 400.
+    // The counts first: with no rule to read, the two loops below would say nothing.
+    expect([rules("Oswald").length, rules("League Gothic").length]).toEqual([2, 2]);
+    for (const body of rules("Oswald")) expect(body).toMatch(/font-weight:\s*200 700;/);
+    for (const body of rules("League Gothic")) expect(body).not.toContain("font-weight");
+  });
+});
+
+/**
  * The two copies of the faces, and that they are the same files.
  *
  * The app needs a face to *draw* with and an exported SVG needs one to *be* the drawing
@@ -130,9 +194,10 @@ describe("the faces the SVG exporter embeds", () => {
     [...engineSource.matchAll(/include_bytes!\(\s*"([^"]+\.woff2)"/g)].map((match) => match[1]),
   );
 
-  it("names ten files, and every one of them is a file the app serves", () => {
+  it("names fourteen files, and every one of them is a file the app serves", () => {
     // The count first, because a regex that stopped matching would make the rest vacuous.
-    expect(named.length).toBe(10);
+    // Ten are the oracle's; four are the two condensed faces', two shards each.
+    expect(named.length).toBe(14);
     const missing = named.filter(
       (path) => !existsSync(new URL(`apps/web/static${path}`, REPO_ROOT)),
     );
@@ -167,7 +232,7 @@ describe("the faces the SVG exporter embeds", () => {
 describe("the font picker's list", () => {
   const ids = (fonts: readonly { id: number }[]) => fonts.map((font) => font.id);
 
-  it("offers the families excalidraw lists, in label order", () => {
+  it("offers the families excalidraw lists and the two condensed faces, in label order", () => {
     // `FontPickerList.tsx@1118751f:126-155`: private (Liberation Sans) and fallback faces
     // are never listed.
     expect(FONT_CHOICES.map((font) => font.label)).toEqual([
@@ -175,17 +240,48 @@ describe("the font picker's list", () => {
       "Comic Shanns",
       "Excalifont",
       "Helvetica",
+      "League Gothic",
       "Lilita One",
       "Nunito",
+      "Oswald",
       "Virgil",
     ]);
+  });
+
+  it("the picker lists League Gothic and Oswald", () => {
+    // Not Excalidraw's, whose ids stop at 10 (`constants.ts@1118751f:137-148`): 61 and 60,
+    // from the top of the range the contract stores, so the oracle's next id never meets
+    // them. Each under its own name, in French as in English: a face's name is not a word
+    // of the interface, and "League Gothic" is a Reserved Font Name.
+    expect(FONT_CHOICES.find((font) => font.id === 61)).toEqual({
+      id: 61,
+      label: "League Gothic",
+      icon: "fontHeading",
+      deprecated: false,
+    });
+    expect(FONT_CHOICES.find((font) => font.id === 60)).toEqual({
+      id: 60,
+      label: "Oswald",
+      icon: "fontHeading",
+      deprecated: false,
+    });
+    // Offered on a board that uses neither, found by a search, and named in a title.
+    expect(ids(fontGroups([], "").available)).toEqual([8, 5, 61, 7, 6, 60]);
+    expect(ids(fontGroups([], "goth").available)).toEqual([61]);
+    expect(ids(fontGroups([60], "os").inScene)).toEqual([60]);
+    expect(fontLabel(61)).toBe("League Gothic");
+    expect(fontLabel(60)).toBe("Oswald");
+    // And either id is one the contract stores, which the next one up would not be.
+    const stored = drawElementSchema.shape.fontFamily;
+    for (const id of [60, 61]) expect(stored.safeParse(id).success, `fontFamily ${id}`).toBe(true);
+    expect(stored.safeParse(65).success).toBe(false);
   });
 
   it("puts the board's families first, and leaves the old ones out unless the board uses them", () => {
     const { inScene, available } = fontGroups([1, 6], "");
     expect(ids(inScene)).toEqual([6, 1]);
     // Cascadia, Helvetica and Virgil are deprecated (`font-metadata.ts@1118751f:68-95`).
-    expect(ids(available)).toEqual([8, 5, 7]);
+    expect(ids(available)).toEqual([8, 5, 61, 7, 60]);
   });
 
   it("narrows both groups to the labels holding the search, whatever its case", () => {
@@ -208,6 +304,33 @@ describe("the font picker's list", () => {
     expect(fontLabel(7)).toBe("Lilita One");
     expect(fontLabel(0)).toBe("System");
     expect(fontLabel(null)).toBe("mixed");
+  });
+});
+
+describe("fontListPlace", () => {
+  it("opens the list beside its trigger, level with the row", () => {
+    // The desktop panel: the trigger ends at 214, and the list starts 16px past it.
+    expect(fontListPlace({ right: 214, top: 318 }, { width: 1280, height: 800 })).toEqual({
+      left: 230,
+      top: 306,
+    });
+  });
+
+  it("brings the list back onto a screen with no room beside the trigger", () => {
+    // A phone, 390 wide: the trigger is at the sheet's right edge, and the list opened
+    // 16px past it showed 32px of itself. The two condensed faces are reached through the
+    // list alone, so off the screen they could not be picked at all.
+    const place = fontListPlace({ right: 342, top: 469 }, { width: 390, height: 844 });
+    expect(place).toEqual({ left: 142, top: 457 });
+    expect(place.left + 240).toBeLessThanOrEqual(390 - 8);
+  });
+
+  it("keeps the list off the bottom and the top of the screen", () => {
+    const screen = { width: 1280, height: 800 };
+    expect(fontListPlace({ right: 214, top: 780 }, screen).top).toBe(800 - 320 - 8);
+    expect(fontListPlace({ right: 214, top: 4 }, screen).top).toBe(8);
+    // A screen narrower than the list: its left edge is the one kept.
+    expect(fontListPlace({ right: 200, top: 100 }, { width: 200, height: 800 }).left).toBe(8);
   });
 });
 
