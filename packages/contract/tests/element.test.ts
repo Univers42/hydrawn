@@ -655,6 +655,32 @@ describe("motion: what has arrived can keep moving", () => {
     }
   });
 
+  it("carries stiff and going through: a limb that does not bend, a step only while going", () => {
+    // Stripped, a thigh would bend like rope and step for ever after a reload.
+    const walk = [{ kind: "swing", offset: 0.5, stiff: true, going: true }];
+    expect(drawElementSchema.parse({ ...shape, motion: walk }).motion).toEqual(walk);
+    // Each by itself, and a "no" as it was written: the engine hands back what it read.
+    for (const said of [true, false]) {
+      for (const motion of [[{ kind: "flap", stiff: said }], [{ kind: "bob", going: said }]]) {
+        const parsed = drawElementSchema.safeParse({ ...shape, motion });
+        expect(parsed.success, JSON.stringify(motion)).toBe(true);
+        if (parsed.success) expect(parsed.data.motion).toEqual(motion);
+      }
+    }
+  });
+
+  it("refuses a stiff or a going that is not a yes or a no", () => {
+    for (const said of ["true", 1, 0, null, "yes", {}]) {
+      for (const field of ["stiff", "going"]) {
+        const motion = [{ kind: "swing", [field]: said }];
+        expect(
+          drawElementSchema.safeParse({ ...shape, motion }).success,
+          `${field}: ${JSON.stringify(said)}`,
+        ).toBe(false);
+      }
+    }
+  });
+
   it("adds nothing to an element nobody set moving", () => {
     // A default here would write a list onto every element passing through the server,
     // and a board saved before motion existed would no longer read as it did.
@@ -673,6 +699,8 @@ describe("motion: what has arrived can keep moving", () => {
     for (const kind of ["talk", "blink", "swing"]) {
       const one = drawElementSchema.parse({ ...shape, motion: [{ kind }] });
       expect(one.motion?.[0], kind).not.toHaveProperty("offset");
+      expect(one.motion?.[0], kind).not.toHaveProperty("stiff");
+      expect(one.motion?.[0], kind).not.toHaveProperty("going");
     }
   });
 });

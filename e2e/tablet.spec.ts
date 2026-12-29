@@ -7,6 +7,13 @@ import {
   waitForCameraLanded,
   type SceneElement,
 } from "./board.ts";
+import {
+  WALKING_LEG,
+  legInk,
+  nothingIsCutOff,
+  theLegIsShownWhereItWent,
+  theTapMovedTheAct,
+} from "./smallRig.ts";
 
 /**
  * The tablet layout.
@@ -269,11 +276,15 @@ const FEET = [
 ];
 const RIG = [SCENE_FRAME, BODY, ARM, ...FEET];
 
+/** The leg both small screens walk (`smallRig.ts`), under this spec's body. */
+const LEG = WALKING_LEG;
+const WALKER = [SCENE_FRAME, BODY, LEG];
+
 test.describe("tablet 820×1180, Animate and Scene by touch", () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
 
-  async function openRig(page: Page, ids: string[]): Promise<void> {
-    await openBoard(page, "small", { scene: RIG });
+  async function openRig(page: Page, ids: string[], scene: SceneElement[] = RIG): Promise<void> {
+    await openBoard(page, "small", { scene });
     await page.evaluate(() => window.__drawEngine!.zoomToFit());
     await waitForCameraLanded(page);
     await page.evaluate((which) => window.__drawEngine!.select(which), ids);
@@ -332,19 +343,22 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
       ]);
     }
 
-    // The simplest acts: when, the turn, and Remove.
+    // The simplest acts: when, how long it takes, the turn, and Remove.
     await popover.getByRole("button", { name: "+ Add an act" }).tap();
     const act = popover.getByRole("group", { name: "Act 1" });
     const after = act.getByLabel("After, in seconds");
     await after.fill("2");
     await after.blur();
+    const over = act.getByLabel("Over, in seconds");
+    await over.fill("1.5");
+    await over.blur();
     const turn = act.getByLabel("Turn, in degrees");
     await turn.fill("-25");
     await turn.blur();
     await expect
       .poll(async () => (await elementById(page, "left")).acts)
-      .toEqual([{ at: 2000, turn: -25 }]);
-    await expect(act.getByLabel("Over, in seconds"), "a wider screen's").toHaveCount(0);
+      .toEqual([{ at: 2000, over: 1500, turn: -25 }]);
+    await expect(act.getByLabel("Move across"), "a wider screen's").toHaveCount(0);
     await expect(popover.getByRole("button", { name: "+ It also…" })).toHaveCount(0);
 
     // Every row of it, and the popover is still on the screen: it was placed for a few.
@@ -398,6 +412,85 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
       to: "body",
       loose: 120,
     });
+  });
+
+  test("the first motion's rows say whether a line bends and when it moves, and leave the motion they do not show", async ({
+    page,
+  }) => {
+    await openRig(page, ["leg"], WALKER);
+    const popover = await openPopover(page, "Animate");
+    const motionOf = async () => (await elementById(page, "leg")).motion;
+
+    await expect(choice(popover, "How it bends", "Along its length")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await choice(popover, "How it bends", "Not at all").tap();
+    expect(await motionOf(), "the first motion is stiff, and the second is kept").toEqual([
+      { kind: "swing", stiff: true },
+      { kind: "bob", amount: "small" },
+    ]);
+    const going = popover.getByRole("checkbox", { name: "Only while it is going somewhere" });
+    await expect(going, "one box: the first motion's").toHaveCount(1);
+    await going.tap();
+    await expect(going).toBeChecked();
+    expect(await motionOf()).toEqual([
+      { kind: "swing", stiff: true, going: true },
+      { kind: "bob", amount: "small" },
+    ]);
+    await expect(popover).toContainText("It also moves one other way, which is kept as it is.");
+
+    // The other foot of a walk: both, on the other beat, and the rows show both.
+    await choice(popover, "Presets", "Walk, other foot").tap();
+    expect(await motionOf()).toEqual([{ kind: "swing", offset: 0.5, stiff: true, going: true }]);
+    await expect(going).toBeChecked();
+    await choice(popover, "How it bends", "Along its length").tap();
+    await going.tap();
+    expect(await motionOf(), "what the rows do not show is kept: the beat").toEqual([
+      { kind: "swing", offset: 0.5 },
+    ]);
+
+    // Every row of it, and the popover is still on the screen with no word cut off.
+    const size = page.viewportSize()!;
+    const box = (await popover.boundingBox())!;
+    expect(box.y, "the popover's top edge").toBeGreaterThanOrEqual(-0.5);
+    expect(box.y + box.height, "the popover's bottom edge").toBeLessThanOrEqual(size.height + 0.5);
+    await nothingIsCutOff(popover, "popover");
+  });
+
+  test("an act is moved by a tap on the board, and the leg is shown where it went", async ({
+    page,
+  }) => {
+    await openRig(page, ["leg"], WALKER);
+    const hip = { x: -75, y: 40 };
+    const there = { x: 70, y: -60 };
+    const actsOf = async () => (await elementById(page, "leg")).acts;
+    expect(await legInk(page, hip), "the leg hangs where it was drawn").toBeGreaterThan(0.15);
+    expect(await legInk(page, there), "and there is paper where it will go").toBe(0);
+
+    let popover = await openPopover(page, "Animate");
+    await popover.getByRole("button", { name: "+ Add an act" }).tap();
+    const move = () =>
+      popover.getByRole("group", { name: "Act 1" }).getByRole("button", { name: "Move it to…" });
+    await expect(move(), "beside Point it at…, on a tablet too").toBeVisible();
+    await move().tap();
+    await expect(popover, "out of the way of the board").toBeHidden();
+    await expect(pickBar(page)).toContainText("Tap where it goes");
+    await pickBar(page).getByRole("button", { name: "Cancel" }).tap();
+    await expect(pickBar(page)).toHaveCount(0);
+    expect(await actsOf(), "cancelled: it goes nowhere").toEqual([{ at: 0 }]);
+
+    popover = await openPopover(page, "Animate");
+    await move().tap();
+    const at = await onScreen(page, there);
+    await page.touchscreen.tap(at.x, at.y);
+    await theTapMovedTheAct(page, { hip, there, bar: pickBar(page), elements: WALKER.length });
+
+    // Shown where it went, with the popover shut and no pointer over the act's rows.
+    await theLegIsShownWhereItWent(page, hip, there);
+    const away = await onScreen(page, { x: 100, y: 60 });
+    await page.touchscreen.tap(away.x, away.y);
+    await expect.poll(() => legInk(page, hip), "at rest again").toBeGreaterThan(0.15);
   });
 
   test("a frame's Scene popover sets how long it stays and how it gives way", async ({ page }) => {

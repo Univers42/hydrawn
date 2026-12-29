@@ -389,6 +389,78 @@ describe("ScenePlayer", () => {
     expect(shown.at(-1), "the old flight's landing started nothing").toEqual(["two", 0, 100]);
   });
 
+  it("steps aside for a write and goes on from the moment it was at", () => {
+    const { player, shown, states, clear, land, tick, pending } = setup();
+    player.play([SCENES[0]!]);
+    land();
+    tick(300);
+    expect(shown.at(-1)).toEqual(["one", 300, 300]);
+    const said = states.length;
+    const order: string[] = [];
+    clear.mockImplementation(() => order.push("clear"));
+    player.aside(() => order.push("write"));
+    // The board as it is for the write, and the same moment of the show after it.
+    expect(order).toEqual(["clear", "write"]);
+    expect(shown.at(-1)).toEqual(["one", 300, 300]);
+    expect(states, "nothing is said: it never stopped").toHaveLength(said);
+    expect(pending(), "the one loop, still").toBe(1);
+    tick(100);
+    expect(shown.at(-1)).toEqual(["one", 400, 400]);
+  });
+
+  it("holds a scene again, from the start of its hold, when it is written to while held", () => {
+    const { player, shown, last, land, tick } = setup();
+    player.play([SCENES[0]!]);
+    land();
+    tick(1400);
+    expect(shown.at(-1)).toEqual(["one", 1400, 1400]);
+    player.aside(() => {});
+    // Drawn, and with all of its 500 ms ahead of it again; the show's clock is not put
+    // back, so what loops goes on from where it was.
+    expect(shown.at(-1)).toEqual(["one", 1000, 1400]);
+    tick(450);
+    expect(shown.at(-1)).toEqual(["one", 1450, 1850]);
+    expect(last().status).toBe("playing");
+    player.aside(() => {});
+    tick(450);
+    expect(last().status, "one pick after another keeps it up").toBe("playing");
+    tick(100);
+    expect(last().status).toBe("ended");
+  });
+
+  it("plays an ended scene's hold again when it is written to, and only writes when idle", () => {
+    const { player, shown, clear, last, land, tick, pending } = setup();
+    const write = vi.fn();
+    player.aside(write);
+    expect(write).toHaveBeenCalledOnce();
+    expect(clear, "nothing was playing: nothing to step aside").not.toHaveBeenCalled();
+    expect(shown).toHaveLength(0);
+
+    player.play([SCENES[0]!]);
+    land();
+    tick(2000);
+    expect(last().status).toBe("ended");
+    expect(pending()).toBe(0);
+    player.aside(write);
+    expect(last().status).toBe("playing");
+    expect(shown.at(-1)![1]).toBe(1000);
+    tick(200);
+    expect(shown.at(-1)![1]).toBe(1200);
+  });
+
+  it("puts the show back when the write throws", () => {
+    const { player, shown, land, tick } = setup();
+    player.play([SCENES[0]!]);
+    land();
+    tick(300);
+    expect(() =>
+      player.aside(() => {
+        throw new Error("refused");
+      }),
+    ).toThrow("refused");
+    expect(shown.at(-1)).toEqual(["one", 300, 300]);
+  });
+
   it("has nothing to play with no scenes, and says idle", () => {
     const { player, moves, last, pending } = setup();
     player.play([]);

@@ -26,6 +26,8 @@ Motion = {
   amount?:   "small" | "normal" | "big"
   together?: boolean                       // the whole group moves as one body
   offset?:   number                        // 0 … 1: the share of its cycle it starts at
+  stiff?:    true                          // a swing or a flap turns a line as one piece: no bend
+  going?:    true                          // it moves only while the thing is going somewhere
 }
 ```
 
@@ -56,9 +58,10 @@ is. It **replaces** the element's list with one motion, which is what the panel'
 and a pick for a selection that does not all move alike mean; every other row of the panel
 goes through `setMotionAt(index, …)`, which sets the one motion it names and leaves the
 other two (`docs/reference/rig.md` › "The rest"). `setMotion` says nothing of the `offset`
-and takes none away: the one the motion it replaces had is kept. `selectionStyle().enter`
-reads it back (`motion`, `motionSpeed`, `motionAmount`, `motionTogether`, `motionMixed` for
-the first motion, `motions` for all of them).
+and takes none away: the one the motion it replaces had is kept, and so are its `stiff` and its `going`.
+`selectionStyle().enter` reads it back (`motion`, `motionSpeed`, `motionAmount`,
+`motionTogether`, `motionGoing`, `motionMixed` for the first motion, `motions` for all of
+them, and `bends` for whether each bends what is selected).
 
 ## Two clocks
 
@@ -100,7 +103,8 @@ In Rust the two-argument `set_playback(frame_id, t_ms)` stands, and
   along a smooth step (`taken_up`): every length, every angle and every share of its size is
   multiplied by it, and a bend is that share of its **angle**, so an arm is as long while it
   takes its swing up as it is at rest. A spin has no reach, and turns to where the clock has
-  it by the shorter way round. A group takes its motion up from when the **last** of it
+  it by the shorter way round — **as that was the moment it arrived**, read once and not
+  again at every moment ("A spin has no reach", below). A group takes its motion up from when the **last** of it
   arrived; a member's own from when that member did. What belongs to an earlier scene has
   long been there and moves in full.
 - **Only what is in a scene.** An element in no frame never moves. What belongs to the scene
@@ -130,6 +134,127 @@ into: a wave on a box is a bob, on the bob's clock.
 
 From 0 to 1; what is outside that is read as the nearest that is, and 0 is never stored.
 `setMotion` does not set it (the panel's own row for it is to come), and keeps it.
+
+## A limb that does not bend: `stiff`
+
+A `swing` or a `flap` on a stroke, a line or an arrow of three points or more **bends** it
+along its length ("Deforming motions", below): right for a tail, a scarf, hair; wrong for a
+thigh. With `stiff: true` it does not. The whole piece is turned about its hinge — its
+joint when it was given one, otherwise its first point, the end the bend hangs from — by
+the reach a stiff body gets: the row of the table below, `A·sin(ωt)` for a swing and the
+flap's own beat for a flap. Its points stand (`Moved::points` is `None`) and it has one
+matrix, exactly as a line of two points always had.
+
+- **What is pinned to a stiff piece goes through its matrix**, and not through the turn a
+  bending line hands down (`fastened`, `docs/reference/rig.md` › "What a bending line hands
+  down"): the knee is on the end of the thigh because both are put by the same matrix.
+  A thigh that swings stiff with a shin pinned to its knee, the shin trailing behind
+  (`joint.loose`) and swinging stiff itself, is a leg with a knee
+  (`ci_rig.rs` › `what_is_pinned_to_a_stiff_piece_stays_on_its_joint_at_every_millisecond`,
+  `e2e/rig.spec.ts` › "a leg with a knee").
+- **On anything else it changes nothing**: a wave still waves and a boil boils, a box that
+  swings swings as it did, a line of two points was a stick already, and a group's motion
+  (`together`) moves its members as one stiff body whatever they are. It is stored all the
+  same when it was said — only `false` is never stored — so it is still there when the
+  kind is changed back.
+- **Whether a motion bends a thing is the engine's answer**, never worked out from points
+  by the host: `scene/motion.rs` › `bending(motion, element)` is `Some(true)` (it bends it
+  along its length), `Some(false)` (it would, and was told to be stiff) or `None` (it has
+  nothing to bend there), and the selection's facts carry it as `bends`
+  (`docs/reference/rig.md` › "What the panel reads"). One place decides a bend —
+  `scene/motion.rs` › `bends` — and the points that move, what is handed down to a pinned
+  thing and whether a label rides the line all ask it.
+
+## Only while it is going somewhere: `going`
+
+A loop cannot be stopped, so a figure an act moves across a scene slid with its legs still,
+or stepped for ever once it had stopped. A motion with `going: true` has its **reach**
+multiplied by `g`, from 0 to 1 — on top of what it has taken up — and is otherwise the
+motion it was:
+
+- `g` is up while the thing is **in an act that changes where it is**: an act whose `dx` or
+  `dy` differs from **where the thing is as the act begins** — at rest for the first (an
+  act's values are from as drawn), and otherwise where the act before had got it to,
+  finished or not. A turn, a change of size and hiding are no travel.
+- **Its stretch is from the act's `at` to its `at + over` — or to the next act's `at`,
+  when that comes first.** An act is abandoned the moment the next one begins
+  (`rig.md` › "Acts"), and the thing is not going where it was being taken any more
+  (`scene/rig.rs` › `stretches`). So no two stretches of one thing overlap. An act typed
+  to begin before the one before it is done used to keep its whole window: a body sent on
+  half a second into a two-second act was there at 0.9 s, and its legs walked on the spot
+  until 2 s — the defect the field is there to remove.
+- Whose act: **the thing's own; anything it is pinned to, all the way up; or its group's**,
+  when the group acts as one (`docs/reference/rig.md` › "A whole group") — the most of
+  them. Each **on its owner's clock**: a thing's acts count from its own arrival, a group's
+  from when the last of it arrived, and `actsEvery` cycles are honoured. A leg pinned to a
+  body that arrived half a second after it steps when the body sets off, not half a second
+  early.
+- **Inside the travel**, `g` comes up along a smooth step over its first 200 ms
+  (`GOING_SETTLE_MS`) and goes down over its last 200, so a leg is at rest the moment the
+  travel ends: `g = smooth_step(min(t − at, at + over − t) / 200)`. A travel shorter than
+  400 ms never reaches 1 (300 ms peaks at 0.84), and one that takes no time is none.
+- **0 otherwise** — before, after, and for a thing of a scene told earlier, which has been
+  there for ever. Stateless: a function of the clock (`scene/rig.rs` › `going_at`).
+  Continuous, and never changing by more than `1.5 / 200` a millisecond.
+- **It multiplies reach, never time.** The phase is the show's clock all the while, so two
+  legs on opposite beats (`offset`) are opposite at every moment of the walk, the ramps
+  included.
+- **A group's motion** (`together` and `going`) asks it of the group: the most of any
+  member's — the group acting as one, a member an act of its own moves, or whatever any of
+  them is pinned to. One body: when any of it is carried somewhere, it is going there.
+
+### A spin has no reach
+
+Every other motion is taken up, and held back while a thing stands, by multiplying how far
+it reaches. A share of an angle that runs round and round is not less of a turn: wherever
+the angle is read from — 0 to a whole turn, or the shorter way round — it steps by a whole
+turn somewhere, and that share of the step is a jump. It was read the shorter way round
+at every moment, so a wheel **flipped half a turn in one millisecond** as the clock's
+angle passed half way: once, for 400 ms, when a spin was taken up — and at every setting
+off and every stopping once `going` held its reach under 1. No function of the clock's
+angle and a share can be 0 at one end, the clock's angle at the other and continuous
+between: a spin is held back in what a turn does have (`scene/motion.rs` › `spun`).
+
+- **A spin that goes only while going somewhere has turned for as long as the thing has
+  been going.** Its **speed** is what `g` multiplies: the angle is a turn for every
+  `period` of `gone`, and `gone` is `g` added up since the thing arrived
+  (`scene/rig.rs` › `gone_at`, in closed form: the smooth step's own integral over each
+  ramp). It sets off as the thing does, stops as it stops, **and stays where it
+  stopped**: a wheel on a cart. It is not on the show's clock, and "On the other beat"
+  says nothing of it — it begins as it is drawn. A wheel drawn once the cart is under way
+  turns from when it arrived.
+- **Whose going**: the thing's own, everything it is pinned to, and its group's, as for
+  `g` — but **added up**, each on its own clock and a group's acts counted once, where `g`
+  is the most of them. What has gone is not forgotten when something else sets off: a
+  wheel on a cart that stands on a barge turns while either goes, and as fast as both
+  where both go at once.
+- **Again and again** (`actsEvery`): every cycle adds the same again, the way back
+  included — it turns the same way going back. In a scene told earlier it is where it
+  stopped; with `actsEvery`, as it is drawn.
+- **Taking a spin up** (no `going`): the body turns from as it is drawn to where the clock
+  has it, the shorter way round as that was **when it arrived**, and is on the clock from
+  400 ms on: `taken_up(since) · (short(clock(arrival)) + turn · since / period)`.
+
+Three things the design left open, as built:
+
+- **Being eased back to rest at the end of an `actsEvery` cycle is travel too**, when the
+  last act had left the thing somewhere else: the last `min(400, P − end)` ms of the cycle
+  is a stretch like any other. It is going back, and a figure that slid home with its legs
+  still was the defect this field is for.
+- **Two travelling acts end to end are two stretches**, and `g` touches 0 between them: an
+  act eases in and out, so the thing itself stands still for that instant. One that cuts
+  the other short is two stretches too, and `g` touches 0 where the one gives way to the
+  next — the thing does not stand there, and its legs settle for an instant mid-stride.
+- **A thing with a `going` motion is among what moves all the while**, with a matrix that
+  changes nothing while it stands: it is live for the painter before it sets off, and no
+  kept layer has it (`docs/reference/rendering.md` › "While a show is on";
+  `ci_show_layers.rs` › `a_thing_that_moves_only_while_going_is_live_before_it_sets_off`).
+  A moment that leaves it standing is not painted again.
+
+With `stiff` this is a walk: an act moves the body (`moveActTo`, `rig.md` › "The rest"), the
+legs swing stiff on opposite beats and `going`, and a small `bob` with `going` on the body
+is the bounce of it. By hand it is five steps (`rig.md` › "A walk, by hand"), and the
+scene it is in is held until the act is done (`playback.md` › "Playing").
 
 Every length below is in drawing units for an element with no `sizeScale` and is multiplied
 by the element's unit (`docs/reference/dynamic-size.md` › "Depth"). An angle and a
@@ -203,7 +328,8 @@ nothing.
   stick. Each point is turned about the joint by `θ(s) = A·sin(ωt − 0.9·s)·s^0.6`, `s` being
   how far along the stroke it is (0 at the joint, 1 at the tip): the tip turns furthest and
   arrives last. That lag is the distortion during the movement — an arm that whips, a wing
-  whose tip trails. Two points are a stick and swing as one.
+  whose tip trails. Two points are a stick and swing as one, and so does a line of any
+  length told to be `stiff` ("A limb that does not bend").
 
 **A closed stroke with a colour is deformed with its colour.** Ink and fill are generated
 from the same displaced points, every frame, and kept in no cache: the path cache is keyed
@@ -273,23 +399,31 @@ In the Animate section, under the entrance and the joint's rows
 (`docs/reference/playback.md`, `docs/reference/rig.md` › "The panel"), once **for each
 motion** a thing has — up to three:
 
-| row                            | what                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Moves ("How it moves")         | Still, then the twelve kinds. Still is pressed when nothing is set, and takes every motion away |
-| Pace ("How fast it moves")     | Slow, Normal, Fast. Only when it moves                                                          |
-| Amount ("How much it moves")   | Small, Normal, Big. Only when it moves, and not for a blink, which is one size                  |
-| "The whole group moves as one" | a checkbox. Only when it moves and the selection is one whole group                             |
-| "On the other beat"            | a checkbox: `offset` 0.5. Neither ticked nor clear for an offset a script wrote that is neither |
-| "+ It also…"                   | a second and a third motion: a row of kinds, then rows of its own and a Remove                  |
+| row                                | what                                                                                                                                                      |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Moves ("How it moves")             | Still, then the twelve kinds. Still is pressed when nothing is set, and takes every motion away                                                           |
+| Pace ("How fast it moves")         | Slow, Normal, Fast. Only when it moves                                                                                                                    |
+| Amount ("How much it moves")       | Small, Normal, Big. Only when it moves, and not for a blink, which is one size                                                                            |
+| "The whole group moves as one"     | a checkbox. Only when it moves and the selection is one whole group                                                                                       |
+| Bends ("How it bends")             | Along its length, Not at all: `stiff`. Only where the engine says the motion has a line to bend                                                           |
+| "On the other beat"                | a checkbox: `offset` 0.5. Neither ticked nor clear for an offset a script wrote that is neither                                                           |
+| "Only while it is going somewhere" | a checkbox: `going`. On every motion's row. Under it, when nothing ever takes the thing anywhere, a line says it will stand still, and what would move it |
+| "+ It also…"                       | a second and a third motion: a row of kinds, then rows of its own and a Remove                                                                            |
 
 With one motion the row is "Moves"; with more they are "Moves 1", "Moves 2", "Moves 3". A
 row writes its own motion and no other (`setMotionAt`): the first row's pace set with two
-more under it leaves both. Presets — Step, Sway, Breathe, Talk, Blink and the rest — are
-in `rig.md` › "Presets".
+more under it leaves both. Presets — Step, Walk, Sway, Breathe, Talk, Blink and the rest —
+are in `rig.md` › "Presets"; what Bends shows and when is in `rig.md` › "The panel".
+
+**A pick in these rows while the scene is played from the panel is seen in the show**: it
+is written and the show plays on, the scene held again from the start of its hold
+(`rig.md` › "The panel"). With nothing playing a pick changes nothing on the board —
+a motion is only ever seen in a show.
 
 A selection that does not all move alike has one row, presses nothing unless the first
 kind is shared, and offers no second row and no "On the other beat": there is no one list
-to show. Picking a motion in it sets that one motion on all of them.
+to show. Bends and the going box are the first motion's there, with nothing pressed and
+neither ticked nor clear where the things differ. Picking a motion in it sets that one motion on all of them.
 
 `prefers-reduced-motion` does not stop a played scene's motion: the person pressed Play.
 Nothing in the panel itself animates.
@@ -303,7 +437,10 @@ with `together: true`, and `limb` draws a forearm and its hand as one stroke fro
 What carries that hand when the arm above it moves is no longer the stroke: the forearm is
 pinned to the upper arm (`docs/reference/rig.md` › "In a story"). An `offset` in it is
 always the other beat, which is what the panel writes: the legs in Brazil are the same
-swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
+swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's. Those legs
+are `stiff`, as the presets Step and Step, other foot write them; and in Japan Mia
+**walks**: Walk and Walk, other foot on her legs, a small bob on her skirt, each `going`,
+and one act that moves the skirt they are all pinned to (`stories.md` › "What it took").
 
 ## Known limits
 
@@ -319,7 +456,20 @@ swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
   not shown.
 - **Every motion is a loop.** A thing does the same thing for as long as its scene is held.
   What happens once — a head that turns, a hand that rises and stays — is an **act**
-  (`docs/reference/rig.md`), with rows of its own in the same section.
+  (`docs/reference/rig.md`), with rows of its own in the same section. The one way a loop
+  is stopped is `going`: it runs only while an act carries the thing somewhere.
+- **A leg that trails bends both ways.** `joint.loose` turns a shin by how far the thigh
+  was turned a moment ago, forwards as readily as back: nothing knows which way a knee
+  folds.
+- **`going` reads acts, and nothing else that moves a thing.** A cloud that drifts, an
+  entrance that slides, a camera that flies are not going somewhere.
+- **A wheel turns by how long, not by how far.** A spin that goes only while going turns
+  at a spin's own speed for as long as the thing is going, whatever the distance and
+  whichever way: it does not roll backwards on the way back, and a long slow travel turns
+  it as fast as a short quick one. Its Pace is the one thing that says how fast.
+- **A motion that waits to go and is never taken anywhere stands still.** The panel says
+  so under its box (`rig.md` › "The panel"); a document written by something else is not
+  told.
 - **A grown group scales each member about its own base, and a popped one each about its
   own middle.** There is no box of the group in the reveal.
 - **What a moment paints is the span from the first thing the show moves to the last, not
@@ -339,8 +489,14 @@ swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
   and where, the frame clips and the cull are worked out afresh for every frame
   (`paint_view`): 0.8 to 1.0 ms for 2,000 elements, which is now most of the frame.
 - **A built piece passes in front of the one below it** on its way up: that is z-order.
-- **Culling uses the box at rest.** A thing that rests off screen is not painted even when
-  its motion or its entrance would bring it on.
+- **An entrance is culled by the box at rest.** What a motion or an act moves is on screen
+  where it is **shown** (`render/bounds.rs` › `intersects_viewport_shown`,
+  `rendering.md` › "While a show is on"): a figure an act walks into the window is
+  painted, and one it walks out is not. A thing still **coming in** — sliding, dropping —
+  is not in that map yet, and is asked of where it will rest.
+- **A line that a motion bends is given room, not measured.** Its box as shown is its box
+  at rest grown by how far its furthest point has strayed, which is never too small and
+  can be a few units too large: a frame it is painted in when it was just out of sight.
 - **`sway` turns about the bottom of the element's own box** unless it has a joint. A leaf
   that sways by itself comes off its branch: give it a joint where it grows from
   (`docs/reference/rig.md`), a `swing`, which turns about its first point, or sway the
@@ -378,6 +534,15 @@ swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
   the fill's reading never changed by a motion; nothing at rest, nothing before arrival;
   at rest the moment it arrives and taken up along the smooth step, a bend by its angle,
   a group from its last member;
+  a stiff swing and a stiff flap as one turn about the hinge with no point moved, the far
+  end a rigid turn of where it was drawn, and what `bending` says of each kind; `stiff` and
+  `going` stored only when true; `going_at` nothing before, all of it in the middle, nothing
+  after, its ramps, its steepest millisecond, a short travel, what is and is not travel,
+  cycles and the way back; a `going` motion's reach times it at the clock's own phase, and
+  two legs opposite all through a walk; an act cut short by the next no longer going, and
+  one that says the same place still on its way; `gone_at` as `going_at` added up, to the
+  millisecond, through a hop, a cut-short act and cycles; a spin taken up with no
+  millisecond that turns it a degree, arriving either side of the clock's half turn;
   two moments are two pictures, and two moments of one boil set are one; an offset as that
   share of a cycle on, for every kind at every speed, written only when said and kept by
   `set_motion`; a mouth open by its table through a burst it says and shut through one it
@@ -389,7 +554,8 @@ swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
 - `engine/…/tests/ci_playback.rs`, `ci_reveal.rs` — the four entrances' durations, a built
   group member by member, and where each is at a moment.
 - `packages/contract/tests/element.test.ts` — the field accepted, refused when malformed or
-  longer than three, never added.
+  longer than three, never added; `stiff` and `going` carried through, refused when not a
+  yes or a no, and never added.
 - `apps/web/…/inspector.test.ts`, `shapeActions.test.ts` — the lists, and when each row shows.
 - `e2e/motionPanel.spec.ts` — the rows write the field and read it back.
 - `e2e/motion.spec.ts` — read off the canvas: what was told to move is another picture a
@@ -405,7 +571,13 @@ swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
 - `engine/…/tests/ci_show_layers.rs` — what the painter keeps by: what a show moves and
   what is coming in are live, what has not begun is not, and none of it is a gesture sent
   to a peer; the kept layers' key from moment to moment, across an arrival, across a seek
-  that moves nothing live, with a show on and off; an act looked at; where the span falls.
+  that moves nothing live, with a show on and off; an act looked at; where the span falls;
+  a thing that moves only while going, and a leg pinned to it, live before it sets off;
+  and what is on screen asked of where a thing is shown — what an act carries into the
+  window handed to the painter with what is pinned to it, what it carries out not, and
+  the moment that brings a thing into sight a new picture.
+- `engine/…/src/render/bounds.rs` (unit) — a thing shifted, turned about a far point and
+  bent, each on screen by the box it is shown in and off it by the same.
 - `e2e/motionBudget.spec.ts` — 2,000 elements held in a scene with one of them bobbing: a
   moment paints one element and neither kept layer, inside one 60 Hz frame with no
   exception for CI; the same 2,000 with nothing moving are painted once.
@@ -420,4 +592,9 @@ swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's.
   flight, stands still while paused, and is not where a clock started again would put it.
 - `e2e/stories/worldTour.spec.ts` — a held Brazil is a different picture a moment later;
   the pyramid's first stone is laid before its cap; a mouth talks while its bubble is
-  written, eyes blink and the clouds of an earlier scene still drift, on the show's clock.
+  written, eyes blink and the clouds of an earlier scene still drift, on the show's clock;
+  and Mia's walk in Japan — her feet apart and together while her skirt's act carries
+  her, together from the moment she is on her mark, and the picture of her there the
+  one a figure drawn there gives, looked at so closely that where she was drawn is off
+  the screen.
+- `e2e/rigByHand.spec.ts` — the same walk made with a mouse: `rig.md` › "Tests".

@@ -75,6 +75,8 @@ describe("what the guides say of a drawing that moves", () => {
     "scratch",
     "loose",
     "clockwise",
+    "stiff",
+    "going",
   ];
 
   for (const [name, guide] of [
@@ -95,7 +97,7 @@ describe("what the guides say of a drawing that moves", () => {
 
     it(`${name} shows a two-piece arm as a document the board places with nothing lost`, async () => {
       const shown = documents(guide);
-      expect(shown.length, "one whole document").toBe(1);
+      expect(shown.length, "two whole documents: an arm, and a walk").toBe(2);
       const reply = readAiReply(shown[0]!);
       expect(reply.kind).toBe("scene");
       const elements = await replyElements(reply, { mermaid: async () => [] });
@@ -120,10 +122,66 @@ describe("what the guides say of a drawing that moves", () => {
       for (const part of pinned) expect(part.acts?.length, part.id).toBeGreaterThan(0);
       expect(fore.motion?.[0]?.kind, "the hand waves").toBe("swing");
     });
+
+    it(`${name} shows a walk as a document the board places with nothing lost`, async () => {
+      const shown = documents(guide)[1]!;
+      const reply = readAiReply(shown);
+      expect(reply.kind).toBe("scene");
+      const elements = await replyElements(reply, { mermaid: async () => [] });
+      // Through the contract, as a saved board goes: a leg whose `stiff` was dropped is a
+      // rope, and one whose `going` was dropped never stops.
+      const file = JSON.parse(shown) as { elements: unknown[] };
+      expect(osidrawFileSchema.parse(file).elements).toEqual(file.elements);
+      expect(elements).toEqual(file.elements);
+
+      // One thing is moved across the scene by an act, once.
+      const scene = elements.find((element) => element.type === "frame")!;
+      const walkers = elements.filter((element) =>
+        (element.acts ?? []).some((act) => (act.dx ?? 0) !== 0 || (act.dy ?? 0) !== 0),
+      );
+      expect(walkers.length, "the body, and nothing else, is moved").toBe(1);
+      const [body] = walkers;
+      expect(body!.frameId, "in the scene").toBe(scene.id);
+      expect(body!.x + body!.width + body!.acts![0]!.dx!, "and it stops inside it").toBeLessThan(
+        scene.x + scene.width,
+      );
+      // Two legs are pinned to it, each a line that a swing would bend and that is told
+      // not to; each steps only while the body is going, and the two on opposite beats.
+      const legs = elements.filter((element) => element.joint?.to === body!.id);
+      expect(legs.length, "two legs on the body").toBe(2);
+      for (const leg of legs) {
+        expect(leg.frameId, leg.id).toBe(scene.id);
+        expect(leg.points?.length ?? 0, `${leg.id} is a line that could bend`).toBeGreaterThan(2);
+        expect(leg.motion?.length, leg.id).toBe(1);
+        const [step] = leg.motion!;
+        expect([step!.kind, step!.stiff, step!.going], leg.id).toEqual(["swing", true, true]);
+        // Its hip is on the body: where it is pinned is a place of the thing it is pinned to.
+        const hip = { x: leg.x + leg.joint!.x, y: leg.y + leg.joint!.y };
+        expect(hip.x, `${leg.id}'s hip, across`).toBeGreaterThanOrEqual(body!.x);
+        expect(hip.x, `${leg.id}'s hip, across`).toBeLessThanOrEqual(body!.x + body!.width);
+        expect(hip.y, `${leg.id}'s hip, down`).toBe(body!.y + body!.height);
+      }
+      expect(
+        legs.map((leg) => leg.motion![0]!.offset ?? 0).sort(),
+        "one on the beat and one on the other",
+      ).toEqual([0, 0.5]);
+      // Whatever else waits for the body to go is the body's own: the bounce of a walk.
+      for (const element of elements) {
+        for (const motion of element.motion ?? []) {
+          expect(motion.stiff, `${element.id}: said, or left out`).not.toBe(false);
+          expect(motion.going, `${element.id}: said, or left out`).not.toBe(false);
+          if (motion.going) expect([body!.id, ...legs.map((leg) => leg.id)]).toContain(element.id);
+        }
+      }
+    });
   }
 
-  it("is the same document in both guides", () => {
-    expect(JSON.parse(documents(LINK_GUIDE)[0]!)).toEqual(JSON.parse(documents(GUIDE)[0]!));
+  it("is the same two documents in both guides", () => {
+    const [ours, theirs] = [documents(GUIDE), documents(LINK_GUIDE)];
+    expect(theirs.length).toBe(ours.length);
+    for (const [index, document] of ours.entries()) {
+      expect(JSON.parse(theirs[index]!)).toEqual(JSON.parse(document));
+    }
   });
 });
 

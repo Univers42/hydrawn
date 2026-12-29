@@ -8,6 +8,7 @@ import { openBoard, sceneElements } from "./helpers.ts";
 import type { StoryElement } from "./worldTour/pen.ts";
 import {
   POINTS_AT_THE_TOP,
+  STROLL,
   TOWER_TOP,
   onTheBoard,
   travellers,
@@ -33,6 +34,11 @@ import {
  * scene, whether a mouth opens when its bubble starts and not at some other time, and
  * whether the arm that points does point — which is asked of the engine, since an angle
  * is the engine's to work out.
+ *
+ * And of the walk (`docs/reference/motion.md` › "Only while it is going somewhere"), in
+ * the third: the script writes one act on her skirt and a word on each leg. That her feet
+ * then step apart and together while she crosses the scene, stop when she does, and leave
+ * her standing exactly as a figure drawn on her mark stands, is the canvas's to say.
  */
 
 const STORY = fileURLToPath(
@@ -533,6 +539,8 @@ test("the two of them are rigged: a hand goes with its arm, a raised arm stays u
     talking: motions.filter((motion) => motion.kind === "talk").length,
     blinking: motions.filter((motion) => motion.kind === "blink").length,
     offBeat: motions.filter((motion) => motion.offset !== undefined).length,
+    stiff: motions.filter((motion) => motion.stiff !== undefined).length,
+    going: motions.filter((motion) => motion.going !== undefined).length,
     scratched: kept.elements.filter((element) => element.enter?.kind === "scratch").length,
   };
   // Five of each of them: a figure's every part but the one that carries the rest.
@@ -546,6 +554,13 @@ test("the two of them are rigged: a hand goes with its arm, a raised arm stays u
   expect(said.blinking, "eyes").toBe(5 * (2 + 2));
   expect(said.offBeat, "the other leg, and a bird's eyes").toBeGreaterThanOrEqual(2 + 10);
   expect(said.scratched, "one thing is scratched out").toBe(1);
+  expect(said.stiff, "legs that do not bend: two dancers' in Brazil, and hers in Japan").toBe(6);
+  expect(said.going, "her two legs and the bounce of her walk, in Japan").toBe(3);
+  // A box is ticked or it is not: the engine never stores a "no", and neither does a row.
+  expect(
+    motions.flatMap((motion) => [motion.stiff, motion.going]).filter((said) => said === false),
+    "nothing is told not to be stiff, or not to be going",
+  ).toEqual([]);
   // Rigged with what the panel's rows write and nothing else: "On the other beat" is half
   // a cycle, and "Trails behind" is a little (120 ms) or a lot (260 ms). The same is held
   // against the rows' own constants in `apps/web/src/lib/stories/index.test.ts`.
@@ -791,5 +806,340 @@ test("the two of them are rigged: a hand goes with its arm, a raised arm stays u
   expect(await pictureOf(board, above), "France's sky, later in the end").not.toBe(sky);
   await showMoment(page, end, 500, 44_000);
   expect(await pictureOf(board, above), "France's sky, at the same two clocks again").toBe(sky);
+  await atRest(page);
+});
+
+/**
+ * Where a colour is in a place on the board, from left to right, in the board's units.
+ * Closely that colour, and three pixels of it or more in a column: the edge of a black
+ * line on white paper goes through every grey there is, one pixel at a time.
+ */
+async function across(
+  board: Board,
+  place: Box,
+  colour: string,
+): Promise<{ from: number; to: number } | null> {
+  const view = await camera(board.page);
+  const found = await board.page.evaluate(
+    ({ left, top, width, height, colour }) => {
+      const canvas = document.querySelector("canvas")!;
+      const ratio = canvas.width / canvas.getBoundingClientRect().width;
+      const image = canvas
+        .getContext("2d")!
+        .getImageData(left * ratio, top * ratio, width * ratio, height * ratio);
+      const want = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
+      const columns = new Uint16Array(image.width);
+      for (let at = 0; at < image.data.length; at += 4) {
+        if (want.every((channel, index) => Math.abs(image.data[at + index]! - channel) <= 6)) {
+          columns[(at / 4) % image.width]! += 1;
+        }
+      }
+      let [least, most] = [Infinity, -Infinity];
+      columns.forEach((count, column) => {
+        if (count >= 3) [least, most] = [Math.min(least, column), Math.max(most, column)];
+      });
+      return most < least ? null : { least: least / ratio, most: (most + 1) / ratio };
+    },
+    {
+      left: place.x * view.scale + view.x,
+      top: place.y * view.scale + view.y,
+      width: place.width * view.scale,
+      height: place.height * view.scale,
+      colour,
+    },
+  );
+  if (!found) return null;
+  return {
+    from: place.x + found.least / view.scale,
+    to: place.x + found.most / view.scale,
+  };
+}
+
+/** The pixels of a place on the board, as the canvas has them. */
+async function pixelsOf(board: Board, place: Box): Promise<Buffer> {
+  const view = await camera(board.page);
+  const data = await board.page.evaluate(
+    ({ left, top, width, height }) => {
+      const canvas = document.querySelector("canvas")!;
+      const ratio = canvas.width / canvas.getBoundingClientRect().width;
+      const image = canvas
+        .getContext("2d")!
+        .getImageData(
+          Math.round(left * ratio),
+          Math.round(top * ratio),
+          Math.round(width * ratio),
+          Math.round(height * ratio),
+        );
+      let text = "";
+      for (let at = 0; at < image.data.length; at += 0x8000) {
+        text += String.fromCharCode(...image.data.subarray(at, at + 0x8000));
+      }
+      return btoa(text);
+    },
+    {
+      left: place.x * view.scale + view.x,
+      top: place.y * view.scale + view.y,
+      width: place.width * view.scale,
+      height: place.height * view.scale,
+    },
+  );
+  return Buffer.from(data, "base64");
+}
+
+/** How many pixels of two pictures of one place are not the same colour, give or take an edge. */
+function differing(one: Buffer, other: Buffer): number {
+  if (one.length !== other.length) return Infinity;
+  let count = 0;
+  for (let at = 0; at < one.length; at += 4) {
+    const apart = Math.max(
+      Math.abs(one[at]! - other[at]!),
+      Math.abs(one[at + 1]! - other[at + 1]!),
+      Math.abs(one[at + 2]! - other[at + 2]!),
+    );
+    if (apart > 48) count += 1;
+  }
+  return count;
+}
+
+test("in Japan Mia walks to her mark before she speaks: her feet step while she travels, and she stands there as one drawn there does", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  const story = worldTour();
+  const board = await openBoard(page, "world-tour", {
+    scene: story.elements as unknown as SceneElement[],
+  });
+  const loaded = await sceneElements(page);
+  const japan = loaded.find((one) => one.type === "frame" && one.name === "Japan")!;
+  const plan = await page.evaluate(() => window.__drawEngine!.scenePlan());
+  const timing = plan.find((one) => one.frameId === japan.id)!;
+  const who = travellers().japan;
+  const onBoard = (element: StoryElement) => loaded.find((one) => one.id === element.id)!;
+  const [skirt, legs] = [onBoard(who.her.skirt), who.her.legs.map(onBoard)];
+
+  // What the script wrote is what the panel writes: Walk and Walk, other foot on her legs
+  // with Amount at Big, "Only while it is going somewhere" on a small bob of her skirt,
+  // and one act on the skirt that moves it — the rest of her is pinned.
+  const step = { kind: "swing", amount: "big", stiff: true, going: true };
+  expect(
+    legs.map((leg) => leg.motion),
+    "her legs walk, on opposite beats",
+  ).toEqual([[step], [{ ...step, offset: 0.5 }]]);
+  expect(skirt.motion, "and she bounces as she goes").toEqual([
+    { kind: "bob", amount: "small", going: true },
+  ]);
+  // How far across the board her mark is from where she is drawn.
+  const walked = onTheBoard("japan", [STROLL.to, 0])[0] - onTheBoard("japan", [STROLL.from, 0])[0];
+  expect(skirt.acts?.length, "one act: she goes there, and stays").toBe(1);
+  const act = skirt.acts![0]!;
+  expect([act.at, act.over, act.dy ?? 0]).toEqual([STROLL.at, STROLL.over, 0]);
+  expect(Math.abs(act.dx! - walked), `it moves her ${act.dx} for ${walked}`).toBeLessThan(0.001);
+  expect(walked, "to her left: she faces that way").toBeLessThan(-100);
+
+  // All of her, as she is drawn; where that is once she has walked; and the strip of
+  // ground her shoes cross. Nothing else in the scene is the colour of a shoe.
+  const SHOE = "#343a40";
+  const members = loaded.filter((one) => one.groupIds?.at(-1) === skirt.groupIds!.at(-1));
+  const shoes = members.filter((one) => one.backgroundColor === SHOE);
+  expect(shoes.length, "two shoes").toBe(2);
+  const drawn = around(members);
+  const there = { ...drawn, x: drawn.x + walked };
+  const feet = around(shoes, 6);
+  const strip: Box = {
+    x: feet.x + walked - 40,
+    y: feet.y,
+    width: feet.width - walked + 80,
+    height: feet.height,
+  };
+  await lookAt(page, around([drawn, there], 30));
+  await waitForCameraStable(page);
+
+  // "Move it to…" and a click on her mark write that act: the engine is asked again, with
+  // a click where the middle of her skirt is to be — her mark across, as high as it is.
+  const view = await camera(page);
+  const mark = {
+    x: onTheBoard("japan", [STROLL.to, 0])[0],
+    y: skirt.y + skirt.height / 2,
+  };
+  await atRest(page);
+  const moved = await page.evaluate(
+    ({ id, sx, sy }) => {
+      const engine = window.__drawEngine as unknown as {
+        select(ids: string[]): void;
+        moveActTo(index: number, sx: number, sy: number): boolean;
+        exportJson(): string;
+        undo(): void;
+      };
+      engine.select([id]);
+      const did = engine.moveActTo(0, sx, sy);
+      const { elements } = JSON.parse(engine.exportJson()) as {
+        elements: { id: string; acts?: { dx?: number; dy?: number }[] }[];
+      };
+      const written = elements.find((one) => one.id === id)?.acts?.[0];
+      engine.undo();
+      engine.select([]);
+      return { did, dx: written?.dx ?? 0, dy: written?.dy ?? 0 };
+    },
+    { id: skirt.id, sx: mark.x * view.scale + view.x, sy: mark.y * view.scale + view.y },
+  );
+  expect(moved.did, "the engine can move her skirt's act to her mark").toBe(true);
+  // A skirt drawn by hand is not quite as far to one side of her as to the other.
+  expect(Math.abs(moved.dx - act.dx!), `across: the engine says ${moved.dx}`).toBeLessThan(2);
+  expect(Math.abs(moved.dy), `and no way down: the engine says ${moved.dy}`).toBeLessThan(0.5);
+  expect((await sceneElements(page)).find((one) => one.id === skirt.id)!.acts).toEqual(skirt.acts);
+
+  // Her feet as they are drawn: together, under her, where she sets off from.
+  await atRest(page);
+  const standing = (await across(board, strip, SHOE))!;
+  const wide = standing.to - standing.from;
+  const near = (one: number, other: number) => Math.abs(one - other) <= 1.5;
+  const stands = (span: { from: number; to: number } | null, shifted: number) =>
+    span !== null &&
+    near(span.from, standing.from + shifted) &&
+    near(span.to, standing.to + shifted);
+
+  // The scene, 40 ms at a time, until it is drawn and for its hold.
+  const spans: { t: number; span: { from: number; to: number } | null }[] = [];
+  for (let t = 0; t <= timing.drawMs + timing.holdMs; t += 40) {
+    await showMoment(page, japan, t);
+    spans.push({ t, span: await across(board, strip, SHOE) });
+  }
+  // She is drawn where she sets off from, and stands there for a moment, whole.
+  const setOff = [...spans].reverse().find(({ span }) => stands(span, 0));
+  expect(setOff, "she is drawn standing where she sets off from").toBeDefined();
+  // She is on her mark from some moment on, and never leaves it: feet together again.
+  const before = spans.map(({ span }) => !stands(span, walked)).lastIndexOf(true);
+  const arrived = spans[before + 1];
+  const last = spans.at(-1)!.span;
+  expect(
+    arrived,
+    `she comes to stand on her mark, feet together: at the end her shoes are from ${last?.from} to ${last?.to}, and ${standing.from + walked} to ${standing.to + walked} is her mark`,
+  ).toBeDefined();
+  expect(arrived!.t, "after she set off").toBeGreaterThan(setOff!.t);
+  expect(
+    arrived!.t - setOff!.t,
+    `the walk takes about as long as its act: ${setOff!.t} to ${arrived!.t} ms`,
+  ).toBeLessThanOrEqual(STROLL.over + 80);
+  expect(arrived!.t - setOff!.t).toBeGreaterThan(STROLL.over * 0.6);
+  expect(
+    timing.drawMs + timing.holdMs - arrived!.t,
+    "and she stands there for the rest of the scene",
+  ).toBeGreaterThan(3000);
+
+  // In between she travels, and her feet step: apart, together, apart — a stride each
+  // time they are well apart after having been together.
+  const walking = spans.filter(({ t }) => t > setOff!.t && t < arrived!.t);
+  const widths = walking.map(({ span }) => (span ? span.to - span.from : 0));
+  let [strides, together] = [0, true];
+  for (const width of widths) {
+    if (together && width > wide + 20) [strides, together] = [strides + 1, false];
+    else if (!together && width < wide + 8) together = true;
+  }
+  expect(
+    strides,
+    `her feet go apart and together as she goes (${widths.map(Math.round).join(" ")}, of ${Math.round(wide)} standing)`,
+  ).toBeGreaterThanOrEqual(2);
+  const places = walking.map(({ span }) => (span ? (span.from + span.to) / 2 : NaN));
+  expect(
+    places.every((place, index) => index === 0 || place <= places[index - 1]! + 14),
+    `and she goes one way, to her mark (${places.map(Math.round).join(" ")})`,
+  ).toBe(true);
+
+  // Before she speaks: her bubble's round has no line yet when she comes to stand.
+  const bubble = around([onBoard(who.said.her)], -6);
+  await lookAt(page, around([there, onBoard(who.said.her)], 30));
+  await waitForCameraStable(page);
+  // And her mouth, which is told when to open in milliseconds after she arrived
+  // (`STROLL.says`), opens as the bubble's round begins and not while she is walking.
+  const MOUTH = { colour: "#c92a2a" };
+  const lips = around([onBoard(who.her.mouth.open[0]!)], 3);
+  const mouth = { ...lips, x: lips.x + walked };
+  await showMoment(page, japan, arrived!.t);
+  expect(await inside(board, bubble, { dark: true }), "no bubble yet as she arrives").toBe(0);
+  expect(await inside(board, mouth, MOUTH), "and her mouth is shut as she arrives").toBe(0);
+  let begun = -1;
+  for (let t = arrived!.t; t <= arrived!.t + 800 && begun < 0; t += 40) {
+    await showMoment(page, japan, t);
+    if ((await inside(board, bubble, { dark: true })) > 20) begun = t;
+  }
+  expect(begun, "and then her bubble is drawn").toBeGreaterThan(arrived!.t);
+  const open: number[] = [];
+  for (let t = begun - 120; t <= begun + 160; t += 40) {
+    await showMoment(page, japan, t);
+    open.push(await inside(board, mouth, MOUTH));
+  }
+  expect(
+    Math.max(...open),
+    `she speaks as it begins, before she bows: ${open.join(" ")}`,
+  ).toBeGreaterThan(30);
+
+  // And she stands as one drawn there does. The same story with her drawn on her mark and
+  // no act to take her there, at the same moments: a second after she arrived, and a
+  // quarter of a bob's cycle on — the same picture, bow, blossom and all. A leg that had
+  // not come to rest, a bounce that went on, or a mark an act missed would each be
+  // another picture.
+  //
+  // Looked at closely, so that where she was drawn is off the screen: what is on screen
+  // is asked of where a thing is shown (`render/bounds.rs` › `intersects_viewport_shown`),
+  // and by her box at rest she stood here with no legs, one arm and half a face. And
+  // once the camera has landed: a picture painted while it moves is a quicker, coarser one.
+  const looked = around([there], 8);
+  const landed = (on: Page) => on.waitForTimeout(500);
+  await lookAt(page, looked);
+  await waitForCameraStable(page);
+  await landed(page);
+  const moments = [arrived!.t + 1000, arrived!.t + 1350, timing.drawMs + timing.holdMs];
+  const walkedThere: Buffer[] = [];
+  for (const t of moments) {
+    await showMoment(page, japan, t);
+    walkedThere.push(await pixelsOf(board, looked));
+  }
+  // And the same moment with the camera only just moved — a pixel over and back, so it
+  // is where it was: while it moves the painter asks what is on screen for itself
+  // (`wasm/paint.rs` › `paint_layer`), and is to ask it of where she is shown too.
+  await page.evaluate(
+    ([id, t]) => {
+      const engine = window.__drawEngine as unknown as {
+        panBy(dx: number, dy: number): void;
+        setPlayback(frame: string, t: number): void;
+      };
+      engine.panBy(1, 0);
+      engine.panBy(-1, 0);
+      engine.setPlayback(id, t);
+    },
+    [japan.id, moments[0]!] as const,
+  );
+  await painted(page);
+  const walkedMoving = await pixelsOf(board, looked);
+  const group = skirt.groupIds!.at(-1);
+  const drawnThere = story.elements.map((element) => {
+    if ((element["groupIds"] as string[]).at(-1) !== group) return element;
+    const { acts, ...rest } = element;
+    return { ...(element.id === skirt.id ? rest : { ...rest, acts }), x: element.x + walked };
+  });
+  const other = await context.newPage();
+  const reference = await openBoard(other, "world-tour-drawn-there", {
+    scene: JSON.parse(JSON.stringify(drawnThere)) as SceneElement[],
+  });
+  await lookAt(other, looked);
+  await waitForCameraStable(other);
+  await landed(other);
+  for (const [index, t] of moments.entries()) {
+    await showMoment(other, japan, t);
+    const apart = differing(walkedThere[index]!, await pixelsOf(reference, looked));
+    expect(
+      apart,
+      `at ${t} ms she is as one drawn on her mark is: ${apart} pixels of ${walkedThere[index]!.length / 4} differ`,
+    ).toBeLessThan(40);
+    if (index === 0) {
+      const moving = differing(walkedMoving, await pixelsOf(reference, looked));
+      expect(
+        moving,
+        `and under a camera that has just moved, all of her is there: ${moving} pixels differ`,
+      ).toBeLessThan(40);
+    }
+  }
+  await other.close();
   await atRest(page);
 });

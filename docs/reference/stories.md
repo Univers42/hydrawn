@@ -47,6 +47,7 @@ what it does:
 | one drawing arrives in  | 0.2 to 0.5 s, line and colour together        | up to 6 s, stroke by stroke | 0.45 s, as one group                                     |
 | a held scene            | alive: something in it moves                  | still                       | alive: loops, and things that happen once and stay       |
 | a figure                | a new drawing for each pose                   | one stiff piece             | jointed: parts pinned to parts, a mouth, eyes that blink |
+| getting somewhere       | a cut: she is there in the next drawing       | nobody goes anywhere        | once, she walks: to her mark in Japan, and stops there   |
 | the drawing on the page | a vignette a third of the frame, on white     | the whole frame             | two thirds of the page, on white                         |
 | what is written         | a keyword in red capitals, a word in a bubble | whole sentences             | a keyword, a word or two                                 |
 | between scenes          | a cut to a clean page                         | a flight                    | a flight (the sheet is the point here)                   |
@@ -66,7 +67,10 @@ element, worked out by the engine:
 | ---------------------- | -------------------------------------------------------------------------------------------------- |
 | Pip                    | bobs as one bird; a wing that is up flaps on the body that bobs; in Brazil it dances               |
 | Mia                    | at home the hand she has raised waves, from the elbow; in Brazil she dances                        |
-| their legs, in Brazil  | step on opposite beats: the same swing, one leg half a cycle on (`offset`)                         |
+| their legs, in Brazil  | step on opposite beats: the same swing, one leg half a cycle on (`offset`), each one stiff piece   |
+|                        | from its hip (`stiff`)                                                                             |
+| Mia's legs, in Japan   | take big steps while she walks to her mark, and stand when she is there (`going`); she bounces a   |
+|                        | little as she goes, and not once she has stopped                                                   |
 | their eyes             | blink — hers together, the bird's at another moment                                                |
 | their mouths           | talk while their bubble is written and for a while after, then shut                                |
 | bunches, tail, tuft    | trail a moment behind the head or the body that carries them                                       |
@@ -96,6 +100,7 @@ scene has something that happens once, at its moment, and stays:
 | France | she points at the top of the tower: the two turns are the engine's own "Reach for…" at that place                                       |
 | Egypt  | Pip is there first. Its head goes down to the first stone, comes up with the courses, and lands on the cap as the cap does, in a bounce |
 | Egypt  | "Wow!": Mia throws both arms up, past where they end                                                                                    |
+| Japan  | she **walks** in through the gate to her mark before she speaks — one act on her skirt, and all of her is pinned to it                  |
 | Japan  | she bows — one act on her body, and her head, arms, backpack and face go with it, pinned — and comes back                               |
 | Brazil | she throws her arms up before she dances                                                                                                |
 | all    | a nod of Pip's head for each chirp; a shut mouth, then an open one that talks, then the shut one again                                  |
@@ -136,6 +141,30 @@ What it took in the script (`cast.ts`), each learnt by looking at the frames:
 - **A group that dances still turns about where it stands.** A joint on every leg used to
   make the whole figure pivot about a hip; a group has a joint only when all of it was
   given the same one.
+- **A walk is one act, and she is drawn where she sets off from** (`cast.ts` › `walks`,
+  `story.ts` › `STROLL`). The act is on her skirt, which carries the rest of her, and its
+  `dx` is what "Move it to…" and a click on her mark write; the spec asks the engine for
+  it again. Her legs are the presets **Walk** and **Walk, other foot** with Amount at Big,
+  and her skirt has a small bob that is "Only while it is going somewhere" too. Nothing
+  tells a leg when: it is pinned to the skirt, and it is the skirt that goes
+  (`docs/reference/motion.md` › "Only while it is going somewhere").
+- **She is drawn early, so that she can walk while the rest arrives.** Under the gate,
+  straight after it, before the blossom and the two keywords: those take 1.3 s, which is
+  her walk. Drawn last, as she was, her bubble would have started with her first step.
+  So her mouth and her bow, which count from when she arrived, are told that much later
+  (`STROLL.says`) — read off the canvas, as Egypt's two times are.
+- **She sets off when the last of her is drawn, not when her skirt is.** An act counts
+  from when its own thing arrived, and her skirt is the sixth of her twenty-one strokes:
+  an act at 0 walked a skirt and two legs out from under a head that was still being
+  drawn. Hers is at 350 ms.
+- **A leg is one stiff stroke, and has no knee.** Decided on sheets at 80 ms. Stiff, a leg
+  is a straight line from the hip that scissors with the other, which is how a figure of
+  this kind walks and dances. A knee was tried — a thigh and a shin pinned to it,
+  trailing a little or a lot, with and without a swing of its own — and reads worse
+  twice over: each stroke of the pen thins to a point at both its ends, so a leg of two
+  has a nick at the knee even standing still (the engine's own cut does not, but a script
+  has no cut: `docs/reference/rig.md` › "A cut does not show"); and what trails bends
+  forwards as readily as back, so a dancing knee folds the wrong way half the time.
 - **A leaf swings; it does not sway.** A sway turns a thing about the bottom of its own box,
   which for a leaf is nowhere near the trunk.
 - **A patch of colour has soft corners** (`pen.ts` › `patch`): a keyword's highlighter and
@@ -160,11 +189,11 @@ the panel shows and nothing ever plays.
 
 `e2e/stories/worldTour/`:
 
-| file       | what                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pen.ts`   | a pen and markers: `line`, `shape` (a closed stroke, coloured in), `block` (one with straight sides), `limb` (a forearm and its hand), `wash` (a colour with no edge), `patch` (one with soft corners), `round`, `dot`, `write`, `say` (a speech bubble sized for its words), `route`. A curve through a few places with a seeded wobble, so the same script is the same drawing. `motion` on a stroke is how it moves by itself; on a `together`, how the whole group moves as one. And what the panel's Animate section writes, no more: `joint(element, at, to, loose)` — a place in the scene, as a click is — and `acts(element, acts, every)` |
-| `cast.ts`  | Mia and Pip, drawn what-is-behind first and pinned part to part, and what each can do: `waves`, `points`, `cheers`, `bows`, `speaks`, `nods`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `story.ts` | the sheet, the seven scenes, the words, what moves in each, and when each thing happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| file       | what                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pen.ts`   | a pen and markers: `line`, `shape` (a closed stroke, coloured in), `block` (one with straight sides), `limb` (a forearm and its hand), `wash` (a colour with no edge), `patch` (one with soft corners), `round`, `dot`, `write`, `say` (a speech bubble sized for its words), `route`. A curve through a few places with a seeded wobble, so the same script is the same drawing. `motion` on a stroke is how it moves by itself — `stiff` and `going` are two words of it — and on a `together`, how the whole group moves as one. And what the panel's Animate section writes, no more: `joint(element, at, to, loose)` — a place in the scene, as a click is — and `acts(element, acts, every)` |
+| `cast.ts`  | Mia and Pip, drawn what-is-behind first and pinned part to part, and what each can do: `walks`, `waves`, `points`, `cheers`, `bows`, `speaks`, `nods`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `story.ts` | the sheet, the seven scenes, the words, what moves in each, and when each thing happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 The order things are drawn in the script is the order they are drawn in on screen. The
 templates (`docs/reference/templates.md`) are built by a story spec through the toolbar;
@@ -201,11 +230,44 @@ that hardly moves, eyes half a cycle away, two turns that are not the engine's, 
 talks a second early, clouds that do not drift — and a pointing that begins after the
 scene's hold, which the engine's two numbers cannot see and her hand on the canvas does.
 
-**Nothing the panel cannot write.** Two values of a rig are picked and not typed: a
-motion off the first beat is on the other one (`offset` 0.5), and a pinned thing trails
-not at all, a little (120 ms) or a lot (260 ms). The script uses those — Pip's eyes blink
-on the other beat, and hair, tails and tufts trail a little — and
-`apps/web/src/lib/stories/index.test.ts` holds every story to the rows' own constants.
+And of the walk, in a third:
+
+- **the file says it as the panel does**: Walk and Walk, other foot with Amount at Big on
+  her legs, a small bob that goes only while she does on her skirt, and one act on the
+  skirt;
+- **that act is the engine's**: "Move it to…" at her mark (`moveActTo`) writes the story's
+  `dx` to within the wobble of a skirt drawn by hand, and no `dy`;
+- **her feet step while she travels**: the strip of ground her shoes cross, every 40 ms —
+  together where she is drawn, apart and together twice or more on the way, one way only,
+  for about as long as the act takes;
+- **and stop when she does**: from the moment her shoes are on her mark they are as wide
+  apart as they were drawn, to the end of the scene;
+- **before she speaks**: no line of her bubble as she arrives, and her mouth shut; then
+  the bubble, and her mouth open as it begins;
+- **she stands as one drawn there stands**: the same story with her drawn on her mark and
+  no act, in a second page, at the same three moments — a second after she arrived, a
+  quarter of a bob on, and the end of the scene. Of 334,080 pixels none differs, bow and
+  blossom included, with the camera landed and with it only just moved.
+
+Shown red by a script whose legs are not `going`, whose bounce is not, whose act misses
+her mark by thirty, whose walk takes a second too long, who speaks as she sets off, and
+whose legs bend — and, where the script is right and the canvas is not, by an engine
+that is always going (she is never seen standing where she sets off from), by one that
+asks what is on screen of where a thing was **drawn** (27,151 pixels of her are missing:
+her legs, an arm, half her face) and by a painter that does the same while the camera
+moves.
+
+**Nothing the panel cannot write.** Some values of a rig are picked and not typed: a
+motion off the first beat is on the other one (`offset` 0.5); a pinned thing trails not
+at all, a little (120 ms) or a lot (260 ms); a line bends along its length or not at all
+(`stiff`, said or left out); and a motion runs all the while or only while its thing is
+going somewhere (`going`, said or left out). The script uses those — Pip's eyes blink on
+the other beat, hair, tails and tufts trail a little, six legs are stiff and Mia's in
+Japan are going — and `apps/web/src/lib/stories/index.test.ts` holds every story to the
+rows' own constants: neither word is ever a "no", what is told not to bend is a thing's
+own swing or flap, and what waits to be going is on a thing an act does take somewhere
+— itself, what it is pinned to, or one of its group. Anywhere else the box would be
+ticked and nothing would ever move.
 
 Regenerate the file and its picture after changing the script. The picture is France as it
 is **played**, 1.2 s into its hold:
@@ -255,9 +317,22 @@ happens once every 80), what is still theirs and not ours:
   from the front a turn is a lean to one side: it reads as a bow only because she comes
   back. Their figures are redrawn in profile for it. Her dress has a waist now because that
   is where she bends.
-- **Legs bend like a rope.** A leg that steps is a stroke that swings, and a stroke of more
-  than two points bends along its length. And nobody walks anywhere: no motion travels,
-  and a loop cannot be told to stop, so a walk in from the side would never end.
+- **She walks once, and her feet slide.** A leg is one stiff stroke now, and she walks to
+  her mark in Japan and stops. But a step does not know the ground: an act eases in and
+  out and her stride is the same all the way, so at her quickest a foot that is down
+  slips back, and at her first and last step it reaches further than she has gone.
+  Theirs plant a foot and bring the body over it.
+- **A leg has no knee.** One stroke from hip to shoe: she walks and dances on stilts
+  ("What it took", above).
+- **Nobody walks in from off the page.** She is drawn where she sets off from, in front
+  of you, and then goes. A figure drawn outside its scene is in no scene.
+- **Under the dark theme her walk is a pair of shoes sliding.** The story's line work is
+  one ink, `#1e1e1e` (`pen.ts` › `INK`) — the light theme's — and the app shows a board's
+  stored colours as they are under either theme, so on the dark paper her legs, Pip's and
+  every outline are dark on dark. It was so before she walked; it shows now because her
+  walk is told by her legs alone. The engine can draw one ink under both themes (`oneInk`,
+  `docs/reference/theme.md`), and that is a choice for every board the app opens, not for
+  this one: left to the owner (`rig.md` › "Open questions").
 - **A mouth that talks is drawn open and shut by the motion**, so between two bursts of
   syllables it is held wide open, not shut. Shut is another drawing, swapped in when the
   speaking is over. At rest — the board as it opens — both are there, the open one on top,

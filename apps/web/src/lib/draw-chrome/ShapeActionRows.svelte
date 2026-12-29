@@ -76,7 +76,7 @@
     /** Shows a style without committing it — a slider in motion. */
     onPreview: (patch: StylePatch) => void;
     /** Runs an engine action and reads the panel back. */
-    run: (action: (engine: DrawEngine) => void) => void;
+    run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose, for the `animate` group: the board's holder has them. */
     animate?: AnimateHost | undefined;
   } = $props();
@@ -473,6 +473,7 @@
       simple
       enter={summary.enter}
       wholeGroup={can.motionTogether}
+      several={summary.count > 1}
       {run}
       picking={animate?.picking ?? null}
       onPick={(request) => animate?.onPick(request)}

@@ -11,7 +11,7 @@ import {
   MIN_ACTS_EVERY_MS,
   MIN_ACT_SCALE,
 } from "@drawnosaurus/contract";
-import { MOTION_KINDS, type Act, type JointFacts } from "@osionos/draw-engine/types";
+import { MOTION_KINDS, type Act, type JointFacts, type Motion } from "@osionos/draw-engine/types";
 import {
   ACTS_EVERY_RANGE,
   ACTS_FULL,
@@ -23,18 +23,23 @@ import {
   ACT_TURN_RANGE,
   ACT_TURN_SLIDER,
   ALSO_KIND_OPTIONS,
+  BENDS_OPTIONS,
+  GOING_NOWHERE,
   OTHER_BEAT,
   TRAIL_OPTIONS,
   actRow,
   actSeen,
   actSummary,
   alsoMoves,
+  bendsRow,
+  bendsStiff,
   canAddAct,
   canAddMotion,
   everyDefault,
   jointHint,
   jointSays,
   keptPose,
+  limbNote,
   motionHasAmount,
   motionRowNames,
   motionRows,
@@ -42,9 +47,11 @@ import {
   readNumber,
   readSeconds,
   readSize,
+  saysGoingNowhere,
   sceneNote,
   sceneToPlay,
   seconds,
+  shownMove,
   shownTurn,
   sizePercent,
   sliderTurn,
@@ -62,15 +69,24 @@ describe("the motions' rows", () => {
         amount: "normal",
         together: false,
         otherBeat: false,
+        going: false,
       },
     ]);
     expect(
       motionRows([
-        { kind: "swing", speed: "fast", amount: "big", together: true, offset: 0.5 },
+        { kind: "swing", speed: "fast", amount: "big", together: true, offset: 0.5, going: true },
         { kind: "blink" },
       ]),
     ).toEqual([
-      { index: 0, kind: "swing", speed: "fast", amount: "big", together: true, otherBeat: true },
+      {
+        index: 0,
+        kind: "swing",
+        speed: "fast",
+        amount: "big",
+        together: true,
+        otherBeat: true,
+        going: true,
+      },
       {
         index: 1,
         kind: "blink",
@@ -78,8 +94,51 @@ describe("the motions' rows", () => {
         amount: "normal",
         together: false,
         otherBeat: false,
+        going: false,
       },
     ]);
+  });
+
+  it("tick only-while-going where the motion says so, and for nothing else", () => {
+    const going = (motion: { going?: boolean; stiff?: boolean }) =>
+      motionRows([{ kind: "swing", ...motion }])![0]!.going;
+    expect(going({ going: true })).toBe(true);
+    expect(going({})).toBe(false);
+    expect(going({ going: false }), "as a file may say it").toBe(false);
+    expect(going({ stiff: true }), "stiff is another thing").toBe(false);
+  });
+
+  it("have a Bends row where the engine says there is a line to bend, and only there", () => {
+    // `enter.bends`, one answer a motion: the engine's, from the things selected.
+    expect(bendsRow([true], 0), "it bends them along their length").toEqual({ value: "along" });
+    expect(bendsRow([false], 0), "it was told to be stiff").toEqual({ value: "stiff" });
+    expect(bendsRow(["mixed"], 0), "they differ: a row with nothing pressed").toEqual({
+      value: null,
+    });
+    expect(bendsRow([null], 0), "a bob, a swing on a box: nothing to bend, no row").toBeNull();
+    // Each motion has its own answer, and one the engine did not speak of has no row.
+    expect(bendsRow([null, false, true], 1)).toEqual({ value: "stiff" });
+    expect(bendsRow([null, false, true], 2)).toEqual({ value: "along" });
+    expect(bendsRow([true], 1), "past what the engine answered").toBeNull();
+    expect(bendsRow([], 0), "nothing selected moves").toBeNull();
+  });
+
+  it("offer two ways to bend, and write stiff for the one that does not", () => {
+    expect(BENDS_OPTIONS).toEqual([
+      { label: "Along its length", value: "along" },
+      { label: "Not at all", value: "stiff" },
+    ]);
+    expect(bendsStiff("stiff")).toBe(true);
+    // `false`, and not nothing: `setMotionAt` leaves what it is not told, and takes
+    // stiff off only when told `false`.
+    expect(bendsStiff("along")).toBe(false);
+    // What is pressed is what a pick of it would write again.
+    for (const answer of [true, false]) {
+      expect(bendsStiff(bendsRow([answer], 0)!.value!), `bends: ${answer}`).toBe(!answer);
+    }
+    expect(BENDS_OPTIONS.map((option) => option.label).join(" ")).not.toMatch(
+      /\b(bone|rig|keyframe|IK|FK)\b/i,
+    );
   });
 
   it("are no list at all for a selection that does not all move alike", () => {
@@ -120,15 +179,47 @@ describe("the motions' rows", () => {
       kinds: "How it moves",
       pace: "How fast it moves",
       amount: "How much it moves",
+      bends: "How it bends",
     });
     expect(motionRowNames(0, 2).label).toBe("Moves 1");
     expect(motionRowNames(1, 2).label).toBe("Moves 2");
     expect(motionRowNames(2, 3).label).toBe("Moves 3");
     const names = [0, 1, 2].flatMap((index) => {
-      const { group, kinds, pace, amount } = motionRowNames(index, 3);
-      return [group, kinds, pace, amount];
+      const { group, kinds, pace, amount, bends } = motionRowNames(index, 3);
+      return [group, kinds, pace, amount, bends];
     });
     expect(new Set(names).size, "no two rows share a name").toBe(names.length);
+  });
+
+  it("say why a motion that waits to go will stand still, when nothing takes it anywhere", () => {
+    // Ticked, and the engine says nothing moves it: said.
+    expect(saysGoingNowhere(true, true)).toBe(true);
+    // A selection that differs on the box: some of it waits, so it is said too.
+    expect(saysGoingNowhere(null, true)).toBe(true);
+    // Not ticked — the fact is some other motion's — or something does take it.
+    expect(saysGoingNowhere(false, true)).toBe(false);
+    expect(saysGoingNowhere(true, false)).toBe(false);
+    // It names the way out in the panel's own words.
+    expect(GOING_NOWHERE).toContain("+ Add an act");
+    expect(GOING_NOWHERE).toContain("Move it to…");
+    expect(GOING_NOWHERE).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
+  });
+
+  it("say that a leg's motion on several things is every one of them swinging", () => {
+    const walk: Motion = { kind: "swing", stiff: true, going: true };
+    const said = limbNote([walk], true);
+    expect(said).toMatch(/Step and Walk are for one leg/);
+    expect(said).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
+    expect(limbNote([{ kind: "bob" }, { kind: "flap", stiff: true }], true)).toBe(said);
+    // One thing: it is the leg.
+    expect(limbNote([walk], false)).toBeNull();
+    // A swing that bends, a group's own swing, another motion: not a leg's.
+    expect(limbNote([{ kind: "swing" }], true)).toBeNull();
+    expect(limbNote([{ kind: "swing", stiff: true, together: true }], true)).toBeNull();
+    expect(limbNote([{ kind: "bob", stiff: true }], true)).toBeNull();
+    expect(limbNote([], true)).toBeNull();
+    // Things that do not move alike have their own line.
+    expect(limbNote("mixed", true)).toBeNull();
   });
 
   it("say, where only the first is shown, that the others are kept", () => {
@@ -255,6 +346,13 @@ describe("what is typed", () => {
     expect(readSize("99999")).toBe(MAX_ACT_SCALE);
     expect(ACT_SIZE_RANGE.min / 100).toBe(MIN_ACT_SCALE);
     expect(ACT_SIZE_RANGE.max / 100).toBe(MAX_ACT_SCALE);
+  });
+
+  it("shows a move to the hundredth: a click on a zoomed board is not a round number", () => {
+    expect(shownMove(226.27737226277372)).toBe(226.28);
+    expect(shownMove(-91.005)).toBe(-91);
+    expect(shownMove(310)).toBe(310);
+    expect(shownMove(12.5)).toBe(12.5);
   });
 
   it("takes a move of any size, either way", () => {

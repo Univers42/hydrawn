@@ -13,16 +13,16 @@ the order they were drawn.** Array order is creation order and z-order
 (`docs/reference/zorder.md`), so a board she drew top to bottom plays top to bottom with
 nothing set. The settings are the three ways to depart from that.
 
-| setting                         | where      | what it changes                                                               |
-| ------------------------------- | ---------- | ----------------------------------------------------------------------------- |
-| Enter: Draw, Fade, Pop, None    | an element | how it comes in. Draw traces it; None is there from the scene's first moment  |
-| Enter: Build, Drop, Slide, Grow | an element | it arrives whole, and moves into its place (below)                            |
-| Enter: Scratch                  | an element | it is there whole and covered, and a scribble uncovers it (below)             |
-| Start: After, With              | an element | whether it waits for the one before it, or starts with it                     |
-| Speed: Slow, Normal, Fast       | an element | how long its entrance takes                                                   |
-| Stays for                       | a frame    | how long the finished scene is held before the next                           |
-| its sentence, and its words     | a frame    | what is said over it, and the length that comes to ("How long a scene lasts") |
-| Then: Fly, Cut                  | a frame    | how the scene gives way: the presentation's flight, or at once                |
+| setting                         | where      | what it changes                                                                                        |
+| ------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| Enter: Draw, Fade, Pop, None    | an element | how it comes in. Draw traces it; None is there from the scene's first moment                           |
+| Enter: Build, Drop, Slide, Grow | an element | it arrives whole, and moves into its place (below)                                                     |
+| Enter: Scratch                  | an element | it is there whole and covered, and a scribble uncovers it (below)                                      |
+| Start: After, With              | an element | whether it waits for the one before it, or starts with it                                              |
+| Speed: Slow, Normal, Fast       | an element | how long its entrance takes                                                                            |
+| Stays for                       | a frame    | how long the finished scene is held before the next, and never less than what happens once in it takes |
+| its sentence, and its words     | a frame    | what is said over it, and the length that comes to ("How long a scene lasts")                          |
+| Then: Fly, Cut                  | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
 
 An element nobody has animated stores nothing. A board saved before any of this reads
 exactly as it did.
@@ -352,6 +352,19 @@ keeps **two clocks** and reads both in one loop, a frame at a time:
    and put the board back as it is drawn. (The show used to be cleared at its last frame,
    so every pose dropped and every loop snapped back just as the video ended.)
 
+**A scene is not over before what happens once in it has happened.** How long each scene
+takes is the engine's (`scenePlan()`: `drawMs`, then `holdMs`), and its hold is what the
+frame says — 1.2 s when it says nothing — or longer: until the last act of any of its
+things is done (`docs/reference/rig.md` › "Acts"), each counted from when its own thing
+arrived, and 400 ms more to see where it ended (`engine/playback.rs` › `scene_plan`,
+`scene/rig.rs` › `acts_done_ms`, `ACTED_HOLD_MS`). A figure told by hand to walk for two
+seconds, in a scene told nothing, used to be left by the camera — and by "Play this
+scene" — a tenth of the way across, and nothing on the board said why. What a thing does
+again and again (`actsEvery`) has no end and makes no scene longer; an act that is done
+while the scene is still being drawn, or inside the hold it has, changes nothing. The
+"Stays for" row shows what the frame says, not what the plan made of it. The player, the
+recorder and the exporter all read the plan, so all three wait.
+
 One loop, never two: only `arm` asks for a frame, and asks for none while one is asked
 for — a landing inside `goTo` (a cut, reduced motion, a scene with no place) and the loop
 armed for the flight would otherwise be two loops, of which Pause could stop one. A flight
@@ -511,7 +524,11 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - `engine/…/tests/ci_playback.rs` — the timeline, the reveal at a moment, the fields through
   a scene document, playback writing nothing, the two edits as one step each; the four
   travelling entrances' durations, a built group member by member and never slower than its
-  pieces, a group that slides or grows together.
+  pieces, a group that slides or grows together; a scene's hold stretched to the end of an
+  act that outlasts it and 400 ms, counted from the acting thing's own arrival, kept as
+  said when it is long enough, and never stretched by acts that start over, by a deleted
+  thing, or in a scene where nothing acts — a flipbook's cel is still an eighth of a
+  second.
 - `engine/…/tests/ci_reveal.rs` — a path cut by length and on the curve, an outline as its
   stroked sets in order, a stroke between its samples, a text never cut inside a letter;
   where a built, dropped, slid or grown thing is at the start, part-way and the end.

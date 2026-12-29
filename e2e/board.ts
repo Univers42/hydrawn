@@ -186,6 +186,10 @@ export interface SceneElement {
     together?: boolean;
     /** A share of the motion's cycle it starts at, 0 to 1; absent is 0. */
     offset?: number;
+    /** A swing or a flap turns its line as one piece and does not bend it. */
+    stiff?: boolean;
+    /** It moves only while the thing is going somewhere. */
+    going?: boolean;
   }[];
   /** The point it turns about, in its own coordinates, and the id of what it is pinned to. */
   joint?: { x: number; y: number; to?: string; loose?: number };

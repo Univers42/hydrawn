@@ -9,12 +9,20 @@
  * every one of them to the contract's schema.
  *
  * **A preset writes the half it is about.** A thing has what it keeps doing (its
- * motions) and what it does once (its acts). A way of moving — Step, Sway, Wag, Talk —
- * says the motions and nothing of the acts, so an arm that was pointed still points
- * while it wags; Nod and Appear later say the acts and leave how it keeps moving. What a
+ * motions) and what it does once (its acts). A way of moving — Step, Walk, Sway, Wag,
+ * Talk — says the motions and nothing of the acts, so an arm that was pointed still
+ * points while it wags, and a leg set to Walk keeps the act that takes it somewhere; Nod and Appear later say the acts and leave how it keeps moving. What a
  * preset does not say is `null` here, and the engine leaves it. Only Wave hello, which
  * is both, and Still, which is neither, replace both. (Replacing both from every button
  * took a pointed arm's act away the moment Wag was pressed on it, with nothing said.)
+ *
+ * **Step and Walk are stiff.** A swing bends a drawn line along its length, which is a
+ * tail and not a thigh; the four leg presets say `stiff`, and the Bends row under them
+ * then reads "Not at all" on a line that could bend. On a box, or a line of two points,
+ * there is nothing to bend and no row: `stiff` is stored and does nothing
+ * (`scene/motion.rs` › `bending`). Walk adds `going`: the leg swings only while the thing,
+ * what it is pinned to, or its group is being moved by an act — the box "Only while it is
+ * going somewhere" then shows ticked.
  *
  * Turns are in degrees and **clockwise is positive** (`scene/rig.rs`). A raised arm is
  * −70 here: the arm on the right of a figure, lifted out and up. The one on the left
@@ -69,8 +77,8 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   {
     id: "step",
     label: "Step",
-    says: "It swings, as a leg does",
-    motions: [{ kind: "swing" }],
+    says: "It swings as one stiff piece, as a leg does",
+    motions: [{ kind: "swing", stiff: true }],
     acts: null,
     actsEvery: null,
     loose: null,
@@ -78,8 +86,26 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   {
     id: "step-other",
     label: "Step, other foot",
-    says: "The same swing on the other beat: two legs so set, walk",
-    motions: [{ kind: "swing", offset: 0.5 }],
+    says: "The same swing on the other beat: two legs so set, step",
+    motions: [{ kind: "swing", offset: 0.5, stiff: true }],
+    acts: null,
+    actsEvery: null,
+    loose: null,
+  },
+  {
+    id: "walk",
+    label: "Walk",
+    says: "A leg's stiff swing, only while it is going somewhere",
+    motions: [{ kind: "swing", stiff: true, going: true }],
+    acts: null,
+    actsEvery: null,
+    loose: null,
+  },
+  {
+    id: "walk-other",
+    label: "Walk, other foot",
+    says: "The same on the other beat: two legs so set walk, and stand when it has arrived",
+    motions: [{ kind: "swing", offset: 0.5, stiff: true, going: true }],
     acts: null,
     actsEvery: null,
     loose: null,
@@ -151,6 +177,24 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
     loose: 0,
   },
 ];
+
+/**
+ * The presets as their row lays them out: each a button of its own, but a foot and its
+ * other foot kept together, so a line never ends between "Step" and "Step, other foot" —
+ * which read, on the next line, as a thing apart beside "Walk". The other foot of a
+ * preset is the one named after it: `step-other` of `step`.
+ */
+export function presetGroups(
+  presets: readonly AnimatePreset[] = ANIMATE_PRESETS,
+): AnimatePreset[][] {
+  const groups: AnimatePreset[][] = [];
+  for (const preset of presets) {
+    const last = groups.at(-1);
+    if (last !== undefined && preset.id === `${last[0]?.id}-other`) last.push(preset);
+    else groups.push([preset]);
+  }
+  return groups;
+}
 
 /** What the engine's `setAnimation` takes: the preset and nothing of its name. */
 export interface PresetEngine {

@@ -122,28 +122,31 @@ The rows are **the desktop's own components**, mounted and not written again:
 of `ShapeActionRows.svelte`. So a row writes the same field through the same engine call
 on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The panel").
 
-| the desktop's Animate section                            | on a phone and a tablet                                 |
-| -------------------------------------------------------- | ------------------------------------------------------- |
-| Presets                                                  | the same                                                |
-| Enter, Start, Speed                                      | the same                                                |
-| Joint: place, move, a joint along it, remove, pin, unpin | the same, by a tap on the board (below)                 |
-| Trails behind                                            | the same                                                |
-| Moves, Pace, Amount, as one                              | the **first** motion's                                  |
-| "+ It also…", "On the other beat"                        | not shown; a line says how many more ways it moves      |
-| an act: After, Turn, Point it at, Remove                 | the same, with the slider                               |
-| an act: over, Move, Size, Seen, a bounce                 | not shown                                               |
-| "Reach for…", "Again and again, every"                   | not shown                                               |
-| "Play this scene", and its slider                        | the same, first in the sheet and in the popover         |
-| Scene: how long it lasts, and what from                  | the same                                                |
-| Scene: Stays for, Then, Shows                            | the same three; the flipbook buttons stay the desktop's |
+| the desktop's Animate section                              | on a phone and a tablet                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------- |
+| Presets                                                    | the same                                                |
+| Enter, Start, Speed                                        | the same                                                |
+| Joint: place, move, a joint along it, remove, pin, unpin   | the same, by a tap on the board (below)                 |
+| Trails behind                                              | the same                                                |
+| Moves, Pace, Amount, Bends, as one, only while going       | the **first** motion's                                  |
+| "+ It also…", "On the other beat"                          | not shown; a line says how many more ways it moves      |
+| an act: After, over, Turn, Point it at, Move it to, Remove | the same, with the slider                               |
+| an act: the Move numbers, Size, Seen, a bounce             | not shown                                               |
+| "Reach for…", "Again and again, every"                     | not shown                                               |
+| "Play this scene", and its slider                          | the same, first in the sheet and in the popover         |
+| Scene: how long it lasts, and what from                    | the same                                                |
+| Scene: Stays for, Then, Shows                              | the same three; the flipbook buttons stay the desktop's |
 
 **What is not shown is not touched.** A second motion, a size, a bounce or a cycle set on
-a wider screen is kept as it is: the first row writes motion 0 with `setMotionAt` and an
-act's fields are a patch. The one thing that removes what is not shown is the first row's
+a wider screen is kept as it is: the first row writes motion 0 with `setMotionAt` — its
+**Bends** and its "Only while it is going somewhere" included, each one argument of that
+call with the rest left — and an act's fields are a patch. The beat of a motion, which
+has no box here, is kept through both. The one thing that removes what is not shown is the first row's
 **Still**, which is no motion at all, and a preset, which says what all of it is.
 
 **A place on the board is a tap.** "Place its joint", "Move the joint", "Add a joint
-along it…", "Pin it to…" and "Point it at…" ask for the next tap on the board, as they ask
+along it…", "Pin it to…", "Point it at…" and "Move it to…" ask for the next tap on the
+board, as they ask
 the desktop for a click (`canvasPick.ts`):
 
 - **The sheet shuts for the tap**, since it lies over the board, and the tablet's popover
@@ -158,10 +161,17 @@ the desktop for a click (`canvasPick.ts`):
 - **The tap is the sheet's alone**: it selects, draws and drags nothing. It is the
   finger's lift that counts, so a second finger arriving makes it a pinch and no tap
   (`canvasPick.ts` › `holdPick`).
-- **What is being pointed is shown as it stands.** The desktop shows an act's pose under
-  the pointer or the focus, and a finger is neither, on a sheet that has shut: so the
-  picking itself says which pose the board shows (`canvasPick.ts` › `pickPose`), and after
-  the tap the arm is seen where it now points, until the next press on the board.
+- **What is being pointed or moved is shown as it stands.** The desktop shows an act's
+  pose under the pointer or the focus, and a finger is neither, on a sheet that has shut:
+  so the picking itself says which pose the board shows (`canvasPick.ts` › `pickPose`),
+  and after the tap the arm is seen where it now points — or the thing where it now goes,
+  in its frame — until the next press on the board.
+- **How long an act takes is here because where it goes is.** **over** was a wider
+  screen's while a small one could only turn a thing; a thing sent across a scene in the
+  0.4 s an act takes when nobody says is not a walk, and a phone had no way to say.
+- **"Move it to…" is the one way here to say where an act takes a thing.** The bar says
+  "Tap where it goes"; the tap writes the act's `dx` and `dy` (`moveActTo`), whose two
+  number fields are a wider screen's. The act's one line then says "moves".
 - A joint tapped onto the end of a stroke, and a stroke that the tap cut, keep the picking
   on along it, as on the desktop: shoulder, elbow, wrist are three taps, and Done ends it
   — as does a tap that cuts nothing, which changes nothing (`rig.md` › "Picking a place on
@@ -174,12 +184,19 @@ foot is kept on the screen whatever its height (`DrawTabletActions.svelte` ›
 
 Known limits:
 
-- **One motion, and an act's turn.** A second and third motion, an act's travel, size and
-  bounce, a limb reaching and acts that start over need a desktop to set, and are only
-  kept here.
+- **One motion, an act's turn and where it goes.** A second and third motion, an act's
+  travel typed as numbers, its size and bounce, a limb reaching and acts that start over
+  need a desktop to set, and are only kept here. A walk needs none of them: the body's
+  act is moved by a tap, and each leg is one motion — the presets Walk and Walk, other
+  foot.
 - **The sheet is over the board while a scene plays from it.** Play this scene and its
   slider are in the sheet, which covers the lower third of a phone: what is played is seen
   above it, and a scene that lies under the sheet has to be brought up first.
+- **The lines that say why are here too**: under "Only while it is going somewhere" when
+  nothing ever takes the thing anywhere, under the presets when a leg's motion is on
+  several things, and the notice for a tap of "Move it to…" outside the scene — each the
+  desktop's, word for word (`rig.md` › "The panel", "Presets", "Picking a place on the
+  board"). And a tap on a thing where a pose shows it selects it and carries nothing off.
 - **The joint's ring is small under a finger.** It is seven pixels in radius at every zoom
   (`rig.md` › "On the canvas: the ring and the line"); a joint is moved by asking for a
   new tap, not by dragging the ring.
@@ -430,9 +447,13 @@ the canvas menu. The
 touch goes through CDP's own input pipeline, so the page sees the same PointerEvents a
 real finger produces — a failure means the layout or the input handling changed, never
 the viewport or the data. And the Animate and Scene sheets: each row tapped writes its
-field and the sheet stays open under the finger; a joint is placed by a tap on the board
+field — an act's After and its over among them — and the sheet stays open under the
+finger; a joint is placed by a tap on the board
 after the sheet has shut for it, pinned to what is under it, with nothing else selected
-and nothing drawn; Cancel leaves with nothing done; an act is pointed by a tap; a frame's
+and nothing drawn; Cancel leaves with nothing done; an act is pointed by a tap; the first
+motion's Bends and "Only while it is going somewhere" write `stiff` and `going` and leave
+the second motion as it was; an act is moved by a tap, the bar saying "Tap where it
+goes", and the leg is painted where it went with the sheet shut; a frame's
 hold and transition are set; and at 360px no row runs past the sheet.
 `e2e/newVideo.spec.ts` holds the video flow on a phone and a tablet: the dialog inside the
 screen with nothing running past its side, the scenes made, the strip in the board tab
@@ -443,6 +464,8 @@ top bar's parts never overlap one another and never leave the screen, the style 
 the compact column and covers less than a fifteenth of it, and a stroke colour picked in
 the column's popover reaches the shape. At 820×1180 by touch: the Animate popover's rows
 write their fields, a group is set to move as one, the popover with every row in it is
-still on the screen, a joint is placed by a tap, and a frame's Scene popover sets its hold. At 1280×800 the desktop's own chrome is exactly
+still on the screen, a joint is placed by a tap, the first motion's Bends and going box
+write their two fields, an act is moved by a tap and shown where it went, and a frame's
+Scene popover sets its hold. At 1280×800 the desktop's own chrome is exactly
 as it was: the full inspector, where it was, and the tool bar centred in the header's
 row.

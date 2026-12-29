@@ -944,3 +944,123 @@ test("a mouth that talks and an eye that blinks change the picture", async ({ pa
   );
   expect(new Set(sizes).size, "moving, not held").toBeGreaterThan(10);
 });
+
+/** The engine's `SWING_MS`, and how far a big and a normal swing turn, in degrees. */
+const SWING_MS = 900;
+const [BIG_SWING, SWING] = [35, 20];
+
+/** A probe: how far the nearest pixel of one of the two inks is from a place. */
+interface Probe {
+  ink: "thigh" | "shin";
+  x: number;
+  y: number;
+}
+
+/**
+ * For each probe, how far its place is from the nearest pixel of that ink in `region`, in
+ * CSS pixels: the thigh is drawn in blue and the shin in red, so the two are told apart
+ * where they meet. `Infinity` when there is none of that ink at all.
+ */
+async function inkNear(page: Page, region: Box, probes: Probe[]): Promise<number[]> {
+  await painted(page);
+  return page.evaluate(
+    ({ region: { x, y, width, height }, probes: asked }) => {
+      const canvas = document.querySelector("canvas")!;
+      const ratio = canvas.width / canvas.getBoundingClientRect().width;
+      const columns = Math.round(width * ratio);
+      const image = canvas
+        .getContext("2d")!
+        .getImageData(x * ratio, y * ratio, columns, Math.round(height * ratio));
+      const nearest = asked.map(() => Number.POSITIVE_INFINITY);
+      for (let at = 0; at < image.data.length; at += 4) {
+        const [r, b] = [image.data[at]!, image.data[at + 2]!];
+        const ink = b - r > 50 ? "thigh" : r - b > 50 ? "shin" : null;
+        if (ink === null) continue;
+        const across = x + ((at / 4) % columns) / ratio;
+        const down = y + Math.floor(at / 4 / columns) / ratio;
+        asked.forEach((probe, index) => {
+          if (probe.ink !== ink) return;
+          const away = Math.hypot(across - probe.x, down - probe.y);
+          if (away < nearest[index]!) nearest[index] = away;
+        });
+      }
+      return nearest;
+    },
+    { region, probes },
+  );
+}
+
+test("a leg with a knee: the thigh turns as one stiff piece and the shin stays on the end of it", async ({
+  page,
+}) => {
+  // A thigh hanging from its hip at (640, 280) to the knee at (640, 360), and a shin from
+  // there to the foot at (640, 440): two hand-drawn strokes of nine points each. The thigh
+  // swings wide and was told not to bend; the shin is pinned to it at the knee, trails
+  // 150 ms behind it and swings stiff itself.
+  const down = Array.from({ length: 9 }, (_, index): [number, number] => [0, index * 10]);
+  const [hip, length] = [{ x: 640, y: 280 }, 80];
+  await openBoard(page, "rig-knee", {
+    scene: [
+      frame("scene", SCENE),
+      {
+        ...stroke("thigh", hip.x, hip.y, down),
+        strokeColor: "#1971c2",
+        joint: { x: 0, y: 0 },
+        motion: [{ kind: "swing", amount: "big", stiff: true }],
+      } as SceneElement,
+      {
+        ...stroke("shin", hip.x, hip.y + length, down),
+        strokeColor: "#e03131",
+        joint: { x: 0, y: 0, to: "thigh", loose: 150 },
+        motion: [{ kind: "swing", stiff: true }],
+      } as SceneElement,
+    ],
+  });
+  const leg = { x: 500, y: 250, width: 280, height: 240 };
+  const turn = (degrees: number, at: number) =>
+    degrees * Math.sin((2 * Math.PI * at) / SWING_MS) * (Math.PI / 180);
+  /** `far` along a limb hanging from `from`, turned `angle` clockwise from straight down. */
+  const along = (from: { x: number; y: number }, angle: number, far: number) => ({
+    x: from.x - far * Math.sin(angle),
+    y: from.y + far * Math.cos(angle),
+  });
+
+  let [widest, mostBent] = [0, 0];
+  // Two cycles, 60 ms apart, from once both have taken their swing up.
+  for (let at = 600; at <= 600 + 2 * SWING_MS; at += 60) {
+    // The thigh: one turn about the hip. The shin: its own swing, on the turn the thigh
+    // had 150 ms ago — about the knee, wherever the thigh has it now.
+    const thigh = turn(BIG_SWING, at);
+    const shin = turn(SWING, at) + turn(BIG_SWING, at - 150);
+    const knee = along(hip, thigh, length);
+    const [middle, foot] = [along(hip, thigh, length / 2), along(knee, shin, length - 4)];
+    await show(page, at);
+    const [thighAtKnee, shinAtKnee, thighAtMiddle, shinAtFoot] = await inkNear(page, leg, [
+      { ink: "thigh", ...knee },
+      { ink: "shin", ...knee },
+      { ink: "thigh", ...middle },
+      { ink: "shin", ...foot },
+    ]);
+    // Stiff: the middle of the thigh is on the straight line from the hip to the knee. A
+    // thigh that bent has its middle turned two thirds as far, up to nine pixels off it.
+    expect(thighAtMiddle, `${at} ms: the thigh is straight`).toBeLessThan(2.5);
+    // The knee is closed: both inks are on it, where the turn of the thigh puts it.
+    expect(thighAtKnee, `${at} ms: the thigh ends at the knee`).toBeLessThan(4);
+    expect(shinAtKnee, `${at} ms: and the shin begins there`).toBeLessThan(4);
+    // And the shin is one stiff piece too, hanging from the knee the way it trails.
+    expect(shinAtFoot, `${at} ms: the foot is on the end of the shin`).toBeLessThan(4);
+    widest = Math.max(widest, Math.abs(knee.x - hip.x));
+    mostBent = Math.max(mostBent, Math.abs(shin - thigh));
+  }
+  expect(widest, "the knee really swings: 80 px at 35 degrees").toBeGreaterThan(40);
+  expect(mostBent, "and the leg really bends at it").toBeGreaterThan(0.4);
+
+  // At rest it hangs straight, as it was drawn.
+  await rest(page);
+  const [kneeAtRest, footAtRest] = await inkNear(page, leg, [
+    { ink: "thigh", x: hip.x, y: hip.y + length - 2 },
+    { ink: "shin", x: hip.x, y: hip.y + 2 * length - 4 },
+  ]);
+  expect(kneeAtRest, "at rest the thigh hangs straight down").toBeLessThan(2.5);
+  expect(footAtRest, "and so does the shin").toBeLessThan(2.5);
+});

@@ -11,6 +11,7 @@ import {
   pickLeave,
   pickPose,
   pickRefusal,
+  pickWarning,
   pressPick,
   releasePick,
   resumePick,
@@ -44,6 +45,7 @@ const fakeEngine = (): PickEngine => ({
   cutJointAt: vi.fn(() => true),
   pinToAt: vi.fn(() => true),
   aimActAt: vi.fn(() => true),
+  moveActTo: vi.fn(() => true),
   reachActAt: vi.fn(() => false),
 });
 
@@ -78,6 +80,11 @@ describe("starting and ending", () => {
       kind: "aim",
       act: 1,
     });
+    // Where an act points and where it takes the thing are two buttons of one card.
+    expect(startPick(first, { kind: "move", act: 0 }, ["arm"]).picking).toEqual({
+      kind: "move",
+      act: 0,
+    });
     expect(startPick(first, { kind: "reach", act: 0 }, ["arm"]).picking).toEqual({
       kind: "reach",
       act: 0,
@@ -97,6 +104,17 @@ describe("starting and ending", () => {
     expect(samePick({ kind: "aim", act: 1 }, { kind: "aim", act: 1 })).toBe(true);
     expect(samePick({ kind: "aim", act: 1 }, { kind: "aim", act: 0 }), "another act's").toBe(false);
     expect(samePick({ kind: "aim", act: 1 }, { kind: "reach", act: 1 })).toBe(false);
+    expect(samePick({ kind: "move", act: 1 }, { kind: "move", act: 1 })).toBe(true);
+    expect(samePick({ kind: "move", act: 1 }, { kind: "move", act: 0 }), "another act's").toBe(
+      false,
+    );
+    expect(samePick({ kind: "move", act: 1 }, { kind: "aim", act: 1 }), "its neighbour").toBe(
+      false,
+    );
+    const moving = startPick(IDLE_PICK, { kind: "move", act: 1 }, ["arm"]);
+    expect(startPick(moving, { kind: "move", act: 1 }, ["arm"]).picking, "pressed again").toBe(
+      null,
+    );
   });
 
   it("is cancelled whole: nothing armed, nothing held", () => {
@@ -167,6 +185,9 @@ describe("handing the click to the engine", () => {
     expect(engine.pinToAt).toHaveBeenCalledWith(1, 2);
     expect(applyPick(engine, { picking: { kind: "aim", act: 3 }, x: 5, y: 6 })).toBe(true);
     expect(engine.aimActAt).toHaveBeenCalledWith(3, 5, 6);
+    // Where it goes is the engine's `moveActTo`, and never a turn.
+    expect(applyPick(engine, { picking: { kind: "move", act: 2 }, x: 9.5, y: 11.25 })).toBe(true);
+    expect(engine.moveActTo).toHaveBeenCalledWith(2, 9.5, 11.25);
     expect(applyPick(engine, { picking: { kind: "reach", act: 1 }, x: 7, y: 8 })).toBe(false);
     expect(engine.reachActAt).toHaveBeenCalledWith(1, 7, 8);
     for (const call of Object.values(engine)) expect(call).toHaveBeenCalledTimes(1);
@@ -225,6 +246,7 @@ describe("what the engine answered", () => {
     for (const request of [
       { kind: "pin" },
       { kind: "aim", act: 0 },
+      { kind: "move", act: 0 },
       { kind: "reach", act: 0 },
     ] as const) {
       for (const answer of [true, false]) {
@@ -337,6 +359,7 @@ describe("what a person is shown", () => {
     );
     expect(pickHint({ kind: "pin" })).toBe("Click what it is pinned to — Esc to cancel");
     expect(pickHint({ kind: "aim", act: 0 })).toBe("Click where it points — Esc to cancel");
+    expect(pickHint({ kind: "move", act: 0 })).toBe("Click where it goes — Esc to cancel");
     expect(pickHint({ kind: "reach", act: 0 })).toBe("Click what it reaches for — Esc to cancel");
   });
 
@@ -353,6 +376,7 @@ describe("what a person is shown", () => {
     );
     expect(pickHint({ kind: "pin" }, "tap")).toBe("Tap what it is pinned to");
     expect(pickHint({ kind: "aim", act: 0 }, "tap")).toBe("Tap where it points");
+    expect(pickHint({ kind: "move", act: 0 }, "tap")).toBe("Tap where it goes");
     expect(pickHint({ kind: "reach", act: 0 }, "tap")).toBe("Tap what it reaches for");
     for (const picking of [
       { kind: "joint" } as const,
@@ -360,6 +384,9 @@ describe("what a person is shown", () => {
       { kind: "along", cuts: 0, onEnd: true } as const,
       { kind: "along", cuts: 0, onEnd: false } as const,
       { kind: "pin" } as const,
+      { kind: "aim", act: 0 } as const,
+      { kind: "move", act: 0 } as const,
+      { kind: "reach", act: 0 } as const,
     ]) {
       expect(pickHint(picking, "tap"), "no key a phone does not have").not.toMatch(/Esc|Click/);
     }
@@ -371,6 +398,7 @@ describe("what a person is shown", () => {
     expect(pickLeave({ kind: "along", cuts: 1, onEnd: false })).toBe("Done");
     expect(pickLeave({ kind: "pin" })).toBe("Cancel");
     expect(pickLeave({ kind: "aim", act: 1 })).toBe("Cancel");
+    expect(pickLeave({ kind: "move", act: 1 })).toBe("Cancel");
     expect(pickLeave({ kind: "reach", act: 1 })).toBe("Cancel");
   });
 
@@ -380,6 +408,9 @@ describe("what a person is shown", () => {
       pickHint({ kind: "along", cuts: 3, onEnd: false }),
       pickHint({ kind: "pin" }),
       pickHint({ kind: "aim", act: 0 }),
+      pickHint({ kind: "move", act: 0 }),
+      pickHint({ kind: "move", act: 0 }, "tap"),
+      pickRefusal({ kind: "move", act: 0 }, false),
       pickHint({ kind: "reach", act: 0 }),
       pickHint({ kind: "joint" }, "tap"),
       pickHint({ kind: "along", cuts: 3, onEnd: false }, "tap"),
@@ -397,10 +428,26 @@ describe("what a person is shown", () => {
     expect(said).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
   });
 
+  it("says when a move was done and put it where it is not seen", () => {
+    const move = { kind: "move", act: 0 } as const;
+    expect(pickWarning(move, true, true)).toBe(
+      "It goes outside its scene there, where it is not seen.",
+    );
+    // Seen there: nothing to say. Refused: the refusal is what is said.
+    expect(pickWarning(move, true, false)).toBeNull();
+    expect(pickWarning(move, false, true)).toBeNull();
+    // A pointing or a reach moves nothing off its scene by this rule.
+    expect(pickWarning({ kind: "aim", act: 0 }, true, true)).toBeNull();
+    expect(pickWarning({ kind: "joint" }, "set", true)).toBeNull();
+    expect(pickWarning(move, true, true)).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
+  });
+
   it("says why a click did nothing, and nothing when it did something", () => {
     expect(pickRefusal({ kind: "joint" }, null)).toBe("A joint cannot be put there.");
     expect(pickRefusal({ kind: "pin" }, false)).toBe("There is nothing there to pin it to.");
     expect(pickRefusal({ kind: "aim", act: 0 }, false)).toBe("It cannot be pointed there.");
+    expect(pickRefusal({ kind: "move", act: 0 }, false)).toBe("It cannot be moved there.");
+    expect(pickRefusal({ kind: "move", act: 0 }, true)).toBeNull();
     expect(pickRefusal({ kind: "reach", act: 0 }, false)).toBe(
       "It cannot reach: it is not pinned to something with a joint.",
     );
@@ -418,10 +465,11 @@ describe("what a person is shown", () => {
     expect(pickRefusal({ kind: "pin" }, true)).toBeNull();
   });
 
-  it("shows the act that is being pointed, and nothing for a joint or a pin", () => {
+  it("shows the act that is being pointed or moved, and nothing for a joint or a pin", () => {
     // A finger is never over the act's rows, and a phone's sheet shuts for the tap: the
     // picking itself says which pose the board shows.
     expect(pickPose({ kind: "aim", act: 2 })).toBe(2);
+    expect(pickPose({ kind: "move", act: 3 }), "where it goes is seen as it is asked").toBe(3);
     expect(pickPose({ kind: "reach", act: 0 })).toBe(0);
     expect(pickPose({ kind: "joint" })).toBeNull();
     expect(pickPose({ kind: "along", cuts: 1, onEnd: false })).toBeNull();
@@ -432,6 +480,8 @@ describe("what a person is shown", () => {
   it("keeps an act's pose up while that act is being pointed", () => {
     expect(pickHoldsPose({ kind: "aim", act: 2 }, 2)).toBe(true);
     expect(pickHoldsPose({ kind: "reach", act: 2 }, 2)).toBe(true);
+    expect(pickHoldsPose({ kind: "move", act: 2 }, 2)).toBe(true);
+    expect(pickHoldsPose({ kind: "move", act: 2 }, 0), "another act's").toBe(false);
     expect(pickHoldsPose({ kind: "aim", act: 2 }, 1), "another act's").toBe(false);
     expect(pickHoldsPose({ kind: "joint" }, 0)).toBe(false);
     expect(pickHoldsPose({ kind: "pin" }, 0)).toBe(false);

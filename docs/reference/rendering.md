@@ -134,6 +134,19 @@ apart the first and the last mover are. One thing bobbing in the middle of 2,000
 element a frame. A story whose movers are spread through its stack paints most of what is
 on screen, as it did before.
 
+**On screen is where the show has a thing.** What the frame is handed is culled to the
+window (`engine/frame.rs` › `paint_view`), and for what a show moves the question is asked
+of its box **as shown** — its box at rest through the show's matrix, with room for a line
+a motion has bent (`render/bounds.rs` › `shown_bounds`, `intersects_viewport_shown`) —
+in the three places that ask it: the cull, the painter's own while the camera moves and
+when it repaints a strip (`wasm/paint.rs` › `paint_layer`, `device_bounds`), and
+`set_playback`'s test of whether a moment is a new picture (`on_screen`). All three used
+to ask it of the box at rest: an act that carried a figure across a scene somebody had
+zoomed in on left behind every part of it drawn outside the window, and the moment a
+thing came into sight was not painted. The kept layers' key is as sound as it was: a
+kept layer holds only what stands still, which is culled where it rests at a camera that
+does not move, and how many of those a layer holds is in its key.
+
 What a kept layer must not hold, and how each is kept out:
 
 | what changes                             | why a still thing's picture is stale                           | what moves the key                                         |

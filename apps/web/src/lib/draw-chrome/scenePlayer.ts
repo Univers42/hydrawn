@@ -310,6 +310,47 @@ export class ScenePlayer {
   }
 
   /**
+   * Lets the board be **written to in the middle of a show**, and goes on playing: the
+   * engine writes nothing while a scene is played, so the show steps aside for `write`
+   * — the board as it is — and is put back at the moment it was at. Neither clock is
+   * touched by the stepping aside, no state changes, and the loop that was running runs
+   * on.
+   *
+   * What a Moves row of the panel writes while its scene is played from there
+   * (`DrawSurface.svelte` › `runOnEngine`): "Not at all" for "Along its length" is seen
+   * the moment it is picked, where it used to end the show — and comparing the two meant
+   * pressing Play and waiting through the drawing-in, each time.
+   *
+   * **A scene that was being held is held again from the start of its hold**: what was
+   * changed is given as long to be looked at as the scene stays, however late in the
+   * hold the pick came — so one pick after another keeps it up. What happens once in
+   * the scene happens again with it. A pick made while it is still being drawn takes
+   * nothing back. The show's clock runs on either way, so what loops does not jump.
+   *
+   * With nothing playing it is only the write.
+   */
+  aside(write: () => void): void {
+    if (this.state.status === "idle") {
+      write();
+      return;
+    }
+    const scene = this.scenes[this.state.index]!;
+    this.deps.clear();
+    try {
+      write();
+    } finally {
+      if (this.landed) this.elapsed = Math.min(this.elapsed, scene.drawMs);
+      this.deps.show(scene.frameId, this.landed ? this.elapsed : 0, this.showMs);
+      if (this.state.status === "ended") {
+        // Its last moment was up and nothing ticked: it is played again from its hold.
+        this.readAt = this.deps.now();
+        this.set({ ...this.state, status: "playing" });
+        this.arm();
+      }
+    }
+  }
+
+  /**
    * Leaves the show wherever it is — playing, paused, or ended with its last moment still
    * up. The board is painted as it is.
    */
