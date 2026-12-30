@@ -36,19 +36,30 @@ export interface FilmWords {
   download: string;
   /** The button where the file will not have the voice the board has. */
   downloadSilent: string;
+  /** The button for a GIF beside a way to a video. */
+  downloadGif: string;
   /** The live recorder, where it is the way to a file with the voice in it. */
   record: string;
+  /** The same on a board with nothing said on it. */
+  recordPlain: string;
   /** Under the button. */
   hint: string;
   /** Over the live recorder, under Download. */
   orRecord: string;
+  /** The film is made: its name, how long it is, what it weighs. */
+  done: (name: string, length: string, weight: string) => string;
   noVideo: string;
+  /** No encoder of video, where the live recorder writes one. */
+  noPictures: string;
   /** This browser puts no sound in one format and does in the other. */
   soundIn: (chosen: string, other: string) => string;
   noSound: string;
   recordInstead: string;
+  recordQuiet: string;
   elsewhere: string;
   gifSilent: string;
+  /** What a GIF is whatever is picked for a video, whose rows are then put away. */
+  gifMade: (width: number, rate: number) => string;
   webmWhy: string;
   barred: (scenes: number) => string;
   onTheWay: (scenes: readonly number[]) => string;
@@ -100,19 +111,28 @@ export const FILM_WORDS_EN: FilmWords = {
   asking: "Asking this browser what it can make…",
   download: "Download the video",
   downloadSilent: "Download without your voice",
+  downloadGif: "Download a GIF instead",
   record: "Record it with your voice",
+  recordPlain: "Record it as it plays",
   hint: "Smooth on any computer: every picture is drawn one by one. It is also kept below, in this browser.",
   orRecord: "Or record it as it plays",
+  done: (name, length, weight) =>
+    `It is done: ${name}, ${length}, ${weight}. It is with your downloads, and in the list below.`,
   noVideo:
     "This browser cannot make a video file, only a GIF. Chrome, Edge, Firefox and Safari can.",
+  noPictures: "This browser cannot make a video picture by picture.",
   soundIn: (chosen, other) =>
     `This browser cannot put sound in an ${chosen}. Choose ${other}: it will have your voice in it.`,
   noSound: "This browser cannot put sound in a video it makes picture by picture.",
   recordInstead:
     "Record the video instead: it plays once from start to end, and the file has your voice in it.",
+  recordQuiet:
+    "Record the video instead: it plays once from start to end, and is filmed as it plays.",
   elsewhere:
     "To have your voice in the file, open this drawing in Chrome or Edge, or in Safari 26 or later.",
   gifSilent: "A GIF has no sound.",
+  gifMade: (width, rate) =>
+    `A GIF is at most ${width} wide and shows ${rate} pictures a second, whatever a video is made at.`,
   webmWhy:
     "This browser cannot make an MP4 of this video, so it is a WebM. Computers, Android and YouTube play it; an iPhone and some chat apps may not. For an MP4, open this drawing in Chrome, Edge or Safari on a Mac or a PC.",
   barred: (scenes) =>
@@ -159,9 +179,14 @@ export const FILM_WORDS_FR: FilmWords = {
   asking: "On demande à ce navigateur ce qu'il sait faire…",
   download: "Télécharger la vidéo",
   downloadSilent: "Télécharger sans votre voix",
+  downloadGif: "Télécharger plutôt un GIF",
   record: "L'enregistrer avec votre voix",
+  recordPlain: "L'enregistrer pendant qu'elle se joue",
   hint: "Fluide sur n'importe quel ordinateur : chaque image est dessinée une à une. Elle est aussi gardée ci-dessous, dans ce navigateur.",
   orRecord: "Ou l'enregistrer pendant qu'elle se joue",
+  done: (name, length, weight) =>
+    `C'est fait : ${name}, ${length}, ${weight}. Il est dans vos téléchargements, et dans la liste ci-dessous.`,
+  noPictures: "Ce navigateur ne sait pas faire une vidéo image par image.",
   noVideo:
     "Ce navigateur ne sait pas faire de fichier vidéo, seulement un GIF. Chrome, Edge, Firefox et Safari savent.",
   soundIn: (chosen, other) =>
@@ -169,9 +194,13 @@ export const FILM_WORDS_FR: FilmWords = {
   noSound: "Ce navigateur ne sait pas mettre de son dans une vidéo faite image par image.",
   recordInstead:
     "Enregistrez plutôt la vidéo : elle se joue une fois du début à la fin, et le fichier a votre voix.",
+  recordQuiet:
+    "Enregistrez plutôt la vidéo : elle se joue une fois du début à la fin, et elle est filmée pendant ce temps.",
   elsewhere:
     "Pour avoir votre voix dans le fichier, ouvrez ce dessin dans Chrome ou Edge, ou dans Safari 26 ou plus récent.",
   gifSilent: "Un GIF n'a pas de son.",
+  gifMade: (width, rate) =>
+    `Un GIF fait au plus ${width} de large et montre ${rate} images par seconde, quels que soient les réglages d'une vidéo.`,
   webmWhy:
     "Ce navigateur ne sait pas faire un MP4 de cette vidéo : c'est donc un WebM. Les ordinateurs, Android et YouTube le lisent ; un iPhone et certaines messageries peut-être pas. Pour un MP4, ouvrez ce dessin dans Chrome, Edge ou Safari sur un Mac ou un PC.",
   barred: (scenes) =>

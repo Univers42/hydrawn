@@ -88,6 +88,9 @@ next key, or a click, brings the slide back as it was, without stepping.
 
 ### The flight between stops
 
+On a board of pictures the first steps cut instead, until every picture on it is decoded:
+no slide is shown with a picture missing (`rendering.md` › "Presenting by hand").
+
 The camera travels van Wijk & Nuij's path, "Smooth and efficient zooming and panning"
 (InfoVis 2003), which is Prezi's transition (`camera.ts` › `flight`).
 

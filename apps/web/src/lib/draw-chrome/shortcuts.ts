@@ -46,6 +46,21 @@ export function isTextField(target: EventTarget | null): boolean {
   );
 }
 
+/** The inputs nothing is written in: a slider moved, a card picked, a box ticked. */
+const NOT_WRITTEN_IN = /^(range|radio|checkbox|button|color|file|image|reset|submit)$/;
+
+/**
+ * Whether text is written in `target`, and so has an undo of its own. Narrower than
+ * {@link isTextField}: a slider takes the arrow keys and no letter, and the undo key
+ * pressed on one is about the drawing.
+ */
+export function takesText(target: EventTarget | null): boolean {
+  if (!isTextField(target)) return false;
+  const { tagName, type } = target as { tagName?: string; type?: string };
+  if (tagName === "SELECT") return false;
+  return tagName !== "INPUT" || !NOT_WRITTEN_IN.test(type ?? "");
+}
+
 /** The `role` an overlay carries, as `closest` wants to be given it. */
 const DIALOG = '[role="dialog"]';
 const DIALOG_OR_MENU = `${DIALOG}, [role="menu"]`;
@@ -209,6 +224,32 @@ export function eraserKey(
   if (event.key === "ArrowUp") return "bigger";
   if (event.key === "ArrowDown") return "smaller";
   return null;
+}
+
+/**
+ * Ctrl/Cmd+Z, and Ctrl/Cmd+Shift+Z or Y, pressed where the board does not hear them: on the
+ * panel, on a toolbar's button, or with the focus on nothing at all.
+ *
+ * The engine takes both when the board holds the focus (`engine/src/host/keys.ts`), and
+ * this answers the very same keys. Of all the canvas's keys these two alone: what they take
+ * back is as often a thing the panel did — the scenes of a script, a voice removed, a
+ * sentence reworded — and that leaves the focus in the panel, where the key did nothing;
+ * or worse than nothing with the focus nowhere, where the browser takes it to undo the text
+ * box she has just left, and the board and the box disagree.
+ *
+ * Never where text is typed, whose undo is its own ({@link takesText}); nor in a menu.
+ * Whether a modal dialog is open is the caller's to ask: what is under one is not hers to
+ * change from it.
+ */
+export function historyShortcut(
+  event: AppShortcutKey,
+  target: EventTarget | null,
+): "undo" | "redo" | null {
+  if (takesText(target) || inside(target, '[role="menu"]')) return null;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  return key === "y" && !event.shiftKey ? "redo" : null;
 }
 
 export type AppShortcut = "snap" | "grid" | "present" | "palette" | "zen" | "copyAsPng";

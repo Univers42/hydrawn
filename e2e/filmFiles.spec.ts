@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
@@ -44,6 +45,10 @@ const button = (page: Page, name: string) =>
 const dataUrl = (bytes: Buffer, type: string): string =>
   `data:${type};base64,${bytes.toString("base64")}`;
 
+/** A length in seconds as the panel writes it: `0:42`. */
+const lengthOf = (seconds: number): string =>
+  `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
+
 /**
  * How far each voice is from its scene's first picture, in milliseconds, read off the
  * file's own sound: a voice's first tone is {@link CLICKS} `atMs[0]` into it.
@@ -78,7 +83,11 @@ test("every one of 36 scenes begins on the picture nearest its time, two flights
   await page.evaluate(() => {
     const engine = window.__drawEngine! as unknown as {
       filmScene: (frameId: string, tMs: number, showMs: number) => boolean;
-      filmFit: (frameId: string) => { x: number; y: number; scale: number } | null;
+      filmFit: (
+        frameId: string,
+        width: number,
+        height: number,
+      ) => { x: number; y: number; scale: number } | null;
     };
     const first: Record<string, number> = {};
     const fits: Record<string, { x: number; y: number; scale: number } | null> = {};
@@ -88,9 +97,13 @@ test("every one of 36 scenes begins on the picture nearest its time, two flights
       first[frameId] ??= showMs;
       return show(frameId, tMs, showMs);
     };
-    engine.filmFit = (frameId) => (fits[frameId] = fit(frameId));
+    engine.filmFit = (frameId, width, height) => (fits[frameId] = fit(frameId, width, height));
   });
   const { bytes } = await downloadFilm(page);
+  // The length she was told is the file's, its flights and all.
+  await expect(facts(page)).toContainText(
+    `, ${lengthOf((await played(page, bytes, "video/webm")).duration)}`,
+  );
   // How long the two flights are meant to take: the app's own path between the two cameras.
   const { first, flights } = await page.evaluate(async (camera) => {
     const { flight } = (await import(/* @vite-ignore */ camera)) as {
@@ -299,6 +312,191 @@ test("where a browser puts no sound in a file, she is sent to the recorder, and 
   gaps.forEach((gap, at) => expect(Math.abs(gap - CLICK_GAPS[at]!)).toBeLessThan(40));
 });
 
+test("a recording has each voice where its scene is, the silence between two of them too, in every format the recorder writes", async ({
+  page,
+}) => {
+  test.skip(BROWSER !== "chromium", "only Chromium of the image has a recorder that hears");
+  test.setTimeout(90_000);
+  // A voice, two seconds of nothing said, a voice.
+  await openBoard(page, "film", {
+    scene: colourFilm([
+      { holdMs: 2000, voiced: true },
+      { holdMs: 2000 },
+      { holdMs: 2000, voiced: true },
+    ]),
+  });
+  await openDownload(page);
+  const recorder = boardPanel(page).getByRole("group", { name: "Video format" });
+  const formats = (await recorder.isVisible())
+    ? await recorder.getByRole("button").allTextContents()
+    : ["the only one"];
+  for (const [take, format] of formats.entries()) {
+    const picked = recorder.getByRole("button", { name: format.trim(), exact: true });
+    if (formats.length > 1) await picked.click();
+    await button(page, "Record the video").click();
+    await expect(keptFilms(page).getByRole("listitem")).toHaveCount(take + 1, { timeout: 30_000 });
+    // The newest is the first of the list.
+    const downloading = page.waitForEvent("download");
+    await keptFilms(page)
+      .getByRole("listitem")
+      .first()
+      .getByRole("button", { name: /^Download / })
+      .click();
+    const file = await readFile(await (await downloading).path());
+    const type = file.subarray(4, 8).toString("latin1") === "ftyp" ? "video/mp4" : "video/webm";
+    const tones = await tonesOfSound(page, dataUrl(file, type));
+    expect(tones, `${format}: four tones in each of two voices`).toHaveLength(8);
+    const apart = tones[4]! - tones[0]!;
+    expect(
+      Math.abs(apart - 4000),
+      `${format}: the second voice began ${Math.round(apart)} ms after the first, not 4000`,
+    ).toBeLessThan(150);
+  }
+});
+
+test("where there is no encoder of video at all, she is sent to the recorder that makes one, and offered a GIF", async ({
+  page,
+}) => {
+  test.skip(BROWSER !== "chromium", "only Chromium of the image has a recorder that hears");
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, "VideoEncoder");
+    Reflect.deleteProperty(window, "AudioEncoder");
+  });
+  await openBoard(page, "film", { scene: colourFilm([{ holdMs: 1000, voiced: true }]) });
+  await openDownload(page);
+  await expect(boardPanel(page).getByText(/only a GIF/)).toHaveCount(0);
+  await expect(
+    boardPanel(page).getByText("This browser cannot make a video picture by picture."),
+  ).toBeVisible();
+  await expect(boardPanel(page).getByText(/^Record the video instead/)).toBeVisible();
+  await expect(button(page, "Record it with your voice")).toBeVisible();
+  await expect(button(page, "Download a GIF instead")).toBeVisible();
+});
+
+test("a GIF is told as it will be made: its own size, no row that would change nothing, and no paper beside the scene", async ({
+  page,
+}) => {
+  test.skip(BROWSER !== "chromium", "only Chromium of the image reads a GIF back");
+  await openBoard(page, "film", { scene: colourFilm([{ holdMs: 500, width: 640, height: 457 }]) });
+  await openDownload(page);
+  await pickFilm(page, { Format: "GIF" });
+  await expect(facts(page)).toHaveText("480 × 342, 0:01");
+  await expect(boardPanel(page).getByText(/^A GIF is at most 480 wide/)).toBeVisible();
+  for (const row of ["Size", "Pictures a second"]) {
+    await expect(
+      boardPanel(page).getByRole("group", { name: row, exact: true }),
+      `${row} changes nothing in a GIF`,
+    ).toHaveCount(0);
+  }
+  const { bytes } = await downloadFilm(page);
+  expect([bytes.readUInt16LE(6), bytes.readUInt16LE(8)]).toEqual([480, 342]);
+  const edges = await page.evaluate(async (base64) => {
+    const raw = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const decoder = new ImageDecoder({ data: raw, type: "image/gif" });
+    const { image } = await decoder.decode({ frameIndex: 0 });
+    const { displayWidth: width, displayHeight: height } = image;
+    const context = new OffscreenCanvas(width, height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data].slice(0, 3);
+    const [x, y] = [Math.floor(width / 2), Math.floor(height / 2)];
+    return [at(x, y), at(0, y), at(width - 1, y), at(x, 0), at(x, height - 1)];
+  }, bytes.toString("base64"));
+  expect(edges, "the scene's colour, to every edge").toEqual(Array(5).fill(edges[0]));
+  expect(edges[0]).not.toEqual([255, 255, 255]);
+  // Back to a video, its rows are there again and are what they were.
+  await pickFilm(page, { Format: "MP4" });
+  await expect(facts(page)).toHaveText(/^1512 × 1080, /);
+  await expect(boardPanel(page).getByRole("group", { name: "Size", exact: true })).toBeVisible();
+});
+
+test("the screen is kept on while a film is made, and no picture is taken before its texts' faces are here", async ({
+  page,
+}) => {
+  test.skip(!MAKES_WEBM, "the image's Firefox has no encoder for a WebM");
+  await page.addInitScript(() => {
+    const seen = { locks: 0, held: 0, heldAtPictures: [] as number[], faces: false, early: 0 };
+    Object.assign(window, { __seen: seen });
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        request: () => {
+          seen.locks += 1;
+          seen.held += 1;
+          return Promise.resolve({
+            release: () => {
+              seen.held -= 1;
+              return Promise.resolve();
+            },
+          });
+        },
+      },
+    });
+  });
+  const words = {
+    ...rectangleElement("words", 300, 300),
+    type: "text",
+    width: 400,
+    height: 60,
+    text: "Bonjour",
+    originalText: "Bonjour",
+    fontSize: 48,
+    fontFamily: 5,
+  } as unknown as SceneElement;
+  await openBoard(page, "film", {
+    scene: colourFilm([{ holdMs: 200 }, { holdMs: 200, holds: [words] }]),
+  });
+  await openDownload(page);
+  await pickFilm(page, { Format: "WebM", Size: "720" });
+  await page.evaluate(() => {
+    const { __seen: seen } = window as unknown as {
+      __seen: { held: number; heldAtPictures: number[]; faces: boolean; early: number };
+    };
+    // A slow line: the face takes half a second to come.
+    const load = document.fonts.load.bind(document.fonts);
+    document.fonts.check = () => seen.faces;
+    document.fonts.load = async (font, text) => {
+      await new Promise((done) => setTimeout(done, 500));
+      const faces = await load(font, text);
+      seen.faces = true;
+      return faces;
+    };
+    const Real = window.VideoFrame;
+    window.VideoFrame = class extends Real {
+      constructor(source: CanvasImageSource, init?: VideoFrameInit) {
+        super(source as HTMLCanvasElement, init);
+        if (!(source as HTMLCanvasElement).isConnected) return;
+        seen.heldAtPictures.push(seen.held);
+        if (!seen.faces) seen.early += 1;
+      }
+    } as typeof VideoFrame;
+  });
+  await downloadFilm(page);
+  const seen = await page.evaluate(
+    () =>
+      (window as unknown as { __seen: { held: number; heldAtPictures: number[]; early: number } })
+        .__seen,
+  );
+  expect(seen.heldAtPictures.length, "pictures taken").toBeGreaterThan(12);
+  expect(seen.early, "pictures taken before the face was here").toBe(0);
+  expect(new Set(seen.heldAtPictures), "the screen was held on at every one").toEqual(new Set([1]));
+  expect(seen.held, "and let go").toBe(0);
+});
+
+test("when it is done she is told so where the button is, and what is touched is a finger's size", async ({
+  page,
+}) => {
+  test.skip(!MAKES_WEBM, "the image's Firefox has no encoder for a WebM");
+  await openBoard(page, "film", { scene: colourFilm([{ holdMs: 300 }]) });
+  await openDownload(page);
+  await pickFilm(page, { Format: "WebM", Size: "720" });
+  const { name } = await downloadFilm(page);
+  const done = boardPanel(page).getByRole("status").filter({ hasText: "It is done" });
+  await expect(done).toContainText(name);
+  await expect(done).toBeInViewport();
+  // It was about that film: with something else picked it is not said any more.
+  await pickFilm(page, { Size: "1080" });
+  await expect(done).toHaveCount(0);
+});
+
 test("a voice this browser cannot read stops the film before its first picture, and she is asked", async ({
   page,
 }) => {
@@ -374,6 +572,18 @@ test.describe("on a phone", () => {
     const { bytes } = await downloadFilm(page);
     const film = await played(page, bytes, "video/webm");
     expect([film.width, film.height]).toEqual([720, 1280]);
+    // Everything that is pressed is a finger's size: the answers, the recorder's buttons,
+    // the steps, and the two on the file that was just kept.
+    const small: string[] = [];
+    for (const each of await boardPanel(page).getByRole("button").all()) {
+      if (!(await each.isVisible())) continue;
+      const { height, width } = (await each.boundingBox())!;
+      const said = (await each.getAttribute("aria-label")) ?? (await each.textContent())!.trim();
+      if (height < 40 || width < 36) small.push(`${said}: ${width} × ${height}`);
+    }
+    // Not the headings that fold a section, nor the chat's: those are the whole panel's.
+    const others = /^(Selection|Board|Close|Script|Scenes|Voice|Video|Chat|Send|Pin)/;
+    expect(small.filter((each) => !others.test(each))).toEqual([]);
     // And the panel is out of the way with its own button, which the name chip sat on.
     await boardPanel(page).getByRole("button", { name: "Close the board panel" }).click();
     await expect(boardPanel(page)).toHaveCount(0);

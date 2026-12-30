@@ -118,13 +118,53 @@ export function opusLead(head: Uint8Array): number {
   return new DataView(head.buffer, head.byteOffset).getUint16(10, true);
 }
 
+/**
+ * One descriptor of MPEG-4 (ISO/IEC 14496-1, 8.3.3) at `at`: its tag, and where its body
+ * is. Its length is seven bits a byte, up to four of them. `null` past the end.
+ */
+function descriptor(
+  bytes: Uint8Array,
+  at: number,
+): { tag: number; from: number; to: number } | null {
+  const tag = bytes[at];
+  let from = at + 1;
+  let length = 0;
+  for (let part = 0; part < 4; part++) {
+    const byte = bytes[from++];
+    if (tag === undefined || byte === undefined) return null;
+    length = (length << 7) | (byte & 0x7f);
+    if ((byte & 0x80) === 0) break;
+  }
+  return from + length <= bytes.length ? { tag: tag!, from, to: from + length } : null;
+}
+
+/**
+ * An AAC encoder's AudioSpecificConfig — two bytes, for what is made here — out of what it
+ * says of itself. WebKit on a Mac says it inside a whole ES descriptor, the box around it in
+ * an MP4 and all; Chrome, and WebKit elsewhere, say it alone. The two cannot be taken for
+ * one another: a config that began as the descriptor does would name no codec at all.
+ */
+export function aacConfig(description: Uint8Array): Uint8Array {
+  const stream = descriptor(description, 0);
+  if (stream?.tag !== 3) return description;
+  // An id and flags, and nothing optional in what an encoder writes; then the decoder's,
+  // whose own thirteen bytes come before the config.
+  const decoder = descriptor(description, stream.from + 3);
+  const config = decoder?.tag === 4 ? descriptor(description, decoder.from + 13) : null;
+  return config?.tag === 5 ? description.subarray(config.from, config.to) : description;
+}
+
 /** Samples in a packet of AAC: always. */
 export const AAC_SAMPLES = 1024;
 /** Apple's encoder's priming, the longest in use: what is assumed when it is not measured. */
 const AAC_USUAL_LEAD = 2112;
 
-/** What AAC encoders are known to begin with, and how near one a measurement counts as it. */
-const KNOWN_LEADS = [1024, 2048, 2112] as const;
+/**
+ * What AAC encoders are known to begin with, and how near one a measurement counts as it:
+ * one packet, WebKit's on Linux, two packets, and Apple's own, which Chrome and WebKit use
+ * on a Mac.
+ */
+const KNOWN_LEADS = [1024, 1600, 2048, 2112] as const;
 const LEAD_SLACK = 32;
 
 /**

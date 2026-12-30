@@ -4,6 +4,7 @@
   import { loadDrawEngine } from "@osionos/draw-engine/engine";
   import { Scene, type DrawElement } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
+  import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { ApiClientError } from "../api/client.ts";
   import { rememberLastDrawing } from "../boards/lastDrawing.ts";
   import { openBoard } from "../boards/openBoard.ts";
@@ -20,8 +21,11 @@
   import { saveLine } from "../draw-chrome/status.ts";
   import { drawingSecret } from "../sharing/secret.ts";
   import { createShareSession } from "../sharing/shareSession.ts";
-  import { StoredCopy } from "../sharing/storedCopy.ts";
+  import { StoredCopy, classifyShared } from "../sharing/storedCopy.ts";
   import { isUnsent, sharedLine, type SharedLine } from "../sharing/status.ts";
+  import { SHARE_WORDS } from "../sharing/words.ts";
+  import { formatBytes } from "../recording/recorder.ts";
+  import { voicesWeight } from "../sound/voiceHost.ts";
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
 
@@ -230,11 +234,11 @@
   let online = $state<OnlineCopy<DrawElement> | null>(null);
 
   /** The copy for `secret`, and the saver that writes it. */
-  function useCopy(secret: Uint8Array): void {
-    copy = new StoredCopy<DrawElement>({ slug, secret });
-    online = new OnlineCopy<DrawElement>({
+  function copyFor(secret: Uint8Array) {
+    const stored = new StoredCopy<DrawElement>({ slug, secret });
+    const saves = new OnlineCopy<DrawElement>({
       slug,
-      copy,
+      copy: stored,
       readScene: () => live.elements,
       lookup: live.lookup,
       storage: storage() ?? null,
@@ -243,6 +247,45 @@
         unsent = isUnsent(storage() ?? null, slug);
       },
     });
+    return { stored, saves };
+  }
+
+  /** The drawing has this copy: edits are saved to it, and the header speaks of it. */
+  function useCopy({ stored, saves }: ReturnType<typeof copyFor>): void {
+    copy = stored;
+    online = saves;
+  }
+
+  /** A first copy is being written, and whether she drew meanwhile. */
+  let firstCopy: { drawnMeanwhile: boolean } | null = null;
+
+  /**
+   * Writes the first copy, and only then has the drawing take it for its own. Taken before,
+   * a drawing the store refused for its size read "Shared copy saved" for good — an idle
+   * saver of a copy that was never there — with no link and nothing online.
+   */
+  async function writeFirstCopy(secret: Uint8Array): Promise<void> {
+    const first = copyFor(secret);
+    const writing = (firstCopy = { drawnMeanwhile: false });
+    try {
+      await first.saves.writeFirstCopy();
+    } catch (error) {
+      first.saves.dispose();
+      if (classifyShared(error) !== "too-large") throw error;
+      const voices = voicesWeight(engine?.sceneVoices() ?? []);
+      throw new Error(
+        SHARE_WORDS.tooLarge(
+          `${MAX_DRAWING_BYTES / 2 ** 20} MB`,
+          voices > 0 ? formatBytes(voices) : null,
+        ),
+        { cause: error },
+      );
+    } finally {
+      if (firstCopy === writing) firstCopy = null;
+    }
+    useCopy(first);
+    // The copy is the drawing as it was when the write began.
+    if (writing.drawnMeanwhile) first.saves.noteEverything();
   }
 
   /**
@@ -259,10 +302,7 @@
     sharing ??= createShareSession({
       slug,
       origin: window.location.origin,
-      writeFirstCopy: async (secret) => {
-        useCopy(secret);
-        await online?.writeFirstCopy();
-      },
+      writeFirstCopy,
       keepSecret: async (secret) => {
         await secrets?.keepSecret(slug, secret);
       },
@@ -320,7 +360,7 @@
         browser && secrets ? await drawingSecret(secrets, slug, window.location.hash) : null;
       if (secret) {
         roomSecret = secret;
-        useCopy(secret);
+        useCopy(copyFor(secret));
       }
       // The engine and the board, fetched together: the board is presented when both
       // are here. Until the engine is up the canvas cannot answer a draw — a drag on it
@@ -480,6 +520,7 @@
   function onSceneChange(json: string, origin: "local" | "remote"): void {
     if (readOnly) return;
     thumbnails.noteChanged();
+    if (firstCopy && origin === "local") firstCopy.drawnMeanwhile = true;
     let parsed: unknown;
     try {
       parsed = JSON.parse(json);

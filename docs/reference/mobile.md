@@ -235,21 +235,33 @@ Known limits:
 - **A scene's voice** (`docs/reference/recording.md` › "A voice on each scene") is the
   desktop's row in the same two places: the Voice step of the board tab, every scene with
   its sentence, and the Scene sheet or popover of a selected scene, between how long it
-  lasts and its timing (`SceneVoiceRow.svelte`). Its buttons wrap to the sheet's width and
-  are a finger tall under a coarse pointer, as are its two trim sliders.
+  lasts and its timing (`SceneVoiceRow.svelte`). Its buttons wrap to the sheet's width.
 - **The prompter** (`VoicePrompter.svelte`) is as wide as the screen on a phone, above the
   board and above the name chip, with **Stop and keep** and **Cancel** 44 px tall: a phone's
   sheet covers the board, and the bar is where the sentence and the way out are while the
   microphone is on.
 - **Download** (`PanelDownload.svelte`) is the desktop's rows in the same board tab: what
   the file will be and the button first, then Format, Shape, Size, Pictures a second and
-  Paper. The buttons and the papers are 40 px tall under a coarse pointer. A phone makes
-  the same file a laptop does, picture for picture: the picture is the scene's size and
-  not the window's (`e2e/filmFiles.spec.ts`). While it is made the board shows it whole,
-  with
-  grey either side of it, over the bar that says how far it is.
+  Paper. That it is done is said under the button, since the list the file is kept in is
+  below the fold. A phone makes the same file a laptop does, picture for picture: the
+  picture is the scene's size and not the window's (`e2e/filmFiles.spec.ts`). While it is
+  made the board shows it whole, with grey either side of it, over the bar that says how
+  far it is.
 - **Bring in a sound…** opens the device's own picker; on a phone that is its files and,
   where the system offers it, its voice memos.
+
+What a finger presses in it, under a coarse pointer, on a phone and a tablet alike:
+
+| what                                                                                   | tall  |
+| -------------------------------------------------------------------------------------- | ----- |
+| New video's Make the scenes, Cancel and close; the prompter's two buttons              | 44 px |
+| the steps; Download and every answer under it, the papers; Record the board, the video | 40 px |
+| download and delete on a kept file (as wide, 6 px apart); OK on what went wrong        | 40 px |
+| a voice row's buttons and each of its two trim sliders; a scene's number in the lists  | 36 px |
+| **not a finger's size**: the headings that fold a section                              | 22 px |
+
+The last is the whole panel's, on every tab, and not this flow's to change alone. Held by
+`e2e/filmFiles.spec.ts`, `voice.spec.ts` and `newVideo.spec.ts`, but for that last.
 
 ## The header
 

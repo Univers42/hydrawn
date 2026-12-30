@@ -331,7 +331,7 @@ detail", Line art → "less detail"; the engine has the last word on what only i
 | `not-an-image`    | no live image by that id                                                  |
 | `locked`          | the image is locked                                                       |
 | `held`            | a peer has it selected (`engine.setPeers`)                                |
-| `too-many-shapes` | more than `MAX_TRACE_SHAPES` (5,000) rings                                |
+| `too-many-shapes` | more than `MAX_TRACE_SHAPES` (5,000) things                               |
 | `malformed`       | lengths that do not add up, a non-finite number, a colour over `0xffffff` |
 | `empty`           | nothing left with an inside                                               |
 | `board-full`      | live − the image (unless kept) + new > `MAX_ELEMENTS_PER_BOARD` (20,000)  |
@@ -421,6 +421,10 @@ reported: it can paint before the SVG has decoded.
 
 - **Its own shapes: an outer corner sharper than sixty degrees is cut short**, and every
   corner is a mitre, whatever `stroke-linejoin` said.
+- **Its own shapes: of a see-through picture, what lies on something shows it.** A picture
+  at half strength is faded as one; the things it becomes are each half strength, as every
+  thing on the board is, so where two lie on each other both are seen — the edge of a
+  colour under a line too thin to hold it, three quarters of a unit at most, too.
 - **Its own shapes: sub-paths that cross each other** are taken as standing apart or one
   inside the other. A self-crossing star filled even-odd keeps its middle.
 - **Its own shapes: a line widened unevenly** — a group stretched one way — is of one width,

@@ -37,6 +37,28 @@ well as the guard.
 | `overlay`    | inside a `role="dialog"` or a `role="menu"`            | the overlay              |
 | `board`      | anything else                                          | the board and the engine |
 
+## Undo, from anywhere
+
+**Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y are the drawing's wherever the focus is, but
+for a box that text is typed in, a menu and a modal dialog.** With the board focused the
+engine takes them as it always did; anywhere else `onAppShortcut` does, on the window
+(`undoFromOutside`, over the pure `historyShortcut` in `shortcuts.ts`), and only when the
+engine has not already.
+
+Of the canvas's keys these two alone, and the reason is what they take back: as often as
+not a thing the **panel** did. New video makes its scenes and opens the board tab, which
+takes the focus; Remove the voice takes its own button away; Enter in the Script section
+leaves the field, and the focus on nothing. In the first two the key did nothing. In the
+third it did worse: a browser with nothing focused gives the key to the last text box typed
+in, so the old sentence was back in the field while the scene kept the new one.
+
+- **A field keeps its own undo**, and a slider, a radio or a tick box is not a field for
+  this (`takesText`): nothing is written in one, and a trim just moved is a step like any
+  other.
+- **Not under a modal** (`aria-modal`), wherever the focus is: what is behind one is not
+  hers to change from it. The board tab is a `role="dialog"` and is not one.
+- **Not while presenting**, where nothing is written.
+
 ## Escape while the panel has asked for a click, or plays a scene
 
 Two states of the surface take **Escape** ahead of everything else, and nothing but

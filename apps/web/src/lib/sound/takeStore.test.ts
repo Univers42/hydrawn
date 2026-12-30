@@ -52,10 +52,8 @@ describe("idbTakeStore", () => {
 });
 
 describe("takesToPutBack", () => {
-  const frames = new Set(["one", "two", "three"]);
-
   it("puts a sound back at once where the scene names the take and has lost its bytes", () => {
-    const back = takesToPutBack([take("t1", "one")], [facts("one", "t1", false)], frames);
+    const back = takesToPutBack([take("t1", "one")], [facts("one", "t1", false)]);
     expect(back).toEqual({
       sounds: [{ frameId: "one", id: "t1", sound: "data:audio/webm;base64,t1" }],
       offers: [],
@@ -63,14 +61,19 @@ describe("takesToPutBack", () => {
   });
 
   it("offers a take back where the scene has no voice left, and does nothing by itself", () => {
-    const back = takesToPutBack([take("t1", "one")], [], frames);
+    const back = takesToPutBack([take("t1", "one")], []);
     expect(back.sounds).toEqual([]);
     expect(back.offers.map((each) => each.id)).toEqual(["t1"]);
   });
 
-  it("leaves alone a scene that has its sound, one that names another take, and one that is gone", () => {
-    const takes = [take("t1", "one"), take("t2", "two"), take("t9", "gone")];
+  it("keeps the take of a scene that is gone on offer: it can be redone", () => {
+    const back = takesToPutBack([take("t9", "gone")], [facts("one", "t1", true)]);
+    expect(back.offers.map((each) => each.frameId)).toEqual(["gone"]);
+  });
+
+  it("leaves alone a scene that has its sound, and one that names another take", () => {
+    const takes = [take("t1", "one"), take("t2", "two")];
     const voices = [facts("one", "t1", true), facts("two", "other", false)];
-    expect(takesToPutBack(takes, voices, frames)).toEqual({ sounds: [], offers: [] });
+    expect(takesToPutBack(takes, voices)).toEqual({ sounds: [], offers: [] });
   });
 });

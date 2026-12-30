@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   camera,
-  focusBoard,
   openBoard,
   patchedElements,
   rectangleElement,
@@ -87,7 +86,7 @@ async function inkOn(page: Page, element: SceneElement): Promise<number> {
 test("a seven-sentence script and Vertical become seven scenes with their sentences, and one undo takes them away", async ({
   page,
 }) => {
-  const board = await openBoard(page, "new-video");
+  await openBoard(page, "new-video");
   const dialog = await writeVideo(page, "Vertical");
 
   // Before anything is made, she is shown what it will make: each scene, and the total.
@@ -159,14 +158,33 @@ test("a seven-sentence script and Vertical become seven scenes with their senten
     })
     .toEqual(SENTENCES.map((note, index) => ({ note, target: TARGETS[index] })));
 
-  // One undo, and none of it is left; one redo, and all of it is back.
-  await focusBoard(board);
+  // One undo, and none of it is left; one redo, and all of it is back. With the key, from
+  // wherever closing the dialog left the focus: nothing on the board has been pressed.
   await page.keyboard.press("Control+z");
   await expect.poll(() => sceneElements(page)).toHaveLength(0);
   await page.keyboard.press("Control+Shift+z");
   await expect
     .poll(async () => (await frames(page)).map((frame) => frame.scene?.note))
     .toEqual(SENTENCES);
+});
+
+test("Ctrl+Enter makes the scenes from any answer of the dialog, and a quoted French sentence is one scene", async ({
+  page,
+}) => {
+  await openBoard(page, "new-video");
+  const dialog = await writeVideo(page, "Landscape");
+  await dialog
+    .getByRole("textbox", { name: "Your script" })
+    .fill("« C'est une honte ! » écrivaient les artistes de l'époque. Elle est toujours là.");
+  // The last thing she chose is where the keys are: a shape, or how it is cut.
+  await dialog.getByText("Square", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: /^Square/ })).toBeChecked();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toBeHidden();
+  expect((await frames(page)).map((frame) => frame.scene?.note)).toEqual([
+    "« C'est une honte ! » écrivaient les artistes de l'époque.",
+    "Elle est toujours là.",
+  ]);
 });
 
 test("the strip's steps are the ones with a section, and each opens its own and folds the others", async ({
@@ -238,9 +256,29 @@ test("a sentence reworded in the Script section changes its scene's length, and 
     .poll(async () => (await frames(page))[3]!.scene)
     .toEqual({ note: "Ensuite, on dessine la carte à la main.", target: 3200 });
   await expect(boardTab(page).getByText("7 scenes, 0:26 in all")).toBeVisible();
-  // Its caption is a text on the board like any other: hers to reword, and not touched.
-  const caption = (await sceneElements(page)).find((element) => element.frameId === fourth.id)!;
-  expect(caption.originalText).toBe("Ensuite, on dessine.");
+  // The caption that said the old sentence says the new one: what she is told to say, and
+  // what her video shows, are the same words.
+  const captionOf = async () =>
+    (await sceneElements(page)).find((element) => element.frameId === fourth.id)!.originalText;
+  expect(await captionOf()).toBe("Ensuite, on dessine la carte à la main.");
+
+  // The undo key, straight after Enter: the board's own step, and not the text box's. The
+  // browser put the old words back in the field alone, and the scene kept the new ones.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(async () => (await frames(page))[3]!.scene)
+    .toEqual({ note: "Ensuite, on dessine.", target: 2000 });
+  await expect(sentence).toHaveValue("Ensuite, on dessine.");
+  expect(await captionOf()).toBe("Ensuite, on dessine.");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(sentence).toHaveValue("Ensuite, on dessine la carte à la main.");
+  await expect.poll(async () => (await frames(page))[3]!.scene?.target).toBe(3200);
+  // And in the field, while she writes, it is the field's.
+  await sentence.fill("Autre");
+  await sentence.press("ControlOrMeta+z");
+  await expect(sentence).toHaveValue("Ensuite, on dessine la carte à la main.");
+  expect((await frames(page))[3]!.scene?.target, "the board was not undone").toBe(3200);
+  await sentence.blur();
 
   // The scene's own rows say how long it lasts and what that comes from.
   await page.evaluate((id) => window.__drawEngine!.select([id]), fourth.id);
@@ -412,6 +450,10 @@ test.describe("phone 390×844", () => {
       await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
       "the dialog does not scroll sideways",
     ).toBe(true);
+    for (const name of ["Make the scenes", "Cancel", "Close"]) {
+      const { height } = (await dialog.getByRole("button", { name }).first().boundingBox())!;
+      expect(height, `${name} is a finger tall`).toBeGreaterThanOrEqual(44);
+    }
     await dialog.getByRole("button", { name: "Make the scenes" }).tap();
     await expect(dialog).toBeHidden();
 

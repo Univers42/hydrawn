@@ -431,8 +431,9 @@ thinnest is 0.33 of its widest, ours 0.4.
 
 **Into a corner it is as wide as along its runs** (2026-12-30): at a corner sample
 (`corners`) the outline's two points stand further out than the half-width, by as much as
-the turn is sharp, so the two sides meet as a mitre does — never further than twice the
-half-width (`FURTHEST_CORNER`). Before, a line drew in towards every corner from the
+the turn is sharp and half way between the two runs, whichever of them is the longer, so
+the two sides meet as a mitre does — never further than twice the half-width
+(`FURTHEST_CORNER`). Before, a line drew in towards every corner from the
 sample before it, a seventh thinner at a right angle
 (`ci_freehand_pressure.rs` › `a_line_is_as_wide_going_into_a_corner_as_along_its_run`). A
 stroke with no pressures keeps the outline it always had.
