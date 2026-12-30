@@ -11,6 +11,7 @@ import {
   type Board,
 } from "./board.ts";
 import {
+  aheadNotice,
   BEHIND,
   behindNotice,
   buildAt,
@@ -19,6 +20,7 @@ import {
   NEWER,
   OURS,
   siteServes,
+  stoppedNotice,
 } from "./formats.ts";
 import { needsRecorder } from "./voice.ts";
 
@@ -380,37 +382,50 @@ test("a show is not interrupted: the sentence waits for its end", async ({ page 
   await expect(behindNotice(page)).toBeVisible();
 });
 
-test("someone on a newer build joins: this tab stops, and still shows what they draw", async ({
-  page,
-  browser,
-}) => {
-  const live = relay();
-  const board = await openBoard(page, "e2e", { live: live.join });
-  await drawn(board);
-  const saved = await saves(page);
-  await expect(behindNotice(page)).toHaveCount(0);
+for (const released of [true, false]) {
+  test(`someone on a newer build joins, ${released ? "which the site serves: this tab stops" : "which is not out yet: this tab goes on, and says so"}`, async ({
+    page,
+    browser,
+  }) => {
+    const live = relay();
+    const board = await openBoard(page, "e2e", { live: live.join });
+    await drawn(board);
+    const saved = await saves(page);
+    if (released) await siteServes(page, NEWER);
+    await expect(behindNotice(page)).toHaveCount(0);
 
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const theirs = await context.newPage();
-  await buildAt(theirs, NEWER);
-  const newer = await openBoard(theirs, "e2e", {
-    live: live.join,
-    hash: new URL(page.url()).hash,
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const theirs = await context.newPage();
+    await buildAt(theirs, NEWER);
+    const newer = await openBoard(theirs, "e2e", {
+      live: live.join,
+      hash: new URL(page.url()).hash,
+    });
+    await expect(released ? behindNotice(page) : aheadNotice(page)).toBeVisible();
+    await expect(aheadNotice(page)).toHaveCount(released ? 0 : 1);
+    await expect(stoppedNotice(page)).toHaveCount(released ? 1 : 0);
+    await expect(stoppedNotice(theirs), "the newer one goes on").toHaveCount(0);
+
+    const theirTypes = async () => (await sceneElements(theirs)).map(({ type }) => type);
+    const before = (await theirTypes()).length;
+    await pickTool(theirs, "Ellipse");
+    await drag(newer, { x: AT.x + 300, y: AT.y + 200 });
+    await expect.poll(async () => (await theirTypes()).slice(before)).toEqual(["ellipse"]);
+    await pastTheDebounce(page);
+    expect(
+      (await sceneElements(page)).map(({ type }) => type),
+      "theirs, taken by a tab that drops what it does not know",
+    ).toEqual(["rectangle"]);
+    expect(await saves(page)).toBe(saved);
+
+    if (!released) {
+      await pickTool(page, "Diamond");
+      await drag(board, { x: AT.x + 300, y: AT.y + 60 });
+      await expect.poll(async () => (await patchedElements(page)).at(-1)?.type).toBe("diamond");
+    }
+    await context.close();
   });
-  await expect(behindNotice(page)).toBeVisible();
-  await expect(behindNotice(theirs), "the newer one goes on").toHaveCount(0);
-
-  await pickTool(theirs, "Ellipse");
-  await drag(newer, { x: AT.x + 300, y: AT.y + 200 });
-  await expect
-    .poll(async () => (await sceneElements(page)).map((element) => element.type))
-    .toEqual(["rectangle", "ellipse"]);
-  await pastTheDebounce(page);
-  expect(await saves(page), "theirs, saved back by a tab that drops what it does not know").toBe(
-    saved,
-  );
-  await context.close();
-});
+}
 
 test("someone who joins a room of newer builds is the one who stops", async ({ page, browser }) => {
   const live = relay();
@@ -419,6 +434,7 @@ test("someone who joins a room of newer builds is the one who stops", async ({ p
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await context.newPage();
+  await siteServes(theirs, NEWER);
   await openBoard(theirs, "e2e", { live: live.join, hash: new URL(page.url()).hash });
   await expect(behindNotice(theirs)).toBeVisible();
   await expect(behindNotice(page)).toHaveCount(0);
