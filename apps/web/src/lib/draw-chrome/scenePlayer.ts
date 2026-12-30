@@ -316,7 +316,7 @@ export class ScenePlayer {
    * touched by the stepping aside, no state changes, and the loop that was running runs
    * on.
    *
-   * What a Moves row of the panel writes while its scene is played from there
+   * What a motion's row of the panel writes while its scene is played from there
    * (`DrawSurface.svelte` › `runOnEngine`): "Not at all" for "Along its length" is seen
    * the moment it is picked, where it used to end the show — and comparing the two meant
    * pressing Play and waiting through the drawing-in, each time.

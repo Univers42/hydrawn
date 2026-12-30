@@ -655,7 +655,7 @@ For every selected element that has a joint the canvas shows
   `paint_pinned_to`): the ink of a stroke, the edge of a box. Where strokes cross — a sash
   over a shoulder, a necklace at a neck — the topmost thing under the joint is what it was
   pinned to, and a line to that thing's middle, two pixels long under the ring, did not say
-  which. The trace does; "Pin it to…" is the repair once it is seen to be wrong. Nothing
+  which. The trace does; "Attach it to…" is the repair once it is seen to be wrong. Nothing
   is traced that is itself selected (it is traced as selected already).
 
 The engine works out where: `engine/rig.rs` › `joint_marks` hands the painter the two
@@ -738,17 +738,17 @@ Everything above has a row in the Animate section of the desktop panel
 (`apps/web/src/lib/draw-chrome/AnimateRows.svelte`, mounted by `DrawInspector.svelte`), for
 any selection that can enter. Top to bottom:
 
-| row                              | what it shows                                                                                                                                                                                                                                                        | what it writes                                                                      |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| a note, when not in one scene    | "It is in no scene yet…" for a thing in no frame, "These are not all in one scene…" for a selection in more than one. The rows stay: it keeps what it is given                                                                                                       | nothing                                                                             |
-| **Presets**                      | thirteen buttons ("Presets", below), and under them, when a leg's motion is on several things at once, a line that says each of them swings by itself                                                                                                                | `setAnimation(motions, acts, actsEvery, loose)`, one step                           |
-| **Enter**, **Start**, **Speed**  | as before (`docs/reference/playback.md`)                                                                                                                                                                                                                             | `setEntrance`                                                                       |
-| **Joint**                        | no joint: **Place its joint**. With one: "Turns about its joint, pinned to the ‹kind› under it.", **Move the joint**, **Remove**, **Pin it to…**, **Unpin** if pinned, and **Add a joint along it…** when it can be cut                                              | a click on the board (`setJointAt`, `cutJointAt`, `pinToAt`), `clearJoint`, `unpin` |
-| **Trails behind**, when pinned   | Not at all / A little / A lot                                                                                                                                                                                                                                        | `setLoose(0 \| 120 \| 260)`                                                         |
-| **Moves**, once for each motion  | the kinds, **Pace**, **Amount** (not for a blink), **Bends** where the engine says that motion has a line to bend, "The whole group moves as one" for a whole group, "On the other beat", "Only while it is going somewhere", and **Remove** on the second and third | `setMotionAt(index, …)`; the first row's Still is `setMotion(null)`                 |
-| **+ It also…**                   | opens a row of kinds with none pressed; nothing is written until one is picked ("Not after all" closes it). Offered while it moves in fewer than three ways                                                                                                          | `setMotionAt(count, kind)`                                                          |
-| **What it does once**            | the acts, in order ("Acts in the panel", below), **+ Add an act**, and "Again and again, every ‹n› s"                                                                                                                                                                | `addAct`, `setAct`, `removeAct`, `setActsEvery`                                     |
-| **Play this scene**, when in one | plays that one scene where it stands; it reads **Stop** while it does                                                                                                                                                                                                | nothing: a show is a way of looking                                                 |
+| row                                                               | what it shows                                                                                                                                                                                                                                                         | what it writes                                                                      |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| a note, when not in one scene                                     | "Only things in a scene are animated. Put a frame around it." for a thing in no frame, "These are not all in one scene…" for a selection in more than one. The rows stay: it keeps what it is given                                                                   | nothing                                                                             |
+| **Ready-made**                                                    | thirteen buttons ("Presets", below), and under them, when a leg's motion is on several things at once, a line that says each of them swings by itself                                                                                                                 | `setAnimation(motions, acts, actsEvery, loose)`, one step                           |
+| **How it appears**, **Start**, **Speed**, **How long it stays**   | as before (`docs/reference/playback.md`)                                                                                                                                                                                                                              | `setEntrance`                                                                       |
+| **Where it turns**                                                | no joint: **Choose it**. With one: "It turns about its own point, attached to the ‹kind› under it.", **Move it**, **Remove**, **Attach it to…**, **Detach** if pinned, and **Add another along it…** when it can be cut                                               | a click on the board (`setJointAt`, `cutJointAt`, `pinToAt`), `clearJoint`, `unpin` |
+| **Trails behind**, when pinned                                    | Not at all / A little / A lot                                                                                                                                                                                                                                         | `setLoose(0 \| 120 \| 260)`                                                         |
+| **How it moves**, **How it also moves**, **A third way it moves** | the kinds, **Speed**, **Amount** (not for a blink), **Bends** where the engine says that motion has a line to bend, "The whole group moves as one" for a whole group, "On the other beat", "Only while it is going somewhere", and **Remove** on the second and third | `setMotionAt(index, …)`; the first row's Stays still is `setMotion(null)`           |
+| **+ It also…**                                                    | opens a row of kinds with none pressed; nothing is written until one is picked ("Not after all" closes it). Offered while it moves in fewer than three ways                                                                                                           | `setMotionAt(count, kind)`                                                          |
+| **At a moment**                                                   | the acts, which the panel calls gestures, in order ("Acts in the panel", below), **+ Add a gesture**, and "Again and again, every ‹n› s"                                                                                                                              | `addAct`, `setAct`, `removeAct`, `setActsEvery`                                     |
+| **Play this scene**, when in one                                  | plays that one scene where it stands; it reads **Stop** while it does                                                                                                                                                                                                 | nothing: a show is a way of looking                                                 |
 
 Every row reads `selectionStyle().enter` and nothing else, once per `styleRevision`, so it
 follows undo, redo and a peer's edit; every write is one engine call and one step. What a
@@ -756,17 +756,22 @@ row says and what a field reads — seconds for milliseconds, per cent for a sca
 little" for 120 — are pure functions in `animateRows.ts`, each a line of
 `animateRows.test.ts`. No row works out a place, an angle or a time.
 
-**The line under the Joint row says what a click will do** (`animateRows.ts` ›
+**What each is called is in `animateWords.ts`**, English and French side by side
+(`playback.md`). The words of the page and those of this document differ on purpose: a
+_joint_ is "where it turns", to _pin_ is to "attach", an _act_ is a "gesture", a _preset_ is
+"ready-made". The first are what a person reads; the second are the fields and the calls.
+
+**The line under "Where it turns" says what a click will do** (`animateRows.ts` ›
 `jointHint`), and speaks of a cut only where there can be one (`enter.canCut`): "Click
 where it turns: a shoulder, a hip, a hinge." for a box, a loop or several things, with
 "Click on its line to cut it there." after it for one open stroke or line. Once that
-stroke has a joint, "Move the joint" is what the first button says and nothing on it
-suggests an elbow: so **Add a joint along it…** is there, with "A joint along its line
-cuts it there — an elbow, a knee — and the far piece is pinned to this one." under it.
+stroke has a joint, "Move it" is what the first button says and nothing on it
+suggests an elbow: so **Add another along it…** is there, with "Another along its line
+cuts it there — an elbow, a knee — and the far piece is attached to this one." under it.
 
 **One motion's row never undoes another's.** `setMotion` replaces the whole list with one
 motion; the rows go through `setMotionAt`, which touches the one it names. The first row's
-**Still** is the exception, and means it: standing still is the absence of every motion.
+**Stays still** is the exception, and means it: standing still is the absence of every motion.
 
 **Bends: Along its length | Not at all.** A swing or a flap bends a drawn line along its
 length — a tail, a scarf — unless it is told to turn it as one stiff piece, which is a
@@ -777,9 +782,9 @@ web app counts no points and reads no kind for it: a bob, a swing on a box and a
 a line of two points have no row because the engine said so. A pick writes `stiff`, the
 seventh argument of `setMotionAt` — `false` for "Along its length", which takes it off;
 `null` would leave it. `stiff` stays stored through a change of kind that has nothing to
-bend, so Swing → Bob → Swing reads "Not at all" again.
+bend, so Swings → Bobs → Swings reads "Not at all" again.
 
-**"Only while it is going somewhere"** is a box on every Moves row, the second's and the
+**"Only while it is going somewhere"** is a box on every motion's row, the second's and the
 third's their own: `going`, the eighth argument (`motion.md` › "Only while it is going
 somewhere"). Ticked, the motion keeps its beat and reaches nothing until an act moves the
 thing, what it is pinned to, or its group. The three boxes of a motion stand together,
@@ -788,58 +793,58 @@ six pixels apart, under its rows.
 **A motion that waits to go and never will says so.** Under the boxes of a motion whose
 box is ticked, when the engine says nothing ever takes the thing anywhere
 (`enter.goingNowhere`, `scene/rig.rs` › `going_nowhere`: no act of its own, of anything it
-is pinned to or of its group changes where it is): "Nothing takes it anywhere yet, so it
-will stand still. It moves once an act moves it, what it is pinned to or its group: + Add
-an act, then Move it to…" (`animateRows.ts` › `GOING_NOWHERE`, `role="note"`). A leg given
-Walk beside a body it was never pinned to, or on a body with no act yet, stood still for
+is pinned to or of its group changes where it is): "It moves only while something takes
+it somewhere. To send it: + Add a gesture, then Move it to…" (`animateWords.ts` ›
+`goingNowhere`, `role="note"`). A leg given
+Walks beside a body it was never pinned to, or on a body with no act yet, stood still for
 the whole of its scene and nothing said why. It is gone the moment the body is sent
 somewhere, and back if the leg is unpinned.
 
-**A Moves row pressed while the scene plays is seen in the show.** How a thing keeps
+**A motion's row pressed while the scene plays is seen in the show.** How a thing keeps
 moving is only ever seen while its scene is played, and the engine writes nothing to a
 scene being played — so a pick used to end the show, and comparing "Along its length"
 with "Not at all" meant pick, Play, and wait through the drawing-in, each time. Every
-write of a Moves row — its kind, Pace, Amount, Bends, its boxes, Remove, "+ It also…" —
+write of a motion's row — its kind, Speed, Amount, Bends, its boxes, Remove, "+ It also…" —
 now goes through with `playOn` (`AnimateRows.svelte` › `moves`, `DrawSurface.svelte` ›
 `runOnEngine`): the show steps aside for the write and plays on from the moment it was
 at, with the change in it (`scenePlayer.ts` › `aside`). **And the scene is held again from
 the start of its hold**, so what was picked has as long to be looked at as the scene
 stays, however late the pick came, and one pick after another keeps it up; what happens
-once in the scene happens again with it. Any other row — Enter, a joint, an act, a preset —
+once in the scene happens again with it. Any other row — how it appears, a joint, an act, a preset —
 ends the show first, as before. With nothing playing a pick shows nothing on the board:
 press Play this scene, and pick while it plays.
 
 **A selection whose things differ** shows what is true of all of it and no more. Each of
 `joint`, `acts`, `actsEvery` and `motions` can be `"mixed"`:
 
-- joint: "These do not share one joint." Place, Remove, Pin and Unpin stay — each means
+- joint: "These do not all turn about one point." Choose, Remove, Attach and Detach stay — each means
   the same for every one of them.
-- motions: one Moves row with nothing pressed (or the kind they share), and a pick in it
-  says what **all** of them do now (`setMotion`, as before). Pace, Amount, Bends, "as one"
+- motions: one row of kinds with nothing pressed (or the kind they share), and a pick in it
+  says what **all** of them do now (`setMotion`, as before). Speed, Amount, Bends, "as one"
   and "Only while it is going somewhere" only when the first kind is shared, set on that
   first motion alone. Bends has nothing pressed when the lines differ
   (`bends[0] === "mixed"`), and the going box is neither ticked nor clear when the things
   differ (`motionGoing === null`); a pick or a tick says it for all of them. No second
   row, no "+ It also…", no "On the other beat".
-- acts: "These do not all do the same.", **+ Add an act** (each gets its own) and
+- acts: "These do not all do the same.", **+ Add a gesture** (each gets its own) and
   **Remove all** (`clearActs`). No list: an index would name a different act in each.
 
 ### Picking a place on the board
 
-**Place its joint**, **Move the joint**, **Add a joint along it…**, **Pin it to…**,
+**Choose it**, **Move it**, **Add another along it…**, **Attach it to…**,
 **Point it at…**, **Move it to…** and **Reach for…** ask for a click on the board. The button stays
 pressed, the cursor over the board is a crosshair, and a bar under the tool bar says what
 the click is for (`PickHint.svelte`, `role="status"`):
 
-| button                                   | the bar                                                                                                                                                                      | the click calls           |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Place / Move joint                       | "Click where it turns — Esc to cancel"                                                                                                                                       | `setJointAt(x, y)`        |
-| …and every click after, along the stroke | after a joint on its end, "Its joint is on that end. Click the next joint along it — Esc to finish"; after a cut, "Cut there. Click the next joint along it — Esc to finish" | `cutJointAt(x, y)`        |
-| Add a joint along it…                    | "Click on its line, where the next joint is — Esc to cancel"                                                                                                                 | `cutJointAt(x, y)`        |
-| Pin it to…                               | "Click what it is pinned to — Esc to cancel"                                                                                                                                 | `pinToAt(x, y)`           |
-| Point it at…                             | "Click where it points — Esc to cancel"                                                                                                                                      | `aimActAt(index, x, y)`   |
-| Move it to…                              | "Click where it goes — Esc to cancel"                                                                                                                                        | `moveActTo(index, x, y)`  |
-| Reach for…                               | "Click what it reaches for — Esc to cancel"                                                                                                                                  | `reachActAt(index, x, y)` |
+| button                                   | the bar                                                                                                                                                                  | the click calls           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| Choose it / Move it                      | "Click where it turns — Esc to cancel"                                                                                                                                   | `setJointAt(x, y)`        |
+| …and every click after, along the stroke | after a joint on its end, "It turns at that end. Click the next place it turns — Esc to finish"; after a cut, "Cut there. Click the next place it turns — Esc to finish" | `cutJointAt(x, y)`        |
+| Add another along it…                    | "Click on its line, where it turns next — Esc to cancel"                                                                                                                 | `cutJointAt(x, y)`        |
+| Attach it to…                            | "Click what to attach it to — Esc to cancel"                                                                                                                             | `pinToAt(x, y)`           |
+| Point it at…                             | "Click where it points — Esc to cancel"                                                                                                                                  | `aimActAt(index, x, y)`   |
+| Move it to…                              | "Click where it goes — Esc to cancel"                                                                                                                                    | `moveActTo(index, x, y)`  |
+| Reach for…                               | "Click what it reaches for — Esc to cancel"                                                                                                                              | `reachActAt(index, x, y)` |
 
 `x, y` are the pointer's own canvas pixels, as the host's pointer callback hands them; the
 engine says where that is on the board and what is there. **Whose click it is** is a pure
@@ -855,11 +860,11 @@ each seam (`canvasPick.test.ts`):
   when the joint landed on an end of a stroke that can be cut, and `"cut"` when the click
   cut one — the far piece is then selected. From there the picking is **along** it
   (`Picking` `"along"`): each click is `cutJointAt`, so shoulder, elbow, wrist are three
-  clicks, and "Add a joint along it…" is pressed for as long as it lasts. A `"set"` — a
+  clicks, and "Add another along it…" is pressed for as long as it lasts. A `"set"` — a
   joint off the stroke, or on a thing that is never cut — is the last click, as before.
 - **A click along it that cuts nothing is the last, and changes nothing.** Not the joint
   just placed, not what it is pinned to, not the selection: it is how a person says they
-  are done, and no notice is shown for it. Only "Add a joint along it…" pressed and then
+  are done, and no notice is shown for it. Only "Add another along it…" pressed and then
   missed says so: "That is not on its line, away from both ends: nothing was cut."
 - **It ends with nothing done** on Escape, a second press of the button, a right-click, or
   the selection changing by anyone's hand but the engine's own as it cuts. A pinch or a
@@ -875,7 +880,7 @@ each seam (`canvasPick.test.ts`):
   text. One that comes while picking, or within half a second of a picked click, is
   stopped before the canvas hears it.
 - A click the engine could do nothing with says so in a notice: "There is nothing there
-  to pin it to.", "It cannot be moved there."
+  to attach it to.", "It cannot be moved there."
 - **A move that put all of it outside its scene says so**: "It goes outside its scene
   there, where it is not seen." (`canvasPick.ts` › `pickWarning`, asked of the engine's
   `posedOutOfScene()` once the pose is shown again). It is written all the same — a thing
@@ -924,7 +929,7 @@ panel. The open one has
   them, where they can be typed over; the act's one line says "moves".
 - **An act moved in time moves in the list**, and `setAct` says where to: the open rows
   and the pose go with it, and the focus too when it was in the After field.
-- **At eight** "+ Add an act" is disabled and the line under it says why.
+- **At eight** "+ Add a gesture" is disabled and the line under it says why.
 - "Again and again, every" is ticked with a time a breath after the last act is done, no
   sooner than two seconds and no later than the row's longest, which is the engine's
   (`everyDefault`).
@@ -937,55 +942,54 @@ holds each to the contract's schema.
 
 **A preset writes the half it is about.** A thing has what it keeps doing (its motions)
 and what it does once (its acts). A way of moving says the motions and leaves the acts —
-so a leg told to **Walk** keeps the act that takes it somewhere;
-Nod and Appear later say the acts and leave the motions; only Wave hello, which is both,
-and Still, which is neither, replace both. An empty cell below is a half **left as it
-is**, not one taken away. (Every preset used to replace both: Wag pressed on an arm that
+so a leg told **Walks** keeps the act that takes it somewhere;
+Nods and Appears later say the acts and leave the motions; only Waves hello, which is both,
+and Stays still, which is neither, replace both. An empty cell below is a half **left as it
+is**, not one taken away. (Every preset used to replace both: Wags pressed on an arm that
 had just been pointed took the pointing away, with nothing said.)
 
-| preset           | motions                | acts                                                | every | trails |
+| ready-made       | motions                | acts                                                | every | trails |
 | ---------------- | ---------------------- | --------------------------------------------------- | ----- | ------ |
-| Wave hello       | swing, fast, small     | at 0: turn −70                                      |       |        |
-| Nod              | left                   | at 0 over 0.3 s: turn 12; at 0.5 s over 0.3 s: back | 2.4 s |        |
-| Step             | swing, stiff           | left                                                |       |        |
-| Step, other foot | the same, `offset` 0.5 | left                                                |       |        |
-| Walk             | swing, stiff, going    | left                                                |       |        |
-| Walk, other foot | the same, `offset` 0.5 | left                                                |       |        |
-| Sway             | sway                   | left                                                |       |        |
-| Breathe          | pulse, slow, small     | left                                                |       |        |
-| Wag              | swing, fast, small     | left                                                |       | 120 ms |
-| Talk             | talk                   | left                                                |       |        |
-| Blink            | blink                  | left                                                |       |        |
-| Appear later     | left                   | at 0: hidden; at 1.5 s: shown, both at once         |       |        |
-| Still            | none                   | none                                                |       | 0      |
+| Waves hello      | swing, fast, small     | at 0: turn −70                                      |       |        |
+| Nods             | left                   | at 0 over 0.3 s: turn 12; at 0.5 s over 0.3 s: back | 2.4 s |        |
+| Steps            | swing, stiff           | left                                                |       |        |
+| Steps, other leg | the same, `offset` 0.5 | left                                                |       |        |
+| Walks            | swing, stiff, going    | left                                                |       |        |
+| Walks, other leg | the same, `offset` 0.5 | left                                                |       |        |
+| Sways            | sway                   | left                                                |       |        |
+| Breathes         | pulse, slow, small     | left                                                |       |        |
+| Wags             | swing, fast, small     | left                                                |       | 120 ms |
+| Talks            | talk                   | left                                                |       |        |
+| Blinks           | blink                  | left                                                |       |        |
+| Appears later    | left                   | at 0: hidden; at 1.5 s: shown, both at once         |       |        |
+| Stays still      | none                   | none                                                |       | 0      |
 
-The design called the first one **Wave**. That is a word of the Moves row a few lines
-down, where it ripples a line: two buttons of one section with one word and two meanings.
-A preset that shares a word with a kind of motion is that motion and nothing else
-(`animatePresets.test.ts`) — Sway, Talk, Blink — and this one is **Wave hello**.
+The first one is **Waves hello**, and a line that waves **Ripples**: one word in two rows
+of one section says one thing. A preset that shares a word with a kind of motion is that
+motion and nothing else (`animatePresets.test.ts`) — Sways, Talks, Blinks.
 
 **The four leg presets are stiff**, because a leg is: a swing that bent a drawn leg along
 its length was a rope. On a line the Bends row under them then reads "Not at all"; on a
 box or a line of two points there is nothing to bend and no row, and `stiff` is stored
 and does nothing — the one thing a preset writes that a row may not show, and it shows
-the moment the thing is a line that could bend. **Walk** is Step that waits: `going`, so
+the moment the thing is a line that could bend. **Walks** is Steps that waits: `going`, so
 the box "Only while it is going somewhere" is ticked, and the leg stands until an act
 moves the thing, what it is pinned to, or its group ("Move it to…" on the body).
 
 **A leg's preset is one leg's.** Pressed on a whole figure — a group, or a body and its
-legs selected together — Walk gave every one of them the same stiff swing: the body
+legs selected together — Walks gave every one of them the same stiff swing: the body
 rocked with the legs, each about its own hinge and all on one beat, and nothing said the
 preset was meant for a leg. Under the presets the panel now says so whenever a swing or a
-flap told to be stiff, of a thing's own, is on more than one thing at once: "Every one of
-these now swings by itself, on the same beat. Step and Walk are for one leg: select a leg
-alone, and give the other the other foot." (`animateRows.ts` › `limbNote`, `role="note"`;
+flap told to be stiff, of a thing's own, is on more than one thing at once: "Each of these
+now swings by itself. Steps and Walks are for one leg: select one leg alone, then the other
+for “other leg”." (`animateRows.ts` › `limbNote`, `role="note"`;
 "more than one" is the selection's own count.) The preset still writes what it writes: it
 cannot know which of them is a leg.
 
-**A foot and its other foot stay on one line of the row** (`animatePresets.ts` ›
+**A leg and the other leg stay on one line of the row** (`animatePresets.ts` ›
 `presetGroups`, a preset named `‹id›-other` after the one before it). Thirteen buttons in
-a row that wraps ended a line on "Step", and began the next with "Step, other foot" and
-"Walk": the pairs read as three things. Each pair now wraps as one, which costs the
+a row that wraps ended a line on "Steps", and began the next with "Steps, other leg" and
+"Walks": the pairs read as three things. Each pair now wraps as one, which costs the
 216-pixel panel a sixth line, and the sheet of a phone 390 pixels wide none.
 
 A turn is clockwise when positive, so a raised arm is −70 for the arm on the right of a
@@ -1006,7 +1010,7 @@ is given that one scene and plays it **where it stands** — no presenting, no c
 panel and the selection left as they were. The engine writes nothing to a scene being
 played, so the show is let go by whatever a person does next: the button again (**Stop**),
 Escape, a press on the board, a row of the panel (which is then written), another
-selection — **but not by a Moves row**, which is written and seen in the show as it
+selection — **but not by a motion's row**, which is written and seen in the show as it
 plays on ("The panel"). While it plays nothing of the editor is over it — no selection frame, no
 handles, no joint — and all of it is back when the show is let go. When the scene has
 had its hold, the board is the drawing again — a presented
@@ -1042,25 +1046,25 @@ change the one and the other is wrong.
    began.
 3. Draw the arm as **one stroke**, starting on the body and going out to where the hand is.
 4. Draw two legs, each from the hip down, and a small loop on the head for a mouth.
-5. Pick **Select** and click the arm. In the panel, under **Animate**, press **Place its
-   joint**, and click the arm three times: where it leaves the body, in its middle, and
+5. Pick **Select** and click the arm. In the panel, under **Animate**, press
+   **Choose it** under "Where it turns", and click the arm three times: where it leaves the body, in its middle, and
    nearer its end — shoulder, elbow, wrist. Then click on the paper (or press Esc) to be
    done. The arm is three pieces now, each pinned to the one before it and the first to
    the body, and it looks exactly as it did.
-6. Click the middle piece, the forearm. Press **+ Add an act**, then **Reach for…**, and
+6. Click the middle piece, the forearm. Press **+ Add a gesture**, then **Reach for…**, and
    click beside the head. The whole arm bends to put the end of the forearm there, and the
    board shows it at once.
 7. Click the last piece, the hand — **where it is now shown**, up beside the head — and
-   press the preset **Wag**.
-8. Click one leg and press **Step**; click the other and press **Step, other foot**.
-9. Click the mouth and press **Talk**.
+   press **Wags**, under Ready-made.
+8. Click one leg and press **Steps**; click the other and press **Steps, other leg**.
+9. Click the mouth and press **Talks**.
 10. Press **Play this scene**, at the top of the section. The figure is drawn stroke by
     stroke; its arm comes up as soon as it is there, the hand wagging on the end of it;
     the legs step, one and then the other; the mouth talks. When the scene has had its
     hold, the board is the drawing again.
 
-Every preset only wrote rows that are there to be read and changed — the hand's **Moves**
-row now says Swing, Fast, Small, and its **Trails behind** says A little — and the act the
+Every preset only wrote rows that are there to be read and changed — the hand's **How it
+moves** row now says Swings, Fast, Small, and its **Trails behind** says A little — and the act the
 reach made is two acts, one on the forearm and one on the upper arm, each with a **Turn**
 that can be dragged while the arm is watched.
 
@@ -1074,14 +1078,14 @@ the board panel's **Play** for the last.
 1. Pick **Frame** and drag a box; pick **Draw** and, inside it, draw a body — a loop —
    and two legs, each a stroke from the body down (or from the foot up: it is the next
    step that says which end is the hip).
-2. Pick **Select** and click a leg. Press **Place its joint** and click the end of the leg
+2. Pick **Select** and click a leg. Press **Choose it** and click the end of the leg
    that is on the body: its hip. The board asks for the next joint along it — a knee —
-   and a leg here has none: press Esc, or click the paper. The row now reads "pinned to
-   the stroke under it", and the body is traced in dashes.
-3. Press the preset **Walk**. Do the same for the other leg — its hip, then **Walk, other
-   foot**. Under the presets each leg's **Bends** now reads "Not at all" and "Only while
+   and a leg here has none: press Esc, or click the paper. The row now reads "attached
+   to the stroke under it", and the body is traced in dashes.
+3. Press **Walks**, under Ready-made. Do the same for the other leg — its hip, then
+   **Walks, other leg**. Under the presets each leg's **Bends** now reads "Not at all" and "Only while
    it is going somewhere" is ticked: a leg that stands until something takes it somewhere.
-4. Click the body. Press **+ Add an act**; type **1.5** in After and **2** in over; press
+4. Click the body. Press **+ Add a gesture**; type **1.5** in After and **2** in over; press
    **Move it to…** and click where the figure is to go. It is shown there at once, in
    its frame, legs and all, and the body is still selected.
 5. Press **Play this scene** — straight away, with the body still selected: it is the
@@ -1105,14 +1109,14 @@ What each of those is for:
 - **After 1.5 s** is so that the body sets off once the legs are drawn. An act counts from
   when its own thing arrived, the body is drawn first, and a body that leaves at 0 takes
   two half-drawn legs with it.
-- **over 2 s** is the walk. A step is 0.45 s at the Normal pace, so two seconds is four of
+- **over 2 s** is the walk. A step is 0.45 s at the Normal speed, so two seconds is four of
   them; the 0.4 s an act takes when nobody says is one hurried half step.
 - **The scene waits.** It is held until the act is done and a moment more, however short
   its own hold: nothing has to be set on the frame for the walk to be seen
   (`docs/reference/playback.md` › "Playing").
 
 What is not in the five steps and is one press each: **Amount: Big** on both legs for a
-stride (the story's Mia has it), a **Bob** on the body with "Only while it is going
+stride (the story's Mia has it), **Bobs** on the body with "Only while it is going
 somewhere" for the bounce of a walk, and a second act with **Move it to…** to come back.
 
 **What goes wrong, and what is done about it.** Each of these stopped the first person to
@@ -1120,20 +1124,20 @@ follow the steps who had not built them.
 
 | a person…                                                                        | and then                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| clicks the **shoulder first**, as the hint says: "a shoulder, a hip, a hinge"    | the joint is on the end of the stroke and the board goes on asking: "Its joint is on that end. Click the next joint along it". It used to end there, with a row that said "Move the joint" and nothing about an elbow        |
+| clicks the **shoulder first**, as the hint says: "a shoulder, a hip, a hinge"    | the joint is on the end of the stroke and the board goes on asking: "It turns at that end. Click the next place it turns". It used to end there, with a row that said "Move the joint" and nothing about an elbow            |
 | is done, and **clicks away** instead of pressing Esc                             | nothing happens. It used to be one more joint: the wrist went to wherever the click landed and was pinned to what was there                                                                                                  |
-| comes back for an elbow **later**                                                | **Add a joint along it…** is in the row of any stroke that has a joint and can still be cut                                                                                                                                  |
+| comes back for an elbow **later**                                                | **Add another along it…** is in the row of any stroke that has a joint and can still be cut                                                                                                                                  |
 | looks at the upper arm's act and sees the **hand left behind**                   | fixed: a pose carries everything pinned, whenever it arrives ("The preview")                                                                                                                                                 |
 | presses Play and sees the **forearm drawn where the arm was**, then jump onto it | fixed: what is coming in goes with what it is pinned to ("Coming in")                                                                                                                                                        |
-| presses the preset **Wave** and the Moves row's **Wave** and gets two things     | the preset is **Wave hello**                                                                                                                                                                                                 |
+| presses the preset **Wave** and the motion **Wave** and gets two things          | the first is **Waves hello**, the second **Ripples**                                                                                                                                                                         |
 | clicks a thing and **draws a dot** on it                                         | after a stroke the tool is still Draw: pick Select first (step 5). Not changed: it is how the pen works everywhere                                                                                                           |
-| draws a leg **from the foot up** and it swings from the foot                     | a stroke with no joint swings about where the pen first touched down. **Place its joint** on the hip and click away                                                                                                          |
-| raises the **left** arm with Wave hello and it goes down                         | a turn is clockwise when positive, whichever side of the figure it is on: its Turn wants 70 and not −70                                                                                                                      |
+| draws a leg **from the foot up** and it swings from the foot                     | a stroke with no joint swings about where the pen first touched down. **Choose it**, on the hip and click away                                                                                                               |
+| raises the **left** arm with Waves hello and it goes down                        | a turn is clockwise when positive, whichever side of the figure it is on: its Turn wants 70 and not −70                                                                                                                      |
 | cannot find **Play this scene**                                                  | fixed: it is the first row of the section, with a slider over the scene beside it (`make-a-video.md`)                                                                                                                        |
 | clicks the **raised hand** after "Reach for…" and the panel shuts                | fixed: a posed thing is clicked where it is shown ("The preview"). The click used to land on bare paper, because the hand was hit-tested where it was drawn                                                                  |
 | starts the arm **well inside** a hand-drawn body and clicks where it leaves it   | fixed: the inside of a loop is the loop, coloured or not, so the piece left in the body is pinned to the body and the arm to that piece. It used to cut off a stub pinned to nothing, and the arm stayed when the body moved |
 | puts the **wrist in first** and the elbow after                                  | fixed: what was pinned past a cut goes to the far piece. The hand used to stay pinned to the upper arm                                                                                                                       |
-| presses **Wag** on an arm that points, and the arm drops                         | fixed: a preset that is a way of moving leaves what the thing does once ("Presets")                                                                                                                                          |
+| presses **Wags** on an arm that points, and the arm drops                        | fixed: a preset that is a way of moving leaves what the thing does once ("Presets")                                                                                                                                          |
 | **flips** a copy of the figure to face the first, and its arm goes down          | fixed: what a thing does is mirrored with it ("The joint goes where the geometry goes")                                                                                                                                      |
 | gives the **whole figure** an act and it comes apart                             | fixed: the same acts on every member of a group are the group's ("A whole group")                                                                                                                                            |
 | sets an act on a thing **in no frame** and nothing on the board answers          | fixed: the pose is shown at rest whether or not the thing is in a scene. It is still never played until it is in one, which the note at the top of the section says                                                          |
@@ -1144,9 +1148,9 @@ follow the steps who had not built them.
 | **zooms in** on where the figure is to arrive, and it arrives without its legs   | fixed: what is on screen is asked of where a thing is shown (`rendering.md` › "While a show is on"). By its box at rest, only what had been drawn inside the window was painted                                              |
 | on a phone, sends a body across the scene and it is there **in a blink**         | fixed: an act's **over** is on a phone and a tablet too (`mobile.md` › "Animate and Scene"). There was no way to say how long, and 0.4 s is not a walk                                                                       |
 | presses Play and the body **leaves while its legs are being drawn**              | an act counts from when its own thing arrived, and the body was drawn first: its After wants to be past the legs (step 4). Not changed: it is what lets an arm rise while the rest of a figure is still coming               |
-| moves the body and the **head stays** where it was                               | the head was never pinned. **Place its joint** on it, at the neck: what is pinned goes with what it is pinned to, and nothing else does                                                                                      |
-| gives a leg **Walk** and it never steps                                          | said under its box: "Nothing takes it anywhere yet, so it will stand still…" — the leg has no hip on the body, or the body has no act that moves it ("The panel")                                                            |
-| selects the **whole figure** and presses Walk, and all of it rocks               | said under the presets: Step and Walk are for one leg ("Presets"). Not changed: the preset cannot know which of them is a leg                                                                                                |
+| moves the body and the **head stays** where it was                               | the head was never pinned. **Choose it** (where it turns), at the neck: what is pinned goes with what it is pinned to, and nothing else does                                                                                 |
+| gives a leg **Walks** and it never steps                                         | said under its box: "It moves only while something takes it somewhere…" — the leg has no hip on the body, or the body has no act that moves it ("The panel")                                                                 |
+| selects the **whole figure** and presses Walks, and all of it rocks              | said under the presets: Steps and Walks are for one leg ("Presets"). Not changed: the preset cannot know which of them is a leg                                                                                              |
 | clicks **outside the scene** with "Move it to…" and the figure is gone           | said in a notice: "It goes outside its scene there, where it is not seen." Written all the same: a thing may leave its scene                                                                                                 |
 | **drags the figure** where "Move it to…" has just shown it                       | fixed: nothing is picked up from where it is not ("The frame in a pose"). It used to jump back to where it was drawn and be dragged from there                                                                               |
 | presses the bare paper after step 4 and **Play this scene is gone**              | the section is the selected thing's: click the body again. The steps no longer ask for that press                                                                                                                            |
@@ -1212,7 +1216,7 @@ before rigging anything by hand or by script:
   where a line is hundreds of pixels wide, a bent elbow is a polygon of twenty-four sides.
 - **Near is 24 pixels, whatever is there.** A joint put between two things less than 48
   pixels apart, on neither, is pinned to the nearer; put somewhere crowded, to something a
-  person may not have meant. "Pin it to…" is the repair.
+  person may not have meant. "Attach it to…" is the repair.
 - **A joint on a text does not follow the text's box as it is typed in.** Only a resize, a
   flip and a turn carry it.
 - **Reaching solves turns only.** A `dx`, `dy` or `scale` on either of the two acts is left
@@ -1293,7 +1297,7 @@ before rigging anything by hand or by script:
   amount.** "Point it at…" writes its turn on every selected thing with that act, the
   carried ones too — a thigh and its shin both selected fold at the knee and the foot is
   not what points. "Move it to…" leaves the carried ones alone; pointing does not.
-- **"Move the joint" on a stroke's own line cuts it.** `setJointAt` is one rule whoever
+- **"Move it" on a stroke's own line cuts it.** `setJointAt` is one rule whoever
   asks: a joint put on the line of an open stroke, away from its ends, is a cut. To move a
   shoulder along its arm without cutting, put it on the end.
 
@@ -1306,7 +1310,7 @@ Things a first user met that are a choice of design and were left as they are:
   it could instead be the same edit as "Move it to…", followed under the pointer. A new
   gesture with its own undo step and its own rules for a turned or pinned thing: the
   owner's to ask for.
-- **"Play this scene" plays the scene once.** A Moves row pressed while it plays holds the
+- **"Play this scene" plays the scene once.** A motion's row pressed while it plays holds the
   scene again, so two answers can be compared without playing it twice — but the first
   pick has to come before the scene has had its hold (1.2 s when nobody says). It could
   play on until Stop.
@@ -1415,7 +1419,7 @@ Things a first user met that are a choice of design and were left as they are:
   anything else ending, the selection compared by ids and not read while the engine cuts,
   a pinch and a long press, the double-click, the words, and no notice for the click that
   ends a run. `animateRows.test.ts` — what each row shows and reads, against the
-  contract's limits, the line under the Joint row for what can and cannot be cut, a
+  contract's limits, the line under "Where it turns" for what can and cannot be cut, a
   Bends row for each of the engine's four answers and what a pick in it writes, the going
   box, a move shown to the hundredth, when the line under the going box is said, and the
   line under the presets for a leg's motion on several things. `canvasPick.test.ts` also
@@ -1423,7 +1427,7 @@ Things a first user met that are a choice of design and were left as they are:
   stepping aside for a write with neither clock touched, a held scene held again, an ended
   one played again, and the show put back when the write throws.
   `animatePresets.test.ts` — every preset accepted by `drawElementSchema` with nothing
-  dropped, one call each, none that uses a word of the Moves row for something else,
+  dropped, one call each, none that uses a motion's word for something else,
   which half each one writes and which it leaves, the two feet of a pair apart by the
   beat alone, a walk a step that says `going`, and each pair on one line of the row. `stories/index.test.ts` — every story's
   `offset` and `loose` among the values the rows write (`OTHER_BEAT`, `TRAIL_OPTIONS`).
@@ -1437,7 +1441,7 @@ Things a first user met that are a choice of design and were left as they are:
   with the selection kept and the focus handed back; a stroke cut at two joints by three
   clicks, two of them a double-click; the shoulder first — a joint on the stroke's end,
   the picking going on along it, the click that ends it on the body moving and selecting
-  nothing — and "Add a joint along it…" for a wrist later, said when it misses the line;
+  nothing — and "Add another along it…" for a wrist later, said when it misses the line;
   what the line under the row says of a box and of a stroke; every field of an act; the pose on the canvas for
   the act looked at and for a value tried, gone with the pointer, and gone with the rows
   when the panel is hidden from under the pointer; an act followed
@@ -1452,38 +1456,38 @@ Things a first user met that are a choice of design and were left as they are:
   step, undone, kept through a bob, absent for a box and for a bob, not made mixed by a
   box beside a stroke, nothing pressed for two strokes that differ and a pick saying it
   for both; "Only while it is going somewhere" on each motion's own row, neither ticked
-  nor clear for things that differ; Step reading "Not at all" on a line; "Move it to…"
+  nor clear for things that differ; Steps reading "Not at all" on a line; "Move it to…"
   left by Escape, the button, a right-click, another selection and "Point it at…", then a
   click that puts the body's middle on it — the two numbers in the rows, the body
   painted there and not where it was drawn with the pointer on the board, a second act's
-  own click, one step — and a click on a zoomed board shown to the hundredth; Walk and
-  Walk, other foot; and each pair of presets on a line of its own. **What review found**:
-  a Moves row pressed while its scene plays — Bends, Pace, the kind — written with the
+  own click, one step — and a click on a zoomed board shown to the hundredth; Walks and
+  Walks, other leg; and each pair of presets on a line of its own. **What review found**:
+  a motion's row pressed while its scene plays — Bends, Speed, the kind — written with the
   show playing on and still moving, the scene held again 2.8 s after Play where it would
   have ended at 2, ending by itself after the last pick, and any other row ending the
   show; the line under the going box for a leg whose body has no act, gone when the box is
   cleared and when the body is sent somewhere, back when the leg is unpinned, and the line
-  under the presets for Walk on a body and a leg together; an arm sent to a click **not
+  under the presets for Walks on a body and a leg together; an arm sent to a click **not
   dragged** from where its pose shows it — the cursor, mid-drag, the release, its act
   untouched, still selected — and picked up where it is; and one sent below its scene
   written, with the notice that says where it went.
 - `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` — the same rows in a phone's sheet and a
   tablet's popover, in their simpler form: a joint placed by a tap after the sheet has shut
   for it, and an act pointed by one; the first motion's Bends and its going box, with the
-  second motion they do not show left as it was, and Walk; an act **moved** by a tap —
+  second motion they do not show left as it was, and Walks; an act **moved** by a tap —
   "Tap where it goes", Cancel, the hip under the finger, the leg painted where it went
   with the sheet shut, and at rest again at the next press; and on the phone the joints of a drawn arm tapped one
   after another — the shoulder on its end, the bar staying with **Done**, the elbow, a tap
-  on the body that ends it and moves nothing, and a wrist later by "Add a joint along it…"
+  on the body that ends it and moves nothing, and a wrist later by "Add another along it…"
   (`docs/reference/mobile.md` › "Animate and Scene").
 - `e2e/rigByHand.spec.ts` — the proof a person can do it, with no scene handed to the
   board, no engine call that sets anything and **every entrance left as it comes**. Three
   tests:
   - **The arm of the design.** A frame dragged, a body and an arm drawn with the pen, the
-    arm selected by a click, "Place its joint" and a click on its middle (two strokes
+    arm selected by a click, "Choose it" and a click on its middle (two strokes
     where one was, the far one pinned to the near one and the near one to the body), "+
-    Add an act" and "Point it at…" with the board still asking for the next joint, the
-    upper piece given a Swing. Then the document — the turn within three degrees of the
+    Add a gesture" and "Point it at…" with the board still asking for the next joint, the
+    upper piece given Swings. Then the document — the turn within three degrees of the
     angle to the click — and the canvas: as drawn at rest; at the moment the forearm has
     arrived, one unbroken line as long as it was drawn; at the moments the swinging elbow
     is back where it was drawn, the forearm exactly where it was pointed, a minute on too;
@@ -1492,7 +1496,7 @@ Things a first user met that are a choice of design and were left as they are:
     nothing by it, and on one that writes no pin.
   - **A walk, by hand**, the five steps as written: a body and two legs drawn with the
     pen, each hip a click on the end of its leg — the board asking for a knee, and
-    told there is none by Esc and by a click on the paper — Walk and Walk, other foot
+    told there is none by Esc and by a click on the paper — Walks and Walks, other leg
     with Bends reading "Not at all" and the going box ticked, an act on the body typed
     to 1.5 s and 2 s and moved to a click, and "Play this scene" watched until the body
     is seen **on the click before the show is over** — pressed straight after the
@@ -1511,8 +1515,8 @@ Things a first user met that are a choice of design and were left as they are:
     one run of clicks with what the bar says at each, the click that ends it changing
     nothing, the reach shown at once with nothing left where the arm was drawn, **the hand
     clicked where it is shown** (worked out from the two turns the reach wrote, and
-    checked for ink first), Wag, Step
-    and Step, other foot, Talk, and "Play this scene" watched on its own clock until it
+    checked for ink first), Wags, Steps
+    and Steps, other leg, Talks, and "Play this scene" watched on its own clock until it
     ends. Then every 50 ms of the scene from its first moment: no ink of the arm ever off
     the body — **not while the forearm is being drawn on an upper arm that has risen** —
     the feet stepping apart and together, the mouth opening and shutting. Shown red on an

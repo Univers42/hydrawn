@@ -612,8 +612,8 @@ it**, so it plays in an `<img>`, where an SVG runs none.
 | Draw, a text                        | a `<tspan>` a letter, hidden until its turn                                                                                                       |
 | Draw, a picture                     | masked by its plan's lines and colours, or by the scribble                                                                                        |
 | Fade, Pop, Build, Drop, Slide, Grow | an opacity and a transform, in sixteen straight steps                                                                                             |
-| Scratch, Uncover                    | one clip for the group, the player's nine passes or its one edge                                                                                  |
-| Cut in, In pieces, Stays            | hidden until its turn; hidden again for good once it leaves                                                                                       |
+| Scribbled in, Uncovered             | one clip for the group, the player's nine passes or its one edge                                                                                  |
+| At once, Bit by bit, Leaves after   | hidden until its turn; hidden again for good once it leaves                                                                                       |
 
 In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
 

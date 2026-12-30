@@ -43,6 +43,7 @@
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
+  import { ANIMATE_WORDS } from "./animateWords.ts";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import type { PickRequest, Picking } from "./canvasPick.ts";
@@ -1070,7 +1071,7 @@
               checked={onionSkin}
               onchange={(event) => onToggleOnionSkin(event.currentTarget.checked)}
             />
-            <span>Onion skin: show the frame before, faintly</span>
+            <span>{ANIMATE_WORDS.scene.before}</span>
           </label>
           {#if onPlayScenes}
             <button
@@ -1247,6 +1248,11 @@
     right: 12px;
   }
 
+  /* What is brought into sight stops under the row that stays. */
+  .panel:has(> .tabs.finger) {
+    scroll-padding-top: 48px;
+  }
+
   .tabs {
     display: flex;
     gap: 2px;
@@ -1297,6 +1303,14 @@
   /* On a phone, with undo and redo in the row: a finger's size, not a pointer's. */
   .tabs.finger button {
     height: 36px;
+  }
+
+  /* And there however far the panel is rolled: the strip that has them is under it. */
+  .tabs.finger {
+    position: sticky;
+    /* To the panel's edge, over its padding: nothing goes by above it. */
+    top: -14px;
+    z-index: 1;
   }
 
   .tabs.finger .close {

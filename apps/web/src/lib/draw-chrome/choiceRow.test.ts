@@ -7,7 +7,7 @@ import {
   rowTakesKey,
   STILL_LINGER_MS,
 } from "./choiceRow.ts";
-import { ENTER_COLUMNS, ENTER_KIND_OPTIONS, MOTION_KIND_OPTIONS } from "./inspector.ts";
+import { ANIMATE_COLUMNS, ENTER_KIND_OPTIONS, MOTION_KIND_OPTIONS } from "./inspector.ts";
 
 const key = (name: string, held: Partial<KeyboardEvent> = {}) => ({
   key: name,
@@ -18,35 +18,36 @@ const key = (name: string, held: Partial<KeyboardEvent> = {}) => ({
 });
 
 const enters = initials(ENTER_KIND_OPTIONS.map((option) => option.label));
-const at = (label: string): number =>
-  ENTER_KIND_OPTIONS.findIndex((option) => option.label === label);
-const from = (name: string, label: string): string | undefined => {
-  const next = choiceForKey(key(name), at(label), enters, ENTER_COLUMNS);
-  return next === null ? undefined : ENTER_KIND_OPTIONS[next]?.label;
+const at = (kind: string): number =>
+  ENTER_KIND_OPTIONS.findIndex((option) => option.value === kind);
+/** Which entrance a key goes to from `kind`, both by the engine's words. */
+const from = (name: string, kind: string): string | undefined => {
+  const next = choiceForKey(key(name), at(kind), enters, ANIMATE_COLUMNS);
+  return next === null ? undefined : ENTER_KIND_OPTIONS[next]?.value;
 };
 
 describe("where a key goes in a row of choices", () => {
   it("goes left and right through all of them, and round", () => {
-    expect(from("ArrowRight", "Draw")).toBe("Fade");
-    expect(from("ArrowRight", "Pop")).toBe("None");
-    expect(from("ArrowRight", "Uncover")).toBe("Draw");
-    expect(from("ArrowLeft", "Draw")).toBe("Uncover");
+    expect(from("ArrowRight", "draw")).toBe("fade");
+    expect(from("ArrowRight", "pop")).toBe("none");
+    expect(from("ArrowRight", "wipe")).toBe("draw");
+    expect(from("ArrowLeft", "draw")).toBe("wipe");
   });
 
   it("goes up and down by lines, and stays at the first and the last", () => {
-    expect(from("ArrowDown", "Fade")).toBe("Build");
-    expect(from("ArrowUp", "Build")).toBe("Fade");
-    expect(from("ArrowUp", "Fade")).toBe("Fade");
-    expect(from("ArrowDown", "Uncover")).toBe("Uncover");
+    expect(from("ArrowDown", "fade")).toBe("none");
+    expect(from("ArrowUp", "none")).toBe("fade");
+    expect(from("ArrowUp", "fade")).toBe("fade");
+    expect(from("ArrowDown", "wipe")).toBe("wipe");
   });
 
   it("lands on the last one when the line below is short", () => {
-    // Thirteen motions in fours: the last line is Blink alone.
+    // Thirteen motions in twos: the last line is Blinks alone.
     const letters = initials(MOTION_KIND_OPTIONS.map((option) => option.label));
     expect(letters).toHaveLength(13);
-    expect(choiceForKey(key("ArrowDown"), 10, letters, 4)).toBe(12);
-    expect(choiceForKey(key("ArrowDown"), 12, letters, 4)).toBe(12);
-    expect(choiceForKey(key("ArrowUp"), 12, letters, 4)).toBe(8);
+    expect(choiceForKey(key("ArrowDown"), 11, letters, 2)).toBe(12);
+    expect(choiceForKey(key("ArrowDown"), 12, letters, 2)).toBe(12);
+    expect(choiceForKey(key("ArrowUp"), 12, letters, 2)).toBe(10);
   });
 
   it("reads up and down as left and right on a single line", () => {
@@ -55,15 +56,15 @@ describe("where a key goes in a row of choices", () => {
   });
 
   it("goes to the ends", () => {
-    expect(from("Home", "Slide")).toBe("Draw");
-    expect(from("End", "Slide")).toBe("Uncover");
+    expect(from("Home", "slide")).toBe("draw");
+    expect(from("End", "slide")).toBe("wipe");
   });
 
   it("goes to the next one that begins with a letter, accents and capitals aside", () => {
-    expect(from("s", "Draw")).toBe("Slide");
-    expect(from("S", "Slide")).toBe("Scratch");
-    expect(from("s", "Scratch")).toBe("Slide");
-    expect(from("p", "Pop")).toBe("Pop");
+    expect(from("s", "draw")).toBe("slide");
+    expect(from("S", "slide")).toBe("scratch");
+    expect(from("s", "scratch")).toBe("slide");
+    expect(from("p", "pop")).toBe("pop");
     expect(choiceForKey(key("d"), 0, initials(["Glisse", "Déjà là"]))).toBe(1);
     expect(choiceForKey(key("e"), 0, initials(["Glisse", "Éclair"]))).toBe(1);
   });

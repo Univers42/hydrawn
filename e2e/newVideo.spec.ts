@@ -12,6 +12,7 @@ import {
   wayChoice,
   wayRow,
 } from "./board.ts";
+import { regionPixels } from "./pictures.ts";
 
 /**
  * "New video": a script and a shape become scenes (`docs/reference/make-a-video.md`).
@@ -365,6 +366,89 @@ test("Play and its slider are at the top of a scene's rows: a moment is shown, w
   await expect.poll(() => inkOn(page, caption)).toBeCloseTo(whole, 3);
 });
 
+/** How far into `element`'s box its ink begins, in pixels of the page. */
+async function inkBegins(page: Page, element: SceneElement): Promise<number> {
+  const view = await camera(page);
+  const width = Math.round(element.width * view.scale);
+  const height = Math.round(element.height * view.scale);
+  const pixels = await regionPixels(page, {
+    x: Math.round(element.x * view.scale + view.x),
+    y: Math.round(element.y * view.scale + view.y),
+    width,
+    height,
+  });
+  const across = pixels.length / 4 / height;
+  let first = across;
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (pixels[at]! < 128) first = Math.min(first, (at / 4) % across);
+  }
+  return (first * width) / across;
+}
+
+test("a centred sentence is written in place", async ({ page }) => {
+  await openBoard(page, "new-video");
+  await makeVideo(page, "Landscape");
+  const scene = (await frames(page))[3]!; // "Ensuite, on dessine.": one line, centred.
+  const caption = (await sceneElements(page)).find((element) => element.frameId === scene.id)!;
+  expect(caption.textAlign).toBe("center");
+  await page.evaluate((id) => window.__drawEngine!.select([id]), scene.id);
+  await page.getByRole("tab", { name: "Frame" }).click();
+  const slider = page
+    .getByRole("complementary", { name: "Style inspector" })
+    .getByRole("slider", { name: "A moment of the scene" });
+  const whole = await inkOn(page, caption);
+  const rest = await inkBegins(page, caption);
+
+  await slider.fill(String(Math.round((await plan(page))[3]!.drawMs / 20) * 10));
+  await expect.poll(() => inkOn(page, caption), "it is half written").toBeLessThan(whole * 0.8);
+  await expect.poll(() => inkOn(page, caption)).toBeGreaterThan(0);
+  expect(Math.abs((await inkBegins(page, caption)) - rest)).toBeLessThanOrEqual(2);
+});
+
+test("a corrected sentence takes the scene's name with it in one step, and leaves a name and a caption that are hers", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "new-video");
+  await makeVideo(page, "Landscape");
+  const at = async (index: number) => (await frames(page))[index]!;
+  const correct = async (scene: number, note: string) => {
+    const field = boardTab(page).getByLabel(`What is said in scene ${scene}`);
+    await field.fill(note);
+    await field.press("Enter");
+  };
+
+  // Scene 4 goes by its sentence. Corrected, both change; one undo and both are back.
+  expect((await at(3)).name).toBe("Ensuite, on dessine.");
+  await correct(4, "Ensuite, on trace.");
+  await expect.poll(async () => (await at(3)).name).toBe("Ensuite, on trace.");
+  await focusBoard(board);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await at(3)).name).toBe("Ensuite, on dessine.");
+  expect((await at(3)).scene).toEqual({ note: "Ensuite, on dessine.", target: 2000 });
+
+  // Scene 6 has a name she typed and a caption she reworded: neither is touched, and she
+  // is told of the caption.
+  const sixth = await at(5);
+  const caption = (await sceneElements(page)).find((element) => element.frameId === sixth.id)!;
+  await page.evaluate(
+    (elements) =>
+      window.__drawEngine!.applyRemotePatch(
+        JSON.stringify({ type: "osidraw", version: 1, elements }),
+      ),
+    [
+      { ...sixth, name: "The end", version: 90 },
+      { ...caption, text: "Très long !", originalText: "Très long !", version: 90 },
+    ],
+  );
+  await correct(6, "C'est très long !");
+  await expect(
+    page.getByText("Kept. The words in the picture are yours and did not change."),
+  ).toBeVisible();
+  expect((await at(5)).name).toBe("The end");
+  const own = (await sceneElements(page)).find((element) => element.id === caption.id)!;
+  expect(own.originalText).toBe("Très long !");
+});
+
 test("a thing in a scene has Play and the slider at the top of its Animate rows, and one Play button", async ({
   page,
 }) => {
@@ -380,14 +464,14 @@ test("a thing in a scene has Play and the slider at the top of its Animate rows,
   await expect(play, "one Play button, not one at each end").toHaveCount(1);
   const slider = panel.getByRole("slider", { name: "A moment of the scene" });
   await expect(slider).toHaveValue("2400");
-  const enter = wayRow(panel, "How it enters");
+  const enter = wayRow(panel, "enter");
   expect((await play.boundingBox())!.y).toBeLessThan((await enter.boundingBox())!.y);
 
   await slider.fill("0");
   await expect.poll(() => inkOn(page, caption)).toBe(0);
   // A row of the panel is an edit, and the engine writes nothing while a moment is
   // looked at: the moment goes first, then the edit is made.
-  await wayChoice(enter, "Fade").click();
+  await wayChoice(enter, "fade").click();
   await expect(slider, "the moment was let go for the edit").toHaveValue("2400");
   expect((await sceneElements(page)).find((element) => element.id === caption.id)!.enter).toEqual({
     kind: "fade",
@@ -465,6 +549,52 @@ test.describe("phone 390×844", () => {
     await expect(sheet.getByRole("button", { name: "Stop" })).toBeVisible();
     await expect(play, "it stops by itself").toBeVisible({ timeout: 15_000 });
     await expect(slider).toHaveValue("2000");
+  });
+
+  test("a corrected sentence is answered over the board panel, whose undo is there however far it is rolled", async ({
+    page,
+  }) => {
+    await openBoard(page, "new-video");
+    await makeVideo(page, "Landscape");
+    /** Whether nothing lies over `what`, near each of its corners. */
+    const onTop = (what: Locator) =>
+      what.evaluate((node: HTMLElement) => {
+        const box = node.getBoundingClientRect();
+        // A notice lets a finger through, and what lies under one is asked for by touch.
+        node.style.pointerEvents = "auto";
+        const free = [box.left + 6, box.right - 6].every((x) =>
+          [box.top + 6, box.bottom - 6].every((y) =>
+            node.contains(document.elementFromPoint(x, y)),
+          ),
+        );
+        node.style.pointerEvents = "";
+        return free;
+      });
+
+    // Scene 4 has a caption she reworded: the answer is that it stays hers.
+    const fourth = (await frames(page))[3]!;
+    const caption = (await sceneElements(page)).find((element) => element.frameId === fourth.id)!;
+    await page.evaluate(
+      (element) =>
+        window.__drawEngine!.applyRemotePatch(
+          JSON.stringify({ type: "osidraw", version: 1, elements: [element] }),
+        ),
+      { ...caption, text: "On dessine", originalText: "On dessine", version: 90 },
+    );
+    const field = boardTab(page).getByLabel("What is said in scene 4");
+    await field.fill("Ensuite, on trace.");
+    await field.press("Enter");
+    const answer = page.getByText("Kept. The words in the picture are yours and did not change.");
+    await expect(answer).toBeVisible();
+    expect(await onTop(answer), "the panel does not lie over the answer").toBe(true);
+
+    const panel = page.getByRole("complementary", { name: "Style inspector" });
+    await panel.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    const undo = panel.getByRole("button", { name: "Undo", exact: true });
+    await expect(undo, "rolled to its foot").toBeInViewport({ ratio: 1 });
+    expect(await onTop(undo), "and nothing over it").toBe(true);
+    await undo.tap();
+    await expect.poll(async () => (await frames(page))[3]!.name).toBe("Ensuite, on dessine.");
   });
 });
 

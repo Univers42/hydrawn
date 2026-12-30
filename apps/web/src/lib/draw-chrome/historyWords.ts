@@ -5,6 +5,8 @@
  *
  * Components read `HISTORY_WORDS`, which is the English until there is a switch.
  */
+import { wordsFor } from "./wordsFor.ts";
+
 export interface HistoryWords {
   undo: string;
   redo: string;
@@ -24,4 +26,4 @@ export const HISTORY_WORDS_FR: HistoryWords = {
   both: "Annuler et rétablir",
 };
 
-export const HISTORY_WORDS: HistoryWords = HISTORY_WORDS_EN;
+export const HISTORY_WORDS: HistoryWords = wordsFor(HISTORY_WORDS_EN, HISTORY_WORDS_FR);

@@ -111,7 +111,7 @@ test("the frame before shows through the next one, faintly, until the onion skin
   const two = (await frames(page))[1]!;
 
   // Where the box would be in the second frame: its ghost, and nothing of the scene's.
-  const onion = inspector(page).getByLabel("Onion skin: show the frame before, faintly");
+  const onion = inspector(page).getByLabel("Show the frame before, faintly");
   await expect(onion).toBeChecked();
   await expect
     .poll(async () => regionInk(page, await ghostOf(page, "a", two.id)), {
@@ -135,17 +135,17 @@ test("a flipbook frame is shown whole when played, and can be told to draw in ag
 }) => {
   const board = await openBoard(page, "flip", { scene: [FRAME, BOX] });
   await clickElement(board, 0);
-  const shows = inspector(page).getByRole("group", { name: "Whether what it holds is drawn in" });
-  await expect(shows.getByRole("button", { name: "Drawn in" })).toHaveAttribute(
+  const shows = inspector(page).getByRole("group", { name: "When it shows what it holds" });
+  await expect(shows.getByRole("button", { name: "In turn" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
 
-  await shows.getByRole("button", { name: "At once" }).click();
+  await shows.getByRole("button", { name: "Everything from the start" }).click();
   await expect.poll(async () => (await frames(page))[0]!.scene).toEqual({ instant: true });
   const plan = await page.evaluate(() => window.__drawEngine!.scenePlan());
   expect(plan[0]!.drawMs, "nothing to draw in: it is a picture").toBe(0);
 
-  await shows.getByRole("button", { name: "Drawn in" }).click();
+  await shows.getByRole("button", { name: "In turn" }).click();
   await expect.poll(async () => (await frames(page))[0]!.scene).toBeUndefined();
 });

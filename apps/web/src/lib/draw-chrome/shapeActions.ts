@@ -170,7 +170,7 @@ export interface ShapeActions {
    */
   animate: boolean;
   /**
-   * The motion's own rows, under the Moves row of the Animate section: how fast and how
+   * The motion's own rows, under "How it moves" in the Animate section: how fast and how
    * much. Only for a selection that moves, and all of it the same way — the engine sets a
    * pace with a kind, so a still or a mixed selection has nothing to set one on.
    */

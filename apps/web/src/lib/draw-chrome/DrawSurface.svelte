@@ -222,6 +222,8 @@
   import { ScenePlayer, scenesToPlay, untilReady, type PlayerState } from "./scenePlayer.ts";
   import { showBusy } from "./showBusy.ts";
   import { HeldNotes } from "../video/heldNotes.ts";
+  import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
+  import { VIDEO_WORDS } from "../video/words.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
@@ -1108,8 +1110,8 @@
   }
 
   /**
-   * Picking a place on the board for the panel (`canvasPick.ts`): "Place its joint",
-   * "Pin it to…", "Point it at…", "Move it to…", "Reach for…". The state is here and nowhere else — a
+   * Picking a place on the board for the panel (`canvasPick.ts`): "Choose it",
+   * "Attach it to…", "Point it at…", "Move it to…", "Reach for…". The state is here and nowhere else — a
    * panel that held it would lose it as it re-renders — and every rule of it is that
    * module's. This only tells it what happened and does what it answers.
    */
@@ -2805,7 +2807,7 @@
    *
    * The engine writes nothing while a scene is played, so a scene played from the Animate
    * section goes first — unless the write is one of **how a thing keeps moving**
-   * (`playOn`, a Moves row of `AnimateRows.svelte`): then the show steps aside for the
+   * (`playOn`, a motion's row of `AnimateRows.svelte`): then the show steps aside for the
    * write and plays on with the change in it (`scenePlayer.ts` › `aside`). A motion is
    * only ever seen in a show; a pick that ended the show left nothing to see the pick by.
    */
@@ -3111,7 +3113,10 @@
     openPath();
   }
 
-  /** A sentence changed in the Script section: the engine works its scene's length out. */
+  /**
+   * A sentence changed in the Script section: the engine works its scene's length out, and
+   * its name follows while it is still the one the old sentence gave it (`reworded.ts`).
+   */
   function setSceneNote(frameId: string, note: string): void {
     if (!engine) return;
     if (sayHeld(frameId)) {
@@ -3120,7 +3125,10 @@
     }
     heldNotes.drop(frameId);
     stopPlayingHere();
-    engine.setSceneNote(frameId, note, wordsIn(note));
+    const was: Reworded = frameOf(frameId) ?? {};
+    const after = engine.setSceneNote(frameId, note, wordsIn(note), followingName(was, note));
+    const told = rewordedNotice(was, after, VIDEO_WORDS.kept);
+    if (told) notify(told);
     refreshStyle();
     refreshPathStops();
   }
@@ -3128,10 +3136,15 @@
   /** Sentences typed for a scene someone else holds, for when they let go. */
   const heldNotes = new HeldNotes();
 
-  /** The sentence of scene `frameId`; `undefined` when there is no such scene. */
+  /** The scene `frameId` as it is on the board; `undefined` when there is no such scene. */
+  function frameOf(frameId: string): Reworded | undefined {
+    const all = currentSlideElements() as (SlideElement & Reworded)[];
+    return all.find((element) => element.id === frameId && !element.isDeleted);
+  }
+
+  /** Its sentence, "" when it has none. */
   function noteOf(frameId: string): string | undefined {
-    const all = currentSlideElements() as (SlideElement & { scene?: { note?: string } })[];
-    const frame = all.find((element) => element.id === frameId && !element.isDeleted);
+    const frame = frameOf(frameId);
     return frame && (frame.scene?.note ?? "");
   }
 

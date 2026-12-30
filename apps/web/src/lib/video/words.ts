@@ -9,6 +9,8 @@
  * read `VIDEO_WORDS`, which is the English until there is a switch.
  */
 
+import { wordsFor } from "../draw-chrome/wordsFor.ts";
+
 type Shape = "landscape" | "vertical" | "square";
 type Split = "sentence" | "line";
 type Step = "script" | "look" | "pictures" | "voice" | "download";
@@ -63,6 +65,12 @@ export interface VideoWords {
     visit: (scene: number, name: string) => string;
     total: (scenes: number, length: string) => string;
     flights: string;
+  };
+  /** Once a sentence is corrected: what became of the words in its picture, and its voice. */
+  kept: {
+    followed: string;
+    own: string;
+    voice: string;
   };
   scene: {
     play: string;
@@ -139,6 +147,11 @@ export const VIDEO_WORDS_EN: VideoWords = {
       scenes === 1 ? `1 scene, ${length} in all` : `${scenes} scenes, ${length} in all`,
     flights: "The camera's flights between scenes add a little.",
   },
+  kept: {
+    followed: "Kept. The words in the picture followed.",
+    own: "Kept. The words in the picture are yours and did not change.",
+    voice: "Your voice still says the old sentence.",
+  },
   scene: {
     play: "Play this scene",
     stop: "Stop",
@@ -203,7 +216,7 @@ export const VIDEO_WORDS_FR: VideoWords = {
   script: {
     title: "Texte",
     empty: "Pas encore de texte. Collez ce que vous allez dire et obtenez une scène par phrase.",
-    more: "Ajouter des scènes depuis un texte…",
+    more: "Ajouter depuis un texte…",
     write: "Écrire ce que dit chaque scène",
     sentence: (scene) => `Ce qui est dit dans la scène ${scene}`,
     unsaid: "Rien n'est encore dit ici",
@@ -211,6 +224,11 @@ export const VIDEO_WORDS_FR: VideoWords = {
     total: (scenes, length) =>
       scenes === 1 ? `1 scène, ${length} en tout` : `${scenes} scènes, ${length} en tout`,
     flights: "Les trajets de la caméra entre les scènes s'y ajoutent.",
+  },
+  kept: {
+    followed: "Gardé. Les mots dans l'image ont suivi.",
+    own: "Gardé. Les mots dans l'image sont les vôtres et n'ont pas changé.",
+    voice: "Votre voix dit encore l'ancienne phrase.",
   },
   scene: {
     play: "Lire cette scène",
@@ -234,4 +252,4 @@ export const VIDEO_WORDS_FR: VideoWords = {
 };
 
 /** The words the components show: English, until the language switch is built. */
-export const VIDEO_WORDS: VideoWords = VIDEO_WORDS_EN;
+export const VIDEO_WORDS: VideoWords = wordsFor(VIDEO_WORDS_EN, VIDEO_WORDS_FR);

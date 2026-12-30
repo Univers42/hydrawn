@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_PREVIEW, type Choice, type PreviewState } from "./animatePreview.ts";
-import { ANIMATE_PRESETS } from "./animatePresets.ts";
-import {
-  DRAW_ORDER_OPTIONS,
-  ENTER_FROM_OPTIONS,
-  ENTER_KIND_OPTIONS,
-  ENTER_SPEED_OPTIONS,
-  MOTION_AMOUNT_OPTIONS,
-  MOTION_KIND_OPTIONS,
-} from "./inspector.ts";
 import { lineOf } from "./previewLine.ts";
-import { CHOICE_FR, PREVIEW_WORDS_EN, PREVIEW_WORDS_FR } from "./previewWords.ts";
+import { PREVIEW_WORDS_EN, PREVIEW_WORDS_FR } from "./previewWords.ts";
 
 const POP: Choice = {
   group: "enter",
@@ -76,24 +67,6 @@ describe("the line over the choices", () => {
 });
 
 describe("its words", () => {
-  it("has French for every choice it can name", () => {
-    const rows = {
-      enter: ENTER_KIND_OPTIONS,
-      from: ENTER_FROM_OPTIONS,
-      order: DRAW_ORDER_OPTIONS,
-      speed: ENTER_SPEED_OPTIONS,
-      move: MOTION_KIND_OPTIONS,
-      pace: ENTER_SPEED_OPTIONS,
-      amount: MOTION_AMOUNT_OPTIONS,
-      preset: ANIMATE_PRESETS.map((preset) => ({ value: preset.id })),
-    };
-    for (const [row, options] of Object.entries(rows)) {
-      const words = CHOICE_FR[row as keyof typeof CHOICE_FR] as Record<string, string>;
-      expect(Object.keys(words).sort(), row).toEqual(options.map((it) => it.value).sort());
-      expect(Object.values(words).every((word) => word.trim() !== "")).toBe(true);
-    }
-  });
-
   it("names the choice in every sentence that speaks of one", () => {
     for (const words of [PREVIEW_WORDS_EN, PREVIEW_WORDS_FR]) {
       const { tryingMouse, tryingKeys, already, kept: isKept, said } = words;

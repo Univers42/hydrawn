@@ -461,7 +461,7 @@ test.describe("phone portrait 390×844", () => {
 
     // Whatever is in hand, and with nothing selected: one Undo, on the screen.
     for (const tool of ["select", "hand", "lasso", "laser", "eraser", "freedraw"]) {
-      await page.evaluate((name) => window.__drawEngine!.setTool(name as "select"), tool);
+      await page.evaluate((name) => window.__drawEngine!.setTool(name), tool);
       await expect(undo, tool).toHaveCount(1);
       await expect(undo, tool).toBeInViewport({ ratio: 1 });
       await expect(redo, tool).toBeInViewport({ ratio: 1 });
@@ -491,11 +491,11 @@ test.describe("phone portrait 390×844", () => {
     const sheet = await openSheet(page, "Animate");
 
     // How it enters: three rows, one field each.
-    await way(sheet, "How it enters", "Fade").tap();
+    await way(sheet, "enter", "fade").tap();
     await expect(sheet, "a tap on a row is not a tap outside the sheet").toBeVisible();
-    await expect(way(sheet, "How it enters", "Fade")).toHaveAttribute("aria-checked", "true");
-    await choice(sheet, "When it starts", "With").tap();
-    await way(sheet, "How fast it enters", "Slow").tap();
+    await expect(way(sheet, "enter", "fade")).toHaveAttribute("aria-checked", "true");
+    await choice(sheet, "When it starts", "Together with the one before").tap();
+    await way(sheet, "speed", "slow").tap();
     expect((await elementById(page, "arm")).enter).toEqual({
       kind: "fade",
       speed: "slow",
@@ -503,9 +503,9 @@ test.describe("phone portrait 390×844", () => {
     });
 
     // What it keeps doing: the first motion, its pace and its amount.
-    await way(sheet, "How it moves", "Swing").tap();
-    await way(sheet, "How fast it moves", "Fast").tap();
-    await way(sheet, "How much it moves", "Big").tap();
+    await way(sheet, "moves", "swing").tap();
+    await way(sheet, "pace", "fast").tap();
+    await way(sheet, "amount", "big").tap();
     expect((await elementById(page, "arm")).motion).toEqual([
       { kind: "swing", speed: "fast", amount: "big" },
     ]);
@@ -516,17 +516,17 @@ test.describe("phone portrait 390×844", () => {
     await expect(sheet.getByRole("checkbox", { name: "On the other beat" })).toHaveCount(0);
 
     // A preset is one tap, and the rows then show it.
-    await choice(sheet, "Presets", "Wave hello").tap();
+    await choice(sheet, "Ready-made", "Waves hello").tap();
     const waved = await elementById(page, "arm");
     expect(waved.motion?.[0]?.kind).toBe("swing");
     expect(waved.acts?.map((act) => act.turn)).toEqual([-70]);
-    await expect(way(sheet, "How it moves", "Swing")).toHaveAttribute("aria-checked", "true");
+    await expect(way(sheet, "moves", "swing")).toHaveAttribute("aria-checked", "true");
 
     // What it does once, in its simplest form: when, how long it takes, the turn, and
     // Remove. How long is here because "Move it to…" is: a thing sent across a scene in
     // the two fifths of a second an act takes when nobody says is not a walk, and a
     // phone had no way to say.
-    const act = sheet.getByRole("group", { name: "Act 1" });
+    const act = sheet.getByRole("group", { name: "Gesture 1" });
     const after = act.getByLabel("After, in seconds");
     await after.fill("1.5");
     await after.blur();
@@ -549,12 +549,12 @@ test.describe("phone portrait 390×844", () => {
       await expect(act.getByLabel(more), `${more}: a wider screen's`).toHaveCount(0);
     }
     await expect(act.getByRole("button", { name: "Point it at…" })).toBeVisible();
-    await sheet.getByRole("button", { name: "+ Add an act" }).tap();
+    await sheet.getByRole("button", { name: "+ Add a gesture" }).tap();
     await expect.poll(async () => (await elementById(page, "arm")).acts?.length).toBe(2);
     // One act is open at a time: the new one was, and the first is opened again.
-    await sheet.getByRole("button", { name: "Remove act 2" }).tap();
+    await sheet.getByRole("button", { name: "Remove gesture 2" }).tap();
     await act.getByRole("button", { expanded: false }).tap();
-    await act.getByRole("button", { name: "Remove act 1" }).tap();
+    await act.getByRole("button", { name: "Remove gesture 1" }).tap();
     await expect.poll(async () => (await elementById(page, "arm")).acts).toBeUndefined();
 
     // Nothing runs past the sheet, and the sheet is on the screen.
@@ -597,7 +597,7 @@ test.describe("phone portrait 390×844", () => {
 
     let sheet = await openSheet(page, "Animate");
     await expect(sheet).toContainText("Tap on its line to cut it there.");
-    await sheet.getByRole("button", { name: "Place its joint" }).tap();
+    await sheet.getByRole("button", { name: "Choose it" }).tap();
     await expect(pickBar(page)).toContainText("Tap where it turns");
 
     // The shoulder: the end of the stroke. The bar stays, for the joints along it, and
@@ -606,16 +606,14 @@ test.describe("phone portrait 390×844", () => {
     await expect
       .poll(async () => (await elementById(page, "arm")).joint)
       .toEqual({ x: 0, y: 0, to: "body" });
-    await expect(pickBar(page)).toContainText(
-      "Its joint is on that end. Tap the next joint along it",
-    );
+    await expect(pickBar(page)).toContainText("It turns at that end. Tap the next place it turns");
     await expect(pickBar(page).getByRole("button", { name: "Done" })).toBeVisible();
     expect((await strokes()).length, "nothing is cut by a joint on an end").toBe(1);
 
     // The elbow, on the line.
     await tapAt(page, await onScreen(page, { x: 35, y: -60 }));
     await expect.poll(async () => (await strokes()).length, "cut at the elbow").toBe(2);
-    await expect(pickBar(page)).toContainText("Cut there. Tap the next joint along it");
+    await expect(pickBar(page)).toContainText("Cut there. Tap the next place it turns");
     const cut = await strokes();
     expect(cut[1]!.joint?.to, "the far piece is pinned to the near one").toBe("arm");
 
@@ -627,9 +625,9 @@ test.describe("phone portrait 390×844", () => {
 
     // Later, a wrist: the far piece's sheet has the button for it.
     sheet = await openSheet(page, "Animate");
-    await sheet.getByRole("button", { name: "Add a joint along it…" }).tap();
+    await sheet.getByRole("button", { name: "Add another along it…" }).tap();
     await expect(sheet).toBeHidden();
-    await expect(pickBar(page)).toContainText("Tap on its line, where the next joint is");
+    await expect(pickBar(page)).toContainText("Tap on its line, where it turns next");
     await expect(pickBar(page).getByRole("button", { name: "Cancel" })).toBeVisible();
     await tapAt(page, await onScreen(page, { x: 75, y: -60 }));
     await expect.poll(async () => (await strokes()).length, "cut at the wrist").toBe(3);
@@ -670,7 +668,7 @@ test.describe("phone portrait 390×844", () => {
       });
     };
     expect(await arm()).toBeGreaterThan(0.8);
-    await way(sheet, "How fast it enters", "Slow").tap();
+    await way(sheet, "speed", "slow").tap();
     await expect.poll(arm, "it plays").toBeLessThan(0.2);
     await expect.poll(arm, "and it is back").toBeGreaterThan(0.8);
     const said = sheet.locator('[data-preview-line="enter"]');
@@ -695,7 +693,7 @@ test.describe("phone portrait 390×844", () => {
 
     // Asking for the tap shuts the sheet, which is over the board; what the tap is for
     // is not the sheet's to remember.
-    await sheet.getByRole("button", { name: "Place its joint" }).tap();
+    await sheet.getByRole("button", { name: "Choose it" }).tap();
     await expect(sheet, "out of the way of the board").toBeHidden();
     await expect(pickBar(page)).toContainText("Tap where it turns");
     await expect(pickBar(page), "a phone has no Esc").not.toContainText("Esc");
@@ -707,7 +705,7 @@ test.describe("phone portrait 390×844", () => {
 
     // Again, and this time the tap: on the arm's end, which lies over the body.
     sheet = await openSheet(page, "Animate");
-    await sheet.getByRole("button", { name: "Place its joint" }).tap();
+    await sheet.getByRole("button", { name: "Choose it" }).tap();
     await expect(pickBar(page)).toContainText("Tap where it turns");
     await tapAt(page, await onScreen(page, { x: -35, y: -60 }));
     await expect
@@ -722,12 +720,12 @@ test.describe("phone portrait 390×844", () => {
 
     // The sheet shows it, and an act is pointed by a tap too.
     sheet = await openSheet(page, "Animate");
-    await expect(sheet.getByRole("group", { name: "Its joint" })).toContainText(
-      "pinned to the rectangle under it",
+    await expect(sheet.getByRole("group", { name: "Where it turns" })).toContainText(
+      "attached to the rectangle under it",
     );
-    await sheet.getByRole("button", { name: "+ Add an act" }).tap();
+    await sheet.getByRole("button", { name: "+ Add a gesture" }).tap();
     await sheet
-      .getByRole("group", { name: "Act 1" })
+      .getByRole("group", { name: "Gesture 1" })
       .getByRole("button", { name: "Point it at…" })
       .tap();
     await expect(sheet).toBeHidden();
@@ -807,7 +805,7 @@ test.describe("phone portrait 390×844", () => {
     ]);
 
     // A preset is as on a wider screen: Walk says both, and the rows show both.
-    await choice(sheet, "Presets", "Walk").tap();
+    await choice(sheet, "Ready-made", "Walks").tap();
     expect(await motionOf()).toEqual([{ kind: "swing", stiff: true, going: true }]);
     await expect(choice(sheet, "How it bends", "Not at all")).toHaveAttribute(
       "aria-pressed",
@@ -829,12 +827,12 @@ test.describe("phone portrait 390×844", () => {
     expect(await legInk(page, there), "and there is paper where it will go").toBe(0);
 
     let sheet = await openSheet(page, "Animate");
-    await sheet.getByRole("button", { name: "+ Add an act" }).tap();
+    await sheet.getByRole("button", { name: "+ Add a gesture" }).tap();
     const move = () =>
-      sheet.getByRole("group", { name: "Act 1" }).getByRole("button", { name: "Move it to…" });
+      sheet.getByRole("group", { name: "Gesture 1" }).getByRole("button", { name: "Move it to…" });
     await expect(move(), "beside Point it at…, on a phone too").toBeVisible();
     await expect(
-      sheet.getByRole("group", { name: "Act 1" }).getByLabel("Move across"),
+      sheet.getByRole("group", { name: "Gesture 1" }).getByLabel("Move across"),
       "the numbers are a wider screen's",
     ).toHaveCount(0);
 
@@ -869,7 +867,7 @@ test.describe("phone portrait 390×844", () => {
     // The sheet says what the act does now, in the one line it has for it.
     await page.evaluate(() => window.__drawEngine!.select(["leg"]));
     sheet = await openSheet(page, "Animate");
-    await expect(sheet.getByRole("group", { name: "Act 1" })).toContainText("After 0 s: moves");
+    await expect(sheet.getByRole("group", { name: "Gesture 1" })).toContainText("After 0 s: moves");
   });
 
   test("the Animate sheet has an uncover's side and how long a thing stays, by a tap", async ({
@@ -878,24 +876,18 @@ test.describe("phone portrait 390×844", () => {
     await openRig(page, ["arm"]);
     const sheet = await openSheet(page, "Animate");
 
-    await way(sheet, "How it enters", "Uncover").tap();
-    await way(sheet, "Where it is uncovered from", "Top").tap();
-    await expect(way(sheet, "Where it is uncovered from", "Top")).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await way(sheet, "enter", "wipe").tap();
+    await way(sheet, "from", "top").tap();
+    await expect(way(sheet, "from", "top")).toHaveAttribute("aria-checked", "true");
     expect((await elementById(page, "arm")).enter).toEqual({ kind: "wipe", from: "top" });
-    await way(sheet, "How it enters", "Cut in").tap();
-    await expect(
-      wayRow(sheet, "Where it is uncovered from"),
-      "a thing cut in comes from no side",
-    ).toHaveCount(0);
+    await way(sheet, "enter", "cut").tap();
+    await expect(wayRow(sheet, "from"), "a thing cut in comes from no side").toHaveCount(0);
     expect((await elementById(page, "arm")).enter, "its side is kept for when it is").toEqual({
       kind: "cut",
       from: "top",
     });
 
-    await choice(sheet, "How long it stays", "For a while").tap();
+    await choice(sheet, "How long it stays", "Leaves after").tap();
     const seconds = sheet.getByLabel("How long it stays, in seconds");
     await expect(seconds).toHaveValue("1.2");
     await seconds.fill("0.5");
@@ -904,7 +896,7 @@ test.describe("phone portrait 390×844", () => {
       .poll(async () => (await elementById(page, "arm")).leave)
       .toEqual({ kind: "cut", stay: 500 });
     await expect(sheet, "the sheet is still open under the finger").toBeVisible();
-    await choice(sheet, "How long it stays", "To the end").tap();
+    await choice(sheet, "How long it stays", "Stays").tap();
     expect((await elementById(page, "arm")).leave).toBeUndefined();
   });
 
@@ -928,7 +920,7 @@ test.describe("phone portrait 390×844", () => {
     await pictures.fill("3");
     await pictures.blur();
     await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ step: 3 });
-    await choice(sheet, "How everything in the scene enters", "In pieces").tap();
+    await choice(sheet, "How everything here appears", "Bit by bit").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ step: 3, enter: "pieces" });
     await expect(sheet, "still open").toBeVisible();
     await choice(sheet, "The rhythm of the scene", "Smooth").tap();
@@ -948,8 +940,8 @@ test.describe("phone portrait 390×844", () => {
     await hold.fill("3");
     await hold.blur();
     await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ hold: 3000 });
-    await choice(sheet, "How it gives way to the next scene", "Cut").tap();
-    await choice(sheet, "Whether what it holds is drawn in", "At once").tap();
+    await choice(sheet, "To go to the next scene", "Cut").tap();
+    await choice(sheet, "When it shows what it holds", "Everything from the start").tap();
     expect((await elementById(page, "scene")).scene).toEqual({
       hold: 3000,
       transition: "cut",
@@ -1119,7 +1111,7 @@ test.describe("phone narrow 360×740, the Animate sheet", () => {
       ],
     );
     const sheet = await openSheet(page, "Animate");
-    await expect(sheet.getByRole("group", { name: "Act 1" })).toBeVisible();
+    await expect(sheet.getByRole("group", { name: "Gesture 1" })).toBeVisible();
     const box = (await sheet.boundingBox())!;
     expect(box.x, "the sheet's left edge").toBeGreaterThanOrEqual(-0.5);
     expect(box.x + box.width, "the sheet's right edge").toBeLessThanOrEqual(360.5);

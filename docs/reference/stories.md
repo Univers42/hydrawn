@@ -144,7 +144,7 @@ What it took in the script (`cast.ts`), each learnt by looking at the frames:
 - **A walk is one act, and she is drawn where she sets off from** (`cast.ts` › `walks`,
   `story.ts` › `STROLL`). The act is on her skirt, which carries the rest of her, and its
   `dx` is what "Move it to…" and a click on her mark write; the spec asks the engine for
-  it again. Her legs are the presets **Walk** and **Walk, other foot** with Amount at Big,
+  it again. Her legs are the ready-made **Walks** and **Walks, other leg** with Amount at Big,
   and her skirt has a small bob that is "Only while it is going somewhere" too. Nothing
   tells a leg when: it is pinned to the skirt, and it is the skirt that goes
   (`docs/reference/motion.md` › "Only while it is going somewhere").
@@ -232,7 +232,7 @@ scene's hold, which the engine's two numbers cannot see and her hand on the canv
 
 And of the walk, in a third:
 
-- **the file says it as the panel does**: Walk and Walk, other foot with Amount at Big on
+- **the file says it as the panel does**: Walks and Walks, other leg with Amount at Big on
   her legs, a small bob that goes only while she does on her skirt, and one act on the
   skirt;
 - **that act is the engine's**: "Move it to…" at her mark (`moveActTo`) writes the story's

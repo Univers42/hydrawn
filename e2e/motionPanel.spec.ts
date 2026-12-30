@@ -74,51 +74,48 @@ function overflowing(group: Locator): Promise<string[]> {
     );
 }
 
-test("the Moves rows set how an element moves, one step each, and Still takes it away", async ({
+test("the rows of How it moves set it, one step each, and Stays still takes it away", async ({
   page,
 }) => {
   const board = await openBoard(page, "motion", { scene: [FRAME, box("a", 460)] });
   await clickElement(board, 1);
 
-  const moves = wayRow(inspector(page), "How it moves");
-  await expect(wayChoice(moves, "Still"), "what nothing set means").toHaveAttribute(
+  const moves = wayRow(inspector(page), "moves");
+  await expect(wayChoice(moves, "still"), "what nothing set means").toHaveAttribute(
     "aria-checked",
     "true",
   );
   expect(await hasMotionField(page, "a"), "and nothing is stored for it").toBe(false);
-  await expect(
-    wayRow(inspector(page), "How fast it moves"),
-    "a still thing has no pace",
-  ).toHaveCount(0);
-  await expect(wayRow(inspector(page), "How much it moves"), "nor an amount").toHaveCount(0);
+  await expect(wayRow(inspector(page), "pace"), "a still thing has no pace").toHaveCount(0);
+  await expect(wayRow(inspector(page), "amount"), "nor an amount").toHaveCount(0);
 
-  await wayChoice(moves, "Bob").click();
-  await expect(wayChoice(moves, "Bob")).toHaveAttribute("aria-checked", "true");
-  await expect(wayChoice(moves, "Still")).toHaveAttribute("aria-checked", "false");
+  await wayChoice(moves, "bob").click();
+  await expect(wayChoice(moves, "bob")).toHaveAttribute("aria-checked", "true");
+  await expect(wayChoice(moves, "still")).toHaveAttribute("aria-checked", "false");
   expect(await motionOf(page, "a"), "the defaults are not stored").toEqual([{ kind: "bob" }]);
 
-  const pace = wayRow(inspector(page), "How fast it moves");
-  const amount = wayRow(inspector(page), "How much it moves");
-  await expect(wayChoice(pace, "Normal"), "the pace it has until one is set").toHaveAttribute(
+  const pace = wayRow(inspector(page), "pace");
+  const amount = wayRow(inspector(page), "amount");
+  await expect(wayChoice(pace, "normal"), "the pace it has until one is set").toHaveAttribute(
     "aria-checked",
     "true",
   );
-  await expect(wayChoice(amount, "Normal")).toHaveAttribute("aria-checked", "true");
+  await expect(wayChoice(amount, "normal")).toHaveAttribute("aria-checked", "true");
 
-  await wayChoice(pace, "Fast").click();
-  await expect(wayChoice(pace, "Fast")).toHaveAttribute("aria-checked", "true");
+  await wayChoice(pace, "fast").click();
+  await expect(wayChoice(pace, "fast")).toHaveAttribute("aria-checked", "true");
   expect(await motionOf(page, "a")).toEqual([{ kind: "bob", speed: "fast" }]);
 
-  await wayChoice(amount, "Big").click();
-  await expect(wayChoice(amount, "Big")).toHaveAttribute("aria-checked", "true");
+  await wayChoice(amount, "big").click();
+  await expect(wayChoice(amount, "big")).toHaveAttribute("aria-checked", "true");
   expect(await motionOf(page, "a")).toEqual([{ kind: "bob", speed: "fast", amount: "big" }]);
   await expect(
     inspector(page).getByRole("checkbox", { name: "The whole group moves as one" }),
     "one thing is no group",
   ).toHaveCount(0);
 
-  await wayChoice(moves, "Still").click();
-  await expect(wayChoice(moves, "Still")).toHaveAttribute("aria-checked", "true");
+  await wayChoice(moves, "still").click();
+  await expect(wayChoice(moves, "still")).toHaveAttribute("aria-checked", "true");
   expect(await hasMotionField(page, "a"), "Still is no motion: the field is gone").toBe(false);
   await expect(pace, "and its rows go with it").toHaveCount(0);
 
@@ -136,36 +133,36 @@ test("the Moves rows set how an element moves, one step each, and Still takes it
   }
 });
 
-test("Build is a way to enter, and twelve ways sit on four lines without the panel scrolling sideways", async ({
+test("Rises is a way to appear, and twelve ways sit on six lines without the panel scrolling sideways", async ({
   page,
 }) => {
   const board = await openBoard(page, "motion", { scene: [FRAME, box("a", 460)] });
   await clickElement(board, 1);
 
-  const enter = wayRow(inspector(page), "How it enters");
+  const enter = wayRow(inspector(page), "enter");
   await expect(enter.getByRole("radio")).toHaveText([
-    "Draw",
-    "Fade",
-    "Pop",
-    "None",
-    "Build",
-    "Drop",
-    "Slide",
-    "Grow",
-    "Scratch",
-    "Cut in",
-    "In pieces",
-    "Uncover",
+    "Drawn",
+    "Fades in",
+    "Pops up",
+    "Already there",
+    "Rises",
+    "Falls",
+    "Slides in",
+    "Grows",
+    "Scribbled in",
+    "At once",
+    "Bit by bit",
+    "Uncovered",
   ]);
-  await wayChoice(enter, "Build").click();
-  await expect(wayChoice(enter, "Build")).toHaveAttribute("aria-checked", "true");
+  await wayChoice(enter, "build").click();
+  await expect(wayChoice(enter, "build")).toHaveAttribute("aria-checked", "true");
   expect((await byId(page, "a")).enter).toEqual({ kind: "build" });
 
   // With every row the section has on show: a moving thing.
-  const moves = wayRow(inspector(page), "How it moves");
-  await wayChoice(moves, "Dance").click();
-  expect(await linesOf(enter), "twelve entrances").toBe(4);
-  expect(await linesOf(moves), "Still and twelve motions").toBe(4);
+  const moves = wayRow(inspector(page), "moves");
+  await wayChoice(moves, "dance").click();
+  expect(await linesOf(enter), "twelve entrances").toBe(6);
+  expect(await linesOf(moves), "Stays still and twelve motions").toBe(7);
   expect(await overflowing(enter), "a word wider than its button").toEqual([]);
   expect(await overflowing(moves), "a word wider than its button").toEqual([]);
   const sideways = await inspector(page).evaluate((panel) => panel.scrollWidth - panel.clientWidth);
@@ -184,30 +181,28 @@ test("a row is reached and worked from the keyboard, and shows where the focus i
   await clickElement(board, 1);
 
   // One stop a row, on the choice in force. From the row above, Tab comes in at Still.
-  const moves = wayRow(inspector(page), "How it moves");
-  const trail = inspector(page).getByRole("button", { name: "Place its joint" });
+  const moves = wayRow(inspector(page), "moves");
+  const trail = inspector(page).getByRole("button", { name: "Choose it" });
   await trail.focus();
   await page.keyboard.press("Tab");
-  await expect(wayChoice(moves, "Still"), "the choice in force").toBeFocused();
+  await expect(wayChoice(moves, "still"), "the choice in force").toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(wayChoice(moves, "Sway"), "an arrow goes to the next choice").toBeFocused();
-  const outline = await wayChoice(moves, "Sway").evaluate(
+  await expect(wayChoice(moves, "sway"), "an arrow goes to the next choice").toBeFocused();
+  const outline = await wayChoice(moves, "sway").evaluate(
     (button) => getComputedStyle(button).outlineStyle,
   );
   expect(outline, "the focus is drawn").toBe("solid");
-  await expect(wayChoice(moves, "Still"), "and it is not kept yet").toHaveAttribute(
+  await expect(wayChoice(moves, "still"), "and it is not kept yet").toHaveAttribute(
     "aria-checked",
     "true",
   );
 
   await page.keyboard.press("Enter");
-  await expect(wayChoice(moves, "Sway")).toHaveAttribute("aria-checked", "true");
-  await expect(wayChoice(moves, "Sway"), "the focus stays where it was").toBeFocused();
+  await expect(wayChoice(moves, "sway")).toHaveAttribute("aria-checked", "true");
+  await expect(wayChoice(moves, "sway"), "the focus stays where it was").toBeFocused();
   expect(await motionOf(page, "a")).toEqual([{ kind: "sway" }]);
   await page.keyboard.press("Tab");
-  await expect(
-    wayRow(inspector(page), "How fast it moves").getByRole("radio", { checked: true }),
-  ).toBeFocused();
+  await expect(wayRow(inspector(page), "pace").getByRole("radio", { checked: true })).toBeFocused();
 });
 
 test("a whole group can move as one, and every member is told so", async ({ page }) => {
@@ -221,7 +216,7 @@ test("a whole group can move as one, and every member is told so", async ({ page
   const asOne = inspector(page).getByRole("checkbox", { name: "The whole group moves as one" });
   await expect(asOne, "a still group has nothing to do as one").toHaveCount(0);
 
-  await pickWay(inspector(page), "How it moves", "Bob");
+  await pickWay(inspector(page), "moves", "bob");
   expect(await motionOf(page, "body")).toEqual([{ kind: "bob" }]);
   expect(await motionOf(page, "wing")).toEqual([{ kind: "bob" }]);
   await expect(asOne, "each by itself until it is said").not.toBeChecked();
@@ -241,13 +236,13 @@ test("a whole group can move as one, and every member is told so", async ({ page
 
   // Two things that move the same way and are no group: nothing to move as one.
   await clickElement(board, 3);
-  await pickWay(inspector(page), "How it moves", "Bob");
+  await pickWay(inspector(page), "moves", "bob");
   await clickElement(board, 1);
   await page.keyboard.down("Shift");
   await clickElement(board, 3);
   await page.keyboard.up("Shift");
   expect(await selected(page)).toEqual(["body", "rock", "wing"]);
-  await expect(way(inspector(page), "How it moves", "Bob")).toHaveAttribute("aria-checked", "true");
+  await expect(way(inspector(page), "moves", "bob")).toHaveAttribute("aria-checked", "true");
   await expect(asOne, "a group and a loose thing are not one body").toHaveCount(0);
 });
 
@@ -263,16 +258,16 @@ test("a selection that moves in more than one way presses nothing, and offers no
   await page.keyboard.up("Shift");
   expect(await selected(page)).toEqual(["a", "b"]);
 
-  const moves = wayRow(inspector(page), "How it moves");
+  const moves = wayRow(inspector(page), "moves");
   await expect(
     moves.locator('[aria-checked="true"]'),
     "neither Still nor Spin is true",
   ).toHaveCount(0);
-  await expect(wayRow(inspector(page), "How fast it moves")).toHaveCount(0);
+  await expect(wayRow(inspector(page), "pace")).toHaveCount(0);
 
   // Picking one says what all of it does now.
-  await wayChoice(moves, "Pulse").click();
+  await wayChoice(moves, "pulse").click();
   expect(await motionOf(page, "a")).toEqual([{ kind: "pulse" }]);
   expect(await motionOf(page, "b")).toEqual([{ kind: "pulse" }]);
-  await expect(wayRow(inspector(page), "How fast it moves")).toHaveCount(1);
+  await expect(wayRow(inspector(page), "pace")).toHaveCount(1);
 });

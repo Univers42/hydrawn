@@ -45,7 +45,7 @@ async function stroke(page: Page, from: Point): Promise<void> {
 
 /** A stroke begun, a second finger, and the two of them spread: `tool` is still in hand. */
 export async function aPinchLeavesTheTool(page: Page, board: Board, tool: string): Promise<void> {
-  await page.evaluate((name) => window.__drawEngine!.setTool(name as "freedraw"), tool);
+  await page.evaluate((name) => window.__drawEngine!.setTool(name), tool);
   const from = openPoint(board);
   const zoom = () => page.evaluate(() => window.__drawEngine!.camera.scale);
   const before = await zoom();

@@ -154,7 +154,7 @@ export function plannedPictureScene(): SceneElement[] {
  * the row goes when the picture is not drawn any more.
  */
 export async function setsTheOrderByATap(page: Page, rows: Locator): Promise<void> {
-  const order = wayRow(rows, "The order the picture is drawn in");
+  const order = wayRow(rows, "order");
   await expect(order.getByRole("radio")).toHaveText([
     "As it comes",
     "Left to right",
@@ -182,7 +182,7 @@ export async function setsTheOrderByATap(page: Page, rows: Locator): Promise<voi
       "a word is cut off",
     ).toBe(true);
   }
-  await way(rows, "How it enters", "Fade").tap();
+  await way(rows, "enter", "fade").tap();
   await expect(order, "a picture that fades in is not drawn in any order").toHaveCount(0);
   expect((await picture()).enter, "its order is kept for when it is drawn").toEqual({
     kind: "fade",

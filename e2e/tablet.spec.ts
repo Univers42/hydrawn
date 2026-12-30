@@ -11,6 +11,7 @@ import {
 import {
   WALKING_LEG,
   legInk,
+  inFrench,
   nothingIsCutOff,
   theLegIsShownWhereItWent,
   theTapMovedTheAct,
@@ -334,15 +335,24 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     expect(to.y).toBeLessThanOrEqual(page.viewportSize()!.height);
   });
 
+  test("no word of the Animate popover is cut off in French either", async ({ page }) => {
+    await inFrench(page);
+    const leg = { ...LEG, acts: [{ at: 0, turn: 30 }] } as SceneElement;
+    await openRig(page, ["leg"], [SCENE_FRAME, BODY, leg]);
+    const popover = await openPopover(page, "Animate");
+    await expect(popover.getByRole("button", { name: "Va vers…" })).toBeVisible();
+    await nothingIsCutOff(popover, "popover");
+  });
+
   test("the Animate popover's rows write what they say, a group moves as one, and it stays on the screen", async ({
     page,
   }) => {
     await openRig(page, ["left", "right"]);
     const popover = await openPopover(page, "Animate");
 
-    await way(popover, "How it enters", "Pop").tap();
-    await choice(popover, "When it starts", "With").tap();
-    await way(popover, "How fast it enters", "Fast").tap();
+    await way(popover, "enter", "pop").tap();
+    await choice(popover, "When it starts", "Together with the one before").tap();
+    await way(popover, "speed", "fast").tap();
     for (const id of ["left", "right"]) {
       expect((await elementById(page, id)).enter).toEqual({
         kind: "pop",
@@ -351,9 +361,9 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
       });
     }
 
-    await way(popover, "How it moves", "Bob").tap();
-    await way(popover, "How fast it moves", "Slow").tap();
-    await way(popover, "How much it moves", "Small").tap();
+    await way(popover, "moves", "bob").tap();
+    await way(popover, "pace", "slow").tap();
+    await way(popover, "amount", "small").tap();
     await popover.getByRole("checkbox", { name: "The whole group moves as one" }).check();
     for (const id of ["left", "right"]) {
       expect((await elementById(page, id)).motion).toEqual([
@@ -362,8 +372,8 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     }
 
     // The simplest acts: when, how long it takes, the turn, and Remove.
-    await popover.getByRole("button", { name: "+ Add an act" }).tap();
-    const act = popover.getByRole("group", { name: "Act 1" });
+    await popover.getByRole("button", { name: "+ Add a gesture" }).tap();
+    const act = popover.getByRole("group", { name: "Gesture 1" });
     const after = act.getByLabel("After, in seconds");
     await after.fill("2");
     await after.blur();
@@ -380,7 +390,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await expect(popover.getByRole("button", { name: "+ It also…" })).toHaveCount(0);
 
     // Every row of it, and the popover is still on the screen: it was placed for a few.
-    await choice(popover, "Presets", "Wave hello").tap();
+    await choice(popover, "Ready-made", "Waves hello").tap();
     const size = page.viewportSize()!;
     const box = (await popover.boundingBox())!;
     expect(box.y, "the popover's top edge").toBeGreaterThanOrEqual(-0.5);
@@ -403,7 +413,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
   }) => {
     await openRig(page, ["arm"]);
     let popover = await openPopover(page, "Animate");
-    await popover.getByRole("button", { name: "Place its joint" }).tap();
+    await popover.getByRole("button", { name: "Choose it" }).tap();
     await expect(popover, "out of the way of the board").toBeHidden();
     await expect(pickBar(page)).toContainText("Tap where it turns");
     await expect(pickBar(page).getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -427,8 +437,8 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     expect((await sceneElements(page)).length, "and drew nothing").toBe(RIG.length);
 
     popover = await openPopover(page, "Animate");
-    await expect(popover.getByRole("group", { name: "Its joint" })).toContainText(
-      "pinned to the rectangle under it",
+    await expect(popover.getByRole("group", { name: "Where it turns" })).toContainText(
+      "attached to the rectangle under it",
     );
     await choice(popover, "How far it trails behind", "A little").tap();
     expect((await elementById(page, "arm")).joint).toEqual({ ...placed, loose: 120 });
@@ -460,8 +470,8 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     ]);
     await expect(popover).toContainText("It also moves one other way, which is kept as it is.");
 
-    // The other foot of a walk: both, on the other beat, and the rows show both.
-    await choice(popover, "Presets", "Walk, other foot").tap();
+    // The other leg of a walk: both, on the other beat, and the rows show both.
+    await choice(popover, "Ready-made", "Walks, other leg").tap();
     expect(await motionOf()).toEqual([{ kind: "swing", offset: 0.5, stiff: true, going: true }]);
     await expect(going).toBeChecked();
     await choice(popover, "How it bends", "Along its length").tap();
@@ -489,9 +499,11 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     expect(await legInk(page, there), "and there is paper where it will go").toBe(0);
 
     let popover = await openPopover(page, "Animate");
-    await popover.getByRole("button", { name: "+ Add an act" }).tap();
+    await popover.getByRole("button", { name: "+ Add a gesture" }).tap();
     const move = () =>
-      popover.getByRole("group", { name: "Act 1" }).getByRole("button", { name: "Move it to…" });
+      popover
+        .getByRole("group", { name: "Gesture 1" })
+        .getByRole("button", { name: "Move it to…" });
     await expect(move(), "beside Point it at…, on a tablet too").toBeVisible();
     await move().tap();
     await expect(popover, "out of the way of the board").toBeHidden();
@@ -518,10 +530,10 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
   }) => {
     await openRig(page, ["left"]);
     let popover = await openPopover(page, "Animate");
-    await way(popover, "How it enters", "Uncover").tap();
-    await way(popover, "Where it is uncovered from", "Round").tap();
+    await way(popover, "enter", "wipe").tap();
+    await way(popover, "from", "round").tap();
     expect((await elementById(page, "left")).enter).toEqual({ kind: "wipe", from: "round" });
-    await choice(popover, "How long it stays", "For a while").tap();
+    await choice(popover, "How long it stays", "Leaves after").tap();
     const seconds = popover.getByLabel("How long it stays, in seconds");
     await expect(seconds, "its seconds, once it is to leave").toHaveValue("1.2");
     await seconds.fill("0.12");
@@ -534,7 +546,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await page.evaluate(() => window.__drawEngine!.select(["scene"]));
     popover = await openPopover(page, "Scene");
     await choice(popover, "The rhythm of the scene", "In steps").tap();
-    await choice(popover, "How everything in the scene enters", "Cut in").tap();
+    await choice(popover, "How everything here appears", "At once").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ step: 2, enter: "cut" });
     const size = page.viewportSize()!;
     const box = (await popover.boundingBox())!;
@@ -556,7 +568,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await hold.fill("2.5");
     await hold.blur();
     await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ hold: 2500 });
-    await choice(popover, "How it gives way to the next scene", "Cut").tap();
+    await choice(popover, "To go to the next scene", "Cut").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ hold: 2500, transition: "cut" });
   });
 });

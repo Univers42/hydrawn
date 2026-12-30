@@ -57,7 +57,15 @@ export async function legInk(page: Page, hip: Point): Promise<number> {
   });
 }
 
-/** Nothing runs past `surface`, and no word past its button. `name` is what it is called. */
+/**
+ * The page in French. It is written and has no switch yet, so it is asked for before the
+ * page loads, in development only (`draw-chrome/wordsFor.ts`).
+ */
+export async function inFrench(page: Page): Promise<void> {
+  await page.addInitScript(() => ((window as { __words?: string }).__words = "fr"));
+}
+
+/** Nothing runs past `surface`, no word past its button, and no choice takes two lines. `name` is what it is called. */
 export async function nothingIsCutOff(surface: Locator, name: string): Promise<void> {
   expect(
     await surface.evaluate((node) => node.scrollWidth - node.clientWidth),
@@ -69,6 +77,16 @@ export async function nothingIsCutOff(surface: Locator, name: string): Promise<v
       .map((button) => button.textContent?.trim()),
   );
   expect(cut, "a word wider than its button").toEqual([]);
+  const twoLines = await surface.evaluate((node) =>
+    Array.from(node.querySelectorAll('.seg button, [role="radio"]'))
+      .filter((button) => {
+        const words = document.createRange();
+        words.selectNodeContents(button);
+        return new Set(Array.from(words.getClientRects(), (rect) => Math.round(rect.top))).size > 1;
+      })
+      .map((button) => button.textContent?.trim()),
+  );
+  expect(twoLines, "a choice on two lines").toEqual([]);
 }
 
 /**
