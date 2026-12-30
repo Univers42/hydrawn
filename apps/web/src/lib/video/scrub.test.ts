@@ -90,6 +90,73 @@ describe("a moment of a scene, from the slider", () => {
   });
 });
 
+describe("a write while a moment is up", () => {
+  const lasting =
+    (lengths: Record<string, number>) =>
+    (frameId: string): number | null =>
+      lengths[frameId] ?? null;
+
+  it("lands on the board as it is, and the moment comes back", () => {
+    const { scrub, log } = harness();
+    scrub.to("one", 1200);
+    log.length = 0;
+    scrub.aside(() => log.push("write"), lasting({ one: 3000 }));
+    expect(log).toEqual(["clear", "write", "ready? one", "show one 1200 1200"]);
+    expect(scrub.current).toEqual({ frameId: "one", tMs: 1200 });
+  });
+
+  it("comes back even when the write itself let the moment go", () => {
+    // A write that selects its scene first fires the board's selection event, which lets
+    // go of whatever is being looked at.
+    const { scrub } = harness();
+    scrub.to("one", 1200);
+    scrub.aside(() => scrub.stop(), lasting({ one: 3000 }));
+    expect(scrub.current).toEqual({ frameId: "one", tMs: 1200 });
+  });
+
+  it("comes back cut to a scene that is shorter now, and not at all when it is gone", () => {
+    const { scrub, log } = harness();
+    scrub.to("one", 1200);
+    scrub.aside(() => {}, lasting({ one: 800 }));
+    expect(log.at(-1)).toBe("show one 800 800");
+    scrub.aside(() => {}, lasting({}));
+    expect(scrub.current).toBeNull();
+    expect(log.at(-1)).toBe("clear");
+  });
+
+  it("comes back after a write that threw, which is still heard", () => {
+    const { scrub } = harness();
+    scrub.to("one", 1200);
+    const broken = (): void => {
+      throw new Error("the engine gave up");
+    };
+    expect(() => scrub.aside(broken, lasting({ one: 3000 }))).toThrow("the engine gave up");
+    expect(scrub.current).toEqual({ frameId: "one", tMs: 1200 });
+  });
+
+  it("is only the write with nothing up", () => {
+    const { scrub, log, seen } = harness();
+    scrub.aside(() => log.push("write"), lasting({ one: 3000 }));
+    expect(log).toEqual(["write"]);
+    expect(seen).toEqual([]);
+  });
+
+  it("`again` shows the same moment of a scene changed from elsewhere, and clears nothing", () => {
+    const { scrub, log } = harness();
+    scrub.to("one", 1200);
+    log.length = 0;
+    scrub.again(lasting({ one: 3000 }));
+    expect(log).toEqual(["ready? one", "show one 1200 1200"]);
+    scrub.again(lasting({ one: 500 }));
+    expect(scrub.current).toEqual({ frameId: "one", tMs: 500 });
+    scrub.again(lasting({}));
+    expect(scrub.current).toBeNull();
+    log.length = 0;
+    scrub.again(lasting({ one: 500 }));
+    expect(log, "nothing to do at rest").toEqual([]);
+  });
+});
+
 describe("the slider's value as a moment", () => {
   it("stays inside the scene and is a whole millisecond", () => {
     expect(momentOf(1234.4, 5600)).toBe(1234);

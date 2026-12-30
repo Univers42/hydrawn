@@ -30,6 +30,9 @@ export interface Moment {
   tMs: number;
 }
 
+/** How long the engine says a scene lasts, in milliseconds; `null` for one that is gone. */
+export type LengthOf = (frameId: string) => number | null;
+
 /** The moment a slider at `value` means: inside the scene, and a whole millisecond. */
 export function momentOf(value: number, lengthMs: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -54,6 +57,40 @@ export class SceneScrub {
     this.at = { frameId, tMs: Math.max(0, tMs) };
     this.deps.onChange(this.at);
     this.put();
+  }
+
+  /**
+   * Lets the board be **written to while a moment is up**, and puts the moment back: the
+   * engine writes nothing while a scene is shown at a moment, so the moment steps aside for
+   * `write` — the board as it is — and is asked for again, cut to what the scene now lasts
+   * (`lengthOf`, `null` for a scene that is gone, whose moment is let go).
+   *
+   * Remembered before the write and not after: a write that selects its scene fires the
+   * board's selection event, which lets go of what is being looked at.
+   *
+   * With nothing up it is only the write.
+   */
+  aside(write: () => void, lengthOf: LengthOf): void {
+    const held = this.at;
+    this.stop();
+    try {
+      write();
+    } finally {
+      const lengthMs = held && lengthOf(held.frameId);
+      if (held && lengthMs !== null) this.to(held.frameId, momentOf(held.tMs, lengthMs));
+    }
+  }
+
+  /**
+   * The board was changed from elsewhere — an undo, somebody else's edit — with a moment
+   * up: the same moment is asked for again, of the scene as it is now.
+   */
+  again(lengthOf: LengthOf): void {
+    if (this.at === null) return;
+    const { frameId, tMs } = this.at;
+    const lengthMs = lengthOf(frameId);
+    if (lengthMs === null) this.stop();
+    else this.to(frameId, momentOf(tMs, lengthMs));
   }
 
   private put(): void {
