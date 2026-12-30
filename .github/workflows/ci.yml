@@ -176,8 +176,14 @@ jobs:
         run: pnpm test:integration
 
   e2e:
-    name: Browser tests
+    name: Browser tests (${{ matrix.part }} of 3)
     runs-on: ubuntu-latest
+    # In three machines at once, a third of the files each: in one the job had come to 39
+    # minutes of its 45 on 2026-12-30 (run 52677091672), and every release waited for it.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     # The suite alone ran 14.4-19.9 min on main (Sept 2026) and 19.3 min on run 38574584839,
     # which 20 cut at 20m10s: the ceiling, not a test, decided the verdict. It did again at
     # 30: on 2026-12-28 the three steps took 25m25s on run 52367261339 and, on the same
@@ -210,15 +216,17 @@ jobs:
       - name: Install the browser
         run: pnpm exec playwright install --with-deps chromium
 
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --shard=${{ matrix.part }}/3
 
       - name: The public build, which is what the live site serves
+        if: matrix.part == 1
         # `e2e/public/`, against `VITE_HYDRAWN_MODE=browser`. Left out of the gate, it went
         # red without a word: guests on the live site were never greeted, and nothing failed.
         # After `test:e2e`, never beside it: both runs write `apps/web/.svelte-kit`.
         run: pnpm test:e2e:public
 
       - name: The board library, mounted in a host page under a strict CSP
+        if: matrix.part == 1
         # Builds packages/board to dist/ and drives that build, not the source: what ships.
         run: pnpm --filter @hydrawn/board test:browser
 
@@ -227,7 +235,7 @@ jobs:
         # out what a red browser test actually saw without reproducing it locally.
         if: failure()
         with:
-          name: e2e-traces
+          name: e2e-traces-${{ matrix.part }}
           path: |
             test-results
             packages/board/test-results
