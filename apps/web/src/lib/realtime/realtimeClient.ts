@@ -102,9 +102,10 @@ const NUMBERED: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Of those, what is not taken from an older build: its elements, stripped of the fields it
- * does not know, by whichever way they come. `stored` is one of the ways — "read the copy I
- * have just written".
+ * Of those, what is taken only from a build of our own number: elements, by whichever way
+ * they come. An older build's are stripped of the fields it does not know; a newer one's
+ * would be stripped here, and saved back without them. `stored` is one of the ways — "read
+ * the copy I have just written".
  */
 const NEEDS_OUR_BUILD: ReadonlySet<string> = new Set(["patch", "sync", "preview", "stored"]);
 
@@ -920,11 +921,9 @@ export class RealtimeChannel<T extends StampedElement> {
     }
     if (NUMBERED.has(msg.type)) {
       const theirs = formatOf(msg as Numbered);
-      // Told before the frame is handled: a tab that is behind must have stopped saving
-      // before what a newer one sent reaches it (`Board.svelte`, `stopEditing`).
       if (theirs > this.format) this.newerListeners.forEach((fn) => fn());
-      if (theirs < this.format && NEEDS_OUR_BUILD.has(msg.type)) {
-        this.olderListeners.forEach((fn) => fn());
+      if (theirs !== this.format && NEEDS_OUR_BUILD.has(msg.type)) {
+        if (theirs < this.format) this.olderListeners.forEach((fn) => fn());
         return;
       }
     }
@@ -1123,7 +1122,10 @@ export class RealtimeChannel<T extends StampedElement> {
     };
   }
 
-  /** Someone in the room runs a newer build than this one: `lib/reloadGate.ts`. */
+  /**
+   * Someone in the room runs a newer build than this one, told at each frame that says so:
+   * `lib/reloadGate.ts` › `peerAhead`.
+   */
   onNewerPeer(callback: () => void): () => void {
     this.newerListeners.push(callback);
     return () => {

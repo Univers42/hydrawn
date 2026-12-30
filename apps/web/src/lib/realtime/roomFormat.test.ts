@@ -9,7 +9,7 @@ import { generateRoomKeyBytes, importRoomKey } from "./roomCrypto.ts";
  * An older one drops the fields it does not know from what it is sent, and sends the
  * element back without them after its next move. So every frame that carries elements, and
  * every one that says who is here, says which format its sender writes: a tab takes no
- * elements from an older one, and a tab that meets a newer one is told so.
+ * elements from a build of another number, older or newer, and is told of either.
  */
 
 type El = {
@@ -133,6 +133,35 @@ describe("what a peer's build of the same format sends", () => {
   });
 });
 
+/** This build would strip what it does not know from it, and save it back that way. */
+describe("what a peer's newer build sends", () => {
+  it.each(frames("").map(({ type }, at) => [type, at] as const))(
+    "is not taken: %s",
+    (_type, at) => {
+      const { channel, heard } = channelAt(3);
+      channel.handleMessage(said(frames(channel.profile.clientId)[at]!, 4));
+      expect(heard).toEqual({ patches: [], previews: 0, stored: [], newer: 1, older: 0 });
+    },
+  );
+
+  it("still leaves the peer in the room: their name, and what they hold", () => {
+    for (const hello of [
+      { type: "join", ...who },
+      { type: "presence", ...who, claims: { held: 5 } },
+    ] as Message[]) {
+      const { channel, heard } = channelAt(3);
+      let names: string[] = [];
+      let joined = 0;
+      channel.onPeers((peers) => (names = peers.map((peer) => peer.name)));
+      channel.onJoin(() => (joined += 1));
+      channel.handleMessage(said(hello, 4));
+      expect(names, hello.type).toEqual(["Ana"]);
+      expect(joined, hello.type).toBe(hello.type === "join" ? 1 : 0);
+      expect(heard.newer, hello.type).toBe(1);
+    }
+  });
+});
+
 describe("meeting a newer build", () => {
   const meetings: Message[] = [
     { type: "join", ...who },
@@ -150,15 +179,6 @@ describe("meeting a newer build", () => {
       expect(heard.newer).toBe(1);
     },
   );
-
-  it("is told before what they sent is, so nothing of it is saved by a tab behind", () => {
-    const { channel } = channelAt(3);
-    const order: string[] = [];
-    channel.onRemotePatch(() => order.push("patch"));
-    channel.onNewerPeer(() => order.push("newer"));
-    channel.handleMessage(said(meetings[2]!, 4));
-    expect(order).toEqual(["newer", "patch"]);
-  });
 
   it("is not told of our own frames handed back", () => {
     const { channel, heard } = channelAt(3);
