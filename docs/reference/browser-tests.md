@@ -11,9 +11,10 @@ retry. Kept out of `make quality` on purpose — the browser suite is not part o
 
 **The first test of a run opens a Vite that has compiled nothing**: it answers its address at
 once and compiles a module when a page first asks for it, some 450 of them before there is a
-canvas. So `openBoard` waits for the engine before it expects anything of the page: an
-`expect` ahead of that gave the compiling five seconds, which is what it takes on GitHub's
-runner.
+canvas. So `openBoard`, and `openApp` and `drawingReady` of the public run, wait for the
+engine before they expect anything of the page: an `expect` ahead of that gave the compiling
+five seconds, which is what it takes on GitHub's runner. A spec that opens the app by itself
+does the same, and on a page with no engine waits for what it is about (`locator.waitFor()`).
 
 ## The rules a spec has to follow
 
