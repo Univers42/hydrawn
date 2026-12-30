@@ -1,4 +1,5 @@
-# CI — the same gate as `make verify`, split into jobs that can run in parallel.
+# CI — `make verify` and what it leaves out (the browser suites, the images, shellcheck, the
+# stale-WASM check), split into jobs that can run in parallel.
 #
 # Submodule checkout: `submodules: true`, deliberately NOT `recursive`. The engine is
 # cloned over https so the default token is enough, but the engine itself carries an
@@ -15,9 +16,13 @@ on:
     branches: [main, develop, dev]
   workflow_dispatch:
 
+# A pull request's newer run cancels its older one: only its last state is merged. A push to
+# `main` or `develop` is a commit of its own, `main`'s is live, and each is run to the end.
+# So a push gets a group of its own, by its run's id. `cancel-in-progress: false` in one group
+# a branch is not enough: a group holds one waiting run, and a third push would cancel it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -176,19 +181,25 @@ jobs:
         run: pnpm test:integration
 
   e2e:
-    name: Browser tests (${{ matrix.part }} of 3)
+    # `part` below is the only place the number of machines is written: the name and
+    # `--shard` count the list. For one machine more, add the next number to it.
+    name: Browser tests (${{ matrix.part }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # In three machines at once, a third of the files each: in one the job had come to 39
-    # minutes of its 45 on 2026-12-30 (run 52677091672), and every release waited for it.
+    # One worker and no retries (`playwright.config.ts`), so a faster suite is more machines
+    # and never more browsers on one. Playwright deals them whole files, by the number of
+    # tests in them and not by their length. On 2026-12-30 (run 52794983120, 2,872 s of
+    # tests) the longest of three had 1,073 s, and by the same times the longest of eight has
+    # 438 s. Not more than eight: with the four other jobs that wait for `wasm` that is
+    # twelve at once, and GitHub runs twenty at once for the whole organisation.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
-    # The suite alone ran 14.4-19.9 min on main (Sept 2026) and 19.3 min on run 38574584839,
-    # which 20 cut at 20m10s: the ceiling, not a test, decided the verdict. It did again at
-    # 30: on 2026-12-28 the three steps took 25m25s on run 52367261339 and, on the same
-    # commit, 30m02s on run 52367271341 — every step green, the job cancelled.
-    timeout-minutes: 45
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    # About 8 minutes on 2026-12-30's times, 10 on that day's slowest machines. A ceiling is
+    # for a run that hangs and must not decide a verdict: when one job ran everything, 20 cut
+    # a green suite at 20m10s (run 38574584839), and 30 cut one at 30m02s that had taken
+    # 25m25s on the same commit (runs 52367271341 and 52367261339, 2026-12-28).
+    timeout-minutes: 25
     # The specs drive the real engine through a real wheel, so they need the real WASM.
     # Nothing else: every spec stubs /v1/** and the board route falls back to an empty
     # scene, so there is no API and no Mongo here on purpose — a browser test that talks
@@ -216,19 +227,7 @@ jobs:
       - name: Install the browser
         run: pnpm exec playwright install --with-deps chromium
 
-      - run: pnpm test:e2e --shard=${{ matrix.part }}/3
-
-      - name: The public build, which is what the live site serves
-        if: matrix.part == 1
-        # `e2e/public/`, against `VITE_HYDRAWN_MODE=browser`. Left out of the gate, it went
-        # red without a word: guests on the live site were never greeted, and nothing failed.
-        # After `test:e2e`, never beside it: both runs write `apps/web/.svelte-kit`.
-        run: pnpm test:e2e:public
-
-      - name: The board library, mounted in a host page under a strict CSP
-        if: matrix.part == 1
-        # Builds packages/board to dist/ and drives that build, not the source: what ships.
-        run: pnpm --filter @hydrawn/board test:browser
+      - run: pnpm test:e2e --shard=${{ matrix.part }}/${{ strategy.job-total }}
 
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         # Traces and screenshots, and only when something failed — they are how you find
@@ -236,6 +235,57 @@ jobs:
         if: failure()
         with:
           name: e2e-traces-${{ matrix.part }}
+          path: test-results
+          retention-days: 7
+
+  e2e-public:
+    name: Browser tests (public build, board library)
+    runs-on: ubuntu-latest
+    # Beside the app's suite and not after a part of it: on 2026-12-30 (run 52794983120) the
+    # two took 269 s and 40 s at the end of the longest part, and every release waited for
+    # them. With the set-up that is about 6 minutes; the ceiling is for a run that hangs.
+    timeout-minutes: 20
+    needs: wasm
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true
+
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.3
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: engine-pkg
+          path: engine/pkg
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install the browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: The public build, which is what the live site serves
+        id: public
+        # `e2e/public/`, against `VITE_HYDRAWN_MODE=browser`. Left out of the gate, it went
+        # red without a word: guests on the live site were never greeted, and nothing failed.
+        # Never in one checkout beside `test:e2e`: both runs write `apps/web/.svelte-kit`.
+        run: pnpm test:e2e:public
+
+      - name: The board library, mounted in a host page under a strict CSP
+        # Builds packages/board to dist/ and drives that build, not the source: what ships.
+        # Runs after a red public suite too, so that one cannot hide the other's result; not
+        # after a set-up that failed, which skipped them both.
+        if: ${{ !cancelled() && steps.public.conclusion != 'skipped' }}
+        run: pnpm --filter @hydrawn/board test:browser
+
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: failure()
+        with:
+          name: e2e-traces-public-and-board
           path: |
             test-results
             packages/board/test-results

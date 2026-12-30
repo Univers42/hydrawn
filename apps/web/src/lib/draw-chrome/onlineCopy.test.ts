@@ -209,4 +209,21 @@ describe("OnlineCopy", () => {
     expect(writes.length, "the pending edit was not sent").toBeGreaterThan(0);
     expect(writes.at(-1)?.keepalive, "a leaving request must ride keepalive").toBe(true);
   });
+
+  it("is leaving no more once the page is drawn on again: it was only hidden", async () => {
+    const net = network();
+    const copy = new Copy<Shape>({ slug: SLUG, secret: secret(), fetch: net.fetch });
+    const { online, edit } = page(copy, [shape("a")]);
+    await online.writeFirstCopy();
+    edit(shape("a", 2));
+    await online.leave();
+
+    edit(shape("a", 3));
+    await online.saveNow();
+    expect(net.sent.at(-1), "an edit").toMatchObject({ method: "PUT", keepalive: false });
+
+    await online.leave();
+    online.noteEverything();
+    expect(copy.leaving, "an undo").toBe(false);
+  });
 });

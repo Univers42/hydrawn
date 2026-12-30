@@ -10,6 +10,11 @@ import { draw, drawAndSave, drawingReady, openApp, saveLine, shareLive, types } 
  * WebKit refuses to load a `blob:` in that moment, and the copy was compressed out of one:
  * the write was never sent, and the page after the reload read "Shared copy saved".
  *
+ * Nor can the write wait for the browser's compressor and cipher, which answer from another
+ * thread. A reload is sometimes over before they do, and then nothing was sent: on GitHub's
+ * machines 34 times in 150 (run 52826456683, 2026-12-30). So the cipher here always answers
+ * too late, and what reached the copy did not wait for it.
+ *
  * That the page did not throw is `fixtures.ts`'s to hold.
  */
 test("a shared drawing reloaded before its copy is written: the last edit is in the copy", async ({
@@ -17,6 +22,13 @@ test("a shared drawing reloaded before its copy is written: the last edit is in 
   browser,
 }) => {
   test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const { encrypt } = SubtleCrypto.prototype;
+    SubtleCrypto.prototype.encrypt = async function (...args) {
+      await new Promise((done) => setTimeout(done, 500));
+      return encrypt.apply(this, args);
+    };
+  });
   await page.routeWebSocket(/\/ws$/, relay().join);
   const { board, slug } = await openApp(page);
   await drawAndSave(board);
