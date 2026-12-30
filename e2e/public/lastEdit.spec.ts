@@ -1,0 +1,47 @@
+import { expect, test } from "../fixtures.ts";
+import { relay } from "../board.ts";
+import { draw, drawAndSave, drawingReady, openApp, saveLine, shareLive, types } from "./drawing.ts";
+
+/**
+ * A shared drawing's online copy is written at most once every twenty seconds
+ * (`draw-chrome/onlineCopy.ts`), so an edit is usually still waiting when the page goes:
+ * what is left is written on the way out, in the moment a page has after `pagehide`.
+ *
+ * WebKit refuses to load a `blob:` in that moment, and the copy was compressed out of one:
+ * the write was never sent, and the page after the reload read "Shared copy saved".
+ *
+ * That the page did not throw is `fixtures.ts`'s to hold.
+ */
+test("a shared drawing reloaded before its copy is written: the last edit is in the copy", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  await page.routeWebSocket(/\/ws$/, relay().join);
+  const { board, slug } = await openApp(page);
+  await drawAndSave(board);
+  const link = await shareLive(page);
+
+  await draw(page, "Diamond", 150);
+  await expect(saveLine(page)).toHaveText("Unsaved changes");
+  await expect(saveLine(page)).toHaveText("Saved");
+  await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy: unsaved changes");
+
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (request.method() === "PUT" && pathname.startsWith("/store/v1/")) writes.push(pathname);
+  });
+  await page.reload();
+  await drawingReady(page);
+  expect(writes, "what was sent as the page went").toEqual([`/store/v1/drawings/${slug}`]);
+
+  // Someone at the link, in a room with nobody in it: what they see is the copy.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const theirs = await context.newPage();
+  await theirs.routeWebSocket(/\/ws$/, relay().join);
+  await theirs.goto(link);
+  await drawingReady(theirs);
+  expect((await types(theirs)).sort()).toEqual(["diamond", "rectangle"]);
+  await context.close();
+});

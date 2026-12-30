@@ -13,16 +13,25 @@ export const SUPPORTED_OSIDRAW_VERSION = 1;
  * and by nothing else; `tests/format.test.ts` turns red when it was forgotten.
  *
  * An older build strips what it does not know and saves the element back without it, so
- * the number goes wherever two builds can meet, and the older one gives way: on a save
- * (`patchElementsSchema`), on the stored board, on what is said in a live room
- * (`realtimeClient.ts`), and in the `format.json` the built site serves, which a tab reads
- * to learn that it is behind (`reloadGate.ts`). Absent means `FORMAT_BEFORE_THE_GATE`.
+ * the number goes wherever two builds can meet. On a save (`patchElementsSchema`) and on the
+ * stored board, the older one is refused. In the `format.json` the built site serves, a tab
+ * reads that it is behind, and stops (`reloadGate.ts`). In a live room, elements cross only
+ * between tabs of the same number (`realtimeClient.ts`); a higher one there stops nobody by
+ * itself, since it may not be out yet: it makes the tab ask the site. Absent means
+ * `FORMAT_BEFORE_THE_GATE`.
  *
  * Never lowered, a revert included: a board saved at a higher number refuses every save
  * from a build below it, and reloading brings that build no nearer to it. Not the envelope's
  * `version` above, which an older tab must still be able to open.
+ *
+ * What each number added:
+ *
+ * - 2: a text's `fontWeight`, `letterSpacing` and `squeeze`.
+ * - 3: a piece's `enter.at` and `enter.wait`, a tracing picture's `underlay`, and
+ *   `strokeOptions.variability`.
+ * - 4: a frame's `scene.pen`, what the film is seen drawn with.
  */
-export const FORMAT = 3;
+export const FORMAT = 4;
 
 /**
  * What a build that says no number is taken for, on a save and in a live room alike.

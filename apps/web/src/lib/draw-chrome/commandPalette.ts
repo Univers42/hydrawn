@@ -27,12 +27,19 @@ import {
 } from "./inspector.ts";
 import { ERASER_KEYWORDS, ERASER_TOOL_KEYWORDS, ERASER_WORDS } from "./eraserWords.ts";
 import { FONT_CHOICES } from "./fonts.ts";
-import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
+import {
+  AI_LABEL,
+  SCENES_LABEL,
+  WRAP_FRAME_LABEL,
+  vectorizeAction,
+  type MenuElementInfo,
+} from "./menu.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
+import { BAND_WORDS } from "./bandWords.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 import { REMOTE_WORDS } from "../remote/remoteSays.ts";
 
@@ -179,7 +186,7 @@ export interface PresetSummary {
  *  (`menuElementFromSelection`) already read it — the palette asks nothing of its own. */
 export interface PaletteSelection {
   can: ShapeActions;
-  element: Pick<MenuElementInfo, "locked" | "multi" | "grouped" | "vectorizeId">;
+  element: Pick<MenuElementInfo, "locked" | "multi" | "grouped" | "vectorizeId" | "wrapFrame">;
   /** Tab's shape switch has something to switch. */
   switchable: boolean;
 }
@@ -221,6 +228,8 @@ export interface PaletteHost {
   /** `null` where the phone remote is not offered (`remoteRules.ts` › `remoteOffered`). */
   openRemote: (() => void) | null;
   openPath: () => void;
+  /** Shows or hides the timeline; `null` on a phone, which has none. */
+  toggleBand: (() => void) | null;
   presets: readonly PresetSummary[];
   applyStylePreset: (id: string) => void;
   /** `null` with nothing selected, which leaves the Elements and Style commands out, as
@@ -276,6 +285,13 @@ function elementCommands(host: PaletteHost, { can, element, switchable }: Palett
       shortcut: shortcutFor("editor.ungroup"),
       when: element.grouped,
       run: engineRun(host, (e) => e.ungroupSelection()),
+    },
+    {
+      id: "element:wrapInFrame",
+      label: WRAP_FRAME_LABEL,
+      keywords: ["frame", "scene"],
+      when: element.wrapFrame,
+      run: engineRun(host, (e) => e.wrapSelectionInFrame()),
     },
     {
       id: "element:cut",
@@ -741,6 +757,18 @@ export function buildCommands(host: PaletteHost): Command[] {
       keywords: ["presentation", "path", "order", "slides", "frames", "prezi", "stops", "board"],
       run: host.openPath,
     },
+    ...(host.toggleBand
+      ? [
+          {
+            id: "view:band",
+            label: BAND_WORDS.shortcut,
+            category: "View" as const,
+            keywords: ["timeline", "montage", "video", "film", "scenes", "length", "order"],
+            shortcut: shortcutFor("band.toggle"),
+            run: host.toggleBand,
+          },
+        ]
+      : []),
   );
 
   commands.push(

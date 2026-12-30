@@ -10,10 +10,10 @@ export interface Change {
  * What is still taken from a tab that has stopped editing while a voice is on its way to its
  * scene (`Board.svelte` › `stopEditing`).
  *
- * Behind the site, what a newer peer sends is shown and not kept: this build has already
- * dropped from it what it does not know. So only what the tab itself writes is taken — the
- * voice — and not on a scene somebody has changed since the stop, which would be written
- * back without what was dropped.
+ * Behind the site, what comes from anyone else is shown and not kept: a newer build's work,
+ * read from the stored copy, is without what this build does not know. So only what the tab
+ * itself writes is taken — the voice — and not on a scene somebody has changed since the
+ * stop, which would be written back without what was dropped.
  */
 export class LastVoice {
   private readonly theirs = new Set<string>();

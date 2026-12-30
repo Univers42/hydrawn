@@ -1,3 +1,4 @@
+import { randomId } from "../randomId.ts";
 import { captureBoard } from "./capture.ts";
 import { BoardRecorder, type RecorderConstructor } from "./recorder.ts";
 import { idbRecordingStore, type RecordingStore } from "./recordingStore.ts";
@@ -62,12 +63,7 @@ export function browserRecordingSession(options: {
       new MediaStream([...video.getVideoTracks(), ...audio.getAudioTracks()]),
     now: () => Date.now(),
     today: () => new Date(),
-    // `randomUUID` needs a secure context; a board opened over plain http on a LAN has
-    // none, and a recording's id only has to be unique among one drawing's own.
-    newId: () =>
-      typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    newId: () => randomId(),
     slug: options.slug,
     title: options.title,
     tick: (run) => {

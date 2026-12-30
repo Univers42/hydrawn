@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
+import { GUIDE } from "../../packages/ai-link/src/guide.ts";
 import { expect, test } from "../fixtures.ts";
-import { activeTool, sceneElements } from "../board.ts";
+import { activeTool, sceneElements, type SceneElement } from "../board.ts";
 import { aiRelay } from "./aiLink.ts";
 import { openApp } from "./drawing.ts";
 
@@ -137,6 +138,71 @@ function answer(result: { content: { type: string; text?: string }[] }): Record<
   const text = result.content.find((item) => item.type === "text")?.text ?? "";
   return JSON.parse(text.slice(text.indexOf("{"))) as Record<string, unknown>;
 }
+
+test("it draws scenes that are played, as its guide shows them, and says how what is there comes in", async ({
+  page,
+}) => {
+  const relay = await aiRelay(page);
+  await openApp(page);
+  const dialog = await openDialog(page);
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  const bridge = relay.bridge(await codeIn(dialog));
+
+  // The last document of the guide, the way an AI would come by it: a title that comes in
+  // on a beat, and a second scene a hand draws.
+  const documents = [...GUIDE.matchAll(/```json\n([\s\S]*?)\n```/g)]
+    .map((match) => match[1]!)
+    .filter((block) => block.includes('"osidraw"'));
+  const { elements } = JSON.parse(documents.at(-1)!) as { elements: SceneElement[] };
+  const adding = bridge.call("add_scenes", { elements });
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  const added = await adding;
+  expect(added.isError, JSON.stringify(added.content)).toBe(false);
+  await page.keyboard.press("Escape");
+
+  // Every id is the board's own now, and everything still points at what it did.
+  const scene = await sceneElements(page);
+  const [title, sea] = scene.filter((el) => el.type === "frame");
+  expect([title!.name, sea!.name]).toEqual(["1. Home", "2. The sea"]);
+  const inTitle = scene.filter((el) => el.frameId === title!.id);
+  expect(inTitle.length).toBe(5);
+  const piece = inTitle.find((el) => el.enter?.kind === "pieces")!;
+  expect(inTitle.filter((el) => el.groupIds?.[0] === piece.groupIds![0]).length).toBe(3);
+  const strokes = scene.filter((el) => el.frameId === sea!.id);
+  expect(strokes.map((el) => el.pressures?.length)).toEqual([11, 5]);
+
+  // On a beat of three pictures of thirty, a tenth of a second: the house's three pieces a
+  // beat each, then the name and the flash — and nothing between two beats.
+  const plan = () => page.evaluate(() => window.__drawEngine!.scenePlan());
+  const [beat] = await plan();
+  expect(beat!.drawMs % 100, `${beat!.drawMs} is a whole number of beats`).toBeCloseTo(0, 5);
+
+  // And it goes on from there by the ids get_board gives: the wave is cut in, not drawn.
+  const listed = answer(await bridge.call("get_board")).elements as {
+    id: string;
+    type: string;
+    frame?: string;
+    scene?: Record<string, unknown>;
+  }[];
+  expect(listed.find((el) => el.id === sea!.id)!.scene).toEqual({ pen: "right" });
+  const drawn = (await plan())[1]!.drawMs;
+  const changed = answer(
+    await bridge.call("animate_elements", {
+      edits: [
+        ...listed
+          .filter((el) => el.frame === sea!.id)
+          .map(({ id }) => ({ id, enter: { kind: "cut" } })),
+        { id: sea!.id, scene: { pen: "none" } },
+      ],
+    }),
+  );
+  expect(changed.skipped).toEqual([]);
+  expect((await plan())[1]!.drawMs, "nothing is drawn there now").toBeLessThan(drawn / 3);
+  expect(
+    (await sceneElements(page)).filter((el) => el.type === "frame").map((el) => el.scene?.pen),
+    "and no hand in any scene",
+  ).toEqual([undefined, undefined]);
+});
 
 test("it adds beside what is there, joins it and moves it, and the person's selection is theirs", async ({
   page,
@@ -435,6 +501,8 @@ test("a browser with an agent of its own is offered the board's tools, and only 
       "add_elements",
       "add_mermaid",
       "edit_elements",
+      "add_scenes",
+      "animate_elements",
       "screenshot",
       "delete_elements",
     ]);
@@ -465,7 +533,7 @@ test("a browser with an agent of its own is offered the board's tools, and only 
 
   // The choice is kept across a reload, and taken back the moment it is switched off.
   await page.reload();
-  await expect.poll(registered).toHaveLength(7);
+  await expect.poll(registered).toHaveLength(9);
   const again = await openDialog(page);
   await again.getByRole("switch", { name: "Let this browser's own AI use the board" }).click();
   await expect.poll(registered).toEqual([]);

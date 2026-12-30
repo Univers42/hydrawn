@@ -648,6 +648,20 @@ describe("a cut-out film: cut in, in pieces, uncovered, on a beat, and gone agai
     }
   });
 
+  it("carries what a film is seen drawn with, and refuses a hand it does not know", () => {
+    expect([...contract.DRAWS_WITH]).toEqual(["pen", "right", "left"]);
+    for (const pen of contract.DRAWS_WITH) {
+      expect(drawElementSchema.parse({ ...frame, scene: { pen } }).scene).toEqual({ pen });
+    }
+    expect(drawElementSchema.parse({ ...frame, scene: { hold: 1 } }).scene).toEqual({ hold: 1 });
+    for (const pen of ["Right", "nothing", "", null, true, { hand: "right" }]) {
+      expect(
+        drawElementSchema.safeParse({ ...frame, scene: { pen } }).success,
+        JSON.stringify(pen),
+      ).toBe(false);
+    }
+  });
+
   it("refuses a step that is not a count of pictures, and an entrance it does not know", () => {
     const bad = [
       { step: 0 },

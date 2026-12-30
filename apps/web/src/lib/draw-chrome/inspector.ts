@@ -1,5 +1,6 @@
 import {
   DEFAULT_STAY_MS,
+  DRAWS_WITH,
   DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
@@ -11,6 +12,7 @@ import {
   type ArrowType,
   type ColorDomain,
   type DrawOrder,
+  type DrawsWith,
   type EnterFacts,
   type EnterKind,
   type EnterSpeed,
@@ -426,6 +428,32 @@ export function stepSays(
 ): string | null {
   if (step === null || step <= 0 || stepMs === null) return null;
   return words.says(step, Math.round(stepMs));
+}
+
+// --- What draws it (`docs/reference/hand.md`) -------------------------------------------
+//
+// A fresh design (2026-12-30): no oracle. One choice for the whole film, so the row shows
+// the film's and not the selected scenes', and never reads as mixed.
+
+/** What the film is seen drawn with, as its row offers it: the engine's word, or nothing. */
+export type DrawsWithChoice = "nothing" | DrawsWith;
+
+export const DRAWS_WITH_OPTIONS = optionsOf<DrawsWithChoice>(
+  ["nothing", ...DRAWS_WITH],
+  ANIMATE_WORDS.scene.pen.choices,
+);
+
+/** Two words to a choice, so two choices to a line. */
+export const DRAWS_WITH_COLUMNS = 2;
+
+/** The row's value: the engine's `null` is the first choice, and is never mixed. */
+export function drawsWithChoice(pen: DrawsWith | null): DrawsWithChoice {
+  return pen ?? "nothing";
+}
+
+/** What a pick tells the engine: the hand, or `null` for nothing. */
+export function drawsWithFor(choice: DrawsWithChoice): DrawsWith | null {
+  return choice === "nothing" ? null : choice;
 }
 
 /**

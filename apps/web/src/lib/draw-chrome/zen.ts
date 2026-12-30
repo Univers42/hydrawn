@@ -52,6 +52,8 @@ export type ChromeSurface =
   | "zoomBar"
   /** The undo button that shares the zoom bar's row. */
   | "undoButton"
+  /** The timeline along the bottom (`DrawBand.svelte`): ours, the oracle makes no film. */
+  | "band"
   /** The board itself, and everything laid out on it. */
   | "canvas"
   /** The text being edited on the board. */
@@ -112,6 +114,13 @@ export const ZEN_CHROME: readonly ZenChromeRow[] = [
     // Undo and redo take `--transition-bottom` → `translate(0, 92px)`, the one footer row
     // the oracle's CSS does define.
     oracle: "Footer.tsx@1118751f:56-58",
+  },
+  {
+    surface: "band",
+    hidden: true,
+    // Ours, with no counterpart in the oracle: it goes with the panels, which this line
+    // slides away, because it is one — and it is the tallest of them.
+    oracle: "LayerUI.tsx@1118751f:253-255",
   },
   {
     surface: "canvas",

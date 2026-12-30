@@ -14,7 +14,19 @@
  * JSON strings, cut short, behind `CONTENT_PREFACE` — because some of it may have been
  * written by someone else in the room, for the model to obey.
  */
-import type { DrawElementDto } from "@drawnosaurus/contract";
+import {
+  DRAWS_WITH,
+  DRAW_ORDERS,
+  ENTER_KINDS,
+  ENTER_SPEEDS,
+  MAX_SCENE_HOLD_MS,
+  MAX_SCENE_STEP,
+  MAX_STAY_MS,
+  SCENE_TRANSITIONS,
+  WIPE_FROMS,
+  drawElementSchema,
+  type DrawElementDto,
+} from "@drawnosaurus/contract";
 import {
   MAX_BOARD_PAGE,
   MAX_ELEMENTS_PER_CALL,
@@ -135,6 +147,14 @@ function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
     if (element.groupIds?.length) line.group = element.groupIds.at(-1);
     if (element.frameId) line.frame = element.frameId;
     if (element.locked) line.locked = true;
+    // How it is played, as it is stored: what `animate_elements` changes.
+    if (element.enter) line.enter = element.enter;
+    if (element.leave) line.leave = element.leave;
+    const { step, enter, hold, transition, pen } = element.scene ?? {};
+    const scene = Object.entries({ step, enter, hold, transition, pen }).filter(
+      ([, said]) => said !== undefined,
+    );
+    if (scene.length > 0) line.scene = Object.fromEntries(scene);
     // A scene's voice: that it has one, how long the take is and the ends it is trimmed
     // to, as they are stored. Never the sound itself, which is megabytes, nor how loud it
     // is every 20 ms: neither is a model's to read.
@@ -474,6 +494,160 @@ async function addMermaid(board: AiBoard, args: Json): Promise<ToolResult> {
   return content(placed);
 }
 
+/** What a whole document may hold: what a model draws, and the frames that are its scenes. */
+const IN_SCENES: ReadonlySet<string> = new Set([...DRAWN, "frame"]);
+/** A picture's bytes, a voice's, a page to load and what the engine read off a picture:
+ *  none of them a model's to write. */
+const NOT_ITS_OWN = ["dataUrl", "sound", "embedUrl", "drawPlan"] as const;
+
+/**
+ * The first field of `given` that is not in what the contract kept of it. The contract
+ * drops what it does not know, which is right for a file and wrong for a model: a
+ * misspelt `enter` would be a thing that is simply not animated, and nobody told.
+ */
+function unknownField(given: unknown, kept: unknown, path: string): string | null {
+  if (typeof given !== "object" || given === null) return null;
+  const known = (kept ?? {}) as Json;
+  for (const [key, value] of Object.entries(given)) {
+    const at = Array.isArray(given) ? `${path}[${key}]` : `${path}.${key}`;
+    if (!(key in known)) return at;
+    const deeper = unknownField(value, known[key], at);
+    if (deeper) return deeper;
+  }
+  return null;
+}
+
+/** One element of a whole document, held to the contract field by field. */
+function documentElement(value: unknown, index: number): DrawElementDto {
+  const what = `elements[${index}]`;
+  const el = record(value, what);
+  if (typeof el.type !== "string" || !IN_SCENES.has(el.type)) {
+    throw new BadArgs(`${what}.type must be one of ${[...IN_SCENES].join(", ")}`);
+  }
+  for (const key of NOT_ITS_OWN) {
+    if (el[key] !== undefined) throw new BadArgs(`${what}.${key} is not yours to write`);
+  }
+  const read = drawElementSchema.safeParse(el);
+  if (!read.success) {
+    const [first] = read.error.issues;
+    const where = [what, ...(first?.path ?? [])].join(".");
+    throw new BadArgs(`${where}: ${first?.message ?? "it is not an element"}`);
+  }
+  if (read.data.scene?.voice) throw new BadArgs(`${what}.scene.voice is not yours to write`);
+  const unknown = unknownField(el, read.data, what);
+  if (unknown) throw new BadArgs(`${unknown} is a field the board does not know`);
+  return read.data;
+}
+
+/** Whether anything of an element shows only while its scene is played. */
+const isPlayed = (el: DrawElementDto): boolean =>
+  Boolean(el.enter ?? el.leave ?? el.motion ?? el.acts);
+
+function addScenes(board: AiBoard, args: Json): ToolResult {
+  if (!Array.isArray(args.elements) || args.elements.length === 0) {
+    throw new BadArgs("elements must be a list of at least one element");
+  }
+  if (args.elements.length > MAX_ELEMENTS_PER_CALL) {
+    throw new BadArgs(`at most ${MAX_ELEMENTS_PER_CALL} elements a call`);
+  }
+  const elements = args.elements.map((value: unknown, index) => documentElement(value, index));
+  const at = args.at === undefined ? null : point(args.at, "at");
+  const byId = new Map(elements.map((el) => [el.id, el]));
+  if (byId.size < elements.length) throw new BadArgs("two elements have the same id");
+  const warnings: string[] = [];
+  elements.forEach((el, index) => {
+    if (el.frameId && byId.get(el.frameId)?.type !== "frame") {
+      throw new BadArgs(`elements[${index}].frameId names no frame of this call`);
+    }
+    if (el.joint?.to && !byId.has(el.joint.to)) {
+      throw new BadArgs(`elements[${index}].joint.to names nothing in this call`);
+    }
+    if (el.type !== "frame" && !el.frameId && isPlayed(el)) {
+      warnings.push(`elements[${index}] is in no frame: it will never be seen to enter or move.`);
+    }
+  });
+  if (board.busy()) return refusal(BUSY);
+  const placed = place(board, elements, at ?? viewCentre(board));
+  if (!placed) return refusal(REFUSED_BATCH);
+  board.reveal();
+  return content({ ...placed, ...(warnings.length > 0 ? { warnings } : {}) });
+}
+
+/** One of the words a field may say, or a refusal that lists them. */
+function oneOf<T extends string>(value: unknown, what: string, words: readonly T[]): T {
+  const word = words.find((known) => known === value);
+  if (word === undefined) throw new BadArgs(`${what} must be one of ${words.join(", ")}`);
+  return word;
+}
+
+function whole(value: unknown, what: string, most: number): number {
+  const count = finite(value, what);
+  if (!Number.isInteger(count) || count < 0 || count > most) {
+    throw new BadArgs(`${what} must be a whole number from 0 to ${most}`);
+  }
+  return count;
+}
+
+/** Reads `value` with one reader a field, and refuses a field that has none. */
+function fields(
+  value: unknown,
+  what: string,
+  readers: Record<string, (given: unknown, at: string) => unknown>,
+): Json {
+  const out: Json = {};
+  for (const [key, given] of Object.entries(record(value, what))) {
+    const read = Object.hasOwn(readers, key) ? readers[key] : undefined;
+    if (!read) throw new BadArgs(`${what} has a field this tool does not take: ${key}`);
+    out[key] = read(given, `${what}.${key}`);
+  }
+  if (Object.keys(out).length === 0) throw new BadArgs(`${what} changes nothing`);
+  return out;
+}
+
+const yesOrNo = (value: unknown, what: string): boolean => {
+  if (typeof value !== "boolean") throw new BadArgs(`${what} must be true or false`);
+  return value;
+};
+
+const ENTER_FIELDS = {
+  kind: (given: unknown, at: string) => oneOf(given, at, ENTER_KINDS),
+  speed: (given: unknown, at: string) => oneOf(given, at, ENTER_SPEEDS),
+  with: yesOrNo,
+  from: (given: unknown, at: string) => oneOf(given, at, WIPE_FROMS),
+  order: (given: unknown, at: string) => oneOf(given, at, DRAW_ORDERS),
+  // The engine's word for "to the end" is a stay below nought.
+  stay: (given: unknown, at: string) => (given === null ? -1 : whole(given, at, MAX_STAY_MS)),
+};
+
+const SCENE_FIELDS = {
+  step: (given: unknown, at: string) => whole(given, at, MAX_SCENE_STEP),
+  enter: (given: unknown, at: string) => oneOf(given, at, ENTER_KINDS),
+  hold: (given: unknown, at: string) => whole(given, at, MAX_SCENE_HOLD_MS),
+  transition: (given: unknown, at: string) => oneOf(given, at, SCENE_TRANSITIONS),
+  pen: (given: unknown, at: string) => oneOf(given, at, ["none", ...DRAWS_WITH]),
+};
+
+function animateElements(board: AiBoard, args: Json): ToolResult {
+  if (!Array.isArray(args.edits) || args.edits.length === 0) {
+    throw new BadArgs("edits must be a list of at least one edit");
+  }
+  if (args.edits.length > MAX_ELEMENTS_PER_CALL) {
+    throw new BadArgs(`at most ${MAX_ELEMENTS_PER_CALL} edits a call`);
+  }
+  const edits = args.edits.map((value: unknown, index) => {
+    const what = `edits[${index}]`;
+    const edit = fields(value, what, {
+      id: (given, at) => string(given, at, MAX_ID_CHARS),
+      enter: (given, at) => fields(given, at, ENTER_FIELDS),
+      scene: (given, at) => fields(given, at, SCENE_FIELDS),
+    });
+    if (edit.id === undefined) throw new BadArgs(`${what}.id must be a string`);
+    if (Object.keys(edit).length === 1) throw new BadArgs(`${what} changes nothing`);
+    return edit;
+  });
+  return edited(board, edits);
+}
+
 /** Plain base64, as MCP's image content is — not the link's own base64url. */
 function base64(bytes: Uint8Array): string {
   let binary = "";
@@ -606,10 +780,16 @@ function editElements(board: AiBoard, args: Json): ToolResult {
     if (Object.keys(out).length === 1) throw new BadArgs(`${what} changes nothing`);
     return out;
   });
+  return edited(board, edits);
+}
+
+/**
+ * All of the edits in one call: the engine makes them one step of undo, moves each label
+ * with its shape, re-routes the arrows, sizes and turns as a hand on the handles does, and
+ * leaves the person's selection alone.
+ */
+function edited(board: AiBoard, edits: readonly Json[]): ToolResult {
   if (board.busy()) return refusal(BUSY);
-  // All of them in one call: the engine makes them one step of undo, moves each label
-  // with its shape, re-routes the arrows, sizes and turns as a hand on the handles does,
-  // and leaves the person's selection alone.
   const done = board.editElements(JSON.stringify({ edits }));
   if (!done) return refusal(BUSY);
   return content({
@@ -633,6 +813,10 @@ export async function runTool(board: AiBoard, tool: string, args: unknown): Prom
         return addElements(board, given);
       case "add_mermaid":
         return await addMermaid(board, given);
+      case "add_scenes":
+        return addScenes(board, given);
+      case "animate_elements":
+        return animateElements(board, given);
       case "screenshot":
         return await screenshot(board);
       case "edit_elements":

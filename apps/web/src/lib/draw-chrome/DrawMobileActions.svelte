@@ -107,6 +107,11 @@
     if (open !== "animate" && open !== "scene") return;
     untrack(() => void tick().then(() => animate?.onOpened?.()));
   });
+  const playingScene = $derived(animate?.play?.playing === true);
+  // Play is the sheet's first row: that is what is left of it while the scene plays.
+  $effect(() => {
+    if (playingScene) sheet?.scrollTo({ top: 0 });
+  });
 
   /** Which colour picker is open — the strip's own, over the row. */
   let openPicker = $state<ColorKind | null>(null);
@@ -436,6 +441,7 @@
 {#if open && can}
   <div
     class="sheet draw-panel"
+    class:aside={playingScene}
     role="dialog"
     aria-label={slotLabel[open]}
     bind:this={sheet}
@@ -621,6 +627,14 @@
   /* The sheet's own last row, not the last row of every group inside it. */
   .sheet > :global(.row:last-child) {
     margin-bottom: 0;
+  }
+
+  /*
+   * While its scene plays, the sheet is Play, the slider and no more: the whole of it hid
+   * the lower half of the picture being played. The rest is a scroll away.
+   */
+  .sheet.aside {
+    max-height: 9rem;
   }
 
   .sheet-action {

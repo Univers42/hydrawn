@@ -23,7 +23,7 @@ export interface Unread {
   gradients: number;
   /** Shapes filled with a picture of their own: left with no colour. */
   patterns: number;
-  /** Things cut to a shape, or faded by one: taken whole. */
+  /** Things cut to a shape, to a picture inside the picture, or faded by one: taken whole. */
   clips: number;
   /** Blurs, shadows and the like: left out. */
   filters: number;
@@ -135,6 +135,15 @@ export function pointsAt(value: string): string | null {
 
 type Animated = { baseVal: { value: number } };
 
+/** What a picture inside the picture shows of what is in it, and whether that is all. */
+interface Pane {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  cuts: boolean;
+}
+
 /** An SVG document open in a frame of its own. */
 class Reader {
   readonly unread: Unread = {
@@ -152,6 +161,10 @@ class Reader {
   /** What each colour not written as `rgb()` comes to, and the stops of each blend. */
   private readonly seen = new Map<string, string>();
   private readonly blends = new Map<string, string[]>();
+  /** What a hundredth comes to in each picture, for a length that is a share of it. */
+  private readonly hundredths = new Map<Element, number>();
+  /** The pictures inside the picture that are being read, outermost first. */
+  private readonly panes: Pane[] = [];
   /** The one pixel a colour is painted on to be read: one, however many the colours. */
   private readonly pixel = Object.assign(document.createElement("canvas"), {
     width: 1,
@@ -228,7 +241,12 @@ class Reader {
       this.count(style);
       if (GROUPS.has(name)) {
         this.groups += 1;
-        if (!this.read(child, [...groups, this.groups], strength)) return false;
+        const pane = name === "svg" ? this.pane(child as SVGSVGElement, style) : null;
+        if (pane) this.panes.push(pane);
+        const more = this.read(child, [...groups, this.groups], strength);
+        if (pane) this.panes.pop();
+        if (pane?.cuts) this.unread.clips += 1;
+        if (!more) return false;
         continue;
       }
       // What draws nothing has no place either: a drawing program's own notes, a movement
@@ -236,6 +254,7 @@ class Reader {
       if (style.visibility !== "visible" || !("getScreenCTM" in child)) continue;
       const shape = this.shape(child as SVGGraphicsElement, style);
       if (shape) this.shapes.push({ ...shape, opacity: strength, groups: [...groups] });
+      if (shape && !shape.unread) this.lookThrough(child);
       if (this.shapes.length > MOST_SHAPES) return false;
     }
     return true;
@@ -248,6 +267,73 @@ class Reader {
     if (said(style.clipPath) && !this.cutsNothing(style.clipPath)) this.unread.clips += 1;
     if (said(style.maskImage) || pointsAt(style.mask ?? "")) this.unread.clips += 1;
     if (said(style.filter)) this.unread.filters += 1;
+  }
+
+  /** Where a picture inside the picture ends; `null` for one that cuts nothing off. */
+  private pane(inner: SVGSVGElement, style: CSSStyleDeclaration): Pane | null {
+    const m = (inner.parentNode as SVGGraphicsElement).getScreenCTM();
+    if (style.overflow === "visible" || !m) return null;
+    const [x, y, width, height] = [inner.x, inner.y, inner.width, inner.height].map(
+      (side) => side.baseVal.value,
+    ) as [number, number, number, number];
+    const corners = [
+      [x, y],
+      [x + width, y],
+      [x, y + height],
+      [x + width, y + height],
+    ].map(([cx, cy]) => new DOMPoint(cx, cy).matrixTransform(m));
+    const across = corners.map((corner) => corner.x);
+    const down = corners.map((corner) => corner.y);
+    return {
+      left: Math.min(...across),
+      top: Math.min(...down),
+      right: Math.max(...across),
+      bottom: Math.max(...down),
+      cuts: false,
+    };
+  }
+
+  /** Marks the panes `node` sticks out of, by more than two hundredths of their size. */
+  private lookThrough(node: Element): void {
+    this.cost.add(this.panes.length);
+    if (this.panes.every((pane) => pane.cuts)) return;
+    const box = node.getBoundingClientRect();
+    for (const pane of this.panes) {
+      const [spareX, spareY] = [pane.right - pane.left, pane.bottom - pane.top].map(
+        (side) => side * 0.02,
+      ) as [number, number];
+      pane.cuts ||=
+        box.left < pane.left - spareX ||
+        box.right > pane.right + spareX ||
+        box.top < pane.top - spareY ||
+        box.bottom > pane.bottom + spareY;
+    }
+  }
+
+  /**
+   * The lengths of a computed list, those that are shares of the picture as what they come
+   * to: a browser leaves the `2%` of a line's width as it was written.
+   */
+  private long(node: SVGGraphicsElement, list: string): number[] {
+    return list
+      .split(/[\s,]+/)
+      .map((each) => Number.parseFloat(each) * (each.endsWith("%") ? this.hundredth(node) : 1))
+      .filter(Number.isFinite);
+  }
+
+  /** A hundredth of the picture `node` is in: a circle's radius is a share of the same. */
+  private hundredth(node: SVGGraphicsElement): number {
+    const inside = node.ownerSVGElement ?? this.root;
+    let share = this.hundredths.get(inside);
+    if (share === undefined) {
+      const circle = inside.ownerDocument.createElementNS(SVG_NS, "circle");
+      circle.setAttribute("r", "1%");
+      inside.append(circle);
+      share = circle.r.baseVal.value;
+      circle.remove();
+      this.hundredths.set(inside, share);
+    }
+    return share;
   }
 
   /**
@@ -277,17 +363,19 @@ class Reader {
     for (const end of [style.markerStart, style.markerMid, style.markerEnd]) {
       if (pointsAt(end ?? "")) this.unread.markers += 1;
     }
+    const pathLength = Number.parseFloat(node.getAttribute("pathLength") ?? "");
     return {
       ...form,
+      ...(pathLength > 0 ? { pathLength } : {}),
       matrix,
       fill: this.paint(style.fill),
       fillOpacity: Number.parseFloat(style.fillOpacity || "1"),
       evenOdd: style.fillRule === "evenodd",
       stroke: this.paint(style.stroke),
       strokeOpacity: Number.parseFloat(style.strokeOpacity || "1"),
-      strokeWidth: lengths(style.strokeWidth)[0] ?? 1,
-      dashes: lengths(this.counted(style.strokeDasharray)),
-      dashFrom: lengths(style.strokeDashoffset)[0] ?? 0,
+      strokeWidth: this.long(node, style.strokeWidth)[0] ?? 1,
+      dashes: this.long(node, this.counted(style.strokeDasharray)),
+      dashFrom: this.long(node, style.strokeDashoffset)[0] ?? 0,
       flatEnds: style.strokeLinecap === "butt",
     };
   }
