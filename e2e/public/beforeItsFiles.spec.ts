@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { drawingReady } from "./drawing.ts";
 
@@ -8,7 +9,7 @@ import { drawingReady } from "./drawing.ts";
  */
 
 /** Answers the app's own start with a page, `times` times, as the site does. */
-async function notYet(page: import("@playwright/test").Page, times: number): Promise<() => number> {
+async function notYet(page: Page, times: number): Promise<() => number> {
   let asked = 0;
   await page.route(
     /\/(start|client-entry|entry)[^/]*\.js(\?.*)?$|\/entry\/start\.[^/]*$/,
