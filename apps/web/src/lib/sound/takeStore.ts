@@ -78,25 +78,18 @@ export interface PutBack {
    */
   sounds: { frameId: string; id: string; sound: string }[];
   /**
-   * Scenes with no voice at all for which a take is kept: she is offered it back, and
-   * nothing is done until she says.
+   * The takes kept for a scene that has no voice: she is offered it back on that scene's
+   * row, and nothing is done until she says. One whose scene is not on the board now is
+   * among them — undone, it can be redone, and is then offered its take with no asking.
    */
   offers: KeptTake[];
 }
 
-/**
- * What `takes` can give back, given the voices the drawing's scenes have now and which
- * frames are still there.
- */
-export function takesToPutBack(
-  takes: readonly KeptTake[],
-  voices: readonly VoiceFacts[],
-  frames: ReadonlySet<string>,
-): PutBack {
+/** What `takes` can give back, given the voices the drawing's scenes have now. */
+export function takesToPutBack(takes: readonly KeptTake[], voices: readonly VoiceFacts[]): PutBack {
   const byFrame = new Map(voices.map((voice) => [voice.frameId, voice]));
   const back: PutBack = { sounds: [], offers: [] };
   for (const take of takes) {
-    if (!frames.has(take.frameId)) continue;
     const has = byFrame.get(take.frameId);
     if (!has) back.offers.push(take);
     else if (!has.hasSound && has.id === take.id) {

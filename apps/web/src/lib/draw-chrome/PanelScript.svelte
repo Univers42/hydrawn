@@ -72,21 +72,28 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => onVisit(row.frameId)}>{index + 1}</button
         >
-        <textarea
-          rows="1"
-          aria-label={words.sentence(index + 1)}
-          placeholder={words.unsaid}
-          value={row.note}
-          use:sized={row.note}
-          oninput={(event) => fit(event.currentTarget)}
-          onchange={(event) => onNote(row.frameId, event.currentTarget.value)}
-          onkeydown={(event) => {
-            // Enter is done, as in a field of one line; a sentence has no line breaks.
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            event.currentTarget.blur();
-          }}
-        ></textarea>
+        <!--
+          A field for each sentence it has held, not one whose words are changed under it: a
+          field keeps its own list of what was typed, and once the board's undo had put
+          another sentence in it, its next undo laid old words over the new (Safari).
+        -->
+        {#key row.note}
+          <textarea
+            rows="1"
+            aria-label={words.sentence(index + 1)}
+            placeholder={words.unsaid}
+            value={row.note}
+            use:sized={row.note}
+            oninput={(event) => fit(event.currentTarget)}
+            onchange={(event) => onNote(row.frameId, event.currentTarget.value)}
+            onkeydown={(event) => {
+              // Enter is done, as in a field of one line; a sentence has no line breaks.
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              event.currentTarget.blur();
+            }}
+          ></textarea>
+        {/key}
         <span class="time">{VIDEO_WORDS.seconds(row.lengthMs / 1000)}</span>
       </li>
     {/each}
@@ -214,6 +221,27 @@
   textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+  }
+
+  /* A finger's size, on the screens that are touched. */
+  @media (pointer: coarse) {
+    .step {
+      width: 36px;
+      height: 36px;
+      font-size: 13px;
+    }
+
+    .new {
+      height: 40px;
+    }
+
+    textarea {
+      min-height: 36px;
+    }
+
+    .time {
+      margin-top: 12px;
+    }
   }
 
   /* Reduced motion: nothing of this row eases, as nothing of the panel's does. */

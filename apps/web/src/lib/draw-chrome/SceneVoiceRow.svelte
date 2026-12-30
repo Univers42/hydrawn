@@ -4,6 +4,7 @@
   import { bars, decodeEnv } from "../sound/envelope.ts";
   import { SOUND_FILE_TYPES, trimEnds, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import { SOUND_WORDS } from "../sound/words.ts";
+  import VoiceNotice from "./VoiceNotice.svelte";
 
   /**
    * One scene's voice: a microphone, a sound brought in, a thin waveform with its two
@@ -38,6 +39,8 @@
   /** How many bars the waveform is drawn with: as many as a narrow panel has room for. */
   const BARS = 64;
 
+  /** What just went wrong with this scene's voice, said here: it is where she pressed. */
+  const notice = $derived(host.state.about === frameId ? host.state.notice : null);
   const mine = $derived(host.state.frameId === frameId ? host.state.status : "idle");
   const busy = $derived(host.state.status !== "idle");
   const shape = $derived(voice ? bars(decodeEnv(voice.env ?? ""), BARS) : []);
@@ -153,6 +156,10 @@
       {/if}
     {:else}
       <p class="hint">{words.none}</p>
+    {/if}
+    <!-- Over the buttons and not under them: under the last one it was off a phone's screen. -->
+    {#if notice}
+      <VoiceNotice {notice} onDismiss={host.onDismiss} />
     {/if}
     <div class="buttons">
       {#if host.canRecord}
@@ -379,7 +386,7 @@
     }
 
     .trim input {
-      height: 24px;
+      height: 36px;
     }
   }
 

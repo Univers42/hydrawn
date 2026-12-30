@@ -21,7 +21,7 @@
  *     wrong for a resurrected id (see `predictOrder`).
  */
 
-import type { ScenePatch, StampedElement } from "@drawnosaurus/contract";
+import { withoutBlobs, type ScenePatch, type StampedElement } from "@drawnosaurus/contract";
 
 // Defined in the contract, beside `BoardStore` whose signatures carry them; re-exported for
 // the modules that diff scenes.
@@ -69,19 +69,17 @@ function predictOrder<T extends StampedElement>(
 
 /** The tombstone that tells the server an element it has was deleted. */
 function tombstoneOf<T extends StampedElement>(previous: T, now: number, nonce: () => number): T {
-  const tombstone: T = {
-    ...previous,
+  // Nothing draws a tombstone or plays one, and its big bytes — an image's picture, a
+  // scene's voice — are most of its size: sent with it, every deleted photo went on
+  // counting against the board's 16MB, and deleting them never made room. Undo does not
+  // need them — the engine keeps its own copy and sends the whole element back.
+  return {
+    ...withoutBlobs(previous),
     isDeleted: true,
     version: previous.version + 1,
     versionNonce: nonce(),
     updated: now,
   };
-  // Nothing draws a tombstone, and an image's picture is most of its size: sent with it,
-  // every deleted photo went on counting against the board's 16MB, and deleting images
-  // never made room. Undo does not need it — the engine keeps its own copy and sends the
-  // whole element back.
-  delete (tombstone as { dataUrl?: unknown }).dataUrl;
-  return tombstone;
 }
 
 export class SceneDiffTracker<T extends StampedElement> {

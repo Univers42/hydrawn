@@ -189,3 +189,74 @@ test("a narrated drawing of 36 scenes is shared whole: no 413, under 2 MB, and t
   expect(other.thrown, "the newcomer's page threw").toEqual([]);
   await other.context.close();
 });
+
+test("a drawing too large to share says so in her words, makes no link, and is not said to be saved online", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.routeWebSocket(/\/ws$/, relay({ payloadCap: 64 * 1024 }).join);
+  await openApp(page);
+  // Five voices of 2.6 MB: a shared drawing holds 10.
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as {
+      addScenes(shape: string, script: { note: string; words: number }[]): string[];
+      setSceneVoice(id: string, sound: string, voice: object): boolean;
+    };
+    const ids = engine.addScenes(
+      "landscape",
+      Array.from({ length: 5 }, (_, at) => ({ note: `Scène ${at + 1}.`, words: 2 })),
+    );
+    ids.forEach((id, at) => {
+      const bytes = new Uint8Array(2_600_000).map((_, i) => (i * 31 + at * 7 + (i >> 8)) & 0xff);
+      let text = "";
+      for (let i = 0; i < bytes.length; i += 8192) {
+        text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      }
+      engine.setSceneVoice(id, `data:audio/webm;base64,${btoa(text)}`, { id: `t${at}`, ms: 4000 });
+    });
+  });
+  // What the header ever said of an online copy, from before the first press.
+  await page.evaluate(() => {
+    const said = new Set<string>();
+    Object.assign(window, { __said: said });
+    const look = (): void => {
+      const line = document.querySelector('[aria-label="Shared copy"]')?.textContent?.trim();
+      if (line) said.add(line);
+    };
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  await page.getByRole("button", { name: "Share & collaborate" }).click();
+  const dialog = page.getByRole("dialog", { name: "Live collaboration" });
+  await dialog.getByRole("button", { name: "Share live" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "This drawing is over the 10 MB a shared drawing holds, so it was not shared.",
+    { timeout: 60_000 },
+  );
+  await expect(dialog.getByRole("alert")).toContainText("Its voices come to");
+  await expect(page.getByLabel("Share link")).toHaveCount(0);
+  expect(page.url()).not.toContain("#room=");
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await page.waitForTimeout(1500);
+  await expect(page.getByLabel("Shared copy"), "nothing of it is online").toHaveCount(0);
+  const said = await page.evaluate(() => [
+    ...(window as unknown as { __said: Set<string> }).__said,
+  ]);
+  expect(said, "what the header said meanwhile").not.toContain("Shared copy saved");
+
+  // With what is too much taken away it is shared, by the same button.
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as {
+      sceneVoices(): { frameId: string }[];
+      clearSceneVoice(id: string): boolean;
+    };
+    for (const { frameId } of engine.sceneVoices().slice(1)) engine.clearSceneVoice(frameId);
+  });
+  await page.getByRole("button", { name: "Share & collaborate" }).click();
+  await dialog.getByRole("button", { name: "Share live" }).click();
+  await expect(page.getByLabel("Share link")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy saved", { timeout: 60_000 });
+});

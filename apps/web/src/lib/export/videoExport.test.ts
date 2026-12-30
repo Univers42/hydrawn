@@ -186,6 +186,11 @@ describe("renderFilm", () => {
     const at = way.map((line) => Number(line.split(" ")[2]));
     expect(at, "it only ever goes forward").toEqual([...at].sort((a, b) => a - b));
     expect(at.at(-1)).toBeLessThan(1);
+    // As the played one does, it sets off and lands gently: a picture in and a picture from
+    // the end it has gone far less than a picture's share of the way.
+    const share = 1 / way.length;
+    expect(at[1], "a picture after it set off").toBeLessThan(share * 0.3);
+    expect(1 - at.at(-1)!, "a picture before it lands").toBeLessThan(share * 0.3);
     const clocks = log.filter((line) => /@/.test(line)).map((line) => Number(line.split("@")[1]));
     expect(clocks, "it never starts again").toEqual(clocks.map((_, index) => index * 100));
     expect(log.at(-2)).toMatch(/^show two 0 @/);

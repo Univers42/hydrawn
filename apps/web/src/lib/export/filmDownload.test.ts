@@ -25,7 +25,10 @@ function setup(film: (job: FilmJob) => Promise<Filmed>, more: Partial<FilmDeps> 
       log.push("film");
       return film(job);
     },
-    save: async (_blob, ext, ms) => void log.push(`save ${ext} ${ms}`),
+    save: async (_blob, ext, ms) => {
+      log.push(`save ${ext} ${ms}`);
+      return `film.${ext}`;
+    },
     storage: undefined,
     onChange: (state) => states.push(state),
     words,
@@ -53,6 +56,10 @@ describe("FilmDownload", () => {
     expect(log).toEqual(["ready mp4 voiced", "film", "save mp4 42000", "release"]);
     expect(states.map((state) => state.making?.fraction)).toContain(0.5);
     expect(download.current).toMatchObject({ making: null, notice: null, unheard: false });
+    // And says so, until she does something else.
+    expect(download.current.made).toEqual({ name: "film.mp4", bytes: 4, ms: 42_000 });
+    download.pick({ side: 720 });
+    expect(download.current.made).toBeNull();
   });
 
   it("stops before a file that would be missing voices, says whose, and goes on when told", async () => {
@@ -94,13 +101,18 @@ describe("FilmDownload", () => {
     await vi.waitFor(() => expect(log).toContain("film"));
     await download.make("gif", false);
     expect(log.filter((line) => line === "film")).toHaveLength(1);
+    // Nor is what is being made changed under it: the rows go on saying what it is.
+    const { picks } = download.current;
+    download.pick({ format: "gif", side: 720 });
+    expect(download.current.picks).toBe(picks);
+    expect(download.current.making).not.toBeNull();
     expect(cancelled()).toBe(false);
     download.cancel();
     expect(cancelled()).toBe(true);
     end({ kind: "cancelled" });
     await making;
     expect(log).not.toContain("save mp4 42000");
-    expect(download.current.notice).toBeNull();
+    expect(download.current).toMatchObject({ notice: null, made: null });
   });
 
   it("does nothing with nothing to film", async () => {

@@ -46,6 +46,30 @@ export interface FilmPlan {
   spans: { from: number; to: number }[];
 }
 
+/** The picture nearest a moment of the film. */
+const nearest = (ms: number, fps: number): number => Math.round((ms * fps) / 1000);
+
+/** The flight into scene `index`, in milliseconds: 0 where the one before it cuts. */
+const flownMs = (scenes: readonly PlayerScene[], index: number, flightMs: FlightMs): number =>
+  scenes[index - 1]?.transition === "fly" ? flightMs(index - 1, index) : 0;
+
+/**
+ * How long the video is, in milliseconds: every picture of {@link planFilm} and its time,
+ * without making the list — for the panel, which says it each time the drawing changes.
+ */
+export function filmLengthMs(
+  scenes: readonly PlayerScene[],
+  fps: number,
+  flightMs: FlightMs,
+): number {
+  if (scenes.length === 0) return 0;
+  const whole = scenes.reduce(
+    (sum, scene, index) => sum + flownMs(scenes, index, flightMs) + scene.drawMs + scene.holdMs,
+    0,
+  );
+  return (Math.max(1, nearest(whole, fps)) * 1000) / fps;
+}
+
 /**
  * Every picture of the video.
  *
@@ -65,22 +89,18 @@ export function planFilm(
 ): FilmPlan {
   const shots: Shot[] = [];
   const spans: { from: number; to: number }[] = [];
-  /** The picture nearest a moment of the film. */
-  const nearest = (ms: number): number => Math.round((ms * fps) / 1000);
   let at = 0;
   scenes.forEach((scene, index) => {
-    if (scenes[index - 1]?.transition === "fly") {
-      const began = at;
-      const long = flightMs(index - 1, index);
-      at += long;
-      while (shots.length < nearest(at)) {
-        const way = ((shots.length * 1000) / fps - began) / long;
-        shots.push({ kind: "fly", index, at: Math.min(1, Math.max(0, way)) });
-      }
+    const long = flownMs(scenes, index, flightMs);
+    const began = at;
+    at += long;
+    while (shots.length < nearest(at, fps)) {
+      const way = ((shots.length * 1000) / fps - began) / long;
+      shots.push({ kind: "fly", index, at: Math.min(1, Math.max(0, way)) });
     }
     const from = shots.length;
     at += scene.drawMs + scene.holdMs;
-    while (shots.length < nearest(at)) {
+    while (shots.length < nearest(at, fps)) {
       shots.push({ kind: "scene", index, tMs: ((shots.length - from) * 1000) / fps });
     }
     spans.push({ from, to: shots.length });
@@ -90,6 +110,20 @@ export function planFilm(
     spans[0] = { from: 0, to: 1 };
   }
   return { shots, spans };
+}
+
+/** The engine's camera on a scene in a picture of so many pixels (`engine.filmFit`). */
+export interface FilmFits {
+  filmFit(frameId: string, width: number, height: number): CameraLike | null;
+}
+
+/** The camera on a scene in a picture of `size`; the board's corner for a frame that is gone. */
+export function filmFitOf(
+  engine: FilmFits,
+  frameId: string,
+  size: { width: number; height: number },
+): CameraLike {
+  return engine.filmFit(frameId, size.width, size.height) ?? { x: 0, y: 0, scale: 1 };
 }
 
 /** The flight into each scene from the one before it, worked out once each. */
