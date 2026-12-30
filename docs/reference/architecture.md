@@ -97,6 +97,9 @@ still be lost:
 - when an ordinary save was already on its way as the page left: the last write waits for
   that one's answer.
 
+A tab that has stopped (below, "Two builds of the app") writes the copy as it stops and not as
+it goes: either Reload waits for that write, ten seconds at most (`Board.svelte` › `saveLast`).
+
 This browser has those edits. The copy gets them when the same elements are next changed, and
 not before: the page that opens next takes this browser's drawing for what the copy holds,
 and reads "Shared copy saved". Putting a mark down before the write and sending everything

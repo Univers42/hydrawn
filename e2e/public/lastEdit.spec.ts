@@ -68,6 +68,15 @@ test("and so it is when the Reload of a part that is gone takes the page away", 
   const { board, slug } = await openApp(page);
   await drawAndSave(board);
   const link = await shareLive(page);
+  // Slower than the four seconds that Reload gives the page's files: the tab has stopped, so
+  // nothing sends the edit again as the page goes, and the Reload has to wait for this one.
+  await page.evaluate(() => {
+    const { encrypt } = SubtleCrypto.prototype;
+    SubtleCrypto.prototype.encrypt = async function (...args) {
+      await new Promise((done) => setTimeout(done, 6_000));
+      return encrypt.apply(this, args);
+    };
+  });
   await page.route(/\/ai\/aiHost\.ts(\?.*)?$/, (route) =>
     route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }),
   );

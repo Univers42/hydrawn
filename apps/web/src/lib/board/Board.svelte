@@ -439,19 +439,21 @@
   }
 
   function saveLast(): void {
+    // The online copy is not tried again: this browser has what it lacks, marked unsent.
+    // Its one try is waited for, because a tab that has stopped sends nothing as it goes.
+    const copied = online?.saveNow();
+    online?.dispose();
     if (refusedAsOlder) {
       saver.dispose();
       savingLast = false;
     } else {
       savingLast = true;
       const hung = new Promise<void>((resolve) => setTimeout(resolve, HOLD_MS));
-      void Promise.race([saver.finish(), hung]).finally(() => (savingLast = false));
+      void Promise.race([Promise.all([saver.finish(), copied]), hung]).finally(
+        () => (savingLast = false),
+      );
     }
     void drafts?.flush();
-    // The online copy is not tried again: this browser has what it lacks, marked unsent,
-    // and the next tab sends it.
-    void online?.saveNow();
-    online?.dispose();
   }
 
   /** The gate's word that this tab is older, which a Reload pressed on the board is not. */
