@@ -180,6 +180,24 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
   (`scene/draw_plan.rs`). Kept and not worked out again at play time so that **every
   machine draws the picture in the same order**: two browsers do not bring a picture
   down to the very same pixels, and would not read the very same plan.
+- **An SVG's plan is its own paths**, and nothing is traced
+  ([`images.md` › An SVG's own shapes](images.md#an-svgs-own-shapes)): each line along
+  itself, each colour's edge and then the colour, in the order the file has them. The
+  order departs from the file's in one way, and what is drawn from the paths in another,
+  both because what is uncovered is the **finished** picture, where the shapes already lie
+  over one another (`scene/svg_shapes.rs` › `SvgShapes::lines`):
+  - **a colour waits for everything that lies on it.** The sky is the first thing in most
+    files; laid in first it would show the whole landscape in one go. So a face is
+    outlined, its eyes are drawn, and it is coloured round them, and the sky comes last. The
+    three other orders keep to this too (`scene/draw_plan.rs` › `in_order`).
+  - **a line is drawn only where it is seen**: not behind a shape that hides it, and not
+    where a colour's edge is only the edge of the picture.
+
+  Two kinds of SVG are read as pixels are instead. **Line art written as outlines** — each
+  line a thin filled shape, as font and logo tools write it — would have a pen go round
+  both edges of every line; the tracer finds the middles. And more than 1,500 sub-paths is
+  no drawing.
+
 - **A line is drawn**, at an even speed along the whole of the pen's way: each thing's
   lines, then that thing's colours, then the next thing. A line of the plan is laid a
   quarter wider than the widest its mark was measured, and a pixel and a half more, so a

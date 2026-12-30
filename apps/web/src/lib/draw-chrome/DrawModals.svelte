@@ -68,6 +68,7 @@
     onFit,
     onOpenBoard,
     onPaletteRun,
+    onPicturesRead,
   }: {
     engine: DrawEngine | null;
     /** The canvas draws its ink for a dark sheet (`ink.ts`): an export is the dark picture. */
@@ -124,6 +125,8 @@
     onCopyStyles: () => void;
     /** Copy as a picture to the clipboard; the engine decides what, this reports how. */
     onCopyToClipboard: (format: ClipboardFormatName) => void;
+    /** Waits until no picture is still to be read for the lines it is drawn along. */
+    onPicturesRead?: () => Promise<void> | undefined;
     /** Shift+1, measured against the chrome where it is now. */
     onFit: () => void;
     /** The canvas menu's "Scenes…": the panel's board tab. */
@@ -161,7 +164,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if showExport}
-  <DrawExportModal {engine} {darkInk} onClose={() => (showExport = false)} />
+  <DrawExportModal {engine} {darkInk} {onPicturesRead} onClose={() => (showExport = false)} />
 {/if}
 
 {#if showMermaid}

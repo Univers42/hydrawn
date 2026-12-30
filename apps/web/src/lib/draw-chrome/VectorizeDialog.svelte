@@ -11,6 +11,9 @@
    * pen would draw it with and its colour areas — by the same worker, once, with nothing
    * to set (`docs/reference/vectorize.md` › "Drawn lines"). It has its own count and its
    * own preview, and it says what it could not turn into lines.
+   *
+   * **Use its own shapes** is offered first, and chosen, for an SVG whose document could be
+   * read (`svgShapes.ts`): nothing is traced for it, and the engine says what it comes to.
    */
   import { onMount } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -18,27 +21,33 @@
     TraceCancelled,
     TraceWorker,
     svgDataUrl,
+    type OwnShapes,
     type PlanResult,
     type TracePreset,
     type TraceResult,
   } from "@osionos/draw-engine/vectorize";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import { scaledToFit } from "./imageFile.ts";
-  import { planBitmap } from "./drawPlans.ts";
+  import { planBitmap, sizedBitmap } from "./drawPlans.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import { isSvg, readSvgShapes, type SvgReading } from "./svgShapes.ts";
   import {
     DIAL_RANGE,
-    INSERT_AS_OPTIONS,
     LINES_WORDS,
+    OWN_WORDS,
     PRESETS,
     TRACE_MAX_SIDE,
     VECTORIZE_LIMITS,
     dialApplies,
+    insertAsOptions,
     insertBlocker,
     linesBlocker,
     linesLine,
     linesNotes,
     overallProgress,
+    ownBlocker,
+    ownLine,
+    ownNotes,
     presetChoice,
     refusalMessage,
     statsLine,
@@ -84,15 +93,27 @@
   let planning = $state(false);
   const asLines = $derived(insertAs === "lines");
 
+  /** An SVG's own shapes, what they come to and a picture of them; none for a bitmap. */
+  let own = $state.raw<(SvgReading & { says: OwnShapes }) | null>(null);
+  let ownUrl = $state<string | null>(null);
+  const asOwn = $derived(insertAs === "own" && own !== null);
+  /** The two that are read as they are, with nothing to set. */
+  const noDials = $derived(asLines || asOwn);
+
   const blocker = $derived.by(() => {
+    if (asOwn) return own ? ownBlocker(own.says) : null;
     if (asLines) return plan ? linesBlocker(plan.stats) : null;
     return result ? insertBlocker(result.stats, insertAs, preset) : null;
   });
-  /** What the plan could not turn into lines. */
-  const notes = $derived(asLines && plan ? linesNotes(plan.stats) : []);
-  const busy = $derived(asLines ? planning : status === "tracing" || status === "loading");
+  /** What of the picture does not come through. */
+  const notes = $derived(
+    asOwn && own ? ownNotes(own.unread) : asLines && plan ? linesNotes(plan.stats) : [],
+  );
+  const busy = $derived(
+    !asOwn && (asLines ? planning : status === "tracing" || status === "loading"),
+  );
   const canInsert = $derived(
-    (asLines ? plan !== null && !planning : status === "ready" && result !== null) &&
+    (asOwn || (asLines ? plan !== null && !planning : status === "ready" && result !== null)) &&
       blocker === null &&
       !inserting &&
       engine !== null,
@@ -114,6 +135,8 @@
   /** Counts trace requests: only the newest one's result is shown. */
   let requested = 0;
   let closed = false;
+  /** Whether somebody has chosen how it is to be inserted: what was chosen already too. */
+  let picked = false;
 
   onMount(() => {
     // The card takes the focus and hands it back on close — `takeFocus`, and why it is
@@ -131,10 +154,25 @@
       bitmap?.close();
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       if (planUrl) URL.revokeObjectURL(planUrl);
+      if (ownUrl) URL.revokeObjectURL(ownUrl);
     };
   });
 
+  /** An SVG's own shapes, read off its document and chosen: they are what it is. */
+  async function readOwn(): Promise<void> {
+    const dataUrl = engine?.pictureOf(imageId);
+    if (!engine || !dataUrl || !isSvg(dataUrl)) return;
+    const read = await readSvgShapes(dataUrl).catch(() => null);
+    const says = read && engine.ownShapes(read.shapes);
+    if (!read || !says || closed) return;
+    own = { ...read, says };
+    ownUrl = URL.createObjectURL(new Blob([says.preview], { type: "image/svg+xml" }));
+    // Not under somebody who has already chosen, and not when there is nothing in it.
+    if (!picked && ownBlocker(says) === null) insertAs = "own";
+  }
+
   async function start(): Promise<void> {
+    void readOwn();
     try {
       bitmap = await loadBitmap();
     } catch {
@@ -201,10 +239,9 @@
       image.naturalHeight || Math.abs(element.height),
       TRACE_MAX_SIDE,
     );
-    return createImageBitmap(image, {
-      resizeWidth: Math.max(1, Math.round(size.width)),
-      resizeHeight: Math.max(1, Math.round(size.height)),
-      resizeQuality: "high",
+    return sizedBitmap(image, {
+      width: Math.max(1, Math.round(size.width)),
+      height: Math.max(1, Math.round(size.height)),
     });
   }
 
@@ -287,7 +324,9 @@
     try {
       const options = { keepOriginal, limits: VECTORIZE_LIMITS };
       let outcome;
-      if (insertAs === "lines") {
+      if (asOwn && own) {
+        outcome = engine.vectorizeImage(imageId, { as: "own", shapes: own.shapes }, options);
+      } else if (insertAs === "lines") {
         outcome = engine.vectorizeImage(
           imageId,
           { as: "lines", lines: await (await linesWorker()).lines() },
@@ -318,7 +357,10 @@
     }
   }
 
+  const shownUrl = $derived(asOwn ? ownUrl : asLines ? planUrl : previewUrl);
+
   const statusText = $derived.by(() => {
+    if (asOwn && own) return ownLine(own.says);
     if (status === "loading") return "Reading the picture…";
     if (asLines) {
       if (planning) return `${LINES_WORDS.reading}…`;
@@ -339,10 +381,12 @@
     </div>
 
     <div class="preview" aria-busy={busy}>
-      {#if asLines ? planUrl : previewUrl}
-        <img src={asLines ? planUrl : previewUrl} alt="Preview of the trace" />
+      {#if shownUrl}
+        <img src={shownUrl} alt="Preview of the trace" />
       {/if}
-      {#if asLines && planning}
+      {#if asOwn}
+        <!-- Nothing is traced for these. -->
+      {:else if asLines && planning}
         <!-- Reading the lines is one pass with no stages to report: the bar only runs. -->
         <div class="working">
           <progress aria-label="Tracing progress"></progress>
@@ -364,7 +408,7 @@
     </div>
 
     <p class="stats" role="status" aria-live="polite">{statusText}</p>
-    {#if blocker && (asLines || status === "ready")}
+    {#if blocker && (noDials || status === "ready")}
       <p class="warning" role="alert">{blocker}</p>
     {/if}
     {#if notes.length > 0}
@@ -374,13 +418,14 @@
         {/each}
       </ul>
     {/if}
-    {#if problem}
+    <!-- A trace that failed is nothing to somebody who is not asking for one. -->
+    {#if problem && !(asOwn && status === "failed")}
       <p class="error" role="alert">{problem}</p>
     {/if}
 
     <div class="controls">
-      <!-- The presets and the sliders set the traced regions; drawn lines have none. -->
-      <div class="dials" class:off={asLines} inert={asLines}>
+      <!-- The presets and the sliders set the traced regions; the other two have none. -->
+      <div class="dials" class:off={noDials} inert={noDials}>
         <InspectorSegmented
           options={PRESETS.map((choice) => ({ label: choice.label, value: choice.preset }))}
           value={preset}
@@ -388,13 +433,13 @@
           onPick={(value) => pickPreset(value as TracePreset)}
         />
       </div>
-      {#if asLines}
-        <p class="stats">{LINES_WORDS.noDials}</p>
+      {#if noDials}
+        <p class="stats">{asOwn ? OWN_WORDS.noDials : LINES_WORDS.noDials}</p>
       {/if}
 
       {#each SLIDERS as slider (slider.dial)}
         {@const range = DIAL_RANGE[slider.dial]}
-        {@const applies = !asLines && dialApplies(preset, slider.dial)}
+        {@const applies = !noDials && dialApplies(preset, slider.dial)}
         <label class="slider" class:off={!applies}>
           <span class="name">{slider.label}</span>
           <span class="end" aria-hidden="true">{slider.less}</span>
@@ -414,13 +459,14 @@
 
       <fieldset>
         <legend>Insert as</legend>
-        {#each INSERT_AS_OPTIONS as option (option.value)}
+        {#each insertAsOptions(own !== null) as option (option.value)}
           <label>
             <input
               type="radio"
               name="vectorize-as"
               value={option.value}
               checked={insertAs === option.value}
+              onclick={() => (picked = true)}
               onchange={() => pickInsertAs(option.value)}
             />
             {option.label}
@@ -494,6 +540,8 @@
   .preview {
     position: relative;
     display: grid;
+    /* Its one cell is the box and no taller, or a picture taller than it is cut off. */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     height: 13rem;
     border: 1px solid var(--line);

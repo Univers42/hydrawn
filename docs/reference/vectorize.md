@@ -6,10 +6,12 @@ where the image was, as one of:
 - **editable shapes** (the default) — every traced region a filled, closed line, all of them
   in one new group;
 - **one vector picture** — a single image element whose picture is the trace as an SVG,
-  which stays sharp however far the board is zoomed; or
+  which stays sharp however far the board is zoomed;
 - **drawn lines** — the lines a pen would have drawn the picture with, each a freehand
   stroke as wide as the line was, over its colours as filled shapes, in the order a hand
-  would draw them: [The line plan](#the-line-plan), [Drawn lines](#drawn-lines).
+  would draw them: [The line plan](#the-line-plan), [Drawn lines](#drawn-lines); or
+- **its own shapes** — an SVG only, and then the first choice and the one the dialog opens
+  on: the paths it is made of, with nothing traced: [Its own shapes](#its-own-shapes).
 
 Whichever it is, it is one engine call and one step of history: one undo takes the trace away
 and gives the image back. Confidence markers as in the other references: **VERIFIED**
@@ -216,8 +218,48 @@ exported as a picture at 2×, read at 1024 px (1.65 px a unit), and inserted as 
 | width back, the mean along the line      | 3.96 to 4.03 for 4, 5.00 for 5, 5.95 and 5.96 for 6                            |
 | points                                   | 2 to 62 a line: 4 for the flat one, 51 for the wave's 47, 62 for the ring's 49 |
 
-The corner came back 4.04 wide for 5 (3.15 to 5.12 along it): the board itself draws a
-five-point stroke thinner into a right angle, and the plan measured what was drawn.
+The corner came back 4.04 wide for 5 (3.15 to 5.12 along it), and the plan had measured
+what was drawn: the board then thinned such a stroke into a right angle. Since 2026-12-30
+it does not (`drawing.md` › "How wide a pressure is"); this figure was not taken again.
+
+## Its own shapes
+
+**A fresh design, 2026-12-29; no oracle.** `DrawEngine.vectorizeImage(id, { as: "own",
+shapes }, options)` → `vectorize_to_own_shapes` (`engine/vectorize.rs`), from what
+`svgShapes.ts` read off the document ([`images.md` › An SVG's own
+shapes](images.md#an-svgs-own-shapes)). One step, where the picture was — placed, turned
+and mirrored as a trace is.
+
+- **A line is a freehand stroke of one width**: every pressure 1, which is exactly
+  `strokeWidth` from end to end (`drawing.md` › "A stroke carries its own width").
+  - The board's pen has round ends. A line with flat ones (`stroke-linecap: butt`, what
+    nothing said means) stops half its width short, so its ink ends where it did.
+  - Its corners are held by two points close beside each, and a stroke that carries its
+    own width **is as wide going into a corner as along its runs**: its two sides meet as a
+    mitre does, no further out than twice the half-width (`freehand.rs` › `sides`). Until
+    this it thinned into every corner, drawn lines included.
+- **A colour is a closed filled shape, and a line round it is that shape's own**: a
+  freehand loop, coloured in — one thing to pick up, and drawn line first, then colour.
+  Under a line thinner than a unit and a half (`LINE_HIDES_ITS_FILL`) it is two things, a
+  filled `line` and a stroke over it, because a freehand loop's colour is laid along a
+  curve that strays three quarters of a unit from its points.
+- **Holes** are cut in along a line of no width, by the rule the shape says (`nonzero` or
+  `evenodd`); parts that stand apart are a shape each (`svg_shapes.rs` › `filled_rings`).
+- **A broken line is its dashes**, each a stroke, in a group of their own. A freehand
+  stroke has no dashes, and the board's dashes on a `line` are of one length whatever the
+  picture's were: tried first, and a 10-long dash 4 wide came back as a row of squares.
+- **Its groups are kept**, inside the one new group. A `<g>` that holds a single thing, or
+  everything its own group holds, says nothing and is dropped — design programs wrap every
+  file in two or three (`kept_groups`).
+- **What sticks out of the picture is cut off** at its edge, as the picture cuts it.
+- **The dialog** traces nothing for it. It shows the engine's own picture of what would be
+  made (`ownShapes`), how many lines and filled shapes, and under _What is not kept_ each
+  kind of thing that was not understood and how many (`vectorize.ts` › `ownNotes`). Every
+  word is in `OWN_WORDS`, with `OWN_WORDS_FR` beside it.
+
+What it is held to is `e2e/svgPicture.spec.ts`: the sun of a picture shown at twice its
+size is six wide and within a unit of its place, and after the insert fewer than six
+pixels in a thousand of the whole picture are plainly another colour.
 
 ## What it was tried on
 
@@ -361,19 +403,27 @@ reported: it can paint before the SVG has decoded.
 
 ## Tests
 
-| suite                                             | what                                                                                                                                                                                                             |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine/crates/draw-trace/tests/trace.rs`         | flattening, holes, caps, flat rings, stats (+ config unit tests)                                                                                                                                                 |
-| `engine/crates/draw-engine/tests/ci_vectorize.rs` | mapping, elements, stacking, groups, history, bindings, every refusal                                                                                                                                            |
-| `apps/web/.../vectorize.test.ts`, `menu.test.ts`  | presets, slider maps, caps, messages, the one menu/palette declaration, and the scan that fails on a second copy of the label                                                                                    |
-| `apps/web/.../commandPalette.test.ts:509`         | that the palette's Vectorize command is that same row — same label, same image id, offered in the five selection cases the menu offers it in                                                                     |
-| `e2e/vectorize.spec.ts`                           | both modes end to end, autosave, undo, the zoom sharpness; drawn lines through the dialog, chalk on its board, the round trip of eight strokes                                                                   |
-| `engine/crates/draw-trace/tests/plan.rs`          | the line plan on drawn sheets: five marks where they were and as wide, widths between pixels, a cross, light on dark, a scan, a photograph, the order, the ground, the flat form (+ unit tests beside each step) |
-| `engine/crates/draw-engine/tests/ci_draw_plan.rs` | the plan kept on a picture, the uncovering, and `vectorize_to_lines`: strokes with their widths over filled shapes, the ground under them, turned and mirrored, every refusal                                    |
-| `apps/web/.../drawPlans.test.ts`                  | `planSize`, and the maker that reads the plans a scene needs                                                                                                                                                     |
+| suite                                              | what                                                                                                                                                                                                             |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine/crates/draw-trace/tests/trace.rs`          | flattening, holes, caps, flat rings, stats (+ config unit tests)                                                                                                                                                 |
+| `engine/crates/draw-engine/tests/ci_vectorize.rs`  | mapping, elements, stacking, groups, history, bindings, every refusal                                                                                                                                            |
+| `apps/web/.../vectorize.test.ts`, `menu.test.ts`   | presets, slider maps, caps, messages, the one menu/palette declaration, and the scan that fails on a second copy of the label                                                                                    |
+| `apps/web/.../commandPalette.test.ts:509`          | that the palette's Vectorize command is that same row — same label, same image id, offered in the five selection cases the menu offers it in                                                                     |
+| `e2e/vectorize.spec.ts`                            | both modes end to end, autosave, undo, the zoom sharpness; drawn lines through the dialog, chalk on its board, the round trip of eight strokes                                                                   |
+| `engine/crates/draw-trace/tests/plan.rs`           | the line plan on drawn sheets: five marks where they were and as wide, widths between pixels, a cross, light on dark, a scan, a photograph, the order, the ground, the flat form (+ unit tests beside each step) |
+| `engine/crates/draw-engine/tests/ci_draw_plan.rs`  | the plan kept on a picture, the uncovering, and `vectorize_to_lines`: strokes with their widths over filled shapes, the ground under them, turned and mirrored, every refusal                                    |
+| `apps/web/.../drawPlans.test.ts`                   | `planSize`, and the maker that reads the plans a scene needs: an SVG's own shapes first, its pixels when the engine says so                                                                                      |
+| `engine/crates/draw-engine/tests/ci_svg_shapes.rs` | path data, the way a pen goes through an SVG's shapes, and what they are on the board                                                                                                                            |
+| `e2e/svgPicture.spec.ts`                           | an SVG drawn in, read safely, turned into its own shapes; a scene as an SVG that draws itself                                                                                                                    |
 
 ## Known limits
 
+- **Its own shapes: an outer corner sharper than sixty degrees is cut short**, and every
+  corner is a mitre, whatever `stroke-linejoin` said.
+- **Its own shapes: sub-paths that cross each other** are taken as standing apart or one
+  inside the other. A self-crossing star filled even-odd keeps its middle.
+- **Its own shapes: a line widened unevenly** — a group stretched one way — is of one width,
+  the mean of the two.
 - **Drawn lines: writing under about ten pixels high is not read**, and neither is a line
   under two pixels wide — it thins to dashes. A small picture is read at twice its size,
   which helps and does not cure it (13 above).
