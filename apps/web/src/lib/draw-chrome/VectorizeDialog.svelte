@@ -59,10 +59,13 @@
   let {
     engine,
     imageId,
+    onDark = false,
     onClose,
   }: {
     engine: DrawEngine | null;
     imageId: string;
+    /** The board's sheet is dark, and a colour on it is painted as it is stored. */
+    onDark?: boolean;
     onClose: () => void;
   } = $props();
 
@@ -106,9 +109,13 @@
     return result ? insertBlocker(result.stats, insertAs, preset) : null;
   });
   /** What of the picture does not come through. */
-  const notes = $derived(
-    asOwn && own ? ownNotes(own.unread) : asLines && plan ? linesNotes(plan.stats) : [],
-  );
+  const notes = $derived.by(() => {
+    if (asOwn && own) {
+      const dark = onDark && own.says.lines > 0 ? [LINES_WORDS.dark] : [];
+      return [...dark, ...ownNotes(own.unread)];
+    }
+    return asLines && plan ? linesNotes(plan.stats, LINES_WORDS, onDark) : [];
+  });
   const busy = $derived(
     !asOwn && (asLines ? planning : status === "tracing" || status === "loading"),
   );
@@ -459,19 +466,22 @@
 
       <fieldset>
         <legend>Insert as</legend>
-        {#each insertAsOptions(own !== null) as option (option.value)}
-          <label>
-            <input
-              type="radio"
-              name="vectorize-as"
-              value={option.value}
-              checked={insertAs === option.value}
-              onclick={() => (picked = true)}
-              onchange={() => pickInsertAs(option.value)}
-            />
-            {option.label}
-          </label>
-        {/each}
+        <!-- A line that wraps starts under the first choice, not under the name of them. -->
+        <div class="choices">
+          {#each insertAsOptions(own !== null) as option (option.value)}
+            <label>
+              <input
+                type="radio"
+                name="vectorize-as"
+                value={option.value}
+                checked={insertAs === option.value}
+                onclick={() => (picked = true)}
+                onchange={() => pickInsertAs(option.value)}
+              />
+              {option.label}
+            </label>
+          {/each}
+        </div>
       </fieldset>
 
       <label class="check">
@@ -633,15 +643,20 @@
 
   fieldset {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem 1rem;
     margin: 0;
     padding: 0;
     border: none;
   }
 
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 1rem;
+    min-width: 0;
+  }
   legend {
     float: left;
+    flex: none;
     width: 5.5rem;
     padding: 0;
   }

@@ -71,6 +71,7 @@
     motionHasAmount,
     motionRowNames,
     motionRows,
+    putInScene,
     readMove,
     readNumber,
     readSeconds,
@@ -549,6 +550,11 @@
   {/if}
   {#if note}
     <p class="hint note" role="note">{note}</p>
+    {#if enter.scene === null}
+      <button type="button" class="put" onmousedown={hold} onclick={() => run(putInScene)}>
+        {WORDS.wrap}
+      </button>
+    {/if}
   {/if}
 
   <!--
@@ -1302,6 +1308,30 @@
     border-radius: 6px;
     background: var(--accent-subtle);
     color: var(--ink);
+  }
+
+  .note:has(+ .put) {
+    margin-bottom: 6px;
+  }
+
+  .put {
+    width: 100%;
+    min-height: 28px;
+    margin-bottom: 12px;
+    padding: 0 8px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--accent);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .put:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .says {

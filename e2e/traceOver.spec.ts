@@ -557,6 +557,8 @@ test("no film has it, nor a recording of the board", async ({ page }) => {
   // The board as she works on it, recorded: her own Show is chosen all through. The pen,
   // since a drag of Select draws a box with a colour of its own.
   await pickTool(page, "Draw");
+  // The pen's own look goes ahead of the board tab until that is asked for again.
+  await boardPanel(page).getByRole("tab", { name: "Board" }).click();
   await boardPanel(page).getByRole("button", { name: "Record the board" }).click();
   const pill = page.getByRole("status", { name: /^Recording, / });
   await expect(pill).toBeVisible();

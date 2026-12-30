@@ -205,7 +205,8 @@ under a newer stamp, which wins the merge. So builds are counted — `FORMAT`, i
 **A release that adds a field to `element.ts`, or a word one may hold, raises `FORMAT` by
 one**, and `packages/contract/tests/format.test.ts` is red until it has. **Never lower it, a
 revert included**: the API refuses every save below a board's number, and no reload brings an
-older build nearer to it. Take back the feature and keep the number.
+older build nearer to it. Take back the feature and keep the number. What each number added
+is listed beside it.
 
 | where two builds meet | what happens                                                                                                                                                                                                                                                                                     | in                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |

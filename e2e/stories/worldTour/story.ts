@@ -52,6 +52,8 @@ const POP = { kind: "pop" } as const;
 const POP_WITH = { kind: "pop", with: true } as const;
 /** Raised from below, piece by piece, slowly enough to see each stone go on. */
 const BUILD = { kind: "build", speed: "slow" } as const;
+/** One after another on a beat, each simply there: a list being told off. */
+const COUNTED = { kind: "pieces", speed: "slow" } as const;
 const DROP = { kind: "drop" } as const;
 const DROP_WITH = { kind: "drop", with: true } as const;
 /** Uncovered by a scribble, as a scratch card is. */
@@ -287,9 +289,10 @@ function world(): StoryElement[] {
       pen.route(leg, { stroke: "#868e96", width: 22, ...(index === 0 ? { enter: SLOW } : {}) }),
     );
   });
-  // A name over each stop, popped onto the sheet. Well above it: the camera fits a scene
-  // with what is round it dimmed in the margins, and on a window taller than the scene a
-  // name just over the frame was in the film as a caption nobody wrote.
+  // A name over each stop, cut in one at a beat: one, two, three, four, five, in the order
+  // the two of them go there. Well above it: the camera fits a scene with what is round it
+  // dimmed in the margins, and on a window taller than the scene a name just over the frame
+  // was in the film as a caption nobody wrote.
   const NAME_ABOVE = 400;
   const names: [Stop, string][] = [
     ["home", "1. Home"],
@@ -298,12 +301,15 @@ function world(): StoryElement[] {
     ["japan", "4. Japan"],
     ["brazil", "5. Brazil"],
   ];
-  names.forEach(([stop, name], index) => {
-    pen.write(STOPS[stop].x + 20, STOPS[stop].y - NAME_ABOVE, name, 110, {
-      stroke: "#1971c2",
-      enter: index === 0 ? POP : POP_WITH,
-    });
-  });
+  pen.together(
+    "names",
+    () => {
+      for (const [stop, name] of names) {
+        pen.write(STOPS[stop].x + 20, STOPS[stop].y - NAME_ABOVE, name, 110, { stroke: "#1971c2" });
+      }
+    },
+    COUNTED,
+  );
   return pen.elements;
 }
 

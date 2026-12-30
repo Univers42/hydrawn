@@ -775,7 +775,7 @@ describe("the command palette prints this registry's own text", () => {
     // Everything selected and every panel row shown, so every element command is printed.
     selection: {
       can: new Proxy({} as ShapeActions, { get: () => true }),
-      element: { locked: false, multi: true, grouped: false, vectorizeId: null },
+      element: { locked: false, multi: true, grouped: false, vectorizeId: null, wrapFrame: true },
       switchable: true,
     },
     run: () => {},

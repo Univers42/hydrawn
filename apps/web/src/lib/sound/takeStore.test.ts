@@ -29,7 +29,7 @@ describe("idbTakeStore", () => {
     await store.keep(take("t2", "two"));
     await store.keep(take("t3", "one"));
     const kept = await store.all("drawing");
-    expect(kept.map((each) => each.id).sort()).toEqual(["t2", "t3"]);
+    expect(kept.map((each) => each.id).sort((a, b) => a.localeCompare(b))).toEqual(["t2", "t3"]);
     expect(kept.find((each) => each.id === "t3")?.sound).toBe("data:audio/webm;base64,t3");
   });
 

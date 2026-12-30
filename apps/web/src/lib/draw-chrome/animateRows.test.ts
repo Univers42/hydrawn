@@ -46,6 +46,7 @@ import {
   readSeconds,
   readSize,
   saysGoingNowhere,
+  putInScene,
   sceneNote,
   sceneToPlay,
   seconds,
@@ -460,5 +461,28 @@ describe("the scene it is in", () => {
     expect(sceneNote("frame-1")).toBeNull();
     expect(sceneNote(null)).toBe("Only things in a scene are animated. Put a frame around it.");
     expect(sceneNote("mixed")).toBe("These are not all in one scene: each plays with its own.");
+  });
+
+  it("can be made for it, and what it was asked for stays selected", () => {
+    const calls: string[] = [];
+    const board = (made: string | null) => ({
+      getSelection: () => ["picture"],
+      wrapSelectionInFrame: () => {
+        calls.push("wrap");
+        return made;
+      },
+      select: (ids: string[]) => calls.push(`select ${ids.join()}`),
+    });
+    putInScene(board("frame-1"));
+    expect(calls).toEqual(["wrap", "select picture"]);
+    calls.length = 0;
+    putInScene(board(null));
+    expect(calls, "nothing was wrapped: nothing is selected again").toEqual(["wrap"]);
+  });
+
+  it("names its own button where it says how a scene comes to hold something", () => {
+    for (const words of [ANIMATE_WORDS_EN, ANIMATE_WORDS_FR]) {
+      expect(words.scene.empty).toContain(words.wrap);
+    }
   });
 });

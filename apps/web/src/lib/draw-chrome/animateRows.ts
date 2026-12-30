@@ -23,6 +23,7 @@ import {
   type MotionAmount,
   type MotionKind,
 } from "@osionos/draw-engine/types";
+import type { DrawEngine } from "@osionos/draw-engine/engine";
 import {
   ANIMATE_WORDS,
   type AnimateWords,
@@ -418,6 +419,18 @@ export function sceneNote(scene: EnterFacts["scene"]): string | null {
   if (scene === null) return ANIMATE_WORDS.noScene;
   if (scene === "mixed") return ANIMATE_WORDS.scenes;
   return null;
+}
+
+/**
+ * Puts what is selected in a scene of its own — a frame round it, holding it — and leaves
+ * it selected, so the rows it was pressed in are the rows it goes on being set in. The
+ * frame's size is the engine's (`wrapSelectionInFrame`), and it is one step.
+ */
+export function putInScene(
+  engine: Pick<DrawEngine, "getSelection" | "wrapSelectionInFrame" | "select">,
+): void {
+  const selected = engine.getSelection();
+  if (engine.wrapSelectionInFrame() !== null) engine.select(selected);
 }
 
 /** The scene "Play this scene" plays: the one frame all of the selection is in. */

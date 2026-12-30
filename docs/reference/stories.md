@@ -24,9 +24,9 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
 
 ## The story: "Mia & Pip go around the world"
 
-Seven scenes on one sheet, a little under a minute: the scenes are 46.1 seconds by the
-engine's own plan (`scenePlan()`), and the player took 54.4 with the camera's six flights,
-timed in the browser the specs run in. The first scene is the whole sheet — a title and the
+Seven scenes on one sheet, a little under a minute: the scenes are 46.4 seconds by the
+engine's own plan (`scenePlan()`), and the camera's six flights come on top — 8.3 more when
+the player was timed in the browser the specs run in. The first scene is the whole sheet — a title and the
 route — each country is a scene somewhere on it that the camera flies into, and the last
 pulls back to show every stop drawn. Scenes not reached yet are blank paper while it plays,
 which is what makes the overview work.
@@ -39,18 +39,18 @@ stroke in its turn — and ran two minutes, slow. So one episode of the series
 taken apart at five frames a second, in a scratch folder and nowhere else, and this is
 what it does:
 
-|                         | the episode                                   | the story as first cut      | now                                                      |
-| ----------------------- | --------------------------------------------- | --------------------------- | -------------------------------------------------------- |
-| a scene                 | about 14, of 4 to 8 s each                    | 7, of 18 to 25 s            | 7: five of 6 to 9 s, between a 3 s opening and a 5 s end |
-| building it             | 1 to 2 s                                      | 15 to 20 s                  | 4 to 6 s for those five; 2 s and 1 s for the two ends    |
-| holding it              | 3 to 6 s, the voice over it                   | 2.6 s                       | 2.4 s                                                    |
-| one drawing arrives in  | 0.2 to 0.5 s, line and colour together        | up to 6 s, stroke by stroke | 0.45 s, as one group                                     |
-| a held scene            | alive: something in it moves                  | still                       | alive: loops, and things that happen once and stay       |
-| a figure                | a new drawing for each pose                   | one stiff piece             | jointed: parts pinned to parts, a mouth, eyes that blink |
-| getting somewhere       | a cut: she is there in the next drawing       | nobody goes anywhere        | once, she walks: to her mark in Japan, and stops there   |
-| the drawing on the page | a vignette a third of the frame, on white     | the whole frame             | two thirds of the page, on white                         |
-| what is written         | a keyword in red capitals, a word in a bubble | whole sentences             | a keyword, a word or two                                 |
-| between scenes          | a cut to a clean page                         | a flight                    | a flight (the sheet is the point here)                   |
+|                         | the episode                                   | the story as first cut      | now                                                        |
+| ----------------------- | --------------------------------------------- | --------------------------- | ---------------------------------------------------------- |
+| a scene                 | about 14, of 4 to 8 s each                    | 7, of 18 to 25 s            | 7: five of 6 to 9 s, between a 3.5 s opening and a 5 s end |
+| building it             | 1 to 2 s                                      | 15 to 20 s                  | 4 to 6 s for those five; 2.3 s and 1 s for the two ends    |
+| holding it              | 3 to 6 s, the voice over it                   | 2.6 s                       | 2.4 s                                                      |
+| one drawing arrives in  | 0.2 to 0.5 s, line and colour together        | up to 6 s, stroke by stroke | 0.45 s, as one group                                       |
+| a held scene            | alive: something in it moves                  | still                       | alive: loops, and things that happen once and stay         |
+| a figure                | a new drawing for each pose                   | one stiff piece             | jointed: parts pinned to parts, a mouth, eyes that blink   |
+| getting somewhere       | a cut: she is there in the next drawing       | nobody goes anywhere        | once, she walks: to her mark in Japan, and stops there     |
+| the drawing on the page | a vignette a third of the frame, on white     | the whole frame             | two thirds of the page, on white                           |
+| what is written         | a keyword in red capitals, a word in a bubble | whole sentences             | a keyword, a word or two                                   |
+| between scenes          | a cut to a clean page                         | a flight                    | a flight (the sheet is the point here)                     |
 
 Three things followed in the app, not only in this story: the engine's default pace is
 the episode's, a group is one entrance, and a wash is laid in from the first moment
@@ -87,6 +87,19 @@ lowest first and the cap last, each a lit block and the block of the side in sha
 group that enters with Build. Twelve stones rise into place one after another in two
 seconds. The smaller pyramid is dropped in, its two faces at the same moment. And in France
 the line that says how tall the tower is is **scratched** out from under a scribble.
+
+**The five names over the stops are told off**: "1. Home", "2. France"… are one group that
+enters **In pieces**, slowly, so one is simply there every 162 ms in the order of the way
+round (`playback.md` › "Cut in, in pieces, uncovered"). They used to pop onto the sheet all
+at once, which said nothing about an order. It is the one thing here that is cut in; the
+rest is drawn, as the series is.
+
+**No hand draws it, and no scene is in steps.** What draws a film is the film's and not one
+scene's (`hand.md` › "The choice"), so it is all seven or none; and a film with a hand is
+slower by the hand's way from thing to thing, while what happens here once — the head that
+lands on the cap, the bow — is counted in milliseconds from when a thing arrived. A step
+would bring everything in a scene onto the beat but not the loops and the acts, which this
+story is made of.
 
 ### What happens once
 
@@ -203,7 +216,8 @@ laid out by the engine, and what the engine exports for that board is the story'
 `e2e/stories/worldTour.spec.ts` holds what a script cannot be trusted with: the scenes in
 order, nothing outside a scene told to move or given a joint, every coloured stroke a closed
 loop, a group's motion the same on every member of it, a held Brazil that is another picture
-a quarter of a second later, a pyramid whose first stone is laid before its cap, a played
+a quarter of a second later, a pyramid whose first stone is laid before its cap, the five
+names whole one after another and in order, a played
 overview with no stop drawn on it yet, and **the file in the repository being the one the
 script makes today**.
 
@@ -257,7 +271,9 @@ asks what is on screen of where a thing was **drawn** (27,151 pixels of her are 
 her legs, an arm, half her face) and by a painter that does the same while the camera
 moves.
 
-**Nothing the panel cannot write.** Some values of a rig are picked and not typed: a
+**Nothing the panel cannot write.** Every entrance, side, order and speed, a stay, a scene's
+step, its entrance and what draws the film are one the rows offer or a number their fields
+take (`noRowWrites`). Some values of a rig are picked and not typed: a
 motion off the first beat is on the other one (`offset` 0.5); a pinned thing trails not
 at all, a little (120 ms) or a lot (260 ms); a line bends along its length or not at all
 (`stiff`, said or left out); and a motion runs all the while or only while its thing is
@@ -291,8 +307,8 @@ and add the story to `STORIES`. Or have an AI draw one: a closed `freedraw` with
 ## Tests
 
 - `stories/index.test.ts` — each story is a valid `.osidraw` that the schema strips nothing
-  from, its scenes numbered on the path, something in it entering its own way, a picture
-  under `static/stories/`.
+  from, its scenes numbered on the path, something in it entering its own way, no value a
+  row of the panel cannot write, a picture under `static/stories/`.
 - `stories/open.test.ts` — a new board named after it, no other touched, a fresh copy each
   time, nothing made when it cannot be loaded.
 - `e2e/public/stories.spec.ts` — in the public build: a drawing called "hello" is made,

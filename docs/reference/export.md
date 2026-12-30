@@ -628,10 +628,14 @@ it**, so it plays in an `<img>`, where an SVG runs none.
 | Draw, a text                        | a `<tspan>` a letter, hidden until its turn; in a spaced text, inside the `<tspan x>` that places it                                              |
 | Draw, a picture                     | masked by its plan's lines and colours, or by the scribble                                                                                        |
 | Fade, Pop, Build, Drop, Slide, Grow | an opacity and a transform, in sixteen straight steps                                                                                             |
-| Scribbled in, Uncovered             | one clip for the group, the player's nine passes or its one edge                                                                                  |
+| Scribbled in, Uncovered             | one clip for the group, one path in it: the player's nine passes or its one edge                                                                  |
 | At once, Bit by bit, Leaves after   | hidden until its turn; hidden again for good once it leaves                                                                                       |
 
 In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
+
+**The hand that draws it is in it** when the film has one ([`hand.md`](hand.md)): its
+strokes once for the marker and once for the rubber, moved and turned by a place written
+every 20 ms and at each corner between, the marker's ink changed by `color`. It is hidden in the file at rest.
 
 **What does not carry**, and stands at rest in the file: what loops
 ([`motion.md`](motion.md)), what a thing does once it has arrived ([`rig.md`](rig.md)), the
@@ -662,6 +666,13 @@ camera, the voice, and every other scene. The dialog says so under the card.
   text's letters are laid out by the reader's text engine one `<tspan>` each, so a
   ligature may come apart. There is no reduced-motion form: SMIL cannot ask, and the page
   that shows the file can.
+
+## Out of the browser, end to end
+
+`e2e/drawItIn.spec.ts` takes both files as a person does, from a picture brought in to the
+downloads, and looks at what is in them (`e2e/exports.ts`: `exportedVideo`,
+`exportedSceneSvg`, and `momentsOf`, which says of each picture how much of the finished one
+is there and how much is there that is not in it — the hand).
 
 ## What is not here yet
 
