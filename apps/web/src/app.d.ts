@@ -4,6 +4,14 @@ declare global {
     // and talk to the API from the browser.
   }
 
+  interface Window {
+    /**
+     * `app.html`'s: loads the page again a few times, and gives the sentence it shows.
+     * Without `anyway`, only while nothing of the app is on the page.
+     */
+    hydrawnStartAgain?: (anyway: boolean) => string;
+  }
+
   interface ImportMetaEnv {
     /** "server" (default, Docker), "browser" (public build) or "osionos" (framed by osionos).
      *  Folded in by vite.config.ts. */

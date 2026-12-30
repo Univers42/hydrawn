@@ -1,0 +1,78 @@
+/**
+ * A file of the app that could not be loaded, as each browser says it.
+ *
+ * For a few seconds after a release the site can serve a page before the files it names,
+ * and a tab left open across one names files that are gone. Either way the site answers
+ * with the page itself: the browser is handed HTML where it asked for a module. SvelteKit
+ * catches that for the file of a page and shows "500 Internal Error", which nothing looks
+ * at again. `app.html` knows how to look again, and how to stop.
+ *
+ * The sentences are the browsers' own, and Vite's for a stylesheet (`startAgain.test.ts`).
+ * The bare word "module" is not enough: it is in an address somebody typed (`Not found:
+ * /modules/42`) and in what a browser says of a fault of ours ("The requested module …
+ * doesn't provide an export named"). A browser that words a missing file another way gets
+ * the error page, with its button. `app.html` reads its own misses by the same pattern.
+ */
+export const MISSING_FILE = /dynamically imported module|module script|Unable to preload CSS/i;
+
+export function isMissingFile(error: unknown): boolean {
+  const said = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return MISSING_FILE.test(said);
+}
+
+/** What the page needs of the window: `app.html`'s lines, and whether there is a network. */
+interface World {
+  /**
+   * Loads the page again a few times, saying so, and gives the sentence it shows. Without
+   * `anyway` it does that only while nothing of the app is on the page.
+   */
+  hydrawnStartAgain?: (anyway: boolean) => string;
+  navigator?: { onLine?: boolean };
+}
+
+/** What a page threw while it loaded, as SvelteKit hands it to `handleError`. */
+export interface Thrown {
+  error: unknown;
+  status: number;
+  /**
+   * The page is on its way to another one: a link was followed. A link the pointer only
+   * rests on is fetched ahead and reported the same way, and nobody asked for that page.
+   */
+  going: boolean;
+}
+
+/** What is said of a page that broke for any other reason (`routes/+error.svelte`). */
+export const COULD_NOT_OPEN = "This page could not open.";
+
+/**
+ * Has the page looked for again when what was thrown is a file that was not there: the
+ * sentence shown meanwhile, or `null` when it is another error, when there is nothing to
+ * look with, or when looking again would lose more than it finds:
+ *
+ * - an address that is no page is a 404 whatever its words;
+ * - with no network a reload swaps the page for the browser's own "you are offline";
+ * - a page that is up and was not asked to go anywhere stays.
+ */
+export function startAgainIfMissing(
+  { error, status, going }: Thrown,
+  world: World | undefined = typeof window === "undefined" ? undefined : window,
+): string | null {
+  if (status === 404 || !isMissingFile(error)) return null;
+  if (world?.navigator?.onLine === false) return null;
+  return world?.hydrawnStartAgain?.(going) || null;
+}
+
+/**
+ * The message of what a page threw (`hooks.client.ts`): the sentence shown while the page
+ * looks again, or that it could not open — and then the error is logged, as SvelteKit's own
+ * hook would have.
+ */
+export function saidOf(
+  thrown: Thrown,
+  world?: World,
+  log: (error: unknown) => void = console.error,
+): { message: string } {
+  const arriving = startAgainIfMissing(thrown, world);
+  if (arriving === null) log(thrown.error);
+  return { message: arriving ?? COULD_NOT_OPEN };
+}
