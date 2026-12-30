@@ -51,6 +51,7 @@ export interface BrowserVoice {
   /**
    * What is played from now on, as a stream to be recorded, `microphone` with it when
    * there is one. Heard as before too. Its own track ends when the recorder stops it.
+   * It is never without samples: where nothing is played, it is silence (`tap` below).
    */
   tap(microphone: MediaStream | null): MediaStream;
   /** Asks the browser to keep this site's data: a take must not be the first thing it clears. */
@@ -150,6 +151,13 @@ export function browserVoice(host: Window): BrowserVoice {
       const { context: ctx, output: out } = audio();
       const both = ctx.createMediaStreamDestination();
       out.connect(both);
+      // Silence, all the while. With no source running the stream stops giving samples, and
+      // a recorder writing an MP4 lays the next voice straight after the last: the gap
+      // between two voices was lost, and every one after the first came too early.
+      const silence = ctx.createConstantSource();
+      silence.offset.value = 0;
+      silence.connect(both);
+      silence.start();
       const heard = microphone ? ctx.createMediaStreamSource(microphone) : null;
       heard?.connect(both);
       const [track] = both.stream.getAudioTracks();
@@ -160,6 +168,8 @@ export function browserVoice(host: Window): BrowserVoice {
         track.stop = () => {
           stop();
           out.disconnect(both);
+          silence.stop();
+          silence.disconnect();
           heard?.disconnect();
           for (const mine of microphone?.getTracks() ?? []) mine.stop();
         };

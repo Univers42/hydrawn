@@ -1,6 +1,7 @@
 import type { CameraLike } from "../draw-chrome/camera.ts";
 import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
 import { tidyAvcC } from "./codecs.ts";
+import { STALL_MS, room } from "./encoderQueue.ts";
 import {
   bytesOf,
   pictureEncoder,
@@ -10,9 +11,16 @@ import {
   type SoundEncoder,
 } from "./encoders.ts";
 import { makeSound, soundSpans, type FilmClip } from "./filmSound.ts";
-import { GifHistogram, GifStream } from "./gif.ts";
+import { GIF_RATE, GifHistogram, GifStream } from "./gif.ts";
 import { muxMp4, type Mp4Frame } from "./mp4.ts";
-import { filmFlights, planFilm, renderFilm, type FilmPlan, type Taken } from "./videoExport.ts";
+import {
+  filmFitOf,
+  filmFlights,
+  planFilm,
+  renderFilm,
+  type FilmPlan,
+  type Taken,
+} from "./videoExport.ts";
 import { muxWebm } from "./webm.ts";
 
 /**
@@ -29,16 +37,13 @@ import { muxWebm } from "./webm.ts";
 
 export type FilmFormat = Container | "gif";
 
-/** A GIF's pictures a second: it has no way to say "the same as before". */
-export const GIF_RATE = 10;
-
 /** A key picture this often at least, so a player can seek to within it. */
 const KEY_EVERY_MS = 2000;
 
 /** What the film is asked of: the engine's own film calls, and the readiness of a scene. */
 export interface FilmEngine {
   beginFilm(width: number, height: number): void;
-  filmFit(frameId: string): CameraLike | null;
+  filmFit(frameId: string, width: number, height: number): CameraLike | null;
   filmScene(frameId: string, tMs: number, showMs: number): boolean;
   filmFlight(from: string, to: string, at: number, camera: CameraLike, showMs: number): boolean;
   paintFilm(): void;
@@ -131,7 +136,7 @@ export async function exportFilm(job: FilmJob): Promise<Filmed> {
 /** The film planned at `fps`, and the loop that takes its pictures. */
 function filming(job: FilmJob, fps: number) {
   const { engine, scenes } = job;
-  const fits = scenes.map((scene) => engine.filmFit(scene.frameId) ?? { x: 0, y: 0, scale: 1 });
+  const fits = scenes.map((scene) => filmFitOf(engine, scene.frameId, job));
   const wayTo = filmFlights((index) => fits[index]!, job);
   const plan = planFilm(scenes, fps, (_from, to) => wayTo(to).durationMs);
   const render = (
@@ -238,8 +243,19 @@ async function exportVideo(job: FilmJob, container: Container): Promise<Filmed> 
       sinceKey = keyFrame ? 1 : sinceKey + 1;
       encoder.encode(frame, { keyFrame });
       frame.close();
-      // The encoder works behind: let it catch up rather than queue the whole film.
-      while (encoder.encodeQueueSize > 4 && !failure) await breathe();
+      // The encoder works behind: let it catch up rather than queue the whole film. One
+      // that failed or a film cancelled is the loop's to find; one that has simply stopped
+      // is not waited for until she gives up.
+      const over = (): boolean => failure !== null || job.cancelled();
+      const space = {
+        waiting: () => encoder.encodeQueueSize,
+        over,
+        now: () => performance.now(),
+        rest: breathe,
+      };
+      if (!(await room(space, STALL_MS)) && !over()) {
+        throw new Error("this browser's encoder stopped part way");
+      }
     }, job.onProgress);
     if (!taken) return { kind: "cancelled" };
     await encoder.flush();

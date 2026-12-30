@@ -6,11 +6,14 @@
   import {
     answer,
     capabilities,
+    recorders,
     type BenchHost,
     type Capability,
   } from "$lib/bench/capabilities.ts";
+  import { deviceAnswers, type Answer } from "$lib/bench/answers.ts";
   import { runBench, type BenchResult } from "$lib/bench/run.ts";
   import { BENCH_WORDS as words } from "$lib/bench/words.ts";
+  import { filmCan } from "$lib/export/encoders.ts";
 
   /**
    * `/bench`: what this browser can record and export, and how fast this device draws
@@ -25,13 +28,20 @@
   let engine: DrawEngine | null = null;
   let stage = $state<HTMLDivElement | null>(null);
   let table = $state<Capability[]>([]);
+  /** What it all comes to for a video of hers: the first thing on the page. */
+  let means = $state<Answer[]>([]);
   let results = $state<BenchResult[]>([]);
   let status = $state<"idle" | "running" | "done">("idle");
   let failure = $state<string | null>(null);
   let copied = $state(false);
 
   onMount(() => {
-    void capabilities(window as unknown as BenchHost).then((rows) => (table = rows));
+    void (async () => {
+      const host = window as unknown as BenchHost;
+      const can = await filmCan();
+      means = deviceAnswers(can, recorders(host));
+      table = await capabilities(host, can);
+    })();
     void loadDrawEngine().then(
       () => (engineUp = true),
       (cause: unknown) => (failure = cause instanceof Error ? cause.message : String(cause)),
@@ -59,9 +69,11 @@
     const can = table.map((row) => `${row.name}: ${answer(row)}`);
     const fast = results.flatMap((result) => [
       result.name,
+      ...(result.answer ? [`  ${result.answer.says}`] : []),
       ...result.lines.map((line) => `  ${line}`),
     ]);
-    return [words.can, ...can, "", words.speed, ...fast].join("\n");
+    const video = means.map((each) => each.says);
+    return [words.means, ...video, "", words.can, ...can, "", words.speed, ...fast].join("\n");
   }
 
   async function copy(): Promise<void> {
@@ -81,6 +93,15 @@
 <div class="bench">
   <h1>{words.title}</h1>
   <p>{words.lead}</p>
+
+  <section aria-labelledby="bench-means" aria-live="polite">
+    <h2 id="bench-means">{words.means}</h2>
+    {#each means as each (each.says)}
+      <p class="says" data-grade={each.grade}>{each.says}</p>
+    {:else}
+      <p>{words.asking}</p>
+    {/each}
+  </section>
 
   <section aria-labelledby="bench-can">
     <h2 id="bench-can">{words.can}</h2>
@@ -113,6 +134,9 @@
     <dl aria-label={words.speed} aria-live="polite">
       {#each results as result (result.name)}
         <dt>{result.name}</dt>
+        {#if result.answer}
+          <dd class="says" data-grade={result.answer.grade}>{result.answer.says}</dd>
+        {/if}
         {#each result.lines as line (line)}
           <dd>{line}</dd>
         {/each}
@@ -210,6 +234,29 @@
 
   dd {
     margin: 2px 0 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* The answer, and how good it is by the bar beside it — and by its own words, first. */
+  .says {
+    margin: 4px 0;
+    padding: 2px 0 2px 10px;
+    border-left: 4px solid var(--line);
+    color: var(--fg-strong);
+    font-size: 15px;
+  }
+
+  .says[data-grade="good"] {
+    border-left-color: #2f9e44;
+  }
+
+  .says[data-grade="fair"] {
+    border-left-color: #f08c00;
+  }
+
+  .says[data-grade="poor"] {
+    border-left-color: var(--danger);
   }
 
   /* A phone: a row's name over its answer, not beside it. */

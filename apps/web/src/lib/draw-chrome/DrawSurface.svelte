@@ -18,7 +18,7 @@
     VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import type { DrawPeer, FilmFacts, FilmSize } from "@osionos/draw-engine/types";
+  import type { DrawPeer, FilmFacts } from "@osionos/draw-engine/types";
   import { cursorForTool } from "./style.ts";
   import { measureViewportOffsets } from "./viewportOffsets.ts";
   import {
@@ -207,14 +207,21 @@
   import ExportProgress from "./ExportProgress.svelte";
   import { decodeSound, exportFilm, type FilmFormat } from "../export/boardExport.ts";
   import { filmCan } from "../export/encoders.ts";
-  import { gifSide, type DownloadHost, type FilmPicks } from "../export/filmChoice.ts";
+  import type { DownloadHost, FilmPicks } from "../export/filmChoice.ts";
   import { FilmDownload, type FilmReady, type FilmState } from "../export/filmDownload.ts";
+  import { filmFile, type FilmFile } from "../export/filmFile.ts";
   import { SOUND_RATE } from "../export/filmSound.ts";
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import type { RecordingSession, RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
-  import { ScenePlayer, scenesToPlay, untilReady, type PlayerState } from "./scenePlayer.ts";
+  import {
+    ScenePlayer,
+    scenesToPlay,
+    untilReady,
+    type PlayerScene,
+    type PlayerState,
+  } from "./scenePlayer.ts";
   import { showBusy } from "./showBusy.ts";
   import { HeldNotes } from "../video/heldNotes.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
@@ -233,6 +240,7 @@
   } from "../video/script.ts";
   import type { VideoAnswers } from "../video/newVideo.ts";
   import { openStep } from "../video/steps.ts";
+  import { WholeStep } from "./wholeStep.ts";
   import { browserScreen, holdScreenOn } from "../export/wakeLock.ts";
   import { PlanMaker } from "./drawPlans.ts";
   import type { ChatSession, ChatState } from "../chat/session.ts";
@@ -248,6 +256,7 @@
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
     appShortcut,
+    historyShortcut,
     insideDialog,
     insideOverlay,
     isTextField,
@@ -2425,24 +2434,37 @@
     return parsed.elements ?? [];
   }
 
+  /** A step by hand waits for its slide's pictures, and flies once all are here. */
+  let wholeStep: WholeStep | null = null;
+
   /** Animates (or, for reduced motion, jumps) the camera to `index`, and tells the live
    *  link — a peer's `sendPresent` in `enterPresent`, this component's own on every
-   *  later move. Clamped, so a stale index from a resize never goes out of range. */
+   *  later move. Clamped, so a stale index from a resize never goes out of range.
+   *  `played`: the player asks, which has the scene's pictures ready already; a step by
+   *  hand goes once they are (`wholeStep.ts`). */
   function showSlide(
     index: number,
-    options: { instant?: boolean; onDone?: () => void } = {},
+    options: { instant?: boolean; played?: boolean; onDone?: () => void } = {},
   ): void {
     if (!engine) return;
     slideIndex = Math.min(Math.max(index, 0), Math.max(slides.length - 1, 0));
     const slide = slides[slideIndex];
     presentAnim?.cancel();
-    if (slide?.bounds) {
+    const go = (fly: boolean): void => {
+      if (!slide?.bounds) {
+        options.onDone?.();
+        return;
+      }
       presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
-        instant: options.instant,
+        instant: options.instant || !fly,
         onDone: options.onDone,
       });
+    };
+    if (options.played || !wholeStep) {
+      wholeStep?.cancel();
+      go(true);
     } else {
-      options.onDone?.();
+      wholeStep.to(slide?.frameId ?? null, go);
     }
     if (realtime) realtime.sendPresent(slide?.frameId ?? null);
   }
@@ -2460,6 +2482,7 @@
     ms: 0,
     level: 0,
     notice: null,
+    about: null,
   });
   /**
    * The scenes' voices as the engine lists them, read again when the scene changes — and
@@ -2479,7 +2502,24 @@
     voicesRead = read;
     sceneVoices = voices;
     // A voice came, went or lost its sound: what this browser keeps is looked at again.
-    void boardVoice.lookForLost().then((offers) => (voiceOffers = offers));
+    lookForLostVoices();
+  }
+
+  function lookForLostVoices(): void {
+    void boardVoice?.lookForLost().then((offers) => (voiceOffers = offers));
+  }
+
+  /**
+   * The take's state, for the rows. What went wrong is said on the row of its scene
+   * (`SceneVoiceRow.svelte`); where no such row is on screen — the scene was undone while
+   * she recorded it, from its own rows — over the board, as every other refusal is.
+   */
+  function onVoiceState(state: VoiceState): void {
+    voiceState = state;
+    const { notice, about } = state;
+    if (notice === null) return;
+    const listed = showPath && !collapsedSections.includes("voice");
+    if (!listed && !(about && engine?.getSelection().includes(about))) notify(notice);
   }
 
   /** The scene a take is being recorded for, while the microphone is asked for or on. */
@@ -2664,6 +2704,8 @@
   /** Starts playing from the slide at `from`. Presenting already. */
   function beginPlay(from: number): void {
     if (!engine || !scenePlayer) return;
+    // The player gets its own scenes ready, two at a time.
+    wholeStep?.cancel();
     boardVoice?.wake();
     refreshVoices();
     const scenes = scenesToPlay(slides, engine.scenePlan());
@@ -2771,22 +2813,23 @@
   let filmState = $state<FilmState | null>(null);
   /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */
   let filmFacts = $state<FilmFacts>({ rate: 30, paper: null });
-  let filmLengthMs = $state(0);
-  /** Goes up with each of those readings: the size of the picture is asked again. */
-  let filmRead = $state(0);
+  /** The scenes in the order they are played, as of the same reading. */
+  let filmScenes = $state.raw<PlayerScene[]>([]);
 
-  const filmSize = $derived.by<FilmSize | null>(() => {
-    void filmRead;
-    const picks = filmState?.picks;
-    return (picks && engine?.filmSize(picks.shape, picks.side)) || null;
-  });
-
-  function refreshFilm(plan: readonly { drawMs: number; holdMs: number }[]): void {
+  function refreshFilm(scenes: PlayerScene[]): void {
     if (!engine) return;
     filmFacts = engine.filmFacts();
-    filmLengthMs = plan.reduce((sum, scene) => sum + scene.drawMs + scene.holdMs, 0);
-    filmRead += 1;
+    filmScenes = scenes;
   }
+
+  /**
+   * The file there would be in a format, worked out when it is asked for. Derived from the
+   * readings above, so that another scene, another rate or another pick is asked again.
+   */
+  const filmIn = $derived.by<(format: FilmFormat) => FilmFile | null>(() => {
+    const [board, picks, scenes, facts] = [engine, filmState?.picks, filmScenes, filmFacts];
+    return (format) => (board && picks && facts ? filmFile(board, scenes, picks, format) : null);
+  });
 
   const downloadHost = $derived.by<DownloadHost | null>(() => {
     if (!filmState || pathStops.length === 0) return null;
@@ -2794,12 +2837,11 @@
     return {
       film: filmState,
       facts: filmFacts,
-      size: filmSize,
-      lengthMs: filmLengthMs,
+      file: filmIn,
       board: {
         voices: said.filter((voice) => voice !== null).length,
         onTheWay: said.flatMap((voice, at) => (voice && !voice.hasSound ? [at + 1] : [])),
-        barred: filmSize?.barred ?? 0,
+        barred: (format) => filmIn(format)?.barred ?? 0,
       },
       canRecord: (recording?.formats.length ?? 0) > 0,
       onAsk: () => filmDownload?.ask(),
@@ -2828,6 +2870,7 @@
     const board = engine;
     if (!presenting) await enterPresent({ quietly: true });
     scenePlayer?.stop();
+    wholeStep?.cancel();
     presentAnim?.cancel();
     // A picture still waiting for its plan would be scribbled in on this machine and
     // drawn along its lines on the next, and a text whose face has not come would be in
@@ -2837,15 +2880,14 @@
     if (await loadTextFaces(document.fonts, currentSlideElements(), faces)) board.fontsLoaded();
     const canvas = canvasHost?.querySelector("canvas");
     const scenes = scenesToPlay(slides, board.scenePlan());
-    const large = board.filmSize(picks.shape, picks.side);
-    const size = format === "gif" && large ? board.filmSize(picks.shape, gifSide(large)) : large;
-    if (!canvas || scenes.length === 0 || !size) return null;
+    const file = filmFile(board, scenes, picks, format);
+    if (!canvas || !file) return null;
     const voices = board.sceneVoices();
     const ofScene = (index: number) => voiceFor(voices, scenes[index]!.frameId);
     return {
-      width: size.width,
-      height: size.height,
-      rate: board.filmFacts().rate,
+      width: file.width,
+      height: file.height,
+      rate: file.rate,
       scenes,
       canvas,
       engine: board,
@@ -2870,9 +2912,10 @@
     };
   }
 
-  async function saveFilm(blob: Blob, ext: FilmFormat, durationMs: number): Promise<void> {
-    const name = await recordingSession?.keep(blob, ext, durationMs);
-    if (name) downloadBlob(name, blob);
+  async function saveFilm(blob: Blob, ext: FilmFormat, durationMs: number): Promise<string | null> {
+    const name = (await recordingSession?.keep(blob, ext, durationMs)) ?? null;
+    if (name !== null) downloadBlob(name, blob);
+    return name;
   }
 
   function onPlayChange(state: PlayerState): void {
@@ -2928,7 +2971,7 @@
     const plan = engine.scenePlan();
     scriptRows = rowsOfScript(pathStops, elements, plan);
     scriptFlies = plan.some((scene) => scene.transition === "fly");
-    refreshFilm(plan);
+    refreshFilm(scenesToPlay(pathStops, plan));
   }
 
   /**
@@ -3055,6 +3098,7 @@
   async function exitPresent(): Promise<void> {
     if (!presenting) return;
     scenePlayer?.stop();
+    wholeStep?.stop();
     presentAnim?.cancel();
     presenting = false;
     slides = [];
@@ -3184,7 +3228,8 @@
 
   function onWindowResize(): void {
     if (!presenting) return;
-    showSlide(slideIndex, { instant: true });
+    const played = play.status === "playing" || play.status === "paused";
+    showSlide(slideIndex, { instant: true, played });
     // That cancelled any flight the player was waiting on, and a cancelled flight never
     // lands: the camera is on the slide now, so the player is told.
     scenePlayer?.arrive();
@@ -3254,8 +3299,9 @@
         playSceneHere(frameId);
       },
       unprompt: stopPlayingHere,
-      onChange: (state) => (voiceState = state),
+      onChange: onVoiceState,
       onWritten: voiceWritten,
+      onKept: lookForLostVoices,
     });
     voiceReady = engine !== null;
     refreshVoices();
@@ -3271,7 +3317,7 @@
         }
         const frameId = playing[index]?.frameId;
         const slide = slides.findIndex((each) => each.frameId === frameId);
-        showSlide(Math.max(0, slide), { instant: cut, onDone: landed });
+        showSlide(Math.max(0, slide), { instant: cut, played: true, onDone: landed });
       },
       show: (frameId, tMs, showMs) => {
         engine?.setPlayback(frameId, tMs, showMs);
@@ -3283,6 +3329,13 @@
       ready: sceneWhole,
       clear: () => engine?.clearPlayback(),
       onChange: onPlayChange,
+    });
+    wholeStep = new WholeStep({
+      slideReady: (frameId) => engine?.sceneReady(frameId) ?? true,
+      allReady: () => engine?.picturesReady() ?? true,
+      release: () => engine?.clearPlayback(),
+      raf: (run) => requestAnimationFrame(run),
+      caf: (handle) => cancelAnimationFrame(handle),
     });
     sceneScrub = new SceneScrub({
       ready: sceneWhole,
@@ -3531,6 +3584,7 @@
     if (raf) cancelAnimationFrame(raf);
     if (cursorRaf) cancelAnimationFrame(cursorRaf);
     if (previewRaf) cancelAnimationFrame(previewRaf);
+    wholeStep?.cancel();
     presentAnim?.cancel();
     followAnim?.cancel();
     pathAnim?.cancel();
@@ -3698,6 +3752,7 @@
     // Mounted in a host's page (`themeRoot` set), the board hears only the keys typed into
     // it: the window is the host's, and so are the keys typed anywhere else on it.
     if (themeRoot && !themeRoot.contains(target as Node | null)) return;
+    if (undoFromOutside(event, target)) return;
     if (isTextField(target)) return;
 
     const mod = event.metaKey || event.ctrlKey;
@@ -3737,6 +3792,21 @@
       event.preventDefault();
       showShortcuts = true;
     }
+  }
+
+  /**
+   * The undo and redo keys, pressed anywhere but on the board, which has had its own by now
+   * (`historyShortcut`). Whether the key was one of them, and was answered.
+   */
+  function undoFromOutside(event: KeyboardEvent, target: EventTarget | null): boolean {
+    if (event.defaultPrevented || presenting || !engine) return false;
+    if (chromeRoot?.querySelector('[aria-modal="true"]')) return false;
+    const step = historyShortcut(event, target);
+    if (step === null) return false;
+    // The browser's own undo would go to the last text box she typed in.
+    event.preventDefault();
+    engine[step]();
+    return true;
   }
 
   /**

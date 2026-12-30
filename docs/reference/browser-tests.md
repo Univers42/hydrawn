@@ -31,16 +31,16 @@ Six specs hold a cost, not a behaviour, and fail the build when it grows.
 **`make test-budgets`** runs them alone in the pinned Playwright image; `pnpm test:e2e`
 (CI) runs them with everything else.
 
-| spec                    | what is held                                                                                                                                                                                                                |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cameraBudget.spec.ts`  | 2,000 and 5,000 elements, all on screen, panned and zoomed: our CPU a frame at the 95th percentile inside one 60 Hz frame (5,000: four on CI)                                                                               |
-| `motionBudget.spec.ts`  | 2,000 elements held in a scene with one moving: one element painted a frame, inside one frame on every machine                                                                                                              |
-| `filmBudget.spec.ts`    | a 50 MB board of 308 vector pictures: left alone, no gap over 100 ms between frames and a whole gallery picture; played, no faint box, every scene's first picture whole in its first frame, the film on its plan to 100 ms |
-| `flightBudget.spec.ts`  | ten seconds of the camera flying through twelve nested scenes in a show: no gap over 100 ms, our CPU a frame inside one frame (three on CI)                                                                                 |
-| `exportBudget.spec.ts`  | a 60 s film of 840 pictures downloaded at 1920 by 1080: in twice its length (eight times on CI), sixty seconds to a picture, no faint box, the pictures in the pictures                                                     |
-| `thumbnailStep.spec.ts` | the gallery's picture made a step at a time is the one made in one call, to 8 levels of 255                                                                                                                                 |
+| spec                    | what is held                                                                                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cameraBudget.spec.ts`  | 2,000 and 5,000 elements, all on screen, panned and zoomed: our CPU a frame at the 95th percentile inside one 60 Hz frame (5,000: four on CI)                                                                                                                                         |
+| `motionBudget.spec.ts`  | 2,000 elements held in a scene with one moving: one element painted a frame, inside one frame on every machine                                                                                                                                                                        |
+| `filmBudget.spec.ts`    | a 50 MB board of 308 vector pictures: left alone, no gap over 100 ms between frames and a whole gallery picture; played, no faint box, every scene's first picture whole in its first frame, the film on its plan to 100 ms; presented by hand straight after it opened, no faint box |
+| `flightBudget.spec.ts`  | ten seconds of the camera flying through twelve nested scenes in a show: no gap over 100 ms, our CPU a frame inside one frame (three on CI)                                                                                                                                           |
+| `exportBudget.spec.ts`  | a 60 s film of 840 pictures downloaded at 1920 by 1080: a picture in at most three times what the browser's encoder takes for one by itself, sixty seconds to a picture, no faint box, the pictures in the pictures                                                                   |
+| `thumbnailStep.spec.ts` | the gallery's picture made a step at a time is the one made in one call, to 8 levels of 255                                                                                                                                                                                           |
 
-Three rules they follow:
+Four rules they follow:
 
 - **A count has no headroom; a time has.** What the engine counts — elements painted, kept
   layers repainted, faint boxes painted in place of pictures (`picturePlaceholders`) — is
@@ -48,6 +48,10 @@ Three rules they follow:
   runner is three to four times slower than a developer's and a headless browser paints
   in software, so a spec that holds a time says what `process.env.CI` multiplies it by,
   and why. The defects these were written against were twenty times the local budget.
+- **Better, a time is held against the machine's own.** `exportBudget.spec.ts` first times
+  the browser's encoder with nothing of the app round it, and holds the export to three times
+  that a picture. Held to a number of seconds wide enough for GitHub's runner, a busy wait of
+  20 ms a picture — five times slower — passed.
 - **Gaps between frames are read on the page's own clock**, under the page's
   `requestAnimationFrame` (`e2e/filmProbe.ts` › `watchFrames`), from before it loads. A
   frame's first picture is read the moment the engine has painted it, not a frame later
@@ -85,6 +89,19 @@ It is not a gate: six of the phone tests send touches through Chromium's devtool
 and cannot run there (37 passed and those 6 failed, 2026-12-29). What that run found, and
 what it cannot tell — it is not Safari on an iPad — is in
 `docs/reference/device-checklist.md`.
+
+**On a Mac, Playwright's WebKit encodes with Apple's own encoders**, which the image's does
+not, and that is where a Mac Safari's faults show: `e2e/filmFiles.spec.ts` was green in the
+image while the same engine on a Mac made no MP4, and then a mute one (`export.md` › "What
+each browser makes"). Run it there after any change to `apps/web/src/lib/export/`, against a
+Vite on the Mac itself (`E2E_BASE_URL`). The tree's `node_modules` are the container's, so
+rollup and esbuild need their `darwin-arm64` packages from somewhere outside it, on
+`NODE_PATH`; and Playwright's browsers, `playwright install webkit firefox`. Some Chromium
+specs fail on a Mac by the rig: they press Ctrl where a Mac's chord is ⌘, or hold a text to
+Linux's faces.
+
+**One run at a time on one tree.** Two Vites rewrite one `apps/web/.svelte-kit`, and a page
+of either may reload in the middle of a test ("Execution context was destroyed").
 
 ## Two supporting pieces
 

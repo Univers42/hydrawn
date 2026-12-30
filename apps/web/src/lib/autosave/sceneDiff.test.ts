@@ -114,6 +114,26 @@ describe("SceneDiffTracker", () => {
     expect(deletion?.elements[0]).not.toHaveProperty("dataUrl");
   });
 
+  it("drops a scene's voice from its tombstone, and leaves nothing else of the scene out", () => {
+    const tracker = new SceneDiffTracker();
+    const voice = { id: "take-1", ms: 4000 };
+    tracker.reset([
+      el("scene", 1, {
+        sound: "data:audio/webm;base64,AAAA",
+        scene: { voice, note: "Bonjour." },
+      } as never),
+    ]);
+
+    const deletion = tracker.diff([], 2_000, () => 1);
+
+    expect(deletion?.elements[0]).toMatchObject({ id: "scene", isDeleted: true });
+    expect(
+      deletion?.elements[0],
+      "a narration sent again to say that its scene is gone",
+    ).not.toHaveProperty("sound");
+    expect(deletion?.elements[0]).toHaveProperty("scene", { voice, note: "Bonjour." });
+  });
+
   it("sends a resurrection the engine already stamped above the tombstone as it is", () => {
     // The engine re-stamps an undo. Minting a second stamp on top would leave the host
     // and the engine disagreeing, and the engine's next edit would then be refused.

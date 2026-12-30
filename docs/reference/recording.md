@@ -104,7 +104,8 @@ microphone, starts the take and plays the scene from its start; a bar under the 
 shows the sentence to read, the take's clock and how loud the microphone hears her
 (`VoicePrompter.svelte`). **Stop and keep** writes the take on the scene. **Record again**
 replaces it, **Bring in a sound…** takes a file instead, **Listen** plays the scene where
-it stands, **Remove the voice** takes it away, and one undo takes any of these back. The
+it stands, **Remove the voice** takes it away, and one undo takes any of these back — from the panel
+too, where the focus still is (`shortcuts.md` › "Undo, from anywhere"). The
 same row is in a selected scene's own rows, under how long it lasts
 (`SceneVoiceRow.svelte`, one component for the desktop's Scene section, a phone's sheet
 and a tablet's popover).
@@ -153,6 +154,14 @@ between its two ends, at its gain (`engine.scenePlan()` › `voice`, `engine.sce
   touch: asked a frame later, when the first sample is due, the answer is silence. So
   Play, Listen, Record, the slider and the button that opens the file picker each call
   `BoardVoice.wake()` before anything else (`sound/browserVoice.ts`).
+- **What went wrong is said on the row she pressed**, over its buttons, and brought into
+  view: on a scene's own row as in the list, and never at the top of a list she has
+  scrolled past (`VoiceState.about`, `VoiceNotice.svelte`). A refused microphone, a device
+  that has none and one another program is using are three sentences: only the first has
+  anything to allow.
+- **A take outlives its scene.** The scene undone while she is speaking, Stop and keep
+  still keeps the take in this browser and says so; brought back, the scene's row offers
+  it.
 - **A browser that cannot record says so** — "This browser cannot record sound here. Bring
   in a sound file instead." — and shows no Record button: nothing is offered that would
   do nothing.
@@ -198,7 +207,11 @@ is 4 kB, so the whole 10 MB would be about forty minutes of voice; a narrated fi
 three dozen scenes is under a megabyte. The Voice step says what the voices weigh and
 what a shared drawing holds, and where the online copy has refused the drawing for its
 size it says so there too: the voices are safe on this device, people with the link do not
-get what was added last, and a picture or a voice has to go. The Docker build keeps each
+get what was added last, and a picture or a voice has to go. A drawing already over it when
+she presses **Share live** is not shared: the dialog says what it is over, what its voices
+come to and what to do (`sharing/words.ts`), there is no link, and the header says nothing
+of an online copy, because there is none. A voice deleted, or its scene, is not sent again
+to say so, and takes no more of the 10 MB. The Docker build keeps each
 sound in a document of its own beside the board (`apps/api/src/boards/pictures.ts`), so
 the board's 16 MB is not spent on them.
 
@@ -244,8 +257,12 @@ tests.
   (`docs/reference/playback.md`). It is the same recorder: it records the play as it runs,
   with the scenes' voices as they are heard — a copy of what the loudspeaker is given
   (`sound/browserVoice.ts` › `tap`), the microphone joined to it when it is on, since a
-  recorder writes one sound. It is what Download sends her to where a browser puts no sound
-  in a file made picture by picture (Safari before 26).
+  recorder writes one sound. **Under them is a silence that never stops**: a recorder that
+  writes an MP4 lays one voice straight after another when the stream between them gives
+  no samples, and every voice after the first gap came too early — two seconds early for
+  two seconds of nothing said, in Chrome's MP4 and not in its WebM. It is what Download
+  sends her to where a browser puts no sound in a file made picture by picture (Safari
+  before 26, Firefox on Linux), or no video at all.
 - **A background tab records fewer frames.** The copying runs on a browser timer. The recording
   keeps its real length and gets less smooth.
 - **Chromium's WebM has no duration in its header**, so some players cannot seek in it

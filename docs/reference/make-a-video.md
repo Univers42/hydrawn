@@ -15,10 +15,13 @@ no timing. It is the way in to what `playback.md`, `presentation.md`, `recording
 3. The **strip of steps** at the top of the board tab takes her through the rest:
    **Pictures** (open a scene, draw or bring in what it shows), **Download** (a file she can
    post, `export.md` › "Download").
-4. On any scene, or anything in one, **Play this scene** and a slider are the first row of
-   the panel: the scene played where it stands, or one moment of it looked at.
+4. On any scene, or anything in one, **Play this scene** and a slider: the scene played
+   where it stands, or one moment of it looked at. They are the first row of the Scene
+   section, or of Animate for a thing in a scene — which is the top of a phone's sheet and
+   of a tablet's popover, and on a desktop comes under Style.
 
-One undo takes away everything step 2 made.
+One undo takes away everything step 2 made: the key works straight away, with the focus
+still in the panel (`shortcuts.md` › "Undo, from anywhere").
 
 ## The dialog
 
@@ -43,7 +46,7 @@ what would be made, and hands the sentences and the answers to the surface
 - The script being written is kept in this browser as it is typed
   (`drawnosaurus:videoScript`) and let go once the scenes are made; the last answers are
   kept too (`drawnosaurus:videoAnswers`). A slip of the finger loses nothing.
-- Ctrl/Cmd+Enter makes the scenes; Escape closes.
+- Ctrl/Cmd+Enter makes the scenes, from the script or from any answer; Escape closes.
 - On a phone the two halves stack and the dialog scrolls inside the screen.
 
 ## Cutting a script
@@ -59,6 +62,12 @@ what would be made, and hands the sentences and the answers to the surface
   a capital, still cuts a sentence in two; and a sentence that really ends on one of them
   runs into the next. **"A scene for each: Line"** is the way round both: she puts each
   scene on a line of its own and the sentences are left alone.
+- **A quotation's closing mark stays with its words.** French sets « and » off with a
+  space, and to the browser's rules the full stop and the space before » end a sentence:
+  "« C'est une honte ! » écrivaient les artistes" was two scenes, the second beginning with
+  the mark (`CLOSING`). What follows goes on with it when it starts small or with a comma,
+  and is a scene of its own when it does not. Two sentences inside one quotation are two
+  scenes. German marks, which are the other way round, are left as they were.
 - A browser with no `Intl.Segmenter` falls back to a rule of thumb (a full stop, a
   question or an exclamation mark, then a space; a word is what has a letter or a digit in
   it). It counts "fait-on" as one word where the browser counts two.
@@ -82,15 +91,20 @@ what would be made, and hands the sentences and the answers to the surface
 | selected                  | the new frames, which the surface then fits in the view                                                 |
 
 The caption is a text like any other: it is written in when its scene is played, and
-rewording it does not touch the note. The note is reworded in the Script section, which
-also works the scene's length out again (`engine.setSceneNote(frameId, note, words)`).
+rewording it on the board does not touch the note. The note is reworded in the Script
+section, which works the scene's length out again and rewords **the caption that still says
+the old sentence, word for word**, in the same step of undo
+(`engine.setSceneNote(frameId, note, words)`): she is prompted to say what her video shows.
+One she has reworded on the board, or locked, is hers and is left; one left at the foot of
+its scene stays on its line and grows upwards.
 
 ## The Script section
 
 `draw-chrome/PanelScript.svelte`, the first section of the board tab: each scene's
 sentence in play order, how long the scene lasts, and the total. A sentence is reworded
 where it stands (Enter, or leaving the field, writes it); its number flies the camera to
-its scene. One typed for a scene someone else in the room has is kept, and written once
+its scene. The undo key pressed after Enter is the drawing's: the sentence, the length and
+the caption go back together. One typed for a scene someone else in the room has is kept, and written once
 they let go of it — unless they changed the sentence themselves (`video/heldNotes.ts`).
 
 **A board of frames nobody wrote a sentence for is not a script.** Its scenes are listed
@@ -177,7 +191,9 @@ the English until the language switch is built.
 
 - **No look yet.** The dialog asks for the script, the shape and how to cut; every scene
   is plain. The look is the third question (above).
-- **The caption and the note are two things.** Rewording one does not reword the other.
+- **The caption and the note are two things.** The note rewords a caption that still says
+  the same; a caption reworded on the board does not reword the note, and from then on the
+  two go their own ways. Nothing says so on screen.
 - **The total is the scenes'.** The camera's flights between scenes are not in it, and the
   Script section says so when any scene gives way by flying.
 - **Play from the panel starts the scene over.** It does not go on from the moment the
@@ -195,7 +211,7 @@ the English until the language switch is built.
   board made before, played and written as it was; a typed hold over the words and let go
   again; a reworded sentence; where new scenes go and in what order; the sheet; the
   estimate's two ends; empty lines, names and the most a script makes; a sentence cut to
-  what a text may hold.
+  what a text may hold; which captions follow a reworded sentence and which are hers.
 - `packages/contract/tests/element.test.ts` — `note` and `target` accepted, refused out of
   range, never added.
 - `apps/web/src/lib/video/*.test.ts` — a script cut by sentence and by line, titles and
