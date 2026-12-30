@@ -164,7 +164,7 @@ test("a shared drawing: a build the site does not serve yet does not stop this t
   await acceptInvite(theirs, "Newcomer");
 
   await expect(aheadNotice(page)).toBeVisible();
-  await expect(aheadNotice(page)).toContainText("what you draw does not reach them");
+  await expect(aheadNotice(page)).toContainText("what you draw does not reach them live");
   await expect(stoppedNotice(page)).toHaveCount(0);
 
   await draw(theirs, "Ellipse", 250);

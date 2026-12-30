@@ -120,12 +120,12 @@ describe("the words of a tab older than the site", () => {
 });
 
 describe("what is said of someone whose version is ahead of the site", () => {
-  it("is that neither sees what the other draws, and asks nothing of anyone", () => {
+  it("is that neither sees what the other draws live, and asks nothing of anyone", () => {
     expect(RELOAD_WORDS.en.newerPeer).toBe(
-      "Someone here is using a version of the app that is not out yet. What they draw does not reach you, and what you draw does not reach them.",
+      "Someone here is using a version of the app that is not out yet. What they draw does not reach you live, and what you draw does not reach them live.",
     );
     expect(RELOAD_WORDS.fr.newerPeer).toBe(
-      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas, et ce que vous dessinez ne lui parvient pas.",
+      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas en direct, et ce que vous dessinez ne lui parvient pas en direct.",
     );
   });
 });

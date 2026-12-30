@@ -99,7 +99,7 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     olderPeer:
       "Someone here has an older tab open, and what they draw does not reach you. Ask them to reload.",
     newerPeer:
-      "Someone here is using a version of the app that is not out yet. What they draw does not reach you, and what you draw does not reach them.",
+      "Someone here is using a version of the app that is not out yet. What they draw does not reach you live, and what you draw does not reach them live.",
   },
   fr: {
     sentence: "Cet onglet est plus ancien que l'application. Rechargez la page pour modifier.",
@@ -117,7 +117,7 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     olderPeer:
       "Quelqu'un ici a un onglet plus ancien, et ce qu'il dessine ne vous parvient pas. Demandez-lui de recharger la page.",
     newerPeer:
-      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas, et ce que vous dessinez ne lui parvient pas.",
+      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas en direct, et ce que vous dessinez ne lui parvient pas en direct.",
   },
 };
 

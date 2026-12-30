@@ -188,11 +188,11 @@ have each other's name, cursor and messages. Whoever goes on is told so, once:
 - beside an older tab: "Someone here has an older tab open, and what they draw does not reach
   you. Ask them to reload.";
 - beside a version the site does not serve yet, as one being tried out: "Someone here is using
-  a version of the app that is not out yet. What they draw does not reach you, and what you
-  draw does not reach them." Her tab is the current one, so it is not stopped: she goes on
-  drawing, and it is saved. On a board kept by a server that is so only until the other
-  version has saved the board: then her next save is refused and her tab stops, with that last
-  change on her screen alone.
+  a version of the app that is not out yet. What they draw does not reach you live, and what
+  you draw does not reach them live." Her tab is the current one, so it is not stopped: she
+  goes on drawing, and it is saved. On a board kept by a server that is so only until the
+  other version has saved the board: then her next save is refused and her tab stops, with
+  that last change on her screen alone.
 
 That is of the live link. A drawing's stored copy — the online one, or the server's board — is
 written by both and read by both, so what one drew can still reach the other by that way: when
