@@ -629,33 +629,55 @@ export function camera(page: Page): Promise<Camera> {
   });
 }
 
+/** How many frames in a row nothing moves the camera before it is at rest. Two, not one:
+ *  an ease's first frame can come in the millisecond it started, and move nothing yet. */
+const STILL_FRAMES = 2;
+
+/** The longest wait for a camera to come to rest: past the longest flight there is
+ *  (`DEEP_FLIGHT_MAX_MS`, 6 s), so what is still moving then is a defect. */
+const CAMERA_REST_MS = 10_000;
+
 /**
  * Waits until the camera stops moving, and returns where it settled.
  *
- * A flowchart commit eases the camera to the new node when it lands off screen
- * (`DrawEngine::reveal`, `CAMERA_REVEAL_MS` — 300ms), and nothing else in these specs
- * starts a camera move of its own. A caller about to convert a world point to a screen
- * one — `worldToCanvas` — must not read the camera mid-flight: two conversions read a
- * beat apart, for the same drag's start and end, would land in two different frames and
- * miss whatever they were aimed at.
+ * Two things move it with nobody's hand on it: the engine's own eases (a fit, a zoom, a
+ * flowchart's `DrawEngine::reveal`) and the page's (`animateCamera`: focus mode's way in
+ * and out, 400 ms each, and a presentation's flights). A caller about to convert a world
+ * point to a screen one — `worldToCanvas` — must not read the camera mid-flight: the start
+ * and the end of one drag would land in two different frames and miss what they aim at.
  *
- * Two back-to-back reads that already agree return at once, so a caller with nothing
- * animating pays only the second read. A reveal in progress is polled once a frame until
- * it settles, bounded well past the longest eased move in this chrome (`CAMERA_ZOOM_MS`
- * and `CAMERA_REVEAL_MS` are both under 400ms) so a genuine engine hang still surfaces
- * as a failure rather than a silent wait.
+ * **Judged on the page's own frames, not on the test's clock.** Every ease moves the
+ * camera once a painted frame, so it is at rest when whole frames pass and it has not
+ * moved, on a machine of any speed. Two reads from out here say nothing: a few
+ * milliseconds apart they fall inside one frame, and agree in the middle of an ease —
+ * which is how `stories/architecture.spec.ts` dropped an arrow short of its shape on CI.
  */
-export async function waitForCameraStable(page: Page): Promise<Camera> {
-  let previous = await camera(page);
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const current = await camera(page);
-    if (current.x === previous.x && current.y === previous.y && current.scale === previous.scale) {
-      return current;
-    }
-    previous = current;
-    await page.waitForTimeout(16);
-  }
-  throw new Error("the camera never settled");
+export function waitForCameraStable(page: Page): Promise<Camera> {
+  return page.evaluate(
+    ({ stillFrames, limitMs }) =>
+      new Promise<Camera>((resolve, reject) => {
+        const read = (): Camera => {
+          const { x, y, scale } = window.__drawEngine!.camera;
+          return { x, y, scale };
+        };
+        const started = performance.now();
+        let previous = read();
+        let still = 0;
+        const look = (): void => {
+          const now = read();
+          const moved =
+            now.x !== previous.x || now.y !== previous.y || now.scale !== previous.scale;
+          still = moved ? 0 : still + 1;
+          previous = now;
+          if (still >= stillFrames) resolve(now);
+          else if (performance.now() - started > limitMs)
+            reject(new Error("the camera never settled"));
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      }),
+    { stillFrames: STILL_FRAMES, limitMs: CAMERA_REST_MS },
+  );
 }
 
 /**

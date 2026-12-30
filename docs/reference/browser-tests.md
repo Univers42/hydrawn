@@ -22,6 +22,9 @@ retry. Kept out of `make quality` on purpose — the browser suite is not part o
 - **A spec about where the camera lands** uses
   `page.emulateMedia({ reducedMotion: "reduce" })`, or `waitForCameraStable` /
   `waitForCameraLanded`. Without it the spec measures the animation, not the result.
+- **Enter on a shape moves the camera**, and so does the Escape that ends its label (focus
+  mode, 400 ms each way): wait for the camera before the next point on the board. Never
+  judge it at rest by two reads from the test — inside one frame they always agree.
 - **CI's fonts differ from the Docker image's** (`monospace` is wider on CI), so never assert
   on font-metric pixel values.
 

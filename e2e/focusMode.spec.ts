@@ -70,6 +70,31 @@ async function placeFilledRectangle(
   );
 }
 
+/**
+ * A machine that paints a frame every `ms`, whatever this one can do: what CI's runner is
+ * now and then. The page's own `requestAnimationFrame`, before anything of the app loads.
+ */
+async function paintEvery(page: Page, ms: number): Promise<void> {
+  await page.addInitScript((every) => {
+    let last = 0;
+    const waiting = new Map<number, FrameRequestCallback>();
+    window.requestAnimationFrame = (callback) => {
+      last += 1;
+      waiting.set(last, callback);
+      return last;
+    };
+    window.cancelAnimationFrame = (id) => void waiting.delete(id);
+    setInterval(() => {
+      // By id and looked up again: a callback may cancel one that is due after it.
+      for (const id of [...waiting.keys()]) {
+        const callback = waiting.get(id);
+        waiting.delete(id);
+        callback?.(performance.now());
+      }
+    }, every);
+  }, ms);
+}
+
 test.describe("focus mode", () => {
   test("Enter eases the camera in on the shape; Escape eases back", async ({ page }) => {
     // Deterministic: every eased move lands in one step, so no animation frame to wait out.
@@ -128,6 +153,32 @@ test.describe("focus mode", () => {
     expect(landed.x).toBeCloseTo(fitted.x, 3);
     expect(landed.y).toBeCloseTo(fitted.y, 3);
     expect(landed.scale).toBeCloseTo(fitted.scale, 5);
+  });
+
+  // The rig, not the app: every story converts world points to screen ones on what
+  // `waitForCameraStable` says. Two reads that agreed were taken for a camera at rest, and
+  // two reads inside one frame always agree — on a machine that paints slowly, mid-ease.
+  test("the camera is not called settled while Escape eases back, however slow the frames", async ({
+    page,
+  }) => {
+    await paintEvery(page, 100);
+    const board = await openBoard(page);
+    await focusBoard(board);
+    await placeFilledRectangle(board, { x: OPEN_CANVAS.left + 60, y: OPEN_CANVAS.top + 60 });
+    await page.evaluate(() => (window.__drawEngine as unknown as SelectHandle).select(["shape"]));
+    const before = await camera(page);
+
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    const focused = await waitForCameraStable(page);
+    expect(focused.scale, "all the way in").toBeCloseTo(2, 5);
+
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toHaveCount(0);
+    const settled = await waitForCameraStable(page);
+    expect(settled.scale, "all the way back").toBeCloseTo(before.scale, 5);
+    expect(settled.x).toBeCloseTo(before.x, 3);
+    expect(settled.y).toBeCloseTo(before.y, 3);
   });
 
   test("a double-click opens the same editor without moving the camera", async ({ page }) => {
