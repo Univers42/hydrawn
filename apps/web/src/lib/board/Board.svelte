@@ -26,9 +26,11 @@
   import { isUnsent, markUnsent, sharedLine, type SharedLine } from "../sharing/status.ts";
   import { SHARE_WORDS } from "../sharing/words.ts";
   import { formatBytes } from "../recording/recorder.ts";
+  import type { VoiceEnd } from "../sound/boardVoice.ts";
   import { voicesWeight } from "../sound/voiceHost.ts";
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
+  import { LastVoice } from "./lastVoice.ts";
   import ReloadNotice from "./ReloadNotice.svelte";
 
   /**
@@ -192,6 +194,16 @@
   /** What was done last is being kept, the first try of it: Reload waits (`stopEditing`). */
   let savingLast = $state(false);
   let endingRecording = $state(false);
+  /** Words typed for a scene somebody else had, when the tab stopped: on no scene. */
+  let wordsLost = $state(false);
+  /** The voice that was being recorded for a scene, and whether the save has it. */
+  let voiceEnd = $state.raw<(VoiceEnd & { onBoard: boolean }) | null>(null);
+  /** That voice is still on its way: the one change taken from a tab that has stopped. */
+  let lastVoice: LastVoice | null = null;
+  const voiceLeftOut = $derived(
+    voiceEnd !== null && (!voiceEnd.onBoard || status === "refused" || status === "too-large"),
+  );
+  const voiceKept = $derived(voiceLeftOut && voiceEnd !== null && voiceEnd.kept && voiceEnd.first);
   let surface = $state.raw<DrawSurface | null>(null);
   /** Torn down: a load still under way must not seed a page that is gone. */
   let destroyed = false;
@@ -396,13 +408,36 @@
    * It goes on being tried until it lands or is refused: nothing else holds it, and a
    * release is just when the API restarts. Reload waits for the first try alone, and not
    * past `HOLD_MS`: a request hung on a dead network must not hold the one way on.
+   *
+   * A voice being recorded for a scene is ended first, and is part of that last save.
    */
   function stopEditing(): void {
     if (behind) return;
-    surface?.stopEditing();
+    wordsLost = surface?.stopEditing() ?? false;
     behind = true;
-    if (refusedAsOlder) saver.dispose();
-    else {
+    thumbnails.dispose();
+    const voice = surface?.finishVoice() ?? null;
+    if (voice === null) {
+      saveLast();
+      return;
+    }
+    savingLast = true;
+    lastVoice = new LastVoice();
+    // What was done before it does not wait for it.
+    if (!refusedAsOlder) void saver.flush();
+    void voice.then((end) => {
+      lastVoice = null;
+      const onBoard = live.lookup(end.frameId)?.scene?.voice?.id === end.id;
+      voiceEnd = { ...end, onBoard };
+      saveLast();
+    });
+  }
+
+  function saveLast(): void {
+    if (refusedAsOlder) {
+      saver.dispose();
+      savingLast = false;
+    } else {
       savingLast = true;
       const hung = new Promise<void>((resolve) => setTimeout(resolve, HOLD_MS));
       void Promise.race([saver.finish(), hung]).finally(() => (savingLast = false));
@@ -412,7 +447,6 @@
     // and the next tab sends it.
     void online?.saveNow();
     online?.dispose();
-    thumbnails.dispose();
   }
 
   onMount(() => gate?.onBehind(stopEditing));
@@ -602,17 +636,16 @@
    * that joined a frame goes directly below it — carries the order of every id.
    */
   function onSceneChange(json: string, origin: "local" | "remote"): void {
-    // Behind the site, what a newer peer sends is shown and not kept: this build has already
-    // dropped from it what it does not know.
-    if (readOnly || behind) return;
-    thumbnails.noteChanged();
-    if (firstCopy && origin === "local") firstCopy.drawnMeanwhile = true;
+    if (readOnly || (behind && lastVoice === null)) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(json);
     } catch {
       return;
     }
+    if (!behind) thumbnails.noteChanged();
+    else if (!lastVoice?.takes(isDelta(parsed) ? parsed : null, origin)) return;
+    if (firstCopy && origin === "local") firstCopy.drawnMeanwhile = true;
 
     if (isDelta(parsed)) {
       const appended = live.apply(parsed);
@@ -710,6 +743,8 @@
       {status}
       keeping={savingLast || endingRecording}
       unkeptRecording={surface?.hasUnkeptRecording() ?? false}
+      lost={wordsLost || (voiceLeftOut && !voiceKept)}
+      {voiceKept}
       onDownloadRecording={() => surface?.downloadUnkeptRecording()}
     />
   {/if}

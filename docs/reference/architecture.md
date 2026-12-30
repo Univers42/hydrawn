@@ -224,6 +224,13 @@ would have had to reach every way of editing. The last save goes out there and i
 it lands or is refused (`SceneAutosaver.finish`), a recording is ended and kept
 (`RecordingSession.finish`), and what a newer peer sends is still shown and never stored.
 
+A voice being recorded for a scene is ended first and is part of that last save
+(`VoiceSession.finish`): the one change still taken from a tab
+that has stopped, and not when a peer has changed that scene since, which this build would
+write back without what it dropped (`board/lastVoice.ts`). A show and a film being made
+(`presenting`) keep the board in reach until they end, so the keys that stop them still do.
+Nothing sent again on a timer outlives the stop (`HeldBackBytes.dispose`).
+
 The public build's store (`store/browser.ts`) keeps no number and refuses nothing, and
 neither does the online copy: the only guard there is the tab's own. The osionos build reads
 its own `format.json`, but its saves go to a bridge that knows of no number, and a board

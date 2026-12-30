@@ -78,6 +78,17 @@ export interface VoiceSessionDeps {
   maxMs: number;
 }
 
+/** What became of a take that was ended from outside ({@link VoiceSession.finish}). */
+export interface TakeEnd {
+  frameId: string;
+  /** The take, by the name its scene has for it (`scene.voice.id`). */
+  id: string;
+  /** On its scene. */
+  written: boolean;
+  /** In this browser as well. */
+  kept: boolean;
+}
+
 const REST: VoiceState = {
   status: "idle",
   frameId: null,
@@ -107,6 +118,14 @@ export class VoiceSession {
   private meter: { level: () => number; close: () => void } | null = null;
   /** Goes up with every take begun or ended, so a late answer is recognised and dropped. */
   private turn = 0;
+  /** A voice on its way to its scene: settles once it is there, or known not to be. */
+  private working: Promise<void> | null = null;
+  /** Ends the wait for whoever holds the scene. */
+  private waitNoMore: (() => void) | null = null;
+  /** `finish()` was called: no voice is given to a scene any more. */
+  private finished = false;
+  /** The last take that was put on its scene, or could not be. */
+  private last: TakeEnd | null = null;
 
   constructor(private readonly deps: VoiceSessionDeps) {}
 
@@ -131,7 +150,7 @@ export class VoiceSession {
 
   /** Begins a take for scene `frameId`. Nothing to do while another is under way. */
   async record(frameId: string): Promise<void> {
-    if (this.state.status !== "idle") return;
+    if (this.state.status !== "idle" || this.finished) return;
     const type = this.deps.type();
     const turn = ++this.turn;
     this.set({ status: "asking", frameId, ms: 0, level: 0, notice: null, about: null });
@@ -173,9 +192,13 @@ export class VoiceSession {
   }
 
   /** Ends the take and keeps it on its scene. */
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
     const { status, frameId } = this.state;
-    if (status !== "recording" || frameId === null) return;
+    if (status !== "recording" || frameId === null) return Promise.resolve();
+    return (this.working = this.end(frameId));
+  }
+
+  private async end(frameId: string): Promise<void> {
     const turn = ++this.turn;
     if (this.ticking !== null) this.deps.stopEvery(this.ticking);
     this.ticking = null;
@@ -199,14 +222,34 @@ export class VoiceSession {
     this.deps.recorder.cancel();
     this.deps.unprompt();
     this.rest();
+    this.waitNoMore?.();
+  }
+
+  /**
+   * Nobody can reach the take any more (`board/Board.svelte` › `stopEditing`): what was
+   * recorded or brought in is kept, and no other is begun. A microphone still being asked
+   * for is let go. A scene someone else holds is not waited for: its take is kept in this
+   * browser alone. What became of it, or `null` at once when no voice was on its way.
+   */
+  finish(): Promise<TakeEnd> | null {
+    this.finished = true;
+    if (this.state.status === "asking") this.cancel();
+    const { status, frameId } = this.state;
+    if (status === "idle" || frameId === null) return null;
+    this.last = null;
+    if (status === "recording") void this.stop();
+    this.waitNoMore?.();
+    // Nothing was put anywhere: a recorder that gave nothing, a sound that cannot be read.
+    const nowhere: TakeEnd = { frameId, id: "", written: false, kept: false };
+    return Promise.resolve(this.working).then(() => this.last ?? nowhere);
   }
 
   /** Gives scene `frameId` the sound in `file` as its voice. */
-  async bringIn(frameId: string, file: SoundFile): Promise<void> {
-    if (this.state.status !== "idle") return;
+  bringIn(frameId: string, file: SoundFile): Promise<void> {
+    if (this.state.status !== "idle" || this.finished) return Promise.resolve();
     const turn = ++this.turn;
     this.set({ status: "reading", frameId, ms: 0, level: 0, notice: null, about: null });
-    await this.take(frameId, file, turn);
+    return (this.working = this.take(frameId, file, turn));
   }
 
   private async take(frameId: string, file: SoundFile, turn: number): Promise<void> {
@@ -221,15 +264,19 @@ export class VoiceSession {
       this.rest(this.deps.words.refused[measured.why]);
       return;
     }
-    if (this.deps.held(frameId)) {
+    if (this.deps.held(frameId) && !this.finished) {
       this.set({ status: "waiting" });
-      this.ticking = this.deps.every(TAKE_TICK_MS, () => {
-        if (this.deps.held(frameId)) return;
-        this.deps.stopEvery(this.ticking);
-        this.ticking = null;
-        void this.put(frameId, measured.sound, measured.voice, turn);
+      await new Promise<void>((free) => {
+        this.waitNoMore = free;
+        this.ticking = this.deps.every(TAKE_TICK_MS, () => {
+          if (!this.deps.held(frameId)) free();
+        });
       });
-      return;
+      this.waitNoMore = null;
+      // Thrown away meanwhile.
+      if (turn !== this.turn) return;
+      this.deps.stopEvery(this.ticking);
+      this.ticking = null;
     }
     await this.put(frameId, measured.sound, measured.voice, turn);
   }
@@ -242,20 +289,26 @@ export class VoiceSession {
     turn: number,
   ): Promise<void> {
     const { words } = this.deps;
-    const written = this.deps.write(frameId, sound, voice);
-    if (!written && this.deps.here(frameId)) {
+    // Held still, when `finish()` would not wait: the engine would refuse it.
+    const held = this.deps.held(frameId);
+    const written = !held && this.deps.write(frameId, sound, voice);
+    if (!written && !held && this.deps.here(frameId)) {
       // The engine took nothing: the file is not what it claims.
       this.rest(words.refused.unreadable);
       return;
     }
     // A take whose scene went meanwhile — she pressed Undo while she spoke — is kept in
     // this browser as every take is, and offered back to the scene if it returns.
-    let notice = written ? null : words.sceneGone;
+    let notice = written || held ? null : words.sceneGone;
+    let kept = true;
     try {
       await this.deps.keep(frameId, sound, voice);
     } catch {
-      notice = written ? words.notKeptHere : words.sceneGoneLost;
+      kept = false;
+      // Held, the tab has stopped, and what it says of it is the board's (`ReloadNotice`).
+      if (!held) notice = written ? words.notKeptHere : words.sceneGoneLost;
     }
+    this.last = { frameId, id: voice.id, written, kept };
     if (turn === this.turn) this.rest(notice);
   }
 

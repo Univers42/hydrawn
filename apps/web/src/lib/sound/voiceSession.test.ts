@@ -266,7 +266,8 @@ describe("VoiceSession: a scene's voice in two presses", () => {
     let theirs = true;
     const { session, log, pass, ticking } = setup({ held: () => theirs });
     await session.record("scene-3");
-    await session.stop();
+    void session.stop();
+    await settle();
     // Refused by the engine while they hold it: neither lost nor called unreadable.
     expect(session.current).toMatchObject({ status: "waiting", frameId: "scene-3", notice: null });
     pass(TAKE_TICK_MS);
@@ -284,7 +285,8 @@ describe("VoiceSession: a scene's voice in two presses", () => {
   it("lets a take that is waiting for its scene be thrown away", async () => {
     let theirs = true;
     const { session, log, pass, ticking } = setup({ held: () => theirs });
-    await session.bringIn("scene-3", new Blob(["x"]));
+    void session.bringIn("scene-3", new Blob(["x"]));
+    await settle();
     expect(session.current.status).toBe("waiting");
     session.cancel();
     expect(ticking()).toBe(false);
@@ -293,6 +295,70 @@ describe("VoiceSession: a scene's voice in two presses", () => {
     await settle();
     expect(log).not.toContain("keep scene-3");
     expect(session.current.status).toBe("idle");
+  });
+
+  it("finishes a take under way by keeping it, says where it is, and begins no other", async () => {
+    const { session, log } = setup();
+    await session.record("scene-3");
+    expect(await session.finish()).toEqual({
+      frameId: "scene-3",
+      id: VOICE.id,
+      written: true,
+      kept: true,
+    });
+    expect(log.slice(-2)).toEqual([`write scene-3 take-1 ${SOUND.length}`, "keep scene-3"]);
+    const before = log.length;
+    await session.record("scene-1");
+    await session.bringIn("scene-1", new Blob(["x"]));
+    expect(log).toHaveLength(before);
+    expect(session.finish(), "nothing is on its way").toBeNull();
+  });
+
+  it("finishes a take that is already ending by waiting for the same end", async () => {
+    const { session, log } = setup();
+    await session.record("scene-3");
+    void session.stop();
+    expect(await session.finish()).toMatchObject({ written: true, kept: true });
+    expect(log.filter((line) => line.startsWith("write"))).toHaveLength(1);
+  });
+
+  it("finishes the asking by letting the microphone go", async () => {
+    let grant!: (stream: MediaStream) => void;
+    const late = track();
+    const { session, log } = setup({
+      microphone: () => new Promise<MediaStream>((resolve) => (grant = resolve)),
+    });
+    const asking = session.record("scene-1");
+    expect(session.finish()).toBeNull();
+    grant({ getTracks: () => [late] } as unknown as MediaStream);
+    await asking;
+    expect(late.stopped, "the microphone stayed on with nobody able to stop it").toBe(1);
+    expect(log.some((line) => line.startsWith("start"))).toBe(false);
+  });
+
+  it("does not wait for a scene someone else has: the take is kept in this browser", async () => {
+    for (const waiting of [true, false]) {
+      const { session, log, ticking } = setup({ held: () => true });
+      await session.record("scene-3");
+      if (waiting) {
+        void session.stop();
+        await settle();
+        expect(session.current.status).toBe("waiting");
+      }
+      expect(await session.finish()).toMatchObject({ written: false, kept: true });
+      expect(log).toContain("keep scene-3");
+      expect(log.some((line) => line.startsWith("write"))).toBe(false);
+      expect(ticking()).toBe(false);
+    }
+  });
+
+  it("says a take that is nowhere is nowhere", async () => {
+    const unread = setup({ measured: { ok: false, why: "unreadable" } });
+    await unread.session.record("scene-3");
+    expect(await unread.session.finish()).toMatchObject({ written: false, kept: false });
+    const full = setup({ held: () => true, keeps: false });
+    await full.session.record("scene-3");
+    expect(await full.session.finish()).toMatchObject({ written: false, kept: false });
   });
 
   it("does one thing at a time", async () => {

@@ -18,20 +18,26 @@
     status,
     keeping,
     unkeptRecording,
+    lost,
+    voiceKept,
     onDownloadRecording,
   }: {
     /** The last save's. */
     status: AutosaveStatus;
-    /** The last save, or the recording that was under way, is still on its way. */
+    /** The last save, or the recording or the voice that was under way, is on its way. */
     keeping: boolean;
     unkeptRecording: boolean;
+    /** Something she did never got as far as the save. */
+    lost: boolean;
+    /** A voice that is not on its scene, and that the scene is offered after the reload. */
+    voiceKept: boolean;
     onDownloadRecording: () => void;
   } = $props();
 
   const words = reloadWords(typeof navigator === "undefined" ? undefined : navigator.language);
   /** Reload was pressed on this very build: the site has not brought the new one yet. */
   const inVain = reloadedInVain();
-  const line = $derived(reloadLine({ status, keeping, unkeptRecording }));
+  const line = $derived(reloadLine({ status, keeping, unkeptRecording, lost }));
 
   function reload(): void {
     noteReload();
@@ -43,6 +49,7 @@
   <div class="words">
     <span>{inVain ? words.notYet : words.sentence}</span>
     {#if line}<span class="line">{words[line]}</span>{/if}
+    {#if voiceKept}<span class="line">{words.voiceKept}</span>{/if}
   </div>
   <div class="buttons">
     {#if unkeptRecording}

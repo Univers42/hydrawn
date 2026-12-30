@@ -147,8 +147,12 @@ tab is older than the app. Reload to edit.", with a **Reload** button — in Fre
 browser is.
 
 What she was typing is kept, and what she did before the tab found out is saved first. A menu
-or a dialog that was open is shut, a recording under way is ended and kept, and the bars are
-dimmed. While she presents, all of that and the sentence wait for the end of the show.
+or a dialog that was open is shut, the eraser's menu and the New video dialog with them (what
+was typed in New video is there after Reload), a recording under way is ended and kept, and
+the bars are dimmed. A voice she was recording for a scene is ended too, and saved on its
+scene. While she presents, or a film of the video is being made, all of that and the sentence
+wait for the end of it: the film is finished and handed over, or she stops it, as on any
+other day.
 
 **Reload** waits a moment for that last save. Under the sentence the tab says when there is
 something to know about it:
@@ -156,6 +160,12 @@ something to know about it:
 - the save failed, as it can while a release is going out: it is tried again until it lands;
 - the save was refused, because someone has saved the board from the newer version since, or
   it is too large: what she did last is only on this screen, and **Reload loses it**;
+- a sentence was typed for a scene someone else was holding, and they had not let go: it is
+  on no scene, and the line says that what she did last could not be saved;
+- the voice could not be saved on its scene: "Your voice is kept in this browser. After you
+  reload, you can put it back on its scene.", which that scene's row then offers. A scene that
+  already had a voice keeps the older one and offers nothing, so there the line says that what
+  she did last could not be saved;
 - the browser has no room for the recording: a **Download** button is beside Reload.
 
 If Reload brings the same old version back, the sentence says that the new one is not there

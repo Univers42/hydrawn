@@ -18,6 +18,7 @@ import {
   comeBack,
   siteServes,
 } from "./formats.ts";
+import { needsRecorder } from "./voice.ts";
 
 /**
  * A tab older than the site stops editing, and says so (`lib/reloadGate.ts`,
@@ -214,6 +215,7 @@ test.describe("a recording under way", () => {
   const pill = (page: Page) => page.getByRole("status", { name: /^Recording, / });
 
   async function record(page: Page): Promise<void> {
+    await needsRecorder(page);
     await page.getByRole("button", { name: "Board panel", exact: true }).click();
     await inspector(page).getByRole("button", { name: "Record the board" }).click();
     await expect(pill(page)).toBeVisible();

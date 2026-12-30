@@ -121,6 +121,13 @@ The bar has a place of its own for the reason the recording pill has: the panel 
 started the take can be closed, a phone's sheet covers the board, and that the microphone
 is on must never be out of sight.
 
+A tab that learns it is **older than the app** while she records ends the take there
+(`VoiceSession.finish`, called by `board/Board.svelte` › `stopEditing`): the microphone is let
+go, the take goes on its scene and Reload waits for the save. It does not wait for somebody to
+let go of the scene, and begins no other. Where the scene could not be saved, the copy in this
+browser holds it and the line above Reload says so (`docs/collaboration.md` › "A tab older
+than the app").
+
 ### Where a voice is kept
 
 Two things on the frame, apart because one is small and the other is not

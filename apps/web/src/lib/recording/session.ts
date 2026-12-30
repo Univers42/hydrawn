@@ -158,7 +158,8 @@ export class RecordingSession {
       }
       // Asked to finish while the browser was still asking for the microphone.
       if (this.finished) {
-        for (const track of stream.getTracks()) track.stop();
+        for (const each of [stream, microphone])
+          for (const track of each?.getTracks() ?? []) track.stop();
         this.set({ status: "idle" });
         return;
       }

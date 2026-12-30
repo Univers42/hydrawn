@@ -55,6 +55,8 @@ export interface ReloadWords {
   /** Under it, when this browser had no room for the recording that was under way. */
   recordingNotKept: string;
   download: string;
+  /** Under it, of a voice that was being recorded and could not go on its scene. */
+  voiceKept: string;
   /** Said to the newer tab, once, when what somebody draws is not taken from their tab. */
   olderPeer: string;
 }
@@ -70,6 +72,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     notSaved: "Your last changes could not be saved.",
     recordingNotKept: "There was no room to keep your recording. Download it before you reload.",
     download: "Download",
+    voiceKept:
+      "Your voice is kept in this browser. After you reload, you can put it back on its scene.",
     olderPeer:
       "Someone here has an older tab open, and what they draw does not reach you. Ask them to reload.",
   },
@@ -84,6 +88,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     recordingNotKept:
       "Il n'y avait plus de place pour garder votre vidéo. Téléchargez-la avant de recharger.",
     download: "Télécharger",
+    voiceKept:
+      "Votre voix est gardée dans ce navigateur. Après avoir rechargé, vous pourrez la remettre sur sa scène.",
     olderPeer:
       "Quelqu'un ici a un onglet plus ancien, et ce qu'il dessine ne vous parvient pas. Demandez-lui de recharger la page.",
   },

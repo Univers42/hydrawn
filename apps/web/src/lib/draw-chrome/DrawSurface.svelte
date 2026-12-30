@@ -228,7 +228,7 @@
   import { HeldNotes } from "../video/heldNotes.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
-  import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
+  import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
   import { voiceFor, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import type { VoiceState } from "../sound/voiceSession.ts";
@@ -1983,29 +1983,44 @@
    * being typed is kept, a gesture under way ends as Escape ends it, the others get back
    * what this person held, and their AI is let go. Whatever was open over the board is shut:
    * out of reach, it could not be.
+   *
+   * A show goes on, and so does a video being made (it is a show nobody watches): there is
+   * no field and no gesture to end in either, and the focus stays where it is, because it is
+   * what their keys are heard on — Escape first of all.
+   *
+   * Whether something typed is on no scene and never will be: it was waiting for one
+   * somebody else has (`heldNotes`).
    */
-  export function stopEditing(): void {
-    textEditor?.end();
-    // A frame's name, a number in the panel: a field keeps its value when it is left.
-    const active = rootOf(chromeRoot).activeElement;
-    if (active instanceof HTMLElement && chromeRoot?.contains(active)) active.blur();
+  export function stopEditing(): boolean {
+    if (!presenting) {
+      textEditor?.end();
+      // A frame's name, a number in the panel: a field keeps its value when it is left.
+      const active = rootOf(chromeRoot).activeElement;
+      if (active instanceof HTMLElement && chromeRoot?.contains(active)) active.blur();
+      stopPlayingHere();
+      // The engine's Escape: a shape or a stroke half drawn goes, one being moved stays
+      // where it has got to.
+      engine?.cancelPointer();
+    }
     endPick();
-    stopPlayingHere();
     dragging = false;
-    // The engine's Escape: a shape or a stroke half drawn goes, one being moved stays where
-    // it has got to. Not during a show, where there is no gesture to end.
-    if (!presenting) engine?.cancelPointer();
     engine?.clearSelection();
     aiLink?.turnOff();
     aiPointer?.leave();
     webToolsGone = true;
     webToolsSwitch?.stop();
     closeWhatIsOpen();
+    // The last save has these bytes, and is the board's to try again.
+    heldBack?.dispose();
+    return heldNotes.forget();
   }
 
   function closeWhatIsOpen(): void {
     showMainMenu = showExport = showMermaid = showAi = showAiConnect = false;
     showTemplates = showShare = showShortcuts = showClear = showPalette = showEmbed = false;
+    // What she wrote in it is kept as she writes it (`video/newVideo.ts` › `keepDraft`).
+    showVideo = false;
+    eraserMenuBy = null;
     profileOpen = inviteOpen = false;
     editingEmbed = null;
     vectorizeId = null;
@@ -2020,6 +2035,14 @@
    */
   export async function endRecording(): Promise<void> {
     await recordingSession?.finish();
+  }
+
+  /**
+   * Ends a voice being given to a scene, and keeps it: the prompter's Stop is out of reach
+   * too. What became of it, or `null` at once when there is none.
+   */
+  export function finishVoice(): Promise<VoiceEnd> | null {
+    return boardVoice?.finish() ?? null;
   }
 
   /** A take this browser could not keep, which goes with the page unless it is downloaded. */

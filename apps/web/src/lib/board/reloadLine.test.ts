@@ -29,6 +29,13 @@ describe("what a stopped tab says of the last things done in it", () => {
     }
   });
 
+  it("is the same for what never got as far as the save", () => {
+    const lost = (status: AutosaveStatus) =>
+      reloadLine({ status, keeping: false, unkeptRecording: false, lost: true });
+    expect(lost("idle")).toBe("notSaved");
+    expect(lost("error")).toBe("notSaved");
+  });
+
   it("is the recording first, which only she can save", () => {
     expect(line("refused", false, true)).toBe("recordingNotKept");
   });
