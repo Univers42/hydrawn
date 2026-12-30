@@ -18,6 +18,7 @@
 
 import type { DrawTool } from "@osionos/draw-engine/types";
 import { toolDef } from "./tools.ts";
+import { ERASER_WORDS } from "./eraserWords.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
 export type ShortcutSection = "Tools" | "View" | "Editor" | "Presentation" | "Flowchart";
@@ -75,6 +76,20 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     label,
     chords: letter ? [toolChord(tool), letter] : [toolChord(tool)],
   })),
+  // Ours: the oracle's eraser has no kinds and no size. The chrome's own keys
+  // (`shortcuts.ts` › `eraserKey`), ahead of the engine, which reads Shift+E as E.
+  {
+    id: "tool.eraserKind",
+    section: "Tools",
+    label: ERASER_WORDS.nextKind,
+    chords: ["Shift+E"],
+  },
+  {
+    id: "tool.eraserSize",
+    section: "Tools",
+    label: ERASER_WORDS.changeSize,
+    chords: ["ArrowUp", "ArrowDown"],
+  },
   {
     id: "tool.lockActive",
     section: "Tools",

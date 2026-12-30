@@ -8,7 +8,6 @@ import {
   type EnterFacts,
   type EnterKind,
   type EnterSpeed,
-  type EraserMode,
   type FigureKind,
   type FillStyle,
   type MotionAmount,
@@ -114,15 +113,9 @@ export const WIDTHS: Array<{ label: string; value: number }> = [
  * each one reaches, and the clamp on it, are the engine's — these are only the choices.
  */
 /**
- * What a sweep of the eraser does, as the panel offers it. `object` first: it is the
- * default, and Excalidraw's eraser. What each does is the engine's (`engine.setEraserMode`).
+ * The eraser's sizes, smallest first: diameters in screen pixels. What it rubs out, its
+ * kinds, is the engine's own list (`ERASER_MODES`), in the words of `eraserWords.ts`.
  */
-export const ERASER_MODE_OPTIONS: Array<{ label: string; value: EraserMode }> = [
-  { label: "Object", value: "object" },
-  { label: "Cut", value: "cut" },
-  { label: "Trim", value: "trim" },
-];
-
 export const ERASER_SIZES: Array<{ label: string; value: number }> = [
   { label: "S", value: 10 },
   { label: "M", value: 20 },

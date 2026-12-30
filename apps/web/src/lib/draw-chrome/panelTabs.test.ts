@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   COLLAPSED_KEY,
+  LOOK_OF_TOOL,
   keepCollapsed,
+  lookAfter,
   nextTab,
   panelPlan,
   readCollapsed,
   toggleSection,
+  type Look,
 } from "./panelTabs.ts";
 
 function memoryStorage(seed: Record<string, string> = {}): Storage {
@@ -22,15 +25,19 @@ function memoryStorage(seed: Record<string, string> = {}): Storage {
   };
 }
 
+const RESTING = { lookFirst: false, formFactor: "desktop" } as const;
+
 describe("panelPlan", () => {
   it("is not drawn on a desktop with nothing selected and the board tab closed", () => {
-    expect(panelPlan({ selectionVisible: false, boardOpen: false, formFactor: "desktop" })).toEqual(
-      { visible: false, tab: "selection", tabs: [] },
-    );
+    expect(
+      panelPlan({ ...RESTING, selectionVisible: false, boardOpen: false, formFactor: "desktop" }),
+    ).toEqual({ visible: false, tab: "selection", tabs: [] });
   });
 
   it("offers the board tab beside the selection's on a desktop", () => {
-    expect(panelPlan({ selectionVisible: true, boardOpen: false, formFactor: "desktop" })).toEqual({
+    expect(
+      panelPlan({ ...RESTING, selectionVisible: true, boardOpen: false, formFactor: "desktop" }),
+    ).toEqual({
       visible: true,
       tab: "selection",
       tabs: ["selection", "board"],
@@ -38,7 +45,9 @@ describe("panelPlan", () => {
   });
 
   it("stays on the board tab while a selection exists, until the tab is changed", () => {
-    expect(panelPlan({ selectionVisible: true, boardOpen: true, formFactor: "desktop" })).toEqual({
+    expect(
+      panelPlan({ ...RESTING, selectionVisible: true, boardOpen: true, formFactor: "desktop" }),
+    ).toEqual({
       visible: true,
       tab: "board",
       tabs: ["selection", "board"],
@@ -46,7 +55,9 @@ describe("panelPlan", () => {
   });
 
   it("is the board tab alone when it was opened over an empty selection", () => {
-    expect(panelPlan({ selectionVisible: false, boardOpen: true, formFactor: "desktop" })).toEqual({
+    expect(
+      panelPlan({ ...RESTING, selectionVisible: false, boardOpen: true, formFactor: "desktop" }),
+    ).toEqual({
       visible: true,
       tab: "board",
       tabs: ["board"],
@@ -55,17 +66,66 @@ describe("panelPlan", () => {
 
   it("is only ever the board tab on a tablet and a phone, which style elsewhere", () => {
     for (const formFactor of ["tablet", "phone"] as const) {
-      expect(panelPlan({ selectionVisible: true, boardOpen: false, formFactor })).toEqual({
+      expect(
+        panelPlan({ ...RESTING, selectionVisible: true, boardOpen: false, formFactor }),
+      ).toEqual({
         visible: false,
         tab: "selection",
         tabs: [],
       });
-      expect(panelPlan({ selectionVisible: true, boardOpen: true, formFactor })).toEqual({
+      expect(
+        panelPlan({ ...RESTING, selectionVisible: true, boardOpen: true, formFactor }),
+      ).toEqual({
         visible: true,
         tab: "board",
         tabs: ["board"],
       });
     }
+  });
+});
+
+describe("taking a tool shows its look", () => {
+  /** What the panel shows on a desktop with the board tab open, at the end of `steps`. */
+  const shownAfter = (...steps: { draws: boolean; selected: string[]; taken?: true }[]) => {
+    let look: Look = null;
+    for (const step of steps) look = lookAfter(step.taken ? LOOK_OF_TOOL : look, step);
+    const last = steps.at(-1)!;
+    return panelPlan({
+      selectionVisible: last.draws || last.selected.length > 0,
+      boardOpen: true,
+      lookFirst: look !== null,
+      formFactor: "desktop",
+    }).tab;
+  };
+  const RECTANGLE = { draws: true, selected: [], taken: true } as const;
+  const taken = { ...RECTANGLE, selected: [] as string[] };
+  const MADE = { draws: false, selected: ["box"] };
+  const NOTHING = { draws: false, selected: [] };
+
+  it("shows the style rows for a tool that draws, even with the board tab open", () => {
+    expect(shownAfter(taken)).toBe("selection");
+  });
+
+  it("goes on showing them when the tool ends by itself, until what it made is let go", () => {
+    expect(shownAfter(taken, MADE)).toBe("selection");
+    expect(shownAfter(taken, MADE, MADE)).toBe("selection");
+    expect(shownAfter(taken, MADE, NOTHING)).toBe("board");
+    expect(shownAfter(taken, MADE, { draws: false, selected: ["other"] })).toBe("board");
+  });
+
+  it("shows the board tab again when Select is taken", () => {
+    expect(shownAfter(taken, NOTHING)).toBe("board");
+    expect(shownAfter(taken, NOTHING, MADE), "a click with Select").toBe("board");
+  });
+
+  it("changes nothing for the eraser, the hand, the lasso and the laser", () => {
+    expect(shownAfter(NOTHING)).toBe("board");
+    expect(shownAfter(MADE)).toBe("board");
+  });
+
+  it("never begins by itself", () => {
+    expect(lookAfter(null, { draws: true, selected: [] })).toBeNull();
+    expect(lookAfter(null, MADE)).toBeNull();
   });
 });
 
@@ -94,7 +154,8 @@ describe("collapsed sections", () => {
   });
 
   it("keeps only the sections this panel has", () => {
-    const storage = memoryStorage({ [COLLAPSED_KEY]: '["arrange","nonsense",3]' });
+    const storage = memoryStorage({ [COLLAPSED_KEY]: '["arrange","nonsense",3,"eraser"]' });
+    // "eraser" was a section until its options went to a menu on its button.
     expect(readCollapsed(storage)).toEqual(["arrange"]);
   });
 

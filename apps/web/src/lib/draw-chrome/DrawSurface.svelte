@@ -117,10 +117,12 @@
   import { EraserTrail } from "../eraser/eraserTrail.ts";
   import {
     bootEraser,
-    eraserPanelVisible,
+    nextKind,
+    nextSize,
     pickEraserMode,
     pickEraserSize,
     readEraserPrefs,
+    sizeName,
     type EraserPrefs,
     type EraserState,
   } from "../eraser/eraserOptions.ts";
@@ -198,7 +200,7 @@
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
-  import DrawEraserOptions from "./DrawEraserOptions.svelte";
+  import EraserMenu from "./EraserMenu.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
@@ -237,17 +239,26 @@
   import { PlanMaker } from "./drawPlans.ts";
   import type { ChatSession, ChatState } from "../chat/session.ts";
   import {
+    LOOK_OF_TOOL,
     keepCollapsed,
+    lookAfter,
     panelPlan,
     readCollapsed,
     toggleSection,
+    type BoardRoll,
+    type Look,
     type PanelSectionId,
     type PanelTab,
   } from "./panelTabs.ts";
-  import { getShapeActions } from "./shapeActions.ts";
+  import { getShapeActions, isDrawingTool } from "./shapeActions.ts";
+  import { afterButton, type KindsButton, type OpenedBy } from "./toolMenu.ts";
+  import { ERASER_ICONS } from "./icons.ts";
+  import { ERASER_SIZES } from "./inspector.ts";
+  import { ERASER_WORDS } from "./eraserWords.ts";
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
     appShortcut,
+    eraserKey,
     insideDialog,
     insideOverlay,
     isTextField,
@@ -581,8 +592,47 @@
   let eraserPrefs: EraserPrefs = { size: null, mode: null };
   /** The eraser's options as the engine has them, or null before there is an engine. */
   let eraser = $state<EraserState | null>(null);
-  /** The eraser's options panel; held still during a gesture, as the style panel is. */
-  let eraserOptionsVisible = $state(false);
+  /** What opened the eraser's menu, or null while it is shut (`toolMenu.ts`). */
+  let eraserMenuBy = $state<OpenedBy | null>(null);
+  /** What a key just made of the eraser, for a screen reader. */
+  let eraserSaid = $state("");
+  const eraserSizeName = $derived(eraser ? sizeName(eraser.size, ERASER_SIZES) : "");
+  const eraserButton = $derived<KindsButton>({
+    icon: ERASER_ICONS[eraser?.mode ?? "object"],
+    about: eraser ? ERASER_WORDS.inHand(eraser.mode, eraserSizeName) : undefined,
+    open: eraserMenuBy !== null,
+    onAct: (act) => {
+      const inHand = tool === "eraser";
+      if (!inHand) handleToolSelect("eraser");
+      eraserMenuBy = afterButton(eraserMenuBy, act, inHand);
+    },
+  });
+
+  // Another tool, however it was taken, shuts the eraser's menu; so does the show.
+  $effect(() => {
+    if (tool !== "eraser" || presenting) eraserMenuBy = null;
+  });
+
+  /** Shift+E and the arrows, ahead of the engine (`shortcuts.ts` › `eraserKey`). */
+  function onEraserKey(event: KeyboardEvent): boolean {
+    if (!engine || !eraser) return false;
+    const act = eraserKey(event, {
+      tool,
+      selected: selectedCount,
+      onBoard: (event.target as Element | null)?.matches?.('[role="application"]') ?? false,
+    });
+    if (act === null) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (act === "take") handleToolSelect("eraser");
+    else if (act === "nextKind") handleEraserMode(nextKind(eraser.mode));
+    else if (act !== "nothing") {
+      const sizes = ERASER_SIZES.map((size) => size.value);
+      handleEraserSize(nextSize(eraser.size, act === "bigger", sizes));
+    }
+    if (act !== "nothing") eraserSaid = ERASER_WORDS.said(eraser.mode, eraserSizeName);
+    return true;
+  }
 
   function handleEraserSize(size: number): void {
     if (!engine) return;
@@ -607,13 +657,6 @@
   // Presenting — see the block above `onMount` for the functions that drive this.
   let presenting = $state(false);
 
-  // An effect and not a `$derived`: what it shows during a gesture is what it showed
-  // before the gesture, and a derived value has no "before".
-  $effect(() => {
-    const shown = untrack(() => eraserOptionsVisible);
-    const want = eraserPanelVisible({ tool, dragging, presenting, previous: shown });
-    if (want !== shown) eraserOptionsVisible = want;
-  });
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
     welcomeVisible({
@@ -629,7 +672,13 @@
   let slideIndex = $state(0);
   const currentSlide = $derived<Slide | null>(slides[slideIndex] ?? null);
   let presentAnim: CameraAnimation | null = null;
-  let presentRestore: { camera: Camera; tool: DrawTool; toolLocked: boolean } | null = null;
+  let presentRestore: {
+    camera: Camera;
+    tool: DrawTool;
+    toolLocked: boolean;
+    boardOpen: boolean;
+    look: Look;
+  } | null = null;
   /** Who else is presenting, and which slide — from a peer's `present`/`present-end`. */
   let presentingPeer = $state<{ name: string; presenting: string | null } | null>(null);
   let following = $state(false);
@@ -823,19 +872,40 @@
    */
   let scriptRows = $state<ScriptRow[]>([]);
   let scriptFlies = $state(false);
-  /**
-   * On a desktop the eraser's options are a section of the one panel, in the selection
-   * tab's place: the eraser clears the selection, so there is never both. A tablet and a
-   * phone have no such panel on their left and show the options in chrome of their own.
-   */
-  const eraserInPanel = $derived(eraserOptionsVisible && formFactor === "desktop");
+  /** The look that goes ahead of an open board tab: a tool's, then what it made's. */
+  let look = $state.raw<Look>(null);
+  const boardRoll: BoardRoll = { top: 0, byItself: false };
   const panel = $derived(
     panelPlan({
-      selectionVisible: panelVisible || eraserInPanel,
+      selectionVisible: panelVisible,
       boardOpen: showPath,
+      lookFirst: look !== null,
       formFactor,
     }),
   );
+  const boardShown = $derived(panel.visible && panel.tab === "board");
+
+  /**
+   * A tool was taken: one that draws shows its look, whatever tab was up. On a phone the
+   * board panel covers the drawing, so it is shut; its button brings it back.
+   */
+  function showLookOf(next: DrawTool): void {
+    if (!isDrawingTool(next)) return;
+    look = LOOK_OF_TOOL;
+    boardRoll.byItself = true;
+    if (formFactor === "phone") showPath = false;
+  }
+
+  // Read once the engine has said everything it had to say of one act: the tool that ended
+  // and what it left selected are two events.
+  $effect(() => {
+    void styleRevision;
+    const now = { draws: isDrawingTool(tool), selected: engine?.getSelection() ?? [] };
+    look = lookAfter(
+      untrack(() => look),
+      now,
+    );
+  });
   let collapsedSections = $state<PanelSectionId[]>(
     readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
   );
@@ -2942,6 +3012,7 @@
     engine.zoomToFitSelectionInViewport();
     // On the first step: her sentences, each with its length, and the total.
     foldSections(openStep(collapsedSections, "script", stepSections));
+    boardRoll.top = 0;
     openPath();
   }
 
@@ -2978,6 +3049,8 @@
 
   function openPath(): void {
     showPath = true;
+    look = null;
+    boardRoll.byItself = false;
     refreshPathStops();
     refreshVoices();
   }
@@ -2988,6 +3061,8 @@
   function visitStop(frameId: string): void {
     const bounds = pathStops.find((stop) => stop.frameId === frameId)?.bounds;
     if (!bounds) return;
+    // Over the drawing on a phone, it would hide the scene she asked to see.
+    if (formFactor === "phone") showPath = false;
     pathAnim?.cancel();
     pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
   }
@@ -3014,7 +3089,13 @@
       followAnim?.cancel();
     }
     slides = slidesFromScene(currentSlideElements());
-    presentRestore = { camera: engine.camera, tool, toolLocked: engine.getToolLocked() };
+    presentRestore = {
+      camera: engine.camera,
+      tool,
+      toolLocked: engine.getToolLocked(),
+      boardOpen: showPath,
+      look,
+    };
     presenting = true;
     handleToolSelect("laser");
     // The header and the rest of the chrome leave layout the instant `presenting` is
@@ -3062,6 +3143,9 @@
       setCameraExact(engine, restore.camera);
       handleToolSelect(restore.tool);
       if (engine.getToolLocked() !== restore.toolLocked) engine.setToolLocked(restore.toolLocked);
+      // Giving the tool back is not taking it: the panel is as the show found it.
+      showPath = restore.boardOpen;
+      look = restore.look;
     }
     if (realtime && presentShared) realtime.sendPresentEnd();
     presentShared = false;
@@ -3806,6 +3890,10 @@
   /** Built as the palette opens, so what it offers is what is selected then. */
   const paletteHost = (): PaletteHost => ({
     setTool: handleToolSelect,
+    takeEraser: (kind) => {
+      handleToolSelect("eraser");
+      handleEraserMode(kind);
+    },
     insertShape: insertShapeAtViewportCentre,
     insertFigure,
     zoomIn: () => engine?.zoomIn(),
@@ -3867,7 +3955,7 @@
   onkeydowncapture={(e) => {
     if (onPickKeydown(e)) return;
     onFocusModeKeydown(e);
-    if (!onPresentKeydown(e)) {
+    if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
       onShapeSwitchKey(e);
     }
@@ -3886,8 +3974,8 @@
       ai={aiChip(aiState)}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
-      onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
-      boardOpen={showPath}
+      onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
+      boardOpen={boardShown}
       boardUnread={chat?.unread ?? 0}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
@@ -3998,6 +4086,7 @@
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;
+        showLookOf(next);
         endPick();
         // The arrow key again keeps the tool and moves the next arrow's type.
         refreshStyle();
@@ -4259,6 +4348,23 @@
     />
   {/if}
 
+  <!-- The eraser's menu: under its button on a bar at the top, over the dock on a phone. -->
+  {#snippet eraserMenu()}
+    {#if eraser && eraserMenuBy}
+      <EraserMenu
+        {eraser}
+        openedBy={eraserMenuBy}
+        place={formFactor === "phone" ? "above" : "below"}
+        big={formFactor !== "desktop"}
+        onKind={handleEraserMode}
+        onSize={handleEraserSize}
+        onEnd={() => (eraserMenuBy = null)}
+      />
+    {/if}
+  {/snippet}
+  <!-- Not `role="status"`: it is always there, and the board's own notice is the status. -->
+  <p class="sr-only" aria-live="polite">{eraserSaid}</p>
+
   <!--
     The phone's dock: the compact style strip above the tool bar, both at the bottom,
     where a thumb is. The desktop's own bars are not drawn at all on a phone — a row
@@ -4273,6 +4379,8 @@
   -->
   {#if !presenting && formFactor === "phone"}
     <div class="mobile-dock" data-viewport-ui="bottom">
+      <!-- Over the strip and not over the button: what the strip has stays in reach. -->
+      {@render eraserMenu()}
       {#if shapeActions.visible}
         <DrawMobileActions
           {summary}
@@ -4285,16 +4393,7 @@
           run={runOnEngine}
         />
       {/if}
-      {#if eraserOptionsVisible && eraser}
-        <DrawEraserOptions
-          layout="strip"
-          size={eraser.size}
-          mode={eraser.mode}
-          onPickSize={handleEraserSize}
-          onPickMode={handleEraserMode}
-        />
-      {/if}
-      <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
+      <DrawMobileToolbar active={tool} eraser={eraserButton} onSelect={handleToolSelect} />
     </div>
   {/if}
 
@@ -4303,6 +4402,8 @@
       active={tool}
       {toolLocked}
       {zenMode}
+      eraser={eraserButton}
+      {eraserMenu}
       onSelect={handleToolSelect}
       onWidth={(width) => (toolbarWidth = width)}
       onToggleToolLock={() => {
@@ -4310,22 +4411,6 @@
         engine.setToolLocked(!engine.getToolLocked());
         toolLocked = engine.getToolLocked();
       }}
-    />
-  {/if}
-
-  <!--
-    The eraser's options on a tablet, where its compact style column goes — the two never
-    show together: the column is hidden for the eraser (`isDrawingTool`), and the eraser
-    clears the selection. A desktop has them as a section of the one panel, below; a phone
-    as a row of its dock, above.
-  -->
-  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor === "tablet"}
-    <DrawEraserOptions
-      layout="panel"
-      size={eraser.size}
-      mode={eraser.mode}
-      onPickSize={handleEraserSize}
-      onPickMode={handleEraserMode}
     />
   {/if}
 
@@ -4363,9 +4448,7 @@
         tab={panel.tab}
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
-        eraser={eraserInPanel ? eraser : null}
-        onEraserSize={handleEraserSize}
-        onEraserMode={handleEraserMode}
+        {boardRoll}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onFold={foldSections}

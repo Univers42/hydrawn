@@ -185,7 +185,8 @@ the English until the language switch is built.
 - **The slider steps by a hundredth of a second**, and the arrow keys with it.
 - **New scenes go under everything**, wherever the view was; the view then goes to them.
 - **On a phone the board tab covers half the screen** once the scenes are made, as it
-  does whenever it is open; the top bar's Board button closes it.
+  does whenever it is open; the top bar's Board button closes it, and so do taking a tool
+  that draws and going to a scene.
 
 ## Tests
 

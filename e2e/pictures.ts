@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
-import { rectangleElement, sceneElements, type SceneElement } from "./board.ts";
+import { rectangleElement, sceneElements, type SceneElement, way } from "./board.ts";
 
 /**
  * Pictures for the specs that bring one in: made by the browser, of marks that are known,
@@ -182,10 +182,7 @@ export async function setsTheOrderByATap(page: Page, rows: Locator): Promise<voi
       "a word is cut off",
     ).toBe(true);
   }
-  await rows
-    .getByRole("group", { name: "How it enters" })
-    .getByRole("button", { name: "Fade", exact: true })
-    .tap();
+  await way(rows, "How it enters", "Fade").tap();
   await expect(order, "a picture that fades in is not drawn in any order").toHaveCount(0);
   expect((await picture()).enter, "its order is kept for when it is drawn").toEqual({
     kind: "fade",

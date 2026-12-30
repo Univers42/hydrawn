@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import {
   inkArea,
   openBoard,
+  pickEraser,
   pickTool,
   rectangleElement,
   sceneElements,
@@ -300,11 +301,7 @@ test("a pen's stroke cut by the eraser is two strokes, each pressed as it was", 
   await penStroke(page, board, harder);
   const [whole] = await strokesOf(page);
 
-  await pickTool(page, "Eraser");
-  await page
-    .getByRole("group", { name: "Eraser mode" })
-    .getByRole("button", { name: "Cut", exact: true })
-    .click();
+  await pickEraser(page, "cut");
   await page.mouse.move(board.box.x + 680, board.box.y + 320);
   await page.mouse.down();
   await page.mouse.move(board.box.x + 680, board.box.y + 480, { steps: 8 });

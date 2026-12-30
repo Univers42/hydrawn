@@ -69,7 +69,7 @@ for (const { on, viewport, phone } of [
           .toBe(0);
         await page.waitForTimeout(700);
         if (phone) {
-          await panel.getByRole("button", { name: "Close the board panel" }).click();
+          await expect(panel, "it was over the scene she asked to see").toBeHidden();
           await page.getByRole("button", { name: /^Shapes \(/ }).click();
           await page.getByRole("menuitemradio", { name: "Rectangle" }).click();
         } else {
@@ -81,6 +81,8 @@ for (const { on, viewport, phone } of [
         await page.mouse.move(x, y, { steps: 4 });
         await page.mouse.move(x + 50, y + 20, { steps: 4 });
         await page.mouse.up();
+        // Let go of, it gives the panel back to the video.
+        await page.keyboard.press("Escape");
       }
       const drawn = await page.evaluate(() => {
         const { elements } = JSON.parse(window.__drawEngine!.exportJson()) as {

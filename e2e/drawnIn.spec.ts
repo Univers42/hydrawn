@@ -6,6 +6,9 @@ import {
   rectangleElement,
   sceneElements,
   type SceneElement,
+  pickWay,
+  wayChoice,
+  wayRow,
 } from "./board.ts";
 import {
   drawnPicture,
@@ -415,15 +418,9 @@ test("the Order row says which of a picture's lines is drawn first, and is not t
   await rest(page);
 
   // Faded in, a picture is not drawn, and has no order to be drawn in.
-  await panel
-    .getByRole("group", { name: "How it enters" })
-    .getByRole("button", { name: "Fade" })
-    .click();
+  await pickWay(panel, "How it enters", "Fade");
   await expect(order).toHaveCount(0);
-  await panel
-    .getByRole("group", { name: "How it enters" })
-    .getByRole("button", { name: "Draw" })
-    .click();
+  await pickWay(panel, "How it enters", "Draw");
   await order.getByRole("button", { name: "As it comes" }).click();
   expect(await stored(), "as it comes is what nothing said means").toBeUndefined();
 });
@@ -440,8 +437,8 @@ test("a picture told to be drawn after it was brought in has its plan read then,
   });
   await clickElement(board, 1);
   const panel = page.getByRole("complementary", { name: "Style inspector" });
-  const enter = panel.getByRole("group", { name: "How it enters" });
-  await expect(enter.getByRole("button", { name: "Fade" })).toHaveAttribute("aria-pressed", "true");
+  const enter = wayRow(panel, "How it enters");
+  await expect(wayChoice(enter, "Fade")).toHaveAttribute("aria-pressed", "true");
   await expect(panel.getByRole("group", { name: "The order the picture is drawn in" })).toHaveCount(
     0,
   );
@@ -450,7 +447,7 @@ test("a picture told to be drawn after it was brought in has its plan read then,
     "a picture that fades has no plan",
   ).toBeUndefined();
 
-  await enter.getByRole("button", { name: "Draw" }).click();
+  await wayChoice(enter, "Draw").click();
   await planOf(page);
   await expect(panel).toContainText("The picture is drawn along its own lines");
   await expect(

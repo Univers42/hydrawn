@@ -22,7 +22,6 @@ import {
   ENTER_KIND_FR,
   ENTER_KIND_OPTIONS,
   ENTER_SPEED_OPTIONS,
-  ERASER_MODE_OPTIONS,
   ERASER_SIZES,
   FIGURE_KIND_OPTIONS,
   FIGURE_RATIO_RANGE,
@@ -70,7 +69,6 @@ import {
   DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
-  ERASER_MODES,
   MAX_SCENE_STEP,
   MAX_STAY_MS,
   MOTION_AMOUNTS,
@@ -183,12 +181,6 @@ describe("a note's colour rows", () => {
 });
 
 describe("the other option rows", () => {
-  it("offers every mode the engine's eraser has, the default first", () => {
-    // The engine's own list: a mode it gains has to be offered, or the panel hides it.
-    expect(ERASER_MODE_OPTIONS.map((mode) => mode.value)).toEqual(ERASER_MODES);
-    expect(ERASER_MODE_OPTIONS[0]?.value).toBe("object");
-  });
-
   it("offers eraser sizes that grow, with the old fixed reach among them", () => {
     // 20 is the eraser before it had a size: a board erases as it did when M is picked.
     const values = ERASER_SIZES.map((size) => size.value);

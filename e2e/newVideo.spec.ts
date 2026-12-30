@@ -9,6 +9,8 @@ import {
   regionInk,
   sceneElements,
   type SceneElement,
+  wayChoice,
+  wayRow,
 } from "./board.ts";
 
 /**
@@ -378,14 +380,14 @@ test("a thing in a scene has Play and the slider at the top of its Animate rows,
   await expect(play, "one Play button, not one at each end").toHaveCount(1);
   const slider = panel.getByRole("slider", { name: "A moment of the scene" });
   await expect(slider).toHaveValue("2400");
-  const enter = panel.getByRole("group", { name: "How it enters" });
+  const enter = wayRow(panel, "How it enters");
   expect((await play.boundingBox())!.y).toBeLessThan((await enter.boundingBox())!.y);
 
   await slider.fill("0");
   await expect.poll(() => inkOn(page, caption)).toBe(0);
   // A row of the panel is an edit, and the engine writes nothing while a moment is
   // looked at: the moment goes first, then the edit is made.
-  await enter.getByRole("button", { name: "Fade", exact: true }).click();
+  await wayChoice(enter, "Fade").click();
   await expect(slider, "the moment was let go for the edit").toHaveValue("2400");
   expect((await sceneElements(page)).find((element) => element.id === caption.id)!.enter).toEqual({
     kind: "fade",

@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
+  activeTool,
   clickElement,
   focusBoard,
   openBoard,
+  pickTool,
   rectangleElement,
   type SceneElement,
 } from "./board.ts";
@@ -102,4 +104,147 @@ test("a folded section stays folded when the panel comes back", async ({ page })
   await expect(inspector(page)).toHaveCount(0);
   await clickElement(board, 0);
   await expect(arrange).toHaveAttribute("aria-expanded", "false");
+});
+
+/**
+ * Taking a tool shows its look (`panelTabs.ts` › `Look`). Making a film leaves the board
+ * tab open, and with it open the pencil had no colour anywhere.
+ */
+const strokeRow = (page: Page) => inspector(page).getByText("Stroke", { exact: true });
+const focusRole = (page: Page) =>
+  page.evaluate(() => document.activeElement?.getAttribute("role") ?? null);
+const drag = async (page: Page, from: [number, number], to: [number, number]): Promise<void> => {
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 5 });
+  await page.mouse.up();
+};
+
+test("with the board tab open, a rectangle shows its colours until it is let go", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "panel", { scene: SCENE });
+  const { box } = board;
+  await page.getByRole("button", { name: "Board panel", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(boardTab(page)).toBeVisible();
+
+  await pickTool(page, "Rectangle");
+  await expect(strokeRow(page), "a tool in hand shows its colours").toBeVisible();
+  await expect(boardTab(page)).toHaveCount(0);
+
+  expect(await focusRole(page), "the tab had the keys; the tool gives them to the board").toBe(
+    "application",
+  );
+
+  // The tool ends by itself, with what it made selected: its colours are still what is up.
+  await drag(page, [box.x + 440, box.y + 420], [box.x + 540, box.y + 500]);
+  expect(await activeTool(page)).toBe("select");
+  await expect(strokeRow(page)).toBeVisible();
+  await expect(boardTab(page)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(boardTab(page), "let go, the scenes are back").toBeVisible();
+  expect(await focusRole(page), "and the board kept the keys").toBe("application");
+  await page.keyboard.press("r");
+  expect(await activeTool(page)).toBe("rectangle");
+  await expect(strokeRow(page)).toBeVisible();
+});
+
+test("the pencil shows its colours, Select brings the scenes back where they were rolled, and a click with it does not", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "panel", { scene: SCENE });
+  await focusBoard(board);
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  const rolled = (top?: number) =>
+    inspector(page).evaluate((panel, to) => {
+      if (to !== undefined) panel.scrollTop = to;
+      return panel.scrollTop;
+    }, top);
+  expect(await rolled(60), "setup: there is something to roll").toBe(60);
+
+  await pickTool(page, "Draw");
+  await expect(strokeRow(page)).toBeVisible();
+  expect(await rolled(), "the style rows begin at their top").toBe(0);
+  await pickTool(page, "Select");
+  await expect(boardTab(page)).toBeVisible();
+  await expect.poll(() => rolled()).toBe(60);
+
+  // A thing clicked with Select changes no tab, as before.
+  await clickElement(board, 0);
+  await expect(tab(page, "Rectangle")).toBeVisible();
+  await expect(boardTab(page)).toBeVisible();
+});
+
+test("a tab she presses is the tab that shows, with the pencil in hand too", async ({ page }) => {
+  await openBoard(page, "panel", { scene: SCENE });
+  await pickTool(page, "Draw");
+  await tab(page, "Board").click();
+  await expect(boardTab(page)).toBeVisible();
+  const button = page.getByRole("button", { name: "Board panel", exact: true });
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+
+  // Another tool shows its own look, and the header's button brings the scenes back.
+  await pickTool(page, "Ellipse");
+  await expect(strokeRow(page)).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click();
+  await expect(boardTab(page)).toBeVisible();
+});
+
+test("the eraser, the hand and the laser change nothing", async ({ page }) => {
+  await openBoard(page, "panel", { scene: SCENE });
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  for (const tool of ["Eraser", "Pan", "Laser pointer", "Lasso"]) {
+    await pickTool(page, tool);
+    await expect(boardTab(page), tool).toBeVisible();
+  }
+});
+
+test("a text shows its rows while it is written and until it is let go", async ({ page }) => {
+  const board = await openBoard(page, "panel", { scene: SCENE });
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await pickTool(page, "Text");
+  await expect(strokeRow(page)).toBeVisible();
+  await page.mouse.click(board.box.x + 480, board.box.y + 450);
+  await page.keyboard.type("Hello");
+  await expect(strokeRow(page), "while it is written").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(strokeRow(page), "written, it is selected").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(boardTab(page)).toBeVisible();
+});
+
+test("a show gives the panel back as it found it", async ({ page }) => {
+  await openBoard(page, "panel", { scene: SCENE });
+  await pickTool(page, "Draw");
+  await tab(page, "Board").click();
+  await boardTab(page).getByRole("button", { name: "Present", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Presentation controls" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(boardTab(page), "the pencil given back is not the pencil taken").toBeVisible();
+  expect(await activeTool(page)).toBe("freedraw");
+});
+
+test.describe("phone 390×844", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the board panel shuts for a drawing tool and for a scene, and its button brings it back", async ({
+    page,
+  }) => {
+    await openBoard(page, "panel", { scene: SCENE });
+    const button = page.getByRole("button", { name: "Board panel", exact: true });
+    const tools = page.getByRole("toolbar", { name: "Drawing tools" });
+    await button.tap();
+    await expect(boardTab(page)).toBeVisible();
+    await tools.getByRole("button", { name: "Draw", exact: true }).tap();
+    await expect(boardTab(page), "it was over the drawing").toHaveCount(0);
+
+    await button.tap();
+    await boardTab(page).getByRole("button", { name: "Scene 1: Intro" }).tap();
+    await expect(boardTab(page), "and over the scene she asked to see").toHaveCount(0);
+    await button.tap();
+    await expect(boardTab(page)).toBeVisible();
+  });
 });

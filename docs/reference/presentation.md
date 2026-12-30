@@ -44,6 +44,10 @@ in `menu.ts` — and from the tab itself whenever the panel is up.
 - **Present** at the bottom starts the show from the first stop.
 - Escape closes the board tab. It is a non-modal dialog inside the panel, so its keys are
   its own: a letter typed on a scene swaps no tool.
+- **Taking a tool that draws, writes or fills shows its look ahead of the board tab**, and
+  so does what the tool leaves selected when it ends by itself, until that thing is let go;
+  then the board tab is back, rolled where it was, and the board keeps the keys
+  (`panelTabs.ts` › `Look`). The eraser, the hand, the lasso and the laser change nothing.
 - The tab is sticky: a selection made while it is open does not flip the panel back to
   the style rows. On a tablet and a phone, which style through their own chrome, the
   panel is the board tab alone, on the right.

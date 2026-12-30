@@ -33,6 +33,8 @@ export interface PanelFacts {
   selectionVisible: boolean;
   /** The board tab was asked for — a menu, the palette, the tab itself — and not closed. */
   boardOpen: boolean;
+  /** The style rows go ahead of an open board tab, for now: `Look` below. */
+  lookFirst: boolean;
   formFactor: FormFactor;
 }
 
@@ -46,20 +48,61 @@ export interface PanelFacts {
  *
  * The board tab is sticky. A selection made while it is open does not flip the panel back:
  * reordering scenes selects nothing, but clicking the board to look at one does, and a
- * panel that changed under the pointer each time would be the sidebar this replaced.
+ * panel that changed under the pointer each time would be the sidebar this replaced. Taking
+ * a tool that has a look does (`Look`): its colours were nowhere, behind the other tab.
  */
-export function panelPlan({ selectionVisible, boardOpen, formFactor }: PanelFacts): PanelPlan {
+export function panelPlan({
+  selectionVisible,
+  boardOpen,
+  lookFirst,
+  formFactor,
+}: PanelFacts): PanelPlan {
   if (formFactor !== "desktop") {
     return boardOpen
       ? { visible: true, tab: "board", tabs: ["board"] }
       : { visible: false, tab: "selection", tabs: [] };
   }
   if (selectionVisible) {
-    return { visible: true, tab: boardOpen ? "board" : "selection", tabs: ["selection", "board"] };
+    const tab = boardOpen && !lookFirst ? "board" : "selection";
+    return { visible: true, tab, tabs: ["selection", "board"] };
   }
   return boardOpen
     ? { visible: true, tab: "board", tabs: ["board"] }
     : { visible: false, tab: "selection", tabs: [] };
+}
+
+/**
+ * Whose look the style rows show ahead of an open board tab: that of the tool just taken
+ * (`made: null`), then of the thing it made, by its ids, until that thing is let go.
+ * `null`: nobody's, and the board tab shows.
+ *
+ * It tells a tool that ended by itself from Select taken by hand without a clock: a tool
+ * that ends leaves what it made selected, and taking Select from a drawing tool leaves
+ * nothing selected (`engine/mod.rs` › `set_tool_step`).
+ */
+export type Look = { made: readonly string[] | null } | null;
+
+/** A tool that draws, writes or fills has just been taken (`isDrawingTool`). */
+export const LOOK_OF_TOOL: Look = { made: null };
+
+const sameIds = (one: readonly string[], other: readonly string[]): boolean =>
+  one.length === other.length && one.every((id) => other.includes(id));
+
+/** The look after the tool or the selection changed. Never begins one: taking a tool does. */
+export function lookAfter(look: Look, now: { draws: boolean; selected: readonly string[] }): Look {
+  if (look === null || now.draws) return look;
+  if (now.selected.length === 0) return null;
+  if (look.made === null) return { made: [...now.selected] };
+  return sameIds(look.made, now.selected) ? look : null;
+}
+
+/**
+ * What the board tab keeps while it is away, handed to the panel that draws it: how far it
+ * was rolled, and whether it comes back by itself — then it leaves the focus where it is.
+ */
+export interface BoardRoll {
+  top: number;
+  byItself: boolean;
 }
 
 /**
@@ -86,7 +129,6 @@ export const PANEL_SECTIONS = [
   "animate",
   "scene",
   "arrange",
-  "eraser",
   "script",
   "scenes",
   "voice",
