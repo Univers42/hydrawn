@@ -53,6 +53,18 @@ export const ROOM_PATCH_BYTES = 44_000;
 
 const bearer = (element: object): BlobBearer => element as BlobBearer;
 
+/**
+ * The line plan `theirs` has and `ours`, the same picture, lacks: the engine's `lacks_plan`
+ * (`engine/clipboard.rs`). It is no big bytes and rides every edit, but it is read off the
+ * picture and not a person's edit, so an older copy's is as good as a newer one's.
+ */
+function planLacking(ours: object, theirs: object): string | undefined {
+  const plan = (theirs as { drawPlan?: string }).drawPlan;
+  const [mine, from] = [bearer(ours).dataUrl, bearer(theirs).dataUrl];
+  if (bearer(ours).type !== "image" || (ours as { drawPlan?: string }).drawPlan) return undefined;
+  return mine && from && mine !== from ? undefined : plan;
+}
+
 /** Whether a live element is one that carries big bytes, and whether they are here. */
 function bigBytes(element: object): { expected: boolean; here: boolean } {
   const { type, isDeleted, dataUrl, sound, scene } = bearer(element);
@@ -262,16 +274,18 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
   }
 
   /**
-   * What this client takes of `elements`, a board read whole from the stored copy: a copy
-   * it has not got, or one newer than its own — and, of one that is older or the same,
-   * only the big bytes its own lacks (`blobKept`), on its own copy. The merge rule and
+   * What this client takes of `elements`, a peer's patch or a board read whole from the
+   * stored copy: a copy it has not got, or one newer than its own — and, of one that is
+   * older or the same, only the big bytes its own lacks (`blobKept`) and its picture's
+   * line plan ({@link planLacking}), on its own copy. The merge rule and
    * the bytes rule the engine applies (`reconcile.ts`, `engine/clipboard.rs` ›
-   * `brings_picture`), so the page is handed what the engine keeps and nothing else.
+   * `brings_what_came`), so the page is handed what the engine keeps and nothing else.
    *
    * The stored copy is what was saved, and may be behind this screen by the second it
    * takes an edit to be saved. Handed to the page whole, a copy older than an edit made
    * here put that edit's element back as it was in the page's own record of the scene —
-   * and the save then had nothing to send for it.
+   * and the save then had nothing to send for it. A peer's patch is late the same way: a
+   * plan its page read off a picture, sent as that picture was moved here.
    */
   taken(elements: readonly T[]): T[] {
     const out: T[] = [];
@@ -286,6 +300,8 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
         const bytes = blobKept(field, bearer(filled ?? ours), bearer(theirs));
         if (bytes !== undefined) filled = { ...(filled ?? ours), [field]: bytes };
       }
+      const drawPlan = planLacking(ours, theirs);
+      if (drawPlan !== undefined) filled = { ...(filled ?? ours), drawPlan };
       if (filled) out.push(filled);
     }
     return out;

@@ -193,3 +193,109 @@ test("no more than three pictures are decoding at once, whichever scenes were as
   expect(begun.both, "and no more while those are being decoded").toBe(3);
   await expect.poll(() => ready(page, "three"), { message: "the rest come after them" }).toBe(true);
 });
+
+test("a picture let go of leaves none of its handlers behind", async ({ page }) => {
+  // The engine's own handlers are counted where the page keeps them: every one it hands to
+  // JavaScript is registered here when it is made, and taken off when its memory is freed.
+  await page.addInitScript(() => {
+    const Real = FinalizationRegistry;
+    const counted = window as unknown as { handlers: number };
+    counted.handlers = 0;
+    window.FinalizationRegistry = class<T> extends Real<T> {
+      private readonly counts: boolean;
+      constructor(freed: (held: T) => void) {
+        super(freed);
+        this.counts = String(freed).includes("__wbindgen_destroy_closure");
+      }
+      override register(target: WeakKey, held: T, token?: WeakKey): void {
+        if (this.counts) counted.handlers += 1;
+        super.register(target, held, token);
+      }
+      override unregister(token: WeakKey): boolean {
+        if (this.counts) counted.handlers -= 1;
+        return super.unregister(token);
+      }
+    };
+  });
+  await openBoard(page, "states");
+  const dataUrl = await drawnPicture(page, { width: 8, height: 8 }, []);
+  const PICTURES = 40;
+  /** Shows forty pictures nobody has seen, which is more than are kept once out of sight. */
+  const show = async (round: number, url: string) => {
+    const elements = Array.from({ length: PICTURES }, (_, i) => ({
+      ...rectangleElement(`${round}-${i}`, 300 + (i % 10) * 50, 200 + Math.floor(i / 10) * 50),
+      type: "image",
+      width: 40,
+      height: 40,
+      dataUrl: url,
+    }));
+    await page.evaluate(
+      (json) => window.__drawEngine!.loadScene(json),
+      JSON.stringify({ type: "osidraw", version: 1, elements }),
+    );
+    await expect
+      .poll(() => page.evaluate(() => (window.__drawEngine as unknown as Polls).picturesReady()))
+      .toBe(true);
+  };
+  const held = () => page.evaluate(() => (window as unknown as { handlers: number }).handlers);
+  for (const url of [dataUrl, NOT_A_PICTURE]) {
+    for (let round = 0; round < 5; round += 1) {
+      await show(url === dataUrl ? round : 10 + round, url);
+    }
+    // The poll keeps what it asked for; nobody asks any more, and the board is painted anew.
+    await page.evaluate(() => {
+      (window.__drawEngine as unknown as Polls).clearPlayback();
+      window.__drawEngine!.zoomAt(0, 0, 1.001);
+    });
+    // Two for each picture still kept, and the one frame that may be on its way.
+    await expect
+      .poll(held, { message: "handlers of pictures that are gone are still held" })
+      .toBeLessThanOrEqual(2 * PICTURES + 1);
+  }
+});
+
+test("a picture let go of before the browser has read it is not heard from again", async ({
+  page,
+}) => {
+  // Its handlers are freed with it. A browser that still called one would throw on the
+  // page, which `fixtures.ts` fails the test for. By address, and not as a `data:` URL as
+  // every picture on a board is, so that the test says when the browser has read them.
+  await openBoard(page, "states");
+  const waiting: (() => Promise<void>)[] = [];
+  await page.route("**/late/*.svg", (route) => {
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>`;
+    waiting.push(() => route.fulfill({ contentType: "image/svg+xml", body }));
+  });
+  /** Shows forty, which is more than are kept once out of sight, and waits for the frame. */
+  const show = (of: string, dataUrl: string) =>
+    page.evaluate(
+      async ({ plain, of, dataUrl }) => {
+        const elements = Array.from({ length: 40 }, (_, i) => ({
+          ...plain,
+          id: `${of}-${i}`,
+          type: "image",
+          x: 300 + (i % 10) * 50,
+          y: 200 + Math.floor(i / 10) * 50,
+          width: 40,
+          height: 40,
+          dataUrl: dataUrl.replace("*", String(i)),
+        }));
+        window.__drawEngine!.loadScene(JSON.stringify({ type: "osidraw", version: 1, elements }));
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      },
+      { plain: rectangleElement("plain"), of, dataUrl },
+    );
+  await show("late", "/late/*.svg");
+  await expect.poll(() => waiting.length, "setup: all are on their way").toBe(40);
+  await show("next", await drawnPicture(page, { width: 8, height: 8 }, []));
+  await expect
+    .poll(() => page.evaluate(() => (window.__drawEngine as unknown as Polls).picturesReady()))
+    .toBe(true);
+  const read = page.waitForResponse("**/late/39.svg");
+  for (const send of waiting) await send();
+  await (await read).finished();
+  // What the browser has to say of them, it says before the frames after that.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+});

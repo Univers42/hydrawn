@@ -17,6 +17,9 @@ Excalidraw's `packages/element/src/bucketFill.ts@1118751f`. Its header lists the
   (`FILL_BOUNDARY_TYPES`, `:576-584`), so inside a scene the scene is the owner.
 - **No shape under the click**: a box round the click, 512 units each way, doubled up to
   three times, every element that meets it counted whole (`:1625-1697`).
+- **An element's box is the box of it as it stands, turned** (`element_outline_bounds`; the
+  oracle's `getElementBounds`). Until 2026-12-30 it was the box before the turn, so a line
+  turned across a shape was left out and the paint ran through it.
 - **The cap** is 2,560 segments (`:166-173`). A pen stroke here is one segment a sample, so
   a few hundred strokes reach it.
 
@@ -59,6 +62,10 @@ She is told each time, because the bucket guessed:
 | -------------------------------------------------- | ---------------------------------------------------------------- |
 | a gap over 6 units was closed                      | "Closed a gap to fill here. Undo if that is not what you meant." |
 | a gap up to twice as wide is there; nothing paints | "This area is open. Close the gap."                              |
+
+It says one more thing, where people draw together: a shape's background, or paint already
+laid, that **somebody else has selected** is not recoloured, and nothing is laid over it
+either ("Someone else is working on this. Fill it once they let go.").
 
 The words, English and French, are in `apps/web/src/lib/draw-chrome/notices.ts`. Until there
 is a language switch the English is shown.

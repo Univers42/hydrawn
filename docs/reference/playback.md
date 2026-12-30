@@ -221,8 +221,9 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
   nothing. The web app has each read once, one at a time, a moment after the board last
   changed (`drawPlans.ts` › `PlanMaker`), and hands the answer to the engine
   (`setDrawPlan`), which refuses it while something is being dragged or played — the
-  maker asks again — and otherwise keeps it: **stamped**, so it is saved and sent like
-  any edit, and **no step of undo**. An undo of an older step, and a peer's copy made
+  maker asks again — or while somebody else has the picture selected: it is wanted again,
+  and given what was read, once they let go. Otherwise the engine keeps it: **stamped**, so
+  it is saved and sent like any edit, and **no step of undo**. An undo of an older step, and a peer's copy made
   before the plan reached them, do not take it away: it is read off the picture, which
   has not changed (`clipboard.rs` › `inherit_picture`).
 - **The video waits.** A picture still waiting for its plan would be scribbled in here

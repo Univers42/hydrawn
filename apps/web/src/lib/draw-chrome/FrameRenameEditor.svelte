@@ -17,10 +17,13 @@
   let {
     engine,
     request,
+    held,
     onDone,
   }: {
     engine: DrawEngine;
     request: FrameRenameRequest;
+    /** Whether somebody took the frame while its name was typed, saying who if they did. */
+    held: (frameId: string) => boolean;
     /** The edit is over — committed or not. */
     onDone: () => void;
   } = $props();
@@ -29,11 +32,12 @@
   let finished = false;
 
   /** Ends the edit; `commit` writes what was typed, as one step — `renameFrame` no-ops
-   *  safely if the frame is already gone. */
+   *  safely if the frame is already gone, and writes nothing on one somebody else holds,
+   *  which is said. */
   function finish(commit: boolean): void {
     if (finished) return;
     finished = true;
-    if (commit && node) engine.renameFrame(request.id, node.value);
+    if (commit && node && !held(request.id)) engine.renameFrame(request.id, node.value);
     rootOf(node).querySelector<HTMLElement>('.draw-chrome [role="application"]')?.focus();
     onDone();
   }
