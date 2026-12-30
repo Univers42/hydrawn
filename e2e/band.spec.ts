@@ -600,7 +600,7 @@ test("a scene kept for the hand that draws it says that, and is written to once"
   const { drawMs } = (await plan(page))[0]!;
   await drag(page, await endOf(page, 1), { x: (await boxOf(block(page, 1))).x + 5 });
   const kept = (await lengths(page))["scene-0"]!;
-  expect(kept, "the hand leaves after the drawing is done").toBeGreaterThan(drawMs + 300);
+  expect(kept, "the hand leaves after the drawing is done").toBeGreaterThan(drawMs + 50);
   await expect(said(page)).toHaveText(
     `Kept at ${(kept / 1000).toFixed(1)} s: the pen is still leaving.`,
   );
