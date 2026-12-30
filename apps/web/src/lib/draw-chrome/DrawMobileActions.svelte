@@ -321,7 +321,7 @@
           aria-haspopup="dialog"
           aria-expanded={open === item}
           title={slotLabel[item]}
-          disabled={item === "piece pause" && !can.piecePause}
+          disabled={item === "piece pause" && !can?.piecePause}
           onclick={() => toggleSheet(item)}
         >
           <Icon name={slotIcon[item]} size={16} />
