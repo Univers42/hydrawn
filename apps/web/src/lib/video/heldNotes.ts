@@ -22,6 +22,13 @@ export class HeldNotes {
     this.waiting.delete(frameId);
   }
 
+  /** Lets go of what is still waiting, which nothing will write. Whether there was any. */
+  forget(): boolean {
+    const any = this.waiting.size > 0;
+    this.waiting.clear();
+    return any;
+  }
+
   /**
    * The sentences to write now, taken out: those whose scene nobody holds any more and
    * still says what it said. `noteOf` is a scene's sentence, `undefined` for no such scene.

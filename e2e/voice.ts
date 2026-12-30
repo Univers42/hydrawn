@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import { test, type Page } from "@playwright/test";
 
 /**
  * A known sound in place of a microphone, and the ear to check what comes back.
@@ -118,8 +118,9 @@ export async function fakeMicrophone(
 ): Promise<void> {
   await page.addInitScript(
     ({ samples, sampleRate, refuse }) => {
-      const devices = navigator.mediaDevices;
-      devices.getUserMedia = async () => {
+      // On the prototype: Safari's engine makes `navigator.mediaDevices` anew once nothing
+      // holds it, and what was set on the first one is gone with it.
+      MediaDevices.prototype.getUserMedia = async () => {
         if (refuse) throw new DOMException("Permission denied", "NotAllowedError");
         const context = new AudioContext();
         // Made inside her press on Record, and asked to run: one made any earlier, or left
@@ -143,6 +144,15 @@ export async function fakeMicrophone(
       refuse: options.refuse ?? false,
     },
   );
+}
+
+/**
+ * Skips the test where this browser records nothing: the image's WebKit has no
+ * `MediaRecorder`, and Safari's own has one. Asked of the page, not of the browser's name.
+ */
+export async function needsRecorder(page: Page): Promise<void> {
+  const none = await page.evaluate(() => typeof MediaRecorder === "undefined");
+  test.skip(none, "this browser has no MediaRecorder");
 }
 
 /** A scene's voice as the engine lists it (`engine.sceneVoices`), without its loudness. */

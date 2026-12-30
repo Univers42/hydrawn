@@ -65,6 +65,8 @@ export class SceneAutosaver<T extends StampedElement> {
   private dirty = false;
   private retryMs = FIRST_RETRY_MS;
   private disposed = false;
+  /** `finish()` was called: nothing new is taken, and what was is still sent. */
+  private finishing = false;
   private readonly options: AutosaverOptions<T>;
 
   constructor(options: AutosaverOptions<T>) {
@@ -73,7 +75,7 @@ export class SceneAutosaver<T extends StampedElement> {
 
   /** The scene changed. Cheap to call on every engine event. */
   notify(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.finishing) return;
 
     if (this.inFlight) {
       this.dirty = true;
@@ -103,6 +105,17 @@ export class SceneAutosaver<T extends StampedElement> {
     this.clearTimer();
     this.dirty = false;
     await this.run(true);
+  }
+
+  /**
+   * The last changes: takes no more from here on, sends what was noted, and goes on trying
+   * until it lands or is refused. For a page that stops editing and stays open, where
+   * nobody will make the next change that would have sent it. Settles when the first
+   * attempt has, whatever came of it.
+   */
+  async finish(): Promise<void> {
+    this.finishing = true;
+    await this.flush();
   }
 
   /**

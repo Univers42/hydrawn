@@ -17,6 +17,9 @@
 #   the bridge - "Connect your AI" tells people to download connect/hydrawn-mcp.mjs from the
 #                site (packages/mcp). Missing, the SPA fallback answers that address with
 #                index.html and a 200, and what they then run with Node is a web page.
+#   format.json - the build's number, which an older tab reads to learn it must reload
+#                 (lib/reloadGate.ts). Missing, the fallback answers with index.html and a
+#                 200, and no tab ever learns it.
 #
 # Usage: scripts/check-public-build.sh [build-dir]   (default apps/web/build)
 set -eu
@@ -66,6 +69,9 @@ if [ ! -f "$bridge" ]; then
 elif ! head -n 1 "$bridge" | grep -q '^// Hydrawn bridge '; then
   fail "$bridge is not the bridge: its first line is not the bridge's banner"
 fi
+
+grep -qxE '\{"format":[0-9]+\}' "$dir/format.json" 2>/dev/null ||
+  fail "$dir/format.json is missing or is not {\"format\":<number>}; an old tab would never learn it is old"
 
 [ "$failed" -eq 0 ] || exit 1
 

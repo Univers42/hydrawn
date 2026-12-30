@@ -8,7 +8,7 @@ import { VoiceBank } from "./voiceBank.ts";
 import { voiceFor } from "./voiceHost.ts";
 import { VoicePlayer } from "./voicePlayer.ts";
 import { VoiceRecorder } from "./voiceRecorder.ts";
-import { VoiceSession, type VoiceState } from "./voiceSession.ts";
+import { VoiceSession, type TakeEnd, type VoiceState } from "./voiceSession.ts";
 import { SOUND_WORDS } from "./words.ts";
 
 /**
@@ -51,6 +51,14 @@ export interface BoardVoiceOptions {
   onKept: () => void;
 }
 
+export interface VoiceEnd extends TakeEnd {
+  /**
+   * Whether the scene had no voice before it: only such a scene is offered the take this
+   * browser keeps, once it is found without one again (`takesToPutBack`).
+   */
+  first: boolean;
+}
+
 export interface BoardVoice {
   session: VoiceSession;
   bank: VoiceBank;
@@ -75,6 +83,8 @@ export interface BoardVoice {
    * that are not on the board now among them.
    */
   lookForLost(): Promise<string[]>;
+  /** Ends whatever is under way and keeps it; no voice is given from here on. */
+  finish(): Promise<VoiceEnd> | null;
   dispose(): void;
 }
 
@@ -188,6 +198,11 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
       }
       if (written) options.onWritten();
       return back.offers.map((take) => take.frameId);
+    },
+    finish: () => {
+      const { frameId } = session.current;
+      const first = frameId === null || voiceFor(options.voices(), frameId) === null;
+      return session.finish()?.then((end) => ({ ...end, first })) ?? null;
     },
     dispose: () => {
       session.cancel();

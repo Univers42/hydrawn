@@ -215,7 +215,7 @@
   import { SOUND_RATE } from "../export/filmSound.ts";
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
-  import type { RecordingSession, RecordingState } from "../recording/session.ts";
+  import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
   import {
     ScenePlayer,
@@ -228,7 +228,7 @@
   import { HeldNotes } from "../video/heldNotes.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
-  import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
+  import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
   import { voiceFor, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import type { VoiceState } from "../sound/voiceSession.ts";
@@ -276,7 +276,7 @@
     type KeyTarget,
   } from "./shortcuts.ts";
   import { chromeVisible } from "./zen.ts";
-  import { heldNotice, NOTICE_TEXT } from "./notices.ts";
+  import { heldNotice, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -287,7 +287,7 @@
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
-  import { eventOrigin } from "./shadowRoot.ts";
+  import { eventOrigin, rootOf } from "./shadowRoot.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
   import { TITLE_MAX, type TopBarPlan } from "./topBar.ts";
   import { createTouchController } from "./touchGesture.ts";
@@ -314,6 +314,9 @@
     themeRevision = 0,
     oneInk = false,
     keptInk = [],
+    stopped = false,
+    presenting = $bindable(false),
+    onNewerPeer,
   }: {
     scene: Scene;
     title?: string;
@@ -387,6 +390,12 @@
      * page owns the API; this only knows when to ask.
      */
     fetchLatest?: () => Promise<StampedElement[]>;
+    /** The tab is behind the site: the host has put the board out of reach (`stopEditing`). */
+    stopped?: boolean;
+    /** Whether a show is on, for the host to wait for its end. */
+    presenting?: boolean;
+    /** Someone in the live room runs a newer build than this one. */
+    onNewerPeer?: () => void;
   } = $props();
 
   let engine = $state.raw<DrawEngine | null>(null);
@@ -540,6 +549,8 @@
     if (!dragging) panelVisible = want;
   });
   let textEdit = $state<TextEditRequest | null>(null);
+  /** The editor open over that text. */
+  let textEditor = $state.raw<DrawTextEditor | null>(null);
   let frameRename = $state<FrameRenameRequest | null>(null);
   /**
    * Moves when the text being typed may have moved or changed look without a style
@@ -663,8 +674,8 @@
     );
   }
 
-  // Presenting — see the block above `onMount` for the functions that drive this.
-  let presenting = $state(false);
+  // `presenting` is a prop, for the host to read — see the block above `onMount` for the
+  // functions that drive it.
 
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
@@ -1081,6 +1092,8 @@
   let unsubStatus: (() => void) | undefined;
   let unsubPatch: (() => void) | undefined;
   let unsubJoin: (() => void) | undefined;
+  let unsubNewer: (() => void) | undefined;
+  let unsubOlder: (() => void) | undefined;
   let unsubStored: (() => void) | undefined;
   let unsubChat: (() => void)[] = [];
   const liveText = $derived(
@@ -1503,11 +1516,11 @@
   let imageNotice = $state<string | null>(null);
   let imageNoticeTimer = 0;
 
-  function notify(message: string): void {
+  function notify(message: string, forMs = 5_000): void {
     imageNotice = message;
     if (typeof window === "undefined") return;
     clearTimeout(imageNoticeTimer);
-    imageNoticeTimer = window.setTimeout(() => (imageNotice = null), 5000);
+    imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
   }
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
@@ -1966,6 +1979,82 @@
   }
 
   /**
+   * The tab is about to stop editing until it is reloaded (`board/Board.svelte`): what was
+   * being typed is kept, a gesture under way ends as Escape ends it, the others get back
+   * what this person held, and their AI is let go. Whatever was open over the board is shut:
+   * out of reach, it could not be.
+   *
+   * A show goes on, and so does a video being made (it is a show nobody watches): there is
+   * no field and no gesture to end in either, and the focus stays where it is, because it is
+   * what their keys are heard on — Escape first of all.
+   *
+   * Whether something typed is on no scene and never will be: it was waiting for one
+   * somebody else has (`heldNotes`).
+   */
+  export function stopEditing(): boolean {
+    if (!presenting) {
+      textEditor?.end();
+      // A frame's name, a number in the panel: a field keeps its value when it is left.
+      const active = rootOf(chromeRoot).activeElement;
+      if (active instanceof HTMLElement && chromeRoot?.contains(active)) active.blur();
+      stopPlayingHere();
+      // The engine's Escape: a shape or a stroke half drawn goes, one being moved stays
+      // where it has got to.
+      engine?.cancelPointer();
+    }
+    endPick();
+    dragging = false;
+    engine?.clearSelection();
+    aiLink?.turnOff();
+    aiPointer?.leave();
+    webToolsGone = true;
+    webToolsSwitch?.stop();
+    closeWhatIsOpen();
+    // The last save has these bytes, and is the board's to try again.
+    heldBack?.dispose();
+    return heldNotes.forget();
+  }
+
+  function closeWhatIsOpen(): void {
+    showMainMenu = showExport = showMermaid = showAi = showAiConnect = false;
+    showTemplates = showShare = showShortcuts = showClear = showPalette = showEmbed = false;
+    // What she wrote in it is kept as she writes it (`video/newVideo.ts` › `keepDraft`).
+    showVideo = false;
+    eraserMenuBy = null;
+    profileOpen = inviteOpen = false;
+    editingEmbed = null;
+    vectorizeId = null;
+    openPicker = null;
+    menu = null;
+    closeShapeSwitch();
+  }
+
+  /**
+   * Ends a recording under way and keeps it, once the board is out of reach and its Stop
+   * with it. Not in `stopEditing`: a show goes on to its end, and so does its recording.
+   */
+  export async function endRecording(): Promise<void> {
+    await recordingSession?.finish();
+  }
+
+  /**
+   * Ends a voice being given to a scene, and keeps it: the prompter's Stop is out of reach
+   * too. What became of it, or `null` at once when there is none.
+   */
+  export function finishVoice(): Promise<VoiceEnd> | null {
+    return boardVoice?.finish() ?? null;
+  }
+
+  /** A take this browser could not keep, which goes with the page unless it is downloaded. */
+  export function hasUnkeptRecording(): boolean {
+    return recording !== null && recording.unsaved !== null;
+  }
+
+  export function downloadUnkeptRecording(): void {
+    void downloadRecording(UNSAVED);
+  }
+
+  /**
    * The canvas menu at a point, the way a long press opens it.
    *
    * The board's own menu path opens it: a `contextmenu` event on the canvas, which the
@@ -2088,7 +2177,8 @@
     refreshPathStops();
     refreshVoices();
     if (shapeSwitch) placeShapeSwitch();
-    if (!realtime) return;
+    // Stopped, nothing goes out: a picture still being read when the tab stopped lands here.
+    if (!realtime || stopped) return;
     liveBroadcast.observe(json);
     flushLive();
   }
@@ -3489,6 +3579,8 @@
       unsubStatus?.();
       unsubPatch?.();
       unsubJoin?.();
+      unsubNewer?.();
+      unsubOlder?.();
       unsubStored?.();
       heldBack?.dispose();
       unsubChat.forEach((off) => off());
@@ -3628,6 +3720,14 @@
         if (answers) realtime?.sendStored(clientId);
       })();
     });
+    unsubNewer = realtime.onNewerPeer(() => onNewerPeer?.());
+    // Said once, and for longer than the others: it asks for something of someone else.
+    let toldOfOlder = false;
+    unsubOlder = realtime.onOlderPeer(() => {
+      if (toldOfOlder || stopped) return;
+      toldOfOlder = true;
+      notify(reloadWords(navigator.language).olderPeer, 15_000);
+    });
     // The copy has what this client had: read it, and take what the newcomer lacks.
     unsubStored = realtime.onStored(() => {
       void catchUp();
@@ -3671,7 +3771,7 @@
     eraserTrail.clear();
     realtime?.disconnect();
     // Leaving mid-take ends the take and keeps it.
-    void recordingSession?.dispose();
+    void recordingSession?.finish();
     planMaker?.stop();
     boardVoice?.dispose();
     boardVoice = null;
@@ -3828,6 +3928,8 @@
    * the shortcuts dialog, and `?` to stack a second one.
    */
   function onAppShortcut(event: KeyboardEvent): void {
+    // The board is out of reach, but the window is not: these are heard on it.
+    if (stopped) return;
     const target = eventOrigin(event);
     // Mounted in a host's page (`themeRoot` set), the board hears only the keys typed into
     // it: the window is the host's, and so are the keys typed anywhere else on it.
@@ -4021,6 +4123,7 @@
   class:phone={formFactor === "phone"}
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
+  class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
     if (onPickKeydown(e)) return;
@@ -4451,7 +4554,8 @@
     <div class="mobile-dock" data-viewport-ui="bottom">
       <!-- Over the strip and not over the button: what the strip has stays in reach. -->
       {@render eraserMenu()}
-      {#if shapeActions.visible}
+      <!-- Not once the tab has stopped: it holds its own sheet open, out of reach. -->
+      {#if shapeActions.visible && !stopped}
         <DrawMobileActions
           {summary}
           can={shapeActions}
@@ -4492,7 +4596,7 @@
     is `compact`). The full inspector is not drawn there at all.
   -->
   {#if !presenting && chromeVisible("inspector", zenMode)}
-    {#if panelVisible && formFactor === "tablet"}
+    {#if panelVisible && formFactor === "tablet" && !stopped}
       <DrawTabletActions
         {summary}
         can={shapeActions}
@@ -4671,6 +4775,7 @@
   {#if textEdit && engine}
     {#key textEdit.id}
       <DrawTextEditor
+        bind:this={textEditor}
         {engine}
         request={textEdit}
         revision={styleRevision + editorRevision}

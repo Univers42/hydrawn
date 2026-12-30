@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrawNotice } from "@osionos/draw-engine/types";
-import { heldNotice, NOTICE_TEXT, NOTICE_WORDS } from "./notices.ts";
+import { heldNotice, NOTICE_TEXT, NOTICE_WORDS, RELOAD_WORDS, reloadWords } from "./notices.ts";
 
 /**
  * Every code the motor can emit has words.
@@ -70,6 +70,27 @@ describe("the bucket's words in two languages", () => {
     for (const code of Object.keys(NOTICE_WORDS.en) as DrawNotice[]) {
       expect(NOTICE_WORDS.fr[code], code).toBeTruthy();
       expect(NOTICE_WORDS.fr[code], code).not.toBe(NOTICE_WORDS.en[code]);
+    }
+  });
+});
+
+describe("the words of a tab older than the site", () => {
+  it("are in the browser's language", () => {
+    const [english, french] = [RELOAD_WORDS.en, RELOAD_WORDS.fr];
+    expect(english).toMatchObject({
+      sentence: "This tab is older than the app. Reload to edit.",
+      button: "Reload",
+    });
+    expect(french).toMatchObject({
+      sentence: "Cet onglet est plus ancien que l'application. Rechargez la page pour modifier.",
+      button: "Recharger",
+    });
+    for (const language of ["fr", "fr-FR", "fr-CA", "FR"]) {
+      expect(reloadWords(language), language).toEqual(french);
+    }
+    // Frisian is not French, and a language there are no words for reads the English.
+    for (const language of ["en-GB", "fy", "frr", "de", "", undefined]) {
+      expect(reloadWords(language), String(language)).toEqual(english);
     }
   });
 });

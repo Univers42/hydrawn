@@ -53,6 +53,8 @@ declare global {
       applyRemotePatch(json: string): boolean;
       /** Restyles the selection, as the style panel does. */
       applyStyle(patch: Record<string, unknown>): void;
+      /** What the next shape drawn will look like. */
+      getNextStyle(): { strokeColor: string; backgroundColor: string };
       /** The eraser's size: a diameter in screen pixels. */
       eraserSize(): number;
       /** What a sweep of the eraser does: `object` or `cut`. */

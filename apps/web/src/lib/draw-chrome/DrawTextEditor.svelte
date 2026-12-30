@@ -126,6 +126,11 @@
     finish(true);
   }
 
+  /** Ends the edit from outside, keeping what was typed: the tab is about to stop editing. */
+  export function end(): void {
+    finish(true);
+  }
+
   function typedIn(): void {
     if (!node || finished) return;
     const normal = normalizeText(node.value);

@@ -391,6 +391,49 @@ test.describe("phone portrait 390×844", () => {
     expect(stroke, "the shape's stroke is the colour that was picked").toBe("#e03131");
   });
 
+  /** What the button of a colour says it is: `Background: #ffc9c9`. */
+  const colourOf = (page: Page, name: string) =>
+    page
+      .getByRole("toolbar", { name: "Shape actions" })
+      .getByRole("button", { name })
+      .getAttribute("title");
+
+  test("the colour picked for the next shape is the one its button shows", async ({ page }) => {
+    await openBoard(page);
+    await page
+      .getByRole("toolbar", { name: "Drawing tools" })
+      .getByRole("button", { name: /^Draw/ })
+      .click();
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    await expect(strip).toBeVisible();
+    await strip.getByRole("button", { name: "Background" }).click();
+    const dialog = page.getByRole("dialog", { name: "Background colour picker" });
+    await dialog.getByRole("button", { name: /^Red —/ }).click();
+    await expect(dialog).toBeHidden();
+    const next = await page.evaluate(() => window.__drawEngine!.getNextStyle().backgroundColor);
+    expect(next).not.toBe("transparent");
+    await expect.poll(() => colourOf(page, "Background")).toBe(`Background: ${next}`);
+  });
+
+  test("a colour's code can be typed to its end", async ({ page }) => {
+    await openBoard(page);
+    await page
+      .getByRole("toolbar", { name: "Drawing tools" })
+      .getByRole("button", { name: /^Draw/ })
+      .click();
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    await strip.getByRole("button", { name: "Background" }).click();
+    const dialog = page.getByRole("dialog", { name: "Background colour picker" });
+    await dialog.getByRole("textbox").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    // Three characters in, `ffc` is a colour already.
+    await page.keyboard.type("ffc9c9", { delay: 30 });
+    await expect(dialog, "shut under the finger that was typing").toBeVisible();
+    expect(await page.evaluate(() => window.__drawEngine!.getNextStyle().backgroundColor)).toBe(
+      "#ffc9c9",
+    );
+  });
+
   test("a pinch zooms, a two-finger drag pans, neither draws", async ({ page }) => {
     const board = await openBoard(page);
     const at = openArea(board);
