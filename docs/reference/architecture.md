@@ -200,18 +200,28 @@ copy, as before.
 
 An older build strips every field it does not know and saves the element back without it,
 under a newer stamp, which wins the merge. So builds are counted — `FORMAT`, in
-`packages/contract/src/limits.ts` — and where two meet, the older gives way.
+`packages/contract/src/limits.ts` — and where two meet, the older's work does not go over the
+newer's.
+
+**The site says whether a tab is behind; a peer's word only makes the tab ask it.** A build
+that is not out yet joins a public room as easily as any other, and a tab stopped on its word
+could not be reloaded out of it: the site would serve that same tab again, for as long as the
+other stayed (issue 78).
 
 **A release that adds a field to `element.ts`, or a word one may hold, raises `FORMAT` by
 one**, and `packages/contract/tests/format.test.ts` is red until it has. **Never lower it, a
 revert included**: the API refuses every save below a board's number, and no reload brings an
 older build nearer to it. Take back the feature and keep the number.
 
-| where two builds meet | what happens                                                                                                                                                                                                                                                                                     | in                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| a tab and the site    | the build writes `format.json` beside the app; the tab reads it on focus, when the network is back, and every five minutes it can be seen. No answer, or anything but a number — the public site answers a missing file with its page and a 200 — changes nothing                                | `apps/web/vite.config.ts` › `siteFormat`, `apps/web/src/lib/reloadGate.ts` |
-| two people in a room  | `join`, `presence`, `patch`, `sync`, `preview` and `stored` carry the number, inside the seal: the relay cannot read it and needs no change. A tab does not take the last four from an older peer, and says so once; a higher number on any of the six closes the gate                           | `realtime/realtimeClient.ts` › `NUMBERED`, `NEEDS_OUR_BUILD`               |
-| a save and its board  | `PATCH …/elements` and `PUT` carry `format`; the board keeps the highest, and a lower one is a 422 `older_app` with nothing written. 422 and not 409, because a tab from before the rule reads it as final ("Not saved — refused by the server") where it would retry a 409 every thirty seconds | `apps/api/src/boards/repository.ts` › `formatAfter`                        |
+| where two builds meet | what happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | in                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| a tab and the site    | the build writes `format.json` beside the app; the tab reads it on focus, when the network is back, and every five minutes it can be seen. No answer, or anything but a number — the public site answers a missing file with its page and a 200 — changes nothing                                                                                                                                                                                                                                                                                        | `apps/web/vite.config.ts` › `siteFormat`, `apps/web/src/lib/reloadGate.ts` |
+| two people in a room  | `join`, `presence`, `patch`, `sync`, `preview` and `stored` carry the number, inside the seal: the relay cannot read it and needs no change. The last four, which carry elements or send their hearer to read some, are taken only from a peer of the same number. From an older one: said once (`olderPeer`). A higher number on any of the six makes the tab ask the site, at most every thirty seconds (`ReloadGate.hear`): it stops if the site's number is higher too; if not it goes on, and says so once (`newerPeer`); no answer changes nothing | `realtime/realtimeClient.ts` › `NUMBERED`, `NEEDS_OUR_BUILD`               |
+| a save and its board  | `PATCH …/elements` and `PUT` carry `format`; the board keeps the highest, and a lower one is a 422 `older_app` with nothing written. 422 and not 409, because a tab from before the rule reads it as final ("Not saved — refused by the server") where it would retry a 409 every thirty seconds                                                                                                                                                                                                                                                         | `apps/api/src/boards/repository.ts` › `formatAfter`                        |
+
+`older_app` stops the tab at once, whatever the site answers. And once the site has said that
+a build is the one it serves, the note that Reload was pressed on it (`noteReload`) is
+forgotten, so a real stop later begins with "Reload to edit".
 
 A build that says no number is taken for one at `FORMAT_BEFORE_THE_GATE`, which is 1, in a room
 and on a save alike: the release that brought the number added no field, so such a tab loses
@@ -222,7 +232,8 @@ takes the screen. So a tab that is behind has its board `inert` (`board/Board.sv
 `stopEditing`): one attribute stops the pointer, the keys, the focus and paste, where a flag
 would have had to reach every way of editing. The last save goes out there and is retried until
 it lands or is refused (`SceneAutosaver.finish`), a recording is ended and kept
-(`RecordingSession.finish`), and what a newer peer sends is still shown and never stored.
+(`RecordingSession.finish`), and what a peer of its own number sends is still shown and never
+stored. What the newer tab draws is not shown there: Reload brings it.
 
 A voice being recorded for a scene is ended first and is part of that last save
 (`VoiceSession.finish`): the one change still taken from a tab
@@ -235,6 +246,19 @@ The public build's store (`store/browser.ts`) keeps no number and refuses nothin
 neither does the online copy: the only guard there is the tab's own. The osionos build reads
 its own `format.json`, but its saves go to a bridge that knows of no number, and a board
 mounted by `packages/board` has no gate at all: which version it runs is its host's business.
+With no gate, a newer peer is told of (`newerPeer`) and never stops the board.
+
+A tab the site says is current goes on writing the online copy with a newer build in the
+room. The save merges only what this page changed, and every other element goes back as it was
+read, unknown fields included (`sharing/storedCopy.ts`; held by `onlineCopy.test.ts`). When
+both change the same element, the newer stamp wins whole, as between any two people who were
+apart.
+
+**Known limit: the online copy carries no number.** A tab that reads it — to open a shared
+drawing this browser has none of, or to catch up after the live link dropped — takes what a
+newer build wrote there, and if it then changes one of those elements it writes it back
+without the fields it does not know. It happens only while a build ahead of the site has
+written to a public drawing.
 
 ## Web app shape
 

@@ -175,11 +175,20 @@ A tab finds out:
 
 - from the site, when she comes back to the tab, when the network comes back, and every five
   minutes the tab is on the screen;
-- in a live room, as soon as someone on a newer version is in it with her. What an older tab
-  draws is not taken by the newer ones, and each of those says so once: "Someone here has an
-  older tab open, and what they draw does not reach you. Ask them to reload.";
+- from the site again, asked as soon as someone on a newer version is in a live room with
+  her, and at most every thirty seconds while they are;
 - on a board kept by a server (`make up`), when it saves: a server refuses a save older than
   the board's last one.
+
+Two people whose versions differ do not see what the other draws. They still have each other's
+name, cursor and messages. Whoever goes on is told so, once:
+
+- beside an older tab: "Someone here has an older tab open, and what they draw does not reach
+  you. Ask them to reload.";
+- beside a version the site does not serve yet, as one being tried out: "Someone here is using
+  a version of the app that is not out yet. What they draw does not reach you, and what you
+  draw does not reach them." Her tab is the current one, so it is not stopped: she goes on
+  drawing, and it is saved.
 
 **What this does not cover on the public site**, which keeps each drawing in the browser and
 has no server to refuse anything:
@@ -194,10 +203,14 @@ has no server to refuse anything:
   the site has answered, a fraction of a second on most networks. With no network there is no
   answer: it goes on editing.
 - _A laptop and a tablet_ meet only through a shared drawing. In the live room the older one
-  stops at once. If the two are never in the room together, the site's answer is what stops
-  it.
+  asks the site at once, and stops if the site has the newer version. If the two are never in
+  the room together, it finds out as any tab does.
+- _A version that is not out yet_ can write to a shared drawing's online copy. Someone who
+  opens the link then gets what it drew, less whatever their own version does not know, and
+  saves those shapes that way if they change them.
 
-Beyond Excalidraw, which has nothing of the kind: our own design, 2026-12-29.
+Beyond Excalidraw, which has nothing of the kind: our own design, 2026-12-29, and 2026-12-30
+for the version that is not out yet.
 
 ## A full room
 
