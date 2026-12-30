@@ -14,7 +14,9 @@
  *   plays, so nothing of it is missed;
  * - somebody who asked for less motion, or a board so heavy that the first picture is not
  *   there within {@link FIRST_PICTURE_MS}: one still moment, and "Show it" plays it;
- * - a choice only looked at writes nothing, and leaving it puts the thing back;
+ * - a choice only looked at writes nothing and moves nothing, the view neither: it is
+ *   shown where the thing is, and leaving it puts the thing back. What is out of sight is
+ *   brought once the choice is kept, or "Show it" pressed;
  * - a choice kept says so, with an Undo that stays until the board changes in any other
  *   way or something else is selected: it must never undo anything but that pick.
  *
@@ -130,10 +132,14 @@ export class AnimatePreview {
     });
   }
 
-  /** Shows `draft`: played, or one moment of it — unless it was `asked` to play. */
-  private begin(draft: AnimationDraft, asked = false): void {
+  /**
+   * Shows `draft`: played, or one moment of it — unless it was `asked` to play. `bring` is
+   * for what somebody pressed for: a mouse at rest over the panel must not take away the
+   * place she had zoomed in on.
+   */
+  private begin(draft: AnimationDraft, { asked = false, bring = true } = {}): void {
     this.halt();
-    const inSight = this.deps.now() + this.deps.bring();
+    const inSight = this.deps.now() + (bring ? this.deps.bring() : 0);
     if (!asked && this.deps.lessMotion()) {
       this.holdStill(draft);
       return;
@@ -196,7 +202,7 @@ export class AnimatePreview {
   /** A choice is looked at: shown, and written nowhere. */
   try(choice: Choice, by: Trying["by"]): void {
     this.set({ trying: { choice, by } });
-    this.begin(choice.draft);
+    this.begin(choice.draft, { bring: false });
   }
 
   /** It is looked at no longer: the thing is as it is, and the line as it was. */
@@ -223,8 +229,8 @@ export class AnimatePreview {
   /** "Show it": what was a still moment, moving, whatever was asked for before. */
   showIt(): void {
     const { trying, kept } = this.state;
-    if (trying) this.begin(trying.choice.draft, true);
-    else if (kept) this.begin(asItIs(kept.choice.draft), true);
+    if (trying) this.begin(trying.choice.draft, { asked: true });
+    else if (kept) this.begin(asItIs(kept.choice.draft), { asked: true });
   }
 
   /** Something else is under way — a press on the board, a key, a scene played. */

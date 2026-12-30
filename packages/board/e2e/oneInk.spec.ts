@@ -439,11 +439,11 @@ test("a new stroke, a quick pick and the text being typed are stored for the lig
   expect((await storedColours()).at(-1)).toBe(INK);
 
   // The quick picks are the light theme's, shown as the canvas draws them.
-  const pick = page.getByRole("button", { name: "#e03131", exact: true }).first();
+  const pick = page.getByRole("button", { name: "Red, shade 5", exact: true }).first();
   await expect(pick).toBeVisible();
   const shown = await pick.evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(shown).toBe(css(filtered(rgbOf("#e03131"))));
-  await expect(page.getByRole("button", { name: "#ff8787", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Red, shade 3", exact: true })).toHaveCount(0);
   await pick.click();
   await expect.poll(async () => (await storedColours()).at(-1)).toBe("#e03131");
   await expect

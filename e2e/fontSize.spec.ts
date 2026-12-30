@@ -50,7 +50,7 @@ async function restyleWhileTyping(board: Board): Promise<void> {
   const widths = await editorWidths(board);
   expect(widths.editor).toBeCloseTo(widths.engine, 3);
   // Any other row too: the stroke colour's swatch.
-  await panel(page).getByRole("button", { name: "#e03131", exact: true }).click();
+  await panel(page).getByRole("button", { name: "Red, shade 5", exact: true }).click();
   await expect(editor(board)).toBeFocused();
   await expect(editor(board)).toHaveCSS("color", "rgb(224, 49, 49)");
   await page.keyboard.type("!");

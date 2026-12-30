@@ -40,7 +40,7 @@ const BRANCH_SIZE = { w: 130, h: 50 };
  *  five (`inspector.ts::LIGHT_STROKE_SWATCHES`), which `fontSize.spec.ts` and
  *  `textEditor.spec.ts` already click the same way. */
 async function paintSelectedStroke(board: Board, hex: string): Promise<void> {
-  await board.page.getByRole("button", { name: hex, exact: true }).first().click();
+  await board.page.getByTitle(hex, { exact: true }).first().click();
 }
 
 /** The Sides stepper set to 3 — a triangle, the same way `pitch.spec.ts` makes a pentagon. */

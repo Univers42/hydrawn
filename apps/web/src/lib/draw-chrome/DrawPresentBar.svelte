@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { slideCounterText } from "./presentation.ts";
+  import { slideCounterText, type FilmStatus } from "./presentation.ts";
+  import { PRESENT_WORDS } from "./presentWords.ts";
 
   /**
    * Prev / Next / counter / Exit, while presenting.
@@ -36,7 +37,7 @@
     recording?: boolean;
     onToggleRecord?: (() => void) | undefined;
     /** Whether the scenes are being played as a video, and the button that plays and pauses. */
-    playing?: "idle" | "playing" | "paused" | "ended";
+    playing?: FilmStatus;
     onTogglePlay?: (() => void) | undefined;
   } = $props();
 
@@ -65,10 +66,22 @@
   });
 
   onDestroy(() => clearTimeout(hideTimer));
+
+  /** A press leaves the focus on the bar: Space is the show's, not the pressed button's. */
+  function hold(event: MouseEvent): void {
+    event.preventDefault();
+    root?.focus();
+  }
+
+  const playTip = $derived.by(() => {
+    if (playing === "playing") return PRESENT_WORDS.pauseTip;
+    return playing === "idle" ? PRESENT_WORDS.startTip : PRESENT_WORDS.playOnTip;
+  });
 </script>
 
 <svelte:window onpointermove={wake} />
 
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="present-bar"
   class:faded={!visible}
@@ -76,6 +89,7 @@
   aria-label="Presentation controls"
   tabindex="-1"
   bind:this={root}
+  onmousedown={hold}
   onfocusin={() => {
     focused = true;
     visible = true;
@@ -93,8 +107,8 @@
     <button
       type="button"
       class="play"
-      aria-label={playing === "playing" ? "Pause the video" : "Play the video"}
-      title={playing === "playing" ? "Pause" : "Play — each scene drawn in, then the next"}
+      aria-label={playing === "playing" ? PRESENT_WORDS.pause : PRESENT_WORDS.play}
+      title={playTip}
       onclick={onTogglePlay}
     >
       {playing === "playing" ? "❚❚" : "▶"}

@@ -1,4 +1,6 @@
 import type { DrawNotice } from "@osionos/draw-engine/types";
+import { ERASER_WORDS_EN, ERASER_WORDS_FR } from "./eraserWords.ts";
+import { wordsFor } from "./wordsFor.ts";
 
 /**
  * The words for the things the motor reports.
@@ -15,9 +17,9 @@ import type { DrawNotice } from "@osionos/draw-engine/types";
  * `fr-FR.json` at 1118751f (`bucketfill.noRegion`, `bucketfill.tooComplex`), so that
  * someone moving between the two reads the same sentence for the same situation. The rest
  * are ours: its bucket closes no gap wider than 6 units and has nothing to say about one,
- * and nothing there is held by one person at a time (`docs/reference/bucket.md`); and it
- * turns the pen's row by itself and says nothing (`docs/reference/drawing.md` › Constant and
- * Variable).
+ * and nothing there is held by one person at a time (`docs/reference/bucket.md`); it turns
+ * the pen's row by itself and says nothing (`docs/reference/drawing.md` › Constant and
+ * Variable), and its eraser takes everything whole (`docs/reference/eraser.md`).
  */
 export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
   en: {
@@ -29,6 +31,7 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "pen-follows-pressure": "Pen found: the line now follows pressure.",
     "piece-taken-back": "Next piece taken back. What you draw joins the piece before.",
     "piece-asked-again": "Next piece again. What you draw begins it.",
+    "erase-takes-no-part": `This cannot be rubbed out in part. Choose “${ERASER_WORDS_EN.kinds.object.name}” in the eraser's menu.`,
   },
   fr: {
     "fill-region-not-closed": "Impossible de trouver une région à remplir ici.",
@@ -39,6 +42,7 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "pen-follows-pressure": "Stylet détecté : le trait suit la pression.",
     "piece-taken-back": "Morceau suivant annulé. Ce que vous dessinez s'ajoute au précédent.",
     "piece-asked-again": "Morceau suivant rétabli. Ce que vous dessinez le commence.",
+    "erase-takes-no-part": `Cela ne s'efface pas par bouts. Choisissez « ${ERASER_WORDS_FR.kinds.object.name} » dans le menu de la gomme.`,
   },
 };
 
@@ -52,9 +56,9 @@ export const NOTICE_OFFERS: Record<"en" | "fr", Partial<Record<DrawNotice, strin
   fr: { "pen-follows-pressure": "Changer" },
 };
 
-/** The words shown: the English, until there is a switch. */
-export const NOTICE_OFFER = NOTICE_OFFERS.en;
-export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
+/** The words shown. */
+export const NOTICE_OFFER = wordsFor(NOTICE_OFFERS.en, NOTICE_OFFERS.fr);
+export const NOTICE_TEXT: Record<DrawNotice, string> = wordsFor(NOTICE_WORDS.en, NOTICE_WORDS.fr);
 
 /**
  * What a tab older than the site says once it has stopped editing

@@ -3,7 +3,9 @@ import {
   historyShortcut,
   insideDialog,
   insideOverlay,
+  historyKey,
   isTextField,
+  isTyping,
   shortcutLabel,
   styleShortcut,
   zOrderShortcut,
@@ -28,6 +30,8 @@ describe("shortcut labels", () => {
     expect(shortcutLabel("CtrlOrCmd+Alt+C", true)).toBe("⌘⌥C");
     expect(shortcutLabel("CtrlOrCmd+Alt+C", false)).toBe("Ctrl+Alt+C");
     expect(shortcutLabel("CtrlOrCmd+Shift+G", true)).toBe("⌘⇧G");
+    expect(shortcutLabel("CtrlOrCmd++", true), "the + that is a key").toBe("⌘+");
+    expect(shortcutLabel("CtrlOrCmd++", false)).toBe("Ctrl++");
   });
 
   it("labels front and back as excalidraw does on each platform", () => {
@@ -170,6 +174,35 @@ describe("undo and redo, pressed anywhere but on the board", () => {
     ]) {
       expect(historyShortcut(undo, target)).toBeNull();
     }
+  });
+});
+
+describe("isTyping", () => {
+  const input = (type: string) => ({ tagName: "INPUT", type }) as unknown as EventTarget;
+  it("is a text or a number, and not a slider or a tick box", () => {
+    for (const type of ["text", "number", "search", "url", "password"]) {
+      expect(isTyping(input(type)), type).toBe(true);
+    }
+    for (const type of ["range", "checkbox", "radio", "file", "color"]) {
+      expect(isTyping(input(type)), type).toBe(false);
+    }
+    expect(isTyping({ tagName: "TEXTAREA" } as unknown as EventTarget)).toBe(true);
+    expect(isTyping({ tagName: "DIV", isContentEditable: true } as unknown as EventTarget)).toBe(
+      true,
+    );
+    expect(isTyping({ tagName: "SELECT" } as unknown as EventTarget)).toBe(false);
+    expect(isTyping({ tagName: "BUTTON" } as unknown as EventTarget)).toBe(false);
+    expect(isTyping(null)).toBe(false);
+  });
+});
+
+describe("historyKey", () => {
+  it("reads undo and redo as the engine does", () => {
+    expect(historyKey(key({ key: "z", ctrlKey: true }))).toBe("undo");
+    expect(historyKey(key({ key: "Z", metaKey: true, shiftKey: true }))).toBe("redo");
+    expect(historyKey(key({ key: "y", ctrlKey: true }))).toBe("redo");
+    expect(historyKey(key({ key: "z" }))).toBeNull();
+    expect(historyKey(key({ key: "z", altKey: true, ctrlKey: true }))).toBeNull();
   });
 });
 

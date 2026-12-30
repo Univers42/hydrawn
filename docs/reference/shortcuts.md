@@ -53,44 +53,107 @@ third it did worse: a browser with nothing focused gives the key to the last tex
 in, so the old sentence was back in the field while the scene kept the new one.
 
 - **A field keeps its own undo**, and a slider, a radio or a tick box is not a field for
-  this (`takesText`): nothing is written in one, and a trim just moved is a step like any
+  this (`isTyping`): nothing is written in one, and a trim just moved is a step like any
   other.
 - **Not under a modal** (`aria-modal`), wherever the focus is: what is behind one is not
   hers to change from it. The board tab is a `role="dialog"` and is not one.
 - **Not while presenting**, where nothing is written.
 
-## Escape while the panel has asked for a click, or plays a scene
+## The keys come home
 
-Two states of the surface take **Escape** ahead of everything else, and nothing but
-Escape:
+`keysHome.ts`, one action on the chrome's root. A press of the mouse beside the board
+**borrows** the focus, and when the press has done what it does the board has it again:
+after a slider, a tick box, a row that can be dragged, a dialog opened and answered with the
+mouse. The next letter is then a tool, and Ctrl+Z an undo.
 
-- **picking** — a button of the Animate section has asked for a click on the board
-  (`canvasPick.ts`, `docs/reference/rig.md` › "Picking a place on the board");
-- a scene **played from the panel** ("Play this scene"), or a moment of one looked at
-  from the slider beside it.
+- **Only for somebody who had the keys on the board.** Whoever reached a control with Tab
+  keeps her place there, whatever she then presses with the mouse.
+- **A text, a list of the browser's own, a page in the board and whatever is open over it
+  keep the keys** (`keepsTheKeys`); an overlay opened from the board gives them back to it,
+  and not to the button that opened it (`goesHome`, asked by `takeFocus`).
+- **A click nobody pressed for** — a screen reader's, a voice's: it counts no presses
+  (`event.detail`) — is not the mouse's and moves no focus, whatever was pressed before it.
+- The keys go back on the window's `click`, past every handler of the page's own, and after
+  the page has drawn what the click changed.
+- **The page opens with the keys on the board** (`boardTakesKeys`) unless something has
+  them; a board in a host's page never takes them by itself.
+- **Reached by Tab, the board shows a thin ring just inside its edge** (`data-by-tab`,
+  `draw-chrome.css`). Never for the mouse, nor for keys that came home.
 
-`onPickKeydown` is the first thing the chrome root's capture-phase `onkeydown` asks, and
-it stops the key there. It has to be ahead of the engine: with the keys on the board —
-where a mouse press on a panel button leaves them, since no panel button takes the focus —
-the engine's own Escape is `cancelPointer`, which ends in `clear_selection()`, and the row
-that was being set would go with the selection. So Escape leaves the picking or the show
-and **keeps what is selected**; a second Escape is the engine's own again.
+`e2e/keysComeHome.spec.ts` is one test a row; `e2e/contrast.spec.ts` has the ring.
 
-With the focus outside the chrome (on `<body>`), the root never sees the key and
-`onAppShortcut`'s Escape branch on the window does the same thing; nothing is selected
-away there either, because the engine does not hear a key the board does not hold.
+## What Escape does
 
-**The focus.** A picking started from the keyboard — Tab to the button, Enter — is handed
-back to that button on Escape, if it is still in the document: a press of the wheel on the
-board in between takes the keys to the board, and Escape brings them back. Started with
-the mouse, the focus never left where it was, and is left there. A picking that ends on
-its click leaves the keys on the board, where the click put them.
+One step a press, the nearest thing first, in one list (`escapeOrder.ts` › `escapeStep`):
 
-Neither is in `shortcutRegistry.ts`, as the Escapes of the shape switch, of following and
-of a pending flowchart are not: the registry lists a chord a person can press at any time
-to do a named thing, and these are the way out of a state a button put them in, which the
-bar over the board says for itself ("— Esc to cancel"). `e2e/rigPanel.spec.ts` presses
-each.
+| step      | what is left                                                                  |
+| --------- | ----------------------------------------------------------------------------- |
+| overlay   | a menu, a list, a picker or a dialog: it hears the key itself                 |
+| show      | a voice being recorded, a place being picked, a scene played or looked at     |
+| message   | what the board has said                                                       |
+| home      | the keys come back to the board from a button of the panel; nothing else goes |
+| selection | the engine's own Escape: a stroke, the tool, the selection                    |
+| panel     | the board tab                                                                 |
+
+A colour being picked from the board (`EyeDropper.svelte`) goes before all of them: its sheet
+lies over the rest. A tracing picture being adjusted is a selection here, and the engine's.
+
+The first three are asked in the chrome root's capture phase, ahead of the engine: its
+Escape ends in `clear_selection()`, and the row being set would go with the selection. So
+leaving a picking or a show **keeps what is selected**.
+
+A picking started from the keyboard hands the focus back to its button if that is still in
+the document. One that ends on its click leaves the keys on the board.
+
+These are not in `shortcutRegistry.ts`: the registry lists a chord a person can press at any
+time to do a named thing, and these are the way out of a state a button put them in, which
+the bar over the board says for itself ("— Esc to cancel").
+
+## Keys for a film
+
+| key                         | what it does                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| M                           | goes to how the selection appears; in that row, to how it moves; there, back    |
+| Alt+P                       | plays the scene that is meant and stops it, wherever the focus is but in a text |
+| Alt+Shift+P                 | plays the whole film from its first scene                                       |
+| Alt+Page Up, Alt+Page Down  | the scene before and after                                                      |
+| Space, while the film plays | pauses it, and goes on (`presentation.md`)                                      |
+
+- **The scene that is meant** is one answer for every key and command (`filmKeys.ts` ›
+  `sceneMeant`): the one the camera is on its way to; else the selection's, until she goes to
+  another scene with the first still selected; else the one being looked at, which the engine
+  says (`sceneInView`: the frame that fills most of the free part of the board). With no scene
+  on the board a line says so.
+- **M** is read by its letter, as it is printed beside the headings, and only on the board
+  and in those two rows (`filmKeys.ts` › `animateKey`). It opens what is folded, and scenes that
+  were listed come back once something else is selected. With nothing to animate a line says
+  what to do: "Select a drawing first, then press M."
+- **In a sentence of the script**, Alt+Page Up and Down go to the neighbouring sentence with
+  the cursor at its end, and what was written is kept.
+- Alt+P does nothing while a voice is recorded, and none of the three while presenting.
+- Alt+Shift alone changes the keyboard on some Windows machines, when it is pressed and let
+  go with nothing between; with P between, it does not. The list and the menu do the same.
+
+`e2e/filmKeys.spec.ts` presses each.
+
+## Keys on a French keyboard
+
+A chord is read **by what it types or by where it is**, and each says which:
+
+- letters and `/ + ' > <` by what they type: `event.key`;
+- the digits of the tools, Ctrl+0, Ctrl+[ and Ctrl+] **by their place** (`event.code`): on a
+  French keyboard the digits are shifted and the brackets are behind AltGr. A digit typed
+  with Shift on such a keyboard is still that digit;
+- Alt+Z by either.
+
+`engine/src/host/layouts.fixture.ts` holds what each place types on the American, the French
+and the French Mac keyboard, and `layouts.test.ts` and `layoutKeys.test.ts` press every chord
+on each. **It is a table and not a keyboard**: nobody has pressed them on a real one.
+
+**What is printed is what works here.** The tool bar prints a tool's letter, and its tip both
+keys: "Rectangle: R or 2". ⌘ is printed on a Mac only. Ctrl+/ is Ctrl+Shift+: on a French
+keyboard, and is printed so where the browser can say what the keyboard types (Chromium,
+`layoutKeys.ts`); Firefox and Safari cannot, and print Ctrl+/.
 
 ## The keys in a row of choices that can be seen first
 
@@ -106,6 +169,10 @@ group with **one Tab stop**, on the choice in force. With the focus in it:
 | a letter     | the next choice that begins with it                                       |
 | Enter, Space | keeps the choice; the focus stays                                         |
 | Escape       | while one is tried: back to the choice in force. Again: back to the board |
+
+**A choice taken with the mouse gives the board its keys, and the arrows after it go on in
+its row** (`arrowGoesOn`), as in every radio group: they moved the drawing. Until the next
+press of the mouse or of any other key; an arrow then moves the drawing again.
 
 **Not** the pattern's "the arrows select": there an arrow would be an edit and a step of
 undo each. These keys are the row's before they are anything else — `onChoiceKeydown` in
@@ -273,7 +340,7 @@ Seventeen overlays in this app. Fifteen focus themselves on open and hand it bac
 
 | overlay                | takes the focus on | the hand-back lands on                                                          |
 | ---------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `DrawMainMenu`         | the menu root      | the trigger button that opened it — see Known limits                            |
+| `DrawMainMenu`         | the menu root      | the board; the trigger, for whoever Tabbed to it                                |
 | `DrawContextMenu`      | the menu root      | the board                                                                       |
 | `DrawCommandPalette`   | the combobox       | the board, unless a command opened a dialog                                     |
 | `DrawExportModal`      | the card           | where it came from — the board, opened from the board                           |
@@ -378,12 +445,9 @@ next key is a board key, reused rather than a second opinion invented here.
 - **No focus trap.** Tab walks out of an open overlay, where the oracle cycles inside it
   (`Dialog.tsx@1118751f:70-94`, `Popover.tsx@1118751f:52-80`). No dialog in this app
   implements the handler. This is why the registry's focus-management rule is a `gap`.
-- **The main menu hands the focus back to its trigger, not to the board.** WAI-ARIA-correct
-  in isolation, and what the oracle's dialog does; but this app has no roving-focus model,
-  so after Escape from the main menu the board holds nothing and `R` does not reach it
-  until the board is clicked (`DrawMainMenu.svelte`). Changing that is a design decision
-  about where the focus lives between the chrome and the canvas, not a bug fix, so it is
-  recorded rather than quietly done.
+- **Opened from its button by the keyboard, the main menu hands the focus back to the
+  button.** Whoever Tabbed there is there again; one more Escape is the board. Opened with
+  the mouse it hands the keys to the board ("The keys come home").
 - **The More tools menu's arrow keys take the focus and nothing gives it back.**
   `onMenuKeydown` focuses a `.menu-item` (`DrawToolbar.svelte:64-69`) and the only
   hand-off is its own Escape branch, so a menu dismissed by a press outside leaves the

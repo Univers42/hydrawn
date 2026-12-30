@@ -15,9 +15,10 @@
 :root,
 .hydrawn-board {
   --ink: var(--hydrawn-ink, #1e1e1e);
-  --muted: var(--hydrawn-muted, #6b7280);
+  --muted: var(--hydrawn-muted, #5f6673);
   --line: var(--hydrawn-line, #e5e7eb);
   --accent: var(--hydrawn-accent, #6965db);
+  --accent-text: var(--hydrawn-accent, #5753d0);
   --accent-subtle: var(--hydrawn-accent-subtle, #eef0ff);
   --surface: var(--hydrawn-surface, #ffffff);
   --canvas: var(--hydrawn-canvas, #f8f9fb);
@@ -25,6 +26,13 @@
   --bg: var(--hydrawn-bg, #f3f4f6);
   --bg-hover: var(--hydrawn-bg-hover, #edeef0);
   --danger: var(--hydrawn-danger, #e03131);
+  --good: #237032;
+  --warn: #8f5200;
+  /* White is read on it, in both themes: a filled button, which `--accent` is too light for. */
+  --fill: var(--hydrawn-accent, #6965db);
+  --danger-fill: var(--hydrawn-danger, #e03131);
+  /* The ring round what has the keys. Purple says one thing only: this is the chosen one. */
+  --focus: var(--ink);
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.14);
@@ -52,6 +60,7 @@
   --muted: var(--hydrawn-muted, #9ca3af);
   --line: var(--hydrawn-line, #3a3a3a);
   --accent: var(--hydrawn-accent, #848ce9);
+  --accent-text: var(--hydrawn-accent, #a8a5ff);
   --accent-subtle: var(--hydrawn-accent-subtle, rgba(132, 140, 233, 0.14));
   --surface: var(--hydrawn-surface, #232329);
   --canvas: var(--hydrawn-canvas, #191919);
@@ -59,6 +68,11 @@
   --bg: var(--hydrawn-bg, #2a2a30);
   --bg-hover: var(--hydrawn-bg-hover, #33333a);
   --danger: var(--hydrawn-danger, #ff6b6b);
+  --good: #69db7c;
+  --warn: #ffc078;
+  --fill: var(--hydrawn-accent, #6965db);
+  --danger-fill: var(--hydrawn-danger, #e03131);
+  --focus: var(--ink);
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.45);
@@ -124,8 +138,8 @@ input {
 
 input:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 ::selection {

@@ -183,7 +183,8 @@ at the release, nothing in the document until then.
 
 - **What goes** is the stretch that was touched, from the nearest crossing on one side of
   the touch to the nearest on the other (`trimmed_ranges` in `scene/path_cut.rs`). With
-  nothing met on a side it runs to that end; a stroke nothing crosses goes whole. A loop
+  nothing met on a side it runs to that end; a stroke nothing crosses goes whole — the menu
+  says so: "Up to the line it crosses, or all of it". A loop
   has no ends: it is trimmed between two crossings, and with fewer than two it goes whole.
 - **What a stroke meets** is another stroke, the edge of a filled area, and itself
   (`crossings`, `self_crossings`). A line drawn up to another ends on its ink, short of its
@@ -224,8 +225,13 @@ with a ring that grows. The words are `eraserWords.ts`, in both languages: **Who
 engine's own list (`ERASER_MODES`), and a word missing for one does not compile. A size that
 is none of the four is shown as none of them; the button then says its number.
 
+**A sweep that rubbed nothing out says why** (`erase-takes-no-part`): Part of a line and What
+sticks out leave a text, a picture and — trimming — a filled shape as they are, and nothing
+happened at all. The line names the kind that takes them. Said at the release, and only when
+the sweep took nothing and went over such a thing.
+
 **The button wears its kind** (`ERASER_ICONS`) and has kind and size as its description,
-"Part of a line, size M". Its name stays "Eraser (0)": voice control and the specs find it
+"Part of a line, size M". Its name stays "Eraser (E)": voice control and the specs find it
 by that.
 
 | Act                                          | What it does                                                       |

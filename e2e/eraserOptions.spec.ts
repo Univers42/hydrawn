@@ -16,6 +16,7 @@ import {
   sceneElements,
   type Board,
 } from "./board.ts";
+import { inFrench, nothingIsCutOff } from "./smallRig.ts";
 
 /**
  * The eraser's kinds and sizes: a menu on its own button (`docs/reference/eraser.md` › "The
@@ -174,7 +175,7 @@ test.describe("the eraser's menu", () => {
     expect(await engineMode(page)).toBe("cut");
     expect(await focusOn(page), "the next key is a board key").toBe("board");
     await expect(eraserButton(page)).toHaveAccessibleDescription("Part of a line, size L");
-    await expect(eraserButton(page), "its name does not move").toHaveAccessibleName("Eraser (0)");
+    await expect(eraserButton(page), "its name does not move").toHaveAccessibleName("Eraser (E)");
     expect(await eraserButton(page).locator("svg").innerHTML(), "it wears its kind").not.toBe(
       plain,
     );
@@ -491,4 +492,17 @@ test.describe("the eraser's menu on a phone on its side", () => {
     await eraserButton(page).tap();
     await expectFits(page, 44);
   });
+});
+
+test("the menu is in French where the French is asked for, and no word of it is cut", async ({
+  page,
+}) => {
+  await inFrench(page);
+  await openBoard(page, "eraser-french");
+  await eraserButton(page).click();
+  // Found by its place and not by its name, which is what is being looked at.
+  const menu = page.getByRole("menu").first();
+  await expect(menu).toContainText("Des objets entiers");
+  await expect(menu).toContainText("Jusqu'au trait qu'il croise, sinon tout");
+  await nothingIsCutOff(menu, "menu");
 });

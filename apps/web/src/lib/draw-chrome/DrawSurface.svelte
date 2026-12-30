@@ -35,8 +35,21 @@
     type CameraAnimation,
     type CameraLike,
   } from "./camera.ts";
+  import { readLayout } from "./layoutKeys.ts";
+  import { escapeStep } from "./escapeOrder.ts";
+  import { ANIMATE_WORDS } from "./animateWords.ts";
+  import { animateKey, choiceRowOf, sceneMeant, sceneStep, type AnimateRow } from "./filmKeys.ts";
+  import { FIND_WORDS } from "./findWords.ts";
+  import { boardPalette, followLink, goToMenu } from "./paletteBoard.ts";
+  import type { PaletteMore } from "./paletteMore.ts";
+  import { focusWhenThere, ofTheBoard, placeControl, placeHeading } from "./panelPlaces.ts";
+  import type { PanelPlace } from "./panelPlaces.ts";
+  import { reportFromHere } from "./reportIssue.ts";
+  import { BOARD, boardTakesKeys, keysHome, overlayOpen } from "./keysHome.ts";
+  import { giveKeysBack } from "./textEditor.ts";
   import {
     PRESENT_MARGIN,
+    filmStep,
     presentKey,
     slidesFromScene,
     stepSlideIndex,
@@ -108,7 +121,12 @@
     type ThemePreference,
   } from "./theme.ts";
   import { menuElementFromSelection, type MenuElementInfo } from "./menu.ts";
-  import { buildCommands, type PaletteHost, type PaletteSelection } from "./commandPalette.ts";
+  import {
+    buildCommands,
+    withoutKeys,
+    type PaletteHost,
+    type PaletteSelection,
+  } from "./commandPalette.ts";
   import { looksLikeMermaid, mermaidToElements, sceneJson } from "../mermaid/importMermaid.ts";
   import {
     BUILTIN_PRESETS,
@@ -235,7 +253,7 @@
   } from "./scenePlayer.ts";
   import { NO_PREVIEW, type AnimatePreview, type PreviewState } from "./animatePreview.ts";
   import { boardPreview, type PreviewHost } from "./previewHost.ts";
-  import { rowTakesKey } from "./choiceRow.ts";
+  import { arrowGoesOn, rowTakesKey } from "./choiceRow.ts";
   import { showBusy } from "./showBusy.ts";
   import { HeldNotes } from "../video/heldNotes.ts";
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
@@ -285,6 +303,7 @@
     insideDialog,
     insideOverlay,
     isTextField,
+    isTyping,
     styleShortcut,
     type AppShortcut,
     type KeyTarget,
@@ -309,7 +328,6 @@
     pressedAway,
     sliderPressed,
   } from "./focusHandback.ts";
-  import { giveKeysBack } from "./textEditor.ts";
   import { EYE_DROP_WORDS, type ColorKind } from "./colors.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
   import { TITLE_MAX, type TopBarPlan } from "./topBar.ts";
@@ -440,7 +458,7 @@
    */
   let touched = $state(false);
   /** The project's page, when the host is Hydrawn itself: `board/host.ts`. */
-  const { projectHref } = getBoardHost();
+  const { projectHref, galleryHref } = getBoardHost();
   let toolLocked = $state(false);
 
   /**
@@ -951,13 +969,15 @@
 
   /**
    * A tool was taken: one that draws shows its look, whatever tab was up. On a phone the
-   * board panel covers the drawing, so it is shut; its button brings it back.
+   * board panel covers the drawing, so it is shut for any tool that is used on one — the
+   * eraser has no look, and there was nothing under it to rub out; its button brings it
+   * back.
    */
   function showLookOf(next: DrawTool): void {
+    if (formFactor === "phone" && next !== "select") showPath = false;
     if (!isDrawingTool(next)) return;
     look = LOOK_OF_TOOL;
     boardRoll.byItself = true;
-    if (formFactor === "phone") showPath = false;
   }
 
   // Read once the engine has said everything it had to say of one act: the tool that ended
@@ -965,6 +985,7 @@
   $effect(() => {
     void styleRevision;
     const now = { draws: isDrawingTool(tool), selected: engine?.getSelection() ?? [] };
+    if (leftSelection !== now.selected.join()) leftSelection = null;
     look = lookAfter(
       untrack(() => look),
       now,
@@ -1006,6 +1027,59 @@
     if (tab === "board") openPath();
     else showPath = false;
   }
+
+  /** Opens the panel where `place` is, unfolds its section and gives the keys to it. */
+  async function goToPlace(place: PanelPlace): Promise<void> {
+    const board = ofTheBoard(place);
+    if (board) openPath();
+    else if (formFactor === "desktop" && showPath) {
+      // She had the scenes open: they come back once she is done with what is selected.
+      look = { made: engine?.getSelection() ?? [] };
+      boardRoll.byItself = true;
+    } else showPath = false;
+    foldSections(collapsedSections.filter((section) => section !== place.section));
+    const root = chromeRoot;
+    if (!root) return;
+    if (!board && formFactor !== "desktop") {
+      // A tablet's column and a phone's strip open the same rows from a button, which is
+      // drawn once the panel over it has gone.
+      await tick();
+      const opener = root.querySelector<HTMLElement>(`[data-opens="${place.section}"]`);
+      if (opener?.getAttribute("aria-expanded") === "false") opener.click();
+    }
+    focusWhenThere(
+      () => placeControl(root, place),
+      () => placeHeading(root, place),
+    );
+  }
+
+  /** M, on the board and in the rows it goes to (`filmKeys.ts`). */
+  function onAnimateKey(event: KeyboardEvent): boolean {
+    if (presenting) return false;
+    const target = eventOrigin(event) as Element | null;
+    const onBoard = target?.matches?.(BOARD) === true;
+    const row = animateKey(event, { onBoard, row: choiceRowOf(target) });
+    if (row === null) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return true;
+    if (shapeActions.animate && summary.enter) void goToPlace(ANIMATE_PLACES[row]);
+    // Nothing to animate: a key that did nothing and said nothing was taken for broken.
+    else if (summary.count > 0 && !summary.scene) notify(ANIMATE_WORDS.noScene);
+    else notify(FIND_WORDS.selectForM);
+    return true;
+  }
+
+  const animatePlace = (id: AnimateRow, row: string): PanelPlace => ({
+    id,
+    name: id,
+    section: "animate",
+    control: `[data-row="${row}"] [tabindex="0"]`,
+  });
+  const ANIMATE_PLACES: Record<AnimateRow, PanelPlace> = {
+    appears: animatePlace("appears", "enter"),
+    moves: animatePlace("moves", "move-0"),
+  };
 
   /**
    * Recording the board to a video file (`docs/reference/recording.md`). The session
@@ -1254,6 +1328,7 @@
    * ends what is shown — and Escape does nothing else while a choice is only pointed at.
    */
   function onChoiceKeydown(event: KeyboardEvent): boolean {
+    if ((eventOrigin(event) as Element | null)?.matches?.(BOARD) && arrowGoesOn(event)) return true;
     const itsOwn = rowTakesKey(event);
     if (itsOwn && (event.key !== "Escape" || previewing.trying)) return true;
     const pointedAt = event.key === "Escape" && previewing.trying !== null;
@@ -1867,6 +1942,7 @@
   async function flyToScene(frameId: string): Promise<void> {
     await tick();
     pathAnim?.cancel();
+    visiting = null;
     measureRoom();
     engine?.zoomToFitScene(frameId);
   }
@@ -3132,6 +3208,8 @@
    */
   let scenePlayer: ScenePlayer | null = null;
   let play = $state<PlayerState>({ status: "idle", index: 0 });
+  /** A film is on: playing, or paused. */
+  const filmOn = $derived(play.status === "playing" || play.status === "paused");
   /** The scenes being played, so a scene's index is turned back into its slide. */
   let playing: { frameId: string }[] = [];
   /** A recording that was started to capture this play, and ends when it does. */
@@ -3274,8 +3352,9 @@
   /** The presentation bar's Play: pauses and resumes a play, or starts one from this slide. */
   function togglePlay(): void {
     boardVoice?.wake();
-    if (play.status === "playing" || play.status === "paused") scenePlayer?.toggle();
-    else beginPlay(slideIndex);
+    if (filmOn) scenePlayer?.toggle();
+    // Over, it is the film that is played again, and not its last scene.
+    else beginPlay(play.status === "ended" ? 0 : slideIndex);
   }
 
   /** Records the whole board as a video: plays it from the first scene, and stops with it. */
@@ -3515,17 +3594,19 @@
    * **Each answer of the dialog is used here** (`video/newVideo.ts`): the shape sizes the
    * scenes; a look, once there is one, is one more call after `addScenes`.
    */
-  function makeVideo(sentences: Sentence[], answers: VideoAnswers): void {
+  async function makeVideo(sentences: Sentence[], answers: VideoAnswers): Promise<void> {
     if (!engine) return;
     stopPlayingHere();
     if (engine.addScenes(answers.shape, sentences).length === 0) return;
     refreshStyle();
-    measureRoom();
-    engine.zoomToFitSelectionInViewport();
     // On the first step: her sentences, each with its length, and the total.
     foldSections(openStep(collapsedSections, "script", stepSections));
     boardRoll.top = 0;
     openPath();
+    // Beside the panel, which has to be there to be measured.
+    await tick();
+    measureRoom();
+    engine?.zoomToFitSelectionInViewport();
   }
 
   /**
@@ -3578,16 +3659,79 @@
     refreshVoices();
   }
 
+  /** "Scenes…": the board tab, and in one that is open already the scenes themselves. */
+  function openScenes(): void {
+    const root = chromeRoot;
+    const there = boardShown;
+    openPath();
+    if (!there || !root) return;
+    foldSections(collapsedSections.filter((section) => section !== "scenes"));
+    focusWhenThere(
+      () => root.querySelector<HTMLElement>("#panel-section-scenes .stop"),
+      () => placeHeading(root, { section: "scenes" }),
+    );
+  }
+
   /** A click on a scene in the board tab: the camera flies to its frame, as it will
    *  when presenting. */
   let pathAnim: CameraAnimation | null = null;
-  function visitStop(frameId: string): void {
-    const bounds = pathStops.find((stop) => stop.frameId === frameId)?.bounds;
+  /** The scene the camera is on its way to: the next key goes on from it. */
+  let visiting: string | null = null;
+  /** What was selected when she went to a scene, until something else is (`sceneMeant`). */
+  let leftSelection: string | null = null;
+  function visitStop(frameId: string, stops = pathStops): void {
+    const bounds = stops.find((stop) => stop.frameId === frameId)?.bounds;
     if (!bounds) return;
     // Over the drawing on a phone, it would hide the scene she asked to see.
     if (formFactor === "phone") showPath = false;
     pathAnim?.cancel();
-    pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
+    visiting = frameId;
+    leftSelection = engine?.getSelection().join() ?? null;
+    pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN), {
+      onDone: () => (visiting = null),
+    });
+  }
+
+  /** The scene meant when none is named, for every key and command (`filmKeys.ts`). */
+  function sceneNow(): string | null {
+    return sceneMeant({
+      flyingTo: visiting,
+      selected: playScene?.frameId ?? null,
+      left: leftSelection !== null,
+      inView: () => {
+        measureRoom();
+        return engine?.sceneInView() ?? null;
+      },
+    });
+  }
+
+  /** Alt+P: plays the scene meant where it is, or stops what is being played there. */
+  function playOrStop(): void {
+    // What is shown while a voice is recorded over it is the recording's to end.
+    if (voiceState.status === "asking" || voiceState.status === "recording") return;
+    const frameId = sceneNow();
+    if (playingHere) stopPlayingHere();
+    else if (frameId !== null) playSceneHere(frameId);
+    else notify(FIND_WORDS.noScene);
+  }
+
+  function hasScenes(): boolean {
+    return (engine?.scenePlan().length ?? 0) > 0;
+  }
+
+  /** Alt+Shift+P: the whole film, from its first scene. */
+  function playFilm(): void {
+    if (hasScenes()) void playScenes(false);
+    else notify(FIND_WORDS.noScene);
+  }
+
+  /** Alt+Page Up and Page Down: to the scene before or after the one meant. */
+  function stepScene(by: 1 | -1): void {
+    const stops = slidesFromScene(currentSlideElements()).filter((stop) => stop.frameId);
+    const order = stops.flatMap((stop) => stop.frameId ?? []);
+    if (order.length === 0) notify(FIND_WORDS.noScene);
+    const to = sceneStep(order, sceneNow(), by);
+    if (to !== null) visitStop(to, stops);
   }
 
   function reorderPath(frameIds: string[]): void {
@@ -3597,6 +3741,12 @@
   }
 
   function stepPresent(step: "next" | "prev" | "home" | "end"): void {
+    if (filmOn) {
+      // The film goes there, and stays what it was: playing, or paused.
+      const to = filmStep(step, play.index, playing.length);
+      if (to !== null) scenePlayer?.goTo(to);
+      return;
+    }
     // A step by hand takes the show back from the player.
     scenePlayer?.stop();
     showSlide(stepSlideIndex(step, slideIndex, slides.length));
@@ -3672,6 +3822,8 @@
       // Giving the tool back is not taking it: the panel is as the show found it.
       showPath = restore.boardOpen;
       look = restore.look;
+      // Nobody opened it: it comes back without taking the keys.
+      boardRoll.byItself = true;
     }
     if (realtime && presentShared) realtime.sendPresentEnd();
     presentShared = false;
@@ -3683,6 +3835,8 @@
         // Already left, or the browser refuses — nothing left to do either way.
       }
     }
+    await tick();
+    if (!presenting) boardTakesKeys(chromeRoot);
   }
 
   /** What a peer's `present`/`present-end` last said, folded into the Follow notice and,
@@ -3721,6 +3875,55 @@
   }
 
   /**
+   * Escape, one step a press, in the one order there is (`escapeOrder.ts`). Ahead of
+   * everything, on the capture phase: the engine's own Escape drops the selection, and
+   * with it the rows that were being set. False where the key is somebody else's to hear —
+   * an open menu's, the engine's, a text's.
+   */
+  function onEscape(event: KeyboardEvent): boolean {
+    if (event.key !== "Escape") return false;
+    if (eyeDrop !== null) {
+      // The sheet is over all the rest, and the next press on the board is its own.
+      event.preventDefault();
+      event.stopPropagation();
+      eyeDrop = null;
+      return true;
+    }
+    if (presenting || following) return false;
+    const target = eventOrigin(event) as Element | null;
+    // A choice being tried is let go by its own row's keys (`onChoiceKeydown`).
+    if (isTyping(target) || previewing.trying !== null) return false;
+    const speaking = voiceState.status === "asking" || voiceState.status === "recording";
+    const playing = playingHere || scrubbed !== null;
+    const step = escapeStep({
+      overlay: chromeRoot !== undefined && overlayOpen(chromeRoot),
+      show: speaking || pick.picking !== null || playing,
+      message: imageNotice !== null,
+      home: target?.matches?.(BOARD) !== true,
+      selection:
+        selectedCount > 0 ||
+        tool !== "select" ||
+        dragging ||
+        activeEmbed !== null ||
+        summary.tracing.adjusting !== null,
+      panel: boardShown,
+    });
+    if (step === null || step === "overlay" || step === "selection") return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (step !== "home") choicePreview?.stop();
+    if (step === "message") clearNotice();
+    else if (step === "home") giveKeysBack(rootOf(chromeRoot));
+    else if (step === "panel") showPath = false;
+    // What is said over a scene is kept: only Cancel throws a take away.
+    else if (voiceState.status === "recording") voiceHost?.onStop();
+    else if (speaking) voiceHost?.onCancel();
+    else if (pick.picking !== null) endPick(true);
+    else stopPlayingHere();
+    return true;
+  }
+
+  /**
    * Presentation's own keys, ahead of everything else: on the capture phase, like
    * `onStyleShortcut`, and for the same reason — the engine's listener sits on the
    * canvas below and must never see a key while presenting, or a stray "2" would swap
@@ -3729,29 +3932,6 @@
    * Every key is caught, `Tab` excepted: that is the one key that still has a job, which
    * is keeping the presenter bar's own controls reachable from the keyboard.
    */
-  /**
-   * Escape while a click on the board is the panel's, or while a scene is played from the
-   * panel: it leaves that, and nothing else. Ahead of everything, on the capture phase —
-   * the engine's own Escape drops the selection, and with it the rows that were being
-   * set (`docs/reference/shortcuts.md`).
-   */
-  function onPickKeydown(event: KeyboardEvent): boolean {
-    if (event.key === "Escape" && eyeDrop !== null) {
-      event.preventDefault();
-      event.stopPropagation();
-      eyeDrop = null;
-      return true;
-    }
-    if (event.key !== "Escape" || (pick.picking === null && !playingHere && scrubbed === null)) {
-      return false;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (pick.picking !== null) endPick(true);
-    else stopPlayingHere();
-    return true;
-  }
-
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") return false;
@@ -3767,7 +3947,7 @@
       return true;
     }
     if (presenting) {
-      const { action, typed } = presentKey(event.key, typedSlide);
+      const { action, typed } = presentKey(event, typedSlide, play.status);
       typedSlide = typed;
       event.preventDefault();
       event.stopPropagation();
@@ -3781,7 +3961,8 @@
         // one has just cancelled.
         scenePlayer?.stop();
         showSlide(action.goto);
-      } else if (action) stepPresent(action);
+      } else if (action === "pause") togglePlay();
+      else if (action) stepPresent(action);
       return true;
     }
     // Following, not presenting: only Esc is presentation's to take, so a peer's own
@@ -3796,8 +3977,7 @@
 
   function onWindowResize(): void {
     if (!presenting) return;
-    const played = play.status === "playing" || play.status === "paused";
-    showSlide(slideIndex, { instant: true, played });
+    showSlide(slideIndex, { instant: true, played: filmOn });
     // That cancelled any flight the player was waiting on, and a cancelled flight never
     // lands: the camera is on the slide now, so the player is told.
     scenePlayer?.arrive();
@@ -3826,6 +4006,7 @@
       onChange: (state) => (recording = state),
     });
     void recordingSession.load();
+    void readLayout();
     chatSession = browserChatSession({
       slug: () => slug,
       who: () => {
@@ -4330,6 +4511,11 @@
     downloadBlob("drawing.osidraw", new Blob([engine.exportJson()], { type: "application/json" }));
   }
 
+  function openFile(): void {
+    showMainMenu = true;
+    queueMicrotask(() => mainMenu?.openFile());
+  }
+
   /**
    * The shortcuts the main menu advertises.
    *
@@ -4348,26 +4534,25 @@
   function onAppShortcut(event: KeyboardEvent): void {
     // The board is out of reach, but the window is not: these are heard on it.
     if (stopped) return;
-    const target = eventOrigin(event);
+    const target = eventOrigin(event) as Element | null;
     // Mounted in a host's page (`themeRoot` set), the board hears only the keys typed into
     // it: the window is the host's, and so are the keys typed anywhere else on it.
-    if (themeRoot && !themeRoot.contains(target as Node | null)) return;
+    if (themeRoot && !themeRoot.contains(target)) return;
     if (undoFromOutside(event, target)) return;
-    if (isTextField(target)) return;
+    if (isTyping(target)) return;
 
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     // Snap, grid, Present, zen mode and the palette's own toggle chord are decided by the
     // pure, tested `appShortcut` (`shortcuts.ts`) — the registry's proof runs real events
-    // through it, which an inline condition here could not offer. `keyTarget` is the same
-    // question `onStyleShortcut` asks, and it is what keeps a chord out of a field.
-    const shortcut = appShortcut(event, presenting, keyTarget(target));
+    // through it, which an inline condition here could not offer. A key typed into a text
+    // has gone by here already.
+    const shortcut = appShortcut(event, presenting);
 
     if (event.key === "Escape") {
-      // Reached only with the focus outside the chrome: inside it, `onPickKeydown` has
-      // taken the key first.
-      endPick(true);
-      stopPlayingHere();
+      // With the focus outside the chrome nothing has read the key yet: inside it,
+      // `onEscape` has.
+      if (!chromeRoot?.contains(target) && onEscape(event)) return;
       // The engine lets the eraser's marks go on the same key; the trail goes with them.
       // Left out of the guard below on purpose: Escape is how an overlay is dismissed,
       // and `DrawModals.svelte` decides which one, innermost first.
@@ -4381,8 +4566,7 @@
     } else if (mod && key === "o") {
       event.preventDefault();
       // The file picker lives inside the menu, so the menu has to exist to open it.
-      showMainMenu = true;
-      queueMicrotask(() => mainMenu?.openFile());
+      openFile();
     } else if (mod && key === "s") {
       event.preventDefault();
       saveAsFile();
@@ -4405,7 +4589,7 @@
     if (step === null) return false;
     // The browser's own undo would go to the last text box she typed in.
     event.preventDefault();
-    engine[step]();
+    runOnEngine((board) => board[step]());
     return true;
   }
 
@@ -4455,6 +4639,18 @@
         // Ctrl/Cmd+Alt+P.
         showPalette = true;
         break;
+      case "playScene":
+        playOrStop();
+        break;
+      case "playVideo":
+        playFilm();
+        break;
+      case "sceneBefore":
+        stepScene(-1);
+        break;
+      case "sceneNext":
+        stepScene(1);
+        break;
       default: {
         // A `switch` over a string union with no `default` is NOT an exhaustiveness check:
         // add a member to `AppShortcut` and this still compiles, silently dropping the
@@ -4475,6 +4671,55 @@
       engine.selectionIsGroup(),
     );
     return element && { can: shapeActions, element, switchable: engine.canConvertSelection() };
+  }
+
+  /** The film, the ways to animate, the panel's rows and the menu's (`paletteBoard.ts`). */
+  function paletteMore(): PaletteMore {
+    const enter = shapeActions.animate ? summary.enter : null;
+    const openMenu = (...rows: string[]): void => {
+      showMainMenu = true;
+      if (chromeRoot && rows.length > 0) goToMenu(chromeRoot, ...rows);
+    };
+    const link = (href: string, beside?: boolean) => (): void => {
+      if (chromeRoot) followLink(chromeRoot, href, beside);
+    };
+    return boardPalette(
+      {
+        scenes: hasScenes(),
+        sceneNow: sceneNow(),
+        canRecord: voiceHost?.canRecord ?? false,
+        can: panelVisible && formFactor === "desktop" ? shapeActions : null,
+        animate: enter !== null,
+        scene: shapeActions.scene && summary.scene !== null,
+        turned: summary.angle !== null,
+        count: summary.count,
+        group: summary.isGroup,
+        board: [...stepSections, ...(chat ? (["chat"] as const) : [])],
+      },
+      {
+        playScene: playOrStop,
+        playVideo: playFilm,
+        step: stepScene,
+        goTo: (place) => void goToPlace(place),
+      },
+      {
+        animate: enter && { now: enter, keep: previewHost.onKeep },
+        menu: {
+          gallery: galleryHref === undefined ? null : link(galleryHref),
+          openFile,
+          save: saveAsFile,
+          share: collaboration ? openShare : null,
+          connectAi: aiConnectOffered ? () => void openAiConnect() : null,
+          shortcuts: () => (showShortcuts = true),
+          report: link(reportFromHere(), true),
+          reset: () => (showClear = true),
+          settings: () => openMenu(),
+          background: () => openMenu("Canvas background"),
+          gridSize: () => openMenu("Grid size", "Show grid"),
+          dynamicSize: toggleDynamicSize,
+        },
+      },
+    );
   }
 
   /** Built as the palette opens, so what it offers is what is selected then. */
@@ -4513,7 +4758,7 @@
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
-    openPath,
+    openPath: openScenes,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
     applyStylePreset: applyStylePresetById,
     selection: paletteSelection(),
@@ -4531,8 +4776,12 @@
     copyStyles,
     stepFontSize,
     vectorize: (id) => (vectorizeId = id),
+    more: paletteMore(),
   });
-  const paletteCommands = $derived(showPalette ? buildCommands(paletteHost()) : []);
+  const paletteCommands = $derived.by(() => {
+    const commands = showPalette ? buildCommands(paletteHost()) : [];
+    return formFactor === "phone" ? withoutKeys(commands) : commands;
+  });
 </script>
 
 <svelte:window onkeydown={onAppShortcut} onresize={onWindowResize} />
@@ -4547,8 +4796,9 @@
   class:toolbar-row={topBarPlan.toolbarOwnRow}
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
+  use:keysHome={() => presenting}
   onkeydowncapture={(e) => {
-    if (onPickKeydown(e) || fieldDone(e) || onChoiceKeydown(e)) return;
+    if (onEscape(e) || fieldDone(e) || onAnimateKey(e) || onChoiceKeydown(e)) return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
@@ -4611,9 +4861,10 @@
             onTraceOver={() => traceOver(null)}
             onOpenShare={collaboration ? openShare : undefined}
             onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
+            onOpenPalette={() => (showPalette = true)}
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
-            onOpenPath={openPath}
+            onOpenPath={openScenes}
             onOpenClear={() => (showClear = true)}
             onClose={() => (showMainMenu = false)}
           />
@@ -4687,6 +4938,9 @@
         offerWebTools();
         voiceReady = boardVoice !== null;
         refreshVoices();
+        // The page has opened: a tool's key works before anything is pressed. In a host's
+        // page the focus is the host's, and the board waits to be given it.
+        if (!themeRoot) void tick().then(() => boardTakesKeys(chromeRoot));
         onReady?.(next);
       }}
       onToolChange={(next: DrawTool) => {
@@ -5045,15 +5299,15 @@
     The strip has the style rows when a shape is selected or a drawing tool is in hand,
     the oracle's own rule (`shouldRenderSelectedShapeActions`, the same predicate the
     desktop's panel uses — `shapeActions.visible`). With neither it has undo and redo
-    alone, which are always on the screen: under the board panel, which covers that end
-    of the strip, they are in the panel's head.
+    alone. Under the board panel there is no strip: the panel covers its end, and has undo
+    and redo in its head — one of each on the screen, always.
   -->
   {#if !presenting && formFactor === "phone"}
     <div class="mobile-dock" data-viewport-ui="bottom">
       <!-- Over the strip and not over the button: what the strip has stays in reach. -->
       {@render eraserMenu()}
       <!-- Not once the tab has stopped: it holds its own sheet open, out of reach. -->
-      {#if (shapeActions.visible || !boardShown) && !stopped}
+      {#if !boardShown && !stopped}
         <DrawMobileActions
           {summary}
           can={shapeActions.visible ? shapeActions : null}
@@ -5333,6 +5587,7 @@
       onProfile={onProfileDone}
       {onShareLive}
       bind:menu
+      phone={formFactor === "phone"}
       bind:showMainMenu
       bind:showExport
       onPicturesRead={() => planMaker?.settled()}
@@ -5340,7 +5595,7 @@
       bind:showAi
       bind:showTemplates
       bind:showVideo
-      onMakeVideo={makeVideo}
+      onMakeVideo={(sentences, answers) => void makeVideo(sentences, answers)}
       bind:showShare
       bind:showAiConnect
       aiLink={aiState}
@@ -5364,7 +5619,7 @@
       onCopyStyles={copyStyles}
       onCopyToClipboard={(format) => void copyToClipboard(format)}
       onFit={zoomToFit}
-      onOpenBoard={openPath}
+      onOpenBoard={openScenes}
       onTracePicture={tracePicture}
       onUntrace={untrace}
       onDoneTracing={doneAdjusting}

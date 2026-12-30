@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { choiceForKey, initials, Pointing } from "./choiceRow.ts";
+  import { choiceForKey, initials, pickedByMouse, Pointing } from "./choiceRow.ts";
   import { rootOf } from "./shadowRoot.ts";
   import { giveKeysBack } from "./textEditor.ts";
 
@@ -130,6 +130,11 @@
     if (option) tryOne(option.value, "keys");
   }
 
+  /** An arrow pressed on the board after a click here; a row that is gone has none. */
+  function goOn(event: KeyboardEvent): void {
+    if (row?.isConnected && row.getClientRects().length > 0) onkeydown(event);
+  }
+
   function onfocusout(event: FocusEvent): void {
     const to = event.relatedTarget;
     if (to instanceof Element && row?.contains(to)) return;
@@ -169,7 +174,10 @@
       onpointerenter={(event) => {
         if (event.pointerType === "mouse") pointing.over(index);
       }}
-      onclick={() => keep(option.value)}
+      onclick={(event) => {
+        keep(option.value);
+        if (event.detail > 0) pickedByMouse(goOn);
+      }}
     >
       {option.label}
     </button>
@@ -202,7 +210,7 @@
   }
 
   button.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
     border-color: var(--accent);
   }
@@ -212,7 +220,7 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 </style>

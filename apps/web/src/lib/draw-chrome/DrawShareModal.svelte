@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { renderSVG } from "uqr";
   import type { ShareInfo } from "@drawnosaurus/contract";
+  import { readableOn } from "../board/contrast.ts";
   import { getShareInfo, startTunnel, stopTunnel } from "../api/client.ts";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
   import { copyText, describeLink, internetPrompt, shareLinks, type ShareLink } from "./share.ts";
@@ -280,13 +281,13 @@
           <OwnProfileRow {profile} {named} {onProfile} />
         {:else}
           <div class="peer-item me">
-            <div class="avatar" style:background="var(--accent)">You</div>
+            <div class="avatar" style:background="var(--fill)">You</div>
             <span class="name">You</span>
           </div>
         {/if}
         {#each peers as peer (peer.clientId)}
           <div class="peer-item">
-            <div class="avatar" style:background={peer.color}>
+            <div class="avatar" style:background={peer.color} style:color={readableOn(peer.color)}>
               {peer.name.slice(0, 2).toUpperCase()}
             </div>
             <span class="name">{peer.name}</span>
@@ -354,14 +355,14 @@
     gap: 6px;
     font-size: 11px;
     font-weight: 700;
-    color: #2f9e44;
+    color: var(--good);
     background: rgba(47, 158, 68, 0.12);
     padding: 2px 8px;
     border-radius: 999px;
   }
 
   .live-pill--connecting {
-    color: #f08c00;
+    color: var(--warn);
     background: rgba(240, 140, 0, 0.12);
   }
 
@@ -436,7 +437,7 @@
   .copy-failed {
     margin: 6px 0 0;
     font-size: 12px;
-    color: #e03131;
+    color: var(--danger);
   }
 
   .link-box {
@@ -456,7 +457,7 @@
 
   .copy-btn {
     padding: 8px 16px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     border: none;
     border-radius: var(--radius);
@@ -468,7 +469,7 @@
   }
 
   .copy-btn:hover {
-    filter: brightness(1.08);
+    filter: brightness(0.92);
   }
 
   .peers-header {
@@ -559,7 +560,7 @@
 
   .qr-btn[aria-pressed="true"] {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .qr {
@@ -622,7 +623,7 @@
   .internet-btn {
     padding: 8px 14px;
     background: var(--bg);
-    color: var(--accent);
+    color: var(--accent-text);
     border: 1px solid var(--accent);
     border-radius: var(--radius);
     font-weight: 600;
@@ -639,7 +640,7 @@
     border: none;
     background: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -647,6 +648,6 @@
   }
 
   .tunnel-error {
-    color: #e03131;
+    color: var(--danger);
   }
 </style>

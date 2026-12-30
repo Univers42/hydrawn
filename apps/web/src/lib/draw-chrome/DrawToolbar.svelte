@@ -1,6 +1,7 @@
 <script lang="ts">
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
   import { pressThatCloses } from "./closingPress.ts";
+  import { giveKeysBack } from "./textEditor.ts";
   /**
    * The tool bar: the common tools in a row, the occasional ones behind a button.
    *
@@ -16,7 +17,8 @@
   import type { Snippet } from "svelte";
   import type { DrawTool } from "@osionos/draw-engine/types";
   import Icon from "./Icon.svelte";
-  import { DRAW_TOOLS, EXTRA_TOOLS, hotkeyLabel, isExtraTool, toolDef } from "./tools.ts";
+  import { DRAW_TOOLS, EXTRA_TOOLS, hotkeyLabel, isExtraTool, toolDef, toolKeys } from "./tools.ts";
+  import { KEY_WORDS } from "./keyWords.ts";
   import { chromeVisible } from "./zen.ts";
   import { opensMenu } from "./holdPress.ts";
   import type { KindsButton } from "./toolMenu.ts";
@@ -85,9 +87,13 @@
     event.preventDefault();
   }
 
+  /** Picked from the keyboard, the row that had the focus goes: the tool's keys are next. */
   function choose(tool: DrawTool): void {
+    const page = rootOf(root);
+    const held = root?.contains(page.activeElement) === true;
     open = false;
     onSelect(tool);
+    if (held) giveKeysBack(page);
   }
 
   function onWindowPointerDown(event: PointerEvent): void {
@@ -98,13 +104,21 @@
     }
   }
 
+  /**
+   * Escape shuts the menu wherever the keys are — opened with the mouse it never took them
+   * — and does nothing else. Heard ahead of the board, which would let the selection go.
+   */
+  function onWindowKeydown(event: KeyboardEvent): void {
+    const target = eventOrigin(event) as Node | null;
+    // In a host's page, a key of the host's is not this menu's.
+    if (!open || event.key !== "Escape" || !root?.getRootNode().contains(target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open = false;
+    if (root.contains(target)) trigger?.focus();
+  }
+
   function onMenuKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      open = false;
-      trigger?.focus();
-      return;
-    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     const items = Array.from(root?.querySelectorAll<HTMLElement>(".menu-item") ?? []);
@@ -115,7 +129,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={onWindowPointerDown} />
+<svelte:window onpointerdown={onWindowPointerDown} onkeydowncapture={onWindowKeydown} />
 
 <div
   class="draw-panel bar"
@@ -150,7 +164,7 @@
           aria-pressed={active === entry.tool}
           aria-haspopup="menu"
           aria-expanded={eraser.open}
-          title={`${entry.label} — ${hotkeyLabel(entry)}${eraser.about ? `. ${eraser.about}` : ""}`}
+          title={`${KEY_WORDS.tip(entry.label, toolKeys(entry))}${eraser.about ? `. ${eraser.about}` : ""}`}
           class="kinds"
           class:active={active === entry.tool}
         >
@@ -169,7 +183,7 @@
         onmousedown={holdFocus}
         aria-label={`${entry.label} (${hotkeyLabel(entry)})`}
         aria-pressed={active === entry.tool}
-        title={`${entry.label} — ${hotkeyLabel(entry)}`}
+        title={KEY_WORDS.tip(entry.label, toolKeys(entry))}
         class:active={active === entry.tool}
         onclick={() => onSelect(entry.tool)}
       >
@@ -268,26 +282,26 @@
   }
 
   button.active {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
     font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .hotkey-badge {
     position: absolute;
     right: 3px;
     bottom: 2px;
-    font-size: 9px;
-    font-weight: 700;
-    opacity: 0.55;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
     pointer-events: none;
     line-height: 1;
     font-family: ui-monospace, SFMono-Regular, monospace;
   }
 
   button.active .hotkey-badge {
-    opacity: 0.9;
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .rule {
@@ -361,8 +375,9 @@
   }
 
   .menu-item.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .name {
@@ -372,7 +387,7 @@
   kbd {
     font-family: ui-monospace, SFMono-Regular, monospace;
     font-size: 0.6875rem;
-    opacity: 0.55;
+    color: var(--muted);
     /* The key is a reminder, not a target: it is why the menu need not be opened again. */
     pointer-events: none;
   }

@@ -256,7 +256,7 @@
     padding: 0 14px;
     border-radius: var(--radius);
     border: none;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
@@ -266,7 +266,7 @@
 
   .copy-btn:hover,
   .start-btn:hover {
-    filter: brightness(1.08);
+    filter: brightness(0.92);
   }
 
   .start-btn:disabled {

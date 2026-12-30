@@ -8,6 +8,7 @@
  */
 
 import { eyeDropKey } from "./eyeDropper.ts";
+import { KEY_WORDS } from "./keyWords.ts";
 
 /** Excalidraw's `isDarwin` (`packages/common/src/editorInterface.ts@1118751f:37`). */
 export const IS_MAC =
@@ -15,12 +16,17 @@ export const IS_MAC =
 
 const MAC_GLYPHS: Record<string, string> = { CtrlOrCmd: "⌘", Alt: "⌥", Shift: "⇧" };
 
-/** `"CtrlOrCmd+Alt+C"` as this platform writes it: `⌘⌥C`, or `Ctrl+Alt+C`. */
+/**
+ * `"CtrlOrCmd+Alt+C"` as this platform writes it: `⌘⌥C`, or `Ctrl+Alt+C`. Keys with a name
+ * and no glyph are in the interface's language (`keyWords.ts`).
+ */
 export function shortcutLabel(chord: string, mac: boolean = IS_MAC): string {
-  const keys = chord.split("+");
+  // At a `+` that something follows: the `+` of `CtrlOrCmd++` is a key.
+  const keys = chord.split(/\+(?=.)/);
+  const name = (key: string): string => KEY_WORDS.names[key] ?? key;
   return mac
-    ? keys.map((key) => MAC_GLYPHS[key] ?? key).join("")
-    : keys.map((key) => (key === "CtrlOrCmd" ? "Ctrl" : key)).join("+");
+    ? keys.map((key) => MAC_GLYPHS[key] ?? name(key)).join("")
+    : keys.map((key) => (key === "CtrlOrCmd" ? "Ctrl" : name(key))).join("+");
 }
 
 /**
@@ -39,28 +45,43 @@ export function zOrderShortcut(
   return shortcutLabel(`CtrlOrCmd+${mac ? "Alt" : "Shift"}+${bracket}`, mac);
 }
 
-/** Whether a key pressed on `target` is typing, which no shortcut may take. */
+/** Inputs nobody types into: their keys are the arrows and Space, and a chord is no typing. */
+const PRESSED_INPUT = /^(range|checkbox|radio|button|submit|reset|color|file)$/;
+
+/**
+ * Whether a key pressed on `target` is typing: a text, a number, a sentence. Narrower than
+ * {@link isTextField}, which says yes to a slider and a tick box too — there Ctrl+Z was
+ * taken for typing, and did nothing at all.
+ */
+export function isTyping(target: EventTarget | null): boolean {
+  const element = target as {
+    isContentEditable?: boolean;
+    tagName?: string;
+    type?: string;
+  } | null;
+  if (!element) return false;
+  if (element.isContentEditable === true || element.tagName === "TEXTAREA") return true;
+  return element.tagName === "INPUT" && !PRESSED_INPUT.test(element.type ?? "text");
+}
+
+/**
+ * Undo and redo, as the engine's own keymap reads them (`engine/src/host/keys.ts`). Whose
+ * they are where the key was pressed is {@link historyShortcut}'s to say.
+ */
+export function historyKey(event: StyleShortcutKey): "undo" | "redo" | null {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  return key === "y" && !event.shiftKey ? "redo" : null;
+}
+
+/** Whether a key pressed on `target` is for a field: a text, or a control with keys of its own. */
 export function isTextField(target: EventTarget | null): boolean {
   const element = target as { isContentEditable?: boolean; tagName?: string } | null;
   return (
     !!element &&
     (element.isContentEditable === true || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName ?? ""))
   );
-}
-
-/** The inputs nothing is written in: a slider moved, a card picked, a box ticked. */
-const NOT_WRITTEN_IN = /^(range|radio|checkbox|button|color|file|image|reset|submit)$/;
-
-/**
- * Whether text is written in `target`, and so has an undo of its own. Narrower than
- * {@link isTextField}: a slider takes the arrow keys and no letter, and the undo key
- * pressed on one is about the drawing.
- */
-export function takesText(target: EventTarget | null): boolean {
-  if (!isTextField(target)) return false;
-  const { tagName, type } = target as { tagName?: string; type?: string };
-  if (tagName === "SELECT") return false;
-  return tagName !== "INPUT" || !NOT_WRITTEN_IN.test(type ?? "");
 }
 
 /** The `role` an overlay carries, as `closest` wants to be given it. */
@@ -103,9 +124,12 @@ export function insideOverlay(target: EventTarget | null): boolean {
  * `Ctrl+Alt+P` and `Alt+S` — the two chords that route through it — while the menu went on
  * printing all six. `insideOverlay` still *reports* a menu, because the style chords need
  * that; what `appShortcut` does with the answer is a separate decision, and it is "carry on".
+ *
+ * The panel's board tab is a dialog that lies beside the board and not over it, and says so
+ * (`aria-modal="false"`): the app's chords work in it as they do anywhere in the panel.
  */
 export function insideDialog(target: EventTarget | null): boolean {
-  return inside(target, DIALOG);
+  return inside(target, `${DIALOG}:not([aria-modal="false"])`);
 }
 
 export type StyleShortcut =
@@ -253,7 +277,7 @@ export function eraserKey(
  * or worse than nothing with the focus nowhere, where the browser takes it to undo the text
  * box she has just left, and the board and the box disagree.
  *
- * Never where text is typed, whose undo is its own ({@link takesText}); nor in a menu.
+ * Never where text is typed, whose undo is its own ({@link isTyping}); nor in a menu.
  * Whether a modal dialog is open is the caller's to ask: what is under one is not hers to
  * change from it.
  */
@@ -261,14 +285,21 @@ export function historyShortcut(
   event: AppShortcutKey,
   target: EventTarget | null,
 ): "undo" | "redo" | null {
-  if (takesText(target) || inside(target, '[role="menu"]')) return null;
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null;
-  const key = event.key.toLowerCase();
-  if (key === "z") return event.shiftKey ? "redo" : "undo";
-  return key === "y" && !event.shiftKey ? "redo" : null;
+  if (isTyping(target) || inside(target, '[role="menu"]')) return null;
+  return historyKey(event);
 }
 
-export type AppShortcut = "snap" | "grid" | "present" | "palette" | "zen" | "copyAsPng";
+export type AppShortcut =
+  | "snap"
+  | "grid"
+  | "present"
+  | "palette"
+  | "zen"
+  | "copyAsPng"
+  | "playScene"
+  | "playVideo"
+  | "sceneBefore"
+  | "sceneNext";
 
 export interface AppShortcutKey {
   key: string;
@@ -289,7 +320,9 @@ export interface AppShortcutKey {
  *
  * Snap, grid and Present match `code`, the physical key, as the oracle's grid does, not
  * `key`, the character it types: on AZERTY, QWERTZ or Dvorak the apostrophe is elsewhere
- * or nowhere, and on a Mac Option+S types "ß" and Option+P "π".
+ * or nowhere, and on a Mac Option+S types "ß" and Option+P "π". Zen mode takes the letter
+ * as well as the place: on a French keyboard the key that says Z is not where the oracle
+ * looks (`layoutKeys.test.ts` has every one of these on three keyboards).
  *
  * `target` is the same question `styleShortcut` asks, and the guard is the oracle's:
  * `App.tsx@1118751f:5516` wraps its whole key dispatch in `if (!isInputLike(event.target))`,
@@ -320,7 +353,8 @@ export function appShortcut(
   // main menu. A mode that latched on behind a hidden exit button and could only be
   // cleared by the very key that could no longer reach it is a trap, and the house answer
   // is the same as it is for entering presentation twice.
-  if (!mod && event.altKey && event.code === "KeyZ" && !presenting) return "zen";
+  const isZ = event.code === "KeyZ" || event.key.toLowerCase() === "z";
+  if (!mod && event.altKey && isZ && !presenting) return "zen";
   if (!mod && event.altKey && event.code === "KeyS") return "snap";
   // `actionCopyAsPng`'s own `keyTest` (`actionClipboard.tsx@1118751f:250`): C with Alt and
   // Shift. **`!mod` is ours and not the oracle's** — its test has no Ctrl/Cmd condition,
@@ -331,6 +365,12 @@ export function appShortcut(
   // keeps Ctrl/Cmd+Alt+C with copy styles. The oracle's answer to the four-key chord is a
   // no-op, and a chord that is printed and does nothing is worse than one that works.
   if (!mod && event.altKey && event.shiftKey && event.code === "KeyC") return "copyAsPng";
+  // The keys for a film, ours. While one is presented every key is the presentation's.
+  if (!mod && event.altKey && !presenting) {
+    if (event.code === "KeyP") return event.shiftKey ? "playVideo" : "playScene";
+    if (event.code === "PageUp") return "sceneBefore";
+    if (event.code === "PageDown") return "sceneNext";
+  }
   if (mod && event.code === "Quote") return "grid";
   if (mod && event.altKey && event.code === "KeyP" && !presenting) return "present";
   if (mod && (event.key === "/" || (event.shiftKey && event.key.toLowerCase() === "p"))) {

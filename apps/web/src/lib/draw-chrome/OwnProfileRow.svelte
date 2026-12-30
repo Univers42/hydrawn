@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readableOn } from "../board/contrast.ts";
   import { cleanName, type ChosenProfile, type CursorShape } from "../realtime/collabProfile.ts";
   import ProfileFields from "./ProfileFields.svelte";
 
@@ -59,7 +60,9 @@
 </script>
 
 <div class="peer-item me">
-  <div class="avatar" style:background={profile.color}>You</div>
+  <div class="avatar" style:background={profile.color} style:color={readableOn(profile.color)}>
+    You
+  </div>
   <span class="name">{profile.name} <span class="you">(you)</span></span>
   {#if onProfile && !editing}
     <button type="button" class="text-btn edit" onclick={() => edit(false)}
@@ -145,7 +148,7 @@
     border: none;
     background: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-text);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -190,7 +193,7 @@
     padding: 6px 14px;
     border: none;
     border-radius: 8px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 12px;
     font-weight: 600;

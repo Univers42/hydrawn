@@ -27,6 +27,7 @@ describe("notice text", () => {
     "pen-follows-pressure",
     "piece-taken-back",
     "piece-asked-again",
+    "erase-takes-no-part",
   ];
 
   it("says something for every code", () => {
@@ -49,6 +50,13 @@ describe("notice text", () => {
       "Couldn't find an enclosed region to fill here.",
     );
     expect(NOTICE_TEXT["fill-region-too-complex"]).toBe("This region is too complex to fill.");
+  });
+});
+
+describe("the eraser's words", () => {
+  it("send her to the kind that takes it, by the name the menu gives it", () => {
+    expect(NOTICE_WORDS.en["erase-takes-no-part"]).toContain("Whole things");
+    expect(NOTICE_WORDS.fr["erase-takes-no-part"]).toContain("Des objets entiers");
   });
 });
 

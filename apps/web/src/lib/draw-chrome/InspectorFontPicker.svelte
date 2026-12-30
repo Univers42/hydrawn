@@ -312,8 +312,9 @@
 
   .picks button.on,
   .trigger.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    border-color: var(--accent);
   }
 
   .divider {
@@ -387,8 +388,9 @@
   }
 
   .item.chosen {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .name {

@@ -3,6 +3,7 @@ import {
   PRESENT_MARGIN,
   presentingNotice,
   moveStop,
+  filmStep,
   presentKey,
   presentKeyAction,
   slideCounterText,
@@ -113,11 +114,37 @@ describe("stepSlideIndex", () => {
   });
 });
 
+describe("filmStep, the arrows while a film is on", () => {
+  it("goes to the scene before and the one after", () => {
+    expect(filmStep("next", 0, 3)).toBe(1);
+    expect(filmStep("prev", 2, 3)).toBe(1);
+    expect(filmStep("home", 2, 3)).toBe(0);
+    expect(filmStep("end", 0, 3)).toBe(2);
+  });
+
+  it("has nothing after the last, and starts the first again before the first", () => {
+    expect(filmStep("next", 2, 3), "the last goes on to its end").toBeNull();
+    expect(filmStep("prev", 0, 3)).toBe(0);
+    expect(filmStep("next", 0, 0)).toBeNull();
+  });
+});
+
 describe("presentKeyAction", () => {
   it("advances on the next keys", () => {
     for (const key of ["ArrowRight", "ArrowDown", " ", "PageDown", "Enter"]) {
       expect(presentKeyAction(key), key).toBe("next");
     }
+  });
+
+  it("pauses on Space while a film is on, and goes on by the other keys as it does by hand", () => {
+    for (const film of ["playing", "paused", "ended"] as const) {
+      expect(presentKeyAction(" ", film), film).toBe("pause");
+      expect(presentKeyAction("ArrowRight", film), film).toBe("next");
+      expect(presentKeyAction("Enter", film), film).toBe("next");
+      expect(presentKeyAction("ArrowLeft", film), film).toBe("prev");
+      expect(presentKeyAction("b", film), film).toBe("black");
+    }
+    expect(presentKeyAction(" ", "idle"), "by hand, Space is Next").toBe("next");
   });
 
   it("goes back on the previous keys", () => {
@@ -143,17 +170,42 @@ describe("presentKeyAction", () => {
   });
 });
 
+/** A key as the browser says it: by what it types, and where it is. */
+const key = (types: string, code = "", more: { shiftKey?: boolean; altKey?: boolean } = {}) => ({
+  key: types,
+  code,
+  shiftKey: false,
+  altKey: false,
+  ...more,
+});
+
 describe("presentKey", () => {
   it("goes to a typed slide number on Enter, 1-based as typed", () => {
-    let state = presentKey("1", "");
+    let state = presentKey(key("1"), "");
     expect(state).toEqual({ action: null, typed: "1" });
-    state = presentKey("2", state.typed);
-    expect(presentKey("Enter", state.typed)).toEqual({ action: { goto: 11 }, typed: "" });
+    state = presentKey(key("2"), state.typed);
+    expect(presentKey(key("Enter"), state.typed)).toEqual({ action: { goto: 11 }, typed: "" });
+  });
+
+  it("knows a film is on, and still goes to a slide by its number", () => {
+    expect(presentKey(key(" "), "", "playing")).toEqual({ action: "pause", typed: "" });
+    expect(presentKey(key("Enter"), "2", "playing")).toEqual({ action: { goto: 1 }, typed: "" });
   });
 
   it("is Next on Enter with nothing typed, and forgets digits at any other key", () => {
-    expect(presentKey("Enter", "")).toEqual({ action: "next", typed: "" });
-    expect(presentKey("ArrowRight", "4")).toEqual({ action: "next", typed: "" });
+    expect(presentKey(key("Enter"), "")).toEqual({ action: "next", typed: "" });
+    expect(presentKey(key("ArrowRight"), "4")).toEqual({ action: "next", typed: "" });
+  });
+
+  it("reads a number by its place on a French keyboard, with Shift and without", () => {
+    expect(presentKey(key('"', "Digit3"), "")).toEqual({ action: null, typed: "3" });
+    expect(presentKey(key("3", "Digit3", { shiftKey: true }), "1")).toEqual({
+      action: null,
+      typed: "13",
+    });
+    expect(presentKey(key("à", "Digit0"), "1")).toEqual({ action: null, typed: "10" });
+    // A key of its own there stays what it is.
+    expect(presentKey(key(".", "Period"), "")).toEqual({ action: "black", typed: "" });
   });
 });
 

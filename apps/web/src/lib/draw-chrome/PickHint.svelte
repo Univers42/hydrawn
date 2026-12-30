@@ -79,8 +79,8 @@
   }
 
   .pick-hint button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* A recording's pill and the notice of someone presenting hang from the same line. */

@@ -567,7 +567,7 @@
   }
 
   .heads button.on {
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
   }
 

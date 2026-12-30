@@ -21,6 +21,7 @@ import {
 const key = (partial: Partial<PickerKey> & Pick<PickerKey, "key">): PickerKey => ({
   code: "",
   shiftKey: false,
+  altKey: false,
   ctrlKey: false,
   metaKey: false,
   ...partial,
@@ -169,6 +170,15 @@ describe("the picker's keyboard", () => {
     ).toEqual({ kind: "pick", color: "#fff5f5", section: "shades" });
     // Black has no shades, so the digit falls through to the custom colours.
     expect(pickerKeyAction(key({ key: "!", code: "Digit1", shiftKey: true }), state())).toBeNull();
+  });
+
+  it("reads that number by its place where the row types signs", () => {
+    const customColors = ["#123456", "#654321"];
+    expect(pickerKeyAction(key({ key: "é", code: "Digit2" }), state({ customColors }))).toEqual({
+      kind: "pick",
+      color: "#654321",
+      section: "custom",
+    });
   });
 
   it("picks a most-used custom colour by its number", () => {

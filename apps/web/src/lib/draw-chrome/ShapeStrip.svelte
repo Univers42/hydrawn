@@ -112,7 +112,8 @@
 
   button[aria-pressed="true"] {
     background: var(--accent-subtle);
-    color: var(--accent);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   button:active {

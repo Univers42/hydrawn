@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { eventOrigin } from "./shadowRoot.ts";
+  import { eventOrigin, rootOf } from "./shadowRoot.ts";
   import { pressThatCloses } from "./closingPress.ts";
+  import { giveKeysBack } from "./textEditor.ts";
   /**
    * The phone's bottom bar: the tools a thumb can reach.
    *
@@ -118,8 +119,12 @@
   function choose(tool: DrawTool): void {
     if ((SHAPE_FAMILY as readonly string[]).includes(tool)) lastShape = tool;
     if ((LINEAR_FAMILY as readonly string[]).includes(tool)) lastLine = tool;
+    const page = rootOf(row);
+    const held = row?.contains(page.activeElement) === true;
     open = null;
     onSelect(tool);
+    // The row that was pressed goes with its menu: the next key is the tool's.
+    if (held) giveKeysBack(page);
   }
 
   function onWindowPointerDown(event: PointerEvent): void {
@@ -299,8 +304,9 @@
   }
 
   .tool.active {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   /* The sign that a button opens something, as on the bar of a wider screen. */
@@ -368,8 +374,9 @@
   }
 
   .menu-item.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .name {

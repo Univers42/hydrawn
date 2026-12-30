@@ -245,10 +245,12 @@ export class ScenePlayer {
     const scene = this.scenes[index]!;
     if (this.waiting) {
       // The scene on screen is over — or none is yet — and the one to come is not whole.
-      // Its last moment stays, and what loops in it goes on moving.
+      // Its last moment stays, and what loops in it goes on moving. A scene left by hand
+      // before its end stays where it had got to.
       const held = this.landed;
       if (!this.leaveFor(this.waiting.index, this.waiting.cut) && held) {
-        this.deps.show(scene.frameId, scene.drawMs + scene.holdMs, this.showMs);
+        const at = Math.min(this.elapsed, scene.drawMs + scene.holdMs);
+        this.deps.show(scene.frameId, at, this.showMs);
       }
       return;
     }
@@ -298,6 +300,7 @@ export class ScenePlayer {
 
   resume(): void {
     if (this.state.status !== "paused") return;
+    this.cancelFrame();
     this.set({ ...this.state, status: "playing" });
     // Flying or landed: the loop shows both. The time paused is nobody's.
     this.readAt = this.deps.now();
@@ -307,6 +310,44 @@ export class ScenePlayer {
   toggle(): void {
     if (this.state.status === "playing") this.pause();
     else this.resume();
+  }
+
+  /**
+   * Goes to scene `index` by hand and **stays what it was**: playing, it plays on from
+   * that scene's start; paused, it waits there with the scene **as it is once drawn** —
+   * white paper would be taken for a drawing that is gone — and Play then draws it from
+   * its start. The show's clock is the one it had. For the arrows while a film is on; with
+   * none on, or no such scene, there is nothing to do.
+   */
+  goTo(index: number): void {
+    const { status } = this.state;
+    if ((status !== "playing" && status !== "paused") || !this.scenes[index]) return;
+    if (status === "playing") {
+      this.leaveFor(index, false);
+      return;
+    }
+    this.waiting = null;
+    this.cancelFrame();
+    this.enter(index, false);
+    this.showDrawn(index);
+    // Said last: whoever follows the show has just been given a moment of it to follow —
+    // a voice among them — and is now told that it stands still.
+    this.set({ status: "paused", index });
+  }
+
+  /**
+   * The scene gone to while paused, drawn. Its pictures are asked for a frame at a time,
+   * and it is shown again once they are all there; neither clock runs.
+   */
+  private showDrawn(index: number): void {
+    const { frameId, drawMs } = this.scenes[index]!;
+    this.deps.show(frameId, drawMs, this.showMs);
+    const whole = (): void => {
+      this.frame = null;
+      if (this.deps.ready(frameId)) this.deps.show(frameId, drawMs, this.showMs);
+      else this.frame = this.deps.raf(whole);
+    };
+    if (!this.deps.ready(frameId)) this.frame = this.deps.raf(whole);
   }
 
   /**

@@ -41,8 +41,7 @@ const AT = {
 const HANDLE_OUT = 8;
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
-const swatch = (page: Page, color: string) =>
-  panel(page).getByRole("button", { name: color, exact: true });
+const swatch = (page: Page, color: string) => panel(page).getByTitle(color, { exact: true });
 
 async function elements(page: Page): Promise<Element[]> {
   return (await sceneElements(page)) as Element[];
@@ -227,7 +226,7 @@ test.describe("a note's colours", () => {
     for (const color of ["#ffdf6b", "#fcc2d7", "#b2f2bb", "#a5d8ff", "#ffd8a8"]) {
       await expect(swatch(page, color), color).toBeVisible();
     }
-    await expect(swatch(page, "transparent"), "a note is never transparent").toHaveCount(0);
+    await expect(swatch(page, "Transparent"), "a note is never transparent").toHaveCount(0);
     await expect(panel(page).getByRole("group", { name: "Fill style" })).toHaveCount(0);
 
     await swatch(page, "#b2f2bb").click();

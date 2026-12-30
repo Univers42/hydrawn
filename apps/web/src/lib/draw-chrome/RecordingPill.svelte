@@ -60,7 +60,7 @@
     padding: 0 12px;
     border: none;
     border-radius: 13px;
-    background: var(--danger);
+    background: var(--danger-fill);
     color: #fff;
     font: inherit;
     cursor: pointer;
@@ -71,7 +71,7 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 

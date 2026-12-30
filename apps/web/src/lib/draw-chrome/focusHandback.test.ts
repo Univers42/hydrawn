@@ -169,11 +169,11 @@ describe("a slider of the panel let go of", () => {
   });
   afterAll(() => vi.useRealTimers());
 
-  const pressAndLetGo = (where: Where, tabbedTo = false) => {
+  const pressAndLetGo = (where: Where, tabbedTo: boolean | HTMLElement = false) => {
     const { node } = field(where);
     const keys: string[] = [];
     const root = {
-      activeElement: tabbedTo ? node : null,
+      activeElement: tabbedTo === true ? node : tabbedTo || null,
       querySelector: (selector: string) =>
         selector.includes('role="application"') ? { focus: () => keys.push("board") } : null,
     };
@@ -192,6 +192,9 @@ describe("a slider of the panel let go of", () => {
   it("gives the keys back to the board, but not to one who came to it by Tab", () => {
     expect(pressAndLetGo({ type: "range" })).toEqual(["board"]);
     expect(pressAndLetGo({ type: "range" }, true)).toEqual([]);
+    const { node: button } = field({ type: "button", tagName: "BUTTON" });
+    expect(pressAndLetGo({ type: "range" }, button), "to another row of the panel").toEqual([]);
+    expect(pressAndLetGo({ type: "range" }, field().node), "from a field").toEqual(["board"]);
     expect(pressAndLetGo({ type: "range", inside: [] }), "one outside the panel").toEqual([]);
     expect(pressAndLetGo({ type: "number" }), "a field").toEqual([]);
     expect(listeners.size, "nothing is left listening").toBe(0);

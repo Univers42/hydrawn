@@ -37,6 +37,7 @@
     onProfile,
     onShareLive,
     menu = $bindable(null),
+    phone = false,
     showMainMenu = $bindable(false),
     showExport = $bindable(false),
     showMermaid = $bindable(false),
@@ -120,6 +121,8 @@
     /** WebMCP: null where the browser has no agent of its own to offer the tools to. */
     aiWebTools?: { on: boolean } | null;
     onAiWebTools?: (on: boolean) => void;
+    /** The canvas menu is a phone's: no keys to print, and the bars under it. */
+    phone?: boolean;
     showShortcuts: boolean;
     /** "Reset the canvas" is asking whether to. */
     showClear?: boolean;
@@ -279,6 +282,7 @@
 
 {#if menu}
   <DrawContextMenu
+    {phone}
     x={menu.x}
     y={menu.y}
     element={menu.element}

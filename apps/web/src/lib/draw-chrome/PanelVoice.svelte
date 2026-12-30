@@ -148,7 +148,7 @@
     place-items: center;
     border: none;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--fill);
     color: #fff;
     font: inherit;
     font-size: 11px;
@@ -189,7 +189,7 @@
   }
 
   .step:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 </style>

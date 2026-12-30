@@ -669,8 +669,12 @@ nothing), so whoever cuts one short tells the player: a window resized mid-fligh
 the camera on the slide and calls `ScenePlayer.arrive()`.
 
 **▶ Play** is in the panel's Scenes section and on the presentation bar, which also pauses
-it. A step by hand (an arrow key, Next, a slide's number typed) takes the show back from
-the player, and the board is as it is drawn again.
+it. **An arrow, Next or a page key goes to that scene and the film stays what it was**
+(`filmStep`, `ScenePlayer.goTo`): playing, it plays on from the scene's start; paused, the
+scene waits **as it is once drawn** — empty paper was taken for a drawing that is gone — its
+pictures asked for a frame at a time until they are there, and Space then draws it from its
+start. Only a slide's number typed takes the show back from the player, and the board is as
+it is drawn again.
 **Play this scene** is the first row of the Scene section and of the Animate section, on
 every screen (`ScenePlayRow.svelte`): it hands the same player the one scene the
 selection is, or is in, and plays it where it stands — no presenting and no camera — so a
@@ -728,16 +732,24 @@ first picture took more than a tenth of a second (`FIRST_PICTURE_MS`). The line 
 **Show it**, which plays it — asked for, so it does. The picture of a choice that was kept
 goes after 4 s: left there it would be taken for the drawing.
 
-**The line** is two lines high whatever it says, so no choice moves under the pointer. One
+**The still moment of a big selection is a sample** (`STILL_POINTS` in
+`engine/animate_preview.rs`): past 4,000 points it is looked for on some of the ink and shown
+on all of it.
+
+**The line** is two lines high whatever it says, so no choice moves under the pointer; on a
+phone or a tablet that asks for less motion it is a line of words over a line of buttons, 40
+pixels each and side by side, whatever it says there too. One
 stands over how a thing enters, one over how it moves. **Undo** there undoes the pick and
 can undo nothing else: it is offered only while the board is as the pick left it
 (`styleRevision`), and goes with the next edit or another selection. A pick of what the
 thing did already wrote nothing: it plays, and offers no Undo.
 
-**It has to be in sight.** Before it plays, what is selected is brought into what the
-panels leave free of the board, if it is not wholly there (`showInRoom(null)`), and so is
-the scene before "Play this scene" (`showInRoom(frame)`). What is in sight already is not
-moved. On a phone and a tablet the scene is brought as the sheet opens:
+**Looking moves nothing, the view neither.** A choice pointed at or walked to is shown where
+the thing is: a mouse at rest over the panel used to take away the place she had zoomed in
+on, with nothing kept. **A choice kept, and "Show it", have to be in sight**: before those
+play, what is selected is brought into what the panels leave free of the board, if it is not
+wholly there (`showInRoom(null)`), and so is the scene before "Play this scene"
+(`showInRoom(frame)`). What is in sight already is not moved. On a phone and a tablet the scene is brought as the sheet opens:
 [`mobile.md` › "Animate and Scene"](mobile.md#animate-and-scene). The player waits until
 the view has arrived. Played for the recording of a voice, the scene is not brought: that
 clock is the voice's (`playSceneHere`, `atOnce`).

@@ -14,7 +14,7 @@ which keeps the app's own value when the property is unset:
 | `--hydrawn-surface`       | `--surface`       | panels, menus, dialogs; **the canvas's paper**        |
 | `--hydrawn-ink`           | `--ink`           | text and icons; **the default stroke of a new shape** |
 | `--hydrawn-line`          | `--line`          | borders and separators; **the canvas's grid**         |
-| `--hydrawn-accent`        | `--accent`        | the active tool, focus rings; **the canvas's accent** |
+| `--hydrawn-accent`        | `--accent`        | what is chosen; **the canvas's accent**               |
 | `--hydrawn-accent-subtle` | `--accent-subtle` | the fill behind an active item                        |
 | `--hydrawn-muted`         | `--muted`         | secondary text                                        |
 | `--hydrawn-fg-strong`     | `--fg-strong`     | headings                                              |
@@ -27,6 +27,34 @@ which keeps the app's own value when the property is unset:
 
 `apps/web/src/lib/board/boardTokens.test.ts` holds the list: a token added to the table
 without a host property, or a host property the table does not name, fails it.
+
+Four tokens are ours and read a property of that list, so a host sets nothing more:
+
+| Token           | Reads              | Drawn with it                                      |
+| --------------- | ------------------ | -------------------------------------------------- |
+| `--fill`        | `--hydrawn-accent` | a filled button, under white                       |
+| `--accent-text` | `--hydrawn-accent` | the words of a chosen choice, a link, a category   |
+| `--danger-fill` | `--hydrawn-danger` | a filled button that deletes or stops, under white |
+| `--focus`       | `--ink`            | the ring round what has the keys                   |
+
+A host that sets its accent is drawn in it alone, and sees to it that white and its own
+surface are both read against it. `--good` and `--warn` (live, connecting) follow no host.
+
+## What can be read
+
+- **Every text of the chrome reaches 4.5 to 1**, in both themes: `contrast.test.ts` holds the
+  pairs of tokens. A key hint is `--muted` at its full strength, never an opacity.
+- **Purple says "chosen", and nothing else.** A chosen choice has `--accent-text` on
+  `--accent-subtle` **and an edge** in `--accent`: the tint alone is 1.13 to 1.
+- **Where the keys are is a ring in `--focus`**, 2 px, 2 px away; 4 px away round a colour
+  that is also chosen, so that both rings are seen. Inside its row where a list would cut it.
+- **A letter on a swatch** is black or white, whichever is read on it (`readableOn`).
+- **A colour is called by its name** (`colorWords.ts`, English and French): "Red, shade 5".
+  Its hex is the swatch's tip.
+- **In a forced palette** (Windows high contrast) a swatch keeps its colour, and the chosen
+  one has an outline.
+
+`e2e/contrast.spec.ts` looks at them in a page. axe is not in this repository.
 
 Light and dark stay the host's call through `mountBoard({ theme })` and
 `BoardHandle.setTheme(theme)`. The `dark` class they set still decides what no property

@@ -23,7 +23,12 @@
  * (`giveKeysBack`). The oracle calls `.focus()` on a `lastActiveElement` it never checks
  * is still in the document, which in a browser is a call on a detached node and no focus
  * at all.
+ *
+ * And a second: a button pressed with the mouse by somebody whose keys were the board's
+ * had the focus for that press only, so what it opened goes back to the board and not to
+ * it (`keysHome.ts` › `goesHome`).
  */
+import { goesHome } from "./keysHome.ts";
 import { rootOf } from "./shadowRoot.ts";
 import { giveKeysBack } from "./textEditor.ts";
 
@@ -37,9 +42,10 @@ import { giveKeysBack } from "./textEditor.ts";
 export function takeFocus(into?: HTMLElement | null): () => void {
   const root = rootOf(into);
   const returnTo = root.activeElement as HTMLElement | null;
+  const home = goesHome(returnTo, into);
   into?.focus();
   return () => {
-    if (returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus();
+    if (!home && returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus();
     else giveKeysBack(root);
   };
 }
@@ -89,8 +95,8 @@ let letGo = false;
 /**
  * A press on a slider of the panel: when it is let go, the keys go back to the board. A
  * slider keeps the focus a press gave it, and there Ctrl+Z, Delete and the arrows did
- * nothing to the drawing she had just changed. One she had come to by Tab keeps it: she is
- * working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
+ * nothing to the drawing she had just changed. Whoever had come to the panel by Tab, to the
+ * slider or to any other of its controls, keeps it: she is working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
  *
  * Heard on the window, which hears a release wherever it lands, and a moment later: the
  * browser fires the slider's `change` after the release, and that writes the value.
@@ -101,7 +107,8 @@ export function sliderPressed(
 ): void {
   const pressed = slider(event.target);
   if (!pressed) return;
-  const tabbedTo = root.activeElement === pressed;
+  const had = root.activeElement;
+  const tabbedTo = Boolean(had?.closest?.(PANEL)) && !typedField(had);
   const released = (): void => {
     window.removeEventListener("pointerup", released, true);
     window.removeEventListener("pointercancel", released, true);
