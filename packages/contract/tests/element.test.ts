@@ -605,6 +605,19 @@ describe("a cut-out film: cut in, in pieces, uncovered, on a beat, and gone agai
     }
   });
 
+  it("keeps what the film is made with, and refuses a rate or a paper that is none", () => {
+    const film = { rate: 25, paper: "#fffce8" };
+    expect(drawElementSchema.parse({ ...frame, scene: film }).scene).toEqual(film);
+    for (const rate of contract.FILM_RATES) {
+      const parsed = drawElementSchema.parse({ ...frame, scene: { rate } });
+      expect(parsed.scene).toEqual({ rate });
+    }
+    for (const bad of [{ rate: 0 }, { rate: 29.97 }, { paper: "red" }, { paper: "url(x)" }]) {
+      const parsed = drawElementSchema.safeParse({ ...frame, scene: bad });
+      expect(parsed.success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it("refuses a step that is not a count of pictures, and an entrance it does not know", () => {
     const bad = [
       { step: 0 },

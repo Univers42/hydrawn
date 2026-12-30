@@ -339,15 +339,14 @@ then everything in it comes in a step at a time.
 - A group that is drawn is still one entrance: the whole of it in whole steps, its
   members end to end inside them.
 
-**The rate, and what was decided about it.** A step needs a number of pictures a second,
-and a board cannot choose one yet. Until it can, every scene is shown at **30**
-(`PICTURES_A_SECOND`), which is the video export's own rate (`boardExport.ts` ›
-`EXPORT_FPS.webm`) — so a step of two is two pictures of the exported file, exactly, and
-67 ms. `inspector.test.ts` holds the two numbers together and fails if either moves alone.
-The rate is read in one place, `scene_rate`: when a frame can say its own (25 for a
-cut-out film, whose two pictures are then the 80 ms that film moves on), that function
-reads it and nothing else here changes; the export then has to take its pictures at the
-same rate, which is what the test is there to say.
+**The rate is the film's.** A step needs a number of pictures a second, and that is the
+one the video is downloaded at: `scene.rate`, 24, 25, 30 or 60, chosen in the Download
+step (`export.md` › "Download"). It is one number for the whole film, written on every
+frame by one call (`engine.setFilm`), and a frame made later takes it from those there are
+(`engine/film.rs` › `join_film`). Nobody having chosen, it is **30** (`PICTURES_A_SECOND`)
+and a step of two is 67 ms; at 25 the same step is the 80 ms a cut-out film moves on. It
+is read in one place, `scene_rate`, and the export asks the engine for the same number
+(`filmFacts`), so a step is a whole number of the file's pictures at every rate.
 
 **Everything here enters as** (`scene.enter`) is the other thing a frame says of all it
 holds: how a thing enters that does not say how itself, in place of Draw. A thing's own
@@ -667,58 +666,32 @@ flipbook is a run of short scenes.
 Eight drawings a second is the default hold (125 ms): "on threes" at twenty-four frames a
 second, the rate hand-drawn animation is most often made at. Each frame's hold is its own.
 
-## Export, frame by frame
+## Export, picture by picture
 
-The recorder films the board as it plays, so a slow computer makes a slow video. The export
-does not film: it **steps**. `planShots` (`export/videoExport.ts`) lists every picture of the
-video — a moment of a scene, or a point on the camera's flight between two — and
-`renderVideo` puts each on the board, waits for it to be painted, and takes it, however long
-that takes. Every frame is exactly `1/fps` apart, and the file is the same on every machine.
+Record films the board as it plays, so a slow computer makes a slow video. Download does
+not film: it **steps**. Every picture of the video is worked out, put on the board, painted
+and taken, however long that takes. What the file is, how it gets its sound and what a
+browser that cannot make one is told are in `docs/reference/export.md` › "Download". What
+matters to a scene's timing is here.
 
-**The show's clock in an export is the frame's own time in the video**: `n / fps` for the
-nth picture, a flight's pictures included (`renderVideo`, `taken * step`). It is read off
-the count and off no clock, so what loops goes on through a scene change and a flight as
-it does when played, and the same shots are the same pictures every time they are rendered.
+**One clock** (`export/videoExport.ts` › `planFilm`). Picture `n` is the film at `n / rate`.
+Where a scene begins is asked of the film's running time and put on the nearest picture;
+no scene's length is rounded by itself. It used to be, and the errors added up: the last
+cut of a 102 s film came 213 ms late. Now the last is within half a picture, as the first
+is, and so is the film's length.
 
-| what                                                                | where                   |
-| ------------------------------------------------------------------- | ----------------------- |
-| every picture of the video, and the loop that takes them            | `export/videoExport.ts` |
-| frames to a `.webm`: EBML, clusters, cues                           | `export/webm.ts`        |
-| frames to a `.gif`: a palette, LZW                                  | `export/gif.ts`         |
-| the browser's side: a mirror canvas, `VideoEncoder`, `getImageData` | `export/boardExport.ts` |
-
-- **WebM** is encoded by the browser (`VideoEncoder`, VP9 or VP8) at the board's own size and
-  30 frames a second, and put in its container here. Every length in the file is known when
-  it is written and it has a `Duration` and cues, so any player can seek in it — which the
-  live recorder's WebM cannot promise (`docs/reference/recording.md`).
-- **GIF** is 10 frames a second and at most 480 wide. It is rendered twice — once to count the
-  colours, once to write the frames with them — so a long video is never held in memory as
-  pixels. The two passes are the same pictures because nothing is carried from one to the
-  next: each picture is told its scene, its moment and its place in the video, all three
-  from the plan (`videoExport.test.ts` › "shows the same pictures the second time through").
-- **Before a scene's first shot, its pictures.** The loop asks `ready` for a shot's scene
-  before it shows anything of it and lets a frame go by until the answer is yes
-  (`renderVideo`). The wait is nobody's time: the video's clock is the count of pictures
-  taken. An exported film with a faint box in it used to be avoided by hand, by parking
-  pictures off-stage.
-- **The screen is kept on** for the length of an export where the browser can
-  (`export/wakeLock.ts`, `navigator.wakeLock`), asked for again each time the tab comes
-  back. Where it cannot — no API, a battery saver — the export goes on and says nothing.
-- **After the camera moves, a shot waits.** The engine paints a moving camera quickly and
-  comes back for the full picture once it is still (`docs/reference/rendering.md`), so a
-  shot after a move waits for that second paint.
-- The file is kept with the takes, under the drawing's name, and downloads like one.
-
-The two encoders are this project's own, not packages: the repo holds every dependency for
-seven days and a new one needs the owner's word, and a GIF and a video-only WebM are small,
-old and fully specified. Each is tested against a reader written from its format, and against
-the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that matters.
+- **Inside a scene the clock is counted from its first picture**, so a scene in steps has
+  the same number of pictures in every step wherever its cut fell.
+- **The show's clock is the picture's own time**, flights included: what loops goes on
+  through a cut and a flight, and the same shots are the same pictures every time.
+- **A scene shorter than half a picture may have none.**
+- **Before a scene's first picture, its pictures**: `sceneReady` is asked until it says
+  yes, and the wait is nobody's time.
 
 ## Known limits
 
-- **A step is thirty to a second until a board can choose.** Two pictures a step is 67 ms
-  here, not the 80 ms of a film made at twenty-five ("The rhythm" › "The rate"). And a GIF
-  is ten pictures a second, so in a GIF a step of two is one picture and none by turns.
+- **A GIF is ten pictures a second**, so in a GIF a step of two is one picture and none by
+  turns. The four rates of a video each hold a step exactly.
 - **A motion and an act are smooth in a stepped scene.** Only entrances and leavings are
   on the beat: a thing that bobs in a scene on twos bobs at every picture.
 - **Each part of a group in pieces has the same beat.** The time between two parts cannot
@@ -757,13 +730,11 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   (`animateCamera`), which can be cancelled and not held: paused mid-flight, both clocks
   stop and nothing on the board moves, and the camera glides on and lands on the empty
   scene, which waits for Play.
-- **A played show and its export are not the same length** where the camera flies. The
-  clocks are handed to the engine the same way and both open on the first scene, but an
-  export's flights are a whole number of frames, where a played flight takes the time it
-  takes; and an export rounds each scene to whole pictures. So a loop is at another point
-  of its cycle at a given scene's start in the two — it never starts again in either. A
-  show of cuts only ends within a frame or two of its plan (36 ms over 21 s, measured,
-  `e2e/filmBudget.spec.ts`).
+- **A played show and its export are not the same length** where the camera flies: how
+  long a flight takes comes from how far it goes on the screen, and the window is not the
+  film's picture. So a loop is at another point of its cycle at a given scene's start in
+  the two. A show of cuts only ends within a frame or two of its plan (36 ms over 21 s,
+  measured, `e2e/filmBudget.spec.ts`), and its export within half a picture.
 - **A scene that is not ready is waited for, not skipped.** With more pictures than can be
   decoded while the scene before it plays, the film ends that much late.
 - **Stays for shows what was typed, to the millisecond** (`inspector.ts` › `holdSeconds`;
@@ -772,9 +743,6 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - **A character acts by a pose at a time.** What happens once — an arm that rises and
   stays — is an act (`docs/reference/rig.md`); a drawing that changes shape from one
   moment to the next is still a flipbook, a frame at a time.
-- **The export has no sound yet.** A scene's voice is stored with it and heard when it is
-  played (`docs/reference/recording.md` › "A voice on each scene"); laying the voices into
-  the exported file is the exporter's next step.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
   plays as a cut, and the panel offers Fly and Cut.
 - **The scene list shows every flipbook frame as a scene of its own.** A run of them is
@@ -787,13 +755,10 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
 - **Play from the panel starts the scene over**, wherever the slider was left.
 - **Record the video is the live recorder's**: a slow computer records a slow video. The
   export above is the one that is the same everywhere.
-- **No MP4 from the export.** A browser's `VideoEncoder` gives H.264 frames, but an MP4's
-  container is not written here. MP4 comes from the live recorder, where the browser
-  records it.
 - **A GIF has 256 colours**, the most used of the video's. An antialiased edge can come out
   a shade off; a photograph on the board will band.
-- **An export needs the tab in front.** A tab in the background is given no frames to draw,
-  and the export waits.
+- **Keep the tab in front while a video is made.** Nothing waits for the screen any more,
+  but a browser slows or stops a page it has put away, and that is not measured here.
 - **An arrow with a label shows the gap for its label** before the label has faded in.
 
 ## Tests

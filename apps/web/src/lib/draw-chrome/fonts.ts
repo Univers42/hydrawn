@@ -222,6 +222,44 @@ export async function loadFontFamily(fonts: FontLoader, stack: string): Promise<
   }
 }
 
+/** As much of a text as {@link loadTextFaces} reads. */
+interface FacedText {
+  type: string;
+  isDeleted: boolean;
+  text?: string | null;
+  fontFamily?: number | null;
+}
+
+/**
+ * Loads every face the board's texts are drawn in, by the characters they hold, so each
+ * shard they need is there: before a video, where a scene far from the screen would
+ * otherwise ask for its face as its first picture is taken, and be in another. Whether any
+ * was not there yet: texts are then laid out again (`engine.fontsLoaded`).
+ */
+export async function loadTextFaces(
+  fonts: {
+    check(font: string, text?: string): boolean;
+    load(font: string, text?: string): Promise<unknown>;
+  },
+  elements: readonly object[],
+  stackOf: (id?: number) => string,
+): Promise<boolean> {
+  const letters = new Map<string, Set<string>>();
+  for (const { type, isDeleted, text, fontFamily } of elements as readonly FacedText[]) {
+    if (type !== "text" || isDeleted || !text) continue;
+    const stack = stackOf(fontFamily ?? undefined);
+    const used = letters.get(stack) ?? new Set<string>();
+    for (const letter of text) used.add(letter);
+    letters.set(stack, used);
+  }
+  const missing = [...letters]
+    .map(([stack, used]) => [`10px ${stack}`, [...used].join("")] as const)
+    .filter(([font, text]) => !fonts.check(font, text));
+  // One that will not load is drawn in the fallback, as it is on the board.
+  await Promise.all(missing.map(([font, text]) => fonts.load(font, text).catch(() => undefined)));
+  return missing.length > 0;
+}
+
 /**
  * A size typed into the panel's field, or `null` for one that is not a number — an empty
  * field included, which `Number` would read as 0 — so the size stays as it was. The

@@ -29,7 +29,7 @@
   import type { ChatState } from "../chat/session.ts";
   import type { RecordingFormat } from "../recording/recorder.ts";
   import type { RecordingState } from "../recording/session.ts";
-  import type { ExportFormat } from "../export/boardExport.ts";
+  import type { DownloadHost } from "../export/filmChoice.ts";
   import { nextTab, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
   import type { EraserMode } from "@osionos/draw-engine/types";
   import EraserOptionRows from "./EraserOptionRows.svelte";
@@ -137,8 +137,7 @@
     onToggleOnionSkin = () => {},
     onNextFrame = () => {},
     onRecordVideo,
-    exportFormats = [],
-    onExportVideo = () => {},
+    download = null,
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
@@ -258,9 +257,8 @@
     onNextFrame?: (copy: boolean) => void;
     /** Plays the board from its first scene and records it; unset with no scene to play. */
     onRecordVideo?: (() => void) | undefined;
-    /** The formats the board can be exported in, frame by frame; none with no scene. */
-    exportFormats?: readonly ExportFormat[];
-    onExportVideo?: (format: ExportFormat) => void;
+    /** The Download rows of the Video section; `null` with no scene to make a video of. */
+    download?: DownloadHost | null;
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
@@ -553,8 +551,7 @@
             onDownload={onRecordingDownload}
             onRemove={onRecordingRemove}
             {onRecordVideo}
-            {exportFormats}
-            onExport={onExportVideo}
+            {download}
           />
         </PanelSection>
       {/if}

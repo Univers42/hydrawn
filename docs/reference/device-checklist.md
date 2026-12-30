@@ -56,6 +56,19 @@ as well as in Chrome.
 - Bring in a voice memo from the device's own files. Is it taken, and is the scene as long
   as it?
 
+### The file she posts
+
+No machine here can say this: a container is right by its standard and refused by an app.
+Make a vertical video of two scenes with a voice on each (New video… from two sentences),
+press Download, and write down the format it gave and what it said.
+
+- Does the file open and play **with sound** in the device's own player? In time: does each
+  sentence begin with its scene, the last as the first?
+- Send it in two chat apps and put it on one video site. Taken, and with its sound?
+- In Safari before 26: does it say that this browser puts no sound in such a file, and does
+  "Record it with your voice" give one that has it?
+- On an iPhone or iPad: where did the file go, and how many presses is it to post it?
+
 ## 6. What only a hand can tell
 
 10. Draw with the pencil or a finger for a minute on the heavy board. Does the line keep

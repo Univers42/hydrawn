@@ -79,7 +79,7 @@ import {
   WIPE_FROMS,
 } from "@osionos/draw-engine/types";
 import { picturesASecond } from "@osionos/draw-engine/playbackMath";
-import { EXPORT_FPS } from "../export/boardExport.ts";
+import { FILM_RATES } from "@osionos/draw-engine/types";
 import { ICONS } from "./icons.ts";
 
 describe("quick colour picks", () => {
@@ -483,11 +483,10 @@ describe("the playback rows", () => {
     }
   });
 
-  it("counts a step in the pictures the video export takes", () => {
-    // A scene's step is so many pictures at the engine's rate. The export takes its
-    // pictures at its own; the two are one number, or a step of two pictures is two in
-    // the file and three by turns (`docs/reference/playback.md` › "The rhythm").
-    expect(picturesASecond()).toBe(EXPORT_FPS.webm);
+  it("counts a step at a rate Download offers, when nobody chose one", () => {
+    // The export takes its pictures at the rate the engine counts a step in
+    // (`engine.filmFacts`); the one it counts in unasked is one of those she can pick.
+    expect(FILM_RATES).toContain(picturesASecond());
   });
 
   it("offers only the transitions that play as they are named", () => {
