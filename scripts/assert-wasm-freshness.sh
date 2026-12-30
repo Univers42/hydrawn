@@ -40,39 +40,62 @@ if [ ! -f "${PROBE}" ]; then
 	exit 1
 fi
 
-# A real pkg is not needed: only its mtime relative to the crate is being read, and a
-# stand-in avoids making the check depend on having built the thing it is checking.
-created_stub=0
-if [ ! -f "${PKG}" ]; then
-	mkdir -p "$(dirname "${PKG}")"
-	touch "${PKG}"
-	created_stub=1
-fi
-
 # The check works by moving two files' timestamps about, and on a checkout somebody is
 # working in those timestamps are the real ones: left as the check leaves them, the pkg
 # looks an hour older than the crate and the next `make quality` rebuilds the engine for
 # nothing — or, the other way round, does not rebuild one that is stale. So both are put
 # back as they were found. `touch -r` copies a timestamp from a reference file, and is
 # the same on GNU and on BSD (macOS).
-STAMPS="$(mktemp -d "${TMPDIR:-/tmp}/wasm-freshness.XXXXXX")"
-touch -r "${PROBE}" "${STAMPS}/probe"
-if [ "${created_stub}" = "0" ]; then
-	touch -r "${PKG}" "${STAMPS}/pkg"
-fi
+#
+# Put back only onto a file that is still the file it was found as. An editor that saves
+# camera.rs while the check runs has made a change the pkg does not have, and giving that
+# file its old timestamp back would hide the change from make — the very staleness this
+# script exists to catch. A file whose contents moved keeps the timestamp it has.
+STAMPS=""
+created_stub=0
+probe_sum=""
+pkg_sum=""
 
+sum_of() { cksum <"$1" 2>/dev/null || true; }
+
+# Installed before anything is created, and safe at every point of the setup: a stub made
+# and then a `mktemp` that fails must not leave the stub behind, where it would stand for
+# a built pkg.
 cleanup() {
-	touch -r "${STAMPS}/probe" "${PROBE}" 2>/dev/null || true
+	if [ -n "${STAMPS}" ] && [ -f "${STAMPS}/probe" ] && [ "$(sum_of "${PROBE}")" = "${probe_sum}" ]; then
+		touch -r "${STAMPS}/probe" "${PROBE}" 2>/dev/null || true
+	fi
 	if [ "${created_stub}" = "1" ]; then
-		rm -f "${PKG}"
-		rmdir "$(dirname "${PKG}")" 2>/dev/null || true
-	else
+		# Only the empty stand-in: a pkg a build wrote meanwhile is not ours to remove.
+		if [ ! -s "${PKG}" ]; then
+			rm -f "${PKG}"
+			rmdir "$(dirname "${PKG}")" 2>/dev/null || true
+		fi
+	elif [ -n "${STAMPS}" ] && [ -f "${STAMPS}/pkg" ] && [ "$(sum_of "${PKG}")" = "${pkg_sum}" ]; then
 		touch -r "${STAMPS}/pkg" "${PKG}" 2>/dev/null || true
 	fi
-	rm -f "${STAMPS}/probe" "${STAMPS}/pkg"
-	rmdir "${STAMPS}" 2>/dev/null || true
+	if [ -n "${STAMPS}" ]; then
+		rm -f "${STAMPS}/probe" "${STAMPS}/pkg"
+		rmdir "${STAMPS}" 2>/dev/null || true
+	fi
 }
 trap cleanup EXIT
+
+# A real pkg is not needed: only its mtime relative to the crate is being read, and a
+# stand-in avoids making the check depend on having built the thing it is checking.
+if [ ! -f "${PKG}" ]; then
+	created_stub=1
+	mkdir -p "$(dirname "${PKG}")"
+	touch "${PKG}"
+fi
+
+STAMPS="$(mktemp -d "${TMPDIR:-/tmp}/wasm-freshness.XXXXXX")"
+probe_sum="$(sum_of "${PROBE}")"
+touch -r "${PROBE}" "${STAMPS}/probe"
+if [ "${created_stub}" = "0" ]; then
+	pkg_sum="$(sum_of "${PKG}")"
+	touch -r "${PKG}" "${STAMPS}/pkg"
+fi
 
 plans_a_rebuild() {
 	# `make -n` prints the recipe it *would* run without running it. The wasm target

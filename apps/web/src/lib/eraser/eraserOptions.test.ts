@@ -118,8 +118,17 @@ describe("persistEraserPrefs", () => {
     expect(readEraserPrefs(storage)).toEqual({ size: 80, mode: "cut" });
   });
 
+  it("writes the half it is given and leaves the other as stored", () => {
+    const storage = fakeStorage({ [KEY]: JSON.stringify({ size: 80, mode: "cut" }) });
+    persistEraserPrefs(storage, { size: 10 });
+    expect(readEraserPrefs(storage)).toEqual({ size: 10, mode: "cut" });
+    persistEraserPrefs(storage, { mode: "trim" });
+    expect(readEraserPrefs(storage)).toEqual({ size: 10, mode: "trim" });
+  });
+
   it("does not throw when the storage does, or is not there", () => {
     const storage = {
+      getItem: () => null,
       setItem: () => {
         throw new Error("full");
       },
@@ -170,7 +179,8 @@ describe("pickEraserSize", () => {
     expect(pickEraserSize(engine, 40, trail, storage)).toEqual({ size: 40, mode: "object" });
     expect(engine.eraserSize()).toBe(40);
     expect(trail.setSize).toHaveBeenCalledWith(40);
-    expect(readEraserPrefs(storage)).toEqual({ size: 40, mode: "object" });
+    // The size and nothing else: a mode nobody picked is the engine's default, not ours.
+    expect(readEraserPrefs(storage)).toEqual({ size: 40, mode: null });
   });
 
   it("stores the size the engine kept, not the one asked for", () => {
@@ -180,14 +190,14 @@ describe("pickEraserSize", () => {
       size: 8,
       mode: "object",
     });
-    expect(readEraserPrefs(storage)).toEqual({ size: 8, mode: "object" });
+    expect(readEraserPrefs(storage)).toEqual({ size: 8, mode: null });
   });
 });
 
 describe("pickEraserMode", () => {
-  it("sets the engine and stores the engine's answer, with the size it has", () => {
+  it("sets the engine and stores the engine's answer, beside the size that is stored", () => {
     const engine = fakeEngine(40);
-    const storage = fakeStorage();
+    const storage = fakeStorage({ [KEY]: JSON.stringify({ size: 40 }) });
     expect(pickEraserMode(engine, "cut", { setSize: vi.fn() }, storage)).toEqual({
       size: 40,
       mode: "cut",
@@ -197,6 +207,27 @@ describe("pickEraserMode", () => {
 
     expect(pickEraserMode(engine, "object", { setSize: vi.fn() }, storage).mode).toBe("object");
     expect(readEraserPrefs(storage).mode).toBe("object");
+  });
+});
+
+describe("two boards open on one origin", () => {
+  it("a mode picked on one does not put back the size the other has since changed", () => {
+    const storage = fakeStorage();
+    const [here, there] = [fakeEngine(20), fakeEngine(20)];
+    const trail = { setSize: vi.fn() };
+    pickEraserSize(here, 40, trail, storage);
+    // The other board's engine still has 20: it was mounted before the pick.
+    pickEraserMode(there, "cut", trail, storage);
+    expect(readEraserPrefs(storage)).toEqual({ size: 40, mode: "cut" });
+  });
+
+  it("a size picked on one does not put back the mode the other has since changed", () => {
+    const storage = fakeStorage();
+    const [here, there] = [fakeEngine(20), fakeEngine(20)];
+    const trail = { setSize: vi.fn() };
+    pickEraserMode(here, "trim", trail, storage);
+    pickEraserSize(there, 80, trail, storage);
+    expect(readEraserPrefs(storage)).toEqual({ size: 80, mode: "trim" });
   });
 });
 

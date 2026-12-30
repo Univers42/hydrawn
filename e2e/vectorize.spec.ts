@@ -159,11 +159,57 @@ async function openVectorize(board: Board, image: SceneElement): Promise<void> {
   await expect(page.getByRole("dialog", { name: "Vectorize image" })).toBeVisible();
 }
 
+const STATS_LINE = /shapes · |One picture · /;
+
 /** Waits for the trace to finish, and returns the stats line it shows. */
 async function traced(page: Page): Promise<string> {
   const stats = page.getByRole("dialog").getByRole("status");
-  await expect(stats).toHaveText(/shapes · |One picture · /, { timeout: 15_000 });
-  return (await stats.textContent()) ?? "";
+  // One read, returned as read: a line matched and then read again is two moments.
+  let line = "";
+  await expect
+    .poll(async () => (line = (await stats.textContent()) ?? ""), { timeout: 15_000 })
+    .toMatch(STATS_LINE);
+  return line;
+}
+
+/**
+ * Makes a pick that retraces, waits for the trace that pick starts, and returns the stats
+ * line it ends on.
+ *
+ * A pick does not start its trace at once: `VectorizeDialog.svelte` › `retrace` hands it to
+ * a timer, and until the timer fires the line still shows the trace before it. Read in
+ * that moment it is a finished trace's line — the one before the pick — and read again it
+ * is the new trace half way ("Finding colours…"), which is how this failed on CI. So what
+ * the line shows is recorded from before the pick, and the trace is over when a stats line
+ * comes after a progress line.
+ */
+async function tracedAfter(page: Page, pick: () => Promise<void>): Promise<string> {
+  const stats = page.getByRole("dialog").getByRole("status");
+  await stats.evaluate((node) => {
+    const shown: string[] = [];
+    (window as unknown as { __statsShown: string[] }).__statsShown = shown;
+    new MutationObserver(() => shown.push(node.textContent ?? "")).observe(node, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  await pick();
+  let line = "";
+  await expect
+    .poll(
+      async () => {
+        const shown = await page.evaluate(
+          () => (window as unknown as { __statsShown: string[] }).__statsShown,
+        );
+        const started = shown.findIndex((text) => text.endsWith("…"));
+        line = started < 0 ? "" : (shown.at(-1) ?? "");
+        return line;
+      },
+      { timeout: 15_000, message: "the pick's own trace runs and ends on a stats line" },
+    )
+    .toMatch(STATS_LINE);
+  return line;
 }
 
 test("an image becomes grouped editable shapes, and one undo gives it back", async ({ page }) => {
@@ -178,8 +224,12 @@ test("an image becomes grouped editable shapes, and one undo gives it back", asy
 
   await openVectorize(board, image);
   const dialog = page.getByRole("dialog", { name: "Vectorize image" });
-  await dialog.getByRole("button", { name: "Poster" }).click();
-  expect(await traced(page)).toMatch(/^\d+ shapes · [\d,]+ points$/);
+  // The first trace, the dialog's own, is let finish: the pick then starts exactly one more.
+  await traced(page);
+  const poster = await tracedAfter(page, () =>
+    dialog.getByRole("button", { name: "Poster" }).click(),
+  );
+  expect(poster).toMatch(/^\d+ shapes · [\d,]+ points$/);
   await expect(dialog.getByRole("radio", { name: "Editable shapes" })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Keep the original image" })).not.toBeChecked();
   await dialog.getByRole("button", { name: "Insert" }).click();

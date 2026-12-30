@@ -69,12 +69,17 @@ export function readEraserPrefs(storage?: Pick<Storage, "getItem">): EraserPrefs
   }
 }
 
+/**
+ * Stores one half of the choice and leaves the other as it is stored. The key is the
+ * origin's, not the board's: with two boards open, each engine has its own size and mode,
+ * and a board that wrote both would put back the half the other has changed since.
+ */
 export function persistEraserPrefs(
-  storage: Pick<Storage, "setItem"> | undefined,
-  state: EraserState,
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
+  change: Partial<EraserState>,
 ): void {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify({ size: state.size, mode: state.mode }));
+    storage?.setItem(STORAGE_KEY, JSON.stringify({ ...readEraserPrefs(storage), ...change }));
   } catch {
     // Not persisting is survivable; the current page still honours the choice.
   }
@@ -106,11 +111,11 @@ export function pickEraserSize(
   engine: EraserEngine,
   size: number,
   trail: TrailSize,
-  storage: Pick<Storage, "setItem"> | undefined,
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
 ): EraserState {
   engine.setEraserSize(size);
   const state = settle(engine, trail);
-  persistEraserPrefs(storage, state);
+  persistEraserPrefs(storage, { size: state.size });
   return state;
 }
 
@@ -119,11 +124,11 @@ export function pickEraserMode(
   engine: EraserEngine,
   mode: EraserMode,
   trail: TrailSize,
-  storage: Pick<Storage, "setItem"> | undefined,
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
 ): EraserState {
   engine.setEraserMode(mode);
   const state = settle(engine, trail);
-  persistEraserPrefs(storage, state);
+  persistEraserPrefs(storage, { mode: state.mode });
   return state;
 }
 
