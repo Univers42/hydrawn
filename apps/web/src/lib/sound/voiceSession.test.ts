@@ -19,6 +19,8 @@ function setup(
     microphone?: () => Promise<MediaStream>;
     measured?: Measured;
     writes?: boolean;
+    /** The scene goes — undone, deleted — before the take is kept. */
+    gone?: boolean;
     /** Whether someone else in the room holds the scene, asked each time. */
     held?: () => boolean;
     keeps?: boolean;
@@ -60,6 +62,7 @@ function setup(
       log.push(`write ${frameId} ${voice.id} ${sound.length}`);
       return options.held?.() ? false : (options.writes ?? true);
     },
+    here: () => !options.gone,
     held: () => options.held?.() ?? false,
     keep: async (frameId) => {
       log.push(`keep ${frameId}`);
@@ -119,6 +122,7 @@ describe("VoiceSession: a scene's voice in two presses", () => {
       ms: 0,
       level: 0,
       notice: null,
+      about: null,
     });
     expect(states.map((state) => state.status)).toContain("reading");
   });
@@ -140,7 +144,51 @@ describe("VoiceSession: a scene's voice in two presses", () => {
     expect(log).toEqual([]);
     expect(session.current).toMatchObject({ status: "idle", notice: words.microphoneRefused });
     session.dismiss();
-    expect(session.current.notice).toBeNull();
+    expect(session.current).toMatchObject({ notice: null, about: null });
+  });
+
+  it("says there is no microphone, or that something else has it, where that is what it is", async () => {
+    const saying = async (name: string) => {
+      const { session } = setup({
+        microphone: async () => {
+          throw new DOMException("no", name);
+        },
+      });
+      await session.record("scene-1");
+      return session.current.notice;
+    };
+    expect(await saying("NotFoundError"), "there is nothing to allow").toBe(words.noMicrophone);
+    expect(await saying("NotReadableError")).toBe(words.microphoneBusy);
+    expect(await saying("NotAllowedError")).toBe(words.microphoneRefused);
+    expect(await saying("SecurityError")).toBe(words.microphoneRefused);
+  });
+
+  it("says which scene it is speaking of, so that it is said where she pressed", async () => {
+    const refused = setup({ measured: { ok: false, why: "unreadable" } });
+    await refused.session.bringIn("scene-6", new Blob(["x"]));
+    expect(refused.session.current).toMatchObject({ frameId: null, about: "scene-6" });
+    const spare = setup({ keeps: false });
+    await spare.session.bringIn("scene-2", new Blob(["x"]));
+    expect(spare.session.current.about).toBe("scene-2");
+    // The next thing she does takes it away, wherever it was said.
+    void spare.session.bringIn("scene-3", new Blob(["x"]));
+    expect(spare.session.current).toMatchObject({ notice: null, about: null });
+  });
+
+  it("keeps a take whose scene has gone, and says so: nothing is lost without a word", async () => {
+    const { session, log } = setup({ writes: false, gone: true });
+    await session.record("scene-1");
+    await session.stop();
+    expect(log.slice(-2)).toEqual([`write scene-1 take-1 ${SOUND.length}`, "keep scene-1"]);
+    expect(session.current).toMatchObject({
+      status: "idle",
+      notice: words.sceneGone,
+      about: "scene-1",
+    });
+    // And where this browser cannot keep it either, that is what is said.
+    const lost = setup({ writes: false, gone: true, keeps: false });
+    await lost.session.bringIn("scene-1", new Blob(["x"]));
+    expect(lost.session.current.notice).toBe(words.sceneGoneLost);
   });
 
   it("throws a cancelled take away: nothing is written, the scene is let go", async () => {

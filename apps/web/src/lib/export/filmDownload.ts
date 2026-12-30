@@ -23,6 +23,11 @@ export interface FilmState {
   notice: string | null;
   /** Voices this browser cannot read: it made nothing, and asks before it does without. */
   unheard: boolean;
+  /**
+   * The file that was just made, until the next thing she does: nothing else in view says
+   * that it is done — its row in the list is under everything, off a phone's screen.
+   */
+  made: { name: string; bytes: number; ms: number } | null;
 }
 
 /** What the board hands over to be filmed, once it is ready to be. */
@@ -39,12 +44,17 @@ export interface FilmDeps {
   /** Gives the board back to her, whatever came of it. */
   release: () => Promise<void>;
   film: (job: FilmJob) => Promise<Filmed>;
-  /** Keeps the file with the recordings, and hands it to the browser to be downloaded. */
-  save: (blob: Blob, ext: FilmFormat, durationMs: number) => Promise<void>;
+  /**
+   * Keeps the file with the recordings, and hands it to the browser to be downloaded. Its
+   * name, or `null` when there was nowhere to hand it to.
+   */
+  save: (blob: Blob, ext: FilmFormat, durationMs: number) => Promise<string | null>;
   storage: Pick<Storage, "getItem" | "setItem"> | undefined;
   onChange: (state: FilmState) => void;
   words: FilmWords;
 }
+
+const NOTHING_SAID = { notice: null, unheard: false, made: null } as const;
 
 export class FilmDownload {
   private state: FilmState;
@@ -59,6 +69,7 @@ export class FilmDownload {
       making: null,
       notice: null,
       unheard: false,
+      made: null,
     };
   }
 
@@ -86,7 +97,7 @@ export class FilmDownload {
     const picks = { ...this.state.picks, ...patch };
     keepPicks(this.deps.storage, picks);
     // What was said was about what was picked before.
-    this.set({ picks, notice: null, unheard: false });
+    this.set({ picks, ...NOTHING_SAID });
   }
 
   /**
@@ -97,7 +108,7 @@ export class FilmDownload {
     if (this.busy) return;
     this.busy = true;
     this.stopped = false;
-    this.set({ notice: null, unheard: false });
+    this.set(NOTHING_SAID);
     const { words } = this.deps;
     const name = words.formats[format];
     try {
@@ -111,8 +122,11 @@ export class FilmDownload {
         onProgress: (fraction) => this.set({ making: { format, fraction } }),
         cancelled: () => this.stopped,
       });
-      if (made.kind === "made") await this.deps.save(made.blob, made.ext, made.durationMs);
-      else if (made.kind === "no-encoder") this.set({ notice: words.refused(name, made.of) });
+      if (made.kind === "made") {
+        const saved = await this.deps.save(made.blob, made.ext, made.durationMs);
+        const { size: bytes } = made.blob;
+        if (saved !== null) this.set({ made: { name: saved, bytes, ms: made.durationMs } });
+      } else if (made.kind === "no-encoder") this.set({ notice: words.refused(name, made.of) });
       else if (made.kind === "unheard") {
         this.set({ notice: words.unheard(made.scenes.map((at) => at + 1)), unheard: true });
       }

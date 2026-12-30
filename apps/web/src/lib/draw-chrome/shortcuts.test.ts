@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  historyShortcut,
   insideDialog,
   insideOverlay,
   isTextField,
@@ -124,6 +125,49 @@ describe("the font picker key", () => {
     expect(
       styleShortcut(key({ key: "F", shiftKey: true }), { ...text, selected: 0, tool: "text" }),
     ).toBe("fontPicker");
+  });
+});
+
+describe("undo and redo, pressed anywhere but on the board", () => {
+  const nowhere = null;
+  const at = (tagName: string, type = "", role = ""): EventTarget =>
+    ({
+      tagName,
+      type,
+      closest: (selector: string) => (role && selector.includes(`"${role}"`) ? {} : null),
+    }) as unknown as EventTarget;
+  const undo = key({ key: "z", ctrlKey: true });
+
+  it("are the keys the board itself answers, with either modifier", () => {
+    expect(historyShortcut(undo, nowhere)).toBe("undo");
+    expect(historyShortcut(key({ key: "z", metaKey: true }), nowhere)).toBe("undo");
+    expect(historyShortcut(key({ key: "Z", metaKey: true, shiftKey: true }), nowhere)).toBe("redo");
+    expect(historyShortcut(key({ key: "y", ctrlKey: true }), nowhere)).toBe("redo");
+    expect(historyShortcut(key({ key: "z" }), nowhere)).toBeNull();
+    expect(historyShortcut(key({ key: "z", altKey: true, ctrlKey: true }), nowhere)).toBeNull();
+    expect(historyShortcut(key({ key: "a", ctrlKey: true }), nowhere)).toBeNull();
+  });
+
+  it("are the drawing's on the panel and its sliders, and the field's where text is written", () => {
+    for (const target of [
+      at("DIV", "", "dialog"),
+      at("BUTTON", "button", "dialog"),
+      at("INPUT", "range", "dialog"),
+      at("INPUT", "radio"),
+      at("SELECT"),
+    ]) {
+      expect(historyShortcut(undo, target)).toBe("undo");
+    }
+    for (const target of [
+      at("TEXTAREA"),
+      at("INPUT", "text"),
+      at("INPUT", "number"),
+      at("INPUT"),
+      { isContentEditable: true, tagName: "DIV" } as unknown as EventTarget,
+      at("BUTTON", "button", "menu"),
+    ]) {
+      expect(historyShortcut(undo, target)).toBeNull();
+    }
   });
 });
 

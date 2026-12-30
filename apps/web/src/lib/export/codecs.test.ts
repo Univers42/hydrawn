@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aacConfig,
   aacLead,
   avcCodecs,
   leadHeard,
@@ -72,6 +73,31 @@ describe("Opus", () => {
   });
 });
 
+describe("what an AAC encoder says of itself", () => {
+  // 48 kHz, two channels: the two bytes an MP4 carries, whoever wrapped them in what.
+  const config = Uint8Array.of(0x11, 0x90);
+
+  it("is taken out of the descriptor WebKit on a Mac wraps it in", () => {
+    // Byte for byte what WebKit 26 hands back there: an ES descriptor (tag 3) with the
+    // decoder's in it (4) and, in that, the two bytes (5). Written into a file as it came,
+    // it was a decoder no player knows, and the video had no sound.
+    const said = bytes(
+      "038080802200000004808080144014001800000000000000000005808080021190068080800102",
+    );
+    expect(aacConfig(said)).toEqual(config);
+  });
+
+  it("comes back as it is from an encoder that says only that, and when it cannot be read", () => {
+    expect(aacConfig(config)).toBe(config);
+    const longer = Uint8Array.of(0x11, 0x90, 0x56, 0xe5, 0);
+    expect(aacConfig(longer)).toBe(longer);
+    for (const broken of [[3, 0x80], [3, 5, 0, 0, 0, 4], [3, 3, 0, 0, 0], []]) {
+      const given = Uint8Array.from(broken);
+      expect(aacConfig(given)).toBe(given);
+    }
+  });
+});
+
 describe("where the first sound of an AAC file is", () => {
   const heard = (at: number, level = 0.5): Float32Array => {
     const samples = new Float32Array(20_000);
@@ -82,6 +108,8 @@ describe("where the first sound of an AAC file is", () => {
   it("is what the burst comes out late by, settled on a lead encoders have", () => {
     expect(leadHeard(heard(9_600 + 1024), 9_600)).toBe(1024);
     expect(leadHeard(heard(9_600 + 2112 - 20), 9_600)).toBe(2112);
+    // What WebKit 26 begins with on Linux: every MP4 it was measured making says so.
+    expect(leadHeard(heard(9_600 + 1600 - 7), 9_600)).toBe(1600);
     expect(leadHeard(heard(9_600 + 2624), 9_600), "one of its own").toBe(2624);
   });
 

@@ -205,3 +205,55 @@ test("a film of 22 scenes of pictures, played: every scene's first picture is wh
     "the gallery's picture was worked on during the show",
   ).toBeLessThanOrEqual(1);
 });
+
+test("the same board presented by hand straight after it opened: no step shows an empty box, and each lands where it was asked", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await watchFrames(page);
+  const film = pictureFilm(FIFTY_MEGABYTES);
+  await openFilm(page, film);
+  // From here, and not from the opening: what is on screen as a board opens is the
+  // editor's, which shows where a picture will land. A presentation shows no such thing.
+  await page.keyboard.press("ControlOrMeta+Alt+p");
+  await expect(bar(page)).toBeVisible();
+  const before = await placeholders(page);
+  const waits: number[] = [];
+  /** Waits for the camera to be at rest on scene `at`: its middle in the window's. */
+  const landed = async (at: number) => {
+    const asked = Date.now();
+    const frame = film.elements.find((element) => element.id === film.frameIds[at])!;
+    await expect
+      .poll(
+        () =>
+          page.evaluate((box) => {
+            const { camera, cameraTarget } = window.__drawEngine!;
+            const middle = (box.x + box.width / 2) * camera.scale + camera.x;
+            return (
+              camera.scale === cameraTarget.scale &&
+              Math.abs(middle - document.querySelector("canvas")!.clientWidth / 2) < 2
+            );
+          }, frame),
+        { message: `never came to scene ${at + 1}`, timeout: 60_000, intervals: [20] },
+      )
+      .toBe(true);
+    waits.push(Date.now() - asked);
+  };
+  await landed(0);
+  // One step, one more before anything has been given time, then many as fast as they are
+  // pressed: only the last of those is waited for.
+  await page.keyboard.press("ArrowRight");
+  await landed(1);
+  await page.keyboard.press("ArrowRight");
+  await landed(2);
+  for (let step = 0; step < 15; step++) await page.keyboard.press("ArrowRight");
+  await landed(17);
+  await page.keyboard.press("ArrowLeft");
+  await landed(16);
+  const boxes = (await placeholders(page)) - before;
+  console.log(
+    `  presented by hand, five moves: faint boxes painted ${boxes};` +
+      ` each was there after ${waits.join(", ")} ms`,
+  );
+  expect(boxes, "a faint box was painted where a picture should be").toBe(0);
+});

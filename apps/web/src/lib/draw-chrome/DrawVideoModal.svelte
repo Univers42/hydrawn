@@ -85,7 +85,15 @@
 </script>
 
 <div class="modal-backdrop">
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="video-title">
+  <!-- Ctrl/Cmd+Enter from anywhere in it: a shape is chosen after the script is written. -->
+  <div
+    class="modal-card"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="video-title"
+    tabindex="-1"
+    onkeydown={onKeydown}
+  >
     <div class="modal-header">
       <h3 id="video-title">{words.title}</h3>
       <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>✕</button>
@@ -99,7 +107,6 @@
           id="video-script"
           bind:this={field}
           bind:value={script}
-          onkeydown={onKeydown}
           placeholder={words.placeholder}
         ></textarea>
         {#each VIDEO_QUESTIONS as question (question.id)}
@@ -441,6 +448,19 @@
   .btn-primary:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+
+  /* A finger's size, on the screens that are touched. */
+  @media (pointer: coarse) {
+    .btn-primary,
+    .btn-secondary {
+      min-height: 44px;
+    }
+
+    .close-btn {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
 
   .btn-primary:focus-visible,

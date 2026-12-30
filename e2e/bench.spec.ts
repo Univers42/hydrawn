@@ -19,12 +19,18 @@ test("the page says what this browser can do, and prints a measurement of each k
   test.setTimeout(180_000);
   await page.goto("/bench");
   await expect(page.getByRole("heading", { name: "What this device can do" })).toBeVisible();
-  // Asked of the browser, not guessed: the test browser encodes VP9 (the export relies on
-  // it) and, on Linux, has no H.264 encoder.
-  await expect(row(page, "Video for WebM (VP9)")).toContainText("yes");
-  await expect(row(page, "Sound for WebM (Opus)")).toContainText(/yes|no/);
+  // What it comes to, first and in sentences: the file Download would make here.
+  const means = page.getByRole("region", { name: "A video made here" });
+  await expect(means).toContainText(/Download gives you an? (MP4|WebM) with your voice in it/, {
+    timeout: 30_000,
+  });
+  await expect(means).toContainText("You can record your voice here");
+  // Tried and not only asked: the test browser encodes a WebM with sound (the export
+  // relies on it).
+  await expect(row(page, "Video for WebM (VP9 or VP8)")).toContainText("yes");
+  await expect(row(page, "Sound for WebM (Opus)")).toContainText("yes");
   await expect(row(page, "Screen")).toContainText("1280 × 800, ×1");
-  await expect(rows(page)).toHaveCount(16);
+  await expect(rows(page)).toHaveCount(15);
 
   await page.getByRole("button", { name: "Measure this device" }).click();
   await expect(page.getByRole("button", { name: "Measuring…" })).toBeDisabled();
@@ -42,6 +48,11 @@ test("the page says what this browser can do, and prints a measurement of each k
     "pictures shown as an empty box: 0",
   );
   expect(said).toMatch(/a minute of video would take about [\d.]+ s to export here/);
+  // Each says what its figures mean, before them.
+  await expect(page.locator("dd.says")).toHaveCount(5);
+  for (const said of await page.locator("dd.says").all()) {
+    await expect(said).toHaveAttribute("data-grade", /^(good|fair|poor)$/);
+  }
   await expect(page.getByRole("term")).toHaveText([
     "5,000 shapes on screen, moved and zoomed",
     "84 pictures made ready",

@@ -12,8 +12,8 @@ Device, browser and version: …………………………………… Date: �
 
 1. Open the site's `/bench`. Copy the results (the button under the measurements) and
    paste them here.
-2. Does **Video for MP4 (H.264)** and **Sound for MP4 (AAC)** say yes? If either says no,
-   Download cannot make an MP4 on this device.
+2. What do the sentences under **A video made here** say? Do they agree with what the
+   Download step then offers, on a drawing with a voice on it?
 3. In **Six scenes of pictures played**: is "pictures shown as an empty box" 0, and the
    longest wait for a frame under a tenth of a second?
 
@@ -23,7 +23,8 @@ Device, browser and version: …………………………………… Date: �
    a stuck spinner, a pinch that does nothing?
 5. Press Play in the Board panel. Does the first scene start at once? Does any picture
    show as an empty grey box, even for a blink? Does the film end when the last scene's
-   time is up?
+   time is up? Then open the board again, press Present at once and step through it with
+   the arrows: any grey box?
 6. Go back to the gallery. Is the board's small picture the whole board, with no grey
    boxes in it?
 
@@ -65,8 +66,15 @@ press Download, and write down the format it gave and what it said.
 - Does the file open and play **with sound** in the device's own player? In time: does each
   sentence begin with its scene, the last as the first?
 - Send it in two chat apps and put it on one video site. Taken, and with its sound?
-- In Safari before 26: does it say that this browser puts no sound in such a file, and does
-  "Record it with your voice" give one that has it?
+- **In Safari 26, on a Mac, an iPhone and an iPad**: is it an MP4, does it get past the
+  first few pictures, and is the voice heard? Its engine on a Mac made none until
+  2026-12-30, and the phone's encoders have been tried by nobody.
+- In Safari before 26, and Firefox on Linux: does it say that this browser puts no sound in
+  such a file, and does "Record it with your voice" give one that has it?
+- Make three scenes, a voice on the first and the last, and press **Record the video**. In
+  the file, does the last voice begin with the last scene, or straight after the first
+  voice? Chrome's MP4 had it early until a silence was kept under the voices; Safari's
+  recorder, which writes MP4 too, has not been listened to.
 - On an iPhone or iPad: where did the file go, and how many presses is it to post it?
 
 ## 6. What only a hand can tell

@@ -1,5 +1,6 @@
 import {
   AAC_SAMPLES,
+  aacConfig,
   aacLead,
   avcCodecs,
   bitrateFor,
@@ -8,15 +9,18 @@ import {
   opusLead,
   opusSamples,
 } from "./codecs.ts";
+import { STALL_MS, room } from "./encoderQueue.ts";
 import { SOUND_CHANNELS, SOUND_RATE } from "./filmSound.ts";
 
 /**
  * The browser's own encoders (WebCodecs), and whether they do what they say.
  *
  * **An encoder is believed when it has encoded something.** `isConfigSupported` is a
- * browser's word: Firefox has answered yes for VP9 and then refused the first picture. So
- * before a film is begun — before the first picture is taken — two pictures of its very size
- * and a third of a second of sound go through, and what comes back is what is used.
+ * browser's word: Firefox has answered yes for VP9 and then refused the first picture, and
+ * WebKit on a Mac took eight for H.264 and gave none back. So before a film is begun —
+ * before the first picture is taken — a dozen pictures of its very size, handed over as the
+ * film's are, and a third of a second of sound go through, and what comes back is what is
+ * used.
  *
  * A packet's own time is not read, only counted: one browser stamps every packet of sound
  * with the same moment. Packets come in order, and how long each is, is in its bytes.
@@ -80,7 +84,33 @@ function pictureConfigs(
   ];
 }
 
-/** Whether `encoder` really encodes: two pictures of the size go through it. */
+const nextTurn = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+/** How many pictures an encoder is tried with: more than any holds before it gives one. */
+const TRIAL_PICTURES = 12;
+/** An encoder that has taken nothing for this long is waiting for more than it will get. */
+const TRIAL_STALL_MS = 2_000;
+
+/**
+ * The mode the last encoder of H.264 that worked was in. Where the browser's own choice
+ * stalled once it does again, at any size, and the trial that finds out takes seconds.
+ */
+let quick = false;
+
+/**
+ * An encoder as it is and, after it, told to give each picture back as it comes
+ * (`latencyMode: "realtime"`): it then looks at no picture ahead, which costs a drawing next
+ * to nothing, and has none to wait for.
+ */
+function eitherWay(encoder: PictureEncoder, container: Container): PictureEncoder[] {
+  const now: PictureEncoder = {
+    ...encoder,
+    config: { ...encoder.config, latencyMode: "realtime" },
+  };
+  return quick && container === "mp4" ? [now] : [encoder, now];
+}
+
+/** Whether `encoder` really encodes: some pictures of the size go through it. */
 async function encodes({ config }: PictureEncoder, container: Container): Promise<boolean> {
   if (!(await VideoEncoder.isConfigSupported(config)).supported) return false;
   const canvas = Object.assign(document.createElement("canvas"), {
@@ -101,8 +131,15 @@ async function encodes({ config }: PictureEncoder, container: Container): Promis
   });
   try {
     encoder.configure(config);
-    for (let index = 0; index < 2; index++) {
-      context.fillStyle = index === 0 ? "#ffffff" : "#ff0000";
+    for (let index = 0; index < TRIAL_PICTURES; index++) {
+      const space = {
+        waiting: () => encoder.encodeQueueSize,
+        over: () => failure !== null,
+        now: () => performance.now(),
+        rest: nextTurn,
+      };
+      if (!(await room(space, TRIAL_STALL_MS))) return false;
+      context.fillStyle = index % 2 === 0 ? "#ffffff" : "#ff0000";
       context.fillRect(0, 0, config.width, config.height);
       const frame = new VideoFrame(canvas, { timestamp: index * 40_000, duration: 40_000 });
       encoder.encode(frame, { keyFrame: index === 0 });
@@ -112,7 +149,7 @@ async function encodes({ config }: PictureEncoder, container: Container): Promis
   } finally {
     if (encoder.state !== "closed") encoder.close();
   }
-  return failure === null && pictures === 2 && (container === "webm" || described);
+  return failure === null && pictures === TRIAL_PICTURES && (container === "webm" || described);
 }
 
 /** The best encoder of pictures this browser has for `container` at this size, or `null`. */
@@ -123,9 +160,14 @@ export async function pictureEncoder(
   fps: number,
 ): Promise<PictureEncoder | null> {
   if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return null;
-  for (const encoder of pictureConfigs(container, width, height, fps)) {
+  const ways = pictureConfigs(container, width, height, fps).flatMap((each) =>
+    eitherWay(each, container),
+  );
+  for (const encoder of ways) {
     try {
-      if (await encodes(encoder, container)) return encoder;
+      if (!(await encodes(encoder, container))) continue;
+      if (container === "mp4") quick = encoder.config.latencyMode === "realtime";
+      return encoder;
     } catch {
       // A name this browser does not know, or an encoder that would not: the next one.
     }
@@ -170,7 +212,10 @@ export class SoundLine {
         const data = new Uint8Array(chunk.byteLength);
         chunk.copyTo(data);
         const description = metadata?.decoderConfig?.description;
-        if (description && !this.head) this.head = bytesOf(description);
+        if (description && !this.head) {
+          const said = bytesOf(description);
+          this.head = config.codec === "opus" ? said : aacConfig(said);
+        }
         const samples = config.codec === "opus" ? opusSamples(data) : AAC_SAMPLES;
         this.packets.push({ data, samples });
       },
@@ -197,7 +242,15 @@ export class SoundLine {
     this.encoder.encode(sound);
     sound.close();
     // The encoder works behind: let it catch up rather than queue the whole film.
-    while (this.encoder.encodeQueueSize > 16) await new Promise((done) => setTimeout(done, 0));
+    const space = {
+      waiting: () => this.encoder.encodeQueueSize,
+      over: () => this.failure !== null,
+      now: () => performance.now(),
+      rest: nextTurn,
+    };
+    if (!(await room(space, STALL_MS, 16))) {
+      throw this.failure ?? new Error("this browser's encoder of sound stopped part way");
+    }
   }
 
   /**
@@ -218,8 +271,17 @@ export class SoundLine {
     });
   }
 
+  /**
+   * Lets the encoder go, once it is through with what it was given: closed in the middle of
+   * it, WebKit on a Mac throws an error of its own at the page, which nobody can catch.
+   */
   close(): void {
-    if (this.encoder.state !== "closed") this.encoder.close();
+    const { encoder } = this;
+    const end = (): void => {
+      if (encoder.state !== "closed") encoder.close();
+    };
+    if (encoder.state === "configured") void encoder.flush().then(end, end);
+    else end();
   }
 }
 
