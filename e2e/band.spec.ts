@@ -14,6 +14,7 @@ import {
   waitForCameraLanded,
 } from "./board.ts";
 import { colourFilm, openDownload, type FilmScene } from "./film.ts";
+import { regionMarks } from "./pictures.ts";
 
 /**
  * The timeline along the bottom of the board (`docs/reference/band.md`): the film's scenes
@@ -592,6 +593,82 @@ test("a scene kept long by what still moves in it says that, and is written to o
   expect(await drawing(page)).toBe(before);
 });
 
+test("a scene kept for the hand that draws it says that, and is written to once", async ({
+  page,
+}) => {
+  await openBand(page, [{ holdMs: 3000, holds: [LINE], timing: { pen: "right" } }]);
+  const { drawMs } = (await plan(page))[0]!;
+  await drag(page, await endOf(page, 1), { x: (await boxOf(block(page, 1))).x + 5 });
+  const kept = (await lengths(page))["scene-0"]!;
+  expect(kept, "the hand leaves after the drawing is done").toBeGreaterThan(drawMs + 300);
+  await expect(said(page)).toHaveText(
+    `Kept at ${(kept / 1000).toFixed(1)} s: the pen is still leaving.`,
+  );
+  const before = await drawing(page);
+  await drag(page, await endOf(page, 1), { x: (await boxOf(block(page, 1))).x + 5 });
+  await expect(said(page)).toHaveText(/^Kept at /);
+  expect(await drawing(page), "at its floor, nothing is typed").toBe(before);
+});
+
+test("a hand picked in the panel makes the blocks longer, and is seen as the mark is dragged", async ({
+  page,
+}) => {
+  // The line alone, on the board's own paper: what is under it is the hand's.
+  const film = filmed([{ holdMs: 2500, holds: [LINE] }, { holdMs: 2500 }]).filter(
+    (element) => element.id !== "sheet-0",
+  );
+  const board = await openBoard(page, "film", { scene: film });
+  await button(page).click();
+  await block(page, 1).click();
+  await waitForCameraLanded(page);
+  const px = await scale(page);
+  const without = (await lengths(page))["scene-0"]!;
+
+  /** The most that is under the line at any moment as the mark goes through the drawing. */
+  const seenUnder = async (): Promise<number> => {
+    const frame = await page.evaluate(() => {
+      const { x, y, scale: by } = window.__drawEngine!.camera;
+      return { x, y, by };
+    });
+    const region = {
+      x: board.box.x + frame.x + 200 * frame.by,
+      y: board.box.y + frame.y + 400 * frame.by,
+      width: 1200 * frame.by,
+      height: 500 * frame.by,
+    };
+    const from = await middle(mark(page));
+    const { x } = await boxOf(block(page, 1));
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    let most = 0;
+    for (const ms of [300, 500, 700]) {
+      await page.mouse.move(x + (ms / 1000) * px, from.y);
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      const { all, paper } = await regionMarks(page, region);
+      most = Math.max(most, all - paper);
+    }
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+    return most;
+  };
+  expect(await seenUnder(), "no hand was asked for").toBe(0);
+
+  await block(page, 1).click();
+  await inspector(page)
+    .getByRole("group", { name: "What the whole video is seen drawn with" })
+    .getByRole("button", { name: "Right hand" })
+    .click();
+  await expect.poll(async () => (await lengths(page))["scene-0"]).toBeGreaterThan(without + 100);
+  const now = (await lengths(page))["scene-0"]!;
+  await expect
+    .poll(async () => Math.abs((await boxOf(block(page, 1))).width - (now / 1000) * px))
+    .toBeLessThan(1);
+  await waitForCameraLanded(page);
+  expect(await seenUnder(), "an arm under the line").toBeGreaterThan(300);
+});
+
 test("an end held at the timeline's edge stops, with its scene still in sight", async ({
   page,
 }) => {
@@ -651,7 +728,12 @@ for (const lang of ["en", "fr"]) {
   test(`what it says fits a narrow tablet, in ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width: 620, height: 800 });
     await page.addInitScript((which) => Object.assign(window, { __words: which }), lang);
-    const film = [LINE, TURNING].map((thing) => ({ holdMs: 5000, holds: [thing] }));
+    // The film is seen drawn by a hand: the first is kept for it, the second for its turning.
+    const film = [LINE, TURNING].map((thing) => ({
+      holdMs: 5000,
+      holds: [thing],
+      timing: { pen: "right" },
+    }));
     await openBoard(page, "film", { scene: filmed(film) });
     await page.locator(".timeline").click();
     const strip = page.locator("#timeline");

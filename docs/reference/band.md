@@ -18,13 +18,14 @@ board it was.
 - **Clicks a block**: that scene is selected on the board and brought into sight, and the
   panel shows it. Nothing is written.
 - **Drags the mark**, or presses anywhere on the ruler: the board shows the film at that
-  moment, as the slider beside "Play this scene" does. Escape lets it go. In another scene
+  moment, as the slider beside "Play this scene" does, with the hand that draws it if the
+  film has one ([`hand.md`](hand.md)). Escape lets it go. In another scene
   than the one selected, that scene is brought into sight; back in the selected one, it is
   too, if a look had taken the view away — else the view of it is left as she has it.
 - **Drags a block** past another: the scene changes places. A line says where it will land.
 - **Drags a block's end**: the scene lasts longer or shorter. A line says how long is being
-  asked for. The scene stops at its drawing, or where the last thing in it stops moving,
-  and the head of the timeline says which.
+  asked for. The scene stops at its drawing, or where the last thing in it stops moving, or
+  once the hand that draws it has left, and the head of the timeline says which.
 - **Presses the round button between two blocks**: the camera glides from one scene to the
   next, or it cuts.
 - **Changes her mind** in the middle of a drag of either: Escape, or letting go well above
@@ -158,7 +159,8 @@ the board, for its button is gone too.
   trim and to the end of the scene, which is what is heard; a voice stored without one has
   no wave.
 - **What is drawn in** at a scene's start is tinted and edged below: the part no dragged end
-  can cut. It may stop later than that, for an act that is still going on.
+  can cut. It may stop later than that, for an act that is still going on or for the hand
+  that is leaving.
 
 ## Known limits
 

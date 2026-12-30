@@ -13,7 +13,7 @@
  */
 
 import type { DrawEngine } from "@osionos/draw-engine/engine";
-import type { ScenePlan } from "@osionos/draw-engine/types";
+import type { LengthFrom, ScenePlan } from "@osionos/draw-engine/types";
 import { holdAsked } from "../draw-chrome/band.ts";
 import { moveStop } from "../draw-chrome/presentation.ts";
 
@@ -40,9 +40,18 @@ export interface BandDeps {
  *  than was asked, if anything did. */
 export interface LengthAnswer {
   lengthMs: number;
-  /** Its drawing, or something in it that is still moving (`SceneFacts.from`, `"acts"`). */
-  kept: "drawing" | "moving" | null;
+  /** Its drawing, or what it waits for past that ({@link WAITS}). */
+  kept: Kept | "drawing" | null;
 }
+
+type Kept = "moving" | "pen";
+
+/**
+ * What the engine holds a scene for whatever it is told, by the word it says so with
+ * (`SceneFacts.from`): something in it that still moves, the pen that draws it leaving. A
+ * hold typed under either changes nothing that is seen.
+ */
+const WAITS: Partial<Record<LengthFrom, Kept>> = { acts: "moving", pen: "pen" };
 
 /** Under this a scene is as long as was asked: a hold is a whole millisecond. */
 const SAME_MS = 1;
@@ -52,7 +61,7 @@ export class BandWrites {
 
   /**
    * Asks for a scene of `askedMs` and says what the engine answered; `null` when nothing
-   * was to be written to. How short a scene can be — its drawing, what still moves in it —
+   * was to be written to. How short a scene can be — its drawing, what it waits for —
    * is the engine's rule and nobody else's, so it is asked and then read back.
    *
    * A scene already as short as it can be is not written to when a shorter one is asked for:
@@ -65,13 +74,12 @@ export class BandWrites {
       const scene = planned(board, frameId);
       if (!scene || !only(board, frameId)) return;
       const least = Math.max(0, askedMs);
-      const moving = (): boolean => board.selectionStyle().scene?.from === "acts";
+      const waits = (): Kept | undefined => WAITS[board.selectionStyle().scene?.from ?? "hold"];
       const longer = (each: ScenePlan): boolean => lasts(each) - least > SAME_MS;
-      const atFloor = longer(scene) && (scene.holdMs < SAME_MS || moving());
+      const atFloor = longer(scene) && (scene.holdMs < SAME_MS || waits() !== undefined);
       if (!atFloor) board.setSceneTiming({ hold: holdAsked(scene.drawMs, least) });
       const now = planned(board, frameId) ?? scene;
-      const kept = moving() ? "moving" : "drawing";
-      answer = { lengthMs: lasts(now), kept: longer(now) ? kept : null };
+      answer = { lengthMs: lasts(now), kept: longer(now) ? (waits() ?? "drawing") : null };
     });
     return answer;
   }

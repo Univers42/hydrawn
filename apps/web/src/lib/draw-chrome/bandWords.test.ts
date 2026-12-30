@@ -21,6 +21,7 @@ function said(words: BandWords): Record<string, string> {
     lasts: words.lasts(3, "2.0 s"),
     keptDrawing: words.keptDrawing("2.0 s"),
     keptMoving: words.keptMoving("2.0 s"),
+    keptPen: words.keptPen("2.0 s"),
     nowGlides: words.nowGlides(3),
     nowCuts: words.nowCuts(3),
     glides: words.glides(3),
@@ -43,6 +44,7 @@ describe.each(LANGUAGES)("the timeline's words in %s", (_, words) => {
     expect(words.lasts(3, "2.0 s")).toMatch(/3.*2\.0 s/);
     expect(words.keptDrawing("2.0 s")).toContain("2.0 s");
     expect(words.keptMoving("2.0 s")).toContain("2.0 s");
+    expect(words.keptPen("2.0 s")).toContain("2.0 s");
     expect(words.nowGlides(3)).toContain("3");
     expect(words.nowCuts(3)).toContain("3");
     expect(words.moved(3, 7)).toMatch(/3.*7/);

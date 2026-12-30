@@ -264,6 +264,7 @@
     const length = seconds(answer.lengthMs);
     if (answer.kept === "drawing") tell(words.keptDrawing(length));
     else if (answer.kept === "moving") tell(words.keptMoving(length));
+    else if (answer.kept === "pen") tell(words.keptPen(length));
     else tell(words.lasts(block.number, length));
   }
 

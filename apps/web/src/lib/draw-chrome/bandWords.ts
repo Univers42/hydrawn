@@ -33,8 +33,10 @@ export interface BandWords {
   lasts: (scene: number, length: string) => string;
   /** The engine kept the scene longer than was asked: for its drawing… */
   keptDrawing: (length: string) => string;
-  /** … or for something in it that is still moving. */
+  /** … or for something in it that is still moving… */
   keptMoving: (length: string) => string;
+  /** … or for the pen seen drawing it, by itself or in a hand. */
+  keptPen: (length: string) => string;
   /** What a press on a seam has just made of it. */
   nowGlides: (scene: number) => string;
   nowCuts: (scene: number) => string;
@@ -66,6 +68,7 @@ export const BAND_WORDS_EN: BandWords = {
   lasts: (scene, length) => `Scene ${scene} now lasts ${length}`,
   keptDrawing: (length) => `Kept at ${length}: it takes that to draw.`,
   keptMoving: (length) => `Kept at ${length}: something still moves.`,
+  keptPen: (length) => `Kept at ${length}: the pen is still leaving.`,
   nowGlides: (scene) => `The camera now glides after scene ${scene}`,
   nowCuts: (scene) => `It now cuts after scene ${scene}`,
   glides: (scene) => `After scene ${scene} the camera glides. Press to cut.`,
@@ -95,6 +98,7 @@ export const BAND_WORDS_FR: BandWords = {
   lasts: (scene, length) => `La scène ${scene} dure maintenant ${length}`,
   keptDrawing: (length) => `Reste à ${length} : le temps du dessin.`,
   keptMoving: (length) => `Reste à ${length} : ça bouge encore.`,
+  keptPen: (length) => `Reste à ${length} : le feutre s'en va.`,
   nowGlides: (scene) => `La caméra glisse après la scène ${scene}`,
   nowCuts: (scene) => `Coupe après la scène ${scene}`,
   glides: (scene) => `Après la scène ${scene}, la caméra glisse. Appuyer pour couper.`,

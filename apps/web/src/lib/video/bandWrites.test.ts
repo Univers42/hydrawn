@@ -9,8 +9,10 @@ function harness(
     selection?: string[];
     held?: string[];
     unselectable?: string[];
-    /** The hold what still moves in a scene keeps it at. */
+    /** The hold what a scene waits for keeps it at. */
     floor?: number;
+    /** What that is: something that still moves, unless it is the pen that draws. */
+    waitsFor?: "acts" | "pen";
     /** The hold every scene has to begin with. */
     holdMs?: number;
   } = {},
@@ -42,7 +44,7 @@ function harness(
     scenePlan: () => plan.map((scene) => ({ ...scene })),
     selectionStyle: () => {
       const scene = plan.find((each) => each.frameId === selection[0]);
-      const from = scene && scene.holdMs === options.floor ? "acts" : "hold";
+      const from = scene && scene.holdMs === options.floor ? (options.waitsFor ?? "acts") : "hold";
       return { scene: { from } } as ReturnType<BandBoard["selectionStyle"]>;
     },
   };
@@ -108,6 +110,15 @@ describe("a scene's length, from the timeline", () => {
     // Longer is another matter.
     expect(drawn.writes.length("two", 1500)).toEqual({ lengthMs: 1500, kept: null });
     expect(timings(drawn.log)).toEqual(['timing two {"hold":500}']);
+  });
+
+  it("says it was the pen leaving, and types no hold under that either", () => {
+    const { writes, log } = harness({ floor: 350, waitsFor: "pen" });
+    expect(writes.length("two", 1100)).toEqual({ lengthMs: 1350, kept: "pen" });
+    const before = log.filter((line) => line.startsWith("timing"));
+    expect(before).toHaveLength(1);
+    expect(writes.length("two", 1100)).toEqual({ lengthMs: 1350, kept: "pen" });
+    expect(log.filter((line) => line.startsWith("timing"))).toEqual(before);
   });
 
   it("asked for less than nothing, a scene with nothing drawn in it is kept by nothing", () => {
