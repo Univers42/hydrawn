@@ -160,10 +160,10 @@ test.describe("the colour picker", () => {
     await expectBesidePanel(page, picker);
     await expect(picker.getByRole("button", { name: / — [a-z]$/ })).toHaveCount(15);
     await expect(picker).toContainText("No shades available for this color");
-    const canEyeDrop = await page.evaluate(() => "EyeDropper" in window);
-    await expect(picker.getByRole("button", { name: "Pick color from canvas" })).toHaveCount(
-      canEyeDrop ? 1 : 0,
-    );
+    // On every browser: the engine reads the colour (`eyedropper.spec.ts`).
+    await expect(
+      picker.getByRole("button", { name: "Pick a colour from the board" }),
+    ).toBeVisible();
 
     // B is red, at the stroke's default shade; then its shades are offered.
     await page.keyboard.press("b");

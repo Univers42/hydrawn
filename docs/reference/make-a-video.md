@@ -98,6 +98,17 @@ the old sentence, word for word**, in the same step of undo
 One she has reworded on the board, or locked, is hers and is left; one left at the foot of
 its scene stays on its line and grows upwards.
 
+**The scene's name follows its sentence**, in the same step of undo, as long as it is still
+the name the sentence gave it (`video/reworded.ts` › `followingName`): one she typed is
+hers and stays. A sentence emptied leaves the name, and so does a first sentence written
+for a scene that had none.
+
+**What became of the words in the picture is said** in a notice, from the engine's answer
+(`CaptionAfter`, `video/words.ts` › `kept`): that they followed; that they are hers and did
+not change — reworded by hand, locked, or in someone else's hands; and, for a scene with a
+voice, that the voice still says the old sentence. Nothing is said when there are no words
+in the picture.
+
 ## The Script section
 
 `draw-chrome/PanelScript.svelte`, the first section of the board tab: each scene's
@@ -169,7 +180,8 @@ typed time hides a sentence's own, **Go by its words again**.
 
 Every word of this flow is in `video/words.ts`, in English and in French (`VIDEO_WORDS_EN`,
 `VIDEO_WORDS_FR`), with one shape both must fill. Components read `VIDEO_WORDS`, which is
-the English until the language switch is built.
+the English until the language switch is built (`draw-chrome/wordsFor.ts`, the one place it
+has to go; a browser test asks it for the French before the page loads).
 
 ## Where each part lives
 
@@ -180,6 +192,7 @@ the English until the language switch is built.
 | the length rule                               | `engine/…/src/scene/length.rs`                                     |
 | the fields on the wire                        | `packages/contract/src/element.ts` › `scene.note`, `scene.target`  |
 | cutting a script, the Script section's rows   | `apps/web/src/lib/video/script.ts`                                 |
+| what follows a corrected sentence             | `apps/web/src/lib/video/reworded.ts`                               |
 | the dialog's questions                        | `apps/web/src/lib/video/newVideo.ts`                               |
 | the steps                                     | `apps/web/src/lib/video/steps.ts`                                  |
 | a moment of a scene                           | `apps/web/src/lib/video/scrub.ts`                                  |
@@ -193,7 +206,7 @@ the English until the language switch is built.
   is plain. The look is the third question (above).
 - **The caption and the note are two things.** The note rewords a caption that still says
   the same; a caption reworded on the board does not reword the note, and from then on the
-  two go their own ways. Nothing says so on screen.
+  two go their own ways.
 - **The total is the scenes'.** The camera's flights between scenes are not in it, and the
   Script section says so when any scene gives way by flying.
 - **Play from the panel starts the scene over.** It does not go on from the moment the
@@ -212,15 +225,19 @@ the English until the language switch is built.
   board made before, played and written as it was; a typed hold over the words and let go
   again; a reworded sentence; where new scenes go and in what order; the sheet; the
   estimate's two ends; empty lines, names and the most a script makes; a sentence cut to
-  what a text may hold; which captions follow a reworded sentence and which are hers.
+  what a text may hold; which captions follow a reworded sentence and which are hers;
+  a name changed in the same step as its sentence, and what is answered of the words in
+  the picture.
 - `packages/contract/tests/element.test.ts` — `note` and `target` accepted, refused out of
   range, never added.
 - `apps/web/src/lib/video/*.test.ts` — a script cut by sentence and by line, titles and
   initials, the fallback without a segmenter, names, the clock; the steps on offer, a step
   opened, the step she is on; a moment shown once the scene is ready and let go; the
-  dialog's questions, what is remembered, and the two languages having the same words.
+  dialog's questions, what is remembered, and the two languages having the same words; the
+  name that follows its sentence, and the line that says what followed.
 - `e2e/newVideo.spec.ts` — through the dialog: the roadmap's proof, the strip, a sentence
-  reworded and a typed time let go, Play and the slider at the top of the Scene and the
+  reworded and a typed time let go, a corrected sentence taking the scene's name with it in
+  one step and leaving a name that is hers, a centred sentence written in place, Play and the slider at the top of the Scene and the
   Animate rows read off the canvas; then the same on a phone and on a tablet.
 - `e2e/stories/worldTour.spec.ts` — the gallery's story lasts, scene by scene, exactly
   what it lasted before a scene's length could come from its words, and is written as it

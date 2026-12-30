@@ -43,6 +43,10 @@ describe("mobileActionBarPlan", () => {
     motionAmount: true,
     motionTogether: true,
     scene: true,
+    tracing: false,
+    nextPiece: false,
+    piecePause: false,
+    pieceOf: false,
   };
 
   const rectangle: ShapeActions = {
@@ -58,6 +62,20 @@ describe("mobileActionBarPlan", () => {
     figureSides: false,
     figureRatio: false,
   };
+
+  it("has the tracing picture's Show and Hide on the row, while the pen has one under it", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, tracing: true };
+    expect(mobileActionBarPlan(360, pen).left).toContain("tracing");
+    expect(mobileActionBarPlan(360, { ...pen, tracing: false }).left).not.toContain("tracing");
+  });
+
+  it("has the next piece's two buttons on the row and its pause beside them, always", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, nextPiece: true };
+    const { left } = mobileActionBarPlan(360, pen);
+    expect(left).toEqual(expect.arrayContaining(["next piece", "paused piece", "piece pause"]));
+    // Nothing on the row moves when the pause can be set.
+    expect(mobileActionBarPlan(360, { ...pen, piecePause: true }).left).toEqual(left);
+  });
 
   it("shows the properties the selection can act on, in the oracle's order", () => {
     const plan = mobileActionBarPlan(360, fullyCapable);
@@ -119,6 +137,16 @@ describe("mobileActionBarPlan", () => {
       sloppiness: false,
     };
     expect(mobileActionBarPlan(360, onlyColour).left).not.toContain("shape properties");
+  });
+
+  it("is undo and redo alone when there is nothing to style, however wide the phone", () => {
+    for (const width of [200, 360, 844]) {
+      expect(mobileActionBarPlan(width, null)).toEqual({
+        left: [],
+        right: ["undo", "redo"],
+        overflow: [],
+      });
+    }
   });
 
   it("keeps undo and redo in the right group always", () => {

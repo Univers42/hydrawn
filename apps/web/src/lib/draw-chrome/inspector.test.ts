@@ -6,20 +6,12 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
-  CUT_OUT_WORDS,
-  CUT_OUT_WORDS_FR,
-  ENTER_COLUMNS,
   DRAW_ORDER_COLUMNS,
-  DRAW_ORDER_FR,
   DRAW_ORDER_OPTIONS,
   ENTER_FROM_COLUMNS,
-  ENTER_FROM_FR,
   ENTER_FROM_OPTIONS,
-  PICTURE_WORDS,
-  PICTURE_WORDS_FR,
   drawsInOrder,
   pictureSays,
-  ENTER_KIND_FR,
   ENTER_KIND_OPTIONS,
   ENTER_SPEED_OPTIONS,
   ERASER_SIZES,
@@ -34,13 +26,11 @@ import {
   MOTION_KIND_OPTIONS,
   MOTION_PACE_OPTIONS,
   SCENE_HOLD_RANGE,
-  SCENE_RHYTHM_FR,
   SCENE_RHYTHM_OPTIONS,
   SCENE_SHOWS_OPTIONS,
   SCENE_STEP_PICTURES,
   SCENE_STEP_RANGE,
   SCENE_TRANSITION_OPTIONS,
-  STAYS_FR,
   STAYS_OPTIONS,
   STAY_RANGE,
   STICKY_NOTE_BACKGROUND_PICKS,
@@ -64,6 +54,7 @@ import {
   stepSays,
   textWrap,
 } from "./inspector.ts";
+import { ANIMATE_WORDS, ANIMATE_WORDS_FR } from "./animateWords.ts";
 import {
   DEFAULT_STAY_MS,
   DRAW_ORDERS,
@@ -294,33 +285,31 @@ describe("the playback rows", () => {
     expect(ENTER_SPEED_OPTIONS.map((option) => option.value)).toEqual([...ENTER_SPEEDS]);
   });
 
-  it("names the twelve entrances as the design does: the four that move a thing in, Scratch, then the three a cut-out film is made of", () => {
+  it("names the twelve entrances as the design does: the four that move a thing in, the scribble, then the three a cut-out film is made of", () => {
     expect(ENTER_KIND_OPTIONS.map((option) => option.label)).toEqual([
-      "Draw",
-      "Fade",
-      "Pop",
-      "None",
-      "Build",
-      "Drop",
-      "Slide",
-      "Grow",
-      "Scratch",
-      "Cut in",
-      "In pieces",
-      "Uncover",
+      "Drawn",
+      "Fades in",
+      "Pops up",
+      "Already there",
+      "Rises",
+      "Falls",
+      "Slides in",
+      "Grows",
+      "Scribbled in",
+      "At once",
+      "Bit by bit",
+      "Uncovered",
     ]);
   });
 
-  it("puts the entrances three to a line: twelve of them in four full lines", () => {
-    // "Scratch" does not fit a quarter of the panel, and "In pieces" less
-    // (`e2e/motionPanel.spec.ts` measures both), so they are three to a line; twelve
-    // leave no line short.
-    expect(ENTER_COLUMNS).toBe(3);
-    expect(ENTER_KIND_OPTIONS.length % ENTER_COLUMNS).toBe(0);
-    expect(ENTER_COLUMNS).toBeLessThan(ANIMATE_COLUMNS);
+  it("puts the entrances two to a line: twelve of them in six full lines", () => {
+    // "Already there" and "Scribbled in" do not fit a third of the panel, nor does the
+    // French (`e2e/motionPanel.spec.ts`, `e2e/rigPanel.spec.ts` measure both).
+    expect(ANIMATE_COLUMNS).toBe(2);
+    expect(ENTER_KIND_OPTIONS.length % ANIMATE_COLUMNS).toBe(0);
   });
 
-  it("offers From for an Uncover alone, with every side the engine has", () => {
+  it("offers From for a thing uncovered alone, with every side the engine has", () => {
     expect(ENTER_FROM_OPTIONS.map((option) => option.value)).toEqual([...WIPE_FROMS]);
     expect(ENTER_FROM_OPTIONS.map((option) => option.label)).toEqual([
       "Left",
@@ -337,7 +326,7 @@ describe("the playback rows", () => {
     expect(entersFrom(null), "a mixed selection has no one side to show").toBe(false);
   });
 
-  it("reads the Stays row off the engine's facts: to the end, for a while, or mixed", () => {
+  it("reads how long it stays off the engine's facts: it stays, it leaves, or mixed", () => {
     expect(STAYS_OPTIONS.map((option) => option.value)).toEqual(["end", "for"]);
     expect(staysChoice(null)).toBe("end");
     expect(staysChoice(120)).toBe("for");
@@ -361,7 +350,7 @@ describe("the playback rows", () => {
     expect(readStay("soon")).toBeNull();
   });
 
-  it("writes the stay it had, or the engine's own when it had none, when For a while is picked", () => {
+  it("writes the stay it had, or the engine's own when it had none, when Leaves after is picked", () => {
     expect(staysFor(null)).toBe(DEFAULT_STAY_MS);
     expect(staysFor("mixed")).toBe(DEFAULT_STAY_MS);
     expect(staysFor(120)).toBe(120);
@@ -401,37 +390,12 @@ describe("the playback rows", () => {
     expect(stepSays(1, 40)).toBe(
       "1 picture of the video to a step: 40 ms. Everything here comes in a step at a time.",
     );
-    expect(stepSays(2, 80, CUT_OUT_WORDS_FR)).toBe(
+    expect(stepSays(2, 80, ANIMATE_WORDS_FR.scene.step)).toBe(
       "2 images de la vidéo par pas : 80 ms. Tout ici arrive un pas à la fois.",
     );
     expect(stepSays(0, null)).toBeNull();
     expect(stepSays(null, null)).toBeNull();
     expect(stepSays(2, null), "the time is the engine's, and is not worked out here").toBeNull();
-  });
-
-  it("has French beside the English for every new word", () => {
-    const flat = (words: object): string[] =>
-      Object.values(words).flatMap((value: unknown) =>
-        typeof value === "string"
-          ? [value]
-          : typeof value === "function"
-            ? [(value as (pictures: number, ms: number) => string)(2, 80)]
-            : flat(value as object),
-      );
-    const english = flat(CUT_OUT_WORDS);
-    const french = flat(CUT_OUT_WORDS_FR);
-    expect(french).toHaveLength(english.length);
-    for (const [index, said] of french.entries()) {
-      expect(said.trim(), `the French for "${english[index]}"`).not.toBe("");
-      expect(said, `"${english[index]}" is left in English`).not.toBe(english[index]);
-    }
-    expect(Object.keys(ENTER_KIND_FR).sort()).toEqual(["cut", "pieces", "wipe"]);
-    expect(Object.keys(ENTER_FROM_FR).sort()).toEqual([...WIPE_FROMS].sort());
-    expect(Object.keys(STAYS_FR).sort()).toEqual(["end", "for"]);
-    expect(Object.keys(SCENE_RHYTHM_FR).sort()).toEqual(["smooth", "steps"]);
-    for (const map of [ENTER_KIND_FR, ENTER_FROM_FR, STAYS_FR, SCENE_RHYTHM_FR]) {
-      for (const said of Object.values(map)) expect(said.trim()).not.toBe("");
-    }
   });
 
   it("offers an order for a picture drawn along its own lines, and for nothing else", () => {
@@ -452,27 +416,14 @@ describe("the playback rows", () => {
   });
 
   it("says how a drawn picture comes in, and nothing of one that is not drawn", () => {
-    expect(pictureSays("draw", "lines")).toBe(PICTURE_WORDS.lines);
-    expect(pictureSays("draw", "scribble")).toBe(PICTURE_WORDS.scribble);
-    expect(pictureSays("draw", "scribble", PICTURE_WORDS_FR)).toBe(PICTURE_WORDS_FR.scribble);
+    expect(pictureSays("draw", "lines")).toBe(ANIMATE_WORDS.enter.lines);
+    expect(pictureSays("draw", "scribble")).toBe(ANIMATE_WORDS.enter.scribble);
+    expect(pictureSays("draw", "scribble", ANIMATE_WORDS_FR.enter)).toBe(
+      ANIMATE_WORDS_FR.enter.scribble,
+    );
     expect(pictureSays("fade", "lines")).toBeNull();
     expect(pictureSays("draw", null)).toBeNull();
     expect(pictureSays(null, "lines")).toBeNull();
-  });
-
-  it("has the picture's words in French too", () => {
-    expect(Object.keys(DRAW_ORDER_FR).sort()).toEqual([...DRAW_ORDERS].sort());
-    for (const said of Object.values(DRAW_ORDER_FR)) expect(said.trim()).not.toBe("");
-    const pairs: Array<[string, string]> = [
-      [PICTURE_WORDS.order.label, PICTURE_WORDS_FR.order.label],
-      [PICTURE_WORDS.order.aria, PICTURE_WORDS_FR.order.aria],
-      [PICTURE_WORDS.lines, PICTURE_WORDS_FR.lines],
-      [PICTURE_WORDS.scribble, PICTURE_WORDS_FR.scribble],
-    ];
-    for (const [english, french] of pairs) {
-      expect(french.trim(), `the French for "${english}"`).not.toBe("");
-      expect(french, `"${english}" is left in English`).not.toBe(english);
-    }
   });
 
   it("counts a step at a rate Download offers, when nobody chose one", () => {
@@ -533,22 +484,22 @@ describe("the motion rows", () => {
   // Ours, and the engine's words (`scene/motion.rs`): no oracle, Excalidraw moves nothing.
   const still = { motion: null, motionMixed: false };
 
-  it("offers Still first, then every motion the engine has, in the engine's order", () => {
+  it("offers Stays still first, then every motion the engine has, in the engine's order", () => {
     expect(MOTION_KIND_OPTIONS.map((option) => option.value)).toEqual(["still", ...MOTION_KINDS]);
     expect(MOTION_KIND_OPTIONS.map((option) => option.label)).toEqual([
-      "Still",
-      "Sway",
-      "Bob",
-      "Drift",
-      "Wave",
-      "Swing",
-      "Flap",
-      "Dance",
-      "Spin",
-      "Pulse",
-      "Boil",
-      "Talk",
-      "Blink",
+      "Stays still",
+      "Sways",
+      "Bobs",
+      "Drifts",
+      "Ripples",
+      "Swings",
+      "Flaps",
+      "Dances",
+      "Spins",
+      "Pulses",
+      "Trembles",
+      "Talks",
+      "Blinks",
     ]);
   });
 

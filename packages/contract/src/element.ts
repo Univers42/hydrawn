@@ -198,7 +198,7 @@ const figureSchema = z.object({
  *
  * Three more are what a cut-out film is made of (a fresh design, 2026-12-29): `cut`, there
  * whole at its turn; `pieces`, a group's parts one at a beat; `wipe`, uncovered by one hard
- * edge from a side or going round (`WIPE_FROMS`) — "Cut in", "In pieces" and "Uncover" to a
+ * edge from a side or going round (`WIPE_FROMS`) — "At once", "Bit by bit" and "Uncovered" to a
  * person.
  */
 export const ENTER_KINDS = [
@@ -216,7 +216,7 @@ export const ENTER_KINDS = [
   "wipe",
 ] as const;
 export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
-/** Where the edge of an Uncover sets off from. Mirrors the engine's `WipeFrom`. */
+/** Where the edge of a `wipe` sets off from. Mirrors the engine's `WipeFrom`. */
 export const WIPE_FROMS = ["left", "right", "top", "bottom", "round"] as const;
 /**
  * The order a picture is drawn in along its plan (`drawPlan`): as the plan has it, from
@@ -239,6 +239,8 @@ export const FILM_RATES = [24, 25, 30, 60] as const;
 export const LEAVE_KINDS = ["cut"] as const;
 /** The longest a thing can be told to stay before it leaves: the engine's `MAX_STAY_MS`. */
 export const MAX_STAY_MS = 600_000;
+/** The longest pause there is before a piece: the engine's `MAX_WAIT_MS`. */
+export const MAX_WAIT_MS = 600_000;
 
 /**
  * Motion (`engine/crates/draw-engine/src/scene/motion.rs`): how an element that has
@@ -271,7 +273,7 @@ export const MAX_MOTIONS = 3;
 /**
  * `kind` absent is not "draw": it is "as its scene says everything in it enters"
  * (`sceneTimingSchema.enter`), which is drawn when the scene says nothing. `from` is the
- * side an Uncover comes from, absent being the left; no other entrance reads it, and it
+ * side a `wipe` comes from, absent being the left; no other entrance reads it, and it
  * may stand by itself on a thing that enters as its scene says.
  */
 const entranceSchema = z.object({
@@ -281,6 +283,12 @@ const entranceSchema = z.object({
   from: z.enum(WIPE_FROMS).optional(),
   // The order a picture is drawn in along its plan; absent is the plan's own.
   order: z.enum(DRAW_ORDERS).optional(),
+  // The key of the piece it is in (`docs/reference/pieces.md`): what shares one arrives
+  // together, the pieces in the order of their keys, whatever is in front of what. Any
+  // number: the bit after the point tells two pieces begun at one moment apart.
+  at: finite.optional(),
+  // How long after the entrance before it has arrived this one begins, in milliseconds.
+  wait: finiteInt.min(0).max(MAX_WAIT_MS).optional(),
 });
 
 /**
@@ -606,6 +614,11 @@ export const drawElementSchema = z.object({
   // back, so a document is in the old shape at most once.
   groupId: z.string().max(MAX_ID_LENGTH).nullable().optional(),
   locked: z.boolean().optional(),
+  // Only an image's: a picture to draw over (`docs/reference/tracing.md`). It is on the
+  // board and in nothing the board makes: never played, never exported. Optional and
+  // undefaulted. Undeclared, it was stripped here, and what comes back from a save is an
+  // ordinary picture: it plays, and it is in her video.
+  underlay: z.boolean().optional(),
   // The frame an element belongs to, and a frame's label. Missing here, both were
   // stripped on the way in: after a reload nothing was inside any frame, so moving a
   // frame left its contents behind, and every frame had lost its name.

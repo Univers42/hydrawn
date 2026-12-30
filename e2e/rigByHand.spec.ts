@@ -36,7 +36,7 @@ const rows = (page: Page, name: string) => inspector(page).getByRole("group", { 
 const pick = (group: Locator, name: string) => group.getByRole("button", { name, exact: true });
 const button = (page: Page, name: string) =>
   inspector(page).getByRole("button", { name, exact: true });
-const preset = (page: Page, name: string) => pick(rows(page, "Presets"), name);
+const preset = (page: Page, name: string) => pick(rows(page, "Ready-made"), name);
 /** The bar over the board while the next click is the panel's. */
 const hint = (page: Page) => page.locator(".pick-hint");
 
@@ -258,7 +258,7 @@ test("an arm is cut at the elbow, pointed and set swinging with the mouse and th
   await pickTool(page, "Select");
   await click(board, { x: 800, y: SHOULDER.y + 2 });
   expect(await selection(page), "the arm, by a click on it").toEqual([arm!.id]);
-  await button(page, "Place its joint").click();
+  await button(page, "Choose it").click();
   await expect(hint(page)).toHaveText("Click where it turns — Esc to cancel");
   await click(board, ELBOW);
   await expect.poll(async () => (await strokes(page)).length, "two strokes where one was").toBe(3);
@@ -268,14 +268,14 @@ test("an arm is cut at the elbow, pointed and set swinging with the mouse and th
   expect(fore!.joint?.to, "the far piece is pinned to the near one").toBe(upper!.id);
   expect(upper!.joint?.to, "and the near one to the body it was drawn from").toBe(body!.id);
   expect(await selection(page), "the far piece is selected").toEqual([fore!.id]);
-  await expect(rows(page, "Its joint")).toContainText("pinned to the stroke under it");
+  await expect(rows(page, "Where it turns")).toContainText("attached to the stroke under it");
   // The board still asks for the next joint along it. Nobody has to answer: the panel is
   // used as it stands, and the next thing asked of the board takes its place.
-  await expect(hint(page)).toHaveText("Cut there. Click the next joint along it — Esc to finish");
+  await expect(hint(page)).toHaveText("Cut there. Click the next place it turns — Esc to finish");
 
   // It does one thing once: it points up there.
-  await button(page, "+ Add an act").click();
-  await pick(rows(page, "Act 1"), "Point it at…").click();
+  await button(page, "+ Add a gesture").click();
+  await pick(rows(page, "Gesture 1"), "Point it at…").click();
   await expect(hint(page)).toHaveText("Click where it points — Esc to cancel");
   await click(board, UP);
   await expect.poll(async () => (await strokes(page))[2]!.acts?.[0]?.turn ?? 0).not.toBe(0);
@@ -284,7 +284,7 @@ test("an arm is cut at the elbow, pointed and set swinging with the mouse and th
   // And the upper piece keeps swinging.
   await click(board, { x: 700, y: SHOULDER.y + 3 });
   expect(await selection(page), "the upper arm, by a click on it").toEqual([upper!.id]);
-  await pickWay(inspector(page), "How it moves", "Swing");
+  await pickWay(inspector(page), "moves", "swing");
 
   // The document: two strokes where the arm was, pinned in a chain, and an act that
   // turns the far one to the click.
@@ -448,22 +448,22 @@ test("a figure drawn and rigged by the guide's ten steps waves, steps and talks 
   expect(drawn.length, "a body, a head, an arm, two legs and a mouth").toBe(6);
   const [body, , arm, legOne, legTwo, mouth] = drawn;
 
-  // 5. Select, click the arm, "Place its joint" — and three clicks down the arm:
+  // 5. Select, click the arm, "Choose it" — and three clicks down the arm:
   //    shoulder, elbow, wrist. A click on the paper ends it.
   await pickTool(page, "Select");
   await click(board, { x: 770, y: SHOULDER.y + 1 });
   expect(await selection(page), "the arm, by a click on it").toEqual([arm!.id]);
   await expect(inspector(page)).toContainText("Click on its line to cut it there.");
-  await button(page, "Place its joint").click();
+  await button(page, "Choose it").click();
   await expect(hint(page)).toHaveText("Click where it turns — Esc to cancel");
   await click(board, { x: SHOULDER.x + 2, y: SHOULDER.y });
   await expect(
     hint(page),
     "the shoulder is on the end of the stroke: the board asks for the next joint along it",
-  ).toHaveText("Its joint is on that end. Click the next joint along it — Esc to finish");
+  ).toHaveText("It turns at that end. Click the next place it turns — Esc to finish");
   expect((await strokes(page)).length, "nothing is cut yet").toBe(6);
   await click(board, ELBOW);
-  await expect(hint(page)).toHaveText("Cut there. Click the next joint along it — Esc to finish");
+  await expect(hint(page)).toHaveText("Cut there. Click the next place it turns — Esc to finish");
   await expect.poll(async () => (await strokes(page)).length, "cut at the elbow").toBe(7);
   await click(board, WRIST);
   await expect.poll(async () => (await strokes(page)).length, "and at the wrist").toBe(8);
@@ -490,12 +490,12 @@ test("a figure drawn and rigged by the guide's ten steps waves, steps and talks 
   expect(Math.hypot(wrist.x - WRIST.x, wrist.y - WRIST.y), "the wrist").toBeLessThan(6);
   expect(await selection(page), "the last piece is what is selected").toEqual([hand!.id]);
 
-  // 6. The forearm: "+ Add an act", "Reach for…", and a click beside the head. The whole
+  // 6. The forearm: "+ Add a gesture", "Reach for…", and a click beside the head. The whole
   //    arm bends to put the end of the forearm there, and the board shows it at once.
   await click(board, { x: (ELBOW.x + WRIST.x) / 2, y: ELBOW.y });
   expect(await selection(page), "the forearm, by a click on it").toEqual([fore!.id]);
-  await button(page, "+ Add an act").click();
-  await pick(rows(page, "Act 1"), "Reach for…").click();
+  await button(page, "+ Add a gesture").click();
+  await pick(rows(page, "Gesture 1"), "Reach for…").click();
   await expect(hint(page)).toHaveText("Click what it reaches for — Esc to cancel");
   await click(board, BESIDE);
   await expect.poll(async () => (await strokes(page))[3]!.acts?.[0]?.turn ?? 0).not.toBe(0);
@@ -546,18 +546,18 @@ test("a figure drawn and rigged by the guide's ten steps waves, steps and talks 
   await click(board, handShown);
   expect(await selection(page), "the hand, by a click on it where it is shown").toEqual([hand!.id]);
   await expect(inspector(page), "and the panel is still there, for the hand").toBeVisible();
-  await preset(page, "Wag").click();
-  // 8. One leg: Step. The other: Step, other foot.
+  await preset(page, "Wags").click();
+  // 8. One leg: Steps. The other: Steps, other leg.
   await click(board, { x: (HIPS[0].x + FEET[0].x) / 2, y: 545 });
   expect(await selection(page)).toEqual([legOne!.id]);
-  await preset(page, "Step").click();
+  await preset(page, "Steps").click();
   await click(board, { x: (HIPS[1].x + FEET[1].x) / 2, y: 545 });
   expect(await selection(page)).toEqual([legTwo!.id]);
-  await preset(page, "Step, other foot").click();
+  await preset(page, "Steps, other leg").click();
   // 9. The mouth: Talk.
   await click(board, { x: MOUTH.x, y: MOUTH.y });
   expect(await selection(page), "the mouth, on top of the head").toEqual([mouth!.id]);
-  await preset(page, "Talk").click();
+  await preset(page, "Talks").click();
 
   const rigged = await strokes(page);
   expect(rigged[4]!.motion, "the hand wags").toEqual([
@@ -721,29 +721,29 @@ test("a figure drawn by hand walks to a click: its legs step only while its body
   expect(drawn.length, "a body and two legs").toBe(3);
   const [body, legOne, legTwo] = drawn;
 
-  // 3. Select. Each leg in turn: click it, "Place its joint", click its hip — the end of
+  // 3. Select. Each leg in turn: click it, "Choose it", click its hip — the end of
   //    it that is on the body — and be done: Esc for the one, a click on the paper for
-  //    the other. Then its preset: Walk, and Walk, other foot.
+  //    the other. Then its preset: Walks, and Walks, other leg.
   await pickTool(page, "Select");
   const legs = [
-    { leg: legOne!, hip: HIPS[0], foot: FEET[0], walk: "Walk", done: "Escape" },
-    { leg: legTwo!, hip: HIPS[1], foot: FEET[1], walk: "Walk, other foot", done: "paper" },
+    { leg: legOne!, hip: HIPS[0], foot: FEET[0], walk: "Walks", done: "Escape" },
+    { leg: legTwo!, hip: HIPS[1], foot: FEET[1], walk: "Walks, other leg", done: "paper" },
   ] as const;
   for (const { leg, hip, foot, walk, done } of legs) {
     await click(board, { x: (hip.x + foot.x) / 2, y: 510 });
     expect(await selection(page), "a leg, by a click on it").toEqual([leg.id]);
-    await button(page, "Place its joint").click();
+    await button(page, "Choose it").click();
     await expect(hint(page)).toHaveText("Click where it turns — Esc to cancel");
     await click(board, hip);
     await expect(
       hint(page),
       "the hip is the end of the stroke: the board asks whether there is a knee",
-    ).toHaveText("Its joint is on that end. Click the next joint along it — Esc to finish");
+    ).toHaveText("It turns at that end. Click the next place it turns — Esc to finish");
     if (done === "Escape") await page.keyboard.press("Escape");
     else await click(board, PAPER);
     await expect(hint(page)).toHaveCount(0);
     expect(await selection(page), "the leg is still what is selected").toEqual([leg.id]);
-    await expect(rows(page, "Its joint")).toContainText("pinned to the stroke under it");
+    await expect(rows(page, "Where it turns")).toContainText("attached to the stroke under it");
     await preset(page, walk).click();
     // The rows under the preset say what it wrote, and any of it can be changed.
     await expect(
@@ -759,13 +759,13 @@ test("a figure drawn by hand walks to a click: its legs step only while its body
   }
   expect((await strokes(page)).length, "nothing was cut: a leg here has no knee").toBe(3);
 
-  // 4. The body: "+ Add an act"; After 1.5 s, so that it sets off once the legs are
+  // 4. The body: "+ Add a gesture"; After 1.5 s, so that it sets off once the legs are
   //    drawn — an act counts from when its own thing arrived, and the body is drawn
   //    first; over 2 s; then "Move it to…" and a click where it is to go.
   await click(board, { x: BODY.x - BODY.rx, y: BODY.y });
   expect(await selection(page), "the body, by a click on its line").toEqual([body!.id]);
-  await button(page, "+ Add an act").click();
-  const act = rows(page, "Act 1");
+  await button(page, "+ Add a gesture").click();
+  const act = rows(page, "Gesture 1");
   await act.getByLabel("After, in seconds").fill("1.5");
   await act.getByLabel("After, in seconds").press("Enter");
   await act.getByLabel("Over, in seconds").fill("2");
@@ -790,8 +790,8 @@ test("a figure drawn by hand walks to a click: its legs step only while its body
       "its hip is where it was clicked",
     ).toBeLessThan(6);
   }
-  expect(one!.motion, "Walk").toEqual([{ kind: "swing", stiff: true, going: true }]);
-  expect(other!.motion, "Walk, other foot").toEqual([
+  expect(one!.motion, "Walks").toEqual([{ kind: "swing", stiff: true, going: true }]);
+  expect(other!.motion, "Walks, other leg").toEqual([
     { kind: "swing", offset: 0.5, stiff: true, going: true },
   ]);
   expect(walker!.joint, "the body has no joint: its place is its middle").toBeUndefined();

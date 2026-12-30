@@ -278,6 +278,12 @@ instead is what makes the divergence unrepresentable.
 that used a stored box would crop a turned element's corners. Not this task's; recorded here
 because it is the same mistake in a different place.
 
+### A tracing picture is in none
+
+`export/scope.rs` › `exported` is where every arm starts, and it leaves out what is only for
+drawing over ([`tracing.md`](tracing.md)): of what is painted, of the box that is measured and
+of the scene that is embedded. The writers leave it out again, whatever they are handed.
+
 ## Copy as PNG / as SVG
 
 The oracle's two copy actions are `actionCopyAsPng` (`actionClipboard.tsx@1118751f:192`) and
@@ -622,8 +628,8 @@ it**, so it plays in an `<img>`, where an SVG runs none.
 | Draw, a text                        | a `<tspan>` a letter, hidden until its turn; in a spaced text, inside the `<tspan x>` that places it                                              |
 | Draw, a picture                     | masked by its plan's lines and colours, or by the scribble                                                                                        |
 | Fade, Pop, Build, Drop, Slide, Grow | an opacity and a transform, in sixteen straight steps                                                                                             |
-| Scratch, Uncover                    | one clip for the group, the player's nine passes or its one edge                                                                                  |
-| Cut in, In pieces, Stays            | hidden until its turn; hidden again for good once it leaves                                                                                       |
+| Scribbled in, Uncovered             | one clip for the group, the player's nine passes or its one edge                                                                                  |
+| At once, Bit by bit, Leaves after   | hidden until its turn; hidden again for good once it leaves                                                                                       |
 
 In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
 

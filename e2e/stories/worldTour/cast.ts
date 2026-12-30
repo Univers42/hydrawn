@@ -41,13 +41,13 @@ const WAVE: Motion = { kind: "swing", speed: "fast", amount: "small" };
 const FLING: Motion = { kind: "swing", amount: "big" };
 /**
  * A leg that steps, and the other leg, which steps on the other beat: the panel's presets
- * **Step** and **Step, other foot**. Stiff — a leg turns at the hip as one piece; told
+ * **Steps** and **Steps, other leg**. Stiff — a leg turns at the hip as one piece; told
  * only to swing, a drawn leg bends along its length like a rope.
  */
 const STEP: Motion = { kind: "swing", stiff: true };
 const STEP_OTHER: Motion = { kind: "swing", offset: 0.5, stiff: true };
 /**
- * A leg that walks, and the other: the presets **Walk** and **Walk, other foot**, with the
+ * A leg that walks, and the other: the presets **Walks** and **Walks, other leg**, with the
  * Amount row at Big — a stride, which at the size of a figure in a scene reads where a
  * shuffle does not. The same step, taken only while an act is carrying the figure
  * somewhere (`going`): the leg is pinned to her skirt, and it is the skirt an act moves.

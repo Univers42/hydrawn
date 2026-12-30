@@ -25,6 +25,8 @@ describe("notice text", () => {
     "fill-region-open",
     "fill-held",
     "pen-follows-pressure",
+    "piece-taken-back",
+    "piece-asked-again",
   ];
 
   it("says something for every code", () => {

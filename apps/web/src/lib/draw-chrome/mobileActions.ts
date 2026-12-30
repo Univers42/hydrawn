@@ -40,6 +40,10 @@ export type StripItem =
   | "text"
   | "figure"
   | "opacity"
+  | "tracing"
+  | "next piece"
+  | "paused piece"
+  | "piece pause"
   | "animate"
   | "scene"
   | "layer actions";
@@ -63,7 +67,24 @@ export function duplicateOutsideActions(width: number): boolean {
   return width >= MOBILE_STRIP_MIN_WIDTH + 2 * MOBILE_STRIP_SLOT_WIDTH;
 }
 
-export function mobileActionBarPlan(width: number, actions: ShapeActions): MobileActionBarPlan {
+/**
+ * What the strip has with nothing to style — no selection, and a tool that draws nothing:
+ * undo and redo. The oracle's strip is not there then; ours is, since 2026-12-30, because
+ * the eraser is the tool whose last act is taken back the most, and undoing it took three
+ * taps (`docs/reference/mobile.md` › "Undo and redo").
+ */
+export const EMPTY_STRIP: MobileActionBarPlan = {
+  left: [],
+  right: ["undo", "redo"],
+  overflow: [],
+};
+
+/** The strip for a selection's or a tool's `actions`; `null` when there is nothing to style. */
+export function mobileActionBarPlan(
+  width: number,
+  actions: ShapeActions | null,
+): MobileActionBarPlan {
+  if (actions === null) return EMPTY_STRIP;
   const left: StripItem[] = [];
   if (actions.strokeColor) left.push("stroke");
   if (actions.backgroundColor) left.push("background");
@@ -83,6 +104,10 @@ export function mobileActionBarPlan(width: number, actions: ShapeActions): Mobil
   }
   if (actions.figureKind) left.push("figure");
   if (actions.opacity) left.push("opacity");
+  // Ours: Show and Hide of the tracing picture, one press, while the pen is held.
+  if (actions.tracing) left.push("tracing");
+  // Ours: the next piece of the scene, one press, and the pause of the one she is on.
+  if (actions.nextPiece) left.push("next piece", "paused piece", "piece pause");
   // Ours. The engine says which: a thing that enters a scene, or frames that are scenes.
   if (actions.animate) left.push("animate");
   if (actions.scene) left.push("scene");

@@ -16,6 +16,7 @@
   import type { GridPreference, ThemePreference } from "./theme.ts";
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
   import { pressThatCloses } from "./closingPress.ts";
+  import { TRACE_WORDS } from "./traceWords.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
 
   /**
@@ -55,6 +56,7 @@
     onOpenAi,
     onOpenTemplates,
     onOpenVideo,
+    onTraceOver,
     onOpenShare,
     onOpenAiConnect,
     onOpenShortcuts,
@@ -88,6 +90,8 @@
     onOpenTemplates: () => void;
     /** "New video…": a script made into scenes. */
     onOpenVideo: () => void;
+    /** "Trace over a picture…": a picture to draw over, in the scene she draws in. */
+    onTraceOver: () => void;
     /** Opens the Share dialog. Without it there is no "Live collaboration…" item. */
     onOpenShare?: (() => void) | undefined;
     /** Opens the dialog that connects the person's own AI. Without it there is no such item. */
@@ -339,6 +343,16 @@
     >
       <MainMenuIcon name="film" />
       <span class="dropdown-menu-item__text">{VIDEO_WORDS.newVideo.menu}</span>
+    </button>
+
+    <button
+      type="button"
+      role="menuitem"
+      class="dropdown-menu-item"
+      onclick={() => pick(onTraceOver)}
+    >
+      <MainMenuIcon name="trace" />
+      <span class="dropdown-menu-item__text">{TRACE_WORDS.choose}</span>
     </button>
 
     {#if onOpenShare}

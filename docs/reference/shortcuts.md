@@ -92,6 +92,28 @@ to do a named thing, and these are the way out of a state a button put them in, 
 bar over the board says for itself ("— Esc to cancel"). `e2e/rigPanel.spec.ts` presses
 each.
 
+## The keys in a row of choices that can be seen first
+
+A row of the Animate section whose choices are played as they are looked at
+(`ChoiceRow.svelte`, `docs/reference/playback.md` › "Seen before it is kept") is a radio
+group with **one Tab stop**, on the choice in force. With the focus in it:
+
+| key          | what it does                                                              |
+| ------------ | ------------------------------------------------------------------------- |
+| ← →          | the choice before and after, round the ends; shown, not kept              |
+| ↑ ↓          | the one above and below, where the row has several lines                  |
+| Home, End    | the first and the last                                                    |
+| a letter     | the next choice that begins with it                                       |
+| Enter, Space | keeps the choice; the focus stays                                         |
+| Escape       | while one is tried: back to the choice in force. Again: back to the board |
+
+**Not** the pattern's "the arrows select": there an arrow would be an edit and a step of
+undo each. These keys are the row's before they are anything else — `onChoiceKeydown` in
+`DrawSurface.svelte` lets the root's capture phase go by for a key `rowTakesKey` says the
+row wants — so R in such a row is "the next choice in R" when there is one, and the
+rectangle when there is none. As the state of a control they are not in
+`shortcutRegistry.ts`. In a tablet's popover the second Escape shuts the popover.
+
 ## The eraser's keys, and a tool's menu
 
 **Shift+E** and, with the eraser in hand and nothing selected, **↑ ↓** are the chrome's
@@ -104,6 +126,26 @@ the capture phase, because a menu opened with the pointer does not take the focu
 Tab and the arrows are the menu's wherever the focus is — but typing in a field stays
 typing — and every other key is work on the board, so it shuts the menu and goes on to the board. What each key does
 is `toolMenu.ts`, pure. A key inside another dialog or menu is not looked at.
+
+## Enter: a label, or the next piece
+
+With something selected Enter edits its text or adds its label, as the oracle's does. With
+nothing selected that is nothing, and there it is ours: a drawing tool held, **Enter** begins
+the next piece of the scene and **Shift+Enter** one after a pause ([`pieces.md`](pieces.md)).
+The engine's listener decides it (`host/keys.ts`) and asks the page (`onNextPiece`), which
+knows the tools that draw. Not while a press is down, not for a held key, and never ahead of
+the Line tool's Enter, which ends its line.
+
+## Escape while a colour is being picked off the board
+
+Shift+S, I and Shift+G (`styleShortcut`, on the board alone) lay a sheet over the canvas that
+takes the next press (`EyeDropper.svelte`). Escape takes it away, on the same capture-phase
+handler and ahead of the picking above; so do another tool, a press on the chrome, a right
+click, and the window losing the focus. The keys stay with the board throughout: the sheet
+takes the press and not the focus. A touch screen has a Cancel button in the bar.
+
+**Alt+T** shows or hides the tracing pictures (`tracing.md`), on the same handler: on the board
+alone, by `code`, and only while the board holds one.
 
 ## The target-relative guard, and what it does not cover
 

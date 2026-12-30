@@ -44,6 +44,8 @@ declare global {
       scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;
       /** A scene as an SVG that draws itself — `docs/reference/export.md`. */
       exportSceneSvg(frameId: string, options: object): string;
+      setTool(tool: string): void;
+      undo(): void;
       getTool(): string;
       getSelection(): string[];
       getGrid(): { enabled: boolean; size: number; step: number; snap: boolean };
@@ -134,7 +136,7 @@ declare global {
       clearPlayback(): void;
       /** The pictures a scene draws in that have no line plan yet, by id. */
       picturesWantingPlan(): string[];
-      /** Sets how the selection enters, as the panel's Enter rows do. */
+      /** Sets how the selection enters, as the panel's "How it appears" rows do. */
       setEntrance(patch: { kind?: string; order?: string }): void;
       /**
        * What the panel reads of the selection. Of it, here: a selected scene's rhythm as
@@ -206,7 +208,7 @@ export interface SceneElement {
   /** A frame's place on the presentation path; absent on a frame nobody placed. */
   pathStep?: number;
   /**
-   * How it enters. `from`: the side an Uncover (`wipe`) comes from. `order`: the order a
+   * How it enters. `from`: the side a thing Uncovered (`wipe`) is uncovered from. `order`: the order a
    * picture is drawn in along its plan.
    */
   enter?: { kind?: string; speed?: string; with?: boolean; from?: string; order?: string };
@@ -856,20 +858,85 @@ export async function pickEraser(page: Page, kind: EraserKind, size?: EraserSize
 }
 
 /**
- * The Animate rows that say a way — how a thing enters, how fast, how it moves — by the
- * row's name and the choice's. `within` is the panel, or a phone's sheet. The words of
- * these rows live here for the specs, so that a row renamed is a change in one place.
+ * The rows of Animate that say a way — how a thing appears, how fast, how it moves — by
+ * what the specs call them, and their choices by the engine's own words. What a person
+ * reads is here and nowhere else in the specs, so a row or a choice renamed is one change.
+ * `within` is the panel, or a phone's sheet.
  */
-export const wayRow = (within: Page | Locator, row: string): Locator =>
-  within.getByRole("group", { name: row });
+const WAY_ROWS = {
+  enter: "How it appears",
+  speed: "Speed it appears",
+  from: "Where it is uncovered from",
+  order: "The order the picture is drawn in",
+  moves: "How it moves",
+  pace: "Speed it moves",
+  amount: "How much it moves",
+  alsoMoves: "How it also moves",
+  alsoAmount: "How much it also moves",
+  thirdMoves: "A third way it moves",
+  thirdPace: "Speed of the third way it moves",
+  thirdAmount: "How much the third way moves",
+} as const;
 
-export const wayChoice = (row: Locator, choice: string): Locator =>
-  row.getByRole("button", { name: choice, exact: true });
+export const WAY_WORDS = {
+  draw: "Drawn",
+  fade: "Fades in",
+  pop: "Pops up",
+  none: "Already there",
+  build: "Rises",
+  drop: "Falls",
+  slide: "Slides in",
+  grow: "Grows",
+  scratch: "Scribbled in",
+  cut: "At once",
+  pieces: "Bit by bit",
+  wipe: "Uncovered",
+  slow: "Slow",
+  normal: "Normal",
+  fast: "Fast",
+  left: "Left",
+  right: "Right",
+  top: "Top",
+  bottom: "Bottom",
+  round: "Round",
+  plan: "As it comes",
+  across: "Left to right",
+  down: "Top to bottom",
+  inward: "Outside in",
+  still: "Stays still",
+  sway: "Sways",
+  bob: "Bobs",
+  drift: "Drifts",
+  wave: "Ripples",
+  swing: "Swings",
+  flap: "Flaps",
+  dance: "Dances",
+  spin: "Spins",
+  pulse: "Pulses",
+  boil: "Trembles",
+  talk: "Talks",
+  blink: "Blinks",
+  small: "Small",
+  big: "Big",
+} as const;
 
-export const way = (within: Page | Locator, row: string, choice: string): Locator =>
+type WayRow = keyof typeof WAY_ROWS;
+type WayChoice = keyof typeof WAY_WORDS;
+
+export const wayRow = (within: Page | Locator, row: WayRow): Locator =>
+  within.getByRole("radiogroup", { name: WAY_ROWS[row], exact: true });
+
+export const wayChoice = (row: Locator, choice: WayChoice): Locator =>
+  row.getByRole("radio", { name: WAY_WORDS[choice], exact: true });
+
+export const way = (within: Page | Locator, row: WayRow, choice: WayChoice): Locator =>
   wayChoice(wayRow(within, row), choice);
 
-export async function pickWay(within: Page | Locator, row: string, choice: string): Promise<void> {
+export async function pickWay(
+  within: Page | Locator,
+  row: WayRow,
+  choice: WayChoice,
+): Promise<void> {
   await way(within, row, choice).click();
 }
 

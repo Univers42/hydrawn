@@ -392,20 +392,20 @@ test("the Order row says which of a picture's lines is drawn first, and is not t
 
   await clickElement(board, 1);
   const panel = page.getByRole("complementary", { name: "Style inspector" });
-  const order = panel.getByRole("group", { name: "The order the picture is drawn in" });
-  await expect(order.getByRole("button")).toHaveText([
+  const order = wayRow(panel, "order");
+  await expect(order.getByRole("radio")).toHaveText([
     "As it comes",
     "Left to right",
     "Top to bottom",
     "Outside in",
   ]);
-  await expect(order.getByRole("button", { name: "As it comes" })).toHaveAttribute(
-    "aria-pressed",
+  await expect(order.getByRole("radio", { name: "As it comes" })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
-  await order.getByRole("button", { name: "Left to right" }).click();
-  await expect(order.getByRole("button", { name: "Left to right" })).toHaveAttribute(
-    "aria-pressed",
+  await order.getByRole("radio", { name: "Left to right" }).click();
+  await expect(order.getByRole("radio", { name: "Left to right" })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
   const stored = async () => (await sceneElements(page)).find((el) => el.id === "picture")!.enter;
@@ -418,10 +418,10 @@ test("the Order row says which of a picture's lines is drawn first, and is not t
   await rest(page);
 
   // Faded in, a picture is not drawn, and has no order to be drawn in.
-  await pickWay(panel, "How it enters", "Fade");
+  await pickWay(panel, "enter", "fade");
   await expect(order).toHaveCount(0);
-  await pickWay(panel, "How it enters", "Draw");
-  await order.getByRole("button", { name: "As it comes" }).click();
+  await pickWay(panel, "enter", "draw");
+  await order.getByRole("radio", { name: "As it comes" }).click();
   expect(await stored(), "as it comes is what nothing said means").toBeUndefined();
 });
 
@@ -437,20 +437,16 @@ test("a picture told to be drawn after it was brought in has its plan read then,
   });
   await clickElement(board, 1);
   const panel = page.getByRole("complementary", { name: "Style inspector" });
-  const enter = wayRow(panel, "How it enters");
-  await expect(wayChoice(enter, "Fade")).toHaveAttribute("aria-pressed", "true");
-  await expect(panel.getByRole("group", { name: "The order the picture is drawn in" })).toHaveCount(
-    0,
-  );
+  const enter = wayRow(panel, "enter");
+  await expect(wayChoice(enter, "fade")).toHaveAttribute("aria-checked", "true");
+  await expect(wayRow(panel, "order")).toHaveCount(0);
   expect(
     (await sceneElements(page)).find((el) => el.id === "picture")!.drawPlan,
     "a picture that fades has no plan",
   ).toBeUndefined();
 
-  await wayChoice(enter, "Draw").click();
+  await wayChoice(enter, "draw").click();
   await planOf(page);
   await expect(panel).toContainText("The picture is drawn along its own lines");
-  await expect(
-    panel.getByRole("group", { name: "The order the picture is drawn in" }),
-  ).toBeVisible();
+  await expect(wayRow(panel, "order")).toBeVisible();
 });

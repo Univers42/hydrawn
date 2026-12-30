@@ -76,6 +76,11 @@
   import { DRAW_WORDS } from "./drawWords.ts";
   import { CLOSING_PRESS, onceBoardHeard } from "./closingPress.ts";
   import { bootPen, persistPenPrefs, readPenPrefs, type PenPrefs } from "./penOptions.ts";
+  import { BOARD_ASKS, type BoardAsks } from "./boardAsks.ts";
+  import EyeDropper from "./EyeDropper.svelte";
+  import { eyeDropPatch } from "./eyeDropper.ts";
+  import { TRACE_WORDS } from "./traceWords.ts";
+  import { PIECE_WORDS, pieceSays } from "./pieces.ts";
   import {
     chromeForMode,
     DEFAULT_GRID_PREFERENCE,
@@ -228,8 +233,13 @@
     type PlayerScene,
     type PlayerState,
   } from "./scenePlayer.ts";
+  import { NO_PREVIEW, type AnimatePreview, type PreviewState } from "./animatePreview.ts";
+  import { boardPreview, type PreviewHost } from "./previewHost.ts";
+  import { rowTakesKey } from "./choiceRow.ts";
   import { showBusy } from "./showBusy.ts";
   import { HeldNotes } from "../video/heldNotes.ts";
+  import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
+  import { VIDEO_WORDS } from "../video/words.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
@@ -299,9 +309,11 @@
     pressedAway,
     sliderPressed,
   } from "./focusHandback.ts";
+  import { giveKeysBack } from "./textEditor.ts";
+  import { EYE_DROP_WORDS, type ColorKind } from "./colors.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
   import { TITLE_MAX, type TopBarPlan } from "./topBar.ts";
-  import { createTouchController } from "./touchGesture.ts";
+  import { createTouchController, isRestingPress } from "./touchGesture.ts";
 
   let {
     scene,
@@ -539,9 +551,14 @@
     devWindow.__mermaidToElements = mermaidToElements;
   }
 
+  /** Moves when the camera has gone to another scene, which no edit tells the panel of:
+   *  the tracing rows are about the scene she is looking at. See `onCameraChange`. */
+  let tracingLooks = $state(0);
+
   /** What the panel shows: one engine call per `styleRevision`, not one per row. */
   const summary = $derived.by(() => {
     void styleRevision;
+    void tracingLooks;
     return engine?.selectionStyle() ?? EMPTY_SELECTION_STYLE;
   });
   /**
@@ -607,6 +624,7 @@
     x: number;
     y: number;
     element: MenuElementInfo | null;
+    tracing: { id: string; inHand: boolean } | null;
     unlockAll: boolean;
   } | null>(null);
   let eraserTrailSvgPath = $state("");
@@ -1149,11 +1167,12 @@
   function refreshStyle(): void {
     styleRevision = engine?.styleRevision() ?? 0;
     keepPose();
+    choicePreview?.readBack();
   }
 
   /**
-   * Picking a place on the board for the panel (`canvasPick.ts`): "Place its joint",
-   * "Pin it to…", "Point it at…", "Move it to…", "Reach for…". The state is here and nowhere else — a
+   * Picking a place on the board for the panel (`canvasPick.ts`): "Choose it",
+   * "Attach it to…", "Point it at…", "Move it to…", "Reach for…". The state is here and nowhere else — a
    * panel that held it would lose it as it re-renders — and every rule of it is that
    * module's. This only tells it what happened and does what it answers.
    */
@@ -1200,6 +1219,59 @@
   }
 
   /**
+   * What a choice of the Animate rows looks like on the drawing, tried or just kept
+   * (`animatePreview.ts`): held here beside the pose, and let go by what lets a play go.
+   */
+  let choicePreview: AnimatePreview | null = null;
+  let previewing = $state.raw<PreviewState>(NO_PREVIEW);
+
+  const previewHost = $derived.by<PreviewHost>(() => ({
+    state: previewing,
+    lessMotion: prefersReducedMotion,
+    onTry: (choice, by) => {
+      // A mouse passing over the panel ends nothing that was started by a press.
+      if (by === "mouse" && (playingHere || scrubbed !== null || pick.picking !== null)) return;
+      stopPlayingHere();
+      endPick();
+      if (shownAct !== null) previewAct(null);
+      choicePreview?.try(choice, by);
+    },
+    onLeave: () => choicePreview?.leave(),
+    onKeep: (choice, write, playOn) => {
+      const scenePlaysOn = playOn && playingHere;
+      choicePreview?.keep(choice, () => runOnEngine(write, playOn), scenePlaysOn);
+    },
+    onShowIt: () => {
+      // Only a play: letting go of what is being tried would leave nothing to show.
+      if (playingHere || scrubbed !== null) stopPlayingHere();
+      choicePreview?.showIt();
+    },
+    onUndo: () => runOnEngine((board) => board.undo()),
+  }));
+
+  /**
+   * The keys of a row of choices are that row's, ahead of the board's own. Any other key
+   * ends what is shown — and Escape does nothing else while a choice is only pointed at.
+   */
+  function onChoiceKeydown(event: KeyboardEvent): boolean {
+    const itsOwn = rowTakesKey(event);
+    if (itsOwn && (event.key !== "Escape" || previewing.trying)) return true;
+    const pointedAt = event.key === "Escape" && previewing.trying !== null;
+    choicePreview?.stop();
+    if (pointedAt) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    return itsOwn || pointedAt;
+  }
+
+  /** What the Animate and Scene rows speak of, brought to where nothing covers it. */
+  function bringIntoSight(frameId: string | null): number {
+    measureRoom();
+    return engine?.showInRoom(frameId) ?? 0;
+  }
+
+  /**
    * The scene Play and its slider are for, at the top of the Scene and the Animate rows:
    * the one the selection is, or is in, and how long the engine says it lasts. The plan
    * is asked for once a `styleRevision` and only while such a scene is selected — never
@@ -1234,6 +1306,8 @@
     onPick: togglePick,
     shownAct,
     onPreviewAct: previewAct,
+    preview: previewHost,
+    onOpened: () => bringIntoSight(playScene?.frameId ?? null),
     play: scenePlay,
     voice: voiceHost ?? undefined,
   }));
@@ -1271,6 +1345,39 @@
     else engine?.setNextStyle(patch);
     refreshStyle();
   }
+
+  /**
+   * Picking a colour off the board (`eyeDropper.ts`): which of the two it is for, or `null`.
+   * The colour becomes the next element's, or with something selected restyles it — the
+   * oracle's own two answers (`App.tsx@1118751f:3090-3150`), and the panel's.
+   */
+  let eyeDrop = $state<ColorKind | null>(null);
+  /** Where a mouse was as it began, so its swatch is there at once. A finger is nowhere. */
+  let eyeDropFrom = $state.raw<{ x: number; y: number } | null>(null);
+
+  function pickColour(kind: ColorKind): void {
+    if (!engine || presenting) return;
+    endPick();
+    stopPlayingHere();
+    openPicker = null;
+    eyeDropFrom = formFactor === "desktop" ? lastPointer : null;
+    eyeDrop = kind;
+  }
+
+  function pickedColour(color: string, target: ColorKind): void {
+    eyeDrop = null;
+    applyStyle(eyeDropPatch(target, color));
+    // The press was on the board, over a sheet that is gone now: the keys are the board's.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  setContext(BOARD_ASKS, {
+    pickColour,
+    traceOver,
+    nextPiece,
+    playInSteps,
+    untrace,
+  } satisfies BoardAsks);
 
   function copyStyles(): void {
     if (engine?.copyStyles()) notify("Copied styles.");
@@ -1379,12 +1486,16 @@
       strokeRow: panelVisible && shapeActions.strokeColor,
       backgroundRow: panelVisible && shapeActions.backgroundColor,
       fontRow: panelVisible && shapeActions.text,
+      tracing: summary.tracing.count > 0,
       target: keyTarget(event.target),
     });
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
     if (action === "copyStyles") copyStyles();
+    else if (action === "pickStroke") pickColour("stroke");
+    else if (action === "pickBackground") pickColour("background");
+    else if (action === "toggleTracing") toggleTracing();
     else if (action === "pasteStyles") pasteStyles();
     else if (action === "fontSizeUp" || action === "fontSizeDown") {
       stepFontSize(action === "fontSizeUp");
@@ -1448,9 +1559,9 @@
   // picker from the context, so the three inspectors between do not each hand it down.
   const pressOnlyCloses = (): void => engine?.pressOnlyCloses();
   setContext(CLOSING_PRESS, pressOnlyCloses);
-  setContext(INK_SHOWN, (color: string): string =>
-    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color,
-  );
+  const inkShown = (color: string): string =>
+    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color;
+  setContext(INK_SHOWN, inkShown);
 
   function pickTheme(preference: ThemePreference): void {
     themePreference = preference;
@@ -1560,6 +1671,7 @@
     imageNotice = { text, offer };
     if (typeof window === "undefined") return;
     clearTimeout(imageNoticeTimer);
+    // Longer with something to press: it is to be read, decided on and reached.
     imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
   }
 
@@ -1577,8 +1689,27 @@
       ?.querySelector(`.draw-panel [role="group"][aria-label="${DRAW_WORDS.pressure.label}"]`)
       ?.scrollIntoView({ block: "center" });
   }
+
+  /** A show begins with nothing said over it: what was said was about drawing. */
+  function clearNotice(): void {
+    clearTimeout(imageNoticeTimer);
+    imageNotice = null;
+  }
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
+
+  /** A picture file, shrunk and decoded — or `null`, with why said on the board. */
+  async function readPicture(file: File): Promise<Awaited<ReturnType<typeof readImageFile>>> {
+    // Type, then shrink, then size: see `prepareImageFile` for why the order matters.
+    const prepared = await prepareImageFile(file, downscaleImageFile);
+    if ("rejection" in prepared) {
+      notify(describeRejection(prepared.rejection));
+      return null;
+    }
+    const decoded = await readImageFile(prepared.file);
+    if (!decoded) notify(describeRejection("decode"));
+    return decoded;
+  }
 
   /**
    * Decode a file and hand it to the engine.
@@ -1589,17 +1720,8 @@
    * Returns the new element's id, or null when the file was refused.
    */
   async function placeImageFile(file: File, at: { x: number; y: number }): Promise<string | null> {
-    // Type, then shrink, then size: see `prepareImageFile` for why the order matters.
-    const prepared = await prepareImageFile(file, downscaleImageFile);
-    if ("rejection" in prepared) {
-      notify(describeRejection(prepared.rejection));
-      return null;
-    }
-    const decoded = await readImageFile(prepared.file);
-    if (!decoded) {
-      notify(describeRejection("decode"));
-      return null;
-    }
+    const decoded = await readPicture(file);
+    if (!decoded) return null;
     return (
       engine?.insertImage(
         decoded.dataUrl,
@@ -1631,6 +1753,149 @@
     }
     if (placed.length > 1) engine?.select(placed);
     if (!toolLocked) handleToolSelect("select");
+  }
+
+  /** The file picker of the tracing picture, and the scene it was opened for. */
+  let traceInput: HTMLInputElement | undefined = $state();
+  let traceInto: string | null = null;
+
+  /** "Trace over a picture…": in `frameId`, or with none in the scene she draws in. */
+  function traceOver(frameId: string | null): void {
+    traceInto = frameId;
+    traceInput?.click();
+  }
+
+  /**
+   * The picture chosen goes under the pen. The file is read as any picture's is; where it
+   * lies, how large, how faint and in which scene are the engine's (`insertUnderlay`).
+   */
+  async function onTraceChosen(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    // As in `onImageChosen`: the same file chosen again has to be a change.
+    input.value = "";
+    const into = traceInto;
+    traceInto = null;
+    if (!file) return;
+    const read = await readPicture(file);
+    if (!read || !engine) return;
+    const placed = engine.insertUnderlay(read.dataUrl, read.naturalWidth, read.naturalHeight, into);
+    if (!placed) return;
+    startTracing();
+    // Laid in a scene she is not looking at — one made for it, or the first of a board she
+    // was looking past the edge of — she is taken there.
+    if (placed.madeScene || engine.tracingFacts().scene !== placed.frameId) {
+      void flyToScene(placed.frameId);
+    }
+  }
+
+  function tracePicture(id: string): void {
+    if (engine?.setUnderlay(id, true)) startTracing();
+  }
+
+  /** An ordinary picture again, whole and in hand: what it is now in, she is told. */
+  function untrace(id: string): void {
+    stopPlayingHere();
+    handleToolSelect("select");
+    if (engine?.setUnderlay(id, false)) notify(TRACE_WORDS.ordinaryNow);
+    refreshStyle();
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  /** It is there to be drawn over: the pen is taken, and she is told what it is not in. */
+  function startTracing(): void {
+    handleToolSelect("freedraw");
+    refreshStyle();
+    notify(TRACE_WORDS.landed);
+    // Chosen from a menu that is gone, through the system's own dialog: her keys are for
+    // drawing now, Alt+T the first of them.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  function toggleTracing(): void {
+    if (!engine) return;
+    engine.setUnderlaysShown(!engine.getUnderlaysShown());
+    refreshStyle();
+  }
+
+  /** Moved and resized: the pen again, which lets go of the picture. */
+  function doneAdjusting(): void {
+    engine?.endAdjusting();
+    handleToolSelect("freedraw");
+    refreshStyle();
+    // The button that was pressed goes with the bar it was in.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  /**
+   * What she draws next begins a piece of the scene (`docs/reference/pieces.md`). The engine
+   * notes it and writes nothing, so it is said, every time; and a scene just cut in pieces
+   * that does not play in steps is offered to.
+   */
+  function nextPiece(afterPause: boolean): void {
+    if (!engine) return;
+    const { text, offer } = pieceSays(engine.nextPiece(afterPause));
+    refreshStyle();
+    notify(
+      text,
+      offer === null ? undefined : { label: PIECE_WORDS.inSteps, run: () => playInSteps(offer) },
+    );
+  }
+
+  function playInSteps(frameId: string): void {
+    runOnEngine((e) => e.playInSteps(frameId));
+    notify(PIECE_WORDS.nowInSteps);
+    // The button that was pressed goes with the notice, or the row, it was in.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  /** A line that missed the scene she is cutting is said to have, once: it looks like any
+   *  other, and is in no piece and no video. */
+  const drewOutside = $derived(summary.pieces.outside);
+  $effect(() => {
+    if (drewOutside) untrack(() => notify(PIECE_WORDS.outside));
+  });
+
+  /** Enter on the board with nothing selected: a drawing tool's, and nobody else's. */
+  function onPieceKey(afterPause: boolean): boolean {
+    if (presenting || playingHere || !isDrawingTool(tool)) return false;
+    nextPiece(afterPause);
+    return true;
+  }
+
+  /** Shows a scene whole, clear of the panel — of the one the pen just taken brings, too. */
+  async function flyToScene(frameId: string): Promise<void> {
+    await tick();
+    pathAnim?.cancel();
+    measureRoom();
+    engine?.zoomToFitScene(frameId);
+  }
+
+  /**
+   * The tracing pictures are off the board while it is presented, followed or recorded: what
+   * is shown and what is filmed are the drawing. From before a take begins, since what is on
+   * the canvas as it does is its first picture. The engine keeps them out of a play and a
+   * film by itself; a presentation and a recording are the page's to know of.
+   */
+  const tracingHushed = $derived(
+    presenting ||
+      (following && presentingPeer !== null) ||
+      (recording !== null && recording.status !== "idle"),
+  );
+  $effect.pre(() => {
+    engine?.setUnderlaysHushed(tracingHushed);
+    untrack(refreshStyle);
+  });
+
+  /** Off the board, and the board painted without them: a take's first picture is a copy of
+   *  the canvas as it stands. A page nobody is looking at paints nothing, so not for ever. */
+  async function clearTracing(): Promise<void> {
+    if (!engine || engine.tracingFacts().count === 0) return;
+    engine.setUnderlaysHushed(true);
+    const painted = new Promise<void>((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    });
+    await Promise.race([painted, new Promise<void>((done) => setTimeout(done, 200))]);
   }
 
   function viewportCentre(): { x: number; y: number } {
@@ -1928,6 +2193,19 @@
     // so this was redundant as well as harmful.
   }
 
+  /**
+   * A tool picked on the bar, whose buttons take no focus. On a board just opened nothing had
+   * it, and the next key — Enter for the next piece — went nowhere. The oracle gives its board
+   * the focus on a tool's pick too (`components/App.tsx@1118751f:6180-6182`). A field she is
+   * typing in keeps it.
+   */
+  function pickFromBar(next: DrawTool): void {
+    handleToolSelect(next);
+    const root = rootOf(chromeRoot);
+    const active = root.activeElement;
+    if (active === null || active === document.body) giveKeysBack(root);
+  }
+
   /** Returning `true` claims the gesture, so the engine does not also act on it. */
   function handleCanvasPointerDown(
     point: { x: number; y: number },
@@ -2011,22 +2289,33 @@
     if (tool === "eraser") eraserTrail.stop();
   }
 
+  /** The tool in hand is being put back, and not taken: nothing opens or shuts for it. */
+  let keepingTool = false;
+
   /**
-   * Drops the gesture the engine has open, and keeps the selection.
+   * Drops the gesture the engine has open, and keeps the tool and the selection.
    *
    * The engine's Escape is the only way to drop a gesture in progress — and it is what
    * the oracle does with a freedraw a second finger interrupts
    * (`App.tsx@1118751f:8618-8630`) — but it also clears the selection, which the
    * oracle's rule does not. So the selection is put back: a pinch is not a reason to
-   * forget what was selected.
+   * forget what was selected. Nor to put the pencil down, which Escape does with the
+   * stroke it drops: the tool is put back too, and before the selection, since taking a
+   * tool lets go of what is selected.
    */
   function cancelEngineGesture(): void {
     if (!engine) return;
+    const held = engine.getTool();
     const selected = engine.getSelectedElements().map((element) => element.id);
     // The press a second finger interrupts is no click, and the selection dropped and
     // put back below is no change of selection.
     pick = holdPick(pick);
     engine.cancelPointer();
+    if (engine.getTool() !== held) {
+      keepingTool = true;
+      engine.setTool(held);
+      keepingTool = false;
+    }
     if (selected.length > 0 && engine.getSelectedElements().length === 0) {
       engine.select(selected);
     }
@@ -2159,11 +2448,16 @@
   $effect(() => {
     const host = canvasHost;
     if (!host) return;
+    const mayOpenMenu = (): boolean => {
+      const held = engine?.getTool();
+      return held === "select" || held === "lasso";
+    };
     const controller = createTouchController({
       zoomAt: (x, y, factor) => engine?.zoomAt(x, y, factor),
       panBy: (dx, dy) => engine?.panBy(dx, dy),
       cancelGesture: cancelEngineGesture,
       openContextMenu: openCanvasMenuAt,
+      mayOpenMenu,
     });
     const point = (event: PointerEvent) => {
       const rect = host.getBoundingClientRect();
@@ -2174,7 +2468,7 @@
         pointerType: event.pointerType,
       };
     };
-    const swallow = (event: PointerEvent, result: { swallow: boolean }): void => {
+    const swallow = (event: Event, result: { swallow: boolean }): void => {
       if (!result.swallow) return;
       event.stopPropagation();
       event.preventDefault();
@@ -2196,12 +2490,22 @@
       event.stopPropagation();
       event.preventDefault();
     };
+    /** Android opens its own menu on a long press: refused as the controller's is. */
+    const onMenu = (event: MouseEvent): void => {
+      if (isRestingPress(event)) swallow(event, { swallow: !mayOpenMenu() });
+    };
+    // On the window, before the board's: the next press may be on the menu's backdrop.
+    const onAnyDown = (): void => controller.pressed();
+    window.addEventListener("pointerdown", onAnyDown, true);
+    host.addEventListener("contextmenu", onMenu, true);
     host.addEventListener("pointerdown", onDown, true);
     host.addEventListener("pointermove", onMove, true);
     host.addEventListener("pointerup", onUp, true);
     host.addEventListener("pointercancel", onUp, true);
     window.addEventListener("click", onClick, true);
     return () => {
+      window.removeEventListener("pointerdown", onAnyDown, true);
+      host.removeEventListener("contextmenu", onMenu, true);
       host.removeEventListener("pointerdown", onDown, true);
       host.removeEventListener("pointermove", onMove, true);
       host.removeEventListener("pointerup", onUp, true);
@@ -2839,8 +3143,13 @@
    */
   let playingHere = $state(false);
 
-  function playSceneHere(frameId: string): void {
+  /** When the scene played here is in sight: its clock waits for the view to get there. */
+  let hereInSight = 0;
+
+  /** `atOnce` for a voice being recorded over it: the clock is the recording's own. */
+  function playSceneHere(frameId: string, atOnce = false): void {
     if (!engine || !scenePlayer || presenting) return;
+    clearNotice();
     // Inside her press: a browser gives no sound that is asked for a frame later.
     boardVoice?.wake();
     if (playingHere) {
@@ -2852,16 +3161,20 @@
     refreshVoices();
     endPick();
     if (shownAct !== null) previewAct(null);
+    choicePreview?.stop();
     // A moment being looked at gives way to the play, which starts the scene over.
     sceneScrub?.stop();
+    hereInSight = performance.now() + (atOnce ? 0 : bringIntoSight(frameId));
     playing = [scene];
     playingHere = true;
     scenePlayer.play([scene], 0);
   }
 
   function stopPlayingHere(): void {
-    // A moment looked at from the slider is let go by the same things a play is.
+    // A moment looked at from the slider is let go by the same things a play is, and so
+    // is a choice shown on the drawing.
     sceneScrub?.stop();
+    choicePreview?.stop();
     boardVoice?.player.stop();
     if (!playingHere) return;
     playingHere = false;
@@ -2894,6 +3207,7 @@
     }
     endPick();
     if (shownAct !== null) previewAct(null);
+    choicePreview?.stop();
     sceneScrub.to(frameId, tMs);
   }
 
@@ -2903,7 +3217,7 @@
    *
    * The engine writes nothing while a scene is played, so a scene played from the Animate
    * section goes first — unless the write is one of **how a thing keeps moving**
-   * (`playOn`, a Moves row of `AnimateRows.svelte`): then the show steps aside for the
+   * (`playOn`, a motion's row of `AnimateRows.svelte`): then the show steps aside for the
    * write and plays on with the change in it (`scenePlayer.ts` › `aside`). A motion is
    * only ever seen in a show; a pick that ended the show left nothing to see the pick by.
    */
@@ -2924,6 +3238,7 @@
     if (!engine || !scenePlayer) return;
     // The player gets its own scenes ready, two at a time.
     wholeStep?.cancel();
+    clearNotice();
     boardVoice?.wake();
     refreshVoices();
     const scenes = scenesToPlay(slides, engine.scenePlan());
@@ -3089,6 +3404,7 @@
     if (!presenting) await enterPresent({ quietly: true });
     scenePlayer?.stop();
     wholeStep?.cancel();
+    choicePreview?.forget();
     presentAnim?.cancel();
     // A picture still waiting for its plan would be scribbled in on this machine and
     // drawn along its lines on the next, and a text whose face has not come would be in
@@ -3211,7 +3527,10 @@
     openPath();
   }
 
-  /** A sentence changed in the Script section: the engine works its scene's length out. */
+  /**
+   * A sentence changed in the Script section: the engine works its scene's length out, and
+   * its name follows while it is still the one the old sentence gave it (`reworded.ts`).
+   */
   function setSceneNote(frameId: string, note: string): void {
     if (!engine) return;
     if (sayHeld(frameId)) {
@@ -3220,7 +3539,10 @@
     }
     heldNotes.drop(frameId);
     stopPlayingHere();
-    engine.setSceneNote(frameId, note, wordsIn(note));
+    const was: Reworded = frameOf(frameId) ?? {};
+    const after = engine.setSceneNote(frameId, note, wordsIn(note), followingName(was, note));
+    const told = rewordedNotice(was, after, VIDEO_WORDS.kept);
+    if (told) notify(told);
     refreshStyle();
     refreshPathStops();
   }
@@ -3228,10 +3550,15 @@
   /** Sentences typed for a scene someone else holds, for when they let go. */
   const heldNotes = new HeldNotes();
 
-  /** The sentence of scene `frameId`; `undefined` when there is no such scene. */
+  /** The scene `frameId` as it is on the board; `undefined` when there is no such scene. */
+  function frameOf(frameId: string): Reworded | undefined {
+    const all = currentSlideElements() as (SlideElement & Reworded)[];
+    return all.find((element) => element.id === frameId && !element.isDeleted);
+  }
+
+  /** Its sentence, "" when it has none. */
   function noteOf(frameId: string): string | undefined {
-    const all = currentSlideElements() as (SlideElement & { scene?: { note?: string } })[];
-    const frame = all.find((element) => element.id === frameId && !element.isDeleted);
+    const frame = frameOf(frameId);
     return frame && (frame.scene?.note ?? "");
   }
 
@@ -3277,7 +3604,9 @@
   /** `quietly`: only the chrome leaves — for a video being made, which nobody presents. */
   async function enterPresent({ quietly = false } = {}): Promise<void> {
     if (!engine || presenting) return;
+    clearNotice();
     endPick();
+    eyeDrop = null;
     stopPlayingHere();
     if (following) {
       following = false;
@@ -3406,6 +3735,12 @@
    * set (`docs/reference/shortcuts.md`).
    */
   function onPickKeydown(event: KeyboardEvent): boolean {
+    if (event.key === "Escape" && eyeDrop !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      eyeDrop = null;
+      return true;
+    }
     if (event.key !== "Escape" || (pick.picking === null && !playingHere && scrubbed === null)) {
       return false;
     }
@@ -3486,6 +3821,7 @@
       canvas: () => canvasHost?.querySelector("canvas") ?? null,
       slug: () => slug,
       title: () => title,
+      clearBoard: clearTracing,
       onChange: (state) => (recording = state),
     });
     void recordingSession.load();
@@ -3529,7 +3865,7 @@
       onNotYet: () => (voicesRead = ""),
       prompt: (frameId) => {
         stopPlayingHere();
-        playSceneHere(frameId);
+        playSceneHere(frameId, true);
       },
       unprompt: stopPlayingHere,
       onChange: onVoiceState,
@@ -3543,9 +3879,11 @@
       raf: (run) => requestAnimationFrame(run),
       caf: (handle) => cancelAnimationFrame(handle),
       goTo: (index, cut, landed) => {
-        // Played where it is: the camera stays, and the scene's clock starts at once.
+        // Played where it is: the camera stays, unless something covers the scene.
         if (playingHere) {
-          landed();
+          const wait = hereInSight - performance.now();
+          if (wait > 0) setTimeout(landed, wait);
+          else landed();
           return;
         }
         const frameId = playing[index]?.frameId;
@@ -3569,6 +3907,13 @@
       release: () => engine?.clearPlayback(),
       raf: (run) => requestAnimationFrame(run),
       caf: (handle) => cancelAnimationFrame(handle),
+    });
+    choicePreview = boardPreview({
+      engine: () => engine,
+      frameId: () => (summary.enter ? sceneToPlay(summary.enter.scene) : null),
+      measureRoom,
+      lessMotion: prefersReducedMotion,
+      onChange: (state) => (previewing = state),
     });
     sceneScrub = new SceneScrub({
       ready: sceneWhole,
@@ -3864,6 +4209,12 @@
       // What a width counts goes by the scene in view until something has been made
       // (`selectionStyle().widthUnit`), and a pan is no scene change.
       styleRevision = engine?.styleRevision() ?? 0;
+      if (
+        (summary.tracing.count > 0 || shapeActions.nextPiece) &&
+        engine?.tracingFacts().scene !== summary.tracing.scene
+      ) {
+        tracingLooks += 1;
+      }
       // An `<iframe>` is a real element over the canvas; it has to keep up with the
       // rectangle drawn under it or it slides away as soon as anyone pans.
       refreshEmbedFrames();
@@ -4154,6 +4505,10 @@
     openExport: () => (showExport = true),
     openTemplates: () => (showTemplates = true),
     openVideo: () => (showVideo = true),
+    traceOver: () => traceOver(null),
+    toggleTracing: summary.tracing.count > 0 ? toggleTracing : null,
+    pickColour,
+    nextPiece: shapeActions.nextPiece ? nextPiece : null,
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
@@ -4192,8 +4547,7 @@
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
-    if (onPickKeydown(e)) return;
-    if (fieldDone(e)) return;
+    if (onPickKeydown(e) || fieldDone(e) || onChoiceKeydown(e)) return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
@@ -4253,6 +4607,7 @@
             onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
             onOpenVideo={() => (showVideo = true)}
+            onTraceOver={() => traceOver(null)}
             onOpenShare={collaboration ? openShare : undefined}
             onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
@@ -4335,8 +4690,9 @@
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;
-        showLookOf(next);
+        if (!keepingTool) showLookOf(next);
         endPick();
+        eyeDrop = null;
         // The arrow key again keeps the tool and moves the next arrow's type.
         refreshStyle();
         if (next === "image") openImagePicker();
@@ -4352,6 +4708,7 @@
         if (pick.picking === null) pickReturn = null;
         shownAct = null;
         stopPlayingHere();
+        choicePreview?.forget();
         refreshStyle();
         refreshVoices();
         claimSelected(ids);
@@ -4360,14 +4717,19 @@
       }}
       onNotice={(notice) => {
         const offer = NOTICE_OFFER[notice];
-        notify(NOTICE_TEXT[notice], offer ? { label: offer, run: () => void showPenRows() } : undefined);
+        notify(
+          NOTICE_TEXT[notice],
+          offer ? { label: offer, run: () => void showPenRows() } : undefined,
+        );
         // The one notice of a row that changed by itself: shown changed, and kept, so the
         // next visit is not told again.
         if (notice === "pen-follows-pressure") {
           keepPen({ pressure: "variable" });
-          refreshStyle();
         }
+        // What it is about may be a row's to show, with nothing changed on the board.
+        refreshStyle();
       }}
+      onNextPiece={onPieceKey}
       onRequestTextEdit={(request) => {
         endPick();
         textEdit = request;
@@ -4385,6 +4747,8 @@
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
+        const inHand = engine.tracingFacts().adjusting;
+        const traced = kind === "canvas" ? engine.underlayAt(point.x, point.y) : inHand;
         menu = {
           x: point.x,
           y: point.y,
@@ -4397,6 +4761,7 @@
                   engine.selectionIsGroup(),
                   engine.selectionStyle(),
                 ),
+          tracing: traced === null ? null : { id: traced, inHand: traced === inHand },
           // The board menu's "Unlock all", on its oracle's predicate: nothing selected and
           // something locked (`actionElementLock.ts@1118751f:166-171`).
           unlockAll: kind === "canvas" && engine.canUnlockAll(),
@@ -4502,6 +4867,43 @@
     onchange={onImageChosen}
     oncancel={onImagePickerCancelled}
   />
+  <!-- Opened by the buttons that are named for it, and nothing to land on or hear of itself. -->
+  <input
+    bind:this={traceInput}
+    class="sr-only"
+    type="file"
+    accept={IMAGE_ACCEPT}
+    tabindex="-1"
+    aria-hidden="true"
+    onchange={onTraceChosen}
+  />
+
+  {#if eyeDrop && engine && canvasHost}
+    <EyeDropper
+      {engine}
+      canvas={canvasHost}
+      kind={eyeDrop}
+      from={eyeDropFrom}
+      shown={inkShown}
+      onPick={pickedColour}
+      onCancel={() => (eyeDrop = null)}
+    />
+    <PickHint
+      text={formFactor === "desktop"
+        ? EYE_DROP_WORDS.hint.mouse[eyeDrop]
+        : EYE_DROP_WORDS.hint.touch}
+      lower={formFactor === "phone" || presentingPeer !== null}
+      leave={formFactor === "desktop" ? undefined : EYE_DROP_WORDS.cancel}
+      onLeave={() => (eyeDrop = null)}
+    />
+  {:else if summary.tracing.adjusting && !presenting}
+    <PickHint
+      text={TRACE_WORDS.adjusting}
+      lower={formFactor === "phone" || presentingPeer !== null}
+      leave={TRACE_WORDS.done}
+      onLeave={doneAdjusting}
+    />
+  {/if}
 
   <!--
     Live pages, over the canvas. Each is laid out at its size on the board and scaled
@@ -4558,7 +4960,7 @@
   {/each}
 
   {#if imageNotice}
-    <p class="image-notice" class:offers={imageNotice.offer} role="status">
+    <p class="image-notice" role="status">
       {imageNotice.text}
       {#if imageNotice.offer}
         <button
@@ -4639,20 +5041,21 @@
     layout exists to replace (`MobileToolbar.tsx@1118751f`), and a second set of
     controls under the same finger is worse than none.
 
-    The strip appears when a shape is selected or a drawing tool is in hand, the
-    oracle's own rule (`shouldRenderSelectedShapeActions`, the same predicate the
-    desktop's panel uses — `shapeActions.visible`); with neither, there is nothing
-    for it to act on.
+    The strip has the style rows when a shape is selected or a drawing tool is in hand,
+    the oracle's own rule (`shouldRenderSelectedShapeActions`, the same predicate the
+    desktop's panel uses — `shapeActions.visible`). With neither it has undo and redo
+    alone, which are always on the screen: under the board panel, which covers that end
+    of the strip, they are in the panel's head.
   -->
   {#if !presenting && formFactor === "phone"}
     <div class="mobile-dock" data-viewport-ui="bottom">
       <!-- Over the strip and not over the button: what the strip has stays in reach. -->
       {@render eraserMenu()}
       <!-- Not once the tab has stopped: it holds its own sheet open, out of reach. -->
-      {#if shapeActions.visible && !stopped}
+      {#if (shapeActions.visible || !boardShown) && !stopped}
         <DrawMobileActions
           {summary}
-          can={shapeActions}
+          can={shapeActions.visible ? shapeActions : null}
           {engine}
           themeMode={picksMode}
           onApply={applyStyle}
@@ -4664,7 +5067,7 @@
           onCover={showSelectionBeside}
         />
       {/if}
-      <DrawMobileToolbar active={tool} eraser={eraserButton} onSelect={handleToolSelect} />
+      <DrawMobileToolbar active={tool} eraser={eraserButton} onSelect={pickFromBar} />
     </div>
   {/if}
 
@@ -4675,7 +5078,7 @@
       {zenMode}
       eraser={eraserButton}
       {eraserMenu}
-      onSelect={handleToolSelect}
+      onSelect={pickFromBar}
       onWidth={(width) => (toolbarWidth = width)}
       onToggleToolLock={() => {
         if (!engine) return;
@@ -4723,7 +5126,7 @@
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
         {boardRoll}
-          onSmoothing={handleSmoothing}
+        onSmoothing={handleSmoothing}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onFold={foldSections}
@@ -4734,6 +5137,9 @@
         onNewVideo={() => (showVideo = true)}
         onTab={pickPanelTab}
         onCloseBoard={() => (showPath = false)}
+        onHistory={formFactor === "phone"
+          ? (step) => runOnEngine((e) => (step === "undo" ? e.undo() : e.redo()))
+          : undefined}
         stops={pathStops}
         onVisitStop={visitStop}
         onReorderStops={reorderPath}
@@ -4743,6 +5149,7 @@
         onPick={togglePick}
         {shownAct}
         onPreviewAct={previewAct}
+        preview={previewHost}
         {scenePlay}
         voice={voiceHost}
         voiceSharedCap={browser ? MAX_DRAWING_BYTES : null}
@@ -4955,6 +5362,9 @@
       onCopyToClipboard={(format) => void copyToClipboard(format)}
       onFit={zoomToFit}
       onOpenBoard={openPath}
+      onTracePicture={tracePicture}
+      onUntrace={untrace}
+      onDoneTracing={doneAdjusting}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };

@@ -64,7 +64,7 @@ and zooming in to draw a detail does not thin its line in the film.
   of a board from before shows 8, or 5.3, and none of the three may be pressed. Its stored
   width is as it was.
 - **What the Width and Font size rows' words say.** For the next thing, by the **drawing scene**
-  (`drawing_scene`): the scene the last thing she made landed in; before she has made
+  (`counting_scene`): the scene the last thing she made landed in; before she has made
   anything, the one that holds the middle of the view. For a selection, "px in the video"
   only for what is at the scale of the scene it is in: something dragged in from the board
   is not.

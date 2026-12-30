@@ -45,6 +45,10 @@ describe("tabletActionPlan", () => {
     motionAmount: true,
     motionTogether: true,
     scene: true,
+    tracing: false,
+    nextPiece: false,
+    piecePause: false,
+    pieceOf: false,
   };
 
   const rectangle: ShapeActions = {
@@ -60,6 +64,20 @@ describe("tabletActionPlan", () => {
     figureSides: false,
     figureRatio: false,
   };
+
+  it("has the tracing picture's Show and Hide as a button of the column, not in a popover", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, tracing: true };
+    expect(tabletActionPlan(pen, false)).toContain("tracing");
+    expect(tabletActionPlan({ ...pen, tracing: false }, false)).not.toContain("tracing");
+  });
+
+  it("has the next piece's two buttons in the column and its pause beside them, always", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, nextPiece: true };
+    const plan = tabletActionPlan(pen, false);
+    expect(plan).toEqual(expect.arrayContaining(["next piece", "paused piece", "piece pause"]));
+    // Nothing in the column moves when the pause can be set.
+    expect(tabletActionPlan({ ...pen, piecePause: true }, false)).toEqual(plan);
+  });
 
   it("shows the controls a selection has, in the oracle's order", () => {
     expect(tabletActionPlan(fullyCapable, true)).toEqual([

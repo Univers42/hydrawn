@@ -71,3 +71,11 @@ export function measureViewportOffsets(root: ParentNode, canvas: Element): Viewp
   }));
   return viewportOffsets(canvas.getBoundingClientRect(), surfaces);
 }
+
+/**
+ * Where a phone's sheet leaves room: over it, and beside it on a phone held on its side,
+ * where nothing worth looking at fits between the header and the sheet.
+ */
+export function sheetDock(width: number, height: number): "bottom" | "side" {
+  return width > height ? "side" : "bottom";
+}

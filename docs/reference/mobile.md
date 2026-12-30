@@ -104,10 +104,24 @@ reachable: only the second button's slot goes.
 
 The strip appears when a shape is selected or a drawing tool is in hand — the oracle's own
 rule (`shouldRenderSelectedShapeActions`, the same predicate the desktop's panel uses, and
-`shapeActions.visible` here). With neither, there is nothing for it to act on, and the
-dock is the tool bar alone. With a drawing tool in hand and nothing selected, the two
+`shapeActions.visible` here). With neither, there is nothing for it to act on, and it
+holds undo and redo alone ("Undo and redo"). With a drawing tool in hand and nothing selected, the two
 colour rows act on the _next_ shape — the engine's own next style, the way Excalidraw's
 canvas properties work — so a thumb can pick a look before it draws one.
+
+### Undo and redo
+
+**DESIGN, ours** (2026-12-30) — undo and redo are **always one tap away**, whatever is in
+hand and whether or not anything is selected. The oracle's strip, which holds them, is not
+there with nothing to style; ours then holds these two alone, at the right, where they
+always are (`mobileActions.ts` › `EMPTY_STRIP`). The eraser is the tool whose last act is
+taken back the most, and undoing it took three taps: another tool, Undo, the eraser again.
+Neither changes the tool.
+
+The board panel covers the strip, so it has the two in its own head, beside its close
+button (`DrawInspector.svelte` › `onHistory`, given on a phone alone), and that row stays
+where it is however far the panel is rolled. Their names are in
+`historyWords.ts`.
 
 **The eraser's menu** (`EraserMenu.svelte`) opens over the strip and the bar, as wide as the
 bar, from a tap on the eraser or a finger held on it and slid up to a row. It is a child of
@@ -130,31 +144,31 @@ The rows are **the desktop's own components**, mounted and not written again:
 of `ShapeActionRows.svelte`. So a row writes the same field through the same engine call
 on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The panel").
 
-| the desktop's Animate section                               | on a phone and a tablet                                 |
-| ----------------------------------------------------------- | ------------------------------------------------------- |
-| Presets                                                     | the same                                                |
-| Enter, Start, Speed                                         | the same                                                |
-| Order (a picture drawn in along its own lines)              | the same, and the line under it saying how it is drawn  |
-| From (an Uncover's side), Stays and its seconds             | the same                                                |
-| Joint: place, move, a joint along it, remove, pin, unpin    | the same, by a tap on the board (below)                 |
-| Trails behind                                               | the same                                                |
-| Moves, Pace, Amount, Bends, as one, only while going        | the **first** motion's                                  |
-| "+ It also…", "On the other beat"                           | not shown; a line says how many more ways it moves      |
-| an act: After, over, Turn, Point it at, Move it to, Remove  | the same, with the slider                               |
-| an act: the Move numbers, Size, Seen, a bounce              | not shown                                               |
-| "Reach for…", "Again and again, every"                      | not shown                                               |
-| "Play this scene", and its slider                           | the same, first in the sheet and in the popover         |
-| Scene: how long it lasts, and what from                     | the same                                                |
-| Scene: Stays for, Then, Shows                               | the same three; the flipbook buttons stay the desktop's |
-| Scene: Rhythm, a step's pictures, Everything here enters as | the same                                                |
+| the desktop's Animate section                                           | on a phone and a tablet                                 |
+| ----------------------------------------------------------------------- | ------------------------------------------------------- |
+| Ready-made                                                              | the same                                                |
+| How it appears, Start, Speed                                            | the same                                                |
+| Order (a picture drawn in along its own lines)                          | the same, and the line under it saying how it is drawn  |
+| From (the side it is uncovered from), How long it stays and its seconds | the same                                                |
+| Where it turns: choose, move, another along it, remove, attach, detach  | the same, by a tap on the board (below)                 |
+| Trails behind                                                           | the same                                                |
+| How it moves, Speed, Amount, Bends, as one, only while going            | the **first** motion's                                  |
+| "+ It also…", "On the other beat"                                       | not shown; a line says how many more ways it moves      |
+| a gesture: After, over, Turn, Point it at, Move it to, Remove           | the same, with the slider                               |
+| a gesture: the Move numbers, Size, Seen, a bounce                       | not shown                                               |
+| "Reach for…", "Again and again, every"                                  | not shown                                               |
+| "Play this scene", and its slider                                       | the same, first in the sheet and in the popover         |
+| Scene: how long it lasts, and what from                                 | the same                                                |
+| Scene: Stays for, To go to the next scene, Shows what it holds          | the same three; the flipbook buttons stay the desktop's |
+| Scene: Rhythm, a step's pictures, Everything here appears               | the same                                                |
 
-**The rows of a cut-out film are all here** (`playback.md` › "Cut in, in pieces,
+**The rows of a cut-out film are all here** (`playback.md` › "Cut in, bit by bit,
 uncovered", "The rhythm", "Things that leave"; a fresh design of 2026-12-29). They are
-rows of the two shared components, so nothing was written for a small screen: Enter has
-its three more choices, From shows under it for an Uncover alone, and Stays sits under
-Speed with its seconds on a line of their own — beside the two choices they broke "For a
-while" in two on a tablet's popover and a desktop's panel alike. The Scene rows gain
-Rhythm, the pictures a step lasts when it is in steps, and "Everything here enters as";
+rows of the two shared components, so nothing was written for a small screen: "How it
+appears" has its three more choices, From shows under it for a thing Uncovered alone, and
+"How long it stays" sits under Speed with its seconds on a line of their own, under the
+choice they belong to. The Scene rows gain
+Rhythm, the pictures a step lasts when it is in steps, and "Everything here appears";
 a scene whose things are all there at once shows none of the three.
 
 **What is not shown is not touched.** A second motion, a size, a bounce or a cycle set on
@@ -162,10 +176,25 @@ a wider screen is kept as it is: the first row writes motion 0 with `setMotionAt
 **Bends** and its "Only while it is going somewhere" included, each one argument of that
 call with the rest left — and an act's fields are a patch. The beat of a motion, which
 has no box here, is kept through both. The one thing that removes what is not shown is the first row's
-**Still**, which is no motion at all, and a preset, which says what all of it is.
+**Stays still**, which is no motion at all, and a preset, which says what all of it is.
 
-**A place on the board is a tap.** "Place its joint", "Move the joint", "Add a joint
-along it…", "Pin it to…", "Point it at…" and "Move it to…" ask for the next tap on the
+**The scene stays in sight.** As the Animate or the Scene sheet opens, the scene its rows
+speak of — or the thing itself, when it is in none — is brought whole to what is left of the
+board: under the header and **above the sheet**; **beside it** on a phone held on its side,
+where nothing fits above it (`viewportOffsets.ts` › `sheetDock`); at the right of the
+tablet's popover. It eases there, jumps for somebody who asked for less motion, and does
+not move when it is in sight already. Shutting the sheet leaves the view where it is. The
+engine does it (`showInRoom`), told what is covered by what carries `data-viewport-ui`: the
+phone's header and sheet and the tablet's popover do, so a fit of the view on a phone
+(Shift+1, Shift+2) keeps clear of the header too.
+
+**A tap on a choice keeps it, and it plays once on the drawing** (`playback.md` › "Seen
+before it is kept"), with Undo beside it. There is no seeing before keeping under a finger;
+a tablet with a mouse or a keyboard has both, as the desktop does. The line and its two
+buttons are in letters of 14 pixels.
+
+**A place on the board is a tap.** "Choose it", "Move it", "Add another
+along it…", "Attach it to…", "Point it at…" and "Move it to…" ask for the next tap on the
 board, as they ask
 the desktop for a click (`canvasPick.ts`):
 
@@ -207,11 +236,11 @@ Known limits:
 - **One motion, an act's turn and where it goes.** A second and third motion, an act's
   travel typed as numbers, its size and bounce, a limb reaching and acts that start over
   need a desktop to set, and are only kept here. A walk needs none of them: the body's
-  act is moved by a tap, and each leg is one motion — the presets Walk and Walk, other
-  foot.
-- **The sheet is over the board while a scene plays from it.** Play this scene and its
-  slider are in the sheet, which covers the lower third of a phone: what is played is seen
-  above it, and a scene that lies under the sheet has to be brought up first.
+  act is moved by a tap, and each leg is one motion — the ready-made Walks and Walks,
+  other leg.
+- **What is brought into sight is small.** Half a phone is the sheet's: a scene as wide as
+  the screen is seen whole above it, and a tall one smaller. On a phone 667 wide on its
+  side the room beside the sheet is about 120 pixels.
 - **The lines that say why are here too**: under "Only while it is going somewhere" when
   nothing ever takes the thing anywhere, under the presets when a leg's motion is on
   several things, and the notice for a tap of "Move it to…" outside the scene — each the
@@ -316,12 +345,12 @@ button is a scroll away.
 `zoomAt` and the pan through `panBy`, so the camera is moved the way a mouse moves it
 and the board's own zoom-to-fit and follow-the-presenter keep working.
 
-| gesture                | what happens                                                                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| one finger             | the board's own: draw, select, erase, move                                                                                               |
-| two fingers, moving    | the centre's travel pans, twice over (the oracle's multiplier, `App.tsx@1118751f:9160-9212`)                                             |
-| two fingers, spreading | the distance ratio zooms at the fingers' centre                                                                                          |
-| a finger at rest       | after 500ms it opens the canvas menu where it rests (`maybeOpenContextMenuAfterPointerDownOnTouchDevices`, `App.tsx@1118751f:9093-9110`) |
+| gesture                | what happens                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| one finger             | the board's own: draw, select, erase, move                                                                                                                                                                                     |
+| two fingers, moving    | the centre's travel pans, twice over (the oracle's multiplier, `App.tsx@1118751f:9160-9212`)                                                                                                                                   |
+| two fingers, spreading | the distance ratio zooms at the fingers' centre                                                                                                                                                                                |
+| a finger at rest       | with Select or the lasso in hand, after 500ms it opens the canvas menu where it rests; with any other tool nothing, however long it rests (`maybeOpenContextMenuAfterPointerDownOnTouchDevices`, `App.tsx@1118751f:9093-9110`) |
 
 The listeners sit on the **capture** phase of the canvas host, so a touch the gesture
 claims is stopped before the engine's own pointer handling sees it: the board draws
@@ -333,7 +362,18 @@ does (`App.tsx@1118751f:8618-8630`), but the _engine_ decides what to drop: the 
 surrogate-reports the arrival and the engine's own Escape-equivalent throws the gesture
 away. That is wider than the oracle's rule, which keeps a stroke of ten points or more,
 and it also clears the selection — the engine's Escape does — so the selection is put
-back afterwards. A pinch is not a reason to forget what was selected.
+back afterwards. A pinch is not a reason to forget what was selected. **Nor is it a reason
+to put the pen down**: the engine's Escape goes back to Select too, so the tool that was in
+hand is taken again at once (`DrawSurface.svelte` › `cancelEngineGesture`, `keepingTool`,
+which keeps the change from being read as one of hers). Two fingers to see closer, and the
+next stroke is a stroke.
+
+**A slow start is a stroke.** The long press is for a tool that selects (`mayOpenMenu`): a
+finger that rests before it draws, writes or rubs out opens no menu, as in the oracle, whose
+menu refuses a touch then (`App.tsx@1118751f:13264-13273`). Android sends a `contextmenu` of
+its own for a finger at rest, whatever this module does, and it is refused in the same place
+(`isRestingPress`); a mouse's right button and a pen's side button still open the menu with
+any tool.
 
 **DESIGN** — the long press's menu is the board's own menu: a synthetic `contextmenu`
 event on the canvas, which the engine's pointer input turns into a hit test, a selection
@@ -343,8 +383,9 @@ menu, with its own rows and its own drift from the oracle's.
 **VERIFIED** — the long press's lift produces a click, and the menu is under the finger
 by then: the click lands on the menu's own backdrop and closes the menu the press had
 just opened. The click cannot be prevented at the source (the press was not, and the
-engine needs it), so the controller claims it (`consumeClick`) and the caller swallows it
-on the window's capture phase.
+engine needs it), so the controller claims it (`consumeClick`) and the caller swallows it on the window's capture phase. The claim lapses at the next press, on the board or off it
+(`pressed`): not every lift makes a click, and a claim nobody had used took the tap that was
+to shut the menu.
 
 ### A tap straight after a drag
 
@@ -426,6 +467,23 @@ on a tablet.
 top bar has one (see below). The oracle puts it under the menu button, beside the tool
 bar; here the tool bar's row is above it, so the column is below both.
 
+### The tracing picture
+
+While the pen is held and the scene she draws in has a tracing picture, the column and the
+phone's dock each have one more button, which shows or hides it: `TracingToggle.svelte`, a
+press and not a popover. The tablet's Shape properties popover and the phone's Opacity sheet
+have the rest of its rows, under the pen's own Opacity: move or resize, make it ordinary,
+remove, and on the tablet alone its Strength ([`tracing.md`](tracing.md)).
+
+### The next piece
+
+While a drawing tool is held and there is a scene to draw in, two more: the next piece, and
+the next after a pause (`PieceButton.svelte`), each a press and not a popover, because a hand
+on glass has no Enter. A third opens the pause before the piece she is on, to be typed or
+dragged, and the offer to play the scene in steps. It is there from the first and disabled
+until there are two pieces, so that no button moves under a finger
+([`pieces.md`](pieces.md)).
+
 ## The tablet's top bar
 
 **DESIGN** — the call the oracle cannot make for us: its top bar holds the menu, the
@@ -492,8 +550,9 @@ desktop has always had.
 bars do not overlap, a rectangle drawn by touch is never covered by chrome, the style
 strip changes a stroke colour, a pinch zooms and a two-finger drag pans and neither
 draws, a tool tapped straight after a quick drag is taken at the first tap (and Undo
-after a stroke undoes it), every dialog and menu fits 360px, and the long press opens
-the canvas menu. The
+after a stroke undoes it), two fingers and a slow start leave the pen and the eraser
+in hand and the stroke whole, a wrong erase is taken back without changing tool, every dialog and menu fits 360px, and the long press opens
+the canvas menu with Select. The gestures of a hand are `e2e/hands.ts`, shared with the tablet. The
 touch goes through CDP's own input pipeline, so the page sees the same PointerEvents a
 real finger produces — a failure means the layout or the input handling changed, never
 the viewport or the data. And the Animate and Scene sheets: each row tapped writes its
@@ -505,9 +564,9 @@ and nothing drawn; Cancel leaves with nothing done; an act is pointed by a tap; 
 motion's Bends and "Only while it is going somewhere" write `stiff` and `going` and leave
 the second motion as it was; an act is moved by a tap, the bar saying "Tap where it
 goes", and the leg is painted where it went with the sheet shut; a frame's
-hold and transition are set; an Uncover's side and how long a thing stays are tapped and
-typed in the Animate sheet, and a scene's rhythm, its step and what everything in it
-enters as in the Scene sheet; and at 360px no row runs past the sheet.
+hold and transition are set; the side a thing is uncovered from and how long a thing stays are tapped and
+typed in the Animate sheet, and a scene's rhythm, its step and how everything in it
+appears in the Scene sheet; and at 360px no row runs past the sheet.
 `e2e/newVideo.spec.ts` holds the video flow on a phone and a tablet: the dialog inside the
 screen with nothing running past its side, the scenes made, the strip in the board tab
 with no step cut short, and Play with its slider first in a scene's sheet and popover.
@@ -519,8 +578,8 @@ the column's popover reaches the shape. At 820×1180 by touch: the Animate popov
 write their fields, a group is set to move as one, the popover with every row in it is
 still on the screen, a joint is placed by a tap, the first motion's Bends and going box
 write their two fields, an act is moved by a tap and shown where it went, a frame's
-Scene popover sets its hold, and the rows of a cut-out film write theirs — an Uncover's
-side, a stay shown to the hundredth, a scene's rhythm and entrance — with the popover
+Scene popover sets its hold, and the rows of a cut-out film write theirs — the side a thing is
+uncovered from, a stay shown to the hundredth, a scene's rhythm and entrance — with the popover
 still on the screen. At 1280×800 the desktop's own chrome is exactly
 as it was: the full inspector, where it was, and the tool bar centred in the header's
 row.
