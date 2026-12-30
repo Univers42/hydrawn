@@ -342,6 +342,54 @@ describe("animateCamera", () => {
     animation.cancel();
     expect(clock.pending).toBe(false);
   });
+
+  // What focus mode comes back to when Enter is pressed during the way back: the camera
+  // it was going to, not the one it had got to — and not one she has since left.
+  describe("heading()", () => {
+    const to = { x: 100, y: 0, scale: 1 };
+    function easing(clock = fakeClock()) {
+      const engine = fakeEngine({ x: 0, y: 0, scale: 1 });
+      const animation = animateCamera(engine.camera, to, (c) => engine.apply(c), {
+        durationMs: 400,
+        source: engine,
+        ...clock,
+      });
+      return { clock, engine, animation };
+    }
+
+    it("is the end of the ease from its first frame to its last, and nothing once landed", () => {
+      const { clock, engine, animation } = easing();
+      expect(animation.heading()).toEqual(to);
+      clock.tick(200);
+      expect(engine.camera).not.toEqual(to);
+      expect(animation.heading()).toEqual(to);
+      clock.tick(200);
+      expect(engine.camera).toEqual(to);
+      expect(animation.heading()).toBeNull();
+    });
+
+    it("is nothing the moment something else has the camera, before the next frame says so", () => {
+      const panned = easing();
+      panned.clock.tick(100);
+      panned.engine.apply({ x: -50, y: 0, scale: 1 });
+      expect(panned.animation.heading()).toBeNull();
+
+      const fitted = easing();
+      fitted.clock.tick(100);
+      fitted.engine.cameraTarget = { x: 10, y: 10, scale: 0.5 };
+      expect(fitted.animation.heading()).toBeNull();
+    });
+
+    it("is nothing once cancelled, and nothing for a jump", () => {
+      const { clock, animation } = easing();
+      clock.tick(100);
+      animation.cancel();
+      expect(animation.heading()).toBeNull();
+
+      const from = { x: 0, y: 0, scale: 1 };
+      expect(animateCamera(from, to, () => {}, { reducedMotion: true }).heading()).toBeNull();
+    });
+  });
 });
 
 describe("flight", () => {

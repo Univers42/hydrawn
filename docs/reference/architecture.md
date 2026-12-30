@@ -275,6 +275,40 @@ starts. A few lines in `apps/web/src/app.html` notice that — the start could n
 nothing is on the page — say so, and load the page again up to six times. They do nothing once
 anything has been drawn on the page (`e2e/public/beforeItsFiles.spec.ts`).
 
+The file missing can also be a page's own, asked for by a start that was there — just after a
+release, or in a tab left open across one. SvelteKit catches that one and shows "500 Internal
+Error" for good (Safari, 2026-12-30). So `hooks.client.ts` › `handleError` asks the same lines
+to look again (`lib/host/startAgain.ts`), and its message is the sentence shown. It asks only
+for a page somebody is waiting for: the first one of a load, or one a link was followed to. A
+link the pointer rests on is fetched ahead and reported the same way, and a board that works
+is not reloaded for it; nor is anything reloaded with no network, or for an address that is
+no page. Where the root layout's file is the one missing, nothing of the app can be drawn and
+SvelteKit puts `src/error.html` in the page's place: it carries that sentence and a link, and
+no number. Any other error of a page is `routes/+error.svelte`: words, and a button to load
+it again.
+
+The looks are counted in the tab, and what ends the count is time, not a page that opened:
+`/` has its bar on the page before the drawing it goes on to is asked for, so "something is
+on the page" is no start.
+
+A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had
+fetched ahead: it gets back the page it was handed in the file's place, for as long as the
+tab lives, and used up every look on a file that was there by the second one. So the page's
+scripts are fetched afresh first (`cache: "reload"`) and the reload follows. And a page that
+is up asks the site for itself before it looks again: a network that is not there misses
+files too, whatever the browser says of it, and a reload would then leave nothing.
+`error.html`'s link loads the page as it stands — a link to "" would drop what follows the
+`#`, which for a shared drawing is its key.
+
+After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
+turns the deploy job red when the board does not come up, or showed an error on the way
+(`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
+is a release that is live.
+
+Not covered by any of this: a stylesheet answered with the page, which leaves the app up and
+unstyled until somebody reloads it; and what a board fetches only when asked (the Mermaid
+parser, the AI link), which in a tab left open across a release fails where it is used.
+
 Every toolbar entry in `tools.ts` is typed `DrawTool`, the engine's own union — the sticky
 note included, which the engine owns now — so the toolbar cannot offer a tool `setTool` does
 not accept.

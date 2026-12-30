@@ -12,19 +12,36 @@
     <!-- For a few seconds after a release the page can be there before its files are, and a
          file that is not there yet is answered with this page: the app never starts and the
          window stays white. So a page that could not load its own start looks again, a few
-         times, and says so. Once anything is on the page this does nothing
+         times, and says so. Once anything is on the page this does nothing — unless the app
+         asks, having started and then missed the file of a page it was going to
+         (`hooks.client.ts`): what it would show then is "500 Internal Error", for good
          (docs/reference/architecture.md › "A page before its files"). -->
     <script>
       (() => {
         const KEY = "hydrawn-start-again";
+        const SINCE = KEY + "-since";
         const MOST = 6;
+        // The looks are counted for one release. Nothing the page shows ends the count —
+        // a page with its bar on it is no start, and the miss can come after it — so time
+        // does: a count this old is of another release.
+        const FORGET = 5 * 60 * 1000;
+        // The browsers' sentences for a file that was not there (`lib/host/startAgain.ts`).
+        const MISSING = /dynamically imported module|module script|Unable to preload CSS/i;
         let asked = false;
+        let words = "";
         const empty = () => !document.querySelector("body > div > :not(script)");
-        const again = () => {
-          if (asked || !empty()) return;
+        const again = (anyway) => {
+          if (asked || !(anyway || empty())) return;
           asked = true;
           let tries = 0;
           try {
+            const now = Date.now();
+            const since = Number(sessionStorage.getItem(SINCE)) || 0;
+            if (since === 0) sessionStorage.setItem(SINCE, String(now));
+            else if (now - since > FORGET) {
+              sessionStorage.setItem(SINCE, String(now));
+              sessionStorage.removeItem(KEY);
+            }
             tries = Number(sessionStorage.getItem(KEY)) || 0;
             sessionStorage.setItem(KEY, String(tries + 1));
           } catch {
@@ -43,20 +60,48 @@
             : french
               ? "L'application n'a pas pu s'ouvrir. Rechargez la page dans une minute."
               : "The app could not open. Reload the page in a minute.";
+          // Whatever the app put there is the error it made of this.
+          const shown = document.querySelector("body > div");
+          if (shown) shown.style.display = "none";
           document.body.append(said);
-          if (wait) setTimeout(() => location.reload(), 1500 + tries * 1500);
+          words = said.textContent;
+          if (!wait) return;
+          // A reload alone is not a look in WebKit: a file it fetched ahead is not asked
+          // for again, and the page it was handed in its place is what it gets back, as
+          // long as the tab lives. So the page's scripts are asked for afresh first, and
+          // the reload follows whatever they answer, or four seconds.
+          setTimeout(
+            () => {
+              const files = performance
+                .getEntriesByType("resource")
+                .map((entry) => entry.name)
+                .filter((name) => name.startsWith(location.origin) && /\.js(\?|$)/.test(name));
+              const fetched = Promise.allSettled(
+                files.map((file) => fetch(file, { cache: "reload" })),
+              );
+              const late = new Promise((done) => setTimeout(done, 4000));
+              Promise.race([fetched, late]).then(() => location.reload());
+            },
+            1500 + tries * 1500,
+          );
         };
         addEventListener("unhandledrejection", (event) => {
-          if (!/module/i.test(String(event.reason && event.reason.message))) return;
+          if (!MISSING.test(String(event.reason && event.reason.message))) return;
           if (empty()) event.preventDefault();
           again();
         });
-        addEventListener("load", () => {
-          setTimeout(() => {
-            try {
-              if (!empty()) sessionStorage.removeItem(KEY);
-            } catch {}
-          }, 5000);
+        // The sentence too: where not even the app's own error page can be loaded, what is
+        // shown is `error.html`, with this for its words. The look again is under way. With
+        // no `anyway` a page that is up is left alone, and the sentence is empty.
+        window.hydrawnStartAgain = (anyway) => (again(anyway), words);
+        // `error.html`'s way on. A link to "" drops what follows the # of the address, and
+        // for a shared drawing that is its key: the page is loaded again as it stands.
+        addEventListener("click", (event) => {
+          if (!(event.target instanceof Element && event.target.closest("[data-load-again]"))) {
+            return;
+          }
+          event.preventDefault();
+          location.reload();
         });
       })();
     </script>

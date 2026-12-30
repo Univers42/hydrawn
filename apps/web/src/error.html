@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hydrawn</title>
+    <!-- What is shown when not even the app's own error page (routes/+error.svelte) can be
+         loaded: SvelteKit's own for this is "500 Internal Error". Its words are
+         hooks.client.ts's: a new version arriving, which app.html is looking for again, or
+         a page that could not open. No script of this page runs: it is put in as nodes. -->
+    <style>
+      body {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 12px;
+        min-height: 80vh;
+        margin: 0;
+        padding: 24px;
+        font:
+          16px system-ui,
+          sans-serif;
+        text-align: center;
+        color: #1e1e1e;
+        background: #ffffff;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        display: inline-grid;
+        place-items: center;
+        min-height: 40px;
+        padding: 0 16px;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        color: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 2px solid #6965db;
+        outline-offset: 2px;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          color: #e8eaed;
+          background: #232329;
+        }
+        a {
+          border-color: #3a3a3a;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <p role="status">%sveltekit.error.message%</p>
+    <a href="" data-load-again>Load it again</a>
+  </body>
+</html>

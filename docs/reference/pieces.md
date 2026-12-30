@@ -29,7 +29,8 @@ Two numbers of an element's entrance (`packages/contract/src/element.ts` ›
   groups in one piece keep each its own motion (`scene/motion.rs` still cuts by
   `unit_end`).
 - **What is there from the start** (Enter: None) is there from the start whatever its piece,
-  and never speaks for the piece: a backdrop does not make what is drawn on it a backdrop.
+  and never speaks for the piece: a backdrop does not make what is drawn on it a backdrop,
+  nor what is drawn after it when it is all there is of its piece.
 
 `scene/playback.rs` › `in_turn` is the one place that order is worked out. The timeline
 (`scene_cues_at`) and the box a scratch crosses (`render/reveal.rs` › `scratch_boxes`) both
@@ -82,13 +83,15 @@ It takes the piece's entrance with its key: what is drawn into a piece that pops
 - A thing brought in **alone** from another scene, dragged or pasted, leaves its key behind.
   A frame copied or pasted with what it holds, and one drawn round things, keep theirs.
 - **Colour comes with the last of the lines round it**: until that one is there the region is
-  not. What stands inside it does not count, so a face coloured after its eyes comes with the
-  face. `ponytail:` what stands inside is told by its box (`engine/bucket.rs` ›
-  `arrives_with_its_lines`): a line across a corner of a large region counts as inside, and
-  the colour then comes before that line.
+  not. The last as they are played (`last_to_appear`): a line in a group goes by its group's
+  key, and one there from the start is before the rest. What stands inside it does not count,
+  so a face coloured after its eyes comes with the face. `ponytail:` what stands inside is
+  told by its box (`engine/bucket.rs` › `arrives_with_its_lines`): a line across a corner of
+  a large region counts as inside, and the colour then comes before that line.
 
 How one thing of a piece enters is how all of it does: the Enter, Start and Speed rows write
-on the whole piece, and show what its first says.
+on the whole piece, and show what its first says. The order a picture is drawn in along its
+lines is its own, and is written on what is selected alone.
 
 ## What she sees
 

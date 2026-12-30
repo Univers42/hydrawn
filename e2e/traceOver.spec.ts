@@ -555,17 +555,17 @@ test("no film has it, nor a recording of the board", async ({ page }) => {
   // Only Chromium's recordings can be looked at here: this WebKit records nothing.
   if (BROWSER !== "chromium") return;
   // The board as she works on it, recorded: her own Show is chosen all through. The pen,
-  // since a drag of Select draws a box with a colour of its own.
-  await pickTool(page, "Draw");
-  // The pen's own look goes ahead of the board tab until that is asked for again.
-  await boardPanel(page).getByRole("tab", { name: "Board" }).click();
+  // since a drag of Select draws a box with a colour of its own. Taken once it records: it
+  // puts its colours where the board's rows were.
   await boardPanel(page).getByRole("button", { name: "Record the board" }).click();
   const pill = page.getByRole("status", { name: /^Recording, / });
   await expect(pill).toBeVisible();
+  await pickTool(page, "Draw");
   await stroke(page, board.box, 60);
   await page.waitForTimeout(700);
   await pill.getByRole("button", { name: "Stop recording" }).click();
   // The two films are kept there too, and the newest is first once it is.
+  await page.getByRole("tab", { name: "Board" }).click();
   const takes = boardPanel(page).getByRole("list", { name: "Recordings" }).getByRole("listitem");
   await expect(takes).toHaveCount(3);
   const take = takes.first();

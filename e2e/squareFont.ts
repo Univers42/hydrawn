@@ -116,7 +116,8 @@ export function squareFont(family = "Squares"): Buffer {
     name: name(family),
     post: Buffer.concat([N(0x30000, 0), n(-100, 50), N(0, 0, 0, 0, 0)]),
   };
-  const names = Object.keys(tables).sort();
+  // By their bytes, as a font's directory is: a capital comes before every small letter.
+  const names = Object.keys(tables).sort((a, b) => (a < b ? -1 : 1));
   let at = 12 + names.length * 16;
   const records: Buffer[] = [];
   const bodies: Buffer[] = [];
