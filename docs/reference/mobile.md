@@ -41,6 +41,9 @@ header, and changes two things — its style panel is the oracle's compact colum
 top bar holds at every width from 600px up. A tablet has room for the desktop's bars,
 and a second set of them to keep true is a second set to drift.
 
+The timeline (`docs/reference/band.md`) is the desktop's and the tablet's, where its rows
+are a finger's size. A phone has none yet.
+
 ## The dock
 
 The phone's bottom dock holds two rows, and it is one measured surface

@@ -821,7 +821,9 @@ voice in it.
 - **What she is told is what is made.** The line over the button — "1920 × 1080, 0:53,
   with your voice" — is `export/filmFile.ts`, which the export then takes its size, its
   rate and its length from. The length has the camera's flights between scenes in it, each
-  as long as the engine's two cameras make it (`engine.filmFit`), to the picture.
+  as long as the engine's two cameras make it (`engine.filmFit`), to the picture. The
+  timeline asks the same file where each scene stands (`filmLayout`), so its total is this
+  line's length (`docs/reference/band.md`).
 - **A GIF is a GIF's own size and rate**, at most 480 wide and ten pictures a second,
   whatever is picked for a video: the line says that size, a sentence says why, and the
   Size and Pictures a second rows are put away while it is picked.
