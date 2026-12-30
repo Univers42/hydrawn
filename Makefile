@@ -209,7 +209,7 @@ test-e2e-public: $(ENGINE_PKG) ## Browser tests of the public build (e2e/public)
 # browsers (docs/reference/architecture.md, "A page before its files"). Build first.
 check-missed-files: ## What the built public site does when files are missing: make build-public first
 	docker run --rm --ipc=host $(RUN_AS_HOST) $(E2E_DOCKER_FLAGS) -e HOME=/tmp \
-		-v "$(CURDIR):/app:ro" -w /app $(PLAYWRIGHT_IMAGE) node scripts/check-missed-files.mjs apps/web/build
+		-v "$(CURDIR):/app:ro" -w /app $(PLAYWRIGHT_IMAGE) node scripts/check-missed-files.mjs
 
 # The budgets: what a heavy board may cost to open, play, fly through and export
 # (docs/reference/browser-tests.md, "The budgets"). In the pinned image, so the numbers
