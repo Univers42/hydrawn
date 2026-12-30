@@ -110,6 +110,14 @@ const copyOf = (net: ReturnType<typeof network>, raw: Uint8Array) =>
 
 const ids = (elements: readonly { id: string }[]) => elements.map((element) => element.id).sort();
 
+/**
+ * All that a page can still do once its last event handler has returned: promises already
+ * settled, and nothing that comes back from another thread or the network.
+ */
+async function lastMoment(): Promise<void> {
+  for (let i = 0; i < 1_000; i++) await null;
+}
+
 /** What a rejection was, as the page's `classify` sees it. */
 async function failure(promise: Promise<unknown>): Promise<InstanceType<typeof ApiClientError>> {
   try {
@@ -472,5 +480,52 @@ describe("StoredCopy", () => {
     copy.leaving = false;
     await copy.save({ elements: [shape("small", 2)] });
     expect(net.sent.at(-1)?.keepalive).toBe(false);
+  });
+
+  // The browser's compressor and cipher answer from another thread, and a page that is
+  // reloaded can be gone before they do: the write was then never made.
+  it.each([
+    { who: "who saved the copy before", first: "save" },
+    { who: "who has only read it", first: "read" },
+  ] as const)("is sent before a leaving page is gone, by someone $who", async ({ first }) => {
+    const net = network();
+    const raw = secret();
+    await copyOf(net, raw).save({ elements: [shape("a")] });
+    const copy = copyOf(net, raw);
+    if (first === "read") await copy.read();
+    else await copy.save({ elements: [shape("a", 2)] });
+    const before = net.sent.length;
+
+    copy.leaving = true;
+    const saving = copy.save({ elements: [shape("b")] });
+    await lastMoment();
+
+    expect(net.sent.slice(before).map(({ method, keepalive }) => [method, keepalive])).toEqual([
+      ["PUT", true],
+    ]);
+    await saving;
+    expect(ids((await copyOf(net, raw).read())?.elements ?? [])).toEqual(["a", "b"]);
+  });
+
+  // As it is while it fits the 64 KB a leaving page may send, and compressed from there on.
+  it.each([
+    { json: 65_485, body: 65_536 },
+    { json: 65_486, body: undefined },
+  ])("leaves a page with $json bytes of drawing in one request", async ({ json, body }) => {
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    copy.leaving = true;
+    const drawing = (text: string) => [shape("a", 1, { text })];
+    const around = { type: "hydrawn-copy", version: 1, elements: drawing(""), pictures: {} };
+    const elements = drawing("x".repeat(json - JSON.stringify(around).length));
+
+    await copy.save({ elements });
+
+    const write = net.sent.at(-1);
+    if (body === undefined) expect(write?.body.byteLength).toBeLessThan(1_000);
+    else expect(write?.body.byteLength).toBe(body);
+    expect([write?.method, write?.keepalive]).toEqual(["PUT", true]);
+    expect((await copyOf(net, raw).read())?.elements).toEqual(elements);
   });
 });

@@ -1,5 +1,6 @@
+import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { compress, decompress } from "./compress.ts";
+import { compress, decompress, gzipAsIs } from "./compress.ts";
 
 const encoder = new TextEncoder();
 
@@ -70,5 +71,22 @@ describe("compress", () => {
     });
     const bytes = sceneBytes(1_000);
     expect(Buffer.compare(await decompress(await compress(bytes)), bytes)).toBe(0);
+  });
+});
+
+describe("gzipAsIs", () => {
+  // Either side of the most one block of it holds, and of the next.
+  it.each([0, 1, 65_535, 65_536, 131_071])("is a gzip of %i bytes, at once", async (length) => {
+    const bytes = sceneBytes(length);
+    const whole = gzipAsIs(bytes);
+    expect(whole.byteLength).toBe(length + 18 + 5 * Math.max(1, Math.ceil(length / 65_535)));
+    expect(Buffer.compare(await decompress(whole), bytes)).toBe(0);
+    expect(Buffer.compare(gunzipSync(whole), bytes), "to another reader").toBe(0);
+  });
+
+  it("is refused when a byte of it changed", async () => {
+    const whole = gzipAsIs(sceneBytes(1_000));
+    whole[500]! ^= 1;
+    await expect(decompress(whole)).rejects.toThrow();
   });
 });
