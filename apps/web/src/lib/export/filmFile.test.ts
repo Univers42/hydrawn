@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
-import { filmFile, type FilmMeasure } from "./filmFile.ts";
+import { filmFile, filmLayout, type FilmMeasure } from "./filmFile.ts";
 import { filmFlights, filmLengthMs, planFilm } from "./videoExport.ts";
 
 const scene = (
@@ -56,6 +56,24 @@ describe("filmFile", () => {
   it("is nothing without a scene", () => {
     expect(filmFile(board, [], PICKS, "mp4")).toBeNull();
     expect(filmFile({ ...board, filmSize: () => null }, FLYING, PICKS, "mp4")).toBeNull();
+  });
+});
+
+describe("filmLayout, which the timeline is drawn from", () => {
+  it("is as long as the file, for a film that glides", () => {
+    const layout = filmLayout(board, FLYING, PICKS)!;
+    expect(layout.lengthMs).toBe(filmFile(board, FLYING, PICKS, "mp4")!.lengthMs);
+    expect(layout.lengthMs, "the glides are in it").toBeGreaterThan(4500);
+    expect(layout.places.map((place) => place.frameId)).toEqual(["one", "two", "three"]);
+    expect(layout.places.map((place) => place.flyMs > 0)).toEqual([false, true, true]);
+    const last = layout.places.at(-1)!;
+    // The file is a whole number of pictures: the last scene ends within half of one.
+    expect(Math.abs(last.startMs + last.lengthMs - layout.lengthMs)).toBeLessThanOrEqual(20);
+  });
+
+  it("is nothing without a scene", () => {
+    expect(filmLayout(board, [], PICKS)).toBeNull();
+    expect(filmLayout({ ...board, filmSize: () => null }, FLYING, PICKS)).toBeNull();
   });
 });
 
