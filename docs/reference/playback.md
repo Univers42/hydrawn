@@ -38,27 +38,30 @@ The law holds: **the engine owns the render data**. What a scene looks like at a
 how long an element takes, and how long a scene lasts are all Rust. The web app owns the
 clock and nothing else, as it does for the presentation's flight.
 
-| what                                                                         | where                                                              |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`                  |
-| how long a scene lasts: the one rule                                         | `engine/…/src/scene/length.rs`                                     |
-| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                    |
-| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`              |
-| what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes` |
-| what an Uncover's edge has passed; the lines of a text in pieces             | `engine/…/src/render/reveal.rs` › `wipe_clip`, `partial_lines`     |
-| what of a picture is uncovered so far: along its plan, or by a scribble      | `engine/…/src/render/reveal.rs` › `uncover`, `scribble`            |
-| a picture's plan as it is kept, and the order it is drawn in                 | `engine/…/src/scene/draw_plan.rs`                                  |
-| which pictures want a plan, and keeping one                                  | `engine/…/src/engine/picture_plan.rs`                              |
-| reading a picture's plan off its pixels                                      | `engine/crates/draw-trace/src/plan` (in the tracer's worker)       |
-| having the plans read: when, and waiting for them                            | `apps/web/src/lib/draw-chrome/drawPlans.ts`                        |
-| a scene's step, and the moment a stepped scene shows                         | `engine/…/src/scene/playback.rs` › `scene_step_ms`, `on_step`      |
-| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
-| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
-| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
-| Play and a moment of a scene, at the top of its rows                         | `ScenePlayRow.svelte`; `video/scrub.ts` (`make-a-video.md`)        |
-| the two clocks: play, pause, on to the next scene                            | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
-| the rows                                                                     | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`           |
-| the rows on a phone and a tablet                                             | the same two, through `ShapeActionRows.svelte` (`mobile.md`)       |
+| what                                                                         | where                                                                                         |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`                                             |
+| how long a scene lasts: the one rule                                         | `engine/…/src/scene/length.rs`                                                                |
+| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                                               |
+| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`                                         |
+| what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes`                            |
+| what an Uncover's edge has passed; the lines of a text in pieces             | `engine/…/src/render/reveal.rs` › `wipe_clip`, `partial_lines`                                |
+| what of a picture is uncovered so far: along its plan, or by a scribble      | `engine/…/src/render/reveal.rs` › `uncover`, `scribble`                                       |
+| a picture's plan as it is kept, and the order it is drawn in                 | `engine/…/src/scene/draw_plan.rs`                                                             |
+| which pictures want a plan, and keeping one                                  | `engine/…/src/engine/picture_plan.rs`                                                         |
+| reading a picture's plan off its pixels                                      | `engine/crates/draw-trace/src/plan` (in the tracer's worker)                                  |
+| having the plans read: when, and waiting for them                            | `apps/web/src/lib/draw-chrome/drawPlans.ts`                                                   |
+| a scene's step, and the moment a stepped scene shows                         | `engine/…/src/scene/playback.rs` › `scene_step_ms`, `on_step`                                 |
+| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                                             |
+| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`                                      |
+| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`                                         |
+| Play and a moment of a scene, at the top of its rows                         | `ScenePlayRow.svelte`; `video/scrub.ts` (`make-a-video.md`)                                   |
+| the two clocks: play, pause, on to the next scene                            | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                                                 |
+| the rows                                                                     | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`                                      |
+| a choice seen on the board: what is on it at a moment, and for how long      | `engine/…/src/engine/animate_preview.rs`                                                      |
+| … its clock, its states and its Undo; the engine and the browser it is given | `animatePreview.ts`; `previewHost.ts`                                                         |
+| … a row that can be pointed at and walked with the arrows; the line          | `ChoiceRow.svelte`, `choiceRow.ts`; `PreviewLine.svelte`, `previewLine.ts`, `previewWords.ts` |
+| the rows on a phone and a tablet                                             | the same two, through `ShapeActionRows.svelte` (`mobile.md`)                                  |
 
 `engine.setPlayback(frameId, tMs, showMs)` shows a scene as it looks `tMs` after it began,
 `showMs` after the show did. The third is the show's own clock: it runs what loops and
@@ -653,6 +656,73 @@ before it starts the recorder (`scenePlayer.ts` › `untilReady`), so a take doe
 on the board as it is edited. It films the board, so the show's clock in
 a take is the player's; nothing in `recording/` knows of either clock.
 
+## Seen before it is kept
+
+**DESIGN, ours** (2026-12-30). A choice in the Animate rows — Enter, From, Order, Speed,
+Moves, Pace, Amount, and a preset — is **seen on the drawing**: played once, where the thing
+stands, with the rest of the board as it is.
+
+| what she does                                | what happens                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| rests the mouse on a choice, 0.3 s           | it plays; nothing is written. The neighbour then plays at once                                    |
+| leaves the row                               | the thing is back as it was                                                                       |
+| Tab                                          | one stop for each row, on the choice in force                                                     |
+| ← → ↑ ↓, Home, End, a first letter           | the focus moves there and it plays; nothing is written                                            |
+| clicks it, or Enter, or Space                | it is kept, one step of undo, and plays once. The line says "Pop: kept." and offers Undo          |
+| Escape while one is being tried              | it is tried no longer, and the focus is on the choice in force; a second Escape goes to the board |
+| taps it, with a finger or a pen              | it is kept and plays. A finger has nothing to point with                                          |
+| presses the board, a key, or plays the scene | the preview is over                                                                               |
+
+**The engine says what it looks like, the page says what time it is.**
+`previewAnimation(draft, tMs)` shows the selection as it is `tMs` into its entrance, or into
+its motion, as `draft` would have it, and answers how long the whole lasts; without `tMs`,
+one still moment; `null` ends it. `draft` is `{ enter?, move?, acts }`: only what is said is
+tried, over what the thing has. It goes through the timeline's own code, so a preview and a
+show cannot differ. **It writes nothing**: no element, no step of undo, no event. It is
+session state, as `setPlayback` and `previewAct` are, and any edit of the board ends it —
+a peer's too, after which the next moment is of the board as it now is.
+
+- **An entrance lasts what it lasts; a motion is shown for 4 s** (`PREVIEW_MOVE_MS`) and
+  eases to rest at both ends, so it neither jumps in nor out. A blink comes a second in and
+  not after its usual wait (`BEFORE_A_BLINK_MS`).
+- **What is simply there** — None, Cut in, a group in one piece — has 0.3 s of nothing
+  first (`PREVIEW_BLANK_MS`), or there would be nothing to see.
+- **A thing on its own, several at once, a group**: what is selected plays, together, and
+  nobody else. What is pinned to it is carried along.
+- **In no scene** it plays all the same.
+- **While its scene plays from the panel**, a way of moving is seen inside that show, as it
+  was before this; an entrance stops the show, and plays.
+
+**A still moment, and "Show it".** Somebody who asked for less motion sees one picture: an
+entrance half-way in, a motion where it is furthest from rest. So does a board on which the
+first picture took more than a tenth of a second (`FIRST_PICTURE_MS`). The line then has
+**Show it**, which plays it — asked for, so it does. The picture of a choice that was kept
+goes after 4 s: left there it would be taken for the drawing.
+
+**The line** is two lines high whatever it says, so no choice moves under the pointer. One
+stands over how a thing enters, one over how it moves. **Undo** there undoes the pick and
+can undo nothing else: it is offered only while the board is as the pick left it
+(`styleRevision`), and goes with the next edit or another selection. A pick of what the
+thing did already wrote nothing: it plays, and offers no Undo.
+
+**It has to be in sight.** Before it plays, what is selected is brought into what the
+panels leave free of the board, if it is not wholly there (`showInRoom(null)`), and so is
+the scene before "Play this scene" (`showInRoom(frame)`). What is in sight already is not
+moved. On a phone and a tablet the scene is brought as the sheet opens:
+[`mobile.md` › "Animate and Scene"](mobile.md#animate-and-scene). The player waits until
+the view has arrived. Played for the recording of a voice, the scene is not brought: that
+clock is the voice's (`playSceneHere`, `atOnce`).
+
+Known limits:
+
+- **The selection's frame and handles stay where the thing rests** while it moves.
+- **None, Cut in and In pieces of one piece have a still moment that is the thing at
+  rest**, and so nearly has Fade: half-way in, it is nearly all there.
+- **Still, and Boil on a shape with no line of its own, have nothing to show.** The line
+  says what is tried, and the board does not change.
+- **Start, Stays, Trails behind and Bends are kept by a click and not tried**: what they
+  change is seen in the scene, not in the thing.
+
 ## Flipbook
 
 Drawing a movement frame by frame needs nothing new to play, record or export. **A flipbook
@@ -827,6 +897,16 @@ is, and so is the film's length.
   and offset, and its absence while playing and in an export.
 - `e2e/flipbook.spec.ts` — the buttons; ink where the frame before would be, and none with
   the onion skin off.
+- `engine/…/tests/ci_animate_preview.rs` — a preview's reveal is the played scene's for every
+  entrance; every motion seen while it lasts and at rest at both ends; its still moment;
+  the selection and nobody else; the scene's JSON and the undo stack the same after it; a
+  peer's edit taken in. `ci_zoom_fit.rs` — brought into the free part, and not moved when
+  there.
+- `apps/web/…/choiceRow.test.ts`, `animatePreview.test.ts`, `previewLine.test.ts` — the
+  keys and the rest of the mouse; every state of a preview and of its Undo; what the line
+  says. `e2e/playback.spec.ts` — a pick seen on the board, pointing and the arrows writing
+  nothing, less motion, a press letting go; `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` —
+  the scene above and beside what opens.
 - `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added;
   the three entrances, an uncover's side, a scene's step and entrance and a thing's
   leaving carried through, refused when malformed or out of range, and never added.

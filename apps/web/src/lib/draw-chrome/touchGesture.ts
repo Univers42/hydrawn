@@ -22,7 +22,9 @@
  * A single finger that loiters past the long-press opens the context menu where it
  * rests (`maybeOpenContextMenuAfterPointerDownOnTouchDevices`, `:9093-9110`): a
  * synthetic menu event the board routes through its own menu path. Travel past a
- * finger's slop, a second finger, or a lift cancel the press.
+ * finger's slop, a second finger, or a lift cancel the press. **Only with a tool that
+ * selects** (`mayOpenMenu`): with any other the finger may rest and then draw, as in the
+ * oracle, whose menu refuses a touch then (`:13264-13273`).
  *
  * While the gesture lives — two fingers down, counting down fingers, or a fired menu
  * — every touch event is swallowed (`swallow === true`), so the board draws nothing
@@ -39,7 +41,19 @@ export type TouchHooks = {
   cancelGesture: () => void;
   /** Open the canvas menu at a screen position, in the board's own path. */
   openContextMenu: (screenX: number, screenY: number) => void;
+  /** Whether a finger at rest may open a menu: with a tool that draws, it is about to. */
+  mayOpenMenu: () => boolean;
 };
+
+/**
+ * Whether a `contextmenu` the platform sent came of a finger or a pen that rested, and not
+ * of a button: Android sends one of its own for a long press, whatever this module does. A
+ * pen's side button is a button (`App.tsx@1118751f:13264-13273`).
+ */
+export function isRestingPress(event: MouseEvent): boolean {
+  const { pointerType } = event as Partial<PointerEvent>;
+  return pointerType === "touch" || (pointerType === "pen" && event.button !== 2);
+}
 
 /** A touch pointer, addressed as the events address them. */
 type TouchPointerLike = {
@@ -137,6 +151,7 @@ export function createTouchController(hooks: TouchHooks) {
         pressAnchor = { x: event.x, y: event.y };
         pressTimer = setTimeout(() => {
           pressTimer = null;
+          if (!hooks.mayOpenMenu()) return;
           menuFired = true;
           engaged = true;
           clickToClaim = true;
@@ -199,12 +214,19 @@ export function createTouchController(hooks: TouchHooks) {
      * browser's compatibility click cannot be prevented (the press was not, and the
      * engine needs it), so the caller swallows it here instead.
      *
-     * Claimed once: the click after that is the person's.
+     * Claimed once: the click after that is the person's. And no later than the next
+     * press (`pressed`): not every lift makes a click, and the claim nobody had used then
+     * took the tap that was to shut the menu.
      */
     consumeClick() {
       if (!clickToClaim) return false;
       clickToClaim = false;
       return true;
+    },
+
+    /** Something was pressed, on the board or off it: the next click is that press's. */
+    pressed() {
+      clickToClaim = false;
     },
   };
 }

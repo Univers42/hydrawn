@@ -63,7 +63,24 @@ export function duplicateOutsideActions(width: number): boolean {
   return width >= MOBILE_STRIP_MIN_WIDTH + 2 * MOBILE_STRIP_SLOT_WIDTH;
 }
 
-export function mobileActionBarPlan(width: number, actions: ShapeActions): MobileActionBarPlan {
+/**
+ * What the strip has with nothing to style — no selection, and a tool that draws nothing:
+ * undo and redo. The oracle's strip is not there then; ours is, since 2026-12-30, because
+ * the eraser is the tool whose last act is taken back the most, and undoing it took three
+ * taps (`docs/reference/mobile.md` › "Undo and redo").
+ */
+export const EMPTY_STRIP: MobileActionBarPlan = {
+  left: [],
+  right: ["undo", "redo"],
+  overflow: [],
+};
+
+/** The strip for a selection's or a tool's `actions`; `null` when there is nothing to style. */
+export function mobileActionBarPlan(
+  width: number,
+  actions: ShapeActions | null,
+): MobileActionBarPlan {
+  if (actions === null) return EMPTY_STRIP;
   const left: StripItem[] = [];
   if (actions.strokeColor) left.push("stroke");
   if (actions.backgroundColor) left.push("background");

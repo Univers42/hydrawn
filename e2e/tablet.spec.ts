@@ -16,6 +16,7 @@ import {
   theTapMovedTheAct,
 } from "./smallRig.ts";
 import { plannedPictureScene, setsTheOrderByATap } from "./pictures.ts";
+import { aPinchLeavesTheTool, aSlowStartIsAStroke, oneTapShutsTheMenu } from "./hands.ts";
 
 /**
  * The tablet layout.
@@ -298,6 +299,8 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await column(page).getByRole("button", { name, exact: true }).tap();
     const popover = page.getByRole("dialog", { name, exact: true });
     await expect(popover, `the ${name} popover`).toBeVisible();
+    // Animate and Scene bring the scene beside themselves: where a thing is, is asked after.
+    await waitForCameraLanded(page);
     return popover;
   }
 
@@ -318,6 +321,19 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
 
   const pickBar = (page: Page) => page.locator(".pick-hint");
 
+  test("the scene that plays is beside the popover", async ({ page }) => {
+    await openRig(page, ["left"]);
+    const popover = await openPopover(page, "Animate");
+    const beside = (await popover.boundingBox())!;
+    const scene = (await sceneElements(page)).find((element) => element.type === "frame")!;
+    const from = await onScreen(page, { x: scene.x, y: scene.y });
+    const to = await onScreen(page, { x: scene.x + scene.width, y: scene.y + scene.height });
+    expect(from.x, "all of it is at its right").toBeGreaterThanOrEqual(beside.x + beside.width);
+    expect(to.x).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(from.y).toBeGreaterThanOrEqual(0);
+    expect(to.y).toBeLessThanOrEqual(page.viewportSize()!.height);
+  });
+
   test("the Animate popover's rows write what they say, a group moves as one, and it stays on the screen", async ({
     page,
   }) => {
@@ -337,7 +353,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
 
     await way(popover, "How it moves", "Bob").tap();
     await way(popover, "How fast it moves", "Slow").tap();
-    await choice(popover, "How much it moves", "Small").tap();
+    await way(popover, "How much it moves", "Small").tap();
     await popover.getByRole("checkbox", { name: "The whole group moves as one" }).check();
     for (const id of ["left", "right"]) {
       expect((await elementById(page, id)).motion).toEqual([
@@ -394,11 +410,18 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
 
     const at = await onScreen(page, { x: -35, y: -60 });
     await page.touchscreen.tap(at.x, at.y);
+    // To within a unit: the scene was brought beside the popover, and a finger's whole
+    // pixel is then more or less than one.
     await expect
-      .poll(async () => (await elementById(page, "arm")).joint, {
-        message: "the joint is where the finger was, pinned to what is under it",
-      })
-      .toEqual({ x: 5, y: 10, to: "body" });
+      .poll(
+        async () => {
+          const { x = NaN, y = NaN, to } = (await elementById(page, "arm")).joint ?? {};
+          return { off: Math.max(Math.abs(x - 5), Math.abs(y - 10)) <= 1 ? 0 : [x, y], to };
+        },
+        { message: "the joint is where the finger was, pinned to what is under it" },
+      )
+      .toEqual({ off: 0, to: "body" });
+    const placed = (await elementById(page, "arm")).joint;
     await expect(pickBar(page), "one tap, and it is over").toHaveCount(0);
     expect(await selection(page), "the tap selected nothing else").toEqual(["arm"]);
     expect((await sceneElements(page)).length, "and drew nothing").toBe(RIG.length);
@@ -408,12 +431,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
       "pinned to the rectangle under it",
     );
     await choice(popover, "How far it trails behind", "A little").tap();
-    expect((await elementById(page, "arm")).joint).toEqual({
-      x: 5,
-      y: 10,
-      to: "body",
-      loose: 120,
-    });
+    expect((await elementById(page, "arm")).joint).toEqual({ ...placed, loose: 120 });
   });
 
   test("the first motion's rows say whether a line bends and when it moves, and leave the motion they do not show", async ({
@@ -501,7 +519,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await openRig(page, ["left"]);
     let popover = await openPopover(page, "Animate");
     await way(popover, "How it enters", "Uncover").tap();
-    await choice(popover, "Where it is uncovered from", "Round").tap();
+    await way(popover, "Where it is uncovered from", "Round").tap();
     expect((await elementById(page, "left")).enter).toEqual({ kind: "wipe", from: "round" });
     await choice(popover, "How long it stays", "For a while").tap();
     const seconds = popover.getByLabel("How long it stays, in seconds");
@@ -540,6 +558,26 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ hold: 2500 });
     await choice(popover, "How it gives way to the next scene", "Cut").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ hold: 2500, transition: "cut" });
+  });
+});
+
+test.describe("tablet 820×1180, two fingers and a finger at rest", () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
+
+  test("a pinch with the pencil in hand leaves the pencil", async ({ page }) => {
+    const board = await openBoard(page);
+    for (const tool of ["freedraw", "rectangle", "arrow"]) {
+      await aPinchLeavesTheTool(page, board, tool);
+    }
+  });
+
+  test("a finger that rests before it draws opens no menu, and one tap shuts the menu a long press opened", async ({
+    page,
+  }) => {
+    const board = await openBoard(page);
+    await aSlowStartIsAStroke(page, board);
+    await page.evaluate(() => window.__drawEngine!.undo());
+    await oneTapShutsTheMenu(page, board);
   });
 });
 

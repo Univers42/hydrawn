@@ -3,6 +3,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type {
     ActPatch,
+    AnimationDraft,
     DrawOrder,
     EnterFacts,
     EnterKind,
@@ -13,6 +14,8 @@
   } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
+  import ChoiceRow from "./ChoiceRow.svelte";
+  import PreviewLine from "./PreviewLine.svelte";
   import {
     ANIMATE_COLUMNS,
     CUT_OUT_WORDS,
@@ -87,7 +90,11 @@
     type MotionRow,
     type NumberRange,
   } from "./animateRows.ts";
-  import { applyPreset, presetGroups } from "./animatePresets.ts";
+  import { applyPreset, presetGroups, type AnimatePreset } from "./animatePresets.ts";
+  import { NO_PREVIEW, type Choice, type PreviewGroup } from "./animatePreview.ts";
+  import type { PreviewHost } from "./previewHost.ts";
+  import { PREVIEW_WORDS } from "./previewWords.ts";
+  import { rootOf } from "./shadowRoot.ts";
   import { pickHoldsPose, samePick, type PickRequest, type Picking } from "./canvasPick.ts";
 
   /**
@@ -122,6 +129,7 @@
     onPick = () => {},
     shownAct = null,
     onPreviewAct = () => {},
+    preview = null,
     playingScene = false,
     onPlayScene,
     simple = false,
@@ -149,6 +157,8 @@
      * back. `draft` is shown in place of what the act says and written nowhere.
      */
     onPreviewAct?: (index: number | null, draft?: ActPatch) => void;
+    /** Shows a choice on the drawing, tried or kept. Without one, a pick only writes. */
+    preview?: PreviewHost | null;
     /** Whether the scene is being played from here: the button stops it. */
     playingScene?: boolean;
     /** Plays one scene where it is, from its start. Unset where nothing can play it. */
@@ -176,6 +186,192 @@
   const playable = $derived(sceneToPlay(enter.scene));
   /** What is said under Enter of a picture that is drawn in. */
   const pictureHint = $derived(pictureSays(enter.kind, enter.picture));
+
+  // --- Seen on the drawing ----------------------------------------------------------------
+
+  /** One row of choices that are shown on the drawing before one is kept. */
+  interface Way {
+    /** Which line speaks of it, and which half of the thing it is about. */
+    group: PreviewGroup;
+    id: string;
+    ariaLabel: string;
+    options: ReadonlyArray<{ label: string; value: string | number }>;
+    columns?: number;
+    value: string | number | null;
+    /** What the engine shows for a choice of it. */
+    draft: (value: string | number) => AnimationDraft;
+    write: (engine: DrawEngine, value: string | number) => void;
+  }
+
+  const shown = $derived(preview?.state ?? NO_PREVIEW);
+  let rows: HTMLDivElement | undefined = $state();
+  /** The mouse is on the line over the rows: a still picture waits for its "Show it". */
+  let overLine = false;
+
+  const lessMotion = $derived(preview?.lessMotion() ?? false);
+  const finger = typeof window !== "undefined" && window.matchMedia("(hover: none)").matches;
+
+  function choiceOf(way: Way, value: string | number): Choice {
+    const name = way.options.find((option) => option.value === value)?.label ?? "";
+    const { group, id: row } = way;
+    return { group, row, value, name, draft: way.draft(value), same: way.value === value };
+  }
+
+  /**
+   * A choice of a row, taken. The row can go with it — "+ It also…" is a motion's own row
+   * once it has one — and the focus that was in it goes to the row now in its place.
+   */
+  async function keepWay(way: Way, value: string | number): Promise<void> {
+    const held = (rootOf(rows).activeElement as Element | null)?.closest("[data-row]");
+    keep(choiceOf(way, value), (e) => way.write(e, value), way.group === "move");
+    await tick();
+    if (!held || held.isConnected) return;
+    rows?.querySelector<HTMLElement>(`[data-row="${way.id}"] [tabindex="0"]`)?.focus();
+  }
+
+  /** A pick is one step, and is seen on the drawing (`playOn`: `moves`, below). */
+  function keep(choice: Choice, write: (engine: DrawEngine) => void, playOn: boolean): void {
+    if (preview) preview.onKeep(choice, write, playOn);
+    else run(write, playOn);
+  }
+
+  function keepPreset(preset: AnimatePreset): void {
+    const choice: Choice = {
+      group: "enter",
+      row: "preset",
+      value: preset.id,
+      name: preset.label,
+      draft: { move: {}, acts: true },
+      same: false,
+    };
+    keep(choice, (e) => applyPreset(e, preset), false);
+  }
+
+  function leaveTrying(by: "mouse" | "keys"): void {
+    if (by === "keys" || !overLine) preview?.onLeave();
+  }
+
+  function onLineOver(over: boolean): void {
+    overLine = over;
+    if (!over && shown.trying?.by === "mouse") preview?.onLeave();
+  }
+
+  function onLineAway(to: EventTarget | null): void {
+    if (to instanceof Element && to.closest("[data-preview-line], [data-row]")) return;
+    if (shown.trying?.by === "keys") preview?.onLeave();
+  }
+
+  /**
+   * What a button of the line does, and then the focus: a button that was pressed from
+   * the keyboard goes with what it did, and the row it spoke of takes the keys back.
+   */
+  async function fromTheLine(act: () => void): Promise<void> {
+    const spokeOf = shown.trying?.choice ?? shown.kept?.choice;
+    const held = (rootOf(rows).activeElement as Element | null)?.closest("[data-preview-line]");
+    act();
+    await tick();
+    if (!held || !spokeOf) return;
+    const row = rows?.querySelector(`[data-row="${spokeOf.row}"]`);
+    const tried = shown.trying ? row?.querySelector<HTMLElement>(".tried") : null;
+    (tried ?? row?.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
+  }
+
+  /** Said once the arrow keys have rested: a name at every step would talk over the next. */
+  const SAY_AFTER_MS = 500;
+  let said = $state("");
+  $effect(() => {
+    const trying = shown.trying;
+    if (trying?.by !== "keys") {
+      said = "";
+      return;
+    }
+    const timer = setTimeout(() => (said = PREVIEW_WORDS.said(trying.choice.name)), SAY_AFTER_MS);
+    return () => clearTimeout(timer);
+  });
+
+  const enterWay = $derived<Way>({
+    group: "enter",
+    id: "enter",
+    ariaLabel: "How it enters",
+    options: ENTER_KIND_OPTIONS,
+    columns: ENTER_COLUMNS,
+    value: enter.kind,
+    draft: (v) => ({ enter: { kind: v as EnterKind } }),
+    write: (e, v) => e.setEntrance({ kind: v as EnterKind }),
+  });
+  const fromWay = $derived<Way>({
+    group: "enter",
+    id: "from",
+    ariaLabel: CUT_OUT_WORDS.from.aria,
+    options: ENTER_FROM_OPTIONS,
+    columns: ENTER_FROM_COLUMNS,
+    value: enter.from,
+    draft: (v) => ({ enter: { from: v as WipeFrom } }),
+    write: (e, v) => e.setEntrance({ from: v as WipeFrom }),
+  });
+  const orderWay = $derived<Way>({
+    group: "enter",
+    id: "order",
+    ariaLabel: PICTURE_WORDS.order.aria,
+    options: DRAW_ORDER_OPTIONS,
+    columns: DRAW_ORDER_COLUMNS,
+    value: enter.order,
+    draft: (v) => ({ enter: { order: v as DrawOrder } }),
+    write: (e, v) => e.setEntrance({ order: v as DrawOrder }),
+  });
+  const speedWay = $derived<Way>({
+    group: "enter",
+    id: "speed",
+    ariaLabel: "How fast it enters",
+    options: ENTER_SPEED_OPTIONS,
+    value: enter.speed,
+    draft: (v) => ({ enter: { speed: v as EnterSpeed } }),
+    write: (e, v) => e.setEntrance({ speed: v as EnterSpeed }),
+  });
+
+  /** The kinds of motion `index` — or, with none, of everything selected. */
+  function kindsWay(
+    ariaLabel: string,
+    index: number | null,
+    value: MotionChoice | null,
+    options: Way["options"],
+    write: Way["write"],
+  ): Way {
+    return {
+      group: "move",
+      id: `move-${index ?? 0}`,
+      ariaLabel,
+      options,
+      columns: ANIMATE_COLUMNS,
+      value,
+      draft: (v) => ({
+        move: {
+          ...(index !== null && { index }),
+          kind: v === "still" ? null : (v as MotionKind),
+        },
+      }),
+      write,
+    };
+  }
+
+  /** The pace or the amount of motion `index`, which is a `kind`. */
+  function tuningWay(
+    what: "speed" | "amount",
+    ariaLabel: string,
+    index: number,
+    kind: MotionKind,
+    value: EnterSpeed | MotionAmount | null,
+  ): Way {
+    return {
+      group: "move",
+      id: `${what}-${index}`,
+      ariaLabel,
+      options: what === "speed" ? MOTION_PACE_OPTIONS : MOTION_AMOUNT_OPTIONS,
+      value,
+      draft: (v) => ({ move: { index, kind, [what]: v } }),
+      write: (e, v) => writeTuning(e, index, kind, { [what]: v }),
+    };
+  }
 
   // --- Moves ------------------------------------------------------------------------------
 
@@ -205,17 +401,19 @@
   }
 
   function tuneAt(index: number, kind: MotionKind, patch: Tuning): void {
-    moves((e) =>
-      e.setMotionAt(
-        index,
-        kind,
-        patch.speed ?? null,
-        patch.amount ?? null,
-        patch.together ?? null,
-        patch.offset ?? null,
-        patch.stiff ?? null,
-        patch.going ?? null,
-      ),
+    moves((e) => writeTuning(e, index, kind, patch));
+  }
+
+  function writeTuning(e: DrawEngine, index: number, kind: MotionKind, patch: Tuning): void {
+    e.setMotionAt(
+      index,
+      kind,
+      patch.speed ?? null,
+      patch.amount ?? null,
+      patch.together ?? null,
+      patch.offset ?? null,
+      patch.stiff ?? null,
+      patch.going ?? null,
     );
   }
 
@@ -229,9 +427,9 @@
   }
 
   /** The first row's pick. Still is no motion at all: every one of them goes. */
-  function pickFirst(choice: MotionChoice): void {
-    if (choice === "still") moves((e) => e.setMotion(null));
-    else moves((e) => e.setMotionAt(0, choice));
+  function writeFirst(e: DrawEngine, choice: MotionChoice): void {
+    if (choice === "still") e.setMotion(null);
+    else e.setMotionAt(0, choice);
   }
 
   /**
@@ -255,7 +453,7 @@
   let overActs = false;
   let actList = $state<HTMLElement>();
 
-  function preview(index: number): void {
+  function showAct(index: number): void {
     if (shownAct !== index) onPreviewAct(index);
   }
 
@@ -351,7 +549,10 @@
   });
 </script>
 
-<div class="animate">
+<div class="animate" bind:this={rows}>
+  {#if preview}
+    <p class="sr-only" aria-live="polite">{said}</p>
+  {/if}
   {#if note}
     <p class="hint note" role="note">{note}</p>
   {/if}
@@ -371,7 +572,7 @@
               class="chip"
               title={preset.says}
               onmousedown={hold}
-              onclick={() => run((e) => applyPreset(e, preset))}
+              onclick={() => keepPreset(preset)}
             >
               {preset.label}
             </button>
@@ -384,14 +585,9 @@
     <p class="hint note" role="note">{limbs}</p>
   {/if}
 
+  {@render line("enter", enter.kind === null)}
   <InspectorRow label="Enter">
-    <InspectorSegmented
-      ariaLabel="How it enters"
-      options={ENTER_KIND_OPTIONS}
-      columns={ENTER_COLUMNS}
-      value={enter.kind}
-      onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
-    />
+    {@render ways(enterWay)}
   </InspectorRow>
   {#if enter.kind === "pieces"}
     <p class="hint">{CUT_OUT_WORDS.pieces}</p>
@@ -399,13 +595,7 @@
   <!-- The side an Uncover comes from: its row, and no other entrance's. -->
   {#if entersFrom(enter.kind)}
     <InspectorRow label={CUT_OUT_WORDS.from.label}>
-      <InspectorSegmented
-        ariaLabel={CUT_OUT_WORDS.from.aria}
-        options={ENTER_FROM_OPTIONS}
-        columns={ENTER_FROM_COLUMNS}
-        value={enter.from}
-        onPick={(v) => run((e) => e.setEntrance({ from: v as WipeFrom }))}
-      />
+      {@render ways(fromWay)}
     </InspectorRow>
   {/if}
   <!--
@@ -414,13 +604,7 @@
   -->
   {#if drawsInOrder(enter.kind, enter.picture)}
     <InspectorRow label={PICTURE_WORDS.order.label}>
-      <InspectorSegmented
-        ariaLabel={PICTURE_WORDS.order.aria}
-        options={DRAW_ORDER_OPTIONS}
-        columns={DRAW_ORDER_COLUMNS}
-        value={enter.order}
-        onPick={(v) => run((e) => e.setEntrance({ order: v as DrawOrder }))}
-      />
+      {@render ways(orderWay)}
     </InspectorRow>
   {/if}
   {#if pictureHint}
@@ -435,12 +619,7 @@
     />
   </InspectorRow>
   <InspectorRow label="Speed">
-    <InspectorSegmented
-      ariaLabel="How fast it enters"
-      options={ENTER_SPEED_OPTIONS}
-      value={enter.speed}
-      onPick={(v) => run((e) => e.setEntrance({ speed: v as EnterSpeed }))}
-    />
+    {@render ways(speedWay)}
   </InspectorRow>
   <p class="hint">Elements enter in the order they were drawn.</p>
 
@@ -574,34 +753,27 @@
     its own rows. Still is the absence of every one of them, so it is the first row's
     alone, and pressed when nothing is set.
   -->
+  {@render line("move", enter.motionMixed)}
   {#if motions === null}
     <div class="motion" role="group" aria-label={motionRowNames(0, 1).group}>
       <InspectorRow label="Moves">
-        <InspectorSegmented
-          ariaLabel="How it moves"
-          options={MOTION_KIND_OPTIONS}
-          columns={ANIMATE_COLUMNS}
-          value={motionChoice(enter)}
-          onPick={(v) => moves((e) => e.setMotion(v === "still" ? null : (v as MotionKind)))}
-        />
+        {@render ways(
+          kindsWay("How it moves", null, motionChoice(enter), MOTION_KIND_OPTIONS, (e, v) =>
+            e.setMotion(v === "still" ? null : (v as MotionKind)),
+          ),
+        )}
       </InspectorRow>
       {#if enter.motion !== null}
         <InspectorRow label="Pace">
-          <InspectorSegmented
-            ariaLabel="How fast it moves"
-            options={MOTION_PACE_OPTIONS}
-            value={enter.motionSpeed}
-            onPick={(v) => tuneShared({ speed: v as EnterSpeed })}
-          />
+          {@render ways(
+            tuningWay("speed", "How fast it moves", 0, enter.motion, enter.motionSpeed),
+          )}
         </InspectorRow>
         {#if motionHasAmount(enter.motion)}
           <InspectorRow label="Amount">
-            <InspectorSegmented
-              ariaLabel="How much it moves"
-              options={MOTION_AMOUNT_OPTIONS}
-              value={enter.motionAmount}
-              onPick={(v) => tuneShared({ amount: v as MotionAmount })}
-            />
+            {@render ways(
+              tuningWay("amount", "How much it moves", 0, enter.motion, enter.motionAmount),
+            )}
           </InspectorRow>
         {/if}
         {@render bending(0, "How it bends", (stiff) => tuneShared({ stiff }))}
@@ -640,13 +812,15 @@
     {@const count = motions.length + (adding && mayAdd ? 1 : 0)}
     <div class="motion" role="group" aria-label={motionRowNames(0, count).group}>
       <InspectorRow label={motionRowNames(0, count).label}>
-        <InspectorSegmented
-          ariaLabel={motionRowNames(0, count).kinds}
-          options={MOTION_KIND_OPTIONS}
-          columns={ANIMATE_COLUMNS}
-          value={first?.kind ?? "still"}
-          onPick={(v) => pickFirst(v as MotionChoice)}
-        />
+        {@render ways(
+          kindsWay(
+            motionRowNames(0, count).kinds,
+            0,
+            first?.kind ?? "still",
+            MOTION_KIND_OPTIONS,
+            (e, v) => writeFirst(e, v as MotionChoice),
+          ),
+        )}
       </InspectorRow>
       {#if first}
         {@render tuning(first, count)}
@@ -656,13 +830,11 @@
       {@const names = motionRowNames(row.index, count)}
       <div class="motion also" role="group" aria-label={names.group}>
         <InspectorRow label={names.label}>
-          <InspectorSegmented
-            ariaLabel={names.kinds}
-            options={ALSO_KIND_OPTIONS}
-            columns={ANIMATE_COLUMNS}
-            value={row.kind}
-            onPick={(v) => moves((e) => e.setMotionAt(row.index, v as MotionKind))}
-          />
+          {@render ways(
+            kindsWay(names.kinds, row.index, row.kind, ALSO_KIND_OPTIONS, (e, v) =>
+              e.setMotionAt(row.index, v as MotionKind),
+            ),
+          )}
         </InspectorRow>
         {@render tuning(row, count)}
         <button
@@ -684,17 +856,12 @@
       {@const names = motionRowNames(motions.length, count)}
       <div class="motion also" role="group" aria-label={names.group}>
         <InspectorRow label={names.label}>
-          <InspectorSegmented
-            ariaLabel={names.kinds}
-            options={ALSO_KIND_OPTIONS}
-            columns={ANIMATE_COLUMNS}
-            value={null}
-            onPick={(v) => {
-              const at = motions.length;
+          {@render ways(
+            kindsWay(names.kinds, motions.length, null, ALSO_KIND_OPTIONS, (e, v) => {
               adding = false;
-              moves((e) => e.setMotionAt(at, v as MotionKind));
-            }}
-          />
+              e.setMotionAt(motions.length, v as MotionKind);
+            }),
+          )}
         </InspectorRow>
         <button type="button" class="plain" onmousedown={hold} onclick={() => (adding = false)}>
           Not after all
@@ -755,8 +922,8 @@
                 role="group"
                 aria-label={`Act ${index + 1}`}
                 data-act={index}
-                onpointerenter={() => preview(index)}
-                onfocusin={() => preview(index)}
+                onpointerenter={() => showAct(index)}
+                onfocusin={() => showAct(index)}
               >
                 <button
                   type="button"
@@ -1039,24 +1206,46 @@
   {/if}
 </div>
 
+{#snippet line(group: PreviewGroup, mixed: boolean)}
+  {#if preview}
+    <PreviewLine
+      {group}
+      state={shown}
+      {mixed}
+      {lessMotion}
+      {finger}
+      {simple}
+      onShowIt={() => void fromTheLine(preview.onShowIt)}
+      onUndo={() => void fromTheLine(preview.onUndo)}
+      onOver={onLineOver}
+      onAway={onLineAway}
+    />
+  {/if}
+{/snippet}
+
+{#snippet ways(way: Way)}
+  <ChoiceRow
+    id={way.id}
+    ariaLabel={way.ariaLabel}
+    options={way.options}
+    columns={way.columns}
+    value={way.value}
+    trying={shown.trying?.choice.row === way.id ? shown.trying.choice.value : null}
+    still={shown.still}
+    onTry={(value, by) => preview?.onTry(choiceOf(way, value), by)}
+    onLeave={leaveTrying}
+    onKeep={(value) => void keepWay(way, value)}
+  />
+{/snippet}
+
 {#snippet tuning(row: MotionRow, count: number)}
   {@const names = motionRowNames(row.index, count)}
   <InspectorRow label="Pace">
-    <InspectorSegmented
-      ariaLabel={names.pace}
-      options={MOTION_PACE_OPTIONS}
-      value={row.speed}
-      onPick={(v) => tune(row, { speed: v as EnterSpeed })}
-    />
+    {@render ways(tuningWay("speed", names.pace, row.index, row.kind, row.speed))}
   </InspectorRow>
   {#if motionHasAmount(row.kind)}
     <InspectorRow label="Amount">
-      <InspectorSegmented
-        ariaLabel={names.amount}
-        options={MOTION_AMOUNT_OPTIONS}
-        value={row.amount}
-        onPick={(v) => tune(row, { amount: v as MotionAmount })}
-      />
+      {@render ways(tuningWay("amount", names.amount, row.index, row.kind, row.amount))}
     </InspectorRow>
   {/if}
   {@render bending(row.index, names.bends, (stiff) => tune(row, { stiff }))}

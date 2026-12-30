@@ -26,6 +26,7 @@ import {
 } from "@osionos/draw-engine/types";
 import type { SceneVoiceHost } from "../sound/voiceHost.ts";
 import type { PickRequest, Picking } from "./canvasPick.ts";
+import type { PreviewHost } from "./previewHost.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
 
 /**
@@ -43,6 +44,11 @@ export interface AnimateHost {
   shownAct: number | null;
   /** Shows the selection as it is when act `index` is done; `null` puts the picture back. */
   onPreviewAct: (index: number | null, draft?: ActPatch) => void;
+  /** What a choice looks like on the drawing (`previewHost.ts`); unset where none can be. */
+  preview?: PreviewHost | undefined;
+  /** The Animate or the Scene rows have just opened over the board: what they speak of is
+   *  brought to where it can be seen. */
+  onOpened?: (() => void) | undefined;
   /** Play, and the slider, at the top of a scene's rows; unset where nothing plays. */
   play?: ScenePlayHost | undefined;
   /** The scene's voice row (`SceneVoiceRow.svelte`); unset where no voice can be given. */

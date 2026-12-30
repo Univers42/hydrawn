@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measureViewportOffsets, viewportOffsets } from "./viewportOffsets.ts";
+import { measureViewportOffsets, sheetDock, viewportOffsets } from "./viewportOffsets.ts";
 
 // A 1000×600 canvas placed 50px down the page, under a header.
 const canvas = { top: 50, right: 1000, bottom: 650, left: 0, width: 1000, height: 600 };
@@ -63,5 +63,18 @@ describe("measureViewportOffsets", () => {
     } as unknown as ParentNode;
     const host = { getBoundingClientRect: () => canvas } as unknown as Element;
     expect(measureViewportOffsets(root, host)).toEqual({ top: 60, right: 0, bottom: 0, left: 232 });
+  });
+});
+
+describe("sheetDock", () => {
+  it("leaves the room over the sheet on a phone held upright", () => {
+    expect(sheetDock(390, 844)).toBe("bottom");
+  });
+
+  it("leaves the room beside it on a phone on its side", () => {
+    expect(sheetDock(844, 390)).toBe("side");
+    const phone = { top: 0, right: 844, bottom: 390, left: 0, width: 844, height: 390 };
+    const sheet = { dock: sheetDock(844, 390), rect: box(262, 62, 320, 213) };
+    expect(viewportOffsets(phone, [sheet])).toEqual({ top: 0, right: 582, bottom: 0, left: 0 });
   });
 });

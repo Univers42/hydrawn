@@ -189,7 +189,13 @@
   );
 </script>
 
-<header class="draw-header" aria-label="Canvas header" bind:this={root}>
+<!-- On a phone it is all there is across the top; elsewhere the tool bar is measured. -->
+<header
+  class="draw-header"
+  aria-label="Canvas header"
+  bind:this={root}
+  data-viewport-ui={phone ? "top" : undefined}
+>
   <div class="left-group" bind:this={leftGroup}>
     <div class="menu-anchor" bind:this={menuAnchor}>
       <button

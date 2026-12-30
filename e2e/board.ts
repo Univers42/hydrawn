@@ -855,10 +855,10 @@ export async function pickEraser(page: Page, kind: EraserKind, size?: EraserSize
  * these rows live here for the specs, so that a row renamed is a change in one place.
  */
 export const wayRow = (within: Page | Locator, row: string): Locator =>
-  within.getByRole("group", { name: row });
+  within.getByRole("radiogroup", { name: row, exact: true });
 
 export const wayChoice = (row: Locator, choice: string): Locator =>
-  row.getByRole("button", { name: choice, exact: true });
+  row.getByRole("radio", { name: choice, exact: true });
 
 export const way = (within: Page | Locator, row: string, choice: string): Locator =>
   wayChoice(wayRow(within, row), choice);

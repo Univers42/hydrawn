@@ -479,6 +479,7 @@
       onPick={(request) => animate?.onPick(request)}
       shownAct={animate?.shownAct ?? null}
       onPreviewAct={(index, draft) => animate?.onPreviewAct(index, draft)}
+      preview={animate?.preview ?? null}
     />
   {/if}
 {:else if section === "scene"}

@@ -160,6 +160,21 @@ call with the rest left — and an act's fields are a patch. The beat of a motio
 has no box here, is kept through both. The one thing that removes what is not shown is the first row's
 **Still**, which is no motion at all, and a preset, which says what all of it is.
 
+**The scene stays in sight.** As the Animate or the Scene sheet opens, the scene its rows
+speak of — or the thing itself, when it is in none — is brought whole to what is left of the
+board: under the header and **above the sheet**; **beside it** on a phone held on its side,
+where nothing fits above it (`viewportOffsets.ts` › `sheetDock`); at the right of the
+tablet's popover. It eases there, jumps for somebody who asked for less motion, and does
+not move when it is in sight already. Shutting the sheet leaves the view where it is. The
+engine does it (`showInRoom`), told what is covered by what carries `data-viewport-ui`: the
+phone's header and sheet and the tablet's popover do, so a fit of the view on a phone
+(Shift+1, Shift+2) keeps clear of the header too.
+
+**A tap on a choice keeps it, and it plays once on the drawing** (`playback.md` › "Seen
+before it is kept"), with Undo beside it. There is no seeing before keeping under a finger;
+a tablet with a mouse or a keyboard has both, as the desktop does. The line and its two
+buttons are in letters of 14 pixels.
+
 **A place on the board is a tap.** "Place its joint", "Move the joint", "Add a joint
 along it…", "Pin it to…", "Point it at…" and "Move it to…" ask for the next tap on the
 board, as they ask
@@ -205,9 +220,9 @@ Known limits:
   need a desktop to set, and are only kept here. A walk needs none of them: the body's
   act is moved by a tap, and each leg is one motion — the presets Walk and Walk, other
   foot.
-- **The sheet is over the board while a scene plays from it.** Play this scene and its
-  slider are in the sheet, which covers the lower third of a phone: what is played is seen
-  above it, and a scene that lies under the sheet has to be brought up first.
+- **What is brought into sight is small.** Half a phone is the sheet's: a scene as wide as
+  the screen is seen whole above it, and a tall one smaller. On a phone 667 wide on its
+  side the room beside the sheet is about 120 pixels.
 - **The lines that say why are here too**: under "Only while it is going somewhere" when
   nothing ever takes the thing anywhere, under the presets when a leg's motion is on
   several things, and the notice for a tap of "Move it to…" outside the scene — each the

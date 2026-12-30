@@ -119,6 +119,16 @@ describe("mobileActionBarPlan", () => {
     expect(mobileActionBarPlan(360, onlyColour).left).not.toContain("shape properties");
   });
 
+  it("is undo and redo alone when there is nothing to style, however wide the phone", () => {
+    for (const width of [200, 360, 844]) {
+      expect(mobileActionBarPlan(width, null)).toEqual({
+        left: [],
+        right: ["undo", "redo"],
+        overflow: [],
+      });
+    }
+  });
+
   it("keeps undo and redo in the right group always", () => {
     const plan = mobileActionBarPlan(200, rectangle);
     expect(plan.right).toEqual(["undo", "redo"]);

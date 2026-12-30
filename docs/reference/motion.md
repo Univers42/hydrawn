@@ -428,8 +428,9 @@ are in `rig.md` › "Presets"; what Bends shows and when is in `rig.md` › "The
 
 **A pick in these rows while the scene is played from the panel is seen in the show**: it
 is written and the show plays on, the scene held again from the start of its hold
-(`rig.md` › "The panel"). With nothing playing a pick changes nothing on the board —
-a motion is only ever seen in a show.
+(`rig.md` › "The panel"). With nothing playing, a choice of Moves, Pace or Amount plays on
+the thing itself for four seconds: pointed at or reached with an arrow key before it is
+kept, and once when it is (`playback.md` › "Seen before it is kept").
 
 A selection that does not all move alike has one row, presses nothing unless the first
 kind is shared, and offers no second row and no "On the other beat": there is no one list
@@ -437,7 +438,8 @@ to show. Bends and the going box are the first motion's there, with nothing pres
 neither ticked nor clear where the things differ. Picking a motion in it sets that one motion on all of them.
 
 `prefers-reduced-motion` does not stop a played scene's motion: the person pressed Play.
-Nothing in the panel itself animates.
+Nothing in the panel itself animates. What a choice shows on the board does not either,
+until "Show it" is pressed.
 
 ## In a story
 

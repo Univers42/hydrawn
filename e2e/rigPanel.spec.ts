@@ -860,7 +860,7 @@ test("a line's swing says whether it bends and a box's is not asked, and any mot
   await going("What it keeps doing").check();
   expect(await motionOf("tail")).toEqual([{ kind: "swing", speed: "fast", going: true }]);
   await button(page, "+ It also…").click();
-  await pick(rows(page, "How it also moves"), "Flap").click();
+  await wayChoice(wayRow(inspector(page), "How it also moves"), "Flap").click();
   await expect(going("What it also keeps doing"), "the second motion's own").not.toBeChecked();
   await expect(pressed(rows(page, "How it also bends"))).toHaveText("Along its length");
   await pick(rows(page, "How it also bends"), "Not at all").click();
@@ -890,7 +890,9 @@ test("a line's swing says whether it bends and a box's is not asked, and any mot
 
   // A box: the same swing, and no line to bend. The box has the other row all the same.
   await select(page, ["arm"]);
-  await expect(pressed(wayRow(inspector(page), "How it moves"))).toHaveText("Swing");
+  await expect(
+    wayRow(inspector(page), "How it moves").getByRole("radio", { checked: true }),
+  ).toHaveText("Swing");
   await expect(bends, "nothing bends a box").toHaveCount(0);
   await going("What it keeps doing").check();
   expect(await motionOf("arm")).toEqual([{ kind: "swing", going: true }]);
@@ -1094,15 +1096,15 @@ test("a preset is one step that fills the rows, and hides nothing in them", asyn
   expect(waving.acts).toEqual([{ at: 0, turn: -70 }]);
   // The rows say it, each where a person would change it.
   await expect(way(inspector(page), "How it moves", "Swing")).toHaveAttribute(
-    "aria-pressed",
+    "aria-checked",
     "true",
   );
   await expect(way(inspector(page), "How fast it moves", "Fast")).toHaveAttribute(
-    "aria-pressed",
+    "aria-checked",
     "true",
   );
-  await expect(pick(rows(page, "How much it moves"), "Small")).toHaveAttribute(
-    "aria-pressed",
+  await expect(wayChoice(wayRow(inspector(page), "How much it moves"), "Small")).toHaveAttribute(
+    "aria-checked",
     "true",
   );
   await expect(act(page, 1).getByRole("button", { name: /^After/ })).toHaveText(
@@ -1194,20 +1196,25 @@ test("a thing can move in three ways, each with its own rows, and one row never 
 
   await also.click();
   expect(await motionOf(), "nothing is written until a way is picked").toEqual([{ kind: "bob" }]);
-  const second = rows(page, "How it also moves");
-  await expect(second.locator('[aria-pressed="true"]')).toHaveCount(0);
-  await expect(pick(second, "Still"), "standing still is the first row's to say").toHaveCount(0);
-  await pick(second, "Swing").click();
+  const second = wayRow(inspector(page), "How it also moves");
+  await expect(second.locator('[aria-checked="true"]')).toHaveCount(0);
+  await expect(wayChoice(second, "Still"), "standing still is the first row's to say").toHaveCount(
+    0,
+  );
+  await wayChoice(second, "Swing").click();
   expect(await motionOf()).toEqual([{ kind: "bob" }, { kind: "swing" }]);
   await expect(inspector(page).getByText("Moves 1", { exact: true })).toBeVisible();
   await expect(inspector(page).getByText("Moves 2", { exact: true })).toBeVisible();
 
   await also.click();
-  await pick(rows(page, "A third way it moves"), "Blink").click();
+  await wayChoice(wayRow(inspector(page), "A third way it moves"), "Blink").click();
   expect(await motionOf()).toEqual([{ kind: "bob" }, { kind: "swing" }, { kind: "blink" }]);
   await expect(also, "three is the most").toHaveCount(0);
-  await expect(rows(page, "How much the third way moves"), "a blink has one size").toHaveCount(0);
-  await expect(rows(page, "How fast the third way moves")).toHaveCount(1);
+  await expect(
+    wayRow(inspector(page), "How much the third way moves"),
+    "a blink has one size",
+  ).toHaveCount(0);
+  await expect(wayRow(inspector(page), "How fast the third way moves")).toHaveCount(1);
 
   // The first motion's pace, set with two more under it: they are still there.
   await pickWay(inspector(page), "How fast it moves", "Fast");
@@ -1224,7 +1231,7 @@ test("a thing can move in three ways, each with its own rows, and one row never 
   const beat = group.getByRole("checkbox", { name: "On the other beat" });
   await beat.check();
   expect((await motionOf())?.[1]).toEqual({ kind: "swing", offset: 0.5 });
-  await pick(rows(page, "How much it also moves"), "Big").click();
+  await wayChoice(wayRow(inspector(page), "How much it also moves"), "Big").click();
   expect((await motionOf())?.[1]).toEqual({ kind: "swing", amount: "big", offset: 0.5 });
   await beat.uncheck();
   expect((await motionOf())?.[1], "the first beat is not stored").toEqual({
@@ -1234,14 +1241,14 @@ test("a thing can move in three ways, each with its own rows, and one row never 
 
   await button(page, "Remove moves 2").click();
   expect(await motionOf()).toEqual([{ kind: "sway", speed: "fast" }, { kind: "blink" }]);
-  await expect(rows(page, "How it also moves").locator('[aria-pressed="true"]')).toHaveText(
-    "Blink",
-  );
+  await expect(
+    wayRow(inspector(page), "How it also moves").locator('[aria-checked="true"]'),
+  ).toHaveText("Blink");
 
   // Still is no motion at all: every one of them goes.
   await pickWay(inspector(page), "How it moves", "Still");
   expect("motion" in (await byId(page, "arm"))).toBe(false);
-  await expect(rows(page, "How it also moves")).toHaveCount(0);
+  await expect(wayRow(inspector(page), "How it also moves")).toHaveCount(0);
 });
 
 test("a selection whose things differ says so, and offers only what is true of all of it", async ({
@@ -1263,8 +1270,10 @@ test("a selection whose things differ says so, and offers only what is true of a
   await expect(rows(page, "Its joint")).toContainText("These do not share one joint.");
   await expect(rows(page, "How far it trails behind")).toHaveCount(0);
   const moves = wayRow(inspector(page), "How it moves");
-  await expect(moves.locator('[aria-pressed="true"]'), "neither Still nor Swing").toHaveCount(0);
-  await expect(rows(page, "How it also moves"), "no second row to show").toHaveCount(0);
+  await expect(moves.locator('[aria-checked="true"]'), "neither Still nor Swing").toHaveCount(0);
+  await expect(wayRow(inspector(page), "How it also moves"), "no second row to show").toHaveCount(
+    0,
+  );
   await expect(button(page, "+ It also…")).toHaveCount(0);
   await expect(inspector(page).getByText("These do not all move alike.")).toBeVisible();
 
@@ -1367,7 +1376,7 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
     "A moment of the scene",
     "Wave hello",
     "Still",
-    "Scratch",
+    "None",
     "Move the joint",
     "Remove the joint",
     "Pin it to…",
@@ -1395,6 +1404,9 @@ test("every row is reached by Tab with its focus drawn, no word is cut off, and 
     "Again and again, every",
   ]) {
     expect(reached, `Tab reaches "${name}"`).toContain(name);
+  }
+  for (const name of ["Scratch", "Uncover", "Pulse"]) {
+    expect(reached, `"${name}" is reached by an arrow: a row is one stop`).not.toContain(name);
   }
   expect(reached.slice(0, 2), "the section begins with Play and its slider").toEqual([
     "▶ Play this scene",
