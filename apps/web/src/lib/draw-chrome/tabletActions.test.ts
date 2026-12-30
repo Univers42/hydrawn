@@ -43,6 +43,7 @@ describe("tabletActionPlan", () => {
     motionAmount: true,
     motionTogether: true,
     scene: true,
+    tracing: false,
   };
 
   const rectangle: ShapeActions = {
@@ -58,6 +59,12 @@ describe("tabletActionPlan", () => {
     figureSides: false,
     figureRatio: false,
   };
+
+  it("has the tracing picture's Show and Hide as a button of the column, not in a popover", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, tracing: true };
+    expect(tabletActionPlan(pen, false)).toContain("tracing");
+    expect(tabletActionPlan({ ...pen, tracing: false }, false)).not.toContain("tracing");
+  });
 
   it("shows the controls a selection has, in the oracle's order", () => {
     expect(tabletActionPlan(fullyCapable, true)).toEqual([

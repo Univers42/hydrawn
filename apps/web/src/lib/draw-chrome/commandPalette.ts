@@ -23,6 +23,8 @@ import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from ".
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
+import { EYE_DROP_WORDS } from "./colors.ts";
+import { TRACE_WORDS } from "./traceWords.ts";
 
 export interface Command {
   id: string;
@@ -193,6 +195,12 @@ export interface PaletteHost {
   openTemplates: () => void;
   /** "New video…": a script made into scenes. */
   openVideo: () => void;
+  /** "Trace over a picture…", and Show or Hide for what is being traced over. `null` for
+   *  the second while the board has no tracing picture. */
+  traceOver: () => void;
+  toggleTracing: (() => void) | null;
+  /** The next press on the board picks a colour off it. */
+  pickColour: (kind: "stroke" | "background") => void;
   openMermaid: () => void;
   openAi: () => void;
   enterPresent: () => void;
@@ -741,6 +749,32 @@ export function buildCommands(host: PaletteHost): Command[] {
       category: "File",
       run: host.openVideo,
     },
+    {
+      id: "file:traceOver",
+      label: TRACE_WORDS.choose,
+      category: "File",
+      keywords: ["tracing", "photo", "underlay", "reference", "décalquer", "calque"],
+      run: host.traceOver,
+    },
+    ...(host.toggleTracing
+      ? [
+          {
+            id: "view:tracing",
+            label: TRACE_WORDS.shortcut,
+            category: "View" as const,
+            shortcut: shortcutFor("view.tracing"),
+            run: host.toggleTracing,
+          },
+        ]
+      : []),
+    ...(["stroke", "background"] as const).map((kind) => ({
+      id: `board:pick:${kind}`,
+      label: EYE_DROP_WORDS.shortcuts[kind],
+      category: "Tools" as const,
+      shortcut: shortcutFor(kind === "stroke" ? "editor.pickStroke" : "editor.pickBackground"),
+      keywords: ["eyedropper", "pipette", "color", "colour", "couleur"],
+      run: () => host.pickColour(kind),
+    })),
   );
 
   for (const preset of host.presets) {

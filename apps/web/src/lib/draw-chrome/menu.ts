@@ -22,6 +22,12 @@ export interface MenuElementInfo {
   embedId: string | null;
   /** The image that can be vectorized: one, alone and unlocked. */
   vectorizeId: string | null;
+  /**
+   * The picture that can become a tracing picture: one, alone — and **locked too**, since a
+   * faint and locked picture is how a board was set up to trace before there was a word
+   * for it (`docs/reference/tracing.md`).
+   */
+  traceId: string | null;
   /** The text entries on offer — see `textMenu`. */
   text: TextMenu;
 }
@@ -184,6 +190,7 @@ export function menuElementFromSelection(
     grouped,
     embedId: only?.type === "embed" ? only.id : null,
     vectorizeId: only?.type === "image" ? only.id : null,
+    traceId: selected.length === 1 && selected[0]?.type === "image" ? selected[0].id : null,
     text: style ? textMenu(style) : NO_TEXT_MENU,
   };
 }

@@ -67,6 +67,7 @@
     onCopyToClipboard,
     onFit,
     onOpenBoard,
+    onTracePicture,
     onPaletteRun,
     onPicturesRead,
   }: {
@@ -131,6 +132,8 @@
     onFit: () => void;
     /** The canvas menu's "Scenes…": the panel's board tab. */
     onOpenBoard: () => void;
+    /** The canvas menu's "Trace over this picture", on the picture it was opened on. */
+    onTracePicture: (id: string) => void;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -301,6 +304,10 @@
     onVectorize={(id) => {
       menu = null;
       vectorizeId = id;
+    }}
+    onTrace={(id) => {
+      menu = null;
+      onTracePicture(id);
     }}
     onClose={() => {
       menu = null;

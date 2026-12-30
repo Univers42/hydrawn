@@ -44,6 +44,7 @@
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
+  import TracingRows from "./TracingRows.svelte";
   import type { PickRequest, Picking } from "./canvasPick.ts";
   import {
     ARROW_TYPES,
@@ -518,6 +519,7 @@
           {onPresent}
           onPlay={onPlayScenes ? () => onPlayScenes(false) : undefined}
         />
+        <TracingRows place="board" tracing={summary.tracing} {run} />
       </PanelSection>
       {#if voice}
         <!-- Ours: what is said over each scene (`PanelVoice.svelte`). The oracle has no sound. -->
@@ -952,6 +954,10 @@
             />
           </InspectorRow>
         {/if}
+        <!-- Ours: the picture under the pen, while the scene she draws in has one. -->
+        {#if can.tracing}
+          <TracingRows place="draw" tracing={summary.tracing} {run} />
+        {/if}
       </PanelSection>
       <!--
         Ours: how the selection enters when its scene is played, its joint, how it keeps
@@ -1024,6 +1030,9 @@
           {/if}
           <!-- Its timing: the rows a phone and a tablet show too (`SceneRows.svelte`). -->
           <SceneRows scene={summary.scene} {run} />
+          {#if summary.scene.frameId}
+            <TracingRows place="scene" tracing={summary.tracing} {run} />
+          {/if}
           <!--
             The flipbook: the next frame beside this one, empty or a copy of it, and the
             frame before ghosted under each to draw over (`docs/reference/playback.md` ›

@@ -17,7 +17,9 @@
  */
 
 import type { DrawTool } from "@osionos/draw-engine/types";
+import { EYE_DROP_WORDS } from "./colors.ts";
 import { toolDef } from "./tools.ts";
+import { TRACE_WORDS } from "./traceWords.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
 export type ShortcutSection = "Tools" | "View" | "Editor" | "Presentation" | "Flowchart";
@@ -143,6 +145,9 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
   // from the engine, and `zen.ts` holds the inventory of what it hides.
   { id: "view.zenMode", section: "View", label: "Toggle zen mode", chords: ["Alt+Z"] },
 
+  // Ours: the oracle has no tracing picture. Only while the board has one to show or hide.
+  { id: "view.tracing", section: "View", label: TRACE_WORDS.shortcut, chords: ["Alt+T"] },
+
   // --- Editor (HelpDialog.tsx's "Editor" island) --------------------------------------
   { id: "editor.delete", section: "Editor", label: "Delete", chords: ["Delete", "Backspace"] },
   { id: "editor.cut", section: "Editor", label: "Cut", chords: ["CtrlOrCmd+X"] },
@@ -264,6 +269,21 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     section: "Editor",
     label: "Show background color picker",
     chords: ["G"],
+  },
+  // The oracle's two pickers off the canvas (`App.tsx@1118751f:5959-5971`), which its help
+  // dialog lists as one row, "Pick color from canvas" (`HelpDialog.tsx@1118751f`). Two
+  // here, because which of the two colours a key fills is what trips a person up.
+  {
+    id: "editor.pickStroke",
+    section: "Editor",
+    label: EYE_DROP_WORDS.shortcuts.stroke,
+    chords: ["Shift+S"],
+  },
+  {
+    id: "editor.pickBackground",
+    section: "Editor",
+    label: EYE_DROP_WORDS.shortcuts.background,
+    chords: ["I", "Shift+G"],
   },
   { id: "editor.showFonts", section: "Editor", label: "Show font picker", chords: ["Shift+F"] },
   {

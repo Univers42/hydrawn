@@ -184,6 +184,11 @@ two things that trace any other picture take an SVG's paths as they are: **Draw*
 
 - **More than 5,000 shapes** and it is a picture, not a drawing: it is not read this way.
 
+## A picture to draw over
+
+One word on an image, `underlay`, makes it a tracing picture: faint, never picked, and in no
+play and no export. All of it is in [`tracing.md`](tracing.md).
+
 ## Rendering
 
 **IMPLEMENTATION DETAIL** — decoded `<img>`s are cached by element id in `wasm/paint.rs`,

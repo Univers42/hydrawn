@@ -32,6 +32,8 @@
   import { loadFontFamily } from "./fonts.ts";
   import { takeFocus } from "./focusHandback.ts";
   import type { AnimateHost } from "./animateRows.ts";
+  import TracingToggle from "./TracingToggle.svelte";
+  import { TRACE_WORDS } from "./traceWords.ts";
 
   let {
     summary,
@@ -103,6 +105,7 @@
     "arrow properties": "Arrow properties",
     "font family": "Font family",
     "text properties": "Text properties",
+    tracing: TRACE_WORDS.title,
     animate: "Animate",
     scene: "Scene",
     duplicate: "Duplicate selection",
@@ -118,6 +121,7 @@
     "arrow properties": "arrow",
     "font family": "text",
     "text properties": "textSize",
+    tracing: "tracing",
     animate: "motion",
     scene: "scene",
     duplicate: "copy",
@@ -256,6 +260,8 @@
             onPreview={(id) => void previewFont(id)}
             compact
           />
+        {:else if item === "tracing"}
+          <TracingToggle tracing={summary.tracing} {run} />
         {:else if item === "duplicate"}
           <button
             type="button"

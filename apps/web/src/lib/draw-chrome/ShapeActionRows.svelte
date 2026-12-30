@@ -24,6 +24,7 @@
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
+  import TracingRows from "./TracingRows.svelte";
   import ScenePlayRow from "./ScenePlayRow.svelte";
   import SceneLengthRow from "./SceneLengthRow.svelte";
   import SceneVoiceRow from "./SceneVoiceRow.svelte";
@@ -65,8 +66,11 @@
     onPreview,
     run,
     animate,
+    small = false,
   }: {
     section: ActionSection;
+    /** A phone: the tracing picture has no strength slider there. */
+    small?: boolean;
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
     can: ShapeActions;
@@ -330,6 +334,11 @@
       onpointerup={(event) => commitOpacity(event.currentTarget.value)}
     />
   </InspectorRow>
+  <!-- Its strength, under the pen's own Opacity and never it. Show and Hide are a button
+       of the column (`TracingToggle.svelte`). -->
+  {#if can.tracing && !small}
+    <TracingRows place="draw" tracing={summary.tracing} {run} toggle={false} />
+  {/if}
 {:else if section === "actions"}
   {#if can.layers}
     <InspectorRow label="Layers">
@@ -505,6 +514,9 @@
       </InspectorRow>
     {/if}
     <SceneRows scene={summary.scene} {run} />
+    {#if summary.scene.frameId}
+      <TracingRows place="scene" tracing={summary.tracing} {run} strength={!small} />
+    {/if}
   {/if}
 {/if}
 

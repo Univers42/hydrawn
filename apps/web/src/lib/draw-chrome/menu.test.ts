@@ -145,6 +145,23 @@ describe("menuElementFromSelection", () => {
   });
 });
 
+describe("Trace over this picture", () => {
+  const image = el({ id: "i", type: "image" });
+
+  it("is offered on one picture, a locked one too", () => {
+    // Faint and locked is how a board was set up to trace before there was a word for it.
+    expect(menuElementFromSelection([image], false, false)?.traceId).toBe("i");
+    expect(menuElementFromSelection([image], true, false)?.traceId).toBe("i");
+  });
+
+  it("is not offered on several, nor on anything else", () => {
+    expect(menuElementFromSelection([image, image], false, false)?.traceId).toBeNull();
+    expect(
+      menuElementFromSelection([el({ id: "r", type: "rectangle" })], false, false)?.traceId,
+    ).toBeNull();
+  });
+});
+
 describe("vectorizeAction", () => {
   const image = (id: string) => el({ id, type: "image" });
 

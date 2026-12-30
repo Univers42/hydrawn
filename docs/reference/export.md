@@ -278,6 +278,12 @@ instead is what makes the divergence unrepresentable.
 that used a stored box would crop a turned element's corners. Not this task's; recorded here
 because it is the same mistake in a different place.
 
+### A tracing picture is in none
+
+`export/scope.rs` › `exported` is where every arm starts, and it leaves out what is only for
+drawing over ([`tracing.md`](tracing.md)): of what is painted, of the box that is measured and
+of the scene that is embedded. The writers leave it out again, whatever they are handed.
+
 ## Copy as PNG / as SVG
 
 The oracle's two copy actions are `actionCopyAsPng` (`actionClipboard.tsx@1118751f:192`) and

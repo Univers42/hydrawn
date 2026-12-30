@@ -400,6 +400,13 @@ on a tablet.
 top bar has one (see below). The oracle puts it under the menu button, beside the tool
 bar; here the tool bar's row is above it, so the column is below both.
 
+### The tracing picture
+
+While the pen is held and the scene she draws in has a tracing picture, the column and the
+phone's dock each have one more button, which shows or hides it: `TracingToggle.svelte`, a
+press and not a popover. The tablet's Shape properties popover has its Strength, under the
+pen's own Opacity; a phone has none ([`tracing.md`](tracing.md)).
+
 ## The tablet's top bar
 
 **DESIGN** — the call the oracle cannot make for us: its top bar holds the menu, the

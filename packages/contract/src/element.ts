@@ -583,6 +583,11 @@ export const drawElementSchema = z.object({
   // back, so a document is in the old shape at most once.
   groupId: z.string().max(MAX_ID_LENGTH).nullable().optional(),
   locked: z.boolean().optional(),
+  // Only an image's: a picture to draw over (`docs/reference/tracing.md`). It is on the
+  // board and in nothing the board makes: never played, never exported. Optional and
+  // undefaulted. Undeclared, it was stripped here, and what comes back from a save is an
+  // ordinary picture: it plays, and it is in her video.
+  underlay: z.boolean().optional(),
   // The frame an element belongs to, and a frame's label. Missing here, both were
   // stripped on the way in: after a reload nothing was inside any frame, so moving a
   // frame left its contents behind, and every frame had lost its name.

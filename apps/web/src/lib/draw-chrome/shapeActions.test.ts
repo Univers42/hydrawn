@@ -601,6 +601,21 @@ describe("the Animate and Scene sections", () => {
     expect(of(null, true), "a still group has nothing to do as one").toBe(false);
   });
 
+  it("offers the tracing picture beside the pen, and nowhere it is not under one", () => {
+    const facts = (selected: Sel[], picture: object | null) => ({
+      ...factsOf(selected),
+      tracing: { picture },
+    });
+    const picture = { id: "card" };
+    expect(getShapeActions("freedraw", facts([], picture), "").tracing).toBe(true);
+    expect(getShapeActions("bucketfill", facts([], picture), "").tracing).toBe(true);
+    expect(getShapeActions("freedraw", facts([], null), "").tracing).toBe(false);
+    expect(getShapeActions("select", facts([], picture), "").tracing).toBe(false);
+    expect(getShapeActions("eraser", facts([], picture), "").tracing).toBe(false);
+    // Something selected has rows of its own.
+    expect(getShapeActions("freedraw", facts([el("rectangle")], picture), "").tracing).toBe(false);
+  });
+
   it("offers Scene exactly when the engine says the selection is scenes", () => {
     expect(getShapeActions("select", { ...factsOf([el("frame")]), scene: timed }, "").scene).toBe(
       true,

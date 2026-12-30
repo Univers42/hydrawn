@@ -1089,6 +1089,19 @@ describe("patchElementsSchema", () => {
   });
 });
 
+describe("a tracing picture", () => {
+  it("keeps what makes a picture a tracing picture, and adds nothing to one that is not", () => {
+    // Stripped, what comes back from a save is an ordinary picture: it plays, it is in every
+    // export, and it is in her video (`docs/reference/tracing.md`).
+    const image = element({ type: "image", locked: true, opacity: 30 });
+    const parsed = drawElementSchema.safeParse({ ...image, underlay: true });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.underlay).toBe(true);
+    expect(drawElementSchema.parse(image)).not.toHaveProperty("underlay");
+    expect(drawElementSchema.safeParse({ ...image, underlay: "yes" }).success).toBe(false);
+  });
+});
+
 describe("a stroke carries its own width: how hard the pen pressed at each point", () => {
   const stroke = element({
     type: "freedraw",

@@ -11,6 +11,7 @@
   import { shortcutLabel, zOrderShortcut } from "./shortcuts.ts";
   import { takeFocus } from "./focusHandback.ts";
   import DrawMenuExtremity from "./DrawMenuExtremity.svelte";
+  import { TRACE_WORDS } from "./traceWords.ts";
   import type { ClipboardFormatName } from "@osionos/draw-engine/types";
 
   let {
@@ -26,6 +27,7 @@
     onOpenBoard,
     onEditLink,
     onVectorize,
+    onTrace,
     onClose,
   }: {
     x: number;
@@ -48,6 +50,8 @@
     onOpenBoard: () => void;
     onEditLink: (id: string) => void;
     onVectorize: (id: string) => void;
+    /** Makes the picture a tracing picture of the scene it lies in. */
+    onTrace: (id: string) => void;
     onClose: () => void;
   } = $props();
 
@@ -132,6 +136,12 @@
   {#if vectorize}
     <button type="button" role="menuitem" onclick={() => onVectorize(vectorize.elementId)}>
       <span>{vectorize.label}</span>
+    </button>
+  {/if}
+  {#if element?.traceId}
+    {@const id = element.traceId}
+    <button type="button" role="menuitem" onclick={() => onTrace(id)}>
+      <span>{TRACE_WORDS.thisPicture}</span>
     </button>
     <div class="rule" aria-hidden="true"></div>
   {/if}

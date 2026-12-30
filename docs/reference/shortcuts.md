@@ -70,6 +70,17 @@ to do a named thing, and these are the way out of a state a button put them in, 
 bar over the board says for itself ("— Esc to cancel"). `e2e/rigPanel.spec.ts` presses
 each.
 
+## Escape while a colour is being picked off the board
+
+Shift+S, I and Shift+G (`styleShortcut`, on the board alone) lay a sheet over the canvas that
+takes the next press (`EyeDropper.svelte`). Escape takes it away, on the same capture-phase
+handler and ahead of the picking above; so do another tool, a press on the chrome, a right
+click, and the window losing the focus. The keys stay with the board throughout: the sheet
+takes the press and not the focus. A touch screen has a Cancel button in the bar.
+
+**Alt+T** shows or hides the tracing pictures (`tracing.md`), on the same handler: on the board
+alone, by `code`, and only while the board holds one.
+
 ## The target-relative guard, and what it does not cover
 
 `insideDialog` and `insideOverlay` (`shortcuts.ts`) both ask the same question in two

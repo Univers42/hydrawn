@@ -60,7 +60,13 @@ function stream(...tracks: Array<ReturnType<typeof track>>): MediaStream {
   } as unknown as MediaStream;
 }
 
-function setup(options: { formats?: string[]; microphone?: () => Promise<MediaStream> } = {}) {
+function setup(
+  options: {
+    formats?: string[];
+    microphone?: () => Promise<MediaStream>;
+    clearBoard?: () => Promise<void>;
+  } = {},
+) {
   FakeRecorder.made = [];
   const formats = options.formats ?? ["video/webm"];
   const store = memoryStore();
@@ -68,11 +74,13 @@ function setup(options: { formats?: string[]; microphone?: () => Promise<MediaSt
   let now = 10_000;
   let ids = 0;
   const board = stream(track("video"));
+  const boardStream = vi.fn(() => board);
   const session = new RecordingSession({
     store,
     recorder: new BoardRecorder({ Recorder: FakeRecorder, now: () => now }),
     probe: (mime) => formats.includes(mime),
-    boardStream: vi.fn(() => board),
+    ...(options.clearBoard ? { clearBoard: options.clearBoard } : {}),
+    boardStream,
     microphone: options.microphone ?? vi.fn(async () => stream(track("audio"))),
     combine: (video, audio) =>
       stream(...(video.getTracks() as never[]), ...(audio.getTracks() as never[])),
@@ -89,6 +97,7 @@ function setup(options: { formats?: string[]; microphone?: () => Promise<MediaSt
     store,
     states,
     board,
+    boardStream,
     last: () => states.at(-1)!,
     advance: (ms: number) => void (now += ms),
   };
@@ -133,6 +142,22 @@ describe("RecordingSession", () => {
     });
     expect(last().recordings.map((r) => r.id)).toEqual(["take-1"]);
     expect(last().notice).toBeNull();
+  });
+
+  it("copies nothing off the board until what must not be in the file is off it", async () => {
+    let clear = (): void => {};
+    const { session, boardStream, last } = setup({
+      clearBoard: () => new Promise<void>((done) => (clear = done)),
+    });
+    await session.load();
+    const started = session.start();
+    await Promise.resolve();
+    expect(last().status).toBe("starting");
+    expect(boardStream).not.toHaveBeenCalled();
+    clear();
+    await started;
+    expect(boardStream).toHaveBeenCalledOnce();
+    expect(last().status).toBe("recording");
   });
 
   it("adds the microphone when asked, and records without it when it is refused", async () => {

@@ -73,6 +73,10 @@
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import { INK_SHOWN, withOneInk } from "./ink.ts";
+  import { BOARD_ASKS, type BoardAsks } from "./boardAsks.ts";
+  import EyeDropper from "./EyeDropper.svelte";
+  import { eyeDropPatch } from "./eyeDropper.ts";
+  import { TRACE_WORDS } from "./traceWords.ts";
   import {
     chromeForMode,
     DEFAULT_GRID_PREFERENCE,
@@ -267,7 +271,9 @@
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
-  import { eventOrigin } from "./shadowRoot.ts";
+  import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import { giveKeysBack } from "./textEditor.ts";
+  import { EYE_DROP_WORDS, type ColorKind } from "./colors.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
   import { TITLE_MAX, type TopBarPlan } from "./topBar.ts";
   import { createTouchController } from "./touchGesture.ts";
@@ -499,9 +505,14 @@
     devWindow.__mermaidToElements = mermaidToElements;
   }
 
+  /** Moves when the camera has gone to another scene, which no edit tells the panel of:
+   *  the tracing rows are about the scene she is looking at. See `onCameraChange`. */
+  let tracingLooks = $state(0);
+
   /** What the panel shows: one engine call per `styleRevision`, not one per row. */
   const summary = $derived.by(() => {
     void styleRevision;
+    void tracingLooks;
     return engine?.selectionStyle() ?? EMPTY_SELECTION_STYLE;
   });
   /**
@@ -1153,6 +1164,33 @@
     refreshStyle();
   }
 
+  /**
+   * Picking a colour off the board (`eyeDropper.ts`): which of the two it is for, or `null`.
+   * The colour becomes the next element's, or with something selected restyles it — the
+   * oracle's own two answers (`App.tsx@1118751f:3090-3150`), and the panel's.
+   */
+  let eyeDrop = $state<ColorKind | null>(null);
+  /** Where a mouse was as it began, so its swatch is there at once. A finger is nowhere. */
+  let eyeDropFrom = $state.raw<{ x: number; y: number } | null>(null);
+
+  function pickColour(kind: ColorKind): void {
+    if (!engine || presenting) return;
+    endPick();
+    stopPlayingHere();
+    openPicker = null;
+    eyeDropFrom = formFactor === "desktop" ? lastPointer : null;
+    eyeDrop = kind;
+  }
+
+  function pickedColour(color: string, target: ColorKind): void {
+    eyeDrop = null;
+    applyStyle(eyeDropPatch(target, color));
+    // The press was on the board, over a sheet that is gone now: the keys are the board's.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  setContext(BOARD_ASKS, { pickColour, traceOver } satisfies BoardAsks);
+
   function copyStyles(): void {
     if (engine?.copyStyles()) notify("Copied styles.");
   }
@@ -1255,12 +1293,16 @@
       strokeRow: panelVisible && shapeActions.strokeColor,
       backgroundRow: panelVisible && shapeActions.backgroundColor,
       fontRow: panelVisible && shapeActions.text,
+      tracing: summary.tracing.count > 0,
       target: keyTarget(event.target),
     });
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
     if (action === "copyStyles") copyStyles();
+    else if (action === "pickStroke") pickColour("stroke");
+    else if (action === "pickBackground") pickColour("background");
+    else if (action === "toggleTracing") toggleTracing();
     else if (action === "pasteStyles") pasteStyles();
     else if (action === "fontSizeUp" || action === "fontSizeDown") {
       stepFontSize(action === "fontSizeUp");
@@ -1322,9 +1364,9 @@
 
   // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
   // picker from the context, so the three inspectors between do not each hand it down.
-  setContext(INK_SHOWN, (color: string): string =>
-    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color,
-  );
+  const inkShown = (color: string): string =>
+    theme.darkInk === true && engine ? engine.inkOnScreen(color) : color;
+  setContext(INK_SHOWN, inkShown);
 
   function pickTheme(preference: ThemePreference): void {
     themePreference = preference;
@@ -1433,6 +1475,19 @@
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
 
+  /** A picture file, shrunk and decoded — or `null`, with why said on the board. */
+  async function readPicture(file: File): Promise<Awaited<ReturnType<typeof readImageFile>>> {
+    // Type, then shrink, then size: see `prepareImageFile` for why the order matters.
+    const prepared = await prepareImageFile(file, downscaleImageFile);
+    if ("rejection" in prepared) {
+      notify(describeRejection(prepared.rejection));
+      return null;
+    }
+    const decoded = await readImageFile(prepared.file);
+    if (!decoded) notify(describeRejection("decode"));
+    return decoded;
+  }
+
   /**
    * Decode a file and hand it to the engine.
    *
@@ -1442,17 +1497,8 @@
    * Returns the new element's id, or null when the file was refused.
    */
   async function placeImageFile(file: File, at: { x: number; y: number }): Promise<string | null> {
-    // Type, then shrink, then size: see `prepareImageFile` for why the order matters.
-    const prepared = await prepareImageFile(file, downscaleImageFile);
-    if ("rejection" in prepared) {
-      notify(describeRejection(prepared.rejection));
-      return null;
-    }
-    const decoded = await readImageFile(prepared.file);
-    if (!decoded) {
-      notify(describeRejection("decode"));
-      return null;
-    }
+    const decoded = await readPicture(file);
+    if (!decoded) return null;
     return (
       engine?.insertImage(
         decoded.dataUrl,
@@ -1484,6 +1530,101 @@
     }
     if (placed.length > 1) engine?.select(placed);
     if (!toolLocked) handleToolSelect("select");
+  }
+
+  /** The file picker of the tracing picture, and the scene it was opened for. */
+  let traceInput: HTMLInputElement | undefined = $state();
+  let traceInto: string | null = null;
+
+  /** "Trace over a picture…": in `frameId`, or with none in the scene she draws in. */
+  function traceOver(frameId: string | null): void {
+    traceInto = frameId;
+    traceInput?.click();
+  }
+
+  /**
+   * The picture chosen goes under the pen. The file is read as any picture's is; where it
+   * lies, how large, how faint and in which scene are the engine's (`insertUnderlay`).
+   */
+  async function onTraceChosen(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    // As in `onImageChosen`: the same file chosen again has to be a change.
+    input.value = "";
+    const into = traceInto;
+    traceInto = null;
+    if (!file) return;
+    const read = await readPicture(file);
+    if (!read || !engine) return;
+    const placed = engine.insertUnderlay(read.dataUrl, read.naturalWidth, read.naturalHeight, into);
+    if (!placed) return;
+    startTracing();
+    // Laid in a scene she is not looking at — one made for it, or the first of a board she
+    // was looking past the edge of — she is taken there.
+    if (placed.madeScene || engine.tracingFacts().scene !== placed.frameId) {
+      flyToScene(placed.frameId);
+    }
+  }
+
+  function tracePicture(id: string): void {
+    if (engine?.setUnderlay(id, true)) startTracing();
+  }
+
+  /** It is there to be drawn over: the pen is taken, and she is told what it is not in. */
+  function startTracing(): void {
+    handleToolSelect("freedraw");
+    refreshStyle();
+    notify(TRACE_WORDS.landed);
+    // Chosen from a menu that is gone, through the system's own dialog: her keys are for
+    // drawing now, Alt+T the first of them.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  function toggleTracing(): void {
+    if (!engine) return;
+    engine.setUnderlaysShown(!engine.getUnderlaysShown());
+    refreshStyle();
+  }
+
+  /** Moved and resized: the pen again, which lets go of the picture. */
+  function doneAdjusting(): void {
+    engine?.endAdjusting();
+    handleToolSelect("freedraw");
+    refreshStyle();
+    // The button that was pressed goes with the bar it was in.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  function flyToScene(frameId: string): void {
+    const bounds = slidesFromScene(currentSlideElements()).find(
+      (slide) => slide.frameId === frameId,
+    )?.bounds;
+    if (!bounds) return;
+    pathAnim?.cancel();
+    pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
+  }
+
+  /**
+   * The tracing pictures are off the board while it is presented or recorded: what is shown
+   * and what is filmed are the drawing. From before a take begins, since what is on the
+   * canvas as it does is its first picture. The engine keeps them out of a play and a film
+   * by itself; a presentation and a recording are the page's to know of.
+   */
+  const tracingHushed = $derived(presenting || (recording !== null && recording.status !== "idle"));
+  $effect.pre(() => {
+    engine?.setUnderlaysHushed(tracingHushed);
+    untrack(refreshStyle);
+  });
+
+  /** Off the board, and the board painted without them: a take's first picture is a copy of
+   *  the canvas as it stands. A page nobody is looking at paints nothing, so not for ever. */
+  async function clearTracing(): Promise<void> {
+    if (!engine || engine.tracingFacts().count === 0) return;
+    engine.setUnderlaysHushed(true);
+    const painted = new Promise<void>((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    });
+    await Promise.race([painted, new Promise<void>((done) => setTimeout(done, 200))]);
   }
 
   function viewportCentre(): { x: number; y: number } {
@@ -3008,6 +3149,7 @@
   async function enterPresent({ quietly = false } = {}): Promise<void> {
     if (!engine || presenting) return;
     endPick();
+    eyeDrop = null;
     stopPlayingHere();
     if (following) {
       following = false;
@@ -3126,6 +3268,12 @@
    * set (`docs/reference/shortcuts.md`).
    */
   function onPickKeydown(event: KeyboardEvent): boolean {
+    if (event.key === "Escape" && eyeDrop !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      eyeDrop = null;
+      return true;
+    }
     if (event.key !== "Escape" || (pick.picking === null && !playingHere && scrubbed === null)) {
       return false;
     }
@@ -3204,6 +3352,7 @@
       canvas: () => canvasHost?.querySelector("canvas") ?? null,
       slug: () => slug,
       title: () => title,
+      clearBoard: clearTracing,
       onChange: (state) => (recording = state),
     });
     void recordingSession.load();
@@ -3560,6 +3709,9 @@
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
       contentVisible = engine?.contentInView() ?? true;
+      if (summary.tracing.count > 0 && engine?.tracingFacts().scene !== summary.tracing.scene) {
+        tracingLooks += 1;
+      }
       // An `<iframe>` is a real element over the canvas; it has to keep up with the
       // rectangle drawn under it or it slides away as soon as anyone pans.
       refreshEmbedFrames();
@@ -3828,6 +3980,9 @@
     openExport: () => (showExport = true),
     openTemplates: () => (showTemplates = true),
     openVideo: () => (showVideo = true),
+    traceOver: () => traceOver(null),
+    toggleTracing: summary.tracing.count > 0 ? toggleTracing : null,
+    pickColour,
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
@@ -3917,6 +4072,7 @@
             onOpenAi={() => (showAi = true)}
             onOpenTemplates={() => (showTemplates = true)}
             onOpenVideo={() => (showVideo = true)}
+            onTraceOver={() => traceOver(null)}
             onOpenShare={collaboration ? openShare : undefined}
             onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
@@ -3999,6 +4155,7 @@
       onToolChange={(next: DrawTool) => {
         tool = next;
         endPick();
+        eyeDrop = null;
         // The arrow key again keeps the tool and moves the next arrow's type.
         refreshStyle();
         if (next === "image") openImagePicker();
@@ -4155,6 +4312,41 @@
     onchange={onImageChosen}
     oncancel={onImagePickerCancelled}
   />
+  <!-- Opened by the buttons that are named for it, and nothing to land on or hear of itself. -->
+  <input
+    bind:this={traceInput}
+    class="sr-only"
+    type="file"
+    accept={IMAGE_ACCEPT}
+    tabindex="-1"
+    aria-hidden="true"
+    onchange={onTraceChosen}
+  />
+
+  {#if eyeDrop && engine && canvasHost}
+    <EyeDropper
+      {engine}
+      canvas={canvasHost}
+      kind={eyeDrop}
+      from={eyeDropFrom}
+      shown={inkShown}
+      onPick={pickedColour}
+      onCancel={() => (eyeDrop = null)}
+    />
+    <PickHint
+      text={formFactor === "desktop" ? EYE_DROP_WORDS.hint.mouse : EYE_DROP_WORDS.hint.touch}
+      lower={formFactor === "phone" || presentingPeer !== null}
+      leave={formFactor === "desktop" ? undefined : EYE_DROP_WORDS.cancel}
+      onLeave={() => (eyeDrop = null)}
+    />
+  {:else if summary.tracing.adjusting && !presenting}
+    <PickHint
+      text={TRACE_WORDS.adjusting}
+      lower={formFactor === "phone" || presentingPeer !== null}
+      leave={TRACE_WORDS.done}
+      onLeave={doneAdjusting}
+    />
+  {/if}
 
   <!--
     Live pages, over the canvas. Each is laid out at its size on the board and scaled
@@ -4596,6 +4788,7 @@
       onCopyToClipboard={(format) => void copyToClipboard(format)}
       onFit={zoomToFit}
       onOpenBoard={openPath}
+      onTracePicture={tracePicture}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };

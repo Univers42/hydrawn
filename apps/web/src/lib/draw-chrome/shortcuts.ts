@@ -7,6 +7,8 @@
  * by `+` elsewhere (`Ctrl+Alt+]`).
  */
 
+import { eyeDropKey } from "./eyeDropper.ts";
+
 /** Excalidraw's `isDarwin` (`packages/common/src/editorInterface.ts@1118751f:37`). */
 export const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
@@ -98,7 +100,10 @@ export type StyleShortcut =
   | "backgroundPicker"
   | "fontPicker"
   | "fontSizeUp"
-  | "fontSizeDown";
+  | "fontSizeDown"
+  | "pickStroke"
+  | "pickBackground"
+  | "toggleTracing";
 
 export interface StyleShortcutKey {
   key: string;
@@ -144,6 +149,10 @@ function fontSizeShortcut(event: StyleShortcutKey): "fontSizeUp" | "fontSizeDown
  *   Excalidraw folds into the selection tool, and with nothing selected the key keeps
  *   that meaning.
  * - Shift+F opens the font picker where the font row shows (`App.tsx@1118751f:5921-5950`).
+ * - Shift+S picks the line colour off the board, I and Shift+G the fill (`:5959-5971`,
+ *   `eyeDropper.ts`): with any tool, and with nothing selected, as the oracle's.
+ * - Alt+T shows or hides the tracing pictures, while the board has any. Ours; on `code`, as
+ *   the other Alt chords are, because a Mac types "†" with it.
  */
 export function styleShortcut(
   event: StyleShortcutKey,
@@ -153,6 +162,8 @@ export function styleShortcut(
     strokeRow: boolean;
     backgroundRow: boolean;
     fontRow?: boolean;
+    /** Whether the board holds a tracing picture to show or hide. */
+    tracing?: boolean;
     target?: KeyTarget;
   },
 ): StyleShortcut | null {
@@ -167,7 +178,12 @@ export function styleShortcut(
   const mod = event.ctrlKey || event.metaKey;
   if (mod && event.altKey && event.code === "KeyC") return "copyStyles";
   if (mod && event.altKey && event.code === "KeyV") return "pasteStyles";
+  if (!mod && event.altKey && !event.shiftKey && event.code === "KeyT" && context.tracing) {
+    return "toggleTracing";
+  }
   if (mod || event.altKey) return null;
+  const picked = eyeDropKey(event);
+  if (picked) return picked === "stroke" ? "pickStroke" : "pickBackground";
   if (context.tool === "select" && context.selected === 0) return null;
   if (event.shiftKey) {
     return event.key.toLowerCase() === "f" && context.fontRow ? "fontPicker" : null;

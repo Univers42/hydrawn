@@ -180,6 +180,11 @@ export interface ShapeActions {
   motionTogether: boolean;
   /** The Scene section: the selection is frames and nothing else (`selectionStyle().scene`). */
   scene: boolean;
+  /**
+   * The tracing picture's rows beside the pen's: a drawing tool is held, nothing is
+   * selected, and the scene she draws in has one (`selectionStyle().tracing`). Ours.
+   */
+  tracing: boolean;
 }
 
 /**
@@ -236,6 +241,8 @@ export interface SelectionFacts {
   wholeGroup?: boolean;
   /** The selection's timing as scenes, or null unless it is frames alone. */
   scene?: object | null;
+  /** The tracing pictures: `picture` is the one of the scene she draws in. */
+  tracing?: { picture: object | null } | null;
 }
 
 export function getShapeActions(
@@ -309,5 +316,7 @@ export function getShapeActions(
     motionAmount: moving,
     motionTogether: moving && selection.wholeGroup === true,
     scene: (selection.scene ?? null) !== null,
+    tracing:
+      isDrawingTool(activeTool) && !hasSelection && (selection.tracing?.picture ?? null) !== null,
   };
 }

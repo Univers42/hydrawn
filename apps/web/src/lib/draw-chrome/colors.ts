@@ -99,6 +99,55 @@ export const COLOR_HOTKEYS = [
 
 export type ColorKind = "stroke" | "background";
 
+/**
+ * The eyedropper's words, English and French side by side; components read
+ * `EYE_DROP_WORDS`, the English until there is a switch.
+ *
+ * The oracle's are "Pick color from canvas" and « Choisir la couleur depuis le canevas »
+ * (`en.json@1118751f:176`, `fr-FR.json@1118751f:175`). The board is « le tableau »
+ * everywhere in this app. "Line" and "Fill" are ours: see `eyeDropper.ts`.
+ */
+export interface EyeDropWords {
+  pick: string;
+  /** What the swatch says it is filling. */
+  target: Record<ColorKind, string>;
+  /** The bar over the board: with a mouse, and with a finger, which has no Escape. */
+  hint: { mouse: string; touch: string };
+  cancel: string;
+  /** The shortcuts dialog's rows. */
+  shortcuts: Record<ColorKind, string>;
+}
+
+export const EYE_DROP_WORDS_EN: EyeDropWords = {
+  pick: "Pick a colour from the board",
+  target: { stroke: "Line", background: "Fill" },
+  hint: {
+    mouse: "Click a colour on the board. Alt: the other one. Esc to stop.",
+    touch: "Touch a colour on the board, then lift.",
+  },
+  cancel: "Cancel",
+  shortcuts: {
+    stroke: "Pick the line colour from the board",
+    background: "Pick the fill colour from the board",
+  },
+};
+
+export const EYE_DROP_WORDS_FR: EyeDropWords = {
+  pick: "Choisir une couleur sur le tableau",
+  target: { stroke: "Trait", background: "Fond" },
+  hint: {
+    mouse: "Cliquez une couleur sur le tableau. Alt : l’autre. Échap pour arrêter.",
+    touch: "Touchez une couleur sur le tableau, puis levez le doigt.",
+  },
+  cancel: "Annuler",
+  shortcuts: {
+    stroke: "Choisir la couleur du trait sur le tableau",
+    background: "Choisir la couleur du fond sur le tableau",
+  },
+};
+
+export const EYE_DROP_WORDS: EyeDropWords = EYE_DROP_WORDS_EN;
+
 export function defaultShade(kind: ColorKind): number {
   return kind === "background" ? DEFAULT_BACKGROUND_SHADE : DEFAULT_STROKE_SHADE;
 }

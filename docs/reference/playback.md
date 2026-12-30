@@ -707,6 +707,11 @@ is, and so is the film's length.
 - **Before a scene's first picture, its pictures**: `sceneReady` is asked until it says
   yes, and the wait is nobody's time.
 
+## What is never played
+
+A tracing picture ([`tracing.md`](tracing.md)): a child of its scene with no cue, painted at
+no moment of a play and in no picture of a film.
+
 ## Known limits
 
 - **A GIF is ten pictures a second**, so in a GIF a step of two is one picture and none by

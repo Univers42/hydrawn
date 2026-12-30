@@ -54,6 +54,8 @@ export type IconName =
   | "fit"
   | "focus"
   | "eyeDropper"
+  | "tracing"
+  | "tracingOff"
   | "fontNormal"
   | "fontHeading"
   | "fontCode"
@@ -373,6 +375,17 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
     { tag: "path", d: "M17 3h2a2 2 0 0 1 2 2v2" },
     { tag: "path", d: "M21 17v2a2 2 0 0 1-2 2h-2" },
     { tag: "path", d: "M7 21H5a2 2 0 0 1-2-2v-2" },
+  ],
+  // A picture under a sheet: the tracing picture, shown — and crossed out, hidden.
+  tracing: [
+    { tag: "path", d: "M3 7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
+    { tag: "path", d: "m3 14 4-4 5 5" },
+    { tag: "path", d: "M20 9v9a2 2 0 0 1-2 2H9" },
+  ],
+  tracingOff: [
+    { tag: "path", d: "M3 7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
+    { tag: "path", d: "M20 9v9a2 2 0 0 1-2 2H9" },
+    { tag: "path", d: "M2 2l20 20" },
   ],
   // A pipette, for picking a colour off the screen.
   eyeDropper: [

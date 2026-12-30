@@ -31,6 +31,8 @@
   import { loadFontFamily } from "./fonts.ts";
   import { mostUsedCustomColors, type ColorKind } from "./colors.ts";
   import type { AnimateHost } from "./animateRows.ts";
+  import TracingToggle from "./TracingToggle.svelte";
+  import { TRACE_WORDS } from "./traceWords.ts";
 
   let {
     summary,
@@ -184,6 +186,7 @@
     text: "Text properties",
     figure: "Figure properties",
     opacity: "Opacity",
+    tracing: TRACE_WORDS.title,
     animate: "Animate",
     scene: "Scene",
     "layer actions": "Layer actions",
@@ -199,6 +202,7 @@
     text: "text",
     figure: "figure",
     opacity: "opacity",
+    tracing: "tracing",
     animate: "motion",
     scene: "scene",
     "layer actions": "sendToBack",
@@ -245,6 +249,8 @@
           compact
         />
       </div>
+    {:else if item === "tracing"}
+      <div class="slot"><TracingToggle tracing={summary.tracing} {run} /></div>
     {:else if item === "polygon"}
       <button
         type="button"
@@ -350,7 +356,16 @@
     {:else if open === "figure"}
       <ShapeActionRows section="figure" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "opacity"}
-      <ShapeActionRows section="opacity" {summary} {can} {engine} {onApply} {onPreview} {run} />
+      <ShapeActionRows
+        section="opacity"
+        small
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+      />
     {:else if open === "animate"}
       <ShapeActionRows
         section="animate"
@@ -366,6 +381,7 @@
       <!-- The scene's rows play it too: the host has the player, as it has the picking. -->
       <ShapeActionRows
         section="scene"
+        small
         {summary}
         {can}
         {engine}

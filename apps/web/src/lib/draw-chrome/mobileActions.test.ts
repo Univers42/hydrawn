@@ -41,6 +41,7 @@ describe("mobileActionBarPlan", () => {
     motionAmount: true,
     motionTogether: true,
     scene: true,
+    tracing: false,
   };
 
   const rectangle: ShapeActions = {
@@ -56,6 +57,12 @@ describe("mobileActionBarPlan", () => {
     figureSides: false,
     figureRatio: false,
   };
+
+  it("has the tracing picture's Show and Hide on the row, while the pen has one under it", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, tracing: true };
+    expect(mobileActionBarPlan(360, pen).left).toContain("tracing");
+    expect(mobileActionBarPlan(360, { ...pen, tracing: false }).left).not.toContain("tracing");
+  });
 
   it("shows the properties the selection can act on, in the oracle's order", () => {
     const plan = mobileActionBarPlan(360, fullyCapable);

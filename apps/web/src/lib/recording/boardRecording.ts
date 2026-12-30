@@ -34,6 +34,7 @@ export function browserRecordingSession(options: {
   canvas: () => HTMLCanvasElement | null;
   slug: () => string;
   title: () => string;
+  clearBoard: () => Promise<void>;
   onChange: (state: RecordingState) => void;
 }): RecordingSession {
   const Recorder =
@@ -44,6 +45,7 @@ export function browserRecordingSession(options: {
     store: recordingStore(),
     recorder: new BoardRecorder({ Recorder, now: () => performance.now() }),
     probe: (mime) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(mime),
+    clearBoard: options.clearBoard,
     boardStream: () => {
       const canvas = options.canvas();
       return canvas
