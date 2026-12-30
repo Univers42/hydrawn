@@ -122,6 +122,11 @@ A scene **someone else in the room holds** takes none of these, as nothing else 
 be changed: the press says whose it is. When they take it while she records, the take is
 kept waiting — the row says so — and goes on the scene once they let go.
 
+**Stop lets the last sound in first** (`VoiceRecorder.stop`). The browser encodes on a thread of
+its own and hands the packets to the page's, and Chromium's `MediaRecorder.stop()` drops those
+still waiting there: a page busy for half a second as Stop was pressed lost the last half second
+said. So the page's thread is given up for one turn before the recorder is stopped.
+
 The bar has a place of its own for the reason the recording pill has: the panel that
 started the take can be closed, a phone's sheet covers the board, and that the microphone
 is on must never be out of sight.

@@ -111,7 +111,11 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
   const session = new VoiceSession({
     type: () => voice.type(),
     microphone: () => voice.microphone(),
-    recorder: new VoiceRecorder({ Recorder: voice.Recorder, now: () => performance.now() }),
+    recorder: new VoiceRecorder({
+      Recorder: voice.Recorder,
+      now: () => performance.now(),
+      nextTurn: () => new Promise((done) => setTimeout(done)),
+    }),
     meter: (stream) => voice.meter(stream),
     measure: (file) =>
       measureClip(file, {

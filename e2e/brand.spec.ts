@@ -19,6 +19,8 @@ test("the gallery header names the product Hydrawn", async ({ page }) => {
   await page.goto("/");
 
   const brand = page.locator("a.brand");
+  // The app has loaded: how long that takes is the machine's, and not the name's to answer for.
+  await brand.waitFor();
   await expect(brand).toHaveText("Hydrawn");
   await expect(brand).not.toContainText(/drawnosaurus/i);
 });
