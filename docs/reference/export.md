@@ -637,7 +637,20 @@ camera, the voice, and every other scene. The dialog says so under the card.
   pictures, as the video does.
 - **No scene is carried inside**, unlike the other two (`embed_scene`): it is a film of the
   drawing and is made to be put on a page, where the drawing would double its size.
-- **Two files in one page keep apart**: every id begins with the frame's own.
+- **Two files in one page keep apart**: every id begins with a number made of the frame's
+  whole id and of what is in the file (`name_of`), so one scene written out twice with a
+  change between keeps apart from itself too.
+- **A scene made at depth is written as it is at 100%** (`DrawElement::scaled`), from its
+  frame's corner: the size it was when it was drawn, in the same thousandths. So is a scene
+  drawn from far out round ordinary things; those say no scale of their own and are of
+  scale 1. The plain SVG export keeps world units inside its `viewBox`.
+- **In a stepped scene** a thing whose turn falls between two steps is first seen on the
+  next one, as the player shows it (`first_seen`).
+- **No string of the board writes into a file, or sends for anything** — this one and the
+  plain SVG alike. Colours are escaped where they are resolved (`palette.rs` › `written`),
+  one that is an address (`url(…)`) is written `none`; a picture is written only when it is
+  a `data:` URL; and characters XML has no place for are left out of what is written, since
+  with one of them no reader opens the file (`svg.rs` › `escape_xml`).
 - **Approximations.** Where a freehand stroke crosses itself, both passes show as soon as
   the first is drawn. A hatching of more than 48 strokes comes in several at a time. A
   text's letters are laid out by the reader's text engine one `<tspan>` each, so a

@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { EraserMode } from "@osionos/draw-engine/types";
 import {
   bootEraser,
-  eraserPanelVisible,
+  nextKind,
+  nextSize,
   persistEraserPrefs,
   pickEraserMode,
   pickEraserSize,
   readEraserPrefs,
+  sizeName,
   type EraserEngine,
 } from "./eraserOptions.ts";
 
@@ -116,8 +118,17 @@ describe("persistEraserPrefs", () => {
     expect(readEraserPrefs(storage)).toEqual({ size: 80, mode: "cut" });
   });
 
+  it("writes the half it is given and leaves the other as stored", () => {
+    const storage = fakeStorage({ [KEY]: JSON.stringify({ size: 80, mode: "cut" }) });
+    persistEraserPrefs(storage, { size: 10 });
+    expect(readEraserPrefs(storage)).toEqual({ size: 10, mode: "cut" });
+    persistEraserPrefs(storage, { mode: "trim" });
+    expect(readEraserPrefs(storage)).toEqual({ size: 10, mode: "trim" });
+  });
+
   it("does not throw when the storage does, or is not there", () => {
     const storage = {
+      getItem: () => null,
       setItem: () => {
         throw new Error("full");
       },
@@ -168,7 +179,8 @@ describe("pickEraserSize", () => {
     expect(pickEraserSize(engine, 40, trail, storage)).toEqual({ size: 40, mode: "object" });
     expect(engine.eraserSize()).toBe(40);
     expect(trail.setSize).toHaveBeenCalledWith(40);
-    expect(readEraserPrefs(storage)).toEqual({ size: 40, mode: "object" });
+    // The size and nothing else: a mode nobody picked is the engine's default, not ours.
+    expect(readEraserPrefs(storage)).toEqual({ size: 40, mode: null });
   });
 
   it("stores the size the engine kept, not the one asked for", () => {
@@ -178,14 +190,14 @@ describe("pickEraserSize", () => {
       size: 8,
       mode: "object",
     });
-    expect(readEraserPrefs(storage)).toEqual({ size: 8, mode: "object" });
+    expect(readEraserPrefs(storage)).toEqual({ size: 8, mode: null });
   });
 });
 
 describe("pickEraserMode", () => {
-  it("sets the engine and stores the engine's answer, with the size it has", () => {
+  it("sets the engine and stores the engine's answer, beside the size that is stored", () => {
     const engine = fakeEngine(40);
-    const storage = fakeStorage();
+    const storage = fakeStorage({ [KEY]: JSON.stringify({ size: 40 }) });
     expect(pickEraserMode(engine, "cut", { setSize: vi.fn() }, storage)).toEqual({
       size: 40,
       mode: "cut",
@@ -198,26 +210,57 @@ describe("pickEraserMode", () => {
   });
 });
 
-describe("eraserPanelVisible", () => {
-  const resting = { tool: "eraser", dragging: false, previous: false, presenting: false } as const;
-
-  it("is there for the eraser and for nothing else", () => {
-    expect(eraserPanelVisible(resting)).toBe(true);
-    expect(eraserPanelVisible({ ...resting, tool: "select" })).toBe(false);
-    expect(eraserPanelVisible({ ...resting, tool: "freedraw" })).toBe(false);
+describe("two boards open on one origin", () => {
+  it("a mode picked on one does not put back the size the other has since changed", () => {
+    const storage = fakeStorage();
+    const [here, there] = [fakeEngine(20), fakeEngine(20)];
+    const trail = { setSize: vi.fn() };
+    pickEraserSize(here, 40, trail, storage);
+    // The other board's engine still has 20: it was mounted before the pick.
+    pickEraserMode(there, "cut", trail, storage);
+    expect(readEraserPrefs(storage)).toEqual({ size: 40, mode: "cut" });
   });
 
-  it("is not there while presenting", () => {
-    expect(eraserPanelVisible({ ...resting, presenting: true })).toBe(false);
+  it("a size picked on one does not put back the mode the other has since changed", () => {
+    const storage = fakeStorage();
+    const [here, there] = [fakeEngine(20), fakeEngine(20)];
+    const trail = { setSize: vi.fn() };
+    pickEraserMode(here, "trim", trail, storage);
+    pickEraserSize(there, 80, trail, storage);
+    expect(readEraserPrefs(storage)).toEqual({ size: 80, mode: "trim" });
+  });
+});
+
+describe("a kind and a size by key", () => {
+  const SIZES = [10, 20, 40, 80];
+
+  it("goes round the kinds", () => {
+    expect(nextKind("object")).toBe("cut");
+    expect(nextKind("cut")).toBe("trim");
+    expect(nextKind("trim")).toBe("object");
   });
 
-  it("holds still during a gesture", () => {
-    // The pen's eraser end makes the eraser the tool for one stroke and gives the tool
-    // back at the release; a panel flashing in under the pen for that stroke is noise.
-    expect(eraserPanelVisible({ ...resting, dragging: true, previous: false })).toBe(false);
-    // And a sweep with the eraser itself keeps the panel it started with.
-    expect(eraserPanelVisible({ ...resting, tool: "select", dragging: true, previous: true })).toBe(
-      true,
-    );
+  it("steps along the sizes and stops at the ends", () => {
+    expect(nextSize(20, true, SIZES)).toBe(40);
+    expect(nextSize(20, false, SIZES)).toBe(10);
+    expect(nextSize(80, true, SIZES)).toBe(80);
+    expect(nextSize(10, false, SIZES)).toBe(10);
+  });
+
+  it("goes to the neighbour from a size that is none of them", () => {
+    expect(nextSize(192, false, SIZES)).toBe(80);
+    expect(nextSize(192, true, SIZES)).toBe(192);
+    expect(nextSize(8, true, SIZES)).toBe(10);
+    expect(nextSize(33, true, SIZES)).toBe(40);
+    expect(nextSize(33, false, SIZES)).toBe(20);
+  });
+
+  it("calls a size by its letter, and by its number when it has none", () => {
+    const named = [
+      { label: "M", value: 20 },
+      { label: "XL", value: 80 },
+    ];
+    expect(sizeName(80, named)).toBe("XL");
+    expect(sizeName(192, named)).toBe("192");
   });
 });

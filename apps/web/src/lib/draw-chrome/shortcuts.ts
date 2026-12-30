@@ -192,6 +192,40 @@ export function styleShortcut(
   return null;
 }
 
+export type EraserKey = "take" | "nextKind" | "bigger" | "smaller" | "nothing";
+
+/**
+ * What a key does to the eraser, ahead of the engine — or `null` to let it through.
+ *
+ * - **Shift+E** takes the eraser; with it in hand, its next kind. The engine reads Shift+E
+ *   as E, which with the eraser in hand goes back to the tool before (`toolForChord`), so
+ *   this is asked first. Held down it does nothing more: `"nothing"` is a key taken.
+ * - **↑ ↓** are its size, with the eraser in hand and nothing selected — the engine moves a
+ *   selection with them.
+ *
+ * On the board only: in a menu, a list, a field or the panel the arrows are that thing's.
+ * No oracle: Excalidraw's eraser has neither a kind nor a size. The brackets other drawing
+ * programs use need AltGr on a French keyboard, which arrives as Ctrl+Alt.
+ */
+export function eraserKey(
+  event: Pick<StyleShortcutKey, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey"> & {
+    repeat: boolean;
+  },
+  context: { tool: string; selected: number; onBoard: boolean },
+): EraserKey | null {
+  if (!context.onBoard || event.ctrlKey || event.metaKey || event.altKey) return null;
+  const inHand = context.tool === "eraser";
+  if (event.shiftKey) {
+    if (event.key.toLowerCase() !== "e") return null;
+    if (event.repeat) return "nothing";
+    return inHand ? "nextKind" : "take";
+  }
+  if (!inHand || context.selected > 0) return null;
+  if (event.key === "ArrowUp") return "bigger";
+  if (event.key === "ArrowDown") return "smaller";
+  return null;
+}
+
 /**
  * Ctrl/Cmd+Z, and Ctrl/Cmd+Shift+Z or Y, pressed where the board does not hear them: on the
  * panel, on a toolbar's button, or with the focus on nothing at all.

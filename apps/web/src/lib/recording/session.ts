@@ -73,6 +73,10 @@ export class RecordingSession {
   };
   private unsavedBlob: Blob | null = null;
   private stopTick: (() => void) | null = null;
+  /** Settles when the take being ended is kept, or known not to be. */
+  private ending: Promise<void> | null = null;
+  /** `finish()` was called: nothing is recorded any more. */
+  private finished = false;
 
   constructor(private readonly deps: RecordingDeps) {}
 
@@ -122,7 +126,7 @@ export class RecordingSession {
    * recorder writes one sound.
    */
   async start(voices?: (microphone: MediaStream | null) => MediaStream): Promise<void> {
-    if (this.state.status !== "idle") return;
+    if (this.state.status !== "idle" || this.finished) return;
     const type = pickRecordingType(this.deps.probe, this.state.format ?? undefined);
     if (!type) {
       this.set({ notice: "This browser cannot record the board." });
@@ -152,6 +156,13 @@ export class RecordingSession {
           ? "The microphone was not available, so this recording has the scenes' voices only."
           : "The microphone was not available, so this recording has no sound.";
       }
+      // Asked to finish while the browser was still asking for the microphone.
+      if (this.finished) {
+        for (const each of [stream, microphone])
+          for (const track of each?.getTracks() ?? []) track.stop();
+        this.set({ status: "idle" });
+        return;
+      }
     }
     const sound = voices ? voices(microphone) : microphone;
     if (sound) stream = this.deps.combine(stream, sound);
@@ -171,8 +182,14 @@ export class RecordingSession {
     this.set({ status: "recording", notice });
   }
 
-  async stop(): Promise<void> {
-    if (this.state.status !== "recording") return;
+  /** Ends the take and keeps it. Asked again meanwhile, it is the same end that is waited for. */
+  stop(): Promise<void> {
+    if (this.state.status !== "recording") return this.ending ?? Promise.resolve();
+    this.ending = this.end().finally(() => (this.ending = null));
+    return this.ending;
+  }
+
+  private async end(): Promise<void> {
     this.stopTick?.();
     this.stopTick = null;
     this.set({ status: "saving" });
@@ -263,8 +280,12 @@ export class RecordingSession {
     await this.refresh();
   }
 
-  /** The board is going away: end the take and keep it, so leaving the page loses nothing. */
-  async dispose(): Promise<void> {
+  /**
+   * The board is going away, or nobody can reach its Stop any more: ends the take and keeps
+   * it, and begins no other. Settles once it is kept — or could not be, and is `unsaved`.
+   */
+  async finish(): Promise<void> {
+    this.finished = true;
     await this.stop();
   }
 }

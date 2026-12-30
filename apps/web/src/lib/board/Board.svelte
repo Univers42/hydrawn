@@ -19,15 +19,19 @@
   import DrawSurface from "../draw-chrome/DrawSurface.svelte";
   import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
   import { saveLine } from "../draw-chrome/status.ts";
+  import type { ReloadGate } from "../reloadGate.ts";
   import { drawingSecret } from "../sharing/secret.ts";
   import { createShareSession } from "../sharing/shareSession.ts";
   import { StoredCopy, classifyShared } from "../sharing/storedCopy.ts";
-  import { isUnsent, sharedLine, type SharedLine } from "../sharing/status.ts";
+  import { isUnsent, markUnsent, sharedLine, type SharedLine } from "../sharing/status.ts";
   import { SHARE_WORDS } from "../sharing/words.ts";
   import { formatBytes } from "../recording/recorder.ts";
+  import type { VoiceEnd } from "../sound/boardVoice.ts";
   import { voicesWeight } from "../sound/voiceHost.ts";
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
+  import { LastVoice } from "./lastVoice.ts";
+  import ReloadNotice from "./ReloadNotice.svelte";
 
   /**
    * One board, opened from `store` and saved back to it: the route `/boards/[slug]` and the
@@ -56,6 +60,7 @@
     galleryHref,
     projectHref,
     aiGuideHref,
+    gate,
   }: {
     store: BoardStore;
     /** The public build's: where a shared drawing's secret is kept. */
@@ -89,6 +94,11 @@
     projectHref?: string | undefined;
     /** Where the AI guide is served, for the prompt the AI dialog hands out; unset names none. */
     aiGuideHref?: string | undefined;
+    /**
+     * Whether this tab is older than the app the site serves now; unset, nobody asks — a
+     * board mounted in a host's page has no site of its own to be behind.
+     */
+    gate?: ReloadGate | undefined;
   } = $props();
 
   // For the chrome deep in the tree that reaches the store itself (`DrawTemplatesModal`).
@@ -109,6 +119,9 @@
       return aiGuideHref;
     },
   });
+
+  /** The longest Reload waits for the last save, in a tab that is behind the site. */
+  const HOLD_MS = 10_000;
 
   let scene = $state<Scene | undefined>(undefined);
   let status = $state<AutosaveStatus>("idle");
@@ -168,6 +181,30 @@
   /** Board opened with elements and no stored picture; spent once the engine is ready. */
   let needsThumbnailBackfill = false;
   let previousStatus: AutosaveStatus = "idle";
+  /**
+   * This tab is older than the site: nothing on the board can be changed any more, and
+   * nothing of it is written, until the page is reloaded (`stopEditing`).
+   */
+  let behind = $state(false);
+  /** A show on this page. It edits nothing, so the board goes out of reach at its end. */
+  let presenting = $state(false);
+  /** The API's word for it: what is left would be refused the same way. */
+  let refusedAsOlder = false;
+  const outOfReach = $derived(behind && !presenting);
+  /** What was done last is being kept, the first try of it: Reload waits (`stopEditing`). */
+  let savingLast = $state(false);
+  let endingRecording = $state(false);
+  /** Words typed for a scene somebody else had, when the tab stopped: on no scene. */
+  let wordsLost = $state(false);
+  /** The voice that was being recorded for a scene, and whether the save has it. */
+  let voiceEnd = $state.raw<(VoiceEnd & { onBoard: boolean }) | null>(null);
+  /** That voice is still on its way: the one change taken from a tab that has stopped. */
+  let lastVoice: LastVoice | null = null;
+  const voiceLeftOut = $derived(
+    voiceEnd !== null && (!voiceEnd.onBoard || status === "refused" || status === "too-large"),
+  );
+  const voiceKept = $derived(voiceLeftOut && voiceEnd !== null && voiceEnd.kept && voiceEnd.first);
+  let surface = $state.raw<DrawSurface | null>(null);
   /** Torn down: a load still under way must not seed a page that is gone. */
   let destroyed = false;
 
@@ -212,8 +249,17 @@
       //
       // In parts, pictures last and alone, so one the server refuses holds back only
       // itself. See `splitPatch`.
-      for (const part of splitPatch({ ...patch, elements: saved.strip(patch.elements) })) {
-        await store.patchElements(slug, part);
+      try {
+        for (const part of splitPatch({ ...patch, elements: saved.strip(patch.elements) })) {
+          await store.patchElements(slug, part);
+        }
+      } catch (error) {
+        // The board was saved by a newer build since: this tab is the one that is behind.
+        if (error instanceof ApiClientError && error.code === "older_app") {
+          refusedAsOlder = true;
+          gate?.close();
+        }
+        throw error;
       }
       saved.note(patch.elements);
     },
@@ -348,6 +394,70 @@
     online ? sharedLine(sharedStatus, { unread, unsent }) : null,
   );
 
+  /**
+   * The tab is behind the site. An older build drops the fields it does not know from every
+   * element it opens, so from here nothing it holds may be written, nor changed: a change
+   * that can never be saved is worse than none.
+   *
+   * What was done before it knew goes out first — the text being typed included — and each
+   * place judges it: the API refuses it if a newer build has saved the board since, and a
+   * newer build in the room does not take it. This browser's own store cannot refuse; what
+   * it could be given there is at most what was done between coming back to the tab and the
+   * site's answer.
+   *
+   * It goes on being tried until it lands or is refused: nothing else holds it, and a
+   * release is just when the API restarts. Reload waits for the first try alone, and not
+   * past `HOLD_MS`: a request hung on a dead network must not hold the one way on.
+   *
+   * A voice being recorded for a scene is ended first, and is part of that last save.
+   */
+  function stopEditing(): void {
+    if (behind) return;
+    wordsLost = surface?.stopEditing() ?? false;
+    behind = true;
+    thumbnails.dispose();
+    const voice = surface?.finishVoice() ?? null;
+    if (voice === null) {
+      saveLast();
+      return;
+    }
+    savingLast = true;
+    lastVoice = new LastVoice();
+    // What was done before it does not wait for it.
+    if (!refusedAsOlder) void saver.flush();
+    void voice.then((end) => {
+      lastVoice = null;
+      const onBoard = live.lookup(end.frameId)?.scene?.voice?.id === end.id;
+      voiceEnd = { ...end, onBoard };
+      saveLast();
+    });
+  }
+
+  function saveLast(): void {
+    if (refusedAsOlder) {
+      saver.dispose();
+      savingLast = false;
+    } else {
+      savingLast = true;
+      const hung = new Promise<void>((resolve) => setTimeout(resolve, HOLD_MS));
+      void Promise.race([saver.finish(), hung]).finally(() => (savingLast = false));
+    }
+    void drafts?.flush();
+    // The online copy is not tried again: this browser has what it lacks, marked unsent,
+    // and the next tab sends it.
+    void online?.saveNow();
+    online?.dispose();
+  }
+
+  onMount(() => gate?.onBehind(stopEditing));
+
+  // Its Stop is out of reach with the rest, and a reload would lose the take.
+  $effect(() => {
+    if (!outOfReach || !surface) return;
+    endingRecording = true;
+    void surface.endRecording().finally(() => (endingRecording = false));
+  });
+
   onMount(() => {
     // What `/` reopens in the public build (`boards/lastDrawing.ts`). The Docker build's `/`
     // is the gallery.
@@ -444,6 +554,14 @@
 
   /** Sends everything still waiting: the diff, the local draft and the gallery picture. */
   export function flushPending(): void {
+    if (behind) {
+      // It went as the tab stopped, or is still being tried: once more, on the way out.
+      // What of it the online copy may not have got is said to the next tab, which reads
+      // it here.
+      if (!refusedAsOlder) void saver.flush();
+      if (online && sharedStatus !== "idle") markUnsent(storage() ?? null, slug);
+      return;
+    }
     void saver.flush();
     void drafts?.flush();
     void thumbnails.flushNow();
@@ -518,15 +636,16 @@
    * that joined a frame goes directly below it — carries the order of every id.
    */
   function onSceneChange(json: string, origin: "local" | "remote"): void {
-    if (readOnly) return;
-    thumbnails.noteChanged();
-    if (firstCopy && origin === "local") firstCopy.drawnMeanwhile = true;
+    if (readOnly || (behind && lastVoice === null)) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(json);
     } catch {
       return;
     }
+    if (!behind) thumbnails.noteChanged();
+    else if (!lastVoice?.takes(isDelta(parsed) ? parsed : null, origin)) return;
+    if (firstCopy && origin === "local") firstCopy.drawnMeanwhile = true;
 
     if (isDelta(parsed)) {
       const appended = live.apply(parsed);
@@ -578,9 +697,14 @@
 </script>
 
 <div class="board">
-  <div class="surface">
+  <!-- `inert`: seen, and out of reach of the pointer, the keys and the focus alike. -->
+  <div class="surface" inert={outOfReach}>
     {#if scene !== undefined}
       <DrawSurface
+        bind:this={surface}
+        bind:presenting
+        stopped={outOfReach}
+        onNewerPeer={() => gate?.close()}
         {scene}
         {title}
         {slug}
@@ -614,6 +738,16 @@
       </div>
     {/if}
   </div>
+  {#if outOfReach}
+    <ReloadNotice
+      {status}
+      keeping={savingLast || endingRecording}
+      unkeptRecording={surface?.hasUnkeptRecording() ?? false}
+      lost={wordsLost || (voiceLeftOut && !voiceKept)}
+      {voiceKept}
+      onDownloadRecording={() => surface?.downloadUnkeptRecording()}
+    />
+  {/if}
 </div>
 
 <style>
@@ -623,6 +757,7 @@
     height: 100%;
     width: 100%;
     overflow: hidden;
+    position: relative;
     background: var(--bg);
   }
 

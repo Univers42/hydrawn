@@ -8,6 +8,9 @@ import {
   regionInk,
   sceneElements,
   type SceneElement,
+  pickWay,
+  wayChoice,
+  wayRow,
 } from "./board.ts";
 
 /**
@@ -211,25 +214,22 @@ test("the Animate rows set how an element enters, one step each, and read it bac
   const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
   await clickElement(board, 1);
 
-  const enter = inspector(page).getByRole("group", { name: "How it enters" });
-  await expect(
-    enter.getByRole("button", { name: "Draw" }),
-    "what nothing set means",
-  ).toHaveAttribute("aria-pressed", "true");
+  const enter = wayRow(inspector(page), "How it enters");
+  await expect(wayChoice(enter, "Draw"), "what nothing set means").toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect((await byId(page, "a")).enter, "and nothing is stored for it").toBeUndefined();
 
-  await enter.getByRole("button", { name: "Fade" }).click();
-  await expect(enter.getByRole("button", { name: "Fade" })).toHaveAttribute("aria-pressed", "true");
+  await wayChoice(enter, "Fade").click();
+  await expect(wayChoice(enter, "Fade")).toHaveAttribute("aria-pressed", "true");
   expect((await byId(page, "a")).enter).toEqual({ kind: "fade" });
 
   await inspector(page)
     .getByRole("group", { name: "When it starts" })
     .getByRole("button", { name: "With" })
     .click();
-  await inspector(page)
-    .getByRole("group", { name: "How fast it enters" })
-    .getByRole("button", { name: "Slow" })
-    .click();
+  await pickWay(inspector(page), "How fast it enters", "Slow");
   expect((await byId(page, "a")).enter).toEqual({ kind: "fade", speed: "slow", with: true });
 
   await focusBoard(board);
@@ -246,7 +246,7 @@ test("a frame is a scene: how long it stays and how it gives way are its own", a
   const hold = inspector(page).getByLabel("How long the finished scene stays, in seconds");
   await expect(hold, "the default it is played with").toHaveValue("1.2");
   await expect(
-    inspector(page).getByRole("group", { name: "How it enters" }),
+    wayRow(inspector(page), "How it enters"),
     "a scene does not enter; its children do",
   ).toHaveCount(0);
 
@@ -266,11 +266,11 @@ test("an uncover has its From row and no other entrance has; Stays writes how lo
 }) => {
   const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
   await clickElement(board, 1);
-  const enter = inspector(page).getByRole("group", { name: "How it enters" });
+  const enter = wayRow(inspector(page), "How it enters");
   const from = inspector(page).getByRole("group", { name: "Where it is uncovered from" });
   await expect(from, "a thing that is drawn comes from no side").toHaveCount(0);
 
-  await enter.getByRole("button", { name: "Uncover" }).click();
+  await wayChoice(enter, "Uncover").click();
   expect((await byId(page, "a")).enter).toEqual({ kind: "wipe" });
   await expect(from.getByRole("button")).toHaveText(["Left", "Right", "Top", "Bottom", "Round"]);
   await from.getByRole("button", { name: "Bottom" }).click();
@@ -285,7 +285,7 @@ test("an uncover has its From row and no other entrance has; Stays writes how lo
     .poll(async () => (await byId(page, "a")).enter, "the side is one step of undo")
     .toEqual({ kind: "wipe" });
   await clickElement(board, 1);
-  await enter.getByRole("button", { name: "Fade" }).click();
+  await wayChoice(enter, "Fade").click();
   await expect(from, "nor does a thing that fades").toHaveCount(0);
 
   // Stays: to the end until told otherwise, and then for a time a person can read.
@@ -376,13 +376,10 @@ test("a scene has a rhythm and says how everything in it enters: smooth or so ma
   // The box says nothing, so its row shows what its scene says; told to be drawn, it
   // keeps the word, which in a scene that says nothing it never did.
   await clickElement(board, 1);
-  const enter = inspector(page).getByRole("group", { name: "How it enters" });
-  await expect(enter.getByRole("button", { name: "Cut in" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const enter = wayRow(inspector(page), "How it enters");
+  await expect(wayChoice(enter, "Cut in")).toHaveAttribute("aria-pressed", "true");
   expect((await byId(page, "a")).enter).toBeUndefined();
-  await enter.getByRole("button", { name: "Draw" }).click();
+  await wayChoice(enter, "Draw").click();
   expect((await byId(page, "a")).enter).toEqual({ kind: "draw" });
 
   // A scene whose things are all there at once has neither to say.

@@ -82,7 +82,10 @@ upgrade of the one every open board holds.
 - Deleting a drawing in the gallery deletes its recordings.
 - A take the browser has no room for is **not lost**: it stays in memory, named, with a
   Download button and a notice, until it is downloaded or discarded.
-- Leaving the board mid-take ends the take and keeps it.
+- Leaving the board mid-take ends the take and keeps it. So does the tab finding out that it
+  is older than the site (`docs/collaboration.md`), because Stop goes out of reach with the
+  rest of the board: Reload waits until the take is kept, and one the browser has no room for
+  is offered for download beside it. A show is left to end, and its recording with it.
 
 ## A voice on each scene
 
@@ -117,6 +120,13 @@ kept waiting — the row says so — and goes on the scene once they let go.
 The bar has a place of its own for the reason the recording pill has: the panel that
 started the take can be closed, a phone's sheet covers the board, and that the microphone
 is on must never be out of sight.
+
+A tab that learns it is **older than the app** while she records ends the take there
+(`VoiceSession.finish`, called by `board/Board.svelte` › `stopEditing`): the microphone is let
+go, the take goes on its scene and Reload waits for the save. It does not wait for somebody to
+let go of the scene, and begins no other. Where the scene could not be saved, the copy in this
+browser holds it and the line above Reload says so (`docs/collaboration.md` › "A tab older
+than the app").
 
 ### Where a voice is kept
 

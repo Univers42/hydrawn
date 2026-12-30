@@ -7,6 +7,7 @@ import {
   selection,
   type Board,
   type SceneElement,
+  pickWay,
 } from "./board.ts";
 
 /**
@@ -270,7 +271,7 @@ test("an arm is cut at the elbow, pointed and set swinging with the mouse and th
   // And the upper piece keeps swinging.
   await click(board, { x: 700, y: SHOULDER.y + 3 });
   expect(await selection(page), "the upper arm, by a click on it").toEqual([upper!.id]);
-  await pick(rows(page, "How it moves"), "Swing").click();
+  await pickWay(inspector(page), "How it moves", "Swing");
 
   // The document: two strokes where the arm was, pinned in a chain, and an act that
   // turns the far one to the click.

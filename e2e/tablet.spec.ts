@@ -6,6 +6,7 @@ import {
   selection,
   waitForCameraLanded,
   type SceneElement,
+  way,
 } from "./board.ts";
 import {
   WALKING_LEG,
@@ -323,9 +324,9 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await openRig(page, ["left", "right"]);
     const popover = await openPopover(page, "Animate");
 
-    await choice(popover, "How it enters", "Pop").tap();
+    await way(popover, "How it enters", "Pop").tap();
     await choice(popover, "When it starts", "With").tap();
-    await choice(popover, "How fast it enters", "Fast").tap();
+    await way(popover, "How fast it enters", "Fast").tap();
     for (const id of ["left", "right"]) {
       expect((await elementById(page, id)).enter).toEqual({
         kind: "pop",
@@ -334,8 +335,8 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
       });
     }
 
-    await choice(popover, "How it moves", "Bob").tap();
-    await choice(popover, "How fast it moves", "Slow").tap();
+    await way(popover, "How it moves", "Bob").tap();
+    await way(popover, "How fast it moves", "Slow").tap();
     await choice(popover, "How much it moves", "Small").tap();
     await popover.getByRole("checkbox", { name: "The whole group moves as one" }).check();
     for (const id of ["left", "right"]) {
@@ -499,7 +500,7 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
   }) => {
     await openRig(page, ["left"]);
     let popover = await openPopover(page, "Animate");
-    await choice(popover, "How it enters", "Uncover").tap();
+    await way(popover, "How it enters", "Uncover").tap();
     await choice(popover, "Where it is uncovered from", "Round").tap();
     expect((await elementById(page, "left")).enter).toEqual({ kind: "wipe", from: "round" });
     await choice(popover, "How long it stays", "For a while").tap();

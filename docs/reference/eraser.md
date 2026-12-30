@@ -205,45 +205,72 @@ Known approximations:
   what is near the ring. Fine for a diagram; on a board of thousands of long strokes a
   trim sweep will be slower than a cut.
 
-## The options on screen
+## The menu on the button
 
-The same two rows (`EraserOptionRows.svelte`), there while the eraser is the tool, in the
-chrome each form factor styles with:
+Its kinds and its sizes are a menu on the eraser's own button, on the three forms
+(`EraserMenu.svelte`, drawn by `ToolMenu.svelte`; the owner's wish, 2026-12-30). They were
+a tab of the panel at the left edge of the window, 820 px from the button. The panel has no
+eraser section any more, and with the eraser out it is not there unless the board tab was.
 
-| Form factor | Where                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| desktop     | a section of the one panel (`panelTabs.ts`, `DrawInspector.svelte`): the selection tab is headed "Eraser" and holds the options and nothing else |
-| tablet      | a small panel, "Eraser options", where its compact style column goes (`DrawEraserOptions.svelte`, `layout="panel"`)                              |
-| phone       | a row in the dock, above the tool bar (`layout="strip"`)                                                                                         |
+| Form factor | Where                                                                         |
+| ----------- | ----------------------------------------------------------------------------- |
+| desktop     | under the button, inside the window                                           |
+| tablet      | the same, every item 44 px high                                               |
+| phone       | in the dock, over the style strip and the bar, as wide as the bar, 44 px high |
 
-There is one panel on the board and no second one: a feature with settings adds a section,
-and the eraser's is `eraser` in `PANEL_SECTIONS`. It takes the selection tab's place and not
-a place beside the style rows, because the eraser clears the selection — with it out there
-is nothing to style, so `ShapeActions` is not involved and the style sections are not drawn.
-The board tab is still offered beside it, and is as sticky as it is for a selection. Hidden
-in zen mode with the rest of the panel, and while presenting. Held still during a gesture
-(`eraserPanelVisible`): the pen's eraser end makes the eraser the tool for one stroke, and
-the options do not flash in for it.
+Three rows, each with a small picture of what goes and what stays, then the four sizes, each
+with a ring that grows. The words are `eraserWords.ts`, in both languages: **Whole things** is
+`object`, **Part of a line** is `cut`, **What sticks out** is `trim`. The kinds are the
+engine's own list (`ERASER_MODES`), and a word missing for one does not compile. A size that
+is none of the four is shown as none of them; the button then says its number.
 
-Two rows. **Mode** — Object, Cut, Trim — is `ERASER_MODE_OPTIONS` in `inspector.ts`, which a unit
-test holds to the engine's own list. **Size** — S, M, L, XL — is `ERASER_SIZES`, where M is
-the default. They are only the choices; a stored size that is none of them shows no button
-pressed.
+**The button wears its kind** (`ERASER_ICONS`) and has kind and size as its description,
+"Part of a line, size M". Its name stays "Eraser (0)": voice control and the specs find it
+by that.
 
-There are **no keyboard chords** for the size. The bracket keys need AltGr on several
-layouts, which arrives as Ctrl+Alt and lands on the z-order chords; and the oracle has none.
+| Act                                          | What it does                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| a press on the button                        | takes the eraser and opens the menu; again, shuts it; again, opens |
+| a press on the board, the menu up            | shuts it **and rubs out**, in the one press                        |
+| a kind, by pointer                           | takes it and shuts the menu; a size leaves it up                   |
+| held 0.4 s, slid to an item and let go there | takes that item, in one gesture (`holdPress.ts`)                   |
+| a right-click on the button                  | the same menu                                                      |
+| E or 0                                       | the eraser, with no menu; E again goes back                        |
+| Shift+E                                      | the eraser; with it in hand, its next kind                         |
+| ↑ ↓ on the board, eraser in hand             | its size, stopping at the ends                                     |
+| ↓, Enter or Space on the button              | opens it with the focus on the kind in force                       |
+| inside: arrows, Home, End, a first letter    | move; ← → along the sizes                                          |
+| inside: Enter                                | takes the item and shuts; Space takes it and stays                 |
+| Escape or Tab, wherever the focus is         | shut it                                                            |
+| any other key of the board, or another tool  | shuts it, and does what it does                                    |
+
+Whether the press that takes the eraser opens the menu, or only a press on the eraser
+already in hand, is one constant: `OPENS_ON_FIRST_PRESS` in `toolMenu.ts`. The oracle opens
+such a menu on the first press on a phone and a tablet (`ToolPopover.tsx@1118751f`) and has
+none on a laptop; its eraser has no kinds anywhere. The keys are ours too: the oracle has
+none for either. The arrows and not the brackets, which on a French keyboard need AltGr, and
+that arrives as Ctrl+Alt.
+
+After a choice the keys are the board's: she picked it to use it. A menu opened by a key and
+left with nothing chosen gives them back to the button; opened by a pointer, to the board.
+What a key made of the eraser is said to a screen reader ("Eraser, part of a line, size M").
+
+The pen's own eraser end takes the eraser for one stroke and opens nothing: only the button
+opens the menu. In zen mode it works as ever, and there is no bar while presenting.
 
 ## The setting
 
 Per browser, in `localStorage` under `drawnosaurus:eraser` as `{ "size": n, "mode": m }`
 (`apps/web/src/lib/eraser/eraserOptions.ts`), the mechanism the grid and Dynamic size use.
-Each half stands on its own.
+Each half stands on its own, and a pick writes its own half only: the key is the origin's,
+so with two boards open neither puts back what the other has changed.
 
 - With nothing stored the engine is told nothing: its defaults are the defaults, and the
   web app holds no copy of them.
 - A stored size that is not a positive number, or a mode the engine does not list, is
-  ignored. Whether a size is in range is the engine's to say — what is stored back is the
-  engine's answer.
+  ignored. Whether a size is in range is the engine's to say: a stored size out of range is
+  used as the engine clamps it and is not written back on mount. Storage changes on a pick
+  only, and what a pick stores is the engine's answer.
 - `bootEraser` runs where `setDynamicSize` does: on mount, and when an engine is ready.
 
 Every build has it — `server`, `browser`, `osionos`, and the board library — through the
@@ -309,14 +336,17 @@ default.
   crossings, a stroke nothing crosses, an end that stops on another's ink, a sweep over
   several, a locked line and a fill as bounds, a hollow shape's side, a stroke's own
   crossings, undo.
-- `e2e/eraserCut.spec.ts` — the mode in the panel, a stroke cut in two and undone, the
+- `e2e/eraserCut.spec.ts` — the kind in the menu, a stroke cut in two and undone, the
   pieces on the glass while the button is down with the document untouched, Escape, an
   arrow's hold on a shape, a hollow shape of each kind opened into a line, a filled
   rectangle bitten and holed with the fill still painted, an overhang trimmed back to a
   crossing, the mode across a reload.
 - `apps/web/src/lib/eraser/eraserOptions.test.ts` — reading and storing, booting with and
-  without a stored size, a pick, the panel's visibility.
+  without a stored size, a pick, the next kind, the next size.
+- `apps/web/src/lib/draw-chrome/toolMenu.test.ts` — what the button's acts and each key do to
+  the menu, and where the keys go as it shuts; `shortcutRegistry.test.ts` — Shift+E, ↑, ↓.
 - `apps/web/src/lib/eraser/eraserTrail.test.ts` — the trail is as wide as the size given.
-- `e2e/eraserOptions.spec.ts`, `e2e/public/eraserOptions.spec.ts` — the panel, a pick
-  reaching the engine, the ring on the glass, what the ring covers is what goes, the size
-  across a reload, the phone's row.
+- `e2e/eraserOptions.spec.ts`, `e2e/public/eraserOptions.spec.ts` — the menu by mouse, by
+  key and by finger on the three forms, the first press on the board that rubs out, a pick
+  reaching the engine, the ring on the glass, what the ring covers is what goes, kind and
+  size across a reload, the commands.

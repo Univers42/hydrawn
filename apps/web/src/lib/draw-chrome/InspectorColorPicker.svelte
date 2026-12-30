@@ -54,7 +54,11 @@
     /** Asked when the picker opens: the board's most used off-palette colours. */
     customColors: () => string[];
     onToggle: (open: boolean) => void;
-    onPick: (color: string) => void;
+    /**
+     * `typed`: from the hex field, where `ffc` is a colour on the way to `ffc9c9`. A host
+     * that shuts the picker once a colour is picked waits for a press outside it instead.
+     */
+    onPick: (color: string, typed?: boolean) => void;
     /**
      * The trigger alone, without the row of quick picks.
      *
@@ -187,7 +191,10 @@
     const read = readColorInput(text);
     hexText = text.toLowerCase().trim().replace(/^#/, "");
     hexError = read.error;
-    if (read.color) pick(read.color, "hex");
+    if (read.color) {
+      section = "hex";
+      onPick(read.color, true);
+    }
   }
 
   /** The hex field keeps its keys, except Tab, which moves between sections. */

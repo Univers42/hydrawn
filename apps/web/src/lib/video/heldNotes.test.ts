@@ -38,4 +38,12 @@ describe("HeldNotes: a sentence for a scene someone else holds", () => {
     notes.drop("two");
     expect(notes.due(nobody, (id) => (id === "one" ? "Un." : "Deux."))).toEqual([]);
   });
+
+  it("is forgotten when nothing will write it any more, and says there was some", () => {
+    const notes = new HeldNotes();
+    expect(notes.forget()).toBe(false);
+    notes.keep("one", "Bonjour.", "Un.");
+    expect(notes.forget()).toBe(true);
+    expect(notes.due(nobody, () => "Un.")).toEqual([]);
+  });
 });

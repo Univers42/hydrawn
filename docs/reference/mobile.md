@@ -93,6 +93,10 @@ before its click — no row of any sheet wrote anything on a phone
 (`e2e/mobile.spec.ts` › "the Animate sheet's rows write what they say…", which fails on its
 first tap without it).
 
+**DESIGN** — a colour picked shuts its picker, on a phone and a tablet; one being typed does
+not. `ffc` is a colour on the way to `ffc9c9`, and the picker shut at the third character
+(`InspectorColorPicker.svelte` › `onPick`, its `typed`). A press outside shuts it.
+
 **DESIGN** — one deliberate narrowing: the text rows are coalesced into one popover rather
 than two. The oracle coalesces rows for the same reason (two 32px buttons for one
 selection's typing is a row of near-identical squares), and every text property stays
@@ -105,9 +109,13 @@ dock is the tool bar alone. With a drawing tool in hand and nothing selected, th
 colour rows act on the _next_ shape — the engine's own next style, the way Excalidraw's
 canvas properties work — so a thumb can pick a look before it draws one.
 
-**The eraser's row** (`DrawEraserOptions.svelte`, `layout="strip"`) takes the strip's place
-while the eraser is in hand: its sizes, and nothing else. The eraser clears the selection
-and is not a drawing tool, so the style strip is never there with it. `eraser.md`.
+**The eraser's menu** (`EraserMenu.svelte`) opens over the strip and the bar, as wide as the
+bar, from a tap on the eraser or a finger held on it and slid up to a row. It is a child of
+the dock and not of the button's slot, so that it never covers what the strip holds, and the
+finger's first stroke on the board shuts it and rubs out. `eraser.md`.
+
+**The board panel is shut** by taking a tool that draws and by going to a scene: it covers
+the drawing. Its button brings it back, rolled where it was (`panelTabs.ts` › `Look`).
 
 ## Animate and Scene
 
@@ -461,7 +469,7 @@ desktop has always had.
 | the form factor      | `apps/web/src/lib/draw-chrome/formFactor.ts` (+ its test)                           |
 | the bottom bar       | `apps/web/src/lib/draw-chrome/DrawMobileToolbar.svelte`, plan in `mobileToolbar.ts` |
 | the style strip      | `apps/web/src/lib/draw-chrome/DrawMobileActions.svelte`, plan in `mobileActions.ts` |
-| the eraser's row     | `apps/web/src/lib/draw-chrome/DrawEraserOptions.svelte` (`eraser.md`)               |
+| the eraser's menu    | `apps/web/src/lib/draw-chrome/EraserMenu.svelte` (`eraser.md`)                      |
 | the gestures         | `apps/web/src/lib/draw-chrome/touchGesture.ts` (+ its test)                         |
 | the touch wiring     | `DrawSurface.svelte` — the capture-phase listeners on the canvas host               |
 | the tablet's panel   | `apps/web/src/lib/draw-chrome/DrawTabletActions.svelte`, plan in `tabletActions.ts` |

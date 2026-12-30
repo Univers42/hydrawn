@@ -8,6 +8,35 @@
 export const SUPPORTED_OSIDRAW_VERSION = 1;
 
 /**
+ * Which build of the app wrote something, counted by what it can keep: raised by one in
+ * each release that adds a field an element may carry or a word one may hold (`element.ts`),
+ * and by nothing else; `tests/format.test.ts` turns red when it was forgotten.
+ *
+ * An older build strips what it does not know and saves the element back without it, so
+ * the number goes wherever two builds can meet, and the older one gives way: on a save
+ * (`patchElementsSchema`), on the stored board, on what is said in a live room
+ * (`realtimeClient.ts`), and in the `format.json` the built site serves, which a tab reads
+ * to learn that it is behind (`reloadGate.ts`). Absent means `FORMAT_BEFORE_THE_GATE`.
+ *
+ * Never lowered, a revert included: a board saved at a higher number refuses every save
+ * from a build below it, and reloading brings that build no nearer to it. Not the envelope's
+ * `version` above, which an older tab must still be able to open.
+ */
+export const FORMAT = 2;
+
+/**
+ * What a build that says no number is taken for, on a save and in a live room alike.
+ *
+ * The release that brought the number added no field, so a tab opened before it keeps all
+ * that a build at 1 keeps: refusing it would protect nothing, and would split a room in two
+ * without a word to either side. It falls behind by itself once `FORMAT` is 2.
+ */
+export const FORMAT_BEFORE_THE_GATE = 1;
+
+/** Past any number of releases; a bound because everything on the wire has one. */
+export const MAX_FORMAT = 1_000_000;
+
+/**
  * A board is one MongoDB document with its elements embedded. At roughly 300
  * bytes per element this stays far under the 16MB document cap; the request body
  * limit in the API is the tighter, real guard.

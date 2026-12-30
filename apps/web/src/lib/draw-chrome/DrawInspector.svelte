@@ -30,11 +30,11 @@
   import type { RecordingFormat } from "../recording/recorder.ts";
   import type { RecordingState } from "../recording/session.ts";
   import type { DownloadHost } from "../export/filmChoice.ts";
-  import { nextTab, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
-  import type { EraserMode } from "@osionos/draw-engine/types";
-  import EraserOptionRows from "./EraserOptionRows.svelte";
+  import { nextTab, type BoardRoll, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
   import type { Slide } from "./presentation.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import { rootOf } from "./shadowRoot.ts";
+  import { giveKeysBack } from "./textEditor.ts";
   import Icon from "./Icon.svelte";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorColorPicker from "./InspectorColorPicker.svelte";
@@ -103,9 +103,7 @@
     tab = "selection",
     tabs = ["selection"],
     side = "left",
-    eraser = null,
-    onEraserSize = () => {},
-    onEraserMode = () => {},
+    boardRoll,
     collapsed = [],
     onToggleSection = () => {},
     onTab = () => {},
@@ -182,14 +180,8 @@
      * phone keep that edge for their compact style chrome, so their board tab goes right.
      */
     side?: "left" | "right";
-    /**
-     * The eraser's options as the engine has them, while the eraser is the tool; `null`
-     * otherwise. With the eraser out there is no selection and nothing to style, so the
-     * selection tab is the eraser's section and nothing else (`docs/reference/eraser.md`).
-     */
-    eraser?: { size: number; mode: EraserMode } | null;
-    onEraserSize?: (size: number) => void;
-    onEraserMode?: (mode: EraserMode) => void;
+    /** How far the board tab was rolled, kept by the surface while it is away. */
+    boardRoll?: BoardRoll | undefined;
     /** The sections folded away, and the fold of one. */
     collapsed?: readonly PanelSectionId[];
     onToggleSection?: (section: PanelSectionId) => void;
@@ -291,8 +283,36 @@
    * scenes yet — and hands it back when it goes (`focusHandback.ts`). It is a non-modal
    * dialog for the same reason the sidebar it replaces was one: its keys are its own, so
    * the chrome's shortcuts skip what it holds and a letter typed on a scene swaps no tool.
+   *
+   * Coming back by itself, after a tool's look (`panelTabs.ts` › `Look`), it takes nothing:
+   * the board has the keys and keeps them. Either way it is rolled where it was left.
    */
   function boardFocus(node: HTMLElement): { destroy: () => void } {
+    const panel = node.closest(".draw-panel");
+    const root = rootOf(node);
+    const handBack = boardRoll?.byItself ? null : boardTakesFocus(node, panel);
+    if (panel && boardRoll?.top) panel.scrollTop = boardRoll.top;
+    const onScroll = (): void => {
+      if (panel && boardRoll) boardRoll.top = panel.scrollTop;
+    };
+    panel?.addEventListener("scroll", onScroll);
+    return {
+      destroy: () => {
+        panel?.removeEventListener("scroll", onScroll);
+        // The style rows begin at their top, wherever this tab was rolled to.
+        if (panel) panel.scrollTop = 0;
+        // Already somewhere else — on the board, where a tool's key was pressed — it stays.
+        const now = root.activeElement;
+        if (now !== null && now !== document.body && !node.contains(now)) return;
+        // Gone for a tool's look, the next key is the tool's: the board's, and not the
+        // button's that opened this tab.
+        if (handBack === null || boardRoll?.byItself) giveKeysBack(root);
+        else handBack();
+      },
+    };
+  }
+
+  function boardTakesFocus(node: HTMLElement, panel: Element | null): () => void {
     // The first scene that is on screen: one in a folded section cannot take the focus,
     // and the tab's keys would then never be its own.
     const scene = Array.from(node.querySelectorAll<HTMLButtonElement>(".stop")).find(
@@ -301,8 +321,8 @@
     const handBack = takeFocus(scene ?? node);
     // With no scene to land on, the tab itself has the focus — and the browser has
     // scrolled the panel to it, past the tab row and the strip. Back to its top.
-    if (!scene) node.closest(".draw-panel")?.scrollTo({ top: 0 });
-    return { destroy: handBack };
+    if (!scene) panel?.scrollTo({ top: 0 });
+    return handBack;
   }
 
   function onBoardKeydown(event: KeyboardEvent): void {
@@ -345,7 +365,6 @@
 
   /** The element type reads as a heading, so it is capitalised rather than raw. */
   const title = $derived.by(() => {
-    if (eraser) return "Eraser";
     if (summary.count > 1) return `${summary.count} selected`;
     const kind = summary.count === 1 ? summary.kinds[0] : undefined;
     if (!kind) return "Style";
@@ -576,26 +595,6 @@
           />
         </PanelSection>
       {/if}
-    </div>
-  {:else if eraser}
-    <!--
-      The eraser is the tool: no selection, nothing to style. The tab is the eraser's
-      options and nothing else (`docs/reference/eraser.md`).
-    -->
-    <div id="panel-selection" role="tabpanel" aria-labelledby="panel-tab-selection">
-      <PanelSection
-        id="eraser"
-        title="Options"
-        collapsed={collapsed.includes("eraser")}
-        onToggle={onToggleSection}
-      >
-        <EraserOptionRows
-          size={eraser.size}
-          mode={eraser.mode}
-          onPickSize={onEraserSize}
-          onPickMode={onEraserMode}
-        />
-      </PanelSection>
     </div>
   {:else}
     <div id="panel-selection" role="tabpanel" aria-labelledby="panel-tab-selection">

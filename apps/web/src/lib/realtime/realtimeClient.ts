@@ -1,3 +1,4 @@
+import { FORMAT, FORMAT_BEFORE_THE_GATE } from "@drawnosaurus/contract";
 import { relayToken, relayWsUrl } from "../config.ts";
 import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
 import type { Inventory } from "./liveBroadcast.ts";
@@ -78,6 +79,46 @@ export interface Peer<T> extends PeerCursor, PeerState<T> {}
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected";
 
+/**
+ * Which build of the app a frame comes from (`FORMAT`, the contract's `limits.ts`), on the
+ * frames another build has to judge. Absent, one from before there was a number.
+ */
+interface Numbered {
+  format?: number;
+}
+
+/**
+ * The frames that carry it: whoever says who they are, and whoever sends elements. On each
+ * rather than on `join` alone, because the answer to a newcomer's join is a presence, and
+ * because a patch can come before either — a crowded room answers late (`roomPacing.ts`).
+ */
+const NUMBERED: ReadonlySet<string> = new Set([
+  "join",
+  "presence",
+  "patch",
+  "sync",
+  "preview",
+  "stored",
+]);
+
+/**
+ * Of those, what is not taken from an older build: its elements, stripped of the fields it
+ * does not know, by whichever way they come. `stored` is one of the ways — "read the copy I
+ * have just written".
+ */
+const NEEDS_OUR_BUILD: ReadonlySet<string> = new Set(["patch", "sync", "preview", "stored"]);
+
+/**
+ * A frame's number, read off the wire: anything but a whole one is no number at all, and
+ * its sender a build from before there was one (`FORMAT_BEFORE_THE_GATE`, the contract).
+ */
+function formatOf(message: Numbered): number {
+  const { format } = message;
+  return typeof format === "number" && Number.isInteger(format) && format > 0
+    ? format
+    : FORMAT_BEFORE_THE_GATE;
+}
+
 export type RealtimeMessage<T extends StampedElement> =
   /**
    * `tool`/`down` are additive: an old peer's frame carries neither, and reads as
@@ -96,9 +137,9 @@ export type RealtimeMessage<T extends StampedElement> =
       tool?: "laser" | "pointer";
       down?: boolean;
     }
-  | { type: "patch"; clientId: string; patch: ScenePatch<T> }
+  | ({ type: "patch"; clientId: string; patch: ScenePatch<T> } & Numbered)
   /** `have`: what the newcomer has, so those already here can send what it lacks. */
-  | {
+  | ({
       type: "join";
       clientId: string;
       name: string;
@@ -106,10 +147,10 @@ export type RealtimeMessage<T extends StampedElement> =
       shape?: CursorShape;
       socket?: string;
       have?: Inventory;
-    }
+    } & Numbered)
   | { type: "leave"; clientId: string }
   /** What the sender holds: their selection, with when they took each element. */
-  | {
+  | ({
       type: "presence";
       clientId: string;
       name: string;
@@ -117,14 +158,14 @@ export type RealtimeMessage<T extends StampedElement> =
       shape?: CursorShape;
       claims: Claims;
       socket?: string;
-    }
+    } & Numbered)
   /**
    * The answer to a join, for the one who joined: what they lack, and what the sender
    * has, so the newcomer can send back what the sender lacks in turn.
    */
-  | { type: "sync"; clientId: string; to: string; elements: T[]; have?: Inventory }
+  | ({ type: "sync"; clientId: string; to: string; elements: T[]; have?: Inventory } & Numbered)
   /** Their gesture in progress: the elements it changes, as they are right now. */
-  | { type: "preview"; clientId: string; elements: T[] }
+  | ({ type: "preview"; clientId: string; elements: T[] } & Numbered)
   /** The gesture is over; its commit went out before this, as a patch. */
   | { type: "preview-end"; clientId: string }
   /**
@@ -146,7 +187,7 @@ export type RealtimeMessage<T extends StampedElement> =
    * or the online one — now holds big bytes no frame could carry, a picture or a scene's
    * voice (`liveBroadcast.ts` › `FRAME_BLOB_CHARS`).
    */
-  | { type: "stored"; clientId: string; to: string }
+  | ({ type: "stored"; clientId: string; to: string } & Numbered)
   /**
    * A chat message for the room (`chat/chat.ts`). Additive, like `present`: an old peer
    * never sends it, and ignores it. `message` is read as untrusted where it lands
@@ -299,6 +340,8 @@ export class RealtimeChannel<T extends StampedElement> {
   private storedListeners: ((from: string) => void)[] = [];
   private chatListeners: ((message: unknown) => void)[] = [];
   private chatSyncListeners: ((messages: unknown) => void)[] = [];
+  private newerListeners: (() => void)[] = [];
+  private olderListeners: (() => void)[] = [];
   /** True once AUTH+SUBSCRIBE have completed for the current socket. */
   private sessionReady = false;
   private roomKey: RoomKey | null;
@@ -331,10 +374,12 @@ export class RealtimeChannel<T extends StampedElement> {
   /**
    * @param roomKey When set, every frame is AES-GCM sealed and plaintext inbound is
    * dropped (no downgrade). When null, frames stay JSON plaintext for unkeyed URLs.
+   * @param format The build this client is; passed in only by the tests about two of them.
    */
   constructor(
     readonly slug: string,
     roomKey: RoomKey | null = null,
+    private readonly format: number = FORMAT,
   ) {
     this.roomKey = roomKey;
   }
@@ -781,9 +826,10 @@ export class RealtimeChannel<T extends StampedElement> {
   }
 
   private async encodePayload(msg: RealtimeMessage<T>): Promise<unknown | null> {
-    if (!this.roomKey) return msg;
+    const said = NUMBERED.has(msg.type) ? { ...msg, format: this.format } : msg;
+    if (!this.roomKey) return said;
     try {
-      return await seal(this.roomKey, textEncoder.encode(JSON.stringify(msg)));
+      return await seal(this.roomKey, textEncoder.encode(JSON.stringify(said)));
     } catch {
       return null;
     }
@@ -871,6 +917,16 @@ export class RealtimeChannel<T extends StampedElement> {
       msg.clientId.startsWith(`${this.profile.clientId}${GUEST_MARK}`)
     ) {
       return;
+    }
+    if (NUMBERED.has(msg.type)) {
+      const theirs = formatOf(msg as Numbered);
+      // Told before the frame is handled: a tab that is behind must have stopped saving
+      // before what a newer one sent reaches it (`Board.svelte`, `stopEditing`).
+      if (theirs > this.format) this.newerListeners.forEach((fn) => fn());
+      if (theirs < this.format && NEEDS_OUR_BUILD.has(msg.type)) {
+        this.olderListeners.forEach((fn) => fn());
+        return;
+      }
     }
     if (msg.type === "cursor") {
       const laser = msg.tool === "laser" || this.peers.get(msg.clientId)?.tool === "laser";
@@ -1064,6 +1120,25 @@ export class RealtimeChannel<T extends StampedElement> {
     this.storedListeners.push(callback);
     return () => {
       this.storedListeners = this.storedListeners.filter((l) => l !== callback);
+    };
+  }
+
+  /** Someone in the room runs a newer build than this one: `lib/reloadGate.ts`. */
+  onNewerPeer(callback: () => void): () => void {
+    this.newerListeners.push(callback);
+    return () => {
+      this.newerListeners = this.newerListeners.filter((l) => l !== callback);
+    };
+  }
+
+  /**
+   * Something an older build in the room sent was not taken: what that person draws does not
+   * reach this page. Told at each such frame; saying it once is the page's.
+   */
+  onOlderPeer(callback: () => void): () => void {
+    this.olderListeners.push(callback);
+    return () => {
+      this.olderListeners = this.olderListeners.filter((l) => l !== callback);
     };
   }
 

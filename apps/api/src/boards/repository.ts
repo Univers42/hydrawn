@@ -1,6 +1,7 @@
 import { BSON, type Collection, type ObjectId } from "mongodb";
 import {
   applyOrder,
+  FORMAT_BEFORE_THE_GATE,
   liveElements,
   reconcileElements,
   sceneBounds,
@@ -8,7 +9,7 @@ import {
   type BoardSummary,
   type DrawElementDto,
 } from "@drawnosaurus/contract";
-import { boardTooLarge, conflict, notFound } from "../errors.ts";
+import { boardTooLarge, conflict, notFound, olderApp } from "../errors.ts";
 import type { BoardDoc, BoardFields, StoredElement } from "../mongo.ts";
 import { cursorFilter, decodeCursor, encodeCursor } from "./cursor.ts";
 import { keepPictures, type PictureStore } from "./pictures.ts";
@@ -44,6 +45,13 @@ const MAX_WRITE_ATTEMPTS = 4;
  * surface as a 500.
  */
 const MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
+
+/** The number the board is stored at after a save at `format`, or a refusal: see `olderApp`. */
+function formatAfter(current: BoardDoc, format: number): number {
+  const stored = current.format ?? FORMAT_BEFORE_THE_GATE;
+  if (format < stored) throw olderApp();
+  return format;
+}
 
 export class BoardRepository {
   private readonly boards: Collection<BoardFields>;
@@ -127,14 +135,17 @@ export class BoardRepository {
     slug: string,
     elements: DrawElementDto[],
     expectedRev: number,
-    title?: string,
+    {
+      title,
+      format = FORMAT_BEFORE_THE_GATE,
+    }: { title?: string | undefined; format?: number | undefined } = {},
   ): Promise<BoardDoc> {
     const current = await this.findBySlug(ownerId, slug);
     if (current.rev !== expectedRev) {
       throw conflict(`board has moved on (rev ${current.rev}, you sent ${expectedRev})`);
     }
 
-    const updated = await this.commit(current, elements, title);
+    const updated = await this.commit(current, elements, formatAfter(current, format), title);
     if (updated === null) throw conflict("board changed during the write; re-read and retry");
     return updated;
   }
@@ -144,15 +155,20 @@ export class BoardRepository {
     ownerId: string,
     slug: string,
     incoming: DrawElementDto[],
-    order?: readonly string[],
+    {
+      order,
+      format = FORMAT_BEFORE_THE_GATE,
+    }: { order?: readonly string[] | undefined; format?: number | undefined } = {},
   ): Promise<PatchResult> {
     for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
       const current = await this.findBySlug(ownerId, slug);
+      // Asked again on every attempt: the write that beat this one may be a newer build's.
+      const at = formatAfter(current, format);
       const merged = reconcileElements<StoredElement>(current.elements, incoming);
       const kept = keepPictures(merged.elements, current.elements, incoming);
       const elements = order === undefined ? kept : applyOrder(kept, order);
 
-      const updated = await this.commit(current, elements);
+      const updated = await this.commit(current, elements, at);
       if (updated !== null) {
         return { board: updated, applied: merged.applied, rejected: merged.rejected };
       }
@@ -186,6 +202,7 @@ export class BoardRepository {
   private async commit(
     current: BoardDoc,
     elements: StoredElement[],
+    format: number,
     title?: string,
   ): Promise<BoardDoc | null> {
     elements = await this.pictures.stow(current._id, elements);
@@ -193,6 +210,7 @@ export class BoardRepository {
       elements,
       bounds: sceneBounds(elements),
       elementCount: liveElements(elements).length,
+      format,
       updatedAt: new Date(),
     };
     if (title !== undefined) patch.title = title;

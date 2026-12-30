@@ -23,7 +23,7 @@ import {
   shortcutMatches,
   type ShortcutEntry,
 } from "./shortcutRegistry.ts";
-import { appShortcut, styleShortcut } from "./shortcuts.ts";
+import { appShortcut, eraserKey, styleShortcut } from "./shortcuts.ts";
 import { presentKeyAction } from "./presentation.ts";
 import { switchKey } from "./shapeSwitch.ts";
 import { buildCommands, type PaletteHost } from "./commandPalette.ts";
@@ -202,7 +202,13 @@ describe("registry integrity", () => {
 });
 
 describe("tool chords activate the right tool", () => {
-  const NOT_A_TOOL = new Set(["tool.lockActive", "tool.editText", "tool.shapeSwitch"]);
+  const NOT_A_TOOL = new Set([
+    "tool.lockActive",
+    "tool.editText",
+    "tool.shapeSwitch",
+    "tool.eraserKind",
+    "tool.eraserSize",
+  ]);
   const toolEntries = SHORTCUT_REGISTRY.filter(
     (e) => e.id.startsWith("tool.") && !NOT_A_TOOL.has(e.id),
   );
@@ -244,6 +250,34 @@ describe("tool lock, edit text, and the shape switch", () => {
     expect(switchKey(parseChord(shiftTab!), { open: true, switchable: true, onBoard: true })).toBe(
       "back",
     );
+  });
+});
+
+describe("the eraser's own chords (owned by the chrome, ahead of the engine)", () => {
+  const key = (chord: string, repeat = false) => ({ ...parseChord(chord), repeat });
+  const eraser = { tool: "eraser", selected: 0, onBoard: true };
+
+  it("Shift+E takes the eraser, then its next kind, and held down no more than one", () => {
+    const [chord] = entry("tool.eraserKind").chords;
+    expect(eraserKey(key(chord!), { ...eraser, tool: "freedraw" })).toBe("take");
+    expect(eraserKey(key(chord!), eraser)).toBe("nextKind");
+    expect(eraserKey(key(chord!, true), eraser), "taken, and nothing done").toBe("nothing");
+  });
+
+  it("↑ and ↓ are its size, the eraser in hand and nothing selected", () => {
+    const [up, down] = entry("tool.eraserSize").chords;
+    expect(eraserKey(key(up!), eraser)).toBe("bigger");
+    expect(eraserKey(key(down!), eraser)).toBe("smaller");
+    expect(eraserKey(key(up!), { ...eraser, tool: "select" }), "another tool's").toBeNull();
+    expect(eraserKey(key(up!), { ...eraser, selected: 1 }), "they move it").toBeNull();
+  });
+
+  it("leaves E alone, a chord, and every key pressed off the board", () => {
+    expect(eraserKey(key("E"), eraser)).toBeNull();
+    expect(eraserKey(key("CtrlOrCmd+Shift+E"), eraser), "Export").toBeNull();
+    expect(eraserKey(key("CtrlOrCmd+ArrowUp"), eraser), "a flowchart").toBeNull();
+    expect(eraserKey(key("Shift+E"), { ...eraser, onBoard: false })).toBeNull();
+    expect(eraserKey(key("ArrowDown"), { ...eraser, onBoard: false })).toBeNull();
   });
 });
 
@@ -648,6 +682,7 @@ describe("presentation stepping chords", () => {
 describe("the command palette prints this registry's own text", () => {
   const host: PaletteHost = {
     setTool: () => {},
+    takeEraser: () => {},
     insertShape: () => {},
     insertFigure: () => {},
     zoomIn: () => {},

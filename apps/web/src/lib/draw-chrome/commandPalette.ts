@@ -7,7 +7,13 @@
  */
 
 import type { DrawEngine } from "@osionos/draw-engine/engine";
-import type { DrawTool, FigureParams, StylePatch } from "@osionos/draw-engine/types";
+import {
+  ERASER_MODES,
+  type DrawTool,
+  type EraserMode,
+  type FigureParams,
+  type StylePatch,
+} from "@osionos/draw-engine/types";
 import { ALL_TOOL_DEFS, hotkeyLabel } from "./tools.ts";
 import { shortcutLabel } from "./shortcuts.ts";
 import { SHORTCUT_REGISTRY, shortcutFor } from "./shortcutRegistry.ts";
@@ -18,6 +24,7 @@ import {
   TEXT_ALIGNS,
   VERTICAL_ALIGNS,
 } from "./inspector.ts";
+import { ERASER_KEYWORDS, ERASER_TOOL_KEYWORDS, ERASER_WORDS } from "./eraserWords.ts";
 import { FONT_CHOICES } from "./fonts.ts";
 import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
 import type { ShapeActions } from "./shapeActions.ts";
@@ -176,6 +183,8 @@ export interface PaletteSelection {
  *  pure function of it — testable with plain spies, no engine or DOM. */
 export interface PaletteHost {
   setTool: (tool: DrawTool) => void;
+  /** Takes the eraser, of this kind. */
+  takeEraser: (kind: EraserMode) => void;
   insertShape: (kind: "rectangle" | "diamond" | "ellipse") => void;
   insertFigure: (figure: FigureParams) => void;
   zoomIn: () => void;
@@ -563,8 +572,16 @@ export function buildCommands(host: PaletteHost): Command[] {
       label: tool.label,
       category: "Tools",
       shortcut: registryShortcut(`tool.${tool.tool}`, hotkeyLabel(tool)),
-      keywords: [tool.tool],
+      keywords: tool.tool === "eraser" ? [tool.tool, ...ERASER_TOOL_KEYWORDS] : [tool.tool],
       run: () => host.setTool(tool.tool),
+    })),
+    // What it rubs out, found by its name, by the one it had, and by the French.
+    ...ERASER_MODES.map((kind) => ({
+      id: `eraser:${kind}`,
+      label: ERASER_WORDS.command(kind),
+      category: "Tools",
+      keywords: ERASER_KEYWORDS[kind],
+      run: () => host.takeEraser(kind),
     })),
     // The oracle files its dialog with the tools (`CommandPalette.tsx@1118751f:577-590`).
     {

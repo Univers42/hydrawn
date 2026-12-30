@@ -42,6 +42,8 @@ declare global {
       exportJson(): string;
       /** Every frame as a scene, in milliseconds — `docs/reference/playback.md`. */
       scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;
+      /** A scene as an SVG that draws itself — `docs/reference/export.md`. */
+      exportSceneSvg(frameId: string, options: object): string;
       getTool(): string;
       getSelection(): string[];
       getGrid(): { enabled: boolean; size: number; step: number; snap: boolean };
@@ -51,6 +53,8 @@ declare global {
       applyRemotePatch(json: string): boolean;
       /** Restyles the selection, as the style panel does. */
       applyStyle(patch: Record<string, unknown>): void;
+      /** What the next shape drawn will look like. */
+      getNextStyle(): { strokeColor: string; backgroundColor: string };
       /** The eraser's size: a diameter in screen pixels. */
       eraserSize(): number;
       /** What a sweep of the eraser does: `object` or `cut`. */
@@ -790,10 +794,81 @@ export async function pickTool(page: Page, label: string): Promise<void> {
   const onTheBar = page.getByRole("button", { name: new RegExp(`^${label} \\(`) });
   if ((await onTheBar.count()) > 0) {
     await onTheBar.first().click();
+    // A tool with kinds opens them on its button (`ToolMenu.svelte`): shut again, so the
+    // next stroke of a spec starts on a board with nothing over it.
+    if ((await page.getByRole("menu", { name: label, exact: true }).count()) > 0) {
+      await page.keyboard.press("Escape");
+    }
     return;
   }
   await page.getByRole("button", { name: /^More tools/ }).click();
   await page.getByRole("menuitemradio", { name: label, exact: false }).click();
+}
+
+export type EraserKind = "object" | "cut" | "trim";
+export type EraserSize = "S" | "M" | "L" | "XL";
+
+const ERASER_KIND_NAMES: Record<EraserKind, string> = {
+  object: "Whole things",
+  cut: "Part of a line",
+  trim: "What sticks out",
+};
+
+/** The menu on the eraser's button: what it rubs out, and how wide it is. */
+export const eraserMenu = (page: Page): Locator =>
+  page.getByRole("menu", { name: "Eraser", exact: true });
+
+/** The eraser's button, on the bar of every form: a phone's has no key in its name. */
+export const eraserButton = (page: Page): Locator =>
+  page
+    .getByRole("toolbar", { name: "Drawing tools" })
+    .getByRole("button", { name: /^Eraser( \(|$)/ });
+
+/** What the eraser rubs out, by its kind: one of the rows of its menu. */
+export const eraserKind = (page: Page, kind: EraserKind): Locator =>
+  eraserMenu(page)
+    .getByRole("group", { name: "What it rubs out" })
+    .getByRole("menuitemradio", { name: new RegExp(`^${ERASER_KIND_NAMES[kind]}`) });
+
+/** One of the eraser's sizes, in the line under them. */
+export const eraserSize = (page: Page, size: EraserSize): Locator =>
+  eraserMenu(page)
+    .getByRole("group", { name: "Size" })
+    .getByRole("menuitemradio", { name: size, exact: true });
+
+/** Takes the eraser and has its menu up. */
+export async function openEraserMenu(page: Page): Promise<void> {
+  if ((await eraserMenu(page).count()) === 0) await eraserButton(page).click();
+  await expect(eraserMenu(page)).toBeVisible();
+}
+
+/**
+ * Takes the eraser, of a kind and, when one is given, of a size: ready to rub out, with the
+ * menu shut. The size first, because a kind shuts the menu and a size does not.
+ */
+export async function pickEraser(page: Page, kind: EraserKind, size?: EraserSize): Promise<void> {
+  await openEraserMenu(page);
+  if (size) await eraserSize(page, size).click();
+  await eraserKind(page, kind).click();
+  await expect(eraserMenu(page)).toHaveCount(0);
+}
+
+/**
+ * The Animate rows that say a way — how a thing enters, how fast, how it moves — by the
+ * row's name and the choice's. `within` is the panel, or a phone's sheet. The words of
+ * these rows live here for the specs, so that a row renamed is a change in one place.
+ */
+export const wayRow = (within: Page | Locator, row: string): Locator =>
+  within.getByRole("group", { name: row });
+
+export const wayChoice = (row: Locator, choice: string): Locator =>
+  row.getByRole("button", { name: choice, exact: true });
+
+export const way = (within: Page | Locator, row: string, choice: string): Locator =>
+  wayChoice(wayRow(within, row), choice);
+
+export async function pickWay(within: Page | Locator, row: string, choice: string): Promise<void> {
+  await way(within, row, choice).click();
 }
 
 /**

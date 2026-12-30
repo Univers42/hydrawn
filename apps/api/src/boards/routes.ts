@@ -67,7 +67,7 @@ export function registerBoardRoutes(app: FastifyInstance, { repo, config }: Boar
     const body = replaceBoardSchema.parse(request.body);
 
     const rev = expected === "*" ? (await repo.findBySlug(owner, slug)).rev : expected;
-    const doc = await repo.replace(owner, slug, body.elements, rev, body.title);
+    const doc = await repo.replace(owner, slug, body.elements, rev, body);
 
     return await reply.header("ETag", etagFor(doc.rev)).send(toBoard(await repo.withPictures(doc)));
   });
@@ -81,12 +81,7 @@ export function registerBoardRoutes(app: FastifyInstance, { repo, config }: Boar
     const slug = slugSchema.parse((request.params as { slug: string }).slug);
     const body = patchElementsSchema.parse(request.body);
 
-    const { board, applied, rejected } = await repo.patchElements(
-      owner,
-      slug,
-      body.elements,
-      body.order,
-    );
+    const { board, applied, rejected } = await repo.patchElements(owner, slug, body.elements, body);
 
     return await reply
       .header("ETag", etagFor(board.rev))

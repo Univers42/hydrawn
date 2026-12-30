@@ -302,6 +302,52 @@ test("in a shadow root, a press inside an open menu leaves it open, and one outs
   );
 });
 
+test("in a shadow root, the eraser's menu takes the press, the hold and the keys", async ({
+  page,
+}) => {
+  // Its keys are heard on the page's window, what is under a held pointer is asked of the
+  // shadow root, and a key of the host's own page is the host's (`ToolMenu.svelte`).
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  await expect(page.getByRole("application")).toBeVisible();
+  const eraser = page.getByRole("button", { name: "Eraser (0)" });
+  const menu = page.getByRole("menu", { name: "Eraser" });
+
+  await eraser.click();
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitemradio", { name: "L", exact: true }).click();
+  await expect(menu, "a press in it is not a press outside").toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(eraser).toHaveAccessibleDescription("Part of a line, size L");
+
+  const at = (await eraser.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await expect(menu).toBeVisible();
+  const row = (await menu.getByRole("menuitemradio", { name: /^What sticks/ }).boundingBox())!;
+  await page.mouse.move(row.x + 40, row.y + row.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect(eraser).toHaveAccessibleDescription("What sticks out, size L");
+
+  await eraser.click();
+  await page.evaluate(() => {
+    const field = document.createElement("input");
+    field.id = "host-field";
+    document.body.append(field);
+    field.focus();
+  });
+  await page.keyboard.press("Escape");
+  await expect(menu, "Escape in the host's own field is the host's").toBeVisible();
+  await page.evaluate(() => document.getElementById("host-field")?.remove());
+  await page.evaluate(() =>
+    (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+  );
+});
+
 /** Whether two boxes share any area. */
 const overlap = (
   a: { x: number; y: number; width: number; height: number },

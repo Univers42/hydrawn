@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   openBoard,
@@ -262,6 +262,149 @@ test("Use its own shapes says what it did not understand, and how many", async (
   expect([made[1]!.x, made[1]!.y, made[1]!.width]).toEqual([BOX.x + 280, BOX.y + 40, 100]);
 });
 
+test("a colour in another colour space is the colour it is seen as, and not black", async ({
+  page,
+}) => {
+  const board = await openBoard(page);
+  // Pure red and pure green, said the long way.
+  const modern = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+    <linearGradient id="g"><stop stop-color="color(srgb 0 1 0)" stop-opacity="0.5"/></linearGradient>
+    <rect x="10" y="10" width="90" height="70" fill="color(srgb 1 0 0)"/>
+    <rect x="110" y="10" width="90" height="70" fill="url(#g)"/>
+    <rect x="210" y="10" width="90" height="70" fill="oklch(0.628 0.2577 29.23 / 0.5)"/></svg>`;
+  await load(page, svgScene(modern, FRAME, BOX));
+  await vectorize(board);
+  const dialog = page.getByRole("dialog", { name: "Vectorize image" });
+  await expect(dialog.getByRole("status")).toHaveText(/^3 filled shapes · /);
+  await dialog.getByRole("button", { name: "Insert", exact: true }).click();
+  const made = (await sceneElements(page)).slice(1);
+  const channels = (at: number) =>
+    [1, 3, 5].map((from) => Number.parseInt(made[at]!.backgroundColor!.slice(from, from + 2), 16));
+  for (const [at, seen] of [
+    [0, [255, 0, 0]],
+    [1, [0, 255, 0]],
+    [2, [255, 0, 0]],
+  ] as const) {
+    const off = channels(at).map((channel, i) => Math.abs(channel - seen[i]!));
+    expect(Math.max(...off), `shape ${at}: ${made[at]!.backgroundColor}`).toBeLessThan(4);
+  }
+  // Half as strong by its stop, and half as strong by itself.
+  for (const at of [1, 2]) {
+    expect(Math.abs((made[at]!.opacity as number) - 50), `shape ${at}`).toBeLessThan(1);
+  }
+});
+
+/** SVGs of a few lines that ask for a great deal, and how many shapes are read of each. */
+const HOSTILE: ReadonlyArray<{ what: string; inside: () => string; read: number | null }> = [
+  {
+    what: "a hundred million copies of one shape",
+    inside: () => {
+      const tens = Array.from(
+        { length: 8 },
+        (_, i) => `<g id="n${i + 1}">${`<use href="#n${i}"/>`.repeat(10)}</g>`,
+      ).join("");
+      return `<defs><path id="n0" d="M0 0h9v9z"/>${tens}</defs><use href="#n8"/>`;
+    },
+    read: null,
+  },
+  {
+    what: "a blend of five thousand colours on every shape",
+    inside: () =>
+      `<linearGradient id="b">${`<stop stop-color="#123456"/>`.repeat(5_000)}</linearGradient>` +
+      `<path fill="url(#b)" d="M0 0h9v9z"/>`.repeat(400),
+    read: 400,
+  },
+  {
+    what: "ten thousand blends",
+    inside: () =>
+      Array.from(
+        { length: 10_000 },
+        (_, i) =>
+          `<linearGradient id="b${i}"><stop stop-color="#123456"/></linearGradient>` +
+          (i < 4_000 ? `<path fill="url(#b${i})" d="M0 0h9v9z"/>` : ""),
+      ).join(""),
+    read: 4_000,
+  },
+  {
+    what: "sixty thousand colours, each in another colour space",
+    inside: () =>
+      `<linearGradient id="b">${Array.from(
+        { length: 60_000 },
+        (_, i) => `<stop stop-color="oklch(0.7 0.1 ${i / 200})"/>`,
+      ).join("")}</linearGradient><path fill="url(#b)" d="M0 0h9v9z"/>`,
+    read: 1,
+  },
+  {
+    what: "groups thousands deep",
+    inside: () =>
+      `${"<g>".repeat(4_500)}${`<path d="M0 0h9v9z"/>`.repeat(3_000)}${"</g>".repeat(4_500)}`,
+    read: null,
+  },
+];
+
+for (const { what, inside, read } of HOSTILE) {
+  test(`an SVG that asks for ${what} is read, or given up, at once`, async ({ page }) => {
+    await openBoard(page);
+    // Only read, and never shown, which saying no size leaves out: a browser asked to
+    // show a hundred million shapes stops, whoever asks it.
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">${inside()}</svg>`;
+    const reading = await page.evaluate(async (url) => {
+      const from = "/src/lib/draw-chrome/svgShapes.ts";
+      const { readSvgShapes } = (await import(from)) as {
+        readSvgShapes(url: string): Promise<{ shapes: { shapes: unknown[] } } | null>;
+      };
+      const began = performance.now();
+      const found = await readSvgShapes(url);
+      return { shapes: found?.shapes.shapes.length ?? null, took: performance.now() - began };
+    }, svgUrl(svg));
+    expect(reading.shapes).toBe(read);
+    expect(reading.took, "in milliseconds").toBeLessThan(3_000);
+    await expect(page.locator("iframe[sandbox]"), "nothing left of reading it").toHaveCount(0);
+  });
+}
+
+/**
+ * What a drawing program leaves in every file it writes, and what an animated SVG has
+ * between its shapes: things that are no shape, among those that are.
+ */
+test("an SVG as Inkscape writes it, or with its own animation, is read as its shapes", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const lines = `<path d="M20 100H280" stroke="#000"/><path d="M20 50H280" stroke="#000"/>`;
+  const files = {
+    plain: lines,
+    inkscape: `<sodipodi:namedview xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" pagecolor="#fff"/>${lines}`,
+    animated: `<g>${lines}<animateTransform attributeName="transform" type="rotate" values="0;5" dur="1s"/></g>`,
+    view: `<view id="near" viewBox="0 0 10 10"/>${lines}`,
+  };
+  const read = await page.evaluate(
+    async (urls) => {
+      const from = "/src/lib/draw-chrome/svgShapes.ts";
+      const { readSvgShapes } = (await import(from)) as {
+        readSvgShapes(url: string): Promise<{ shapes: { shapes: unknown[] } } | null>;
+      };
+      const count = async ([name, url]: [string, string]) => [
+        name,
+        await readSvgShapes(url).then(
+          (found) => found?.shapes.shapes.length ?? null,
+          (error: unknown) => String(error),
+        ),
+      ];
+      return Object.fromEntries(await Promise.all(Object.entries(urls).map(count)));
+    },
+    Object.fromEntries(
+      Object.entries(files).map(([name, inside]) => [
+        name,
+        svgUrl(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">${inside}</svg>`,
+        ),
+      ]),
+    ),
+  );
+  expect(read).toEqual({ plain: 2, inkscape: 2, animated: 2, view: 2 });
+});
+
 /** A scene with one of each way of coming in that a file has to write differently. */
 function manyWays(): SceneElement[] {
   const at = (id: string, x: number, y: number, more: object): SceneElement =>
@@ -307,6 +450,57 @@ function manyWays(): SceneElement[] {
   ];
 }
 
+/**
+ * What is easy to write one way and play another: in steps, things of a group whose turns
+ * fall between two of them; a line that carries its own width round a sharp corner; two
+ * things over one box, each uncovered from a side of its own.
+ */
+function onSteps(): SceneElement[] {
+  const [frame] = svgScene(HARBOUR, FRAME, BOX);
+  const at = (id: string, x: number, y: number, more: object): SceneElement =>
+    ({
+      ...rectangleElement(id, FRAME.x + x, FRAME.y + y),
+      frameId: "scene",
+      roughness: 0,
+      ...more,
+    }) as SceneElement;
+  const run = Array.from({ length: 9 }, (_, i): [number, number] => [i * 10, 0]);
+  const spike = [
+    [0, 0],
+    [60, 0],
+    [120, 0],
+    [60, 30],
+    [0, 60],
+  ];
+  return [
+    { ...frame!, scene: { step: 3 } } as SceneElement,
+    ...[0, 1, 2, 3].map((i) =>
+      at(`run-${i}`, 30 + i * 100, 40, {
+        type: "freedraw",
+        points: run,
+        width: 80,
+        height: 0,
+        strokeWidth: 12,
+        groupIds: ["runs"],
+      }),
+    ),
+    at("spike", 40, 120, {
+      type: "freedraw",
+      points: spike,
+      pressures: spike.map(() => 1),
+      width: 120,
+      height: 60,
+      strokeWidth: 24,
+    }),
+    at("left", 260, 120, { backgroundColor: "#a5d8ff", enter: { kind: "wipe", from: "left" } }),
+    at("top", 260, 120, {
+      strokeColor: "#e03131",
+      strokeWidth: 8,
+      enter: { kind: "wipe", from: "top", with: true },
+    }),
+  ];
+}
+
 /** Opens Export by its chord, and has the scene written out. */
 async function exportScene(page: Page): Promise<{ name: string; svg: string }> {
   await page.keyboard.press("Control+Shift+E");
@@ -322,13 +516,15 @@ async function exportScene(page: Page): Promise<{ name: string; svg: string }> {
   };
 }
 
-test("SVG that draws itself: the file shows, by its own clock, what the board shows by its", async ({
-  page,
-  context,
-}) => {
+/** What a file shows at each of `moments`, shares of the scene's drawing, beside the board. */
+async function fileBesideBoard(
+  { page, context }: { page: Page; context: BrowserContext },
+  scene: SceneElement[],
+  moments: number[],
+): Promise<void> {
   const board = await openBoard(page);
-  await load(page, manyWays());
-  await planOf(page);
+  await load(page, scene);
+  if (scene.some(({ type }) => type === "image")) await planOf(page);
   await board.canvas.focus();
   const { name, svg } = await exportScene(page);
   expect(name).toBe("one.svg");
@@ -346,7 +542,7 @@ test("SVG that draws itself: the file shows, by its own clock, what the board sh
   const reader = await context.newPage();
   await openSvgFile(reader, svg);
   let before = -1;
-  for (const share of [0.15, 0.4, 0.8, 1.2]) {
+  for (const share of moments) {
     await showAt(page, "scene", total * share);
     const shown = await canvasPicture(page, region);
     const file = pngUrl(await fileAt(reader, total * share));
@@ -355,6 +551,20 @@ test("SVG that draws itself: the file shows, by its own clock, what the board sh
     expect(unlike, `at ${share} of the way`).toBeLessThan(0.004);
     before = ink;
   }
+}
+
+test("SVG that draws itself: the file shows, by its own clock, what the board shows by its", async ({
+  page,
+  context,
+}) => {
+  await fileBesideBoard({ page, context }, manyWays(), [0.15, 0.4, 0.8, 1.2]);
+});
+
+test("SVG that draws itself: in a stepped scene too, round a sharp corner, and from two sides at once", async ({
+  page,
+  context,
+}) => {
+  await fileBesideBoard({ page, context }, onSteps(), [0.07, 0.17, 0.3, 0.55, 0.85, 1.2]);
 });
 
 test("SVG that draws itself plays in an <img>, with no script to help it", async ({
@@ -451,4 +661,88 @@ test.describe("on a phone", () => {
     const [download] = await Promise.all([page.waitForEvent("download"), card.tap()]);
     expect(download.suggestedFilename()).toBe("one.svg");
   });
+});
+
+/**
+ * A colour is uncovered through a clip, and a browser that gets that clip wrong leaves
+ * stripes of the colour out of the finished picture, for good (`export/scene_svg.rs` ›
+ * `bands`). It got it wrong for one box in twenty, so many are looked at, of the sizes the
+ * first ones to go wrong were and of a hundred others.
+ */
+test("a scene that draws itself ends with all of every colour, whatever its size", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const CELL = 460;
+  const SIDE = 11;
+  let seed = 11;
+  const some = () => 40 + (380 * (seed = (seed * 16807) % 2147483647)) / 2147483647;
+  const known = [
+    [103, 344],
+    [274, 49],
+    [160, 283],
+    [147, 130],
+    [110, 255],
+  ];
+  const boxes: Box[] = Array.from({ length: SIDE * SIDE }, (_, i) => {
+    const [width, height] = known[i] ?? [some(), some()];
+    return {
+      x: 20 + (i % SIDE) * CELL,
+      y: 20 + Math.floor(i / SIDE) * CELL,
+      width: width!,
+      height: height!,
+    };
+  });
+  await load(page, [
+    {
+      ...rectangleElement("scene", 0, 0),
+      type: "frame",
+      name: "Boxes",
+      width: SIDE * CELL,
+      height: SIDE * CELL,
+      pathStep: 0,
+    },
+    ...boxes.map((box, i) => ({
+      ...rectangleElement(`box-${i}`, box.x, box.y),
+      ...box,
+      frameId: "scene",
+      roundness: null,
+      roughness: 0,
+      strokeColor: "transparent",
+      backgroundColor: "#f3a158",
+      fillStyle: "solid" as const,
+    })),
+  ]);
+  const svg = await page.evaluate(() => window.__drawEngine!.exportSceneSvg("scene", {}));
+  const size = 1210;
+  await page.setViewportSize({ width: size, height: size });
+  await openSvgFile(
+    page,
+    svg.replace(
+      /<svg ([^>]*?)width="[^"]*" height="[^"]*"/,
+      `<svg $1width="${size}" height="${size}"`,
+    ),
+  );
+  const short = await page.evaluate(
+    async ({ url, boxes, scale }) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      return boxes.flatMap((box) => {
+        const [x, y] = [Math.ceil(box.x * scale) + 1, Math.ceil(box.y * scale) + 1];
+        const [w, h] = [Math.floor(box.width * scale) - 3, Math.floor(box.height * scale) - 3];
+        const pixels = ctx.getImageData(x, y, w, h).data;
+        let paper = 0;
+        for (let at = 2; at < pixels.length; at += 4) if (pixels[at]! > 150) paper += 1;
+        return paper > 0 ? [`${Math.round(box.width)} x ${Math.round(box.height)}: ${paper}`] : [];
+      });
+    },
+    { url: pngUrl(await fileAt(page, 200_000)), boxes, scale: size / (SIDE * CELL) },
+  );
+  expect(short, "boxes with paper showing through their colour").toEqual([]);
 });

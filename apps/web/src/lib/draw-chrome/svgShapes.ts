@@ -44,6 +44,16 @@ export interface SvgReading {
 const MOST_SHAPES = 5_000;
 /** How deep a `<use>` may lead to another: a document can be written to go round for good. */
 const DEEPEST_USE = 8;
+/**
+ * What reading one SVG may cost, in things gone past: an element copied into a `<use>`'s
+ * place, a letter of a path, a group round a shape, a colour of a blend. A few lines of
+ * SVG can ask for a billion copies of one shape; past this it is a picture, not a drawing.
+ */
+const MOST_WORK = 8_000_000;
+/** An element is looked up, copied and laid out: this many times the trouble of a letter. */
+const AN_ELEMENT = 100;
+/** How deep in one another groups are followed: a page can only go so far into itself. */
+const DEEPEST_GROUP = 500;
 /** What an SVG that says nothing of its size is laid out at: the replaced-element default. */
 const NO_SIZE = { width: 300, height: 150 };
 
@@ -85,6 +95,30 @@ const NOT_DRAWN = new Set([
 ]);
 const GROUPS = new Set(["g", "svg", "a", "switch"]);
 
+/** Thrown out of the reading of an SVG that would cost more than {@link MOST_WORK}. */
+export class TooMuchToRead extends Error {}
+
+/** Counts what a reading has cost, and stops it when that is too much. */
+export class Cost {
+  private spent = 0;
+
+  constructor(private readonly most = MOST_WORK) {}
+
+  add(steps: number): void {
+    this.spent += steps;
+    if (this.spent > this.most) throw new TooMuchToRead();
+  }
+}
+
+/**
+ * Whether a computed colour is written the way every one of them was before CSS had other
+ * colour spaces: what the engine reads. `oklch()`, `color()` and the like stay as they were
+ * written when a browser is asked for them.
+ */
+export function plainColour(value: string): boolean {
+  return /^(#[0-9a-f]{3,8}|rgba?\([^)]*\))$/i.test(value);
+}
+
 /** The numbers in a computed list of lengths: `"4px, 2px"` is `[4, 2]`, `"none"` is none. */
 export function lengths(list: string): number[] {
   return list
@@ -114,6 +148,15 @@ class Reader {
   };
   readonly shapes: SvgShape[] = [];
   private groups = 0;
+  private readonly cost = new Cost();
+  /** What each colour not written as `rgb()` comes to, and the stops of each blend. */
+  private readonly seen = new Map<string, string>();
+  private readonly blends = new Map<string, string[]>();
+  /** The one pixel a colour is painted on to be read: one, however many the colours. */
+  private readonly pixel = Object.assign(document.createElement("canvas"), {
+    width: 1,
+    height: 1,
+  }).getContext("2d", { willReadFrequently: true });
 
   constructor(
     private readonly root: SVGSVGElement,
@@ -121,10 +164,11 @@ class Reader {
   ) {}
 
   /** The elements in a `<use>`'s place, so that each is one the browser can be asked about. */
-  spread(node: Element, depth = 0): void {
+  spread(node: Element, depth = 0, inside = 0): void {
+    if (inside > DEEPEST_GROUP) throw new TooMuchToRead();
     for (const child of [...node.children]) {
       if (child.localName !== "use") {
-        this.spread(child, depth);
+        this.spread(child, depth, inside + 1);
         continue;
       }
       const link = child.getAttribute("href") ?? child.getAttributeNS(XLINK_NS, "href") ?? "";
@@ -142,6 +186,8 @@ class Reader {
           group.setAttribute(name, value);
         }
       }
+      // Asked before it is copied: a copy with copies in it is that many times as many.
+      this.cost.add(AN_ELEMENT * (1 + target.getElementsByTagName("*").length));
       const at = (name: string) => child.getAttribute(name) ?? "0";
       // Placed by a nested viewport, because its `x` and `y` may be percentages and the
       // browser is the one who knows of what.
@@ -166,7 +212,7 @@ class Reader {
       place.append(copy);
       group.append(place);
       child.replaceWith(group);
-      this.spread(place, depth + 1);
+      this.spread(place, depth + 1, inside + 1);
     }
   }
 
@@ -175,6 +221,7 @@ class Reader {
     for (const child of node.children) {
       const name = child.localName;
       if (NOT_DRAWN.has(name)) continue;
+      this.cost.add(AN_ELEMENT + groups.length);
       const style = this.view.getComputedStyle(child);
       const strength = opacity * Number.parseFloat(style.opacity || "1");
       if (style.display === "none" || strength <= 0) continue;
@@ -184,7 +231,9 @@ class Reader {
         if (!this.read(child, [...groups, this.groups], strength)) return false;
         continue;
       }
-      if (style.visibility !== "visible") continue;
+      // What draws nothing has no place either: a drawing program's own notes, a movement
+      // written between the shapes, a view.
+      if (style.visibility !== "visible" || !("getScreenCTM" in child)) continue;
       const shape = this.shape(child as SVGGraphicsElement, style);
       if (shape) this.shapes.push({ ...shape, opacity: strength, groups: [...groups] });
       if (this.shapes.length > MOST_SHAPES) return false;
@@ -237,10 +286,16 @@ class Reader {
       stroke: this.paint(style.stroke),
       strokeOpacity: Number.parseFloat(style.strokeOpacity || "1"),
       strokeWidth: lengths(style.strokeWidth)[0] ?? 1,
-      dashes: lengths(style.strokeDasharray),
+      dashes: lengths(this.counted(style.strokeDasharray)),
       dashFrom: lengths(style.strokeDashoffset)[0] ?? 0,
       flatEnds: style.strokeLinecap === "butt",
     };
+  }
+
+  /** `text`, its length counted in what the reading costs. */
+  private counted(text: string): string {
+    this.cost.add(text.length);
+    return text;
   }
 
   /** What a shape is, in its own numbers — lengths as the browser resolved them. */
@@ -249,7 +304,7 @@ class Reader {
       (node as unknown as Record<string, Animated>)[name]!.baseVal.value;
     switch (node.localName) {
       case "path":
-        return { form: "path", d: node.getAttribute("d") ?? "" };
+        return { form: "path", d: this.counted(node.getAttribute("d") ?? "") };
       case "rect": {
         // One corner said is both.
         const [rx, ry] = ["rx", "ry"].map((side) => node.hasAttribute(side));
@@ -272,6 +327,7 @@ class Reader {
         return { form: "corners", at: ["x1", "y1", "x2", "y2"].map(value), closed: false };
       case "polyline":
       case "polygon":
+        this.counted(node.getAttribute("points") ?? "");
         return {
           form: "corners",
           at: [...(node as SVGPolygonElement).points].flatMap(({ x, y }) => [x, y]),
@@ -294,16 +350,25 @@ class Reader {
   /** A colour as it is, a gradient as its stops', and nothing for none or a pattern. */
   private paint(value: string): string[] {
     const id = pointsAt(value);
-    if (id === null) return value === "none" || value === "" ? [] : [value];
-    let source: Element | null = this.root.ownerDocument.getElementById(id);
+    if (id === null) return value === "none" || value === "" ? [] : [this.asRgb(value)];
+    const source = this.root.ownerDocument.getElementById(id);
     if (source?.localName === "pattern") {
       this.unread.patterns += 1;
       return [];
     }
     this.unread.gradients += 1;
+    let colours = this.blends.get(id);
+    if (!colours) this.blends.set(id, (colours = this.stops(source)));
+    this.cost.add(colours.length);
+    return colours;
+  }
+
+  /** The colours of the gradient `source`. */
+  private stops(source: Element | null): string[] {
     // A gradient may take its stops from another.
     for (let step = 0; source && step < DEEPEST_USE; step += 1) {
       const stops = [...source.children].filter((child) => child.localName === "stop");
+      this.cost.add(AN_ELEMENT * stops.length);
       if (stops.length > 0) return stops.map((stop) => this.stop(stop));
       const link: string =
         source.getAttribute("href") ?? source.getAttributeNS(XLINK_NS, "href") ?? "";
@@ -312,8 +377,31 @@ class Reader {
     return [];
   }
 
+  /**
+   * A colour as `rgb()`, whichever way it is written: one in another colour space is
+   * painted on a pixel, and the pixel read. As it was when that cannot be done, which the
+   * engine then refuses.
+   */
+  private asRgb(value: string): string {
+    if (plainColour(value)) return value;
+    const known = this.seen.get(value);
+    if (known !== undefined) return known;
+    const pen = this.pixel;
+    let plain = value;
+    if (pen && CSS.supports("color", value)) {
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = value;
+      pen.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+      plain = `rgba(${r}, ${g}, ${b}, ${a! / 255})`;
+    }
+    this.seen.set(value, plain);
+    return plain;
+  }
+
   private stop(stop: Element): string {
-    const { stopColor, stopOpacity } = this.view.getComputedStyle(stop);
+    const { stopColor: said, stopOpacity } = this.view.getComputedStyle(stop);
+    const stopColor = this.asRgb(said);
     const [r, g, b, a = 1] = lengths(stopColor.replace(/^rgba?\(/, ""));
     // Written with its strength in it, which is how a colour is handed over.
     return b === undefined
@@ -368,7 +456,8 @@ async function shownSize(
 
 /**
  * The own shapes of an SVG `data:` URL, and what of it was not understood. `null` for what
- * is not an SVG, cannot be read, or holds more shapes than a drawing has.
+ * is not an SVG, cannot be read, or holds more shapes than a drawing has — or would cost
+ * more to read than any drawing does.
  */
 export async function readSvgShapes(dataUrl: string): Promise<SvgReading | null> {
   const text = svgText(dataUrl);
@@ -401,6 +490,10 @@ export async function readSvgShapes(dataUrl: string): Promise<SvgReading | null>
       shapes: { frame: [box.x, box.y, box.width, box.height], shapes: reader.shapes },
       unread: reader.unread,
     };
+  } catch (error) {
+    // Too much of it, and it is a picture.
+    if (error instanceof TooMuchToRead) return null;
+    throw error;
   } finally {
     frame.remove();
   }

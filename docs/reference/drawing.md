@@ -431,8 +431,9 @@ thinnest is 0.33 of its widest, ours 0.4.
 
 **Into a corner it is as wide as along its runs** (2026-12-30): at a corner sample
 (`corners`) the outline's two points stand further out than the half-width, by as much as
-the turn is sharp, so the two sides meet as a mitre does — never further than twice the
-half-width (`FURTHEST_CORNER`). Before, a line drew in towards every corner from the
+the turn is sharp and half way between the two runs, whichever of them is the longer, so
+the two sides meet as a mitre does — never further than twice the half-width
+(`FURTHEST_CORNER`). Before, a line drew in towards every corner from the
 sample before it, a seventh thinner at a right angle
 (`ci_freehand_pressure.rs` › `a_line_is_as_wide_going_into_a_corner_as_along_its_run`). A
 stroke with no pressures keeps the outline it always had.
@@ -549,6 +550,15 @@ none (`mermaid/skeleton.ts` › `pressed`).
 `record_pressure`, `settle_pressures`). Tests: `ci_freehand_pressure.rs`,
 `engine/src/host/pointerInput.test.ts`, `e2e/freedrawPressure.spec.ts`,
 `packages/contract/tests/element.test.ts`.
+
+## A freehand loop ends on the point it began at
+
+**VERIFIED** — a stroke whose end is within 8 pixels of its start, on the screen, has its last
+point put on its first as it ends (`actionFinalize.tsx@1118751f:310-334`, reached from the
+release at `App.tsx@1118751f:11670-11695`; `engine/pointer_end.rs` › `end_freedraw`). The
+colour of a stroke is painted only while its two ends are within 8 board units of each other,
+so a loop drawn 5 units short lost all of it when it was made larger. A stroke drawn before
+2026-12-30 keeps the ends it has. Tests: `ci_freehand_loop.rs`.
 
 ## Dragging a label along its arrow
 

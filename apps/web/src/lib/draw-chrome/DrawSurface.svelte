@@ -117,10 +117,12 @@
   import { EraserTrail } from "../eraser/eraserTrail.ts";
   import {
     bootEraser,
-    eraserPanelVisible,
+    nextKind,
+    nextSize,
     pickEraserMode,
     pickEraserSize,
     readEraserPrefs,
+    sizeName,
     type EraserPrefs,
     type EraserState,
   } from "../eraser/eraserOptions.ts";
@@ -198,7 +200,7 @@
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
-  import DrawEraserOptions from "./DrawEraserOptions.svelte";
+  import EraserMenu from "./EraserMenu.svelte";
   import DrawMobileActions from "./DrawMobileActions.svelte";
   import DrawTabletActions from "./DrawTabletActions.svelte";
   import DrawInspector from "./DrawInspector.svelte";
@@ -213,7 +215,7 @@
   import { SOUND_RATE } from "../export/filmSound.ts";
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
-  import type { RecordingSession, RecordingState } from "../recording/session.ts";
+  import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
   import {
     ScenePlayer,
@@ -226,7 +228,7 @@
   import { HeldNotes } from "../video/heldNotes.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
-  import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
+  import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
   import { voiceFor, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import type { VoiceState } from "../sound/voiceSession.ts";
@@ -245,17 +247,26 @@
   import { PlanMaker } from "./drawPlans.ts";
   import type { ChatSession, ChatState } from "../chat/session.ts";
   import {
+    LOOK_OF_TOOL,
     keepCollapsed,
+    lookAfter,
     panelPlan,
     readCollapsed,
     toggleSection,
+    type BoardRoll,
+    type Look,
     type PanelSectionId,
     type PanelTab,
   } from "./panelTabs.ts";
-  import { getShapeActions } from "./shapeActions.ts";
+  import { getShapeActions, isDrawingTool } from "./shapeActions.ts";
+  import { afterButton, type KindsButton, type OpenedBy } from "./toolMenu.ts";
+  import { ERASER_ICONS } from "./icons.ts";
+  import { ERASER_SIZES } from "./inspector.ts";
+  import { ERASER_WORDS } from "./eraserWords.ts";
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
     appShortcut,
+    eraserKey,
     historyShortcut,
     insideDialog,
     insideOverlay,
@@ -265,7 +276,7 @@
     type KeyTarget,
   } from "./shortcuts.ts";
   import { chromeVisible } from "./zen.ts";
-  import { heldNotice, NOTICE_TEXT } from "./notices.ts";
+  import { heldNotice, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -304,6 +315,9 @@
     themeRevision = 0,
     oneInk = false,
     keptInk = [],
+    stopped = false,
+    presenting = $bindable(false),
+    onNewerPeer,
   }: {
     scene: Scene;
     title?: string;
@@ -377,6 +391,12 @@
      * page owns the API; this only knows when to ask.
      */
     fetchLatest?: () => Promise<StampedElement[]>;
+    /** The tab is behind the site: the host has put the board out of reach (`stopEditing`). */
+    stopped?: boolean;
+    /** Whether a show is on, for the host to wait for its end. */
+    presenting?: boolean;
+    /** Someone in the live room runs a newer build than this one. */
+    onNewerPeer?: () => void;
   } = $props();
 
   let engine = $state.raw<DrawEngine | null>(null);
@@ -530,6 +550,8 @@
     if (!dragging) panelVisible = want;
   });
   let textEdit = $state<TextEditRequest | null>(null);
+  /** The editor open over that text. */
+  let textEditor = $state.raw<DrawTextEditor | null>(null);
   let frameRename = $state<FrameRenameRequest | null>(null);
   /**
    * Moves when the text being typed may have moved or changed look without a style
@@ -591,8 +613,47 @@
   let eraserPrefs: EraserPrefs = { size: null, mode: null };
   /** The eraser's options as the engine has them, or null before there is an engine. */
   let eraser = $state<EraserState | null>(null);
-  /** The eraser's options panel; held still during a gesture, as the style panel is. */
-  let eraserOptionsVisible = $state(false);
+  /** What opened the eraser's menu, or null while it is shut (`toolMenu.ts`). */
+  let eraserMenuBy = $state<OpenedBy | null>(null);
+  /** What a key just made of the eraser, for a screen reader. */
+  let eraserSaid = $state("");
+  const eraserSizeName = $derived(eraser ? sizeName(eraser.size, ERASER_SIZES) : "");
+  const eraserButton = $derived<KindsButton>({
+    icon: ERASER_ICONS[eraser?.mode ?? "object"],
+    about: eraser ? ERASER_WORDS.inHand(eraser.mode, eraserSizeName) : undefined,
+    open: eraserMenuBy !== null,
+    onAct: (act) => {
+      const inHand = tool === "eraser";
+      if (!inHand) handleToolSelect("eraser");
+      eraserMenuBy = afterButton(eraserMenuBy, act, inHand);
+    },
+  });
+
+  // Another tool, however it was taken, shuts the eraser's menu; so does the show.
+  $effect(() => {
+    if (tool !== "eraser" || presenting) eraserMenuBy = null;
+  });
+
+  /** Shift+E and the arrows, ahead of the engine (`shortcuts.ts` › `eraserKey`). */
+  function onEraserKey(event: KeyboardEvent): boolean {
+    if (!engine || !eraser) return false;
+    const act = eraserKey(event, {
+      tool,
+      selected: selectedCount,
+      onBoard: (event.target as Element | null)?.matches?.('[role="application"]') ?? false,
+    });
+    if (act === null) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (act === "take") handleToolSelect("eraser");
+    else if (act === "nextKind") handleEraserMode(nextKind(eraser.mode));
+    else if (act !== "nothing") {
+      const sizes = ERASER_SIZES.map((size) => size.value);
+      handleEraserSize(nextSize(eraser.size, act === "bigger", sizes));
+    }
+    if (act !== "nothing") eraserSaid = ERASER_WORDS.said(eraser.mode, eraserSizeName);
+    return true;
+  }
 
   function handleEraserSize(size: number): void {
     if (!engine) return;
@@ -614,16 +675,9 @@
     );
   }
 
-  // Presenting — see the block above `onMount` for the functions that drive this.
-  let presenting = $state(false);
+  // `presenting` is a prop, for the host to read — see the block above `onMount` for the
+  // functions that drive it.
 
-  // An effect and not a `$derived`: what it shows during a gesture is what it showed
-  // before the gesture, and a derived value has no "before".
-  $effect(() => {
-    const shown = untrack(() => eraserOptionsVisible);
-    const want = eraserPanelVisible({ tool, dragging, presenting, previous: shown });
-    if (want !== shown) eraserOptionsVisible = want;
-  });
   /** The empty board's hand-written hints: `welcomeHints.ts`. */
   const welcome = $derived(
     welcomeVisible({
@@ -639,7 +693,13 @@
   let slideIndex = $state(0);
   const currentSlide = $derived<Slide | null>(slides[slideIndex] ?? null);
   let presentAnim: CameraAnimation | null = null;
-  let presentRestore: { camera: Camera; tool: DrawTool; toolLocked: boolean } | null = null;
+  let presentRestore: {
+    camera: Camera;
+    tool: DrawTool;
+    toolLocked: boolean;
+    boardOpen: boolean;
+    look: Look;
+  } | null = null;
   /** Who else is presenting, and which slide — from a peer's `present`/`present-end`. */
   let presentingPeer = $state<{ name: string; presenting: string | null } | null>(null);
   let following = $state(false);
@@ -833,19 +893,40 @@
    */
   let scriptRows = $state<ScriptRow[]>([]);
   let scriptFlies = $state(false);
-  /**
-   * On a desktop the eraser's options are a section of the one panel, in the selection
-   * tab's place: the eraser clears the selection, so there is never both. A tablet and a
-   * phone have no such panel on their left and show the options in chrome of their own.
-   */
-  const eraserInPanel = $derived(eraserOptionsVisible && formFactor === "desktop");
+  /** The look that goes ahead of an open board tab: a tool's, then what it made's. */
+  let look = $state.raw<Look>(null);
+  const boardRoll: BoardRoll = { top: 0, byItself: false };
   const panel = $derived(
     panelPlan({
-      selectionVisible: panelVisible || eraserInPanel,
+      selectionVisible: panelVisible,
       boardOpen: showPath,
+      lookFirst: look !== null,
       formFactor,
     }),
   );
+  const boardShown = $derived(panel.visible && panel.tab === "board");
+
+  /**
+   * A tool was taken: one that draws shows its look, whatever tab was up. On a phone the
+   * board panel covers the drawing, so it is shut; its button brings it back.
+   */
+  function showLookOf(next: DrawTool): void {
+    if (!isDrawingTool(next)) return;
+    look = LOOK_OF_TOOL;
+    boardRoll.byItself = true;
+    if (formFactor === "phone") showPath = false;
+  }
+
+  // Read once the engine has said everything it had to say of one act: the tool that ended
+  // and what it left selected are two events.
+  $effect(() => {
+    void styleRevision;
+    const now = { draws: isDrawingTool(tool), selected: engine?.getSelection() ?? [] };
+    look = lookAfter(
+      untrack(() => look),
+      now,
+    );
+  });
   let collapsedSections = $state<PanelSectionId[]>(
     readCollapsed(typeof localStorage === "undefined" ? null : localStorage),
   );
@@ -1012,6 +1093,8 @@
   let unsubStatus: (() => void) | undefined;
   let unsubPatch: (() => void) | undefined;
   let unsubJoin: (() => void) | undefined;
+  let unsubNewer: (() => void) | undefined;
+  let unsubOlder: (() => void) | undefined;
   let unsubStored: (() => void) | undefined;
   let unsubChat: (() => void)[] = [];
   const liveText = $derived(
@@ -1437,11 +1520,11 @@
   let imageNotice = $state<string | null>(null);
   let imageNoticeTimer = 0;
 
-  function notify(message: string): void {
+  function notify(message: string, forMs = 5_000): void {
     imageNotice = message;
     if (typeof window === "undefined") return;
     clearTimeout(imageNoticeTimer);
-    imageNoticeTimer = window.setTimeout(() => (imageNotice = null), 5000);
+    imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
   }
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
@@ -1900,6 +1983,82 @@
   }
 
   /**
+   * The tab is about to stop editing until it is reloaded (`board/Board.svelte`): what was
+   * being typed is kept, a gesture under way ends as Escape ends it, the others get back
+   * what this person held, and their AI is let go. Whatever was open over the board is shut:
+   * out of reach, it could not be.
+   *
+   * A show goes on, and so does a video being made (it is a show nobody watches): there is
+   * no field and no gesture to end in either, and the focus stays where it is, because it is
+   * what their keys are heard on — Escape first of all.
+   *
+   * Whether something typed is on no scene and never will be: it was waiting for one
+   * somebody else has (`heldNotes`).
+   */
+  export function stopEditing(): boolean {
+    if (!presenting) {
+      textEditor?.end();
+      // A frame's name, a number in the panel: a field keeps its value when it is left.
+      const active = rootOf(chromeRoot).activeElement;
+      if (active instanceof HTMLElement && chromeRoot?.contains(active)) active.blur();
+      stopPlayingHere();
+      // The engine's Escape: a shape or a stroke half drawn goes, one being moved stays
+      // where it has got to.
+      engine?.cancelPointer();
+    }
+    endPick();
+    dragging = false;
+    engine?.clearSelection();
+    aiLink?.turnOff();
+    aiPointer?.leave();
+    webToolsGone = true;
+    webToolsSwitch?.stop();
+    closeWhatIsOpen();
+    // The last save has these bytes, and is the board's to try again.
+    heldBack?.dispose();
+    return heldNotes.forget();
+  }
+
+  function closeWhatIsOpen(): void {
+    showMainMenu = showExport = showMermaid = showAi = showAiConnect = false;
+    showTemplates = showShare = showShortcuts = showClear = showPalette = showEmbed = false;
+    // What she wrote in it is kept as she writes it (`video/newVideo.ts` › `keepDraft`).
+    showVideo = false;
+    eraserMenuBy = null;
+    profileOpen = inviteOpen = false;
+    editingEmbed = null;
+    vectorizeId = null;
+    openPicker = null;
+    menu = null;
+    closeShapeSwitch();
+  }
+
+  /**
+   * Ends a recording under way and keeps it, once the board is out of reach and its Stop
+   * with it. Not in `stopEditing`: a show goes on to its end, and so does its recording.
+   */
+  export async function endRecording(): Promise<void> {
+    await recordingSession?.finish();
+  }
+
+  /**
+   * Ends a voice being given to a scene, and keeps it: the prompter's Stop is out of reach
+   * too. What became of it, or `null` at once when there is none.
+   */
+  export function finishVoice(): Promise<VoiceEnd> | null {
+    return boardVoice?.finish() ?? null;
+  }
+
+  /** A take this browser could not keep, which goes with the page unless it is downloaded. */
+  export function hasUnkeptRecording(): boolean {
+    return recording !== null && recording.unsaved !== null;
+  }
+
+  export function downloadUnkeptRecording(): void {
+    void downloadRecording(UNSAVED);
+  }
+
+  /**
    * The canvas menu at a point, the way a long press opens it.
    *
    * The board's own menu path opens it: a `contextmenu` event on the canvas, which the
@@ -2022,7 +2181,8 @@
     refreshPathStops();
     refreshVoices();
     if (shapeSwitch) placeShapeSwitch();
-    if (!realtime) return;
+    // Stopped, nothing goes out: a picture still being read when the tab stopped lands here.
+    if (!realtime || stopped) return;
     liveBroadcast.observe(json);
     flushLive();
   }
@@ -2989,6 +3149,7 @@
     engine.zoomToFitSelectionInViewport();
     // On the first step: her sentences, each with its length, and the total.
     foldSections(openStep(collapsedSections, "script", stepSections));
+    boardRoll.top = 0;
     openPath();
   }
 
@@ -3025,6 +3186,8 @@
 
   function openPath(): void {
     showPath = true;
+    look = null;
+    boardRoll.byItself = false;
     refreshPathStops();
     refreshVoices();
   }
@@ -3035,6 +3198,8 @@
   function visitStop(frameId: string): void {
     const bounds = pathStops.find((stop) => stop.frameId === frameId)?.bounds;
     if (!bounds) return;
+    // Over the drawing on a phone, it would hide the scene she asked to see.
+    if (formFactor === "phone") showPath = false;
     pathAnim?.cancel();
     pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
   }
@@ -3061,7 +3226,13 @@
       followAnim?.cancel();
     }
     slides = slidesFromScene(currentSlideElements());
-    presentRestore = { camera: engine.camera, tool, toolLocked: engine.getToolLocked() };
+    presentRestore = {
+      camera: engine.camera,
+      tool,
+      toolLocked: engine.getToolLocked(),
+      boardOpen: showPath,
+      look,
+    };
     presenting = true;
     handleToolSelect("laser");
     // The header and the rest of the chrome leave layout the instant `presenting` is
@@ -3110,6 +3281,9 @@
       setCameraExact(engine, restore.camera);
       handleToolSelect(restore.tool);
       if (engine.getToolLocked() !== restore.toolLocked) engine.setToolLocked(restore.toolLocked);
+      // Giving the tool back is not taking it: the panel is as the show found it.
+      showPath = restore.boardOpen;
+      look = restore.look;
     }
     if (realtime && presentShared) realtime.sendPresentEnd();
     presentShared = false;
@@ -3409,6 +3583,8 @@
       unsubStatus?.();
       unsubPatch?.();
       unsubJoin?.();
+      unsubNewer?.();
+      unsubOlder?.();
       unsubStored?.();
       heldBack?.dispose();
       unsubChat.forEach((off) => off());
@@ -3548,6 +3724,14 @@
         if (answers) realtime?.sendStored(clientId);
       })();
     });
+    unsubNewer = realtime.onNewerPeer(() => onNewerPeer?.());
+    // Said once, and for longer than the others: it asks for something of someone else.
+    let toldOfOlder = false;
+    unsubOlder = realtime.onOlderPeer(() => {
+      if (toldOfOlder || stopped) return;
+      toldOfOlder = true;
+      notify(reloadWords(navigator.language).olderPeer, 15_000);
+    });
     // The copy has what this client had: read it, and take what the newcomer lacks.
     unsubStored = realtime.onStored(() => {
       void catchUp();
@@ -3591,7 +3775,7 @@
     eraserTrail.clear();
     realtime?.disconnect();
     // Leaving mid-take ends the take and keeps it.
-    void recordingSession?.dispose();
+    void recordingSession?.finish();
     planMaker?.stop();
     boardVoice?.dispose();
     boardVoice = null;
@@ -3748,6 +3932,8 @@
    * the shortcuts dialog, and `?` to stack a second one.
    */
   function onAppShortcut(event: KeyboardEvent): void {
+    // The board is out of reach, but the window is not: these are heard on it.
+    if (stopped) return;
     const target = eventOrigin(event);
     // Mounted in a host's page (`themeRoot` set), the board hears only the keys typed into
     // it: the window is the host's, and so are the keys typed anywhere else on it.
@@ -3880,6 +4066,10 @@
   /** Built as the palette opens, so what it offers is what is selected then. */
   const paletteHost = (): PaletteHost => ({
     setTool: handleToolSelect,
+    takeEraser: (kind) => {
+      handleToolSelect("eraser");
+      handleEraserMode(kind);
+    },
     insertShape: insertShapeAtViewportCentre,
     insertFigure,
     zoomIn: () => engine?.zoomIn(),
@@ -3937,12 +4127,13 @@
   class:phone={formFactor === "phone"}
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
+  class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
     if (onPickKeydown(e)) return;
     if (fieldDone(e)) return;
     onFocusModeKeydown(e);
-    if (!onPresentKeydown(e)) {
+    if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
       onShapeSwitchKey(e);
     }
@@ -3966,8 +4157,8 @@
       ai={aiChip(aiState)}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
-      onOpenBoard={() => pickPanelTab(showPath ? "selection" : "board")}
-      boardOpen={showPath}
+      onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
+      boardOpen={boardShown}
       boardUnread={chat?.unread ?? 0}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
@@ -4078,6 +4269,7 @@
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;
+        showLookOf(next);
         endPick();
         // The arrow key again keeps the tool and moves the next arrow's type.
         refreshStyle();
@@ -4339,6 +4531,23 @@
     />
   {/if}
 
+  <!-- The eraser's menu: under its button on a bar at the top, over the dock on a phone. -->
+  {#snippet eraserMenu()}
+    {#if eraser && eraserMenuBy}
+      <EraserMenu
+        {eraser}
+        openedBy={eraserMenuBy}
+        place={formFactor === "phone" ? "above" : "below"}
+        big={formFactor !== "desktop"}
+        onKind={handleEraserMode}
+        onSize={handleEraserSize}
+        onEnd={() => (eraserMenuBy = null)}
+      />
+    {/if}
+  {/snippet}
+  <!-- Not `role="status"`: it is always there, and the board's own notice is the status. -->
+  <p class="sr-only" aria-live="polite">{eraserSaid}</p>
+
   <!--
     The phone's dock: the compact style strip above the tool bar, both at the bottom,
     where a thumb is. The desktop's own bars are not drawn at all on a phone — a row
@@ -4353,7 +4562,10 @@
   -->
   {#if !presenting && formFactor === "phone"}
     <div class="mobile-dock" data-viewport-ui="bottom">
-      {#if shapeActions.visible}
+      <!-- Over the strip and not over the button: what the strip has stays in reach. -->
+      {@render eraserMenu()}
+      <!-- Not once the tab has stopped: it holds its own sheet open, out of reach. -->
+      {#if shapeActions.visible && !stopped}
         <DrawMobileActions
           {summary}
           can={shapeActions}
@@ -4365,16 +4577,7 @@
           run={runOnEngine}
         />
       {/if}
-      {#if eraserOptionsVisible && eraser}
-        <DrawEraserOptions
-          layout="strip"
-          size={eraser.size}
-          mode={eraser.mode}
-          onPickSize={handleEraserSize}
-          onPickMode={handleEraserMode}
-        />
-      {/if}
-      <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
+      <DrawMobileToolbar active={tool} eraser={eraserButton} onSelect={handleToolSelect} />
     </div>
   {/if}
 
@@ -4383,6 +4586,8 @@
       active={tool}
       {toolLocked}
       {zenMode}
+      eraser={eraserButton}
+      {eraserMenu}
       onSelect={handleToolSelect}
       onWidth={(width) => (toolbarWidth = width)}
       onToggleToolLock={() => {
@@ -4394,22 +4599,6 @@
   {/if}
 
   <!--
-    The eraser's options on a tablet, where its compact style column goes — the two never
-    show together: the column is hidden for the eraser (`isDrawingTool`), and the eraser
-    clears the selection. A desktop has them as a section of the one panel, below; a phone
-    as a row of its dock, above.
-  -->
-  {#if eraserOptionsVisible && eraser && chromeVisible("inspector", zenMode) && formFactor === "tablet"}
-    <DrawEraserOptions
-      layout="panel"
-      size={eraser.size}
-      mode={eraser.mode}
-      onPickSize={handleEraserSize}
-      onPickMode={handleEraserMode}
-    />
-  {/if}
-
-  <!--
     The style panel. On a tablet it is the oracle's compact column of icon buttons and
     popovers, not the desktop's panel of rows: the panel is 216px wide and as tall as the
     screen, over the drawing, and a tablet has room for a column where a desktop has room
@@ -4417,7 +4606,7 @@
     is `compact`). The full inspector is not drawn there at all.
   -->
   {#if !presenting && chromeVisible("inspector", zenMode)}
-    {#if panelVisible && formFactor === "tablet"}
+    {#if panelVisible && formFactor === "tablet" && !stopped}
       <DrawTabletActions
         {summary}
         can={shapeActions}
@@ -4443,9 +4632,7 @@
         tab={panel.tab}
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
-        eraser={eraserInPanel ? eraser : null}
-        onEraserSize={handleEraserSize}
-        onEraserMode={handleEraserMode}
+        {boardRoll}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onFold={foldSections}
@@ -4598,6 +4785,7 @@
   {#if textEdit && engine}
     {#key textEdit.id}
       <DrawTextEditor
+        bind:this={textEditor}
         {engine}
         request={textEdit}
         revision={styleRevision + editorRevision}
