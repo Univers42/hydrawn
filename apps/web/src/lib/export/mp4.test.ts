@@ -171,6 +171,31 @@ describe("muxMp4", () => {
     }
   });
 
+  it("lays the sound down beside the pictures it is heard with, not after them all", () => {
+    // Fifty pictures at 25 a second, two seconds, and the sound of them.
+    const file = film(inOrder(50), { sound: sound(94, 0) });
+    const starts = (of: "vide" | "soun"): number[] => {
+      const chunks = track(file, of)!.box("mdia", "minf", "stbl", "stco")!;
+      return Array.from({ length: u32(chunks, 4) }, (_, chunk) => u32(chunks, 8 + chunk * 4));
+    };
+    const [pictures, sounds] = [starts("vide"), starts("soun")];
+    // The writer closes a piece every half a second: by turns, a picture's and a sound's.
+    expect(sounds.length, "in pieces").toBeGreaterThanOrEqual(3);
+    const turns = [
+      ...pictures.map((at) => ({ at, of: "vide" })),
+      ...sounds.map((at) => ({ at, of: "soun" })),
+    ].sort((a, b) => a.at - b.at);
+    const longest = turns.reduce(
+      (runs, turn, index) =>
+        turn.of === turns[index - 1]?.of ? [runs[0]! + 1, ...runs] : [1, ...runs],
+      [0],
+    );
+    expect(
+      Math.max(...longest),
+      "a player that reads the file as it comes waits for one of them",
+    ).toBeLessThanOrEqual(2);
+  });
+
   it("decodes pictures that come out of order in time, and takes the wait off the start", () => {
     // What Firefox's encoder hands over: 0 1 3 2 5 4.
     const order = [0, 1, 3, 2, 5, 4];

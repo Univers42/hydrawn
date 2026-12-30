@@ -137,7 +137,8 @@ every edit of the element.
 side has: a picture never changes once an image has one, so a live image without its
 picture keeps the one here; a voice can be recorded again or taken away, so a scene
 without its sound keeps the one here **only when it names the same take**
-(`scene.voice.id`). A tombstone keeps none.
+(`scene.voice.id`). A tombstone keeps none, and is sent with none (`sceneDiff.ts` ›
+`tombstoneOf`).
 
 | where                                    | what it does with the list                                                                                                                                                                        |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -226,6 +227,12 @@ given in the gallery, so the gallery lists every row there is. Whether a drawing
 link is `liveKeyFor` in `lib/realtime/liveRoom.ts`: every board in the Docker build, none in
 the public build until it is shared — no socket, nothing on the header, and no Share button
 until that build has a Share dialog of its own.
+
+**A page before its files.** For a few seconds after a release the host can serve the new page
+before the files it names, and answers a missing one with the page itself, so the app never
+starts. A few lines in `apps/web/src/app.html` notice that — the start could not be loaded and
+nothing is on the page — say so, and load the page again up to six times. They do nothing once
+anything has been drawn on the page (`e2e/public/beforeItsFiles.spec.ts`).
 
 Every toolbar entry in `tools.ts` is typed `DrawTool`, the engine's own union — the sticky
 note included, which the engine owns now — so the toolbar cannot offer a tool `setTool` does

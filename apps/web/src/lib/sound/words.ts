@@ -61,8 +61,16 @@ export interface SoundWords {
   ofScene: (number: number) => string;
   refused: Record<"unreadable" | "too-long" | "too-large", string>;
   microphoneRefused: string;
+  /** Nothing to allow: the device has no microphone. */
+  noMicrophone: string;
+  /** There is one, and something else holds it. */
+  microphoneBusy: string;
   cannotRecord: string;
   recorderFailed: string;
+  /** The scene went while she was recording it; the take is kept in this browser. */
+  sceneGone: string;
+  /** The same, where this browser could not keep the take either. */
+  sceneGoneLost: string;
   /** The take is on the scene, but this browser could not keep its own copy. */
   notKeptHere: string;
   /** "3 scenes of 7 have a voice, 180 KB". */
@@ -116,8 +124,16 @@ export const SOUND_WORDS_EN: SoundWords = {
   },
   microphoneRefused:
     "The microphone was not allowed. Allow it for this page in the browser, or bring in a sound file.",
+  noMicrophone:
+    "No microphone was found. Plug one in and press Record again, or bring in a sound file.",
+  microphoneBusy:
+    "The microphone could not be opened: another program may be using it. Close that one and press Record again, or bring in a sound file.",
   cannotRecord: "This browser cannot record sound here. Bring in a sound file instead.",
   recorderFailed: "The recording stopped by itself and was lost. Record it again.",
+  sceneGone:
+    "The scene this was for is gone. The recording is kept in this browser: bring the scene back with Redo, or by undoing what took it away, then press Put back the last recording.",
+  sceneGoneLost:
+    "The scene this was for is gone, and this browser had no room to keep the recording. Record it again.",
   notKeptHere:
     "The voice is on its scene. This browser had no room to keep its own spare copy of it.",
   weight: (voiced, scenes, size) =>
@@ -169,8 +185,16 @@ export const SOUND_WORDS_FR: SoundWords = {
   },
   microphoneRefused:
     "Le microphone n'a pas été autorisé. Autorisez-le pour cette page dans le navigateur, ou importez un fichier son.",
+  noMicrophone:
+    "Aucun microphone trouvé. Branchez-en un et appuyez de nouveau sur Enregistrer, ou importez un fichier son.",
+  microphoneBusy:
+    "Le microphone n'a pas pu être ouvert : un autre programme l'utilise peut-être. Fermez-le et appuyez de nouveau sur Enregistrer, ou importez un fichier son.",
   cannotRecord: "Ce navigateur ne peut pas enregistrer de son ici. Importez plutôt un fichier son.",
   recorderFailed: "L'enregistrement s'est arrêté tout seul et a été perdu. Recommencez.",
+  sceneGone:
+    "La scène à laquelle il était destiné n'est plus là. L'enregistrement est gardé dans ce navigateur : faites revenir la scène avec Rétablir, ou en annulant ce qui l'a retirée, puis appuyez sur Remettre le dernier enregistrement.",
+  sceneGoneLost:
+    "La scène à laquelle il était destiné n'est plus là, et ce navigateur n'avait plus de place pour garder l'enregistrement. Recommencez.",
   notKeptHere:
     "La voix est sur sa scène. Ce navigateur n'avait plus de place pour en garder sa propre copie de secours.",
   weight: (voiced, scenes, size) =>

@@ -3,11 +3,12 @@ import {
   type FilmFacts,
   type FilmRate,
   type FilmShape,
-  type FilmSize,
 } from "@osionos/draw-engine/types";
 import type { FilmFormat } from "./boardExport.ts";
 import type { FilmCan } from "./encoders.ts";
 import type { FilmState } from "./filmDownload.ts";
+import type { FilmFile } from "./filmFile.ts";
+import { GIF_RATE, GIF_WIDTH } from "./gif.ts";
 import type { FilmWords } from "./words.ts";
 
 /**
@@ -68,8 +69,8 @@ export interface FilmBoard {
   voices: number;
   /** The scenes whose voice has not reached this device, by number, from 1. */
   onTheWay: readonly number[];
-  /** Scenes of another shape than the picture. */
-  barred: number;
+  /** Scenes of another shape than the picture of a file of this format. */
+  barred: (format: FilmFormat) => number;
 }
 
 /**
@@ -81,10 +82,8 @@ export interface DownloadHost {
   film: FilmState;
   /** What the film is made with, as the board says it. */
   facts: FilmFacts;
-  /** The picture, for the shape and the size picked. */
-  size: FilmSize | null;
-  /** How long the scenes last in all, their flights left out. */
-  lengthMs: number;
+  /** The file there would be in a format, for the shape and the size picked. */
+  file: (format: FilmFormat) => FilmFile | null;
   board: FilmBoard;
   /** Whether the live recorder records here. */
   canRecord: boolean;
@@ -109,7 +108,10 @@ export interface FilmOffer {
    * so. Never for a GIF, which nobody expects to speak.
    */
   silent: boolean;
-  /** Whether the live recorder is the way to a file with her voice in it. */
+  /**
+   * Whether the live recorder is the way to what she asked for: a file with her voice in
+   * it, or — with no encoder of video here at all — a video.
+   */
   record: boolean;
   /** What she is told, before the first picture. */
   says: string[];
@@ -132,8 +134,15 @@ export function filmOffer(
   const voiced = board.voices > 0 && format !== "gif" && can[format].sound;
   const silent = board.voices > 0 && format !== "gif" && !voiced;
 
+  // No encoder, and a recorder: it writes the video these encoders would have.
+  const recorded = videos.length === 0 && canRecord;
+
   const says: string[] = [];
-  if (videos.length === 0) says.push(words.noVideo);
+  if (recorded) {
+    says.push(words.noPictures, board.voices > 0 ? words.recordInstead : words.recordQuiet);
+  } else if (videos.length === 0) {
+    says.push(words.noVideo);
+  }
   if (silent) {
     says.push(
       speaking[0]
@@ -142,23 +151,17 @@ export function filmOffer(
     );
     if (!speaking[0]) says.push(canRecord ? words.recordInstead : words.elsewhere);
   }
-  if (format === "gif" && board.voices > 0) says.push(words.gifSilent);
+  if (format === "gif") {
+    says.push(words.gifMade(GIF_WIDTH, GIF_RATE));
+    if (board.voices > 0) says.push(words.gifSilent);
+  }
   // A WebM where an MP4 was to be had is her choice; where it was not, she is told.
   if (format === "webm" && !(can.mp4.pictures && (can.mp4.sound || board.voices === 0))) {
     says.push(words.webmWhy);
   }
-  if (board.barred > 0) says.push(words.barred(board.barred));
+  const barred = board.barred(format);
+  if (barred > 0) says.push(words.barred(barred));
   if (voiced && board.onTheWay.length > 0) says.push(words.onTheWay(board.onTheWay));
-  return { formats, format, voiced, silent, record: silent && !speaking[0] && canRecord, says };
-}
-
-/** The most a GIF is wide: it is a picture for a chat, and it grows with every pixel. */
-export const GIF_WIDTH = 480;
-
-/**
- * The short side to ask the engine for, for a GIF of the shape `size` is: what makes it no
- * wider than {@link GIF_WIDTH}.
- */
-export function gifSide(size: { width: number; height: number }): number {
-  return Math.min(size.width, size.height) * Math.min(1, GIF_WIDTH / size.width);
+  const record = recorded || (silent && !speaking[0] && canRecord);
+  return { formats, format, voiced, silent, record, says };
 }

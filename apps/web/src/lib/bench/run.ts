@@ -2,6 +2,14 @@ import type { DrawEngine } from "@osionos/draw-engine/engine";
 import { fitCamera, setCameraExact } from "../draw-chrome/camera.ts";
 import { exportFilm } from "../export/boardExport.ts";
 import { filmCan } from "../export/encoders.ts";
+import {
+  exportAnswer,
+  movedAnswer,
+  playedAnswer,
+  readyAnswer,
+  thumbnailAnswer,
+  type Answer,
+} from "./answers.ts";
 import { pace, shapes, shown } from "./measure.ts";
 import { SCENE_HEIGHT, SCENE_WIDTH, pictureFilm } from "./pictureFilm.ts";
 import { BENCH_WORDS } from "./words.ts";
@@ -22,6 +30,8 @@ import { BENCH_WORDS } from "./words.ts";
 
 export interface BenchResult {
   name: string;
+  /** What the figures mean for her; unset where there was nothing to measure. */
+  answer?: Answer;
   lines: string[];
 }
 
@@ -60,6 +70,7 @@ async function movedShapes(engine: DrawEngine, canvas: HTMLCanvasElement): Promi
   const cost = rendering(engine);
   return {
     name: BENCH_WORDS.results.shapes,
+    answer: movedAnswer(kept.perSecond),
     lines: [
       `${shown(kept.perSecond)} frames a second; the longest wait for a frame ${shown(kept.longestMs)} ms`,
       `the drawing itself takes ${shown(cost.medianBuildMs + cost.medianPaintMs)} ms a frame, ${shown(cost.p95CpuMs)} ms in the slowest one of twenty`,
@@ -84,6 +95,7 @@ async function pictures(engine: DrawEngine, canvas: HTMLCanvasElement): Promise<
   const decoded = performance.now() - began;
   const ready: BenchResult = {
     name: BENCH_WORDS.results.decode,
+    answer: readyAnswer(pace(times).longestMs),
     lines: [
       `${(film.bytes / 1e6).toFixed(1)} MB of pictures ready in ${(decoded / 1000).toFixed(1)} s, ${shown(decoded / count)} ms each`,
       `the longest wait for a frame meanwhile ${shown(pace(times).longestMs)} ms`,
@@ -104,6 +116,7 @@ async function pictures(engine: DrawEngine, canvas: HTMLCanvasElement): Promise<
   const blob = await made;
   const thumbnail: BenchResult = {
     name: BENCH_WORDS.results.thumbnail,
+    answer: thumbnailAnswer(longest),
     lines: [
       `made in ${steps} steps over ${shown(performance.now() - began)} ms, the longest ${shown(longest)} ms; ${Math.round((blob?.size ?? 0) / 1024)} kB`,
     ],
@@ -141,6 +154,7 @@ async function pictures(engine: DrawEngine, canvas: HTMLCanvasElement): Promise<
   const kept = pace(times);
   const played: BenchResult = {
     name: BENCH_WORDS.results.play,
+    answer: playedAnswer({ perSecond: kept.perSecond, lateMs: late, boxes }),
     lines: [
       `${shown(kept.perSecond)} frames a second; the longest wait for a frame ${shown(kept.longestMs)} ms`,
       `ended ${shown(Math.max(0, late))} ms after its ${(planned / 1000).toFixed(1)} s, of which ${shown(waited)} ms waiting for pictures`,
@@ -184,11 +198,13 @@ async function exported(
   const took = performance.now() - began;
   if (made.kind !== "made") return none;
   const seconds = made.durationMs / 1000;
+  const aMinute = (took / 1000 / seconds) * 60;
   return {
     name,
+    answer: exportAnswer(aMinute),
     lines: [
       `${seconds.toFixed(0)} s at ${size.width} by ${size.height} in ${(took / 1000).toFixed(1)} s, ${Math.round(made.blob.size / 1024)} kB (${made.ext})`,
-      `a minute of video would take about ${shown((took / 1000 / seconds) * 60)} s to export here`,
+      `a minute of video would take about ${shown(aMinute)} s to export here`,
     ],
   };
 }

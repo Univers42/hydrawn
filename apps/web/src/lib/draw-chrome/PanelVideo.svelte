@@ -67,14 +67,16 @@
 {:else}
   <!-- A choice only where there is one: most browsers record a single format. -->
   {#if formatOptions.length > 1}
-    <InspectorRow label="Format">
-      <InspectorSegmented
-        ariaLabel="Video format"
-        options={formatOptions}
-        value={recording.format}
-        onPick={(value) => onFormat(value as RecordingFormat)}
-      />
-    </InspectorRow>
+    <div class="format">
+      <InspectorRow label="Format">
+        <InspectorSegmented
+          ariaLabel="Video format"
+          options={formatOptions}
+          value={recording.format}
+          onPick={(value) => onFormat(value as RecordingFormat)}
+        />
+      </InspectorRow>
+    </div>
   {/if}
 
   <label class="check">
@@ -338,6 +340,32 @@
   .act:hover {
     background: var(--bg-hover);
     color: var(--fg-strong);
+  }
+
+  /* A finger's size, on the screens that are touched: two small buttons side by side, one
+     of which deletes, are where a finger does what it did not mean to. */
+  @media (pointer: coarse) {
+    .record {
+      height: 40px;
+    }
+
+    .check {
+      min-height: 40px;
+    }
+
+    .format :global(.seg button) {
+      height: 40px;
+    }
+
+    .act {
+      width: 40px;
+      height: 40px;
+      font-size: 16px;
+    }
+
+    .take {
+      gap: 6px;
+    }
   }
 
   .record:focus-visible,

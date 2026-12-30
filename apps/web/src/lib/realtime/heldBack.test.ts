@@ -84,6 +84,20 @@ describe("HeldBackBytes: bytes no frame carries reach the room by the stored cop
     expect(waiting).toEqual([]);
   });
 
+  it("starts again from its shortest wait once a write has landed", async () => {
+    const { held, waiting, settle } = setup(["fail", "fail", "ok", "fail"]);
+    held.note();
+    await settle();
+    waiting.shift()!.run();
+    await settle();
+    waiting.shift()!.run();
+    await settle();
+    // Landed: the next bytes that fail are not the third failure in a row.
+    held.note();
+    await settle();
+    expect(waiting.map((timer) => timer.ms)).toEqual([HELD_BACK_RETRY_MS[0]]);
+  });
+
   it("waits no longer than its longest wait between tries", async () => {
     const { held, waiting, settle } = setup(Array.from({ length: 12 }, () => "fail" as const));
     held.note();

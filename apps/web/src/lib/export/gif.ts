@@ -13,6 +13,11 @@
  * out a shade off; a flat fill cannot. A board with a photograph on it will band.
  */
 
+/** A GIF's pictures a second: it has no way to say "the same as before". */
+export const GIF_RATE = 10;
+/** The most a GIF is wide: it is a picture for a chat, and it grows with every pixel. */
+export const GIF_WIDTH = 480;
+
 export interface GifFrame {
   /** `width * height * 4` bytes, as `getImageData` gives them. Alpha is ignored. */
   rgba: Uint8ClampedArray | Uint8Array;

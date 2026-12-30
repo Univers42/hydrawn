@@ -9,6 +9,7 @@
   import type { FilmFormat } from "../export/boardExport.ts";
   import { FILM_SIDES, filmOffer, type DownloadHost, type FilmSide } from "../export/filmChoice.ts";
   import { FILM_WORDS } from "../export/words.ts";
+  import { formatBytes } from "../recording/recorder.ts";
   import { clock } from "../video/script.ts";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
@@ -18,14 +19,15 @@
    * The Download step: what the file is, what is in it, and the button that makes it.
    *
    * A view. What this browser can make and what she is told is `export/filmChoice.ts`; the
-   * size and how many scenes have bars are the engine's (`filmSize`); the rate and the
-   * paper are the board's (`filmFacts`), written on every scene by one call. The same
-   * rows on a laptop, a tablet and a phone, whose panel this is too.
+   * file each format would be — its size, its length, its bars — is `export/filmFile.ts`,
+   * which the file is then made from; the rate and the paper are the board's
+   * (`filmFacts`), written on every scene by one call. The same rows on a laptop, a tablet
+   * and a phone, whose panel this is too.
    */
   let { host, disabled }: { host: DownloadHost; disabled: boolean } = $props();
 
   const words = FILM_WORDS;
-  const { film, facts, size, lengthMs, board } = $derived(host);
+  const { film, facts, board } = $derived(host);
   const { onPick, onFilm, onMake } = $derived(host);
   // The rows are shown: the browser may be asked what it makes.
   onMount(() => host.onAsk());
@@ -33,11 +35,17 @@
   const offer = $derived(filmOffer(film.can, film.picks, board, host.canRecord, words));
   const papers = $derived([null, ...CANVAS_BACKGROUNDS]);
   const line = $derived.by(() => {
-    if (!offer || !size) return "";
+    const file = offer && host.file(offer.format);
+    if (!offer || !file) return "";
     const voice =
       board.voices === 0 || offer.format === "gif" ? null : offer.voiced ? "with" : "without";
-    return words.facts(size.width, size.height, clock(lengthMs), voice);
+    return words.facts(file.width, file.height, clock(file.lengthMs), voice);
   });
+  // A GIF is one size and one rate: a row that would change nothing is not shown.
+  const moving = $derived(offer?.format !== "gif");
+  const done = $derived(
+    film.made && words.done(film.made.name, clock(film.made.ms), formatBytes(film.made.bytes)),
+  );
 
   function hold(event: MouseEvent): void {
     event.preventDefault();
@@ -53,21 +61,26 @@
     {/each}
     {#if offer.record}
       <button type="button" class="go" {disabled} onmousedown={hold} onclick={host.onRecord}>
-        {words.record}
+        {board.voices > 0 ? words.record : words.recordPlain}
       </button>
     {/if}
     <button
       type="button"
       class="go"
-      class:quiet={offer.silent}
+      class:quiet={offer.silent || offer.record}
       disabled={disabled || film.making !== null}
       onmousedown={hold}
       onclick={() => onMake(offer.format, offer.voiced, false)}
     >
-      {offer.silent ? words.downloadSilent : words.download}
+      {offer.silent ? words.downloadSilent : offer.record ? words.downloadGif : words.download}
     </button>
-    <!-- Said aloud as it changes: what this browser would not do, before the first picture. -->
-    <p class="says" role="status" aria-live="polite" hidden={!film.notice}>{film.notice ?? ""}</p>
+    <!--
+      Said aloud as it changes, and where the button is: what this browser would not do,
+      before the first picture; and that the file is made, after the last.
+    -->
+    <p class="says" class:done role="status" aria-live="polite" hidden={!film.notice && !done}>
+      {film.notice ?? done ?? ""}
+    </p>
     {#if film.unheard}
       <button
         type="button"
@@ -102,22 +115,24 @@
       onPick={(shape) => onPick({ shape: shape as FilmShape })}
     />
   </InspectorRow>
-  <InspectorRow label={words.size}>
-    <InspectorSegmented
-      ariaLabel={words.size}
-      options={FILM_SIDES.map((side) => ({ label: words.side(side), value: side }))}
-      value={film.picks.side}
-      onPick={(side) => onPick({ side: side as FilmSide })}
-    />
-  </InspectorRow>
-  <InspectorRow label={words.rate}>
-    <InspectorSegmented
-      ariaLabel={words.rate}
-      options={FILM_RATES.map((rate) => ({ label: String(rate), value: rate }))}
-      value={facts.rate}
-      onPick={(rate) => onFilm({ rate: rate as FilmRate })}
-    />
-  </InspectorRow>
+  {#if moving}
+    <InspectorRow label={words.size}>
+      <InspectorSegmented
+        ariaLabel={words.size}
+        options={FILM_SIDES.map((side) => ({ label: words.side(side), value: side }))}
+        value={film.picks.side}
+        onPick={(side) => onPick({ side: side as FilmSide })}
+      />
+    </InspectorRow>
+    <InspectorRow label={words.rate}>
+      <InspectorSegmented
+        ariaLabel={words.rate}
+        options={FILM_RATES.map((rate) => ({ label: String(rate), value: rate }))}
+        value={facts.rate}
+        onPick={(rate) => onFilm({ rate: rate as FilmRate })}
+      />
+    </InspectorRow>
+  {/if}
   <InspectorRow label={words.paper}>
     <div class="papers" role="group" aria-label={words.paper}>
       {#each papers as paper, index (paper)}
@@ -197,6 +212,13 @@
     color: var(--fg-strong);
   }
 
+  /* A file made is good news, and looks it. */
+  .says.done:not([hidden]) {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    overflow-wrap: anywhere;
+  }
+
   .go {
     width: 100%;
     min-height: 34px;
@@ -232,6 +254,10 @@
     .go,
     .paper {
       min-height: 40px;
+    }
+
+    .download :global(.seg button) {
+      height: 40px;
     }
 
     .paper:not(.own) {
