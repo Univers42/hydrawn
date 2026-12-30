@@ -46,7 +46,8 @@ picks no tool and an arrow nudges nothing on the board. Undo still works from it
 **DESIGN, ours.** `Alt+B`, on `code` like `Alt+Z`, shows and hides the timeline
 (`docs/reference/band.md`): `band.toggle` in the registry's Timeline section, `"band"` from
 `appShortcut`. It is refused in a field, while presenting and in zen mode, and does nothing
-on a phone. Opened by the key the timeline takes the focus, and closed it hands it back.
+on a phone; a show does not take it for the `B` that blanks the screen. Opened by the key
+the timeline takes the focus, and closed it hands it back.
 
 With the focus on one of its scenes, `Alt+←` and `Alt+→` move the scene (`band.move`) and
 `Shift+←` and `Shift+→` make it shorter or longer (`band.length`). They are `band.ts` ›

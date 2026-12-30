@@ -120,3 +120,30 @@ export function pictureStoredAt(page: Page, slug: string): Promise<string | null
     }
   }, slug);
 }
+
+/** The drawing as this browser's database holds it, by element. */
+export function stored(page: Page, slug: string): Promise<Record<string, Record<string, unknown>>> {
+  return page.evaluate(async (wanted) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("drawnosaurus-drafts");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const rows = await new Promise<{ id: string; element: Record<string, unknown> }[]>(
+        (resolve, reject) => {
+          const request = database
+            .transaction("elements")
+            .objectStore("elements")
+            .index("slug")
+            .getAll(wanted);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        },
+      );
+      return Object.fromEntries(rows.map(({ id, element }) => [id, element]));
+    } finally {
+      database.close();
+    }
+  }, slug);
+}

@@ -173,13 +173,17 @@ remote's card".
 - `e2e/public/remote.spec.ts`: two pages on the relay's own code (`remoteRelay.ts`). Next on
   the phone moves the board's camera; the network of either end goes and comes back; a press
   twenty seconds late moves nothing; the buttons are the same rectangle in every state, in
-  French, at five sizes.
+  French, at five sizes. Beside the rest of the board: a show begun from the timeline, zen
+  mode, a press while the hand is drawing, a big screen the site has got ahead of.
 
 ## Known limits
 
 - No play or pause, no blanking, no list of slides, no pointer and no picture of the next
   slide on the phone.
 - A reload of the big screen ends the pairing.
+- **A big screen older than the site** (`reloadGate.ts`) gives its show to the end, and then
+  takes nothing until it is reloaded. The phone is told only that the show has ended, and to
+  press Present there, which cannot be done before the reload.
 - **UNKNOWN**: everything only a real phone can say — the camera reading the code across a
   room, the screen staying on, a lock and an unlock, the vibration
   (`device-checklist.md` › "A phone as the remote").

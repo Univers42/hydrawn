@@ -4043,7 +4043,8 @@
       event.preventDefault();
       if (whose === "close") remoteDesk?.close();
       if (whose === "box") remoteCard?.type(event.key);
-      if (whose !== "show") return true;
+      // The timeline's Alt+B, which there is none of here, is not the B that blanks the screen.
+      if (whose !== "show" || appShortcut(event, false) === "band") return true;
       const { action, typed } = presentKey(event.key, typedSlide);
       typedSlide = typed;
       runPresent(action);

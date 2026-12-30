@@ -1,10 +1,12 @@
-import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { acceptInvite, camera, invitation, type Board } from "../board.ts";
 import { qrSource } from "../../apps/web/src/lib/draw-chrome/qr.ts";
 import { REMOTE_WORDS_EN as WORDS } from "../../apps/web/src/lib/remote/remoteWords.ts";
 import { inClear, unsealed } from "../../apps/web/test/inClear.ts";
-import { openApp } from "./drawing.ts";
+import { behindNotice, comeBack, NEWER, siteServes } from "../formats.ts";
+import { regionMarks } from "../pictures.ts";
+import { openApp, stored } from "./drawing.ts";
 import { watch } from "./ownFiles.ts";
 import { RemoteRelay } from "./remoteRelay.ts";
 
@@ -702,6 +704,240 @@ test("a drawing shared from the card tells the room of the show already on", asy
   await expectCameraOn(friend, 1);
 });
 
+const timeline = (page: Page) => page.getByRole("region", { name: "Timeline" });
+const scene = (page: Page): Promise<string> =>
+  page.evaluate(() => window.__drawEngine!.exportJson());
+
+/** Nothing is drawn over `locator`: its middle and its bottom edge are its own. */
+async function expectOnTop(locator: Locator): Promise<void> {
+  const own = await locator.evaluate((el) => {
+    const { left, top, width, height, bottom } = el.getBoundingClientRect();
+    const at = (y: number) => el.contains(document.elementFromPoint(left + width / 2, y));
+    return [at(top + height / 2), at(bottom - 3), bottom <= window.innerHeight];
+  });
+  expect(own).toEqual([true, true, true]);
+}
+
+test("begun from the timeline: the card has the digits, the phone the show, and it is back after", async ({
+  page,
+  browser,
+}) => {
+  await refuseFullScreen(page);
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await page.keyboard.press("Alt+KeyB");
+  const first = timeline(page).getByRole("button", { name: /^Scene 1: / });
+  await expect(first).toBeFocused();
+  const drawn = await scene(page);
+
+  // The timeline has the keys as the show begins; from then on they are the show's.
+  await page.keyboard.press("Control+Alt+p");
+  await expect(bar(page)).toBeFocused();
+  await expect(timeline(page)).toHaveCount(0);
+  await bar(page).getByRole("button", { name: WORDS.open }).click();
+  const link = await codeOn(page);
+  await expect(box(page)).toBeFocused();
+  for (const each of [card(page), bar(page), bar(page).getByRole("button", { name: WORDS.open })]) {
+    await expectOnTop(each);
+  }
+
+  // The timeline's own key brings nothing up under the card, and takes nothing from it.
+  await page.keyboard.press("Alt+KeyB");
+  await expect(timeline(page)).toHaveCount(0);
+  await expect(box(page)).toBeFocused();
+  await expect(page.locator(".present-blank"), "it is no B: the slide stays").toHaveCount(0);
+
+  const phone = await scan(browser, relay, link);
+  await page.keyboard.type(await digitsOn(phone));
+  await expect(card(page)).toBeHidden();
+  await next(phone).tap();
+  await expectCameraOn(page, 1);
+  await prev(phone).tap();
+  await expectCameraOn(page, 0);
+
+  // Over, and the pairing lasts: the timeline is back, and the card stands over it.
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toBeHidden();
+  await expect(timeline(page)).toBeVisible();
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: WORDS.still }).click();
+  const again = card(page).getByRole("button", { name: WORDS.card.present });
+  await expect(again).toBeFocused();
+  await expectOnTop(card(page));
+  await page.keyboard.press("Alt+KeyB");
+  await expect(timeline(page), "a key pressed in the card is not the timeline's").toBeVisible();
+  // And with the keys in the timeline, a digit is nobody's.
+  await first.focus();
+  await page.keyboard.type("42");
+  await expect(card(page)).toBeVisible();
+  expect(await scene(page)).toBe(drawn);
+  await again.click();
+  await expect(timeline(page)).toHaveCount(0);
+  await next(phone).tap();
+  await expectCameraOn(page, 1);
+});
+
+test("in zen mode the show has its phone button, and the header says a phone is there", async ({
+  page,
+  browser,
+}) => {
+  await refuseFullScreen(page);
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await page.keyboard.press("Alt+KeyZ");
+  await expect(page.getByRole("button", { name: /Exit zen mode/ })).toBeVisible();
+  await page.keyboard.press("Control+Alt+p");
+  await bar(page).getByRole("button", { name: WORDS.open }).click();
+  const phone = await scan(browser, relay, await codeOn(page));
+  await page.keyboard.type(await digitsOn(phone));
+  await expect(next(phone)).toBeEnabled();
+  await expect(card(page)).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toBeHidden();
+  await expect(page.getByLabel("Canvas header")).toContainText(WORDS.chip);
+});
+
+/** A long line across the top of each scene, and the right hand that draws it. */
+async function drawnByHand(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as {
+      exportJson(): string;
+      loadScene(json: string): void;
+      setDrawsWith(pen: string): void;
+    };
+    const whole = JSON.parse(engine.exportJson()) as { elements: Record<string, unknown>[] };
+    const frames = whole.elements.filter(({ type }) => type === "frame");
+    for (const [at, frame] of frames.entries()) {
+      const [x, y, wide, tall] = [frame.x, frame.y, frame.width, frame.height] as number[];
+      const length = wide! * 0.8;
+      const points = Array.from({ length: 51 }, (_, i) => [(length * i) / 50, 0]);
+      whole.elements.push({
+        ...frame,
+        id: `line-${at}`,
+        type: "freedraw",
+        frameId: frame.id,
+        x: x! + wide! * 0.1,
+        y: y! + tall! * 0.2,
+        width: length,
+        height: 0,
+        strokeColor: "#e03131",
+        strokeWidth: 6,
+        points,
+        pressures: points.map(() => 1),
+        name: undefined,
+        scene: undefined,
+        pathStep: undefined,
+        speed: "slow",
+      });
+    }
+    engine.loadScene(JSON.stringify(whole));
+    engine.setDrawsWith("right");
+  });
+}
+
+test("a press while the hand is drawing leaves the board as the key does", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await drawnByHand(page);
+  await shareLive(page);
+  await presentFromPhone(page);
+  const phone = await scan(browser, relay, await codeOn(page));
+  await page.keyboard.type(await digitsOn(phone));
+  await expect(next(phone)).toBeEnabled();
+  await expect(card(page)).toBeHidden();
+
+  const canvas = (await page.locator("canvas").first().boundingBox())!;
+  // Under the line, where only an arm ever is.
+  const under = {
+    x: canvas.x + canvas.width * 0.2,
+    y: canvas.y + canvas.height * 0.45,
+    width: canvas.width * 0.6,
+    height: canvas.height * 0.35,
+  };
+  const inkUnder = async (): Promise<number> => {
+    const { all, paper } = await regionMarks(page, under);
+    return all - paper;
+  };
+  const picture = (): Promise<string> =>
+    page.evaluate(() => document.querySelector("canvas")!.toDataURL());
+  const drawn = await scene(page);
+
+  const wholeSlide = async (at: number): Promise<{ picture: string; ink: number }> => {
+    await page.keyboard.press("Home");
+    for (let i = 0; i < at; i += 1) await page.keyboard.press("PageDown");
+    await expectCameraOn(page, at);
+    await expect(phone.getByText(`${at + 1} / 3`)).toBeVisible();
+    await page.waitForTimeout(300);
+    return { picture: await picture(), ink: await inkUnder() };
+  };
+
+  for (const way of [
+    { from: 0, to: 1, key: "PageDown", tap: next(phone) },
+    { from: 1, to: 0, key: "PageUp", tap: prev(phone) },
+  ]) {
+    const whole = await wholeSlide(way.to);
+    for (const press of [() => page.keyboard.press(way.key), () => way.tap.tap()]) {
+      const rest = await wholeSlide(way.from);
+      await bar(page).getByRole("button", { name: "Play the video" }).click();
+      await expect.poll(inkUnder, "the arm is over the slide").toBeGreaterThan(rest.ink + 300);
+      await press();
+      await expect(bar(page).getByText(`${way.to + 1} / 3`)).toBeVisible();
+      await expect(bar(page).getByRole("button", { name: "Play the video" })).toBeVisible();
+      await expectCameraOn(page, way.to);
+      await expect.poll(async () => (await picture()) === whole.picture).toBe(true);
+      // The player is stopped, not late: it goes nowhere after.
+      await page.waitForTimeout(600);
+      expect((await picture()) === whole.picture).toBe(true);
+      await expect(phone.getByText(`${way.to + 1} / 3`)).toBeVisible();
+    }
+  }
+  expect(await scene(page)).toBe(drawn);
+});
+
+test("a big screen older than the site: the phone gives the show to its end, and writes nothing", async ({
+  page,
+  browser,
+}) => {
+  const { phone } = await talkWithPhone(page, browser);
+  const slug = /\/boards\/([a-z2-7]+)/.exec(page.url())![1]!;
+  await siteServes(page, NEWER);
+  const told = page.waitForResponse("**/format.json");
+  await comeBack(page);
+  await told;
+  // Its last save, of what was done before it knew.
+  await page.waitForTimeout(1_500);
+  const before = { scene: await scene(page), stored: await stored(page, slug) };
+  expect(Object.keys(before.stored).length).toBeGreaterThan(0);
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") sent.push(`${request.method()} ${request.url()}`);
+  });
+
+  await expect(behindNotice(page), "not in the middle of a show").toHaveCount(0);
+  await next(phone).tap();
+  await expectCameraOn(page, 1);
+  await expect(phone.getByText("2 / 3")).toBeVisible();
+  await prev(phone).tap();
+  await expectCameraOn(page, 0);
+  await phone.getByRole("button", { name: WORDS.phone.end }).tap();
+  const sure = phone.getByRole("group", { name: WORDS.phone.endAsk });
+  await sure.getByRole("button", { name: WORDS.phone.end }).tap();
+
+  await expect(behindNotice(page)).toBeVisible();
+  await expect(phone.getByText(/The presentation has ended\./)).toBeVisible();
+  await expect(next(phone)).toHaveCount(0);
+  await page.waitForTimeout(1_500);
+  expect(await scene(page)).toBe(before.scene);
+  expect(await stored(page, slug)).toEqual(before.stored);
+  expect(sent).toEqual([]);
+});
+
 test("the phone's page loads no engine, and says what to do without a code", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (request) => asked.push(request.url()));
@@ -711,6 +947,9 @@ test("the phone's page loads no engine, and says what to do without a code", asy
   await expect(page.getByText(WORDS.phone.noCode)).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(asked.filter((url) => /\.wasm|draw_engine/.test(url))).toEqual([]);
+  // Nor the board, nor the timeline along its bottom.
+  expect(asked.some((url) => /RemoteScreen/.test(url))).toBe(true);
+  expect(asked.filter((url) => /DrawSurface|DrawBand|\/band|Board\.svelte/.test(url))).toEqual([]);
 });
 
 for (const [width, height] of [
