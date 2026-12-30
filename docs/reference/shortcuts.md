@@ -92,6 +92,19 @@ to do a named thing, and these are the way out of a state a button put them in, 
 bar over the board says for itself ("— Esc to cancel"). `e2e/rigPanel.spec.ts` presses
 each.
 
+## The eraser's keys, and a tool's menu
+
+**Shift+E** and, with the eraser in hand and nothing selected, **↑ ↓** are the chrome's
+(`shortcuts.ts` › `eraserKey`), asked in the root's capture phase ahead of the engine: the
+engine reads Shift+E as E, and does nothing with an arrow when nothing is selected. Only on
+the board: in the panel or on the tool bar an arrow is the control's own.
+
+**A tool's menu** (`ToolMenu.svelte`; the eraser's is the first) listens on the window in
+the capture phase, because a menu opened with the pointer does not take the focus: Escape,
+Tab and the arrows are the menu's wherever the focus is — but typing in a field stays
+typing — and every other key is work on the board, so it shuts the menu and goes on to the board. What each key does
+is `toolMenu.ts`, pure. A key inside another dialog or menu is not looked at.
+
 ## The target-relative guard, and what it does not cover
 
 `insideDialog` and `insideOverlay` (`shortcuts.ts`) both ask the same question in two

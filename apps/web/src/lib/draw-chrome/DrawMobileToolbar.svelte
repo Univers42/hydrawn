@@ -20,6 +20,8 @@
   import type { DrawTool } from "@osionos/draw-engine/types";
   import Icon from "./Icon.svelte";
   import { ALL_TOOL_DEFS, toolDef } from "./tools.ts";
+  import { opensMenu } from "./holdPress.ts";
+  import type { KindsButton } from "./toolMenu.ts";
   import type { IconName } from "./icons.ts";
   import {
     LINEAR_FAMILY,
@@ -31,11 +33,17 @@
 
   let {
     active,
+    eraser,
     onSelect,
   }: {
     active: DrawTool;
+    /** The eraser's button. Its menu is the dock's to draw, over the strip (`DrawSurface`). */
+    eraser: KindsButton;
     onSelect: (tool: DrawTool) => void;
   } = $props();
+
+  /** Where the eraser's kind and size are said, as its button's description. */
+  const about = $props.id();
 
   /** Which popover is open; one at a time, as the oracle's row. */
   let open = $state<"shapes" | "lines" | "more" | null>(null);
@@ -147,6 +155,7 @@
           onclick={() => (open = open === family ? null : family)}
         >
           <Icon name={iconFor(slot)} size={20} />
+          <span class="caret" aria-hidden="true"></span>
         </button>
 
         {#if open === family}
@@ -188,6 +197,7 @@
           onclick={() => (open = open === "more" ? null : "more")}
         >
           <Icon name={iconFor("more")} size={20} />
+          <span class="caret" aria-hidden="true"></span>
         </button>
 
         {#if open === "more"}
@@ -218,7 +228,27 @@
       </div>
     {:else}
       {@const entry = toolDef(slot as DrawTool)}
-      {#if entry}
+      {#if entry?.tool === "eraser"}
+        <button
+          type="button"
+          use:opensMenu={(act) => {
+            open = null;
+            eraser.onAct(act);
+          }}
+          data-kinds={entry.tool}
+          class="tool kinds"
+          class:active={active === entry.tool}
+          aria-label={entry.label}
+          aria-describedby={about}
+          aria-haspopup="menu"
+          aria-expanded={eraser.open}
+          title={entry.label}
+        >
+          <Icon name={eraser.icon} size={20} />
+          <span class="caret" aria-hidden="true"></span>
+        </button>
+        <span id={about} hidden>{eraser.about}</span>
+      {:else if entry}
         <button
           type="button"
           class="tool"
@@ -254,6 +284,7 @@
   }
 
   .tool {
+    position: relative;
     width: 36px;
     height: 36px;
     display: grid;
@@ -266,6 +297,28 @@
   .tool.active {
     color: var(--accent);
     background: var(--accent-subtle);
+  }
+
+  /* The sign that a button opens something, as on the bar of a wider screen. */
+  .caret {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-top: 4px solid currentColor;
+    opacity: 0.5;
+  }
+
+  .tool.active .caret {
+    opacity: 0.9;
+  }
+
+  /* Held and slid from: the finger's drag is the menu's, and no page scroll or callout. */
+  .kinds {
+    touch-action: none;
+    -webkit-touch-callout: none;
   }
 
   .pop {

@@ -260,6 +260,7 @@ describe("buildCommands", () => {
   function host(overrides: Partial<PaletteHost> = {}): PaletteHost {
     return {
       setTool: vi.fn(),
+      takeEraser: vi.fn(),
       insertShape: vi.fn(),
       insertFigure: vi.fn(),
       zoomIn: vi.fn(),
@@ -324,6 +325,27 @@ describe("buildCommands", () => {
     command!.run();
     return calls;
   }
+
+  it("takes the eraser of each kind, by its name, its old name and the French", () => {
+    const takeEraser = vi.fn();
+    const commands = buildCommands(host({ takeEraser }));
+    for (const [typed, kind] of [
+      ["whole things", "object"],
+      ["trim", "trim"],
+      ["eraser cut", "cut"],
+      ["gomme couper", "cut"],
+      ["ce qui dépasse", "trim"],
+    ] as const) {
+      filterCommands(commands, typed)[0]!.run();
+      expect(takeEraser, typed).toHaveBeenLastCalledWith(kind);
+    }
+    expect(filterCommands(commands, "gomme")[0]!.id).toBe("tool:eraser");
+  });
+
+  it('answers "cut" with the clipboard\'s when something is selected', () => {
+    const commands = buildCommands(host({ selection: selected() }));
+    expect(filterCommands(commands, "cut")[0]!.id).toBe("element:cut");
+  });
 
   it("has no duplicate ids", () => {
     const ids = buildCommands(host()).map((c) => c.id);

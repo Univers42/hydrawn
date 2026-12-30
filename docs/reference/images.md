@@ -182,7 +182,20 @@ two things that trace any other picture take an SVG's paths as they are: **Draw*
   `vector-effect`, a path written in CSS (`d: path(…)`), and the picture's own animations,
   which are read where they begin.
 
+- **A colour in another colour space** — `oklch()`, `color()` — is painted on one pixel by
+  the page and read back as `rgb()`. The engine reads hexadecimal and `rgb()` only, and
+  refuses any other (`"malformed"`) rather than take it for black.
 - **More than 5,000 shapes** and it is a picture, not a drawing: it is not read this way.
+- **What reading one may cost is limited**, because a few lines of SVG can ask for a billion
+  of anything. The page stops at a hundred million copies of one shape long before they are
+  made (`svgShapes.ts` › `Cost`: copies, letters of paths, colours of blends; groups five
+  hundred deep). The engine stops at 300,000 points, a million places looked at and two
+  hundred million edges gone past (`svg_shapes.rs` › `MOST_POINTS`, `MOST_PLACES`,
+  `MOST_WORK`); a crowd of four hundred blobs that lie on one another costs a twentieth of
+  that. Every dash that is cut counts as four edges. What lies past the picture's edge is
+  neither looked at nor cut into dashes. Past a
+  limit the SVG is traced as any picture is, and _Use its own shapes_ is not offered.
+  **Not covered: showing it.** An SVG of that kind stops the browser's own `<img>`.
 
 ## Rendering
 

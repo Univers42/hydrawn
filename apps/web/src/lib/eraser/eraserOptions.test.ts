@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { EraserMode } from "@osionos/draw-engine/types";
 import {
   bootEraser,
-  eraserPanelVisible,
+  nextKind,
+  nextSize,
   persistEraserPrefs,
   pickEraserMode,
   pickEraserSize,
   readEraserPrefs,
+  sizeName,
   type EraserEngine,
 } from "./eraserOptions.ts";
 
@@ -229,26 +231,36 @@ describe("two boards open on one origin", () => {
   });
 });
 
-describe("eraserPanelVisible", () => {
-  const resting = { tool: "eraser", dragging: false, previous: false, presenting: false } as const;
+describe("a kind and a size by key", () => {
+  const SIZES = [10, 20, 40, 80];
 
-  it("is there for the eraser and for nothing else", () => {
-    expect(eraserPanelVisible(resting)).toBe(true);
-    expect(eraserPanelVisible({ ...resting, tool: "select" })).toBe(false);
-    expect(eraserPanelVisible({ ...resting, tool: "freedraw" })).toBe(false);
+  it("goes round the kinds", () => {
+    expect(nextKind("object")).toBe("cut");
+    expect(nextKind("cut")).toBe("trim");
+    expect(nextKind("trim")).toBe("object");
   });
 
-  it("is not there while presenting", () => {
-    expect(eraserPanelVisible({ ...resting, presenting: true })).toBe(false);
+  it("steps along the sizes and stops at the ends", () => {
+    expect(nextSize(20, true, SIZES)).toBe(40);
+    expect(nextSize(20, false, SIZES)).toBe(10);
+    expect(nextSize(80, true, SIZES)).toBe(80);
+    expect(nextSize(10, false, SIZES)).toBe(10);
   });
 
-  it("holds still during a gesture", () => {
-    // The pen's eraser end makes the eraser the tool for one stroke and gives the tool
-    // back at the release; a panel flashing in under the pen for that stroke is noise.
-    expect(eraserPanelVisible({ ...resting, dragging: true, previous: false })).toBe(false);
-    // And a sweep with the eraser itself keeps the panel it started with.
-    expect(eraserPanelVisible({ ...resting, tool: "select", dragging: true, previous: true })).toBe(
-      true,
-    );
+  it("goes to the neighbour from a size that is none of them", () => {
+    expect(nextSize(192, false, SIZES)).toBe(80);
+    expect(nextSize(192, true, SIZES)).toBe(192);
+    expect(nextSize(8, true, SIZES)).toBe(10);
+    expect(nextSize(33, true, SIZES)).toBe(40);
+    expect(nextSize(33, false, SIZES)).toBe(20);
+  });
+
+  it("calls a size by its letter, and by its number when it has none", () => {
+    const named = [
+      { label: "M", value: 20 },
+      { label: "XL", value: 80 },
+    ];
+    expect(sizeName(80, named)).toBe("XL");
+    expect(sizeName(192, named)).toBe("192");
   });
 });

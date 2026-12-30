@@ -1,8 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
+  eraserKind,
   focusBoard,
   openBoard,
+  openEraserMenu,
+  pickEraser,
   pickTool,
   regionInk,
   sceneElements,
@@ -14,7 +17,7 @@ import {
  * The eraser in Cut mode: only what is under the ring goes.
  *
  * What a cut does to each kind of element is the engine's (`ci_eraser_cut.rs`). What is
- * held here is what a person sees and does: the mode is picked in the panel and reaches
+ * held here is what a person sees and does: the kind is picked on the eraser and reaches
  * the engine; while the button is down the pieces are what is on the glass and the
  * document is untouched; the release writes them, Escape does not, and one undo puts the
  * stroke back. A hollow shape is cut as the strokes it is (`ci_eraser_cut_shapes.rs`), and a
@@ -22,10 +25,6 @@ import {
  * stroke back to what it crosses (`ci_eraser_trim.rs`).
  */
 
-const modeButton = (page: Page, label: string) =>
-  page
-    .getByRole("group", { name: "Eraser mode" })
-    .getByRole("button", { name: label, exact: true });
 const engineMode = (page: Page) => page.evaluate(() => window.__drawEngine!.eraserMode());
 const cutPreview = (page: Page) =>
   page.evaluate(() => window.__drawEngine!.debugSnapshot().interaction.cutPreview);
@@ -54,10 +53,7 @@ async function drawStroke(page: Page, board: Board): Promise<void> {
   await page.mouse.up();
 }
 
-async function pickCut(page: Page): Promise<void> {
-  await pickTool(page, "Eraser");
-  await modeButton(page, "Cut").click();
-}
+const pickCut = (page: Page): Promise<void> => pickEraser(page, "cut");
 
 /** The sweep: down through the line at `CUT_X`. `release` false leaves the button held. */
 async function sweepThrough(page: Page, board: Board, release = true): Promise<void> {
@@ -75,16 +71,17 @@ const ofType = (elements: SceneElement[], type: string) =>
   elements.filter((el) => el.type === type);
 
 test.describe("the eraser's cut mode", () => {
-  test("the mode is picked in the panel, and reaches the engine", async ({ page }) => {
+  test("the kind is picked in the menu on the eraser, and reaches the engine", async ({ page }) => {
     await openBoard(page);
-    await pickTool(page, "Eraser");
+    await openEraserMenu(page);
     expect(await engineMode(page)).toBe("object");
-    await expect(modeButton(page, "Object")).toHaveAttribute("aria-pressed", "true");
+    await expect(eraserKind(page, "object")).toHaveAttribute("aria-checked", "true");
 
-    await modeButton(page, "Cut").click();
+    await eraserKind(page, "cut").click();
     expect(await engineMode(page)).toBe("cut");
-    await expect(modeButton(page, "Cut")).toHaveAttribute("aria-pressed", "true");
-    await expect(modeButton(page, "Object")).toHaveAttribute("aria-pressed", "false");
+    await openEraserMenu(page);
+    await expect(eraserKind(page, "cut")).toHaveAttribute("aria-checked", "true");
+    await expect(eraserKind(page, "object")).toHaveAttribute("aria-checked", "false");
   });
 
   test("a sweep across a stroke leaves two strokes, and one undo gives it back", async ({
@@ -371,8 +368,7 @@ test.describe("the eraser's cut mode", () => {
     await page.mouse.up();
     const [across, upright] = await sceneElements(page);
 
-    await pickTool(page, "Eraser");
-    await modeButton(page, "Trim").click();
+    await pickEraser(page, "trim");
     expect(await engineMode(page)).toBe("trim");
     // One click on the overhang, between the upright and the end.
     await page.mouse.move(board.box.x + 850, board.box.y + LINE.y);
@@ -398,7 +394,7 @@ test.describe("the eraser's cut mode", () => {
     expect(back.points).toEqual(across!.points);
   });
 
-  test("the mode is kept across a reload, and Object still takes the line whole", async ({
+  test("the kind is kept across a reload, and Whole things still takes the line whole", async ({
     page,
   }) => {
     const board = await openBoard(page);
@@ -408,11 +404,11 @@ test.describe("the eraser's cut mode", () => {
     await page.reload();
     await page.waitForFunction(() => window.__drawEngine !== undefined);
     await expect.poll(() => engineMode(page)).toBe("cut");
-    await pickTool(page, "Eraser");
-    await expect(modeButton(page, "Cut")).toHaveAttribute("aria-pressed", "true");
+    await openEraserMenu(page);
+    await expect(eraserKind(page, "cut")).toHaveAttribute("aria-checked", "true");
 
     // Back to the eraser as it always was: the reloaded board is empty, so draw again.
-    await modeButton(page, "Object").click();
+    await eraserKind(page, "object").click();
     await drawLine(page, board);
     await pickTool(page, "Eraser");
     await sweepThrough(page, board);

@@ -1,3 +1,5 @@
+import type { EraserMode } from "@osionos/draw-engine/types";
+
 export type IconName =
   | "lock"
   | "lockOpen"
@@ -13,6 +15,8 @@ export type IconName =
   | "text"
   | "sticky"
   | "eraser"
+  | "eraserPart"
+  | "eraserEnd"
   | "laser"
   | "frame"
   | "image"
@@ -84,6 +88,9 @@ export type SvgNode =
   | { tag: "circle"; cx: string; cy: string; r: string }
   | { tag: "line"; x1: string; y1: string; x2: string; y2: string };
 
+const ERASER_RAISED =
+  "m8 18-3.6-3.6c-.9-.9-.9-2.2 0-3.1l8.5-8.5c.9-.9 2.2-.9 3.1 0l4.8 4.8c.9.9.9 2.2 0 3.1L13.4 18z";
+
 export const ICONS: Record<IconName, readonly SvgNode[]> = {
   lock: [
     { tag: "rect", x: "3", y: "11", width: "18", height: "11", rx: "2" },
@@ -148,6 +155,22 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
     },
     { tag: "path", d: "M22 21H7" },
     { tag: "path", d: "m5 11 9 9" },
+  ],
+  // The eraser wears its kind: the same rubber, a little higher, and under it what it
+  // leaves of a line — both ends of it, or the line up to the one it crosses.
+  eraserPart: [
+    { tag: "path", d: ERASER_RAISED },
+    { tag: "path", d: "m6.6 9.2 7.8 7.8" },
+    { tag: "path", d: "M2 22h4" },
+    { tag: "path", d: "M16 22h4" },
+  ],
+  eraserEnd: [
+    { tag: "path", d: ERASER_RAISED },
+    { tag: "path", d: "m6.6 9.2 7.8 7.8" },
+    { tag: "path", d: "M2 22h9" },
+    { tag: "path", d: "M11 19.5v4" },
+    { tag: "path", d: "M15 22h.01" },
+    { tag: "path", d: "M18.5 22h.01" },
   ],
   // Excalidraw's `laserPointerToolIcon`, scaled from their 20-unit grid to our 24 (x1.2)
   // and left unrotated — theirs carries a `rotate(90)` on a wrapping <g>, which our icon
@@ -469,4 +492,11 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
   ],
   // A rectangle with a wavy foot, echoing the kind's own wavy-bottom silhouette.
   figureDocument: [{ tag: "path", d: "M4 3H20V16L18 18L16 16L14 18L12 16L10 18L8 16L6 18L4 16Z" }],
+};
+
+/** The eraser's icon by what it rubs out, so that the button says which one is in hand. */
+export const ERASER_ICONS: Record<EraserMode, IconName> = {
+  object: "eraser",
+  cut: "eraserPart",
+  trim: "eraserEnd",
 };

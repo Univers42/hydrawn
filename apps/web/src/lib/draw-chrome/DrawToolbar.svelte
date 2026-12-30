@@ -12,15 +12,20 @@
    * every tool in the dropdown is one key away whether the menu is open, closed, or never
    * discovered — the menu is for finding them, not for reaching them.
    */
+  import type { Snippet } from "svelte";
   import type { DrawTool } from "@osionos/draw-engine/types";
   import Icon from "./Icon.svelte";
   import { DRAW_TOOLS, EXTRA_TOOLS, hotkeyLabel, isExtraTool, toolDef } from "./tools.ts";
   import { chromeVisible } from "./zen.ts";
+  import { opensMenu } from "./holdPress.ts";
+  import type { KindsButton } from "./toolMenu.ts";
 
   let {
     active,
     toolLocked,
     zenMode = false,
+    eraser,
+    eraserMenu,
     onSelect,
     onToggleToolLock,
     onWidth,
@@ -33,6 +38,9 @@
      *  `title` keep their chord on purpose: the oracle hides the badge with CSS and leaves
      *  the accessible name alone. */
     zenMode?: boolean;
+    /** The eraser's button: the kind it wears, and its menu, drawn under it. */
+    eraser: KindsButton;
+    eraserMenu: Snippet;
     onSelect: (tool: DrawTool) => void;
     onToggleToolLock: () => void;
     /**
@@ -44,6 +52,9 @@
      */
     onWidth?: (width: number) => void;
   } = $props();
+
+  /** Where the eraser's kind and size are said, as its button's description. */
+  const about = $props.id();
 
   let open = $state(false);
   let root: HTMLDivElement | undefined = $state();
@@ -121,20 +132,47 @@
   <div class="rule" aria-hidden="true"></div>
 
   {#each DRAW_TOOLS as entry (entry.tool)}
-    <button
-      type="button"
-      onmousedown={holdFocus}
-      aria-label={`${entry.label} (${hotkeyLabel(entry)})`}
-      aria-pressed={active === entry.tool}
-      title={`${entry.label} — ${hotkeyLabel(entry)}`}
-      class:active={active === entry.tool}
-      onclick={() => onSelect(entry.tool)}
-    >
-      <Icon name={entry.icon} size={18} />
-      {#if chromeVisible("toolbarKeyHints", zenMode)}
-        <span class="hotkey-badge">{hotkeyLabel(entry)}</span>
-      {/if}
-    </button>
+    {#if entry.tool === "eraser"}
+      <div class="more">
+        <button
+          type="button"
+          use:opensMenu={eraser.onAct}
+          data-kinds={entry.tool}
+          onmousedown={holdFocus}
+          aria-label={`${entry.label} (${hotkeyLabel(entry)})`}
+          aria-describedby={about}
+          aria-pressed={active === entry.tool}
+          aria-haspopup="menu"
+          aria-expanded={eraser.open}
+          title={`${entry.label} — ${hotkeyLabel(entry)}${eraser.about ? `. ${eraser.about}` : ""}`}
+          class="kinds"
+          class:active={active === entry.tool}
+        >
+          <Icon name={eraser.icon} size={18} />
+          {#if chromeVisible("toolbarKeyHints", zenMode)}
+            <span class="hotkey-badge">{hotkeyLabel(entry)}</span>
+          {/if}
+          <span class="caret" aria-hidden="true"></span>
+        </button>
+        <span id={about} hidden>{eraser.about}</span>
+        {@render eraserMenu()}
+      </div>
+    {:else}
+      <button
+        type="button"
+        onmousedown={holdFocus}
+        aria-label={`${entry.label} (${hotkeyLabel(entry)})`}
+        aria-pressed={active === entry.tool}
+        title={`${entry.label} — ${hotkeyLabel(entry)}`}
+        class:active={active === entry.tool}
+        onclick={() => onSelect(entry.tool)}
+      >
+        <Icon name={entry.icon} size={18} />
+        {#if chromeVisible("toolbarKeyHints", zenMode)}
+          <span class="hotkey-badge">{hotkeyLabel(entry)}</span>
+        {/if}
+      </button>
+    {/if}
   {/each}
 
   <div class="rule" aria-hidden="true"></div>
@@ -259,11 +297,12 @@
   }
 
   /* A small triangle in the corner, which is the near-universal sign that a button
-     opens something rather than doing something. */
+     opens something rather than doing something. The top corner: a tool's key is in the
+     other one. */
   .caret {
     position: absolute;
     right: 3px;
-    bottom: 3px;
+    top: 3px;
     width: 0;
     height: 0;
     border-left: 4px solid transparent;
@@ -271,8 +310,14 @@
     opacity: 0.5;
   }
 
-  .trigger.active .caret {
+  .active .caret {
     opacity: 0.9;
+  }
+
+  /* Held and slid from: the finger's drag is the menu's, and no page scroll or callout. */
+  .kinds {
+    touch-action: none;
+    -webkit-touch-callout: none;
   }
 
   .menu {

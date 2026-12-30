@@ -11,6 +11,7 @@ import {
   waitForCameraLanded,
   type Board,
   type SceneElement,
+  way,
 } from "./board.ts";
 import {
   WALKING_LEG,
@@ -419,11 +420,11 @@ test.describe("phone portrait 390×844", () => {
     const sheet = await openSheet(page, "Animate");
 
     // How it enters: three rows, one field each.
-    await choice(sheet, "How it enters", "Fade").tap();
+    await way(sheet, "How it enters", "Fade").tap();
     await expect(sheet, "a tap on a row is not a tap outside the sheet").toBeVisible();
-    await expect(choice(sheet, "How it enters", "Fade")).toHaveAttribute("aria-pressed", "true");
+    await expect(way(sheet, "How it enters", "Fade")).toHaveAttribute("aria-pressed", "true");
     await choice(sheet, "When it starts", "With").tap();
-    await choice(sheet, "How fast it enters", "Slow").tap();
+    await way(sheet, "How fast it enters", "Slow").tap();
     expect((await elementById(page, "arm")).enter).toEqual({
       kind: "fade",
       speed: "slow",
@@ -431,8 +432,8 @@ test.describe("phone portrait 390×844", () => {
     });
 
     // What it keeps doing: the first motion, its pace and its amount.
-    await choice(sheet, "How it moves", "Swing").tap();
-    await choice(sheet, "How fast it moves", "Fast").tap();
+    await way(sheet, "How it moves", "Swing").tap();
+    await way(sheet, "How fast it moves", "Fast").tap();
     await choice(sheet, "How much it moves", "Big").tap();
     expect((await elementById(page, "arm")).motion).toEqual([
       { kind: "swing", speed: "fast", amount: "big" },
@@ -448,7 +449,7 @@ test.describe("phone portrait 390×844", () => {
     const waved = await elementById(page, "arm");
     expect(waved.motion?.[0]?.kind).toBe("swing");
     expect(waved.acts?.map((act) => act.turn)).toEqual([-70]);
-    await expect(choice(sheet, "How it moves", "Swing")).toHaveAttribute("aria-pressed", "true");
+    await expect(way(sheet, "How it moves", "Swing")).toHaveAttribute("aria-pressed", "true");
 
     // What it does once, in its simplest form: when, how long it takes, the turn, and
     // Remove. How long is here because "Move it to…" is: a thing sent across a scene in
@@ -757,14 +758,14 @@ test.describe("phone portrait 390×844", () => {
     await openRig(page, ["arm"]);
     const sheet = await openSheet(page, "Animate");
 
-    await choice(sheet, "How it enters", "Uncover").tap();
+    await way(sheet, "How it enters", "Uncover").tap();
     await choice(sheet, "Where it is uncovered from", "Top").tap();
     await expect(choice(sheet, "Where it is uncovered from", "Top")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     expect((await elementById(page, "arm")).enter).toEqual({ kind: "wipe", from: "top" });
-    await choice(sheet, "How it enters", "Cut in").tap();
+    await way(sheet, "How it enters", "Cut in").tap();
     await expect(
       sheet.getByRole("group", { name: "Where it is uncovered from" }),
       "a thing cut in comes from no side",

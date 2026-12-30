@@ -30,7 +30,7 @@ export interface EraserPrefs {
   mode: EraserMode | null;
 }
 
-/** The options as the engine has them now — what the panel shows. */
+/** The options as the engine has them now — what the menu and the button show. */
 export interface EraserState {
   size: number;
   mode: EraserMode;
@@ -106,7 +106,7 @@ export function bootEraser(
   return settle(engine, trail);
 }
 
-/** A size picked in the panel: to the engine, and what the engine kept to the trail and the storage. */
+/** A size picked in the menu, or by a key: to the engine, and what the engine kept to the trail and the storage. */
 export function pickEraserSize(
   engine: EraserEngine,
   size: number,
@@ -119,7 +119,7 @@ export function pickEraserSize(
   return state;
 }
 
-/** A mode picked in the panel: to the engine, and what the engine kept to the storage. */
+/** A mode picked in the menu, or by a key: to the engine, and what the engine kept to the storage. */
 export function pickEraserMode(
   engine: EraserEngine,
   mode: EraserMode,
@@ -132,20 +132,23 @@ export function pickEraserMode(
   return state;
 }
 
+/** The kind after `mode`, and round: what Shift+E takes. */
+export function nextKind(mode: EraserMode): EraserMode {
+  return ERASER_MODES[(ERASER_MODES.indexOf(mode) + 1) % ERASER_MODES.length] ?? mode;
+}
+
 /**
- * Whether the eraser's options are on screen: while the eraser is the tool, and held
- * still during a gesture — as the style panel is. The pen's eraser end makes the eraser
- * the tool for one stroke and hands the tool back at the release
- * (`engine/src/host/pointerInput.ts`); a panel flashing in under the pen for the length
- * of that stroke would be noise.
+ * The size one step up or down the list from `size`, stopping at the ends. `size` may be
+ * between two of them — a stored one the engine clamped — and the step is then to the
+ * neighbour on that side.
  */
-export function eraserPanelVisible(state: {
-  tool: string;
-  dragging: boolean;
-  previous: boolean;
-  presenting: boolean;
-}): boolean {
-  if (state.presenting) return false;
-  if (state.dragging) return state.previous;
-  return state.tool === "eraser";
+export function nextSize(size: number, up: boolean, sizes: readonly number[]): number {
+  const beyond = sizes.filter((one) => (up ? one > size : one < size));
+  if (beyond.length === 0) return size;
+  return up ? Math.min(...beyond) : Math.max(...beyond);
+}
+
+/** What a size is called: its letter, or the number itself when it is none of the list. */
+export function sizeName(size: number, sizes: readonly { label: string; value: number }[]): string {
+  return sizes.find((one) => one.value === size)?.label ?? String(Math.round(size));
 }
