@@ -32,7 +32,10 @@ export const ONLINE_COPY_THROTTLE_MS = 20_000;
  * flag that says the page is closing.
  */
 export interface OnlineCopyStore<T extends StampedElement> {
-  /** Set while the page is closing: a request of 64 KB or less may outlive it. */
+  /**
+   * Set while the page is closing: a request of 64 KB or less may outlive it. Unset by the
+   * next edit: the page was only hidden.
+   */
   leaving: boolean;
   /** Merges the patch into the copy and writes it. */
   save(patch: ScenePatch<T>): Promise<void>;
@@ -104,6 +107,7 @@ export class OnlineCopy<T extends StampedElement> {
 
   /** This page changed these elements. */
   noteChanged(ids: Iterable<string>): void {
+    this.copy.leaving = false;
     this.saver.tracker.noteChanged(ids);
     this.saver.notify();
   }
@@ -116,6 +120,7 @@ export class OnlineCopy<T extends StampedElement> {
    * of each wins and nothing is lost.
    */
   noteEverything(): void {
+    this.copy.leaving = false;
     this.saver.tracker.noteEverything();
     this.saver.notify();
   }
