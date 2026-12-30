@@ -5,7 +5,8 @@
   "type": "module",
   "description": "The sealed link between a board open in a browser and the bridge its owner's AI runs: the pairing code, the handshake and its counters, chunking, and the relay socket. WebCrypto and WebSocket only, so the page and the bridge run the same code.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./transport": "./src/transport.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
