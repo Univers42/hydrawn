@@ -221,7 +221,9 @@ older build nearer to it. Take back the feature and keep the number.
 
 `older_app` stops the tab at once, whatever the site answers. And once the site has said that
 a build is the one it serves, the note that Reload was pressed on it (`noteReload`) is
-forgotten, so a real stop later begins with "Reload to edit".
+forgotten, so a real stop later begins with "Reload to edit". Not after a stop the API caused:
+there the site serving this very build is why Reload was in vain, so the note stands until the
+site has a newer one (`weighReload`).
 
 A build that says no number is taken for one at `FORMAT_BEFORE_THE_GATE`, which is 1, in a room
 and on a save alike: the release that brought the number added no field, so such a tab loses
@@ -233,7 +235,11 @@ takes the screen. So a tab that is behind has its board `inert` (`board/Board.sv
 would have had to reach every way of editing. The last save goes out there and is retried until
 it lands or is refused (`SceneAutosaver.finish`), a recording is ended and kept
 (`RecordingSession.finish`), and what a peer of its own number sends is still shown and never
-stored. What the newer tab draws is not shown there: Reload brings it.
+stored. What the newer tab draws does not come by the live link; a read of the stored copy
+(below) can still bring it to the stopped board, where it is shown and not stored either.
+Reload brings it from the server's board. The public build opens this browser's own drawing
+when it has one (`boards/openBoard.ts` › `fromBrowser`), without reading the online copy, so
+there it comes from the next peer who has it, or the next read of the copy.
 
 A voice being recorded for a scene is ended first and is part of that last save
 (`VoiceSession.finish`): the one change still taken from a tab
@@ -254,11 +260,18 @@ read, unknown fields included (`sharing/storedCopy.ts`; held by `onlineCopy.test
 both change the same element, the newer stamp wins whole, as between any two people who were
 apart.
 
-**Known limit: the online copy carries no number.** A tab that reads it — to open a shared
-drawing this browser has none of, or to catch up after the live link dropped — takes what a
-newer build wrote there, and if it then changes one of those elements it writes it back
-without the fields it does not know. It happens only while a build ahead of the site has
-written to a public drawing.
+**Known limit: the online copy carries no number.** A tab that reads it takes what a newer
+build wrote there, and if it then changes one of those elements it writes it back without the
+fields it does not know. It happens only while a build ahead of the site has written to a
+public drawing. The copy is read:
+
+- to open a shared drawing this browser has none of (`fromBrowser`);
+- when the live link comes back after a drop (`DrawSurface.svelte` › `catchUp`, as the next two);
+- when a peer of the same number says `stored`: they answer a join, or held big bytes back;
+- once, five seconds after joining, in a room of more than `SMALL_ROOM` others.
+
+The last three read the server's board in the Docker build. There a tab on an older build can
+be shown a newer one's work too, but not save over it: the API refuses.
 
 ## Web app shape
 
