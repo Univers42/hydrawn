@@ -190,7 +190,8 @@ none. One rule in the engine gives one result everywhere and is tested without a
   is read off Oswald, which has both: its own 700 has 1.50 times the ink of its 400, and its 400
   with a stroke of 0.04 or 0.05 em has 1.43 or 1.54 times. A thickened letter keeps its advance,
   where a real bold is a little wider; letter spacing is the knob for that. Nothing can be
-  lighter than a face's lightest: the panel's slider starts there.
+  lighter than a face's lightest: the panel's slider starts there, and a lighter weight typed
+  beside it is that one, with a word that says so.
 
 The font a text is measured in is made in one place, `text/layout.rs` › `font_of`, and taken to
 another size with `FontKey::at_size`. Built again from a family and a size it would lose the
@@ -219,10 +220,20 @@ measures the board, the editor, the SVG opened alone and the PNG on a font of so
 (`e2e/squareFont.ts`); `e2e/textAsItWas.spec.ts`, which pins the canvas calls of a board that
 carries none of the three to those of the engine from before them.
 
+## Typing a small text
+
+A text under 16 units is laid out in the editor at 32 and shown at its size
+(`textEditor.ts` › `grainOf`). A browser may place letters by whole pixels, and at five of them
+a word came out a sixteenth wider than the engine had measured it: the field scrolled to the
+caret and the first letter was out of it. Such a line also has a sixteenth of its width to
+spare, on the side the letters do not start from. From 16 up the field is as it was, and in a
+browser that rounds letters to whole pixels the engine's width may still be a few pixels short
+(4 of 218 at 27 units, Chromium on Linux). Tests: `textEditor.test.ts`, `e2e/sceneText.spec.ts`.
+
 ## Turning
 
 A selected text has the rotation handle every element has, and turns by it; Shift holds it to
-fifteens. The panel's Arrange section has the same turn as a number, **Angle**
+fifteens. The panel's Style section, under the text's own rows, has the same turn as a number, **Angle**
 (`AngleRow.svelte`, `setSelectionAngle`), the oracle's own field
 (`Stats/Angle.tsx@1118751f:29-103`): degrees clockwise from upright, shown to a hundredth; the
 arrow keys step it by one and, with Shift, to the next fifteen; a shape's label turns with it and

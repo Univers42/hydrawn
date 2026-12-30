@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { DrawNotice } from "@osionos/draw-engine/types";
-import { heldNotice, NOTICE_TEXT, NOTICE_WORDS, RELOAD_WORDS, reloadWords } from "./notices.ts";
+import {
+  heldNotice,
+  NOTICE_OFFERS,
+  NOTICE_TEXT,
+  NOTICE_WORDS,
+  RELOAD_WORDS,
+  reloadWords,
+} from "./notices.ts";
 
 /**
  * Every code the motor can emit has words.
@@ -17,6 +24,7 @@ describe("notice text", () => {
     "fill-closed-a-gap",
     "fill-region-open",
     "fill-held",
+    "pen-follows-pressure",
   ];
 
   it("says something for every code", () => {
@@ -64,6 +72,20 @@ describe("the bucket's words in two languages", () => {
     expect(NOTICE_WORDS.fr["fill-held"]).toBe(
       "Quelqu'un travaille dessus. Remplissez quand la place est libre.",
     );
+  });
+
+  it("says what a pen changed, and offers to change it back", () => {
+    expect(NOTICE_WORDS.en["pen-follows-pressure"]).toBe(
+      "Pen found: the line now follows pressure.",
+    );
+    expect(NOTICE_WORDS.fr["pen-follows-pressure"]).toBe(
+      "Stylet détecté : le trait suit la pression.",
+    );
+  });
+
+  it("offers the same things in both", () => {
+    expect(NOTICE_OFFERS.en).toEqual({ "pen-follows-pressure": "Change it" });
+    expect(Object.keys(NOTICE_OFFERS.fr)).toEqual(Object.keys(NOTICE_OFFERS.en));
   });
 
   it("has a French sentence of its own for every code", () => {

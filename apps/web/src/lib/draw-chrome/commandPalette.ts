@@ -419,9 +419,9 @@ function styleCommands(host: PaletteHost, { can }: PaletteSelection): Command[] 
       row: "strokeWidth",
       name: "Stroke width",
       picks: [
-        ["Thin", { strokeWidth: 1 }],
-        ["Bold", { strokeWidth: 2 }],
-        ["Extra bold", { strokeWidth: 4 }],
+        ["Thin", { strokeWidthKey: 1 }],
+        ["Bold", { strokeWidthKey: 2 }],
+        ["Extra bold", { strokeWidthKey: 4 }],
       ],
     },
     {
@@ -454,10 +454,10 @@ function styleCommands(host: PaletteHost, { can }: PaletteSelection): Command[] 
       row: "text",
       name: "Font size",
       picks: [
-        ["Small", { fontSize: 16 }],
-        ["Medium", { fontSize: 20 }],
-        ["Large", { fontSize: 28 }],
-        ["Very large", { fontSize: 36 }],
+        ["Small", { fontSizeKey: 16 }],
+        ["Medium", { fontSizeKey: 20 }],
+        ["Large", { fontSizeKey: 28 }],
+        ["Very large", { fontSizeKey: 36 }],
       ],
     },
   ];

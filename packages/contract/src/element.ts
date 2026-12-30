@@ -515,6 +515,11 @@ export const drawElementSchema = z.object({
   // `simulatePressure: true` says the pressures are not read; absent is `false`.
   pressures: z.array(pressure).max(MAX_POINTS_PER_ELEMENT).optional(),
   simulatePressure: z.boolean().optional(),
+  // How a freehand stroke is drawn: one width from end to end, or varying with the hand —
+  // Excalidraw's `strokeOptions` (`packages/element/src/types.ts@1118751f:425-436`), less
+  // its `streamline`, which nothing here reads. Undefaulted: absent is every stroke drawn
+  // before 2026-12-30, which is drawn exactly as it was.
+  strokeOptions: z.object({ variability: z.enum(["constant", "variable"]) }).optional(),
   // A line closed on its first point, filled like a shape (Excalidraw's `polygon`,
   // `packages/element/src/types.ts@1118751f:382`). Optional and undefaulted: a line
   // saved before this existed carries none, and absent must read as `false` — the open

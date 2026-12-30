@@ -1145,6 +1145,24 @@ describe("a stroke carries its own width: how hard the pen pressed at each point
     }
   });
 
+  it("carries whether a stroke is one width or varies, and nothing else of the option", () => {
+    // Excalidraw's `strokeOptions` (`packages/element/src/types.ts@1118751f:425-436`).
+    // Stripped, an even line would come back from a reload thinned by the hand's speed.
+    for (const variability of ["constant", "variable"]) {
+      const parsed = drawElementSchema.parse({ ...stroke, strokeOptions: { variability } });
+      expect(parsed.strokeOptions).toEqual({ variability });
+    }
+    const theirs = { variability: "constant", streamline: 0.5 };
+    expect(drawElementSchema.parse({ ...stroke, strokeOptions: theirs }).strokeOptions).toEqual({
+      variability: "constant",
+    });
+    // Absent is a stroke drawn as it always was, and stays absent.
+    expect("strokeOptions" in drawElementSchema.parse(stroke)).toBe(false);
+    for (const strokeOptions of [{}, { variability: "wavy" }, "constant", null]) {
+      expect(drawElementSchema.safeParse({ ...stroke, strokeOptions }).success).toBe(false);
+    }
+  });
+
   it("takes the oracle's empty list, and its simulatePressure either way", () => {
     // What Excalidraw writes for a stroke whose width is worked out:
     // `pressures: [], simulatePressure: true` (`App.tsx@1118751f:9926-9939`).

@@ -73,6 +73,45 @@ function typedField(target: unknown): HTMLInputElement | null {
   return field.closest(PANEL) && !field.closest(OWN_KEYS) ? field : null;
 }
 
+/** `target` as a slider of the panel, or `null`. */
+function slider(target: unknown): HTMLInputElement | null {
+  const field = target as HTMLInputElement | null;
+  if (field?.tagName !== "INPUT" || field.type !== "range") return null;
+  return field.closest(PANEL) && !field.closest(OWN_KEYS) ? field : null;
+}
+
+/**
+ * The last thing she did was let go of a slider. The next press on the board is then the one
+ * she makes to be done with it, as a press that leaves a field is (`pressedAway`).
+ */
+let letGo = false;
+
+/**
+ * A press on a slider of the panel: when it is let go, the keys go back to the board. A
+ * slider keeps the focus a press gave it, and there Ctrl+Z, Delete and the arrows did
+ * nothing to the drawing she had just changed. One she had come to by Tab keeps it: she is
+ * working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
+ *
+ * Heard on the window, which hears a release wherever it lands, and a moment later: the
+ * browser fires the slider's `change` after the release, and that writes the value.
+ */
+export function sliderPressed(
+  event: Pick<Event, "target">,
+  root: Parameters<typeof giveKeysBack>[0] & { activeElement: Element | null },
+): void {
+  const pressed = slider(event.target);
+  if (!pressed) return;
+  const tabbedTo = root.activeElement === pressed;
+  const released = (): void => {
+    window.removeEventListener("pointerup", released, true);
+    window.removeEventListener("pointercancel", released, true);
+    letGo = true;
+    if (!tabbedTo) setTimeout(() => giveKeysBack(root));
+  };
+  window.addEventListener("pointerup", released, true);
+  window.addEventListener("pointercancel", released, true);
+}
+
 /** The focus has come to `target`: what the field holds now is what Escape puts back. */
 export function fieldEntered(target: unknown): void {
   const field = typedField(target);
@@ -131,6 +170,7 @@ export function fieldDone(
     "key" | "isComposing" | "target" | "preventDefault" | "stopPropagation"
   >,
 ): boolean {
+  letGo = false;
   if ((event.key !== "Enter" && event.key !== "Escape") || event.isComposing) return false;
   const field = typedField(event.target);
   if (!field) return false;
@@ -154,14 +194,20 @@ export function fieldDone(
  *   press there is on purpose not a focus, so the button did its work without the value
  *   beside it. Not sooner: a value taken as the finger goes down can add a row above the
  *   button, which then comes up under something else, and the click is nobody's.
+ *
+ * Says whether it is a press outside the panel made to be done with a field or a slider of
+ * it: with the pen in hand it is no tap, and leaves no dot (`closingPress.ts`).
  */
 export function pressedAway(
   event: Pick<Event, "type" | "target">,
   root: { activeElement: Element | null },
-): void {
+): boolean {
   const field = typedField(root.activeElement);
   const target = event.target as Element | null;
-  if (!field || target === field) return;
   const inPanel = Boolean(target?.closest?.(PANEL));
-  if (inPanel === (event.type === "click")) leave(field);
+  const click = event.type === "click";
+  const done = !inPanel && !click && (field !== null || letGo);
+  if (!click) letGo = false;
+  if (field && target !== field && inPanel === click) leave(field);
+  return done;
 }

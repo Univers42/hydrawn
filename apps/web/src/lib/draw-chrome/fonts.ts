@@ -1,3 +1,5 @@
+import { readNumber } from "./numberField.ts";
+
 /** The families `fonts.css` serves: what the canvas draws text in. */
 export const TEXT_FAMILIES: ReadonlySet<string> = new Set([
   "Virgil",
@@ -265,7 +267,4 @@ export async function loadTextFaces(
  * field included, which `Number` would read as 0 — so the size stays as it was. The
  * engine keeps a size within what the contract stores (1 to 1000).
  */
-export function readFontSize(text: string): number | null {
-  const size = text.trim() === "" ? Number.NaN : Number(text);
-  return Number.isFinite(size) ? size : null;
-}
+export const readFontSize = readNumber;

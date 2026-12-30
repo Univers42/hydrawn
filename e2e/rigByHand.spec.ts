@@ -67,6 +67,19 @@ const line = (from: Point, to: Point, steps = 48): Point[] =>
     y: from.y + ((to.y - from.y) * step) / steps + Math.round(Math.sin(step / 7) * 3),
   }));
 
+/**
+ * The Draw tool, for a line two pixels wide on the glass. A width inside a scene is counted
+ * in pixels of the video (`docs/reference/dynamic-size.md` › Inside a scene), and these
+ * scenes are under half as high as its picture: the tool's own 2 is a line too faint for
+ * the ink read below.
+ */
+async function takePen(page: Page): Promise<void> {
+  await pickTool(page, "Draw");
+  const width = page.getByLabel("Width, as a number");
+  await width.fill("5");
+  await width.press("Enter");
+}
+
 const strokes = async (page: Page): Promise<SceneElement[]> =>
   (await sceneElements(page)).filter((element) => element.type === "freedraw");
 
@@ -233,7 +246,7 @@ test("an arm is cut at the elbow, pointed and set swinging with the mouse and th
   expect(frame, "a frame was drawn").toBeDefined();
 
   // A body — a loop closed on where it began — and one long arm stroke out from it.
-  await pickTool(page, "Draw");
+  await takePen(page);
   await drag(board, loop(BODY.x, BODY.y, BODY.rx, BODY.ry));
   await drag(board, line(SHOULDER, HAND));
   const drawn = await strokes(page);
@@ -422,7 +435,7 @@ test("a figure drawn and rigged by the guide's ten steps waves, steps and talks 
   expect(frame, "a frame was drawn").toBeDefined();
 
   // 2. Draw: a body and a head, each a loop.
-  await pickTool(page, "Draw");
+  await takePen(page);
   await drag(board, loop(BODY.x, BODY.y, BODY.rx, BODY.ry));
   await drag(board, loop(HEAD.x, HEAD.y, HEAD.r, HEAD.r));
   // 3. One long stroke for the arm, from the body out.
@@ -700,7 +713,7 @@ test("a figure drawn by hand walks to a click: its legs step only while its body
   expect(frame, "a frame was drawn").toBeDefined();
 
   // 2. Draw: a body, a loop; and two legs, each from the hip down.
-  await pickTool(page, "Draw");
+  await takePen(page);
   await drag(board, loop(BODY.x, BODY.y, BODY.rx, BODY.ry));
   await drag(board, line(HIPS[0], FEET[0], 30));
   await drag(board, line(HIPS[1], FEET[1], 30));
@@ -785,7 +798,10 @@ test("a figure drawn by hand walks to a click: its legs step only while its body
   const moved = walker!.acts![0]!;
   expect([moved.at, moved.over], "after 1.5 s, over 2 s").toEqual([1500, 2000]);
   const middle = { x: walker!.x + walker!.width / 2, y: walker!.y + walker!.height / 2 };
-  const [across, down] = [moved.dx ?? 0, moved.dy ?? 0];
+  // An act's distance is in the units of the thing that makes it (`rig.md`, `dx`), which for
+  // one drawn in a scene are pixels of the video.
+  const unit = walker!.sizeScale ?? 1;
+  const [across, down] = [(moved.dx ?? 0) * unit, (moved.dy ?? 0) * unit];
   expect(
     Math.hypot(middle.x + across - THERE.x, middle.y + down - THERE.y),
     `the act puts its middle on the click: ${across} across and ${down} down from ${middle.x}, ${middle.y}`,

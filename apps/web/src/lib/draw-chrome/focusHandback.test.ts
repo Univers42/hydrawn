@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { fieldDone, fieldEntered, fieldSpoke, pressedAway } from "./focusHandback.ts";
+import {
+  fieldDone,
+  fieldEntered,
+  fieldSpoke,
+  pressedAway,
+  sliderPressed,
+} from "./focusHandback.ts";
 
 /**
  * Which fields the panel's Enter and Escape are for, and what each does to one. The keys
@@ -149,5 +155,67 @@ describe("a press somewhere else", () => {
     expect(() =>
       pressedAway({ type: "click", target: null }, { activeElement: null }),
     ).not.toThrow();
+  });
+});
+
+describe("a slider of the panel let go of", () => {
+  const listeners = new Map<string, () => void>();
+  beforeAll(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, heard: () => void) => listeners.set(type, heard),
+      removeEventListener: (type: string) => listeners.delete(type),
+    });
+  });
+  afterAll(() => vi.useRealTimers());
+
+  const pressAndLetGo = (where: Where, tabbedTo = false) => {
+    const { node } = field(where);
+    const keys: string[] = [];
+    const root = {
+      activeElement: tabbedTo ? node : null,
+      querySelector: (selector: string) =>
+        selector.includes('role="application"') ? { focus: () => keys.push("board") } : null,
+    };
+    sliderPressed({ target: node }, root);
+    listeners.get("pointerup")?.();
+    expect(keys, "not before the slider has written its value").toEqual([]);
+    vi.runAllTimers();
+    return keys;
+  };
+  const onTheBoard = () =>
+    pressedAway(
+      { type: "pointerdown", target: field({ inside: [] }).node },
+      { activeElement: null },
+    );
+
+  it("gives the keys back to the board, but not to one who came to it by Tab", () => {
+    expect(pressAndLetGo({ type: "range" })).toEqual(["board"]);
+    expect(pressAndLetGo({ type: "range" }, true)).toEqual([]);
+    expect(pressAndLetGo({ type: "range", inside: [] }), "one outside the panel").toEqual([]);
+    expect(pressAndLetGo({ type: "number" }), "a field").toEqual([]);
+    expect(listeners.size, "nothing is left listening").toBe(0);
+  });
+
+  it("makes the next press on the board the one that is done with it, and only that one", () => {
+    pressAndLetGo({ type: "range" });
+    expect(onTheBoard()).toBe(true);
+    expect(onTheBoard()).toBe(false);
+    // Anything done in between is something else begun.
+    pressAndLetGo({ type: "range" });
+    press("z", field({ inside: [] }).node);
+    expect(onTheBoard()).toBe(false);
+    pressAndLetGo({ type: "range" });
+    pressedAway({ type: "pointerdown", target: field().node }, { activeElement: null });
+    expect(onTheBoard()).toBe(false);
+  });
+
+  it("is told of a field that is left by a press on the board, and not by one in the panel", () => {
+    const typing = { activeElement: field().node };
+    const outside = field({ inside: [] }).node;
+    const inside = field({ tagName: "BUTTON" }).node;
+    expect(pressedAway({ type: "pointerdown", target: outside }, typing)).toBe(true);
+    expect(pressedAway({ type: "pointerdown", target: inside }, typing)).toBe(false);
+    expect(pressedAway({ type: "click", target: inside }, typing)).toBe(false);
   });
 });

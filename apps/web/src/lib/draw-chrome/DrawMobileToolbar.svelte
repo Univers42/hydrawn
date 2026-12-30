@@ -1,5 +1,6 @@
 <script lang="ts">
   import { eventOrigin } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   /**
    * The phone's bottom bar: the tools a thumb can reach.
    *
@@ -44,6 +45,8 @@
 
   /** Where the eraser's kind and size are said, as its button's description. */
   const about = $props.id();
+  /** Tells the board that a press on it also shut this (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   /** Which popover is open; one at a time, as the oracle's row. */
   let open = $state<"shapes" | "lines" | "more" | null>(null);
@@ -123,6 +126,7 @@
     if (!open) return;
     const target = eventOrigin(event) as Node | null;
     if (target && row?.contains(target)) return;
+    pressCloses(true);
     open = null;
   }
 

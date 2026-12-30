@@ -70,6 +70,7 @@
     });
   });
 
+  const grain = $derived(box?.grain ?? 1);
   const letters = $derived(layout && letterStyle(layout));
 
   // A fixed-width free text shows the box it wraps in while it is typed, as the oracle's
@@ -238,15 +239,15 @@
   spellcheck={false}
   class:wrap={layout?.wrap}
   class:boxed
-  style:outline-offset={boxed && layout ? `${4 / layout.zoom}px` : undefined}
-  style:outline-width={boxed && layout ? `${1 / layout.zoom}px` : undefined}
+  style:outline-offset={boxed && layout ? `${(4 * grain) / layout.zoom}px` : undefined}
+  style:outline-width={boxed && layout ? `${grain / layout.zoom}px` : undefined}
   style:left={box ? `${box.left}px` : undefined}
   style:top={box ? `${box.top}px` : undefined}
   style:width={box ? `${box.width}px` : undefined}
   style:height={box ? `${box.height}px` : undefined}
   style:max-height={box ? `${box.maxHeight}px` : undefined}
   style:transform={box?.transform}
-  style:font-size={layout ? `${layout.fontSize}px` : undefined}
+  style:font-size={layout ? `${layout.fontSize * grain}px` : undefined}
   style:font-family={layout ? engine.fontFamily(layout.fontFamily) : undefined}
   style:line-height={layout?.lineHeight}
   style:font-weight={letters?.fontWeight}

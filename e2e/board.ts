@@ -185,6 +185,8 @@ export interface SceneElement {
   pressures?: number[];
   /** `true`: the pressures are not read. Absent reads as false. */
   simulatePressure?: boolean;
+  /** Whether a freehand stroke is one width or varies. Absent on every stroke of before. */
+  strokeOptions?: { variability: "constant" | "variable" };
   /** A line closed on its first point, painted filled: absent reads as false. */
   polygon?: boolean;
   /** An arrow routed square between the shapes it binds: absent reads as false. */

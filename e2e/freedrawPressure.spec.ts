@@ -166,12 +166,19 @@ test("a pen's stroke is thin where it touched lightly and thick where it pressed
   expect(svg).not.toContain("<polyline");
 });
 
-test("a mouse, and a pen that says one number all the way, draw the stroke they always drew", async ({
+test("with Pressure at Variable, a mouse and a pen that says one number all the way draw the stroke they always drew", async ({
   page,
 }) => {
   const board = await openBoard(page);
   await pickTool(page, "Draw");
   await strokeWidthButton(page, "L").click();
+  // The row's other choice, Constant, is the default and an even line (`penMarker.spec.ts`).
+  await page
+    .getByRole("group", { name: "Pressure" })
+    .getByRole("button", { name: "Variable" })
+    .click();
+  // One smoothing for both: until it is set, a pen's is less than a mouse's.
+  await page.getByRole("slider", { name: "Smoothing" }).fill("50");
   // A mouse reports a half for as long as its button is down.
   await page.mouse.move(board.box.x + 500, board.box.y + 300);
   await page.mouse.down();

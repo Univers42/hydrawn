@@ -1,5 +1,6 @@
 <script lang="ts">
   import { eventOrigin } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   /**
    * The tablet's style panel: the oracle's compact column.
    *
@@ -17,7 +18,7 @@
    * Which controls the column holds is `tabletActions.ts`'s plan; the rows the popovers
    * open are the phone's own (`ShapeActionRows.svelte`), so the two cannot drift.
    */
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import Icon from "./Icon.svelte";
@@ -31,6 +32,7 @@
   import { mostUsedCustomColors, type ColorKind } from "./colors.ts";
   import { loadFontFamily } from "./fonts.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import { DRAW_WORDS } from "./drawWords.ts";
   import type { AnimateHost } from "./animateRows.ts";
 
   let {
@@ -42,6 +44,9 @@
     onPreview,
     run,
     animate,
+    onSmoothing,
+    penRowsAsked = 0,
+    onCover,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -53,7 +58,16 @@
     run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose of the Animate popover, held by whoever holds the board. */
     animate?: AnimateHost | undefined;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: ((smoothing: number) => void) | undefined;
+    /** Counts the times someone was sent to the pen's rows: each opens them. */
+    penRowsAsked?: number;
+    /** Rows that change what is selected have opened over the board, or grown. */
+    onCover?: (rows: HTMLElement) => void;
   } = $props();
+
+  /** Tells the board that a press on it also shut something here (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   /**
    * The Animate popover's buttons that ask for a tap on the board. The popover shuts for
@@ -125,29 +139,51 @@
     actions: "more",
   };
 
-  /** Opens a popover beside the column, at the button that opened it. */
-  function togglePopover(item: TabletAction, event: MouseEvent): void {
+  /** Whether the pen's rows are open as the rows around them open: she was sent to them. */
+  let penOpen = $state(false);
+  let answered = untrack(() => penRowsAsked);
+  $effect(() => {
+    if (penRowsAsked === answered) return;
+    answered = penRowsAsked;
+    untrack(() => void openPenRows());
+  });
+
+  async function openPenRows(): Promise<void> {
+    const button = panel?.querySelector<HTMLElement>(
+      `[aria-label="${slotLabel["shape properties"]}"]`,
+    );
+    if (!button) return;
+    open = null;
+    await tick();
+    togglePopover("shape properties", button);
+    penOpen = true;
+    await tick();
+    dialog
+      ?.querySelector(`[aria-label="${DRAW_WORDS.pressure.label}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** Opens a popover beside the column, at the button that opens it. */
+  function togglePopover(item: TabletAction, trigger: HTMLElement): void {
+    penOpen = false;
     openPicker = null;
     openFont = false;
     if (open === item) {
       open = null;
       return;
     }
-    const trigger = event.currentTarget as HTMLElement | null;
-    if (trigger) {
-      // Beside the column, level with the button, kept on screen: the popover's own
-      // width is known before it is drawn, so the edge is known too.
-      const width = 208;
-      const height = 320;
-      const at = trigger.getBoundingClientRect();
-      let left = at.right + 8;
-      if (left + width > window.innerWidth - 8) left = at.left - width - 8;
-      if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
-      place = {
-        left: Math.max(8, left),
-        top: Math.max(8, Math.min(at.top - 8, window.innerHeight - height - 8)),
-      };
-    }
+    // Beside the column, level with the button, kept on screen: the popover's own
+    // width is known before it is drawn, so the edge is known too.
+    const width = 208;
+    const height = 320;
+    const at = trigger.getBoundingClientRect();
+    let left = at.right + 8;
+    if (left + width > window.innerWidth - 8) left = at.left - width - 8;
+    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+    place = {
+      left: Math.max(8, left),
+      top: Math.max(8, Math.min(at.top - 8, window.innerHeight - height - 8)),
+    };
     open = item;
   }
 
@@ -165,7 +201,12 @@
       handBack = takeFocus(dialog);
       // It was placed before it was drawn, for a popover of a few rows. The Animate rows
       // are many and grow as acts are added: whatever its height, its foot stays on screen.
-      watch = new ResizeObserver(keepOnScreen);
+      watch = new ResizeObserver(() => {
+        keepOnScreen();
+        // What the rows change is moved out from under them. Not for how a thing enters, or
+        // for a scene, which are watched by playing them.
+        if (dialog && open !== "animate" && open !== "scene") onCover?.(dialog);
+      });
       watch.observe(dialog);
     });
     return () => {
@@ -184,6 +225,7 @@
   function onWindowPointerDown(event: PointerEvent): void {
     const target = eventOrigin(event) as Node | null;
     if (target && (panel?.contains(target) || dialog?.contains(target))) return;
+    pressCloses(open !== null || openPicker !== null || openFont);
     open = null;
     openPicker = null;
     openFont = false;
@@ -285,7 +327,7 @@
             aria-haspopup="dialog"
             aria-expanded={open === item}
             title={slotLabel[item]}
-            onclick={(event) => togglePopover(item, event)}
+            onclick={(event) => togglePopover(item, event.currentTarget)}
           >
             <Icon name={slotIcon[item]} size={16} />
           </button>
@@ -314,6 +356,17 @@
     {#if open === "shape properties"}
       <ShapeActionRows section="shape" {summary} {can} {engine} {onApply} {onPreview} {run} />
       <ShapeActionRows section="opacity" {summary} {can} {engine} {onApply} {onPreview} {run} />
+      <ShapeActionRows
+        section="pen"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        {onSmoothing}
+        {penOpen}
+      />
     {:else if open === "arrow properties"}
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "text properties"}

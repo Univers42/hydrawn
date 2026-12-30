@@ -18,6 +18,10 @@ font is laid out again the same way `set_font_size`/`set_font_family`/`set_text_
 do, reusing that relayout write rather than a second one (`apply_style_font`,
 `selection_style.rs`).
 
+**A preset's width and size of text are names** (`presetPatch`): 2 is M, which in a scene is 6 px
+of the video, as the M button's is (`dynamic-size.md` › Inside a scene). One saved from a thing in
+a scene is saved as what it would be on the board.
+
 ## The default is not a preset
 
 **VERIFIED** against the oracle. A new element's fill style is **solid**, the oracle's
