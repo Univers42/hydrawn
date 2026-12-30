@@ -2,7 +2,10 @@
 
 A phone gets its own chrome: a bottom tool bar, a compact style strip, a header that
 fits, and touch that draws with one finger and pans and pinches with two. Not a scaled-down
-desktop — the desktop's bars are not drawn at all on a phone.
+desktop — the desktop's bars are not drawn at all on a phone. This page is the board on a
+phone; the phone as a presentation's remote is a page of its own, with none of this chrome
+(`remote.md`), and a phone's own menu does not offer it: there is no other screen there to
+show the code to.
 
 A tablet keeps the desktop's chrome, with two differences: its style panel is the
 oracle's compact column of buttons and popovers rather than the desktop's panel of rows,
