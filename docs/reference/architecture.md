@@ -71,6 +71,15 @@ Three engine behaviours shape it, and each is a test:
 The `send` callback must **not** swallow the rejection — the autosaver needs it to leave the
 patch unacknowledged and arm the retry.
 
+**A shared drawing's online copy has a saver of its own** (`draw-chrome/onlineCopy.ts`, over
+the same `SceneAutosaver`): this page's own edits, at most once every twenty seconds while
+there are any, and at once when the page is hidden or goes. That last write is compressed and
+sealed after `pagehide`, in the moment the browser still gives a page that is leaving, and only
+a body of 64 KB or less is sure to outlive it. So its bytes are never read out of a Blob:
+WebKit loads one by a `blob:` URL and refuses that by then. Until 2026-12-30
+`sharing/compress.ts` did, and in WebKit the last seconds of a drawing reloaded too soon never
+reached the copy, while the header read "Shared copy saved" (`e2e/public/lastEdit.spec.ts`).
+
 ## Server: element-level last-write-wins
 
 Winner per id in `reconcile.ts`: higher `version`, tie broken by `versionNonce`, then

@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
-import { acceptInvite, OPEN_CANVAS, pickTool, relay, sceneElements, type Board } from "../board.ts";
+import { acceptInvite, relay, sceneElements, type Board } from "../board.ts";
 import {
   aheadNotice,
   behindNotice,
@@ -10,7 +10,7 @@ import {
   siteServes,
   stoppedNotice,
 } from "../formats.ts";
-import { drawAndSave, drawingReady, openApp, saveLine } from "./drawing.ts";
+import { draw, drawAndSave, drawingReady, openApp, saveLine, shareLive, types } from "./drawing.ts";
 
 /**
  * The public build, which has no server to refuse an old save: a drawing is this browser's
@@ -87,20 +87,6 @@ test("two tabs of one browser: the older one writes nothing over the newer one's
   expect(await stored(second, slug)).toEqual(theirs);
 });
 
-/** A shape, drawn clear of the bars, of `drawAndSave`'s rectangle and of a notice. */
-async function draw(page: Page, tool: "Ellipse" | "Diamond", down: number): Promise<void> {
-  await pickTool(page, tool);
-  const box = (await page.locator("canvas").first().boundingBox())!;
-  const at = { x: box.x + OPEN_CANVAS.left + 400, y: box.y + OPEN_CANVAS.top + down };
-  await page.mouse.move(at.x, at.y);
-  await page.mouse.down();
-  await page.mouse.move(at.x + 100, at.y + 60, { steps: 5 });
-  await page.mouse.up();
-}
-
-const types = async (page: Page): Promise<string[]> =>
-  (await sceneElements(page)).map(({ type }) => type);
-
 /** What a peer sends is there within a moment of this, or was not taken. */
 const pastTheRoom = (page: Page): Promise<void> => page.waitForTimeout(1_500);
 
@@ -110,11 +96,7 @@ async function sharedWithANewerBuild(page: Page, browser: Browser) {
   await page.routeWebSocket(/\/ws$/, live.join);
   const { board, slug } = await openApp(page);
   await drawAndSave(board);
-  await page.getByRole("button", { name: "Share & collaborate" }).click();
-  await page.getByRole("button", { name: "Share live" }).click();
-  const link = await page.getByLabel("Share link").inputValue();
-  await page.getByRole("button", { name: "Close dialog" }).click();
-  await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy saved");
+  const link = await shareLive(page);
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await context.newPage();
