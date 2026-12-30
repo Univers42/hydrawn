@@ -204,6 +204,13 @@ test-e2e-public: $(ENGINE_PKG) ## Browser tests of the public build (e2e/public)
 		-v "$(CURDIR):/app" -w /app $(PLAYWRIGHT_IMAGE) node node_modules/@playwright/test/cli.js test
 	@echo -e "$(GREEN)✔ public e2e green$(RESET)"
 
+# Around a release a browser can ask for a file the site does not have, and is answered with
+# the page. This serves apps/web/build with some files so answered, in the image's three
+# browsers (docs/reference/architecture.md, "A page before its files"). Build first.
+check-missed-files: ## What the built public site does when files are missing: make build-public first
+	docker run --rm --ipc=host $(RUN_AS_HOST) $(E2E_DOCKER_FLAGS) -e HOME=/tmp \
+		-v "$(CURDIR):/app:ro" -w /app $(PLAYWRIGHT_IMAGE) node scripts/check-missed-files.mjs
+
 # The budgets: what a heavy board may cost to open, play, fly through and export
 # (docs/reference/browser-tests.md, "The budgets"). In the pinned image, so the numbers
 # are the image's and not the host browser's. CI runs them with the rest of the suite;
@@ -419,6 +426,6 @@ clean: ## Remove containers, volumes, images, and build output
 	@echo -e "$(GREEN)✔ clean$(RESET)"
 
 .PHONY: all help submodules wasm install lock typecheck lint format test build-public osionos-image \
-	test-integration test-e2e test-e2e-public test-budgets fuzz-mermaid reclaim-host-files conformance parity parity-deps quality verify \
+	test-integration test-e2e test-e2e-public check-missed-files test-budgets fuzz-mermaid reclaim-host-files conformance parity parity-deps quality verify \
 	dev dev-public mcp-bridge build up down logs shell clean \
 	oracle oracle-fixtures bench inspector-smoke stale

@@ -59,7 +59,7 @@ const RELOADED_KEY = "hydrawn:reloaded-at";
 const REFUSED_KEY = "hydrawn:refused-at";
 
 /** The tab's own storage, which may be blocked: then a reload is simply not remembered. */
-function tabStorage(): Storage | null {
+export function tabStorage(): Storage | null {
   try {
     return globalThis.sessionStorage ?? null;
   } catch {

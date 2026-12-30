@@ -73,6 +73,11 @@ jobs:
       - name: Install the browsers the live site is opened in
         run: pnpm exec playwright install --with-deps chromium firefox webkit
 
+      # On the build that is about to be served, and before it is: what a page does in the
+      # seconds when some of its files are not there yet, or not any more.
+      - name: A page that misses some of its files gets over it, in three browsers
+        run: node scripts/check-missed-files.mjs
+
       - name: Deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

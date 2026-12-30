@@ -1,3 +1,5 @@
+import { errorWords } from "./errorWords.ts";
+
 /**
  * A file of the app that could not be loaded, as each browser says it.
  *
@@ -21,16 +23,27 @@ export function isMissingFile(error: unknown): boolean {
 }
 
 /** What the page needs of the window: `app.html`'s lines, and whether there is a network. */
-interface World {
+export interface World {
   /**
    * Loads the page again a few times, saying so, and gives the sentence it shows. Without
    * `anyway` it does that only while nothing of the app is on the page.
    */
   hydrawnStartAgain?: (anyway: boolean) => string;
-  navigator?: { onLine?: boolean };
-  location?: { href: string };
-  fetch?: (address: string, how: { method: string; cache: "no-store" }) => Promise<unknown>;
+  /** Asks for the page's files afresh, then loads the page again. */
+  hydrawnReload?: () => void;
+  navigator?: { onLine?: boolean; language?: string };
+  location?: { href: string; reload?: () => void };
+  fetch?: (address: string, how: { method: string; cache: "no-store" }) => Promise<Answer>;
 }
+
+/** As much of a `Response` as is read here. */
+export interface Answer {
+  status?: number;
+  headers?: { get: (name: string) => string | null };
+}
+
+/** An answer slower than this is none: a request on a dead network can hang for minutes. */
+const ANSWERS_WITHIN_MS = 10_000;
 
 /** What a page threw while it loaded, as SvelteKit hands it to `handleError`. */
 export interface Thrown {
@@ -43,8 +56,57 @@ export interface Thrown {
   going: boolean;
 }
 
-/** What is said of a page that broke for any other reason (`routes/+error.svelte`). */
-export const COULD_NOT_OPEN = "This page could not open.";
+/** The window, or nothing where there is none. */
+export const theWindow = (): World | undefined =>
+  typeof window === "undefined" ? undefined : window;
+
+/**
+ * What the site answers for `address`, the page that is up when none is given; null for no
+ * answer. The browser's word for that is not enough: a Wi-Fi with nothing behind it is
+ * "online".
+ */
+export async function siteAnswer(
+  world: World | undefined,
+  address = world?.location?.href,
+): Promise<Answer | null> {
+  if (world?.navigator?.onLine === false) return null;
+  if (!world?.fetch || address === undefined) return {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ANSWERS_WITHIN_MS);
+  });
+  try {
+    return await Promise.race([world.fetch(address, { method: "HEAD", cache: "no-store" }), late]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether the site answers for the page that is up. */
+export async function siteAnswers(world: World | undefined): Promise<boolean> {
+  return (await siteAnswer(world)) !== null;
+}
+
+/**
+ * The Reload offered where a file was missed. A plain one is not enough in WebKit, which
+ * hands back the page it was given in the file's place (`app.html`).
+ */
+export function reloadAfresh(world: World | undefined = theWindow()): void {
+  if (world?.hydrawnReload) world.hydrawnReload();
+  else world?.location?.reload?.();
+}
+
+/**
+ * The same, and false when the site does not answer: the page is then left as it is, because
+ * a reload would put the browser's own "you are offline" in its place.
+ */
+export async function reloadIfAnswered(world: World | undefined = theWindow()): Promise<boolean> {
+  if (!(await siteAnswers(world))) return false;
+  reloadAfresh(world);
+  return true;
+}
 
 /**
  * Has the page looked for again when what was thrown is a file that was not there: the
@@ -52,24 +114,18 @@ export const COULD_NOT_OPEN = "This page could not open.";
  * look with, or when looking again would lose more than it finds:
  *
  * - an address that is no page is a 404 whatever its words;
- * - with no network a reload swaps the page for the browser's own "you are offline". The
- *   browser's word for it is not enough — a Wi-Fi with nothing behind it is "online" — so a
- *   page that is up asks the site for itself first, and stays when that fails too;
+ * - with no network a reload swaps the page for the browser's own "you are offline", so a
+ *   page that is up asks the site for itself first (`siteAnswers`), and stays when that
+ *   fails too;
  * - a page that is up and was not asked to go anywhere stays.
  */
 export async function startAgainIfMissing(
   { error, status, going }: Thrown,
-  world: World | undefined = typeof window === "undefined" ? undefined : window,
+  world: World | undefined = theWindow(),
 ): Promise<string | null> {
   if (status === 404 || !isMissingFile(error)) return null;
   if (world?.navigator?.onLine === false) return null;
-  if (going && world?.fetch && world.location) {
-    try {
-      await world.fetch(world.location.href, { method: "HEAD", cache: "no-store" });
-    } catch {
-      return null;
-    }
-  }
+  if (going && !(await siteAnswers(world))) return null;
   return world?.hydrawnStartAgain?.(going) || null;
 }
 
@@ -80,10 +136,10 @@ export async function startAgainIfMissing(
  */
 export async function saidOf(
   thrown: Thrown,
-  world?: World,
+  world: World | undefined = theWindow(),
   log: (error: unknown) => void = console.error,
 ): Promise<{ message: string }> {
   const arriving = await startAgainIfMissing(thrown, world);
   if (arriving === null) log(thrown.error);
-  return { message: arriving ?? COULD_NOT_OPEN };
+  return { message: arriving ?? errorWords(world?.navigator?.language).couldNotOpen };
 }

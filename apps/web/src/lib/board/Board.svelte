@@ -19,7 +19,8 @@
   import DrawSurface from "../draw-chrome/DrawSurface.svelte";
   import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
   import { saveLine } from "../draw-chrome/status.ts";
-  import type { ReloadGate } from "../reloadGate.ts";
+  import { reloadAfresh, siteAnswers, theWindow } from "../host/startAgain.ts";
+  import { noteReload, type ReloadGate } from "../reloadGate.ts";
   import { drawingSecret } from "../sharing/secret.ts";
   import { createShareSession } from "../sharing/shareSession.ts";
   import { StoredCopy, classifyShared } from "../sharing/storedCopy.ts";
@@ -31,6 +32,7 @@
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
   import { LastVoice } from "./lastVoice.ts";
+  import { reloadLine } from "./reloadLine.ts";
   import ReloadNotice from "./ReloadNotice.svelte";
 
   /**
@@ -117,6 +119,9 @@
     },
     get aiGuideHref() {
       return aiGuideHref;
+    },
+    get reload() {
+      return gate && reloadKept;
     },
   });
 
@@ -434,28 +439,73 @@
   }
 
   function saveLast(): void {
+    // The online copy is not tried again: this browser has what it lacks, marked unsent.
+    // Its one try is waited for, because a tab that has stopped sends nothing as it goes.
+    const copied = online?.saveNow();
+    online?.dispose();
     if (refusedAsOlder) {
       saver.dispose();
       savingLast = false;
     } else {
       savingLast = true;
       const hung = new Promise<void>((resolve) => setTimeout(resolve, HOLD_MS));
-      void Promise.race([saver.finish(), hung]).finally(() => (savingLast = false));
+      void Promise.race([Promise.all([saver.finish(), copied]), hung]).finally(
+        () => (savingLast = false),
+      );
     }
     void drafts?.flush();
-    // The online copy is not tried again: this browser has what it lacks, marked unsent,
-    // and the next tab sends it.
-    void online?.saveNow();
-    online?.dispose();
   }
 
-  onMount(() => gate?.onBehind(stopEditing));
+  /** The gate's word that this tab is older, which a Reload pressed on the board is not. */
+  let older = $state(false);
+
+  onMount(() =>
+    gate?.onBehind(() => {
+      older = true;
+      stopEditing();
+    }),
+  );
+
+  /** Reload was pressed over the board, where a part of the app did not load. */
+  let leaving = $state(false);
+  let left = false;
+
+  /**
+   * That Reload: the tab stops as one that is behind the site does, so that nothing is drawn
+   * after the last save, and the page is loaded again once that is kept, however many tries
+   * it takes. What cannot be kept is said by the notice, and Reload is then hers to press on
+   * it. With the site gone there would be no page to come back to, and the board goes on.
+   *
+   * The gate asks at the same time: a file that is gone is often the first sign of a release,
+   * and a tab that is behind says that, and remembers that Reload was pressed on it.
+   */
+  async function reloadKept(): Promise<boolean> {
+    // She may have left the board while the site was asked.
+    const [answers] = await Promise.all([siteAnswers(theWindow()), gate?.check()]);
+    if (!answers || destroyed) return false;
+    leaving = true;
+    stopEditing();
+    return true;
+  }
 
   // Its Stop is out of reach with the rest, and a reload would lose the take.
   $effect(() => {
     if (!outOfReach || !surface) return;
     endingRecording = true;
     void surface.endRecording().finally(() => (endingRecording = false));
+  });
+
+  const keeping = $derived(savingLast || endingRecording);
+  const lost = $derived(wordsLost || (voiceLeftOut && !voiceKept));
+
+  // After the effect above: a recording it has just begun to end is waited for.
+  $effect(() => {
+    if (!leaving || left || !outOfReach || voiceKept) return;
+    const unkeptRecording = surface?.hasUnkeptRecording() ?? false;
+    if (keeping || reloadLine({ status, keeping, unkeptRecording, lost }) !== null) return;
+    left = true;
+    if (older) noteReload();
+    reloadAfresh();
   });
 
   onMount(() => {
@@ -741,9 +791,10 @@
   {#if outOfReach}
     <ReloadNotice
       {status}
-      keeping={savingLast || endingRecording}
+      leaving={leaving && !older}
+      {keeping}
       unkeptRecording={surface?.hasUnkeptRecording() ?? false}
-      lost={wordsLost || (voiceLeftOut && !voiceKept)}
+      {lost}
       {voiceKept}
       onDownloadRecording={() => surface?.downloadUnkeptRecording()}
     />

@@ -1,4 +1,5 @@
 import type { DrawNotice } from "@osionos/draw-engine/types";
+import { readsFrench } from "../host/language.ts";
 
 /**
  * The words for the things the motor reports.
@@ -66,6 +67,17 @@ export interface ReloadWords {
   /** In its place, once Reload has brought the same version back. */
   notYet: string;
   button: string;
+  /**
+   * Where a part of the app is asked for and its file is gone, in a tab that has not
+   * stopped (`host/feature.ts`), beside the same button.
+   */
+  newVersion: string;
+  /** There too, when the file did not load and nothing says that the site has it no more. */
+  notLoaded: string;
+  /** In place of either, when that button is pressed and the site does not answer. */
+  siteAway: string;
+  /** Over the board from then on, while that button waits for the last save. */
+  stopped: string;
   /** Under it, while what she did last is on its way: Reload waits for it. */
   saving: string;
   /** Under it, when that failed and is being tried again. */
@@ -89,6 +101,11 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     notYet:
       "This tab is older than the app, and the new version is not here yet. Try again in a minute.",
     button: "Reload",
+    newVersion: "A new version of the app is out. Reload the page to use this.",
+    notLoaded: "This part could not load. Reload the page to use it.",
+    siteAway:
+      "The site does not answer, so the page was left as it is. Try again when you are back online.",
+    stopped: "Editing has stopped, to reload the page.",
     saving: "Saving what you did…",
     retrying: "Your last changes are not saved yet. Trying again.",
     notSaved: "Your last changes could not be saved.",
@@ -106,6 +123,12 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     notYet:
       "Cet onglet est plus ancien que l'application, et la nouvelle version n'est pas encore là. Réessayez dans une minute.",
     button: "Recharger",
+    newVersion:
+      "Une nouvelle version de l'application est sortie. Rechargez la page pour utiliser cette fonction.",
+    notLoaded: "Cette partie n'a pas pu se charger. Rechargez la page pour l'utiliser.",
+    siteAway:
+      "Le site ne répond pas : la page est restée telle quelle. Réessayez une fois la connexion revenue.",
+    stopped: "La modification est arrêtée, pour recharger la page.",
     saving: "Enregistrement de votre travail…",
     retrying: "Vos dernières modifications ne sont pas encore enregistrées. Nouvel essai en cours.",
     notSaved: "Vos dernières modifications n'ont pas pu être enregistrées.",
@@ -123,11 +146,10 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
 
 /**
  * The reload words for a browser's language: French for any French, else the English. The
- * only words here that follow the browser before there is a switch, because they are the
- * ones that stop a person: she cannot go on without having read them.
+ * only words here that follow the browser before there is a switch (`host/language.ts`).
  */
 export function reloadWords(language: string | undefined): ReloadWords {
-  return RELOAD_WORDS[/^fr\b/i.test(language ?? "") ? "fr" : "en"];
+  return RELOAD_WORDS[readsFrench(language) ? "fr" : "en"];
 }
 
 /**

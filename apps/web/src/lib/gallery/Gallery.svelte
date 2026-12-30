@@ -9,6 +9,9 @@
   import { chatStore } from "$lib/chat/boardChat.ts";
   import { takeStore } from "$lib/sound/boardVoice.ts";
   import { cardPicture } from "./cardPicture.ts";
+  import ReloadOffer from "$lib/draw-chrome/ReloadOffer.svelte";
+  import { troubleWith, type Trouble } from "$lib/host/feature.ts";
+  import { reloadIfAnswered } from "$lib/host/startAgain.ts";
   import { STORIES, type Story } from "$lib/stories/index.ts";
   import { openStory } from "$lib/stories/open.ts";
 
@@ -95,6 +98,8 @@
 
   /** The story being opened, while its file is fetched and its board made. */
   let opening = $state<string | null>(null);
+  /** A story's file did not load: said beside the stories, where she pressed. */
+  let storyGone = $state.raw<Trouble | null>(null);
 
   /**
    * Opens a story as a new drawing of its own and goes there. Never into a drawing that
@@ -103,12 +108,15 @@
   async function open(story: Story): Promise<void> {
     if (opening !== null || busy) return;
     opening = story.id;
+    storyGone = null;
     try {
       const board = await openStory(store, story);
       error = null;
       await goto(resolve("/boards/[slug]", { slug: board.slug }));
     } catch (cause) {
-      error = `Could not open "${story.name}": ${describe(cause)}`;
+      const trouble = await troubleWith(cause, true);
+      if (trouble.missed) storyGone = trouble;
+      else error = `Could not open "${story.name}": ${describe(cause)}`;
     } finally {
       opening = null;
     }
@@ -211,6 +219,11 @@
         and to change: nothing above is touched.
       </p>
     </div>
+    {#if storyGone}
+      <div class="alert error" role="alert">
+        <ReloadOffer trouble={storyGone} reload={() => reloadIfAnswered()} />
+      </div>
+    {/if}
     <div class="grid">
       {#each STORIES as story (story.id)}
         <button

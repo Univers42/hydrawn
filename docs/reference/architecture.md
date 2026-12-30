@@ -97,6 +97,9 @@ still be lost:
 - when an ordinary save was already on its way as the page left: the last write waits for
   that one's answer.
 
+A tab that has stopped (below, "Two builds of the app") writes the copy as it stops and not as
+it goes: either Reload waits for that write, ten seconds at most (`Board.svelte` › `saveLast`).
+
 This browser has those edits. The copy gets them when the same elements are next changed, and
 not before: the page that opens next takes this browser's drawing for what the copy holds,
 and reads "Shared copy saved". Putting a mark down before the write and sending everything
@@ -360,29 +363,87 @@ is not reloaded for it; nor is anything reloaded with no network, or for an addr
 no page. Where the root layout's file is the one missing, nothing of the app can be drawn and
 SvelteKit puts `src/error.html` in the page's place: it carries that sentence and a link, and
 no number. Any other error of a page is `routes/+error.svelte`: words, and a button to load
-it again.
+it again. Both are in one language at a time, French in a French browser and English in any
+other (`lib/host/errorWords.ts`). No script of `error.html` runs, so it holds its link in
+both and `app.html` says on `<html>` which is shown.
+
+A stylesheet that `index.html` links is looked for again too. Answered with the page, it is
+refused and nothing is thrown: the app came up working and without its look. WebKit and
+Firefox say `error` of such a link and Chromium says `load`, and in all three the sheet holds
+no rule, so that is what `app.html` reads once the document is parsed. One whose connection
+broke is looked for too: Chromium and WebKit then refuse to have its rules read. The looks
+end as any do, but with the app shown: it works without its look, and a sentence in its place
+would keep a person from their drawings. A stylesheet linked later reloads nothing.
 
 The looks are counted in the tab, and what ends the count is time, not a page that opened:
 `/` has its bar on the page before the drawing it goes on to is asked for, so "something is
 on the page" is no start.
 
-A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had
-fetched ahead: it gets back the page it was handed in the file's place, for as long as the
-tab lives, and used up every look on a file that was there by the second one. So the page's
-scripts are fetched afresh first (`cache: "reload"`) and the reload follows. And a page that
-is up asks the site for itself before it looks again: a network that is not there misses
+A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had fetched
+ahead: it gets back the page it was handed in the file's place, for as long as the tab lives,
+and used up every look on a file that was there by the second one. So the page's scripts and
+stylesheets are fetched afresh first (`cache: "reload"`) and the reload follows. And a page
+that is up asks the site for itself before it looks again: a network that is not there misses
 files too, whatever the browser says of it, and a reload would then leave nothing.
-`error.html`'s link loads the page as it stands — a link to "" would drop what follows the
-`#`, which for a shared drawing is its key.
+`error.html`'s link loads the page as it stands — a link to "" would drop what follows the `#`,
+which for a shared drawing is its key.
 
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
 is a release that is live.
 
-Not covered by any of this: a stylesheet answered with the page, which leaves the app up and
-unstyled until somebody reloads it; and what a board fetches only when asked (the Mermaid
-parser, the AI link), which in a tab left open across a release fails where it is used.
+**A part of the app fetched when it is asked for** — the AI link, the Mermaid parser, a story —
+is gone from the site in a tab left open across a release. The board is up, so nothing reloads
+by itself. `lib/host/feature.ts` carries the rule: a fetch that failed is never kept, so the
+next try asks again; and where it is a missed file and the site answers, the person is told
+where they pressed, with a Reload (`draw-chrome/ReloadOffer.svelte`). That a new version is out
+is said only when the site, asked for the file, has it no more: a network that dropped misses
+files too, and Chromium and WebKit keep that miss after it is back. Any other failure is said
+in its own words. A new `import()` of a feature goes through `feature()`, and what catches it
+through `troubleWith()`.
+
+On a board that Reload is `Board.svelte` › `reloadKept`. It asks the site for itself first, and
+with no answer leaves the board as it was. Then the tab stops as one that is behind the site
+does, and the page is loaded again once the last save is kept: at once, or when a try after a
+failed one lands. A save that is refused for good keeps the page, which says so. The files are
+asked for afresh first, as for a look and for the same reason.
+
+Both Reloads can be due at once: a release that raised `FORMAT` also takes files away. So
+`reloadKept` has the gate ask too (`ReloadGate.check`). A tab found behind says that it is older
+in place of "Editing has stopped", is loaded again by itself all the same, and remembers the
+press (`noteReload`), so the same build coming back reads "not here yet". A tab the gate stops
+first shuts the dialog and takes down the board's notice, and the bar's Reload is the only one.
+A release that left `FORMAT` alone is the feature's to tell of and the gate says nothing: "a new
+version is out" and "this tab is current" are then both true. The answer in "Draw with your AI"
+is kept in the tab as it is written, so either Reload keeps it, and forgotten when she closes the
+dialog (`ai/keptAnswer.ts`).
+
+A board in someone else's page (`mountBoard`) offers no Reload and speaks of no new version:
+the page has work of its own on it, which the board cannot hold a reload for. An AI that asked
+for a Mermaid diagram is told that its definition was not read (`ai/aiTools.ts`), and the
+person is told on the board.
+
+Asking again has a limit that is the browser's. Chromium keeps a miss by its address as long
+as the page lives, and WebKit does for a file fetched ahead, so `feature()` asks once more
+under another address. That gets back a feature with a file of its own name (the AI link, a
+story). It does not get back the built Mermaid parser, whose exports the bundler renamed and
+whose diagrams import it by its first address, nor a feature whose own imports were missed:
+there Reload is the only way, and it is what the sentence says. A copy that came under other
+names is not asked for a second time.
+
+`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet and the
+features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
+The dev server the specs run on links no stylesheet and serves every module under its own
+name, so neither can be seen there.
+
+Not covered by any of this:
+
+- a stylesheet of a page the app goes to, the board's own among them. SvelteKit fetches a page
+  twice over and drops the first failure, and the second does not ask for the stylesheet: the
+  page opens without that part of its look until somebody reloads it;
+- the engine, whose loader keeps a failure: the board says so in its place, with a Reload;
+- the picture tracer's worker, fetched by the engine when a picture is vectorized.
 
 Every toolbar entry in `tools.ts` is typed `DrawTool`, the engine's own union — the sticky
 note included, which the engine owns now — so the toolbar cannot offer a tool `setTool` does
