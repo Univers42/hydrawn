@@ -9,6 +9,57 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, shrink-to-fit=no"
     />
+    <!-- For a few seconds after a release the page can be there before its files are, and a
+         file that is not there yet is answered with this page: the app never starts and the
+         window stays white. So a page that could not load its own start looks again, a few
+         times, and says so. Once anything is on the page this does nothing
+         (docs/reference/architecture.md › "A page before its files"). -->
+    <script>
+      (() => {
+        const KEY = "hydrawn-start-again";
+        const MOST = 6;
+        let asked = false;
+        const empty = () => !document.querySelector("body > div > :not(script)");
+        const again = () => {
+          if (asked || !empty()) return;
+          asked = true;
+          let tries = 0;
+          try {
+            tries = Number(sessionStorage.getItem(KEY)) || 0;
+            sessionStorage.setItem(KEY, String(tries + 1));
+          } catch {
+            return;
+          }
+          const french = /^fr/i.test(navigator.language);
+          const said = document.createElement("p");
+          said.setAttribute("role", "status");
+          said.style.cssText =
+            "font: 16px system-ui, sans-serif; margin: 40vh 24px 0; text-align: center";
+          const wait = tries < MOST;
+          said.textContent = wait
+            ? french
+              ? "Une nouvelle version arrive. Un instant…"
+              : "A new version is arriving. One moment…"
+            : french
+              ? "L'application n'a pas pu s'ouvrir. Rechargez la page dans une minute."
+              : "The app could not open. Reload the page in a minute.";
+          document.body.append(said);
+          if (wait) setTimeout(() => location.reload(), 1500 + tries * 1500);
+        };
+        addEventListener("unhandledrejection", (event) => {
+          if (!/module/i.test(String(event.reason && event.reason.message))) return;
+          if (empty()) event.preventDefault();
+          again();
+        });
+        addEventListener("load", () => {
+          setTimeout(() => {
+            try {
+              if (!empty()) sessionStorage.removeItem(KEY);
+            } catch {}
+          }, 5000);
+        });
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

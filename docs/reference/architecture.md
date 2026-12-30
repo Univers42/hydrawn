@@ -227,6 +227,12 @@ link is `liveKeyFor` in `lib/realtime/liveRoom.ts`: every board in the Docker bu
 the public build until it is shared — no socket, nothing on the header, and no Share button
 until that build has a Share dialog of its own.
 
+**A page before its files.** For a few seconds after a release the host can serve the new page
+before the files it names, and answers a missing one with the page itself, so the app never
+starts. A few lines in `apps/web/src/app.html` notice that — the start could not be loaded and
+nothing is on the page — say so, and load the page again up to six times. They do nothing once
+anything has been drawn on the page (`e2e/public/beforeItsFiles.spec.ts`).
+
 Every toolbar entry in `tools.ts` is typed `DrawTool`, the engine's own union — the sticky
 note included, which the engine owns now — so the toolbar cannot offer a tool `setTool` does
 not accept.
