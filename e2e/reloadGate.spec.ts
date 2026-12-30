@@ -16,6 +16,8 @@ import {
   buildAt,
   buildBeforeTheNumber,
   comeBack,
+  NEWER,
+  OURS,
   siteServes,
 } from "./formats.ts";
 import { needsRecorder } from "./voice.ts";
@@ -60,7 +62,7 @@ test("a tab behind the site moves nothing, saves nothing, says so and offers Rel
   const before = await sceneElements(page);
   const saved = await saves(page);
 
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await expect(behindNotice(page)).toBeVisible();
 
@@ -76,7 +78,7 @@ test("a tab behind the site moves nothing, saves nothing, says so and offers Rel
   expect(await saves(page), "a save left a tab that is behind").toBe(saved);
 
   // Reload brings the new build, and it edits.
-  await siteServes(page, 1);
+  await siteServes(page, OURS);
   await Promise.all([
     page.waitForEvent("load"),
     behindNotice(page).getByRole("button", { name: "Reload" }).click(),
@@ -95,14 +97,14 @@ test("a tab nobody leaves asks every five minutes", async ({ page }) => {
   page.on("request", (request) => {
     if (request.url().endsWith("/format.json")) asked += 1;
   });
-  await siteServes(page, 1);
+  await siteServes(page, OURS);
   await page.clock.runFor("04:50");
   expect(asked).toBe(0);
   await page.clock.runFor("00:15");
   await expect.poll(() => asked).toBe(1);
   await expect(behindNotice(page)).toHaveCount(0);
 
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await page.clock.runFor("05:00");
   await expect(behindNotice(page)).toBeVisible();
 });
@@ -117,7 +119,7 @@ test("the words she was typing and the shape she had just drawn are kept and sav
   await page.mouse.click(board.box.x + AT.x + 300, board.box.y + AT.y + 200);
   await page.keyboard.type("half a sentence");
 
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await expect(behindNotice(page)).toBeVisible();
   // A key meant for the text does not press the button that reloads.
@@ -144,7 +146,7 @@ test("a move under way when the tab learns of it ends there, saved, and nothing 
   await page.mouse.move(box.x + AT.x + 100, box.y + AT.y + 80, { steps: 4 });
   // Under way: the engine has taken it this far.
   await expect.poll(async () => (await sceneElements(page))[0]!.x).toBe(before!.x + 40);
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await expect(behindNotice(page)).toBeVisible();
   await page.mouse.move(box.x + AT.x + 200, box.y + AT.y + 160, { steps: 4 });
@@ -165,7 +167,7 @@ test("a save the server refuses as older stops the tab, whatever the site answer
   page,
 }) => {
   const board = await openBoard(page);
-  await siteServes(page, 1);
+  await siteServes(page, OURS);
   let refused = 0;
   await page.route("**/v1/boards/*/elements", async (route) => {
     refused += 1;
@@ -198,7 +200,7 @@ test("a last save the server drops is tried again until it lands", async ({ page
   });
   await pickTool(page, "Rectangle");
   await drag(board, AT);
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await expect(behindNotice(page)).toContainText(
     "Your last changes are not saved yet. Trying again.",
@@ -225,12 +227,12 @@ test.describe("a recording under way", () => {
   test("ends with the tab, and is kept past the reload", async ({ page }) => {
     await drawn(await openBoard(page, "rec"));
     await record(page);
-    await siteServes(page, 2);
+    await siteServes(page, NEWER);
     await comeBack(page);
     await expect(behindNotice(page)).toBeVisible();
     await expect(pill(page), "still recording, with its Stop out of reach").toHaveCount(0);
 
-    await siteServes(page, 1);
+    await siteServes(page, OURS);
     await Promise.all([
       page.waitForEvent("load"),
       behindNotice(page).getByRole("button", { name: "Reload" }).click(),
@@ -252,7 +254,7 @@ test.describe("a recording under way", () => {
     });
     await drawn(await openBoard(page, "rec"));
     await record(page);
-    await siteServes(page, 2);
+    await siteServes(page, NEWER);
     await comeBack(page);
     const notice = behindNotice(page);
     await expect(notice).toContainText("Download it before you reload.");
@@ -275,7 +277,7 @@ test("what was open over the board is shut, and the bars look out of reach", asy
       .evaluate((tool) => Number(getComputedStyle(tool).opacity));
   expect(await shown()).toBe(1);
 
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await expect(behindNotice(page)).toBeVisible();
   await expect(menu, "open, and out of reach of its own close").toHaveCount(0);
@@ -286,7 +288,7 @@ test("Reload that brings the same build back says so, and does not ask the same 
   page,
 }) => {
   await openBoard(page);
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await Promise.all([
     page.waitForEvent("load"),
@@ -316,7 +318,7 @@ for (const [ours, taken] of [
     const friend = await openBoard(page, "e2e", { live: live.join });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const newer = await context.newPage();
-    if (ours > 1) await buildAt(newer, ours);
+    await buildAt(newer, ours);
     await openBoard(newer, "e2e", { live: live.join, hash: new URL(page.url()).hash });
 
     await pickTool(page, "Rectangle");
@@ -368,7 +370,7 @@ test("a show is not interrupted: the sentence waits for its end", async ({ page 
   const bar = page.getByRole("group", { name: "Presentation controls" });
   await expect(bar).toBeVisible();
   const asked = page.waitForResponse("**/format.json");
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
   await asked;
   await page.waitForTimeout(300);
@@ -390,7 +392,7 @@ test("someone on a newer build joins: this tab stops, and still shows what they 
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await context.newPage();
-  await buildAt(theirs, 2);
+  await buildAt(theirs, NEWER);
   const newer = await openBoard(theirs, "e2e", {
     live: live.join,
     hash: new URL(page.url()).hash,
@@ -412,7 +414,7 @@ test("someone on a newer build joins: this tab stops, and still shows what they 
 
 test("someone who joins a room of newer builds is the one who stops", async ({ page, browser }) => {
   const live = relay();
-  await buildAt(page, 2);
+  await buildAt(page, NEWER);
   await openBoard(page, "e2e", { live: live.join });
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -428,7 +430,7 @@ test.describe("on a phone", () => {
 
   test("the sentence and its button are on the screen", async ({ page }) => {
     await openBoard(page);
-    await siteServes(page, 2);
+    await siteServes(page, NEWER);
     await comeBack(page);
     const notice = behindNotice(page);
     await expect(notice).toBeVisible();
@@ -446,7 +448,7 @@ test.describe("in a browser set to French", () => {
 
   test("the sentence and its button are in French", async ({ page }) => {
     await openBoard(page);
-    await siteServes(page, 2);
+    await siteServes(page, NEWER);
     await comeBack(page);
     const notice = page.getByRole("alert").filter({
       hasText: "Cet onglet est plus ancien que l'application. Rechargez la page pour modifier.",
