@@ -232,6 +232,79 @@ test("a see-through mark over a fill gives the mark's own colour, not the mixtur
   expect(await pick(900, 600), "bare paper").toBe("#ffffff");
 });
 
+test("a colour written as a word is picked off its own line, as it is written", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "words", {
+    scene: [
+      box("sign", 500, 250, {
+        width: 200,
+        height: 120,
+        strokeColor: "red",
+        strokeWidth: 20,
+        backgroundColor: "#ffffff",
+      }),
+      box("glass", 760, 250, {
+        width: 100,
+        height: 100,
+        strokeColor: "transparent",
+        backgroundColor: "hsl(210 80% 40% / 0.3)",
+      }),
+    ],
+  });
+  await focusBoard(board);
+  const pick = async (x: number, y: number): Promise<string> => {
+    await page.keyboard.press("i");
+    await page.mouse.click(board.box.x + x, board.box.y + y);
+    return (await next(page)).backgroundColor;
+  };
+  expect(await pick(500, 310), "the middle of its line").toBe("red");
+  expect(await pick(600, 310), "and inside it").toBe("#ffffff");
+  expect(await pick(810, 300)).toBe("hsl(210 80% 40% / 0.3)");
+});
+
+test("a picture from another site does not stop the next pick", async ({ page }) => {
+  // One pixel, from a site that lets nobody read it: a canvas it is painted on is closed, and
+  // the engine lets go of it (`wasm/export.rs` › `sample_colour`).
+  await page.route("http://elsewhere.test/dot.png", (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    }),
+  );
+  await openBoard(page, "elsewhere");
+  await page.evaluate(
+    (elements) => {
+      (window.__drawEngine as unknown as { loadScene(json: string): boolean }).loadScene(
+        JSON.stringify({ type: "osidraw", version: 1, elements }),
+      );
+    },
+    [
+      box("patch", 700, 250, { width: 120, height: 90, backgroundColor: RED }),
+      {
+        ...box("photo", 500, 250, { width: 120, height: 90 }),
+        type: "image",
+        dataUrl: "http://elsewhere.test/dot.png",
+      },
+    ],
+  );
+  const sampled = (x: number, y: number): Promise<string | null> =>
+    page.evaluate(
+      ([x, y]) =>
+        (
+          window.__drawEngine as unknown as {
+            sampleColour(x: number, y: number): { colour: string } | null | undefined;
+          }
+        ).sampleColour(x!, y!)?.colour ?? null,
+      [x, y],
+    );
+  await expect.poll(() => sampled(560, 290), "it cannot be read").toBeNull();
+  expect(await sampled(760, 290), "and what is beside it can").toBe(RED);
+});
+
 test("on a dark theme the colour is the one that is stored", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("drawnosaurus:theme", "dark"));
   const board = await openBoard(page, "dark", {
