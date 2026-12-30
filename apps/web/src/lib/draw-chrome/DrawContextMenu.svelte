@@ -8,6 +8,7 @@
     vectorizeAction,
     type MenuElementInfo,
   } from "./menu.ts";
+  import { shapesToClipboard } from "./clipboard.ts";
   import { shortcutLabel, zOrderShortcut } from "./shortcuts.ts";
   import { takeFocus } from "./focusHandback.ts";
   import DrawMenuExtremity from "./DrawMenuExtremity.svelte";
@@ -162,7 +163,11 @@
     >
       <span>Duplicate</span><span class="hint">{shortcutLabel("CtrlOrCmd+D")}</span>
     </button>
-    <button type="button" role="menuitem" onclick={() => onRun((engine) => engine.copySelection())}>
+    <button
+      type="button"
+      role="menuitem"
+      onclick={() => onRun((engine) => shapesToClipboard(engine, "copy"))}
+    >
       <span>Copy</span><span class="hint">{shortcutLabel("CtrlOrCmd+C")}</span>
     </button>
     <div class="rule" aria-hidden="true"></div>

@@ -14,6 +14,7 @@ import {
   type FigureParams,
   type StylePatch,
 } from "@osionos/draw-engine/types";
+import { shapesToClipboard } from "./clipboard.ts";
 import { ALL_TOOL_DEFS, hotkeyLabel } from "./tools.ts";
 import { shortcutLabel } from "./shortcuts.ts";
 import { SHORTCUT_REGISTRY, shortcutFor } from "./shortcutRegistry.ts";
@@ -277,13 +278,13 @@ function elementCommands(host: PaletteHost, { can, element, switchable }: Palett
       id: "element:cut",
       label: "Cut",
       shortcut: shortcutFor("editor.cut"),
-      run: engineRun(host, (e) => e.cutSelection()),
+      run: engineRun(host, (e) => shapesToClipboard(e, "cut")),
     },
     {
       id: "element:copy",
       label: "Copy",
       shortcut: shortcutFor("editor.copy"),
-      run: engineRun(host, (e) => e.copySelection()),
+      run: engineRun(host, (e) => shapesToClipboard(e, "copy")),
     },
     {
       id: "element:delete",
