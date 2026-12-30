@@ -231,7 +231,9 @@ class Reader {
         if (!this.read(child, [...groups, this.groups], strength)) return false;
         continue;
       }
-      if (style.visibility !== "visible") continue;
+      // What draws nothing has no place either: a drawing program's own notes, a movement
+      // written between the shapes, a view.
+      if (style.visibility !== "visible" || !("getScreenCTM" in child)) continue;
       const shape = this.shape(child as SVGGraphicsElement, style);
       if (shape) this.shapes.push({ ...shape, opacity: strength, groups: [...groups] });
       if (this.shapes.length > MOST_SHAPES) return false;
