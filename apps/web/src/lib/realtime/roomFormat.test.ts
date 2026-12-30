@@ -151,11 +151,15 @@ describe("what a peer's newer build sends", () => {
     ] as Message[]) {
       const { channel, heard } = channelAt(3);
       let names: string[] = [];
+      let holds: unknown[] = [];
       let joined = 0;
       channel.onPeers((peers) => (names = peers.map((peer) => peer.name)));
+      channel.onPeerState((peers) => (holds = peers.map((peer) => peer.claims)));
       channel.onJoin(() => (joined += 1));
       channel.handleMessage(said(hello, 4));
       expect(names, hello.type).toEqual(["Ana"]);
+      // Held by them is held for us too, though what they do to it does not come here.
+      expect(holds, hello.type).toEqual([hello.type === "presence" ? { held: 5 } : {}]);
       expect(joined, hello.type).toBe(hello.type === "join" ? 1 : 0);
       expect(heard.newer, hello.type).toBe(1);
     }
