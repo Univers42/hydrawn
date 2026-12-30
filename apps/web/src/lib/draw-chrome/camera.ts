@@ -200,6 +200,12 @@ function sameCamera(a: CameraLike, b: CameraLike): boolean {
 
 export interface CameraAnimation {
   cancel(): void;
+  /**
+   * Where it is taking the camera, for as long as it is: `null` once it has landed, was
+   * cancelled, or something else took the camera over (`source`). The page's own
+   * `cameraTarget`: the engine is moved a frame at a time by this and knows no end to it.
+   */
+  heading(): CameraLike | null;
 }
 
 export interface AnimateCameraOptions {
@@ -242,7 +248,7 @@ export function animateCamera(
   if (options.reducedMotion || duration <= 0) {
     apply(to);
     options.onDone?.();
-    return { cancel() {} };
+    return { cancel() {}, heading: () => null };
   }
   const raf = options.raf ?? ((cb: (time: number) => void) => requestAnimationFrame(cb));
   const caf = options.caf ?? ((id: number) => cancelAnimationFrame(id));
@@ -251,13 +257,17 @@ export function animateCamera(
   const path = options.path ?? ((t: number) => lerpCamera(from, to, t));
   let id = 0;
   let applied: CameraLike | null = null;
+  let running = true;
+  const takenOver = (): boolean => {
+    if (!source || !applied) return false;
+    const camera = source.camera;
+    return !sameCamera(camera, applied) || !sameCamera(source.cameraTarget, camera);
+  };
   const tick = (): void => {
-    if (source && applied) {
-      const camera = source.camera;
-      if (!sameCamera(camera, applied) || !sameCamera(source.cameraTarget, camera)) {
-        options.onDone?.();
-        return;
-      }
+    if (takenOver()) {
+      running = false;
+      options.onDone?.();
+      return;
     }
     const t = clamp((now() - start) / duration, 0, 1);
     apply(path(easeInOutCubic(t)));
@@ -265,13 +275,20 @@ export function animateCamera(
     if (t < 1) {
       id = raf(tick);
     } else {
+      running = false;
       options.onDone?.();
     }
   };
   // Paints the first frame (t=0) at once rather than waiting a tick, so the slide begins
   // moving the instant it is called rather than sitting still for one frame first.
   tick();
-  return { cancel: () => caf(id) };
+  return {
+    cancel: () => {
+      running = false;
+      caf(id);
+    },
+    heading: () => (running && !takenOver() ? to : null),
+  };
 }
 
 /** How much a flight zooms out to travel: van Wijk & Nuij's ρ, √2 as they and d3 advise. */

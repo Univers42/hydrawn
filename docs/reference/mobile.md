@@ -161,6 +161,9 @@ on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The pa
 | Scene: how long it lasts, and what from                                 | the same                                                |
 | Scene: Stays for, To go to the next scene, Shows what it holds          | the same three; the flipbook buttons stay the desktop's |
 | Scene: Rhythm, a step's pictures, Everything here appears               | the same                                                |
+| Animate: Put it in a scene of its own, on what is in none               | the same                                                |
+| Scene: "Nothing is in this scene…", on an empty one                     | the same                                                |
+| Scene: Drawn with (the whole video's)                                   | the same, two choices to a line                         |
 
 **The rows of a cut-out film are all here** (`playback.md` › "Cut in, bit by bit,
 uncovered", "The rhythm", "Things that leave"; a fresh design of 2026-12-29). They are
@@ -226,6 +229,11 @@ the desktop for a click (`canvasPick.ts`):
   — as does a tap that cuts nothing, which changes nothing (`rig.md` › "Picking a place on
   the board").
 
+**It gives way while its scene plays**, on both (`.aside`): Play this scene and its slider
+are in the sheet, and open it covers more than half of a phone and the left of a tablet's
+picture. While the scene plays the sheet and the popover are only as tall as that row, 9 rem,
+scrolled to it, and are back to their height when it ends.
+
 **The tablet's popover is placed again once it is drawn.** It opens beside its button for
 a popover of a few rows; the Animate rows are many and grow as acts are added, so its
 foot is kept on the screen whatever its height (`DrawTabletActions.svelte` ›
@@ -241,6 +249,8 @@ Known limits:
 - **What is brought into sight is small.** Half a phone is the sheet's: a scene as wide as
   the screen is seen whole above it, and a tall one smaller. On a phone 667 wide on its
   side the room beside the sheet is about 120 pixels.
+- **A scene that lies under the 9 rem** a sheet keeps while its scene plays has still to be
+  brought up first.
 - **The lines that say why are here too**: under "Only while it is going somewhere" when
   nothing ever takes the thing anywhere, under the presets when a leg's motion is on
   several things, and the notice for a tap of "Move it to…" outside the scene — each the
@@ -446,12 +456,18 @@ be. The oracle's answer for a tablet is the column, and it is the same answer he
 | `CombinedShapeProperties` | one button        | fill, width, stroke style, edges, opacity  |
 | `CombinedArrowProperties` | one button        | the arrow's type and its heads             |
 | `changeFontFamily`        | one button        | the font list                              |
-| `CombinedTextProperties`  | one button        | size, alignment, vertical alignment        |
+| `CombinedTextProperties`  | one button        | size, letters (ours), alignment, wrap      |
 | — (ours)                  | one button        | Animate: entrance, joint, motion, acts     |
 | — (ours)                  | one button        | Scene: a frame's hold and how it gives way |
 | `duplicateSelection`      | one button        | —                                          |
 | `deleteSelectedElements`  | one button        | —                                          |
-| `CombinedExtraActions`    | one button        | layers, mirror, grouping, alignment        |
+| `CombinedExtraActions`    | one button        | angle, layers, mirror, grouping, alignment |
+
+**Rows that change what is selected open beside it, not over it.** As a sheet or a popover
+opens, and again if it grows, the board is moved by as much as brings the selection out from
+under it, at the same zoom, and by nothing when it is clear of it. One too large for the room
+left has its near edge there (`showSelectionBeside`, `engine/style.rs`; `viewportOffsets.ts` › `coveredBy`). Not for the
+Animate and Scene rows, which are watched by playing them. `e2e/sceneText.spec.ts`.
 
 The plan is `tabletActions.ts`, and the rows the popovers open are the phone's own
 (`ShapeActionRows.svelte`), so a property cannot behave one way on a phone and another

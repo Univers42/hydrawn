@@ -15,6 +15,7 @@
   import type { FormFactor } from "./formFactor.ts";
   import type { GridPreference, ThemePreference } from "./theme.ts";
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   import { TRACE_WORDS } from "./traceWords.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
 
@@ -102,6 +103,9 @@
     onOpenClear: () => void;
     onClose: () => void;
   } = $props();
+
+  /** Tells the board that a press on it also shut this (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   const { galleryHref } = getBoardHost();
   /** Worked out as the menu opens: the window may have been resized since the page loaded. */
@@ -222,7 +226,10 @@
   onpointerdown={(event) => {
     // Dismiss on a click outside. No backdrop element: one would either swallow the
     // click that should have landed on the canvas, or need a blur to look deliberate.
-    if (root && !root.contains(eventOrigin(event) as Node)) onClose();
+    if (root && !root.contains(eventOrigin(event) as Node)) {
+      pressCloses(true);
+      onClose();
+    }
   }}
 />
 

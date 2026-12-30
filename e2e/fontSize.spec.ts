@@ -13,7 +13,7 @@ const AT = { x: OPEN_CANVAS.left + 120, y: OPEN_CANVAS.top + 120 };
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
 const sizeField = (page: Page) =>
-  panel(page).getByRole("spinbutton", { name: "Font size in pixels" });
+  panel(page).getByRole("spinbutton", { name: "Font size, as a number" });
 const quickPicks = (page: Page) => panel(page).getByRole("radiogroup", { name: "Font family" });
 
 /** The editor's box in world units, and the one the engine laid the text out in. */

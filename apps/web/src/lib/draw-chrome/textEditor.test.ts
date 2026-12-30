@@ -7,6 +7,7 @@ import {
   giveKeysBack,
   indent,
   isWritable,
+  letterStyle,
   normalizeText,
   outdent,
   pressKeepsEditor,
@@ -22,6 +23,9 @@ const layout = (partial: Partial<TextEditLayout> = {}): TextEditLayout => ({
   fontSize: 20,
   lineHeight: 1.25,
   fontFamily: 5,
+  thickening: 0,
+  letterSpacing: 0,
+  squeeze: 1,
   textAlign: "left",
   verticalAlign: "top",
   angle: 0,
@@ -60,6 +64,83 @@ describe("editorBox", () => {
     const box = editorBox(layout({ y: 780, height: 100, zoom: 2 }), canvas);
     expect(box.maxHeight).toBe(10);
     expect(box.transform).toBe("translate(40px, 5px) scale(2) rotate(0deg)");
+  });
+});
+
+describe("a text too small to be typed at its size", () => {
+  it("is laid out larger and shown at its own", () => {
+    // 5 units, 30 wide: laid out at 32, 6.4 times as large, and shown at 1 / 6.4.
+    const small = layout({ fontSize: 5, width: 30, height: 6.25, thickening: 0.5 });
+    const box = editorBox(small, canvas);
+    expect(box.grain).toBeCloseTo(6.4);
+    // A sixteenth to spare: a browser that places letters by whole pixels may have made
+    // the line narrower at five of them than it is here.
+    expect(box.width).toBeCloseTo(204);
+    expect(box.maxHeight).toBeCloseTo(750 * 6.4);
+    const scale = /scale\(([\d.]+)\)/.exec(box.transform)?.[1];
+    expect(Number(scale)).toBeCloseTo(1 / 6.4);
+    // Its corner stays on the text's: scaled about its middle, it is moved back by what the
+    // middle is from where it is shown.
+    const back = /translate\((-?[\d.]+)px/.exec(box.transform)?.[1];
+    expect(Number(back)).toBeCloseTo((204 / 6.4 - 204) / 2);
+    expect(letterStyle(small).room).toBeCloseTo(0.25 * 6.4);
+  });
+
+  it("puts what there is to spare where the letters do not start, however it is turned", () => {
+    // Where the middle of the letters, and not of the field, comes out on the board.
+    const middle = (more: Partial<TextEditLayout>) => {
+      const text = layout({ fontSize: 5, width: 30, height: 6.25, ...more });
+      const box = editorBox(text, canvas);
+      const moved = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px/.exec(box.transform)!;
+      const spare = box.width - text.width * box.grain;
+      const from = { left: -1, center: 0, right: 1 }[text.textAlign] * (spare / 2 / box.grain);
+      return [
+        box.left + Number(moved[1]) + box.width / 2 + from * Math.cos(text.angle),
+        box.top + Number(moved[2]) + box.height / 2 + from * Math.sin(text.angle),
+      ];
+    };
+    const plain = middle({ textAlign: "center" });
+    for (const textAlign of ["left", "right"] as const) {
+      for (const angle of [0, 1, Math.PI / 2]) {
+        const [x, y] = middle({ textAlign, angle });
+        expect(x).toBeCloseTo(plain[0]!, 6);
+        expect(y).toBeCloseTo(plain[1]!, 6);
+      }
+    }
+    expect(editorBox(layout({ fontSize: 5, wrap: true, width: 30 }), canvas).width).toBeCloseTo(
+      192,
+    );
+  });
+
+  it("is as it was from 16 up, at any zoom", () => {
+    expect(editorBox(layout({ fontSize: 16, zoom: 0.1 }), canvas).grain).toBe(1);
+  });
+});
+
+describe("the letters in the editor", () => {
+  it("are the face's own size in a field that is drawn as wide as the board has them", () => {
+    // 80 wide on the board at half their width: 160 of the letters' own, scaled by a half
+    // about its middle, and moved back by the 40 its left edge came in.
+    const box = editorBox(layout({ squeeze: 0.5 }), canvas);
+    expect(box.width).toBe(160);
+    expect(box.transform).toBe("translate(-40px, 0px) scale(1) rotate(0deg) scaleX(0.5)");
+    const zoomed = editorBox(layout({ squeeze: 0.5, zoom: 2 }), canvas);
+    expect(zoomed.transform).toBe("translate(0px, 13.125px) scale(2) rotate(0deg) scaleX(0.5)");
+  });
+
+  it("say nothing for a text with none of the three, and what the engine gave otherwise", () => {
+    expect(letterStyle(layout())).toEqual({
+      fontWeight: undefined,
+      letterSpacing: undefined,
+      stroke: undefined,
+      room: 0,
+    });
+    expect(letterStyle(layout({ fontWeight: 700, letterSpacing: 0.04, thickening: 0.9 }))).toEqual({
+      fontWeight: "700",
+      letterSpacing: "0.04em",
+      stroke: "0.9px #1e1e1e",
+      room: 0.45,
+    });
   });
 });
 

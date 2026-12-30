@@ -21,8 +21,15 @@ export const SUPPORTED_OSIDRAW_VERSION = 1;
  * Never lowered, a revert included: a board saved at a higher number refuses every save
  * from a build below it, and reloading brings that build no nearer to it. Not the envelope's
  * `version` above, which an older tab must still be able to open.
+ *
+ * What each number added:
+ *
+ * - 2: a text's `fontWeight`, `letterSpacing` and `squeeze`.
+ * - 3: a piece's `enter.at` and `enter.wait`, a tracing picture's `underlay`, and
+ *   `strokeOptions.variability`.
+ * - 4: a frame's `scene.pen`, what the film is seen drawn with.
  */
-export const FORMAT = 2;
+export const FORMAT = 4;
 
 /**
  * What a build that says no number is taken for, on a save and in a live room alike.
@@ -60,6 +67,16 @@ export const MAX_FONT_FAMILY = 64;
  */
 export const MIN_LINE_HEIGHT = 0.5;
 export const MAX_LINE_HEIGHT = 4;
+/** How heavy a text's letters may be: a CSS weight, by the hundred. */
+export const MIN_FONT_WEIGHT = 100;
+export const MAX_FONT_WEIGHT = 900;
+export const FONT_WEIGHT_STEP = 100;
+/** The space after each letter, in em. Closer than this, letters lie on one another. */
+export const MIN_LETTER_SPACING = -0.1;
+export const MAX_LETTER_SPACING = 1;
+/** How wide the letters are drawn, 1 as the face has them. */
+export const MIN_SQUEEZE = 0.4;
+export const MAX_SQUEEZE = 2;
 export const MAX_COLOR_LENGTH = 64;
 export const MAX_TITLE_LENGTH = 200;
 /** An embed's address. Long enough for any real link, signed ones included. */

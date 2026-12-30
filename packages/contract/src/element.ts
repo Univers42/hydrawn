@@ -1,18 +1,25 @@
 import { z } from "zod";
 import {
+  FONT_WEIGHT_STEP,
   MAX_COLOR_LENGTH,
   MAX_ELEMENTS_PER_BOARD,
   MAX_FONT_FAMILY,
+  MAX_FONT_WEIGHT,
   MAX_GROUP_DEPTH,
   MAX_ID_LENGTH,
   MAX_DRAW_PLAN_LENGTH,
   MAX_IMAGE_DATA_URL_LENGTH,
+  MAX_LETTER_SPACING,
   MAX_LINE_HEIGHT,
   MAX_POINTS_PER_ELEMENT,
   MAX_SOUND_DATA_URL_LENGTH,
+  MAX_SQUEEZE,
   MAX_TEXT_LENGTH,
   MAX_URL_LENGTH,
+  MIN_FONT_WEIGHT,
+  MIN_LETTER_SPACING,
   MIN_LINE_HEIGHT,
+  MIN_SQUEEZE,
 } from "./limits.ts";
 
 /**
@@ -218,6 +225,12 @@ export const WIPE_FROMS = ["left", "right", "top", "bottom", "round"] as const;
  */
 export const DRAW_ORDERS = ["plan", "across", "down", "inward"] as const;
 export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
+/**
+ * What a film is seen drawn with: a pen by itself, or a right or a left hand holding one.
+ * Mirrors the engine's `DrawsWith` (`scene/hand.rs`, `docs/reference/hand.md`). A fresh
+ * design, 2026-12-30.
+ */
+export const DRAWS_WITH = ["pen", "right", "left"] as const;
 /** The longest a scene can be told to stay: ten minutes, the engine's `MAX_HOLD_MS`. */
 export const MAX_SCENE_HOLD_MS = 600_000;
 /**
@@ -473,6 +486,9 @@ const sceneTimingSchema = z.object({
     .string()
     .regex(/^#[0-9a-f]{6}$/, { message: "must be a colour, #rrggbb" })
     .optional(),
+  // What the whole film is seen drawn with; absent is nothing. One choice, written on every
+  // frame by one call, because a film's settings live on its frames.
+  pen: z.enum(DRAWS_WITH).optional(),
 });
 
 export const drawElementSchema = z.object({
@@ -516,6 +532,11 @@ export const drawElementSchema = z.object({
   // `simulatePressure: true` says the pressures are not read; absent is `false`.
   pressures: z.array(pressure).max(MAX_POINTS_PER_ELEMENT).optional(),
   simulatePressure: z.boolean().optional(),
+  // How a freehand stroke is drawn: one width from end to end, or varying with the hand —
+  // Excalidraw's `strokeOptions` (`packages/element/src/types.ts@1118751f:425-436`), less
+  // its `streamline`, which nothing here reads. Undefaulted: absent is every stroke drawn
+  // before 2026-12-30, which is drawn exactly as it was.
+  strokeOptions: z.object({ variability: z.enum(["constant", "variable"]) }).optional(),
   // A line closed on its first point, filled like a shape (Excalidraw's `polygon`,
   // `packages/element/src/types.ts@1118751f:382`). Optional and undefaulted: a line
   // saved before this existed carries none, and absent must read as `false` — the open
@@ -554,6 +575,17 @@ export const drawElementSchema = z.object({
   fontFamily: finiteInt.min(1).max(MAX_FONT_FAMILY).optional(),
   lineHeight: finite.min(MIN_LINE_HEIGHT).max(MAX_LINE_HEIGHT).optional(),
   wrap: z.boolean().optional(),
+  // How a text's letters are drawn, ours and not the oracle's (2026-12-29): how heavy, the
+  // space after each in em, and how wide. Undefaulted for the same reason as the rest:
+  // absent is the face's own weight, no space and the letters as they are, which is what
+  // every text saved before these drew.
+  fontWeight: finiteInt
+    .min(MIN_FONT_WEIGHT)
+    .max(MAX_FONT_WEIGHT)
+    .multipleOf(FONT_WEIGHT_STEP)
+    .optional(),
+  letterSpacing: finite.min(MIN_LETTER_SPACING).max(MAX_LETTER_SPACING).optional(),
+  squeeze: finite.min(MIN_SQUEEZE).max(MAX_SQUEEZE).optional(),
   fontSize: size.optional(),
   // Optional rather than defaulted, and the distinction is load-bearing: absent means
   // nobody chose, which the engine resolves through the element's role — free text reads

@@ -5,6 +5,7 @@ import {
   deleteUserPreset,
   persistUserPresets,
   pickStyleFields,
+  presetPatch,
   readUserPresets,
   renameUserPreset,
   saveUserPreset,
@@ -71,6 +72,11 @@ describe("pickStyleFields", () => {
 
   it("picks up a font with no other style field set", () => {
     expect(pickStyleFields({ fontFamily: 7 })).toEqual({ fontFamily: 7 });
+  });
+
+  it("keeps how a text's letters are drawn", () => {
+    const letters = { fontWeight: 700, letterSpacing: 0.04, squeeze: 0.9 };
+    expect(pickStyleFields({ ...letters, fontFamily: 60 })).toEqual({ ...letters, fontFamily: 60 });
   });
 
   it("omits a field the source does not have, rather than writing undefined", () => {
@@ -161,5 +167,17 @@ describe("user preset persistence", () => {
     };
     expect(readUserPresets(hostile)).toEqual([]);
     expect(() => persistUserPresets(hostile, [])).not.toThrow();
+  });
+});
+
+describe("presetPatch", () => {
+  it("asks for a width and a size of text by what they are on the board", () => {
+    // So a preset's M in a scene is the scene's, and one kept from before says what it did.
+    expect(presetPatch({ strokeWidth: 2, fontSize: 20, opacity: 50 })).toEqual({
+      strokeWidthKey: 2,
+      fontSizeKey: 20,
+      opacity: 50,
+    });
+    expect(presetPatch({ fillStyle: "solid" })).toEqual({ fillStyle: "solid" });
   });
 });

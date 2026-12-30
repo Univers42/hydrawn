@@ -1,5 +1,6 @@
 <script lang="ts">
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   /**
    * The tool bar: the common tools in a row, the occasional ones behind a button.
    *
@@ -55,6 +56,8 @@
 
   /** Where the eraser's kind and size are said, as its button's description. */
   const about = $props.id();
+  /** Tells the board that a press on it also shut this (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   let open = $state(false);
   let root: HTMLDivElement | undefined = $state();
@@ -89,7 +92,10 @@
 
   function onWindowPointerDown(event: PointerEvent): void {
     if (!open) return;
-    if (root && !root.contains(eventOrigin(event) as Node)) open = false;
+    if (root && !root.contains(eventOrigin(event) as Node)) {
+      pressCloses(open);
+      open = false;
+    }
   }
 
   function onMenuKeydown(event: KeyboardEvent): void {

@@ -13,6 +13,28 @@ export interface EditorBox {
   height: number;
   maxHeight: number;
   transform: string;
+  /** How many times the size it is on the board the field is laid out at. See `grainOf`. */
+  grain: number;
+}
+
+/** The size letters are laid out at when the board's own is too small to do it by. */
+const FINE_SIZE = 32;
+
+/**
+ * The part of its width a line laid out larger has to spare. The engine measured it at the
+ * board's own size, where whole pixels may have come out the narrower.
+ */
+const FINE_SPARE = 1 / 16;
+
+/**
+ * How many times larger than the board's a text is laid out while it is typed. A browser
+ * may place letters by whole pixels, and at five of them a word comes out a sixteenth wider
+ * than the engine measured it: the field scrolled to the caret, and the first letter was out
+ * of it. Laid out larger and shown at its size, it is as wide as it says. One, for a text
+ * large enough to be typed as it is.
+ */
+export function grainOf(fontSize: number): number {
+  return fontSize < FINE_SIZE / 2 ? FINE_SIZE / fontSize : 1;
 }
 
 /**
@@ -30,14 +52,25 @@ export function editorBox(
   layout: TextEditLayout,
   canvas: { width: number; height: number },
 ): EditorBox {
-  const { zoom } = layout;
-  const width = layout.containerId
-    ? layout.width + 0.5
-    : Math.min(layout.width, (canvas.width - 8 - layout.x) / zoom);
-  const height = layout.height * 1.05;
+  const { squeeze } = layout;
+  const grain = grainOf(layout.fontSize);
+  const zoom = layout.zoom / grain;
+  const shown = layout.containerId
+    ? (layout.width + 0.5) * grain
+    : Math.min(layout.width * grain, (canvas.width - 8 - layout.x) / zoom);
+  // The letters are drawn that many times as wide as the face has them, and the box with
+  // them: the field is the letters' own size, and the transform makes both the board's.
+  const letters = shown / squeeze;
+  // What there is to spare is on the side the letters do not start from, and moves nothing:
+  // not a wrapped text's, whose lines break at its width.
+  const spare = grain === 1 || layout.wrap ? 0 : letters * FINE_SPARE;
+  const towards = { left: 1, center: 0, right: -1 }[layout.textAlign];
+  const width = letters + spare;
+  const height = layout.height * grain * 1.05;
   const maxHeight = (canvas.height - layout.y) / zoom;
-  const tx = (width * (zoom - 1)) / 2;
-  const ty = (Math.min(height, maxHeight) * (zoom - 1)) / 2;
+  const aside = (towards * spare * zoom * squeeze) / 2;
+  const tx = (letters * zoom * squeeze - width) / 2 + aside * Math.cos(layout.angle);
+  const ty = (Math.min(height, maxHeight) * (zoom - 1)) / 2 + aside * Math.sin(layout.angle);
   const degrees = (180 * layout.angle) / Math.PI;
   return {
     left: layout.x,
@@ -45,7 +78,34 @@ export function editorBox(
     width,
     height,
     maxHeight,
-    transform: `translate(${tx}px, ${ty}px) scale(${zoom}) rotate(${degrees}deg)`,
+    transform:
+      `translate(${tx}px, ${ty}px) scale(${zoom}) rotate(${degrees}deg)` +
+      (squeeze === 1 ? "" : ` scaleX(${squeeze})`),
+    grain,
+  };
+}
+
+/**
+ * How the letters are drawn, as the engine draws them: the weight its face is asked for,
+ * the stroke round them for one it has not got — under the fill, so half of it shows, as
+ * on the canvas, where it lies over — and the space after each. The engine gives each; a
+ * text with none of the three gives the field nothing to say.
+ *
+ * `room` is the air the stroke needs outside the letters' own box: a field cuts off what
+ * it holds at its edge, and the first letter's rim with it.
+ */
+export function letterStyle(layout: TextEditLayout): {
+  fontWeight: string | undefined;
+  letterSpacing: string | undefined;
+  stroke: string | undefined;
+  room: number;
+} {
+  const thickening = layout.thickening * grainOf(layout.fontSize);
+  return {
+    fontWeight: layout.fontWeight === undefined ? undefined : String(layout.fontWeight),
+    letterSpacing: layout.letterSpacing === 0 ? undefined : `${layout.letterSpacing}em`,
+    stroke: thickening === 0 ? undefined : `${thickening}px ${layout.color}`,
+    room: thickening / 2,
   };
 }
 

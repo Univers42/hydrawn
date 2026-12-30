@@ -44,6 +44,9 @@ import {
   traceConfig,
 } from "./vectorize.ts";
 
+/** Two words in the order of the alphabet. */
+const byName = (one: string, other: string) => one.localeCompare(other);
+
 const stats = (over: Partial<TraceStats> = {}): TraceStats => ({
   shapes: 120,
   regions: 100,
@@ -295,6 +298,13 @@ describe("drawn lines", () => {
     expect(linesNotes(plan({ kind: "photograph", specks: 3, inverted: true }))).toHaveLength(3);
   });
 
+  it("says that black lines do not show on a dark board, unless they bring a ground", () => {
+    const clean = plan({ areas: 0 });
+    expect(linesNotes(clean, LINES_WORDS, true)).toEqual([LINES_WORDS.dark]);
+    expect(linesNotes(clean, LINES_WORDS_FR, true)).toEqual([LINES_WORDS_FR.dark]);
+    expect(linesNotes(plan({ areas: 0, inverted: true }), LINES_WORDS, true)).toEqual([]);
+  });
+
   it("refuses nothing found, and more than the board takes at once", () => {
     expect(linesBlocker(plan())).toBeNull();
     expect(linesBlocker(plan({ lines: 0, areas: 0 }))).toBe(LINES_WORDS.none);
@@ -337,10 +347,10 @@ describe("an SVG's own shapes", () => {
       "lines",
     ]);
     expect(insertAsOptions(true)[0]!.label).toBe("Use its own shapes");
-    expect(Object.keys(INSERT_AS_FR).sort()).toEqual(
+    expect(Object.keys(INSERT_AS_FR).sort(byName)).toEqual(
       insertAsOptions(true)
         .map(({ value }) => value)
-        .sort(),
+        .sort(byName),
     );
   });
 

@@ -1,18 +1,22 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { EnterKind, SceneFacts, SceneTransition } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
+  import { numberField } from "./numberField.ts";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import {
     ANIMATE_COLUMNS,
+    DRAWS_WITH_COLUMNS,
+    DRAWS_WITH_OPTIONS,
     ENTER_KIND_OPTIONS,
     SCENE_HOLD_RANGE,
     SCENE_RHYTHM_OPTIONS,
     SCENE_SHOWS_OPTIONS,
     SCENE_STEP_RANGE,
     SCENE_TRANSITION_OPTIONS,
+    drawsWithChoice,
+    drawsWithFor,
     holdSeconds,
     readHold,
     readStep,
@@ -20,6 +24,7 @@
     sceneRhythm,
     sceneShows,
     stepSays,
+    type DrawsWithChoice,
     type SceneRhythm,
   } from "./inspector.ts";
 
@@ -27,7 +32,9 @@
    * A scene's own timing: how long it stays once it is drawn, how it gives way to the
    * next, and whether what it holds is drawn in at all (`docs/reference/playback.md`).
    * And what it says of everything in it: its rhythm — smooth, or a step at a time — and
-   * how its things enter when they do not say (`playback.md` › "The rhythm").
+   * how its things enter when they do not say (`playback.md` › "The rhythm"). And one row
+   * that is the whole film's, whichever scenes are selected: what it is seen drawn with
+   * (`docs/reference/hand.md`).
    *
    * Ours — the oracle plays nothing. The selection is frames and nothing else, the values
    * are the engine's (`selectionStyle().scene`), and each row writes through the engine
@@ -49,26 +56,20 @@
   const stepped = $derived(sceneRhythm(scene.step) === "steps");
   const says = $derived(stepSays(scene.step, scene.stepMs));
 
-  /**
-   * What was typed as a step: written when it reads as one, and the field then shows what
-   * the engine holds — which, held in range, may be what it showed before.
-   */
-  async function typedStep(event: Event): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
-    const step = readStep(field.value);
+  function typedStep(event: Event & { currentTarget: HTMLInputElement }): void {
+    const step = readStep(event.currentTarget.value);
     if (step !== null) run((e) => e.setSceneTiming({ step }));
-    await tick();
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
   }
 </script>
 
+{#if scene.empty}
+  <p class="hint note" role="note">{words.empty}</p>
+{/if}
 <InspectorRow label={words.hold.label}>
   <input
-    type="number"
+    type="text"
     class="hold"
-    min={SCENE_HOLD_RANGE.min}
-    max={SCENE_HOLD_RANGE.max}
-    step={SCENE_HOLD_RANGE.step}
+    use:numberField={{ ...SCENE_HOLD_RANGE, shown: holdSeconds(scene.hold) ?? "" }}
     aria-label={words.hold.aria}
     placeholder={words.hold.mixed}
     value={holdSeconds(scene.hold) ?? ""}
@@ -114,15 +115,12 @@
   {#if stepped}
     <InspectorRow label={words.step.label}>
       <input
-        type="number"
+        type="text"
         class="hold"
-        min={SCENE_STEP_RANGE.min}
-        max={SCENE_STEP_RANGE.max}
-        step={SCENE_STEP_RANGE.step}
+        use:numberField={{ ...SCENE_STEP_RANGE, shown: scene.step ?? "" }}
         aria-label={words.step.aria}
-        data-shown={scene.step ?? ""}
         value={scene.step ?? ""}
-        onchange={(event) => void typedStep(event)}
+        onchange={typedStep}
       />
     </InspectorRow>
     {#if says}
@@ -140,6 +138,16 @@
   </InspectorRow>
   <p class="hint">{words.enter.hint}</p>
 {/if}
+<InspectorRow label={words.pen.label}>
+  <InspectorSegmented
+    ariaLabel={words.pen.aria}
+    options={DRAWS_WITH_OPTIONS}
+    columns={DRAWS_WITH_COLUMNS}
+    value={drawsWithChoice(scene.pen)}
+    onPick={(v) => run((e) => e.setDrawsWith(drawsWithFor(v as DrawsWithChoice)))}
+  />
+</InspectorRow>
+<p class="hint">{words.pen.hint}</p>
 
 <style>
   .hold {
@@ -170,5 +178,13 @@
     font-size: 11px;
     line-height: 1.4;
     color: var(--muted);
+  }
+
+  /* What stands in the way of everything below it: said first, and not in grey. */
+  .note {
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--accent-subtle);
+    color: var(--ink);
   }
 </style>

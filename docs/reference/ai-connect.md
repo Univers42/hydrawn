@@ -153,15 +153,17 @@ life of the process.
 
 ## The tools
 
-| tool              | engine calls                                                                    |
-| ----------------- | ------------------------------------------------------------------------------- |
-| `read_guide`      | none — the bridge answers                                                       |
-| `get_board`       | `exportJson`, `getSelection`, `screenToWorld` for the view's corners            |
-| `add_elements`    | `skeletonToElements` → `insertJson` (centred), or → `insertPlaced` with `exact` |
-| `add_mermaid`     | `mermaidToElements` → `insertJson` → `zoomToFitSelectionInViewport`             |
-| `edit_elements`   | `editElements`: every edit in one call                                          |
-| `screenshot`      | `exportPng`, at the first scale whose file is small enough                      |
-| `delete_elements` | `editElements`, a delete for each id                                            |
+| tool               | engine calls                                                                    |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `read_guide`       | none — the bridge answers                                                       |
+| `get_board`        | `exportJson`, `getSelection`, `screenToWorld` for the view's corners            |
+| `add_elements`     | `skeletonToElements` → `insertJson` (centred), or → `insertPlaced` with `exact` |
+| `add_mermaid`      | `mermaidToElements` → `insertJson` → `zoomToFitSelectionInViewport`             |
+| `edit_elements`    | `editElements`: every edit in one call                                          |
+| `add_scenes`       | `insertJson` (centred) → `zoomToFitSelectionInViewport`                         |
+| `animate_elements` | `editElements`, with an `enter` or a `scene` for each id                        |
+| `screenshot`       | `exportPng`, at the first scale whose file is small enough                      |
+| `delete_elements`  | `editElements`, a delete for each id                                            |
 
 `add_elements` draws rectangles, ellipses, diamonds, texts, arrows, lines and **freehand
 strokes** (`freedraw`: a pen line through up to 5,000 points, which is how an AI sketches a
@@ -171,6 +173,24 @@ stroke may carry `pressures`, one number from 0 to 1 for each point: it is then 
 each point as it was pressed, with round ends (`docs/reference/drawing.md` › "A stroke
 carries its own width"). Not one for each point, out of range, or on anything that is not
 a stroke: refused, with the field named.
+
+**What moves has two tools of its own** (2026-12-30; before them an AI connected to a board
+could write no entrance, no rhythm and no hand, only hand its owner a document to paste).
+
+- `add_scenes` takes the `elements` of a whole document, frames included, exactly as the
+  "Draw with your AI" dialog does. Each is held to the contract (`drawElementSchema`), and a
+  field the contract would drop is refused by name and not dropped: a misspelt `enter` would
+  otherwise be a thing that is not animated and nobody told. Refused too: a picture's bytes,
+  a voice, a page to embed and a `drawPlan`, a `frameId` or a pin that names nothing in the
+  call, and one id used twice. A thing that enters or moves in no frame is drawn and warned of.
+- `animate_elements` says, by id, how things already there come in and leave (`enter`, with
+  `stay`) and how a frame is played (`scene`: `step`, `enter`, `hold`, `transition` and
+  `pen`, which is the whole film's whichever frame it is said on). The engine does each as
+  the Enter and Scene rows do, in `editElements`' one step.
+- `get_board` says both back — `enter`, `leave` and `scene` — as they are stored.
+
+`aiTools.test.ts` › "add_scenes", "animate_elements"; `ci_edit_elements.rs` ›
+`says_how_a_thing_enters_and_how_its_scene_is_played`.
 
 **The engine law holds.** A tool places nothing and measures nothing: a batch is centred
 on a point by `insertJson` or put where it says by `insertPlaced`, a label is laid out by
@@ -264,7 +284,7 @@ named, where it is working (`apps/web/src/lib/ai/aiPointer.ts`).
 
 ## The browser's own agent (WebMCP)
 
-The same seven tools, offered to an agent built into the browser, with no bridge, no relay
+The same tools, offered to an agent built into the browser, with no bridge, no relay
 and no pairing: `apps/web/src/lib/ai/webTools.ts` registers them on `window.toolManager`.
 Off until the person turns on "This browser's own AI" in the dialog, kept per browser
 (`webToolsPreference.ts`), and the switch is not shown where the browser has no tool

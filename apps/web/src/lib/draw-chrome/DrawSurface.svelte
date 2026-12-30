@@ -20,7 +20,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { DrawPeer, FilmFacts } from "@osionos/draw-engine/types";
   import { cursorForTool } from "./style.ts";
-  import { measureViewportOffsets } from "./viewportOffsets.ts";
+  import { coveredBy, measureViewportOffsets } from "./viewportOffsets.ts";
   import {
     animateCamera,
     boundsOf,
@@ -73,6 +73,9 @@
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import { INK_SHOWN, withOneInk } from "./ink.ts";
+  import { DRAW_WORDS } from "./drawWords.ts";
+  import { CLOSING_PRESS, onceBoardHeard } from "./closingPress.ts";
+  import { bootPen, persistPenPrefs, readPenPrefs, type PenPrefs } from "./penOptions.ts";
   import { BOARD_ASKS, type BoardAsks } from "./boardAsks.ts";
   import EyeDropper from "./EyeDropper.svelte";
   import { eyeDropPatch } from "./eyeDropper.ts";
@@ -113,6 +116,7 @@
     deleteUserPreset,
     persistUserPresets,
     pickStyleFields,
+    presetPatch,
     readUserPresets,
     renameUserPreset,
     saveUserPreset,
@@ -286,7 +290,7 @@
     type KeyTarget,
   } from "./shortcuts.ts";
   import { chromeVisible } from "./zen.ts";
-  import { heldNotice, NOTICE_TEXT, reloadWords } from "./notices.ts";
+  import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -298,6 +302,13 @@
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import {
+    fieldDone,
+    fieldEntered,
+    fieldSpoke,
+    pressedAway,
+    sliderPressed,
+  } from "./focusHandback.ts";
   import { giveKeysBack } from "./textEditor.ts";
   import { EYE_DROP_WORDS, type ColorKind } from "./colors.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
@@ -670,6 +681,21 @@
     }
     if (act !== "nothing") eraserSaid = ERASER_WORDS.said(eraser.mode, eraserSizeName);
     return true;
+  }
+
+  /** What this browser stored for the Draw tool; read on mount, handed to each engine. */
+  let penPrefs: PenPrefs = { pressure: null, smoothing: null };
+
+  /** Keeps a choice of the Draw tool's for the next visit, the other as it was. */
+  function keepPen(chosen: Partial<PenPrefs>): void {
+    penPrefs = { ...penPrefs, ...chosen };
+    persistPenPrefs(typeof localStorage === "undefined" ? undefined : localStorage, penPrefs);
+  }
+
+  function handleSmoothing(smoothing: number): void {
+    if (!engine) return;
+    keepPen({ smoothing: engine.setPenSmoothing(smoothing) });
+    refreshStyle();
   }
 
   function handleEraserSize(size: number): void {
@@ -1310,6 +1336,7 @@
   /** Style patches from the panel: onto the selection, or the next element without one. */
   function applyStyle(patch: StylePatch): void {
     engine?.applyStyle(patch);
+    if (engine && patch.variability) keepPen({ pressure: patch.variability });
     refreshStyle();
   }
 
@@ -1385,7 +1412,7 @@
    *  same one-undo-step path the panel's own pickers use. */
   function applyStylePresetById(id: string): void {
     const preset = allPresets(userPresets).find((p) => p.id === id);
-    if (preset) applyStyle(preset.style);
+    if (preset) applyStyle(presetPatch(preset.style));
   }
 
   /** Captures the first selected element's look, or the next element's with nothing
@@ -1399,9 +1426,14 @@
     const source = engine.getSelectedElements()[0] ?? engine.getNextStyle();
     const style = pickStyleFields({
       ...source,
+      // What it is on the board, not the width as stored: `presetPatch` gives it back so.
+      strokeWidth: summary.strokeWidthKey ?? undefined,
       fontFamily: summary.fontFamily ?? undefined,
-      fontSize: summary.fontSize ?? undefined,
+      fontSize: summary.fontSizeKey ?? undefined,
       textAlign: summary.textAlign ?? undefined,
+      fontWeight: summary.fontWeight ?? undefined,
+      letterSpacing: summary.letterSpacing ?? undefined,
+      squeeze: summary.squeeze ?? undefined,
     });
     userPresets = saveUserPreset(userPresets, `Preset ${userPresets.length + 1}`, style);
     persistUserPresets(localStorage, userPresets);
@@ -1525,6 +1557,8 @@
 
   // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
   // picker from the context, so the three inspectors between do not each hand it down.
+  const pressOnlyCloses = (): void => engine?.pressOnlyCloses();
+  setContext(CLOSING_PRESS, pressOnlyCloses);
   const inkShown = (color: string): string =>
     theme.darkInk === true && engine ? engine.inkOnScreen(color) : color;
   setContext(INK_SHOWN, inkShown);
@@ -1639,6 +1673,21 @@
     clearTimeout(imageNoticeTimer);
     // Longer with something to press: it is to be read, decided on and reached.
     imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
+  }
+
+  /** Counts the times the pen's rows were asked for: a small screen opens them at each. */
+  let penRowsAsked = $state(0);
+
+  /** Shows the Pressure row, wherever this screen keeps it. */
+  async function showPenRows(): Promise<void> {
+    imageNotice = null;
+    penRowsAsked += 1;
+    if (formFactor !== "desktop") return;
+    if (collapsedSections.includes("style")) toggleSectionFold("style");
+    await tick();
+    chromeRoot
+      ?.querySelector(`.draw-panel [role="group"][aria-label="${DRAW_WORDS.pressure.label}"]`)
+      ?.scrollIntoView({ block: "center" });
   }
 
   /** A show begins with nothing said over it: what was said was about drawing. */
@@ -2582,6 +2631,13 @@
     engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost));
   }
 
+  /** Rows have opened over the board: what they are about is moved out from under them. */
+  function showSelectionBeside(rows: Element): void {
+    if (!engine || !canvasHost) return;
+    measureRoom();
+    engine.showSelectionBeside(coveredBy(rows, canvasHost));
+  }
+
   function measureRevealRoom(event: KeyboardEvent): void {
     const reveal =
       event.key.startsWith("Arrow") && (event.ctrlKey || event.metaKey || event.altKey);
@@ -2869,9 +2925,10 @@
     const bounds = boundsOf(entered);
     if (!bounds) return;
     // Where the camera is headed, not where it is: Enter pressed while a reveal still
-    // eases would otherwise come back to a camera halfway there.
-    cameraBeforeFocus = engine.cameraTarget;
-    const target = focusCamera(bounds, viewportSize(), engine.camera, {
+    // eases, or the way back from the last label, would otherwise come back to a camera
+    // halfway there — and leave the board zoomed in a little further after each label.
+    cameraBeforeFocus = focusAnim?.heading() ?? engine.cameraTarget;
+    const target = focusCamera(bounds, viewportSize(), cameraBeforeFocus, {
       natural: naturalZoom(entered),
     });
     focusAnim?.cancel();
@@ -3391,7 +3448,7 @@
   }
 
   async function saveFilm(blob: Blob, ext: FilmFormat, durationMs: number): Promise<string | null> {
-    const name = (await recordingSession?.keep(blob, ext, durationMs)) ?? null;
+    const name = (await recordingSession?.keep(blob, ext, durationMs, { saved: true })) ?? null;
     if (name !== null) downloadBlob(name, blob);
     return name;
   }
@@ -3758,6 +3815,7 @@
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
     eraserPrefs = readEraserPrefs(localStorage);
+    penPrefs = readPenPrefs(localStorage);
     onionSkin = readOnionSkinPreference(localStorage);
     engine?.setOnionSkin(onionSkin);
     recordingSession = browserRecordingSession({
@@ -4149,6 +4207,9 @@
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
       contentVisible = engine?.contentInView() ?? true;
+      // What a width counts goes by the scene in view until something has been made
+      // (`selectionStyle().widthUnit`), and a pan is no scene change.
+      styleRevision = engine?.styleRevision() ?? 0;
       if (
         (summary.tracing.count > 0 || shapeActions.nextPiece) &&
         engine?.tracingFacts().scene !== summary.tracing.scene
@@ -4487,7 +4548,7 @@
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
-    if (onPickKeydown(e) || onChoiceKeydown(e)) return;
+    if (onPickKeydown(e) || fieldDone(e) || onChoiceKeydown(e)) return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
@@ -4495,6 +4556,14 @@
     }
     measureRevealRoom(e);
   }}
+  onfocusincapture={(e) => fieldEntered(e.target)}
+  oninputcapture={fieldSpoke}
+  onchangecapture={fieldSpoke}
+  onpointerdowncapture={(e) => {
+    if (pressedAway(e, rootOf(chromeRoot))) onceBoardHeard(e, pressOnlyCloses);
+    sliderPressed(e, rootOf(chromeRoot));
+  }}
+  onclickcapture={(e) => pressedAway(e, rootOf(chromeRoot))}
   ondragover={onChromeDragOver}
   ondrop={onChromeDrop}
   onpastecapture={onChromePaste}
@@ -4606,6 +4675,7 @@
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
         eraser = bootEraser(next, eraserPrefs, eraserTrail);
+        bootPen(next, penPrefs);
         next.setOnionSkin(onionSkin);
         planMaker?.stop();
         planMaker = new PlanMaker(next);
@@ -4647,7 +4717,16 @@
         else closeShapeSwitch();
       }}
       onNotice={(notice) => {
-        notify(NOTICE_TEXT[notice]);
+        const offer = NOTICE_OFFER[notice];
+        notify(
+          NOTICE_TEXT[notice],
+          offer ? { label: offer, run: () => void showPenRows() } : undefined,
+        );
+        // The one notice of a row that changed by itself: shown changed, and kept, so the
+        // next visit is not told again.
+        if (notice === "pen-follows-pressure") {
+          keepPen({ pressure: "variable" });
+        }
         // What it is about may be a row's to show, with nothing changed on the board.
         refreshStyle();
       }}
@@ -4882,7 +4961,7 @@
   {/each}
 
   {#if imageNotice}
-    <p class="image-notice" class:offers={imageNotice.offer} role="status">
+    <p class="image-notice" role="status">
       {imageNotice.text}
       {#if imageNotice.offer}
         <button
@@ -4984,6 +5063,9 @@
           onPreview={previewStyle}
           animate={animateHost}
           run={runOnEngine}
+          onSmoothing={handleSmoothing}
+          {penRowsAsked}
+          onCover={showSelectionBeside}
         />
       {/if}
       <DrawMobileToolbar active={tool} eraser={eraserButton} onSelect={pickFromBar} />
@@ -5025,6 +5107,9 @@
         onPreview={previewStyle}
         animate={animateHost}
         run={runOnEngine}
+        onSmoothing={handleSmoothing}
+        {penRowsAsked}
+        onCover={showSelectionBeside}
       />
     {/if}
     <!--
@@ -5042,6 +5127,7 @@
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
         {boardRoll}
+        onSmoothing={handleSmoothing}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onFold={foldSections}
@@ -5080,6 +5166,7 @@
         onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
         onRecordingDownload={(id) => void downloadRecording(id)}
         onRecordingRemove={(id) => void recordingSession?.remove(id)}
+        onRecordingSeen={() => recordingSession?.seen()}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
         onSay={(text) => chatSession?.say(text) ?? false}
@@ -5088,7 +5175,7 @@
         onPinChat={pinChat}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
-        onApplyPreset={(preset) => applyStyle(preset.style)}
+        onApplyPreset={(preset) => applyStyle(presetPatch(preset.style))}
         onSavePreset={saveCurrentAsPreset}
         onRenamePreset={renamePreset}
         onDeletePreset={deletePreset}
@@ -5236,6 +5323,7 @@
     <DrawModals
       {engine}
       darkInk={theme.darkInk === true}
+      onDark={themeMode === "dark" && theme.darkInk !== true}
       {slug}
       {peers}
       connectionStatus={liveStatus}

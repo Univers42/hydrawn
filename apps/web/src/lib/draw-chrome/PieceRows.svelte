@@ -12,14 +12,19 @@
    *
    * Every value is the engine's (`selectionStyle().pieces`).
    */
-  import { getContext, tick } from "svelte";
+  import { getContext } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { PieceFacts } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import { BOARD_ASKS, type BoardAsks } from "./boardAsks.ts";
-  import { PAUSE_SLIDER, PIECE_WORDS as words, pauseSeconds, readPause } from "./pieces.ts";
-  import { rootOf } from "./shadowRoot.ts";
-  import { giveKeysBack } from "./textEditor.ts";
+  import { numberField } from "./numberField.ts";
+  import {
+    PAUSE_SLIDER,
+    PAUSE_TYPED,
+    PIECE_WORDS as words,
+    pauseSeconds,
+    readPause,
+  } from "./pieces.ts";
 
   let {
     place,
@@ -51,32 +56,6 @@
     dragged = null;
     run((e) => e.setPieceWait(wait));
   }
-
-  /** What was typed, written when it reads as a time; the field then shows what is held. */
-  async function typed(event: Event): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
-    const wait = readPause(field.value);
-    if (wait !== null) run((e) => e.setPieceWait(wait));
-    await tick();
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
-  }
-
-  /**
-   * Enter takes what was typed, Escape puts back what was there, and both give the keys back
-   * to the board, for the next piece.
-   */
-  function onFieldKey(event: KeyboardEvent): void {
-    if (event.key !== "Enter" && event.key !== "Escape") return;
-    event.preventDefault();
-    const field = event.currentTarget as HTMLInputElement;
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      field.value = field.dataset.shown ?? "";
-    }
-    const root = rootOf(field);
-    field.blur();
-    giveKeysBack(root);
-  }
 </script>
 
 {#snippet pause()}
@@ -95,16 +74,15 @@
         onchange={commit}
         onpointerup={commit}
       />
-      <!-- Text, and not a number: a number field drops the comma of "2,5" and reads 25. -->
       <input
         type="text"
-        inputmode="decimal"
-        autocomplete="off"
+        use:numberField={{ ...PAUSE_TYPED, shown: pauseSeconds(pieces.wait) }}
         aria-label={words.pauseTyped}
-        data-shown={pauseSeconds(pieces.wait)}
         value={pauseSeconds(pieces.wait)}
-        onchange={(event) => void typed(event)}
-        onkeydown={onFieldKey}
+        onchange={(event) => {
+          const wait = readPause(event.currentTarget.value);
+          if (wait !== null) run((e) => e.setPieceWait(wait));
+        }}
       />
     </div>
   </div>

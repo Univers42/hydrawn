@@ -830,3 +830,106 @@ describe("the tools as a set", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe("add_scenes", () => {
+  const whole = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
+    ...stored(id, { x: 10 }),
+    ...more,
+  });
+  const scene = () => [
+    whole("one", { type: "frame", scene: { step: 2, enter: "cut", pen: "right" } }),
+    whole("card", { frameId: "one", enter: { kind: "wipe", from: "top" } }),
+  ];
+
+  it("places a document whole, as one step, and brings it into view", async () => {
+    const board = new FakeBoard();
+    const answer = dataOf(await runTool(board, "add_scenes", { elements: scene() }));
+    expect(board.log).toEqual(["insert:2"]);
+    expect(board.insertedAt).toEqual([{ x: 1800, y: 2600 }]);
+    expect(board.revealed).toBe(1);
+    expect(board.elements[0]!.scene).toEqual({ step: 2, enter: "cut", pen: "right" });
+    // And it is read back as it is played, for the next call to change.
+    expect(answer.added).toMatchObject([
+      { type: "frame", scene: { step: 2, enter: "cut", pen: "right" } },
+      { enter: { kind: "wipe", from: "top" } },
+    ]);
+  });
+
+  it("refuses what the contract would quietly drop, by its name", async () => {
+    const board = new FakeBoard();
+    const refusals: [unknown[], RegExp][] = [
+      [[whole("a", { entrance: { kind: "cut" } })], /elements\[0\]\.entrance is a field/],
+      [[whole("a", { enter: { kind: "cut", form: "top" } })], /elements\[0\]\.enter\.form/],
+      [[whole("a", { enter: { kind: "zoom" } })], /elements\[0\]\.enter\.kind/],
+      [[whole("a", { width: undefined })], /elements\[0\]\.width/],
+      [[whole("a", { type: "image" })], /type must be one of/],
+      [[whole("a", { drawPlan: "p1:AAAA" })], /drawPlan is not yours/],
+      [[whole("a", { type: "frame", sound: "data:audio/webm;base64,AA" })], /sound is not yours/],
+      [
+        [whole("a", { type: "frame", scene: { voice: { id: "t1", ms: 900 } } })],
+        /elements\[0\]\.scene\.voice is not yours to write/,
+      ],
+      [[whole("a", { frameId: "nowhere" })], /frameId names no frame/],
+      [[whole("a", { joint: { x: 0, y: 0, to: "b" } })], /joint\.to names nothing/],
+      [[whole("a"), whole("a")], /same id/],
+      [[], /at least one/],
+    ];
+    for (const [elements, why] of refusals) {
+      const result = await runTool(board, "add_scenes", { elements });
+      expect(result.ok, String(why)).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(why);
+    }
+    expect(board.log, "nothing was drawn").toEqual([]);
+  });
+
+  it("warns of a thing that enters in no scene, and waits for a busy person", async () => {
+    const board = new FakeBoard();
+    const loose = { elements: [whole("a", { enter: { kind: "pop" } })] };
+    expect(dataOf(await runTool(board, "add_scenes", loose)).warnings).toEqual([
+      expect.stringMatching(/elements\[0\] is in no frame/),
+    ]);
+    board.isBusy = true;
+    expect((await runTool(board, "add_scenes", loose)).ok).toBe(false);
+  });
+});
+
+describe("animate_elements", () => {
+  it("hands the engine every entrance and scene at once, in its own words", async () => {
+    const board = new FakeBoard();
+    board.elements = [stored("card"), stored("one", { type: "frame" })];
+    const edits = [
+      { id: "card", enter: { kind: "wipe", from: "round", speed: "slow", stay: null } },
+      { id: "one", scene: { step: 0, enter: "cut", hold: 300, transition: "cut", pen: "none" } },
+      { id: "gone", enter: { kind: "cut", stay: 800, with: true, order: "down" } },
+    ];
+    const answer = dataOf(await runTool(board, "animate_elements", { edits }));
+    expect(board.edits).toEqual([
+      [{ ...edits[0]!, enter: { ...edits[0]!.enter, stay: -1 } }, edits[1], edits[2]],
+    ]);
+    expect(answer.edited).toEqual(["card", "one"]);
+    expect(answer.skipped).toEqual(["gone"]);
+  });
+
+  it("refuses a word, a number or a field that is not one of its own", async () => {
+    const board = new FakeBoard();
+    board.elements = [stored("card")];
+    const bad: [Record<string, unknown>, RegExp][] = [
+      [{ id: "card" }, /changes nothing/],
+      [{ id: "card", enter: {} }, /enter changes nothing/],
+      [{ id: "card", enter: { kind: "zoom" } }, /enter\.kind must be one of draw, /],
+      [{ id: "card", enter: { with: 1 } }, /enter\.with must be true or false/],
+      [{ id: "card", enter: { stay: -1 } }, /enter\.stay must be a whole number/],
+      [{ id: "card", scene: { step: 13 } }, /scene\.step must be a whole number from 0 to 12/],
+      [{ id: "card", scene: { voice: {} } }, /does not take: voice/],
+      [{ id: "card", scene: { constructor: {} } }, /does not take: constructor/],
+      [{ enter: { kind: "cut" } }, /id must be a string/],
+      [{ id: "card", x: 3 }, /does not take: x/],
+    ];
+    for (const [edit, why] of bad) {
+      const result = await runTool(board, "animate_elements", { edits: [edit] });
+      expect(result.ok, String(why)).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(why);
+    }
+    expect(board.edits).toEqual([]);
+  });
+});

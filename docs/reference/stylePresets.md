@@ -9,7 +9,7 @@ command palette are both thin UI over it.
 
 The 8 fields `DrawElementStylePatch` always had — stroke colour, background colour, fill
 style, stroke width, stroke style, roughness, opacity, roundness — plus a font: family,
-size, horizontal alignment. Applying a preset reuses the engine's existing
+size, horizontal alignment, and how its letters are drawn (weight, spacing, width). Applying a preset reuses the engine's existing
 `apply_style`/`engine.applyStyle` path rather than adding a second one. That function
 already does exactly what a preset needs: with a selection, it restyles it (and the
 labels it carries) as **one step of undo** and sets the _next_ element's style too; with
@@ -17,6 +17,10 @@ nothing selected, it only does the latter (`selection_style.rs`'s own doc commen
 font is laid out again the same way `set_font_size`/`set_font_family`/`set_text_align`
 do, reusing that relayout write rather than a second one (`apply_style_font`,
 `selection_style.rs`).
+
+**A preset's width and size of text are names** (`presetPatch`): 2 is M, which in a scene is 6 px
+of the video, as the M button's is (`dynamic-size.md` › Inside a scene). One saved from a thing in
+a scene is saved as what it would be on the board.
 
 ## The default is not a preset
 

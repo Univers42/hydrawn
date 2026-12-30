@@ -43,3 +43,171 @@ export function takeFocus(into?: HTMLElement | null): () => void {
     else giveKeysBack(root);
   };
 }
+
+/** The panel, on every form: the desktop's, a tablet's popover and a phone's sheet. */
+const PANEL = ".draw-panel";
+
+/**
+ * What answers its own Enter and Escape, inside the panel: the colour picker, the font
+ * picker and the board tab, each marked with the attribute. Not "anything with a
+ * `role="dialog"`": on a tablet every row of the panel is inside a popover that is one,
+ * and on a phone inside a sheet that is one.
+ */
+const OWN_KEYS = "[data-own-keys]";
+
+/** What a field was when she entered it, and what it has said to its rows since. */
+interface Entry {
+  value: string;
+  /** It has fired `input`: a row that shows a value while it is typed has shown one. */
+  tried: boolean;
+  /** It has fired `change`: its value has been written — the arrow keys do at each press. */
+  written: boolean;
+}
+
+const entries = new WeakMap<HTMLInputElement, Entry>();
+
+/** `target` as a field of the panel something is typed in, or `null`. */
+function typedField(target: unknown): HTMLInputElement | null {
+  const field = target as HTMLInputElement | null;
+  if (field?.tagName !== "INPUT" || (field.type !== "number" && field.type !== "text")) return null;
+  return field.closest(PANEL) && !field.closest(OWN_KEYS) ? field : null;
+}
+
+/** `target` as a slider of the panel, or `null`. */
+function slider(target: unknown): HTMLInputElement | null {
+  const field = target as HTMLInputElement | null;
+  if (field?.tagName !== "INPUT" || field.type !== "range") return null;
+  return field.closest(PANEL) && !field.closest(OWN_KEYS) ? field : null;
+}
+
+/**
+ * The last thing she did was let go of a slider. The next press on the board is then the one
+ * she makes to be done with it, as a press that leaves a field is (`pressedAway`).
+ */
+let letGo = false;
+
+/**
+ * A press on a slider of the panel: when it is let go, the keys go back to the board. A
+ * slider keeps the focus a press gave it, and there Ctrl+Z, Delete and the arrows did
+ * nothing to the drawing she had just changed. One she had come to by Tab keeps it: she is
+ * working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
+ *
+ * Heard on the window, which hears a release wherever it lands, and a moment later: the
+ * browser fires the slider's `change` after the release, and that writes the value.
+ */
+export function sliderPressed(
+  event: Pick<Event, "target">,
+  root: Parameters<typeof giveKeysBack>[0] & { activeElement: Element | null },
+): void {
+  const pressed = slider(event.target);
+  if (!pressed) return;
+  const tabbedTo = root.activeElement === pressed;
+  const released = (): void => {
+    window.removeEventListener("pointerup", released, true);
+    window.removeEventListener("pointercancel", released, true);
+    letGo = true;
+    if (!tabbedTo) setTimeout(() => giveKeysBack(root));
+  };
+  window.addEventListener("pointerup", released, true);
+  window.addEventListener("pointercancel", released, true);
+}
+
+/** The focus has come to `target`: what the field holds now is what Escape puts back. */
+export function fieldEntered(target: unknown): void {
+  const field = typedField(target);
+  if (field) entries.set(field, { value: field.value, tried: false, written: false });
+}
+
+/** A field has told its row something, by an `input` or a `change`. */
+export function fieldSpoke(event: Pick<Event, "type" | "target">): void {
+  const entry = entries.get(event.target as HTMLInputElement);
+  if (!entry) return;
+  if (event.type === "input") entry.tried = true;
+  else entry.written = true;
+}
+
+/**
+ * Puts back the value the field had when she entered it, through its own handlers and only
+ * as far as it had gone: a row that was shown a value is shown the old one, and one that
+ * wrote a value writes the old one. What only was typed is only untyped — writing the
+ * value a field *showed* could write down one nobody had chosen (a scene's stay, worked
+ * out from its words).
+ */
+function putBack(field: HTMLInputElement): void {
+  const entry = entries.get(field);
+  if (!entry || (field.value === entry.value && !entry.tried && !entry.written)) return;
+  const { value, tried, written } = entry;
+  field.value = value;
+  if (tried) field.dispatchEvent(new Event("input", { bubbles: true }));
+  if (written) field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** Leaves the field, which is what takes a changed value: `change` fires on the way out. */
+function leave(field: HTMLInputElement): void {
+  const root = rootOf(field);
+  field.blur();
+  giveKeysBack(root);
+}
+
+/**
+ * Enter and Escape in one of the panel's typed fields — a font size, an angle, a scene's
+ * "Stays for", an act's "After" — leave it and give the keys back to the board, the
+ * selection as it was. Says whether it was one of these fields.
+ *
+ * Enter takes the value, as the oracle's number fields do (`handleInputValue(…);
+ * app.focusContainer()`, `Stats/DragInput.tsx@1118751f:372-380`). Escape puts back the one
+ * the field had when she entered it: it means "never mind" everywhere else, and must not
+ * write a number she was backing out of.
+ *
+ * Left in the field, every chord after a typed value was typing: Ctrl+A selected its
+ * digits and Ctrl+G went nowhere. And nothing in the panel took the focus away again — a
+ * press on a panel button is deliberately not a focus — so the only way back was a click
+ * on the board, which changes the selection the field was about.
+ */
+export function fieldDone(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "isComposing" | "target" | "preventDefault" | "stopPropagation"
+  >,
+): boolean {
+  letGo = false;
+  if ((event.key !== "Enter" && event.key !== "Escape") || event.isComposing) return false;
+  const field = typedField(event.target);
+  if (!field) return false;
+  // The key is done with: not the popover's, which Escape shuts, nor the board's, which
+  // the focus has just gone to.
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "Escape") putBack(field);
+  leave(field);
+  return true;
+}
+
+/**
+ * A press somewhere else while something is typed in a field of the panel takes the value
+ * first. Heard twice, and acted on once:
+ *
+ * - **outside the panel, as the press lands** (`pointerdown`). The browser moves the focus
+ *   only after the press has been heard, and by then the board has selected what was
+ *   pressed: the value was written on that;
+ * - **on a button of the panel, as it is clicked** (`click`, before the button's own). A
+ *   press there is on purpose not a focus, so the button did its work without the value
+ *   beside it. Not sooner: a value taken as the finger goes down can add a row above the
+ *   button, which then comes up under something else, and the click is nobody's.
+ *
+ * Says whether it is a press outside the panel made to be done with a field or a slider of
+ * it: with the pen in hand it is no tap, and leaves no dot (`closingPress.ts`).
+ */
+export function pressedAway(
+  event: Pick<Event, "type" | "target">,
+  root: { activeElement: Element | null },
+): boolean {
+  const field = typedField(root.activeElement);
+  const target = event.target as Element | null;
+  const inPanel = Boolean(target?.closest?.(PANEL));
+  const click = event.type === "click";
+  const done = !inPanel && !click && (field !== null || letGo);
+  if (!click) letGo = false;
+  if (field && target !== field && inPanel === click) leave(field);
+  return done;
+}

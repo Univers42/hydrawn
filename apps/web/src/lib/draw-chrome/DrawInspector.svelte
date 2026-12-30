@@ -38,11 +38,17 @@
   import Icon from "./Icon.svelte";
   import { HISTORY_WORDS } from "./historyWords.ts";
   import InspectorRow from "./InspectorRow.svelte";
+  import { numberField, readNumber } from "./numberField.ts";
   import InspectorColorPicker from "./InspectorColorPicker.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
+  import FontSizeRow from "./FontSizeRow.svelte";
+  import LetteringRows from "./LetteringRows.svelte";
+  import WidthRow from "./WidthRow.svelte";
+  import PenRows from "./PenRows.svelte";
+  import AngleRow from "./AngleRow.svelte";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
@@ -57,7 +63,6 @@
     FIGURE_RATIO_RANGE,
     FIGURE_SIDES_RANGE,
     FILL_STYLES,
-    FONT_SIZES,
     SLOPPINESS,
     STROKE_STYLES,
     TEXT_ALIGNS,
@@ -68,9 +73,8 @@
     textWrap,
     type TextWrap,
     type ThemeMode,
-    WIDTHS,
   } from "./inspector.ts";
-  import { loadFontFamily, readFontSize } from "./fonts.ts";
+  import { loadFontFamily } from "./fonts.ts";
   import { mostUsedCustomColors, type ColorKind } from "./colors.ts";
   import type { ShapeActions } from "./shapeActions.ts";
   import { zOrderShortcut } from "./shortcuts.ts";
@@ -107,6 +111,7 @@
     tabs = ["selection"],
     side = "left",
     boardRoll,
+    onSmoothing,
     collapsed = [],
     onToggleSection = () => {},
     onTab = () => {},
@@ -122,6 +127,7 @@
     onRecordMicrophone = () => {},
     onRecordingDownload = () => {},
     onRecordingRemove = () => {},
+    onRecordingSeen = () => {},
     onPlayScenes,
     picking = null,
     onPick = () => {},
@@ -187,6 +193,8 @@
     side?: "left" | "right";
     /** How far the board tab was rolled, kept by the surface while it is away. */
     boardRoll?: BoardRoll | undefined;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: (smoothing: number) => void;
     /** The sections folded away, and the fold of one. */
     collapsed?: readonly PanelSectionId[];
     onToggleSection?: (section: PanelSectionId) => void;
@@ -207,6 +215,7 @@
     onRecordMicrophone?: (on: boolean) => void;
     onRecordingDownload?: (id: string) => void;
     onRecordingRemove?: (id: string) => void;
+    onRecordingSeen?: () => void;
     /**
      * Plays the board as a video: from the selected scene (`true`) or from the first.
      * Unset where there is nothing to play it with.
@@ -517,6 +526,7 @@
       id="panel-board"
       class="board"
       role="dialog"
+      data-own-keys
       aria-modal="false"
       aria-label="Board"
       tabindex="-1"
@@ -592,6 +602,7 @@
             onMicrophone={onRecordMicrophone}
             onDownload={onRecordingDownload}
             onRemove={onRecordingRemove}
+            onSeen={onRecordingSeen}
             {onRecordVideo}
             {download}
           />
@@ -728,15 +739,9 @@
           </InspectorRow>
         {/if}
         {#if can.strokeWidth}
-          <InspectorRow label="Width">
-            <InspectorSegmented
-              ariaLabel="Stroke width"
-              options={WIDTHS}
-              value={summary.strokeWidth}
-              onPick={(v) => onApply({ strokeWidth: Number(v) })}
-            />
-          </InspectorRow>
+          <WidthRow {summary} {onApply} {onPreview} />
         {/if}
+        <PenRows {summary} {can} {onApply} {onSmoothing} />
         {#if can.strokeStyle}
           <InspectorRow label="Stroke style">
             <InspectorSegmented
@@ -814,16 +819,14 @@
         {#if can.figureSides}
           <InspectorRow label="Sides">
             <input
-              type="number"
-              min={FIGURE_SIDES_RANGE.min}
-              max={FIGURE_SIDES_RANGE.max}
-              step={1}
+              type="text"
+              use:numberField={{ ...FIGURE_SIDES_RANGE, step: 1, shown: summary.figureSides ?? "" }}
               aria-label="Sides"
               placeholder="mixed"
               value={summary.figureSides ?? ""}
-              onchange={(e) => {
-                const sides = Number(e.currentTarget.value);
-                if (Number.isFinite(sides)) onApply({ figureSides: sides });
+              onchange={(event) => {
+                const sides = readNumber(event.currentTarget.value);
+                if (sides !== null) onApply({ figureSides: sides });
               }}
             />
           </InspectorRow>
@@ -864,33 +867,14 @@
               onPreview={(id) => void previewFont(id)}
             />
           </InspectorRow>
-          <InspectorRow label="Font size">
-            <div class="font-size">
-              <InspectorSegmented
-                ariaLabel="Font size"
-                options={FONT_SIZES}
-                value={summary.fontSize}
-                onPick={(v) => run((e) => e.setFontSize(Number(v)))}
-              />
-              <!--
-          Divergence: any size, typed. The oracle offers the four presets and the
-          Ctrl+Shift+< / > steps (`actionProperties.tsx@1118751f:999-1141`).
-        -->
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                step={1}
-                aria-label="Font size in pixels"
-                placeholder="mixed"
-                value={summary.fontSize ?? ""}
-                onchange={(event) => {
-                  const size = readFontSize(event.currentTarget.value);
-                  if (size !== null) run((e) => e.setFontSize(size));
-                }}
-              />
-            </div>
-          </InspectorRow>
+          <FontSizeRow {summary} {run} />
+        {/if}
+        <!-- Ours: how heavy the letters are, how far apart and how wide. -->
+        {#if can.text}
+          <LetteringRows {summary} {onApply} {onPreview} />
+        {/if}
+        {#if summary.angle !== null && engine}
+          <AngleRow angle={summary.angle} {run} />
         {/if}
         {#if can.text && can.textAlign}
           <InspectorRow label="Text align">
@@ -1427,22 +1411,6 @@
   .arrowheads {
     display: grid;
     gap: 4px;
-  }
-
-  .font-size {
-    display: grid;
-    gap: 4px;
-  }
-
-  .font-size input {
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--fg-strong);
-    font: inherit;
-    font-size: 12px;
   }
 
   .heads {

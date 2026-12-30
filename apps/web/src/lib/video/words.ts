@@ -9,12 +9,12 @@
  * read `VIDEO_WORDS`, which is the English until there is a switch.
  */
 
+import type { LengthFrom } from "@osionos/draw-engine/types";
 import { wordsFor } from "../draw-chrome/wordsFor.ts";
 
 type Shape = "landscape" | "vertical" | "square";
 type Split = "sentence" | "line";
 type Step = "script" | "look" | "pictures" | "voice" | "download";
-type From = "hold" | "voice" | "words" | "default" | "acts";
 
 export interface VideoWords {
   newVideo: {
@@ -79,7 +79,7 @@ export interface VideoWords {
     /** "1.2 s of 5.6 s". */
     at: (now: string, whole: string) => string;
     lasts: (length: string) => string;
-    from: Record<From, string>;
+    from: Record<LengthFrom, string>;
     /** Lets a typed hold go, by what the scene would then last. */
     letGo: Record<"voice" | "words", string>;
   };
@@ -164,6 +164,7 @@ export const VIDEO_WORDS_EN: VideoWords = {
       words: "from the words of its sentence",
       default: "its drawing, then a short pause",
       acts: "until everything in it has finished moving",
+      pen: "until the pen that draws it has gone",
     },
     letGo: { voice: "Go by its voice again", words: "Go by its words again" },
   },
@@ -242,6 +243,7 @@ export const VIDEO_WORDS_FR: VideoWords = {
       words: "d'après les mots de sa phrase",
       default: "son dessin, puis une courte pause",
       acts: "jusqu'à ce que tout ait fini d'y bouger",
+      pen: "jusqu'à ce que le feutre qui la dessine soit parti",
     },
     letGo: {
       voice: "Suivre de nouveau sa voix",

@@ -128,6 +128,22 @@ const element = {
   additionalProperties: false,
 } as const;
 
+/** The ways a thing comes in, in the order the panel lists them. */
+const entrances = [
+  "draw",
+  "fade",
+  "pop",
+  "none",
+  "build",
+  "drop",
+  "slide",
+  "grow",
+  "scratch",
+  "cut",
+  "pieces",
+  "wipe",
+] as const;
+
 export const TOOLS: readonly ToolDefinition[] = [
   {
     name: "read_guide",
@@ -258,6 +274,123 @@ export const TOOLS: readonly ToolDefinition[] = [
                 maxLength: MAX_TEXT_CHARS,
                 description:
                   "What a text says, or what a shape's label says, from now on. Empty removes it.",
+              },
+            },
+            required: ["id"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["edits"],
+      additionalProperties: false,
+    },
+    mutates: true,
+  },
+  {
+    name: "add_scenes",
+    title: "Draw something that moves",
+    description:
+      "Adds whole elements, frames included, as one undo step: scenes that are played, with how each thing enters, leaves, moves and acts, a rhythm, and the hand that draws. Read the part of read_guide called Drawings that move first: every element is written out in full, as its examples are, and nothing is laid out for you. The layout is kept and centred on `at` or in the middle of the person's view. Anything that enters or moves names the frame it is in as its `frameId`. For things already on the board, use animate_elements.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        elements: {
+          type: "array",
+          description:
+            "The `elements` of a whole document, in the order they are drawn: each frame before what is in it.",
+          items: {
+            type: "object",
+            properties: { id: { type: "string" }, type: { type: "string" } },
+            required: ["id", "type"],
+          },
+          minItems: 1,
+          maxItems: MAX_ELEMENTS_PER_CALL,
+        },
+        at: {
+          ...point,
+          description:
+            "Where the middle of it goes, in board coordinates. Omit to use the middle of the person's view.",
+        },
+      },
+      required: ["elements"],
+      additionalProperties: false,
+    },
+    mutates: true,
+  },
+  {
+    name: "animate_elements",
+    title: "Say how things come in and how a scene is played",
+    description:
+      "Changes how elements already on the board are played, by the ids get_board gave, all as one undo step. `enter`, on anything but a frame: how it comes in, and how long it stays. `scene`, on a frame: how that scene is played, and what the whole video is seen drawn with. Only what you give is changed. A thing in no frame is never played: get_board says which `frame` each is in. Says which ids it changed and which it had to leave.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        edits: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_ELEMENTS_PER_CALL,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              enter: {
+                type: "object",
+                properties: {
+                  kind: {
+                    enum: entrances,
+                    description:
+                      "draw: traced, a picture along its own lines. pieces: a group's parts, one at a beat — say it on the group's first element. cut: there, whole, at its turn. wipe: uncovered by one hard edge.",
+                  },
+                  speed: { enum: ["slow", "normal", "fast"] },
+                  with: {
+                    type: "boolean",
+                    description: "true: at the same time as the one before it.",
+                  },
+                  from: {
+                    enum: ["left", "right", "top", "bottom", "round"],
+                    description: "For a wipe: the side it is uncovered from.",
+                  },
+                  order: {
+                    enum: ["plan", "across", "down", "inward"],
+                    description:
+                      "For a picture that is drawn: as it comes, left to right, top to bottom, or outside in.",
+                  },
+                  stay: {
+                    type: ["integer", "null"],
+                    minimum: 0,
+                    description:
+                      "Milliseconds after it has arrived at which it is gone. null: it stays to the end.",
+                  },
+                },
+                additionalProperties: false,
+              },
+              scene: {
+                type: "object",
+                properties: {
+                  step: {
+                    type: "integer",
+                    minimum: 0,
+                    maximum: 12,
+                    description:
+                      "Its rhythm: pictures of the video to a step, at 30 a second. 2 or 3 is a cut-out film's; 0 is smooth.",
+                  },
+                  enter: {
+                    enum: entrances,
+                    description: "How everything in it comes in that does not say itself.",
+                  },
+                  hold: {
+                    type: "integer",
+                    minimum: 0,
+                    description: "Milliseconds it stays once everything has come in.",
+                  },
+                  transition: { enum: ["fly", "cut", "fade"] },
+                  pen: {
+                    enum: ["none", "pen", "right", "left"],
+                    description:
+                      "What the whole video is seen drawn with — a marker, or a right or left hand holding one. Said on one frame, it is every frame's.",
+                  },
+                },
+                additionalProperties: false,
               },
             },
             required: ["id"],

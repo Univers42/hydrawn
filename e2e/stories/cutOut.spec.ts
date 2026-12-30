@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import {
+  byName,
   clickElement,
   inkArea,
   openBoard,
@@ -131,8 +132,8 @@ test("through the panel alone: a group of seventeen comes in pieces and a title 
 
   // One click on a piece takes the whole drawing: it is one group.
   await clickElement(board, 1);
-  expect((await selection(page)).sort(), "the group, as one").toEqual(
-    PIECES.map((piece) => piece.id).sort(),
+  expect((await selection(page)).sort(byName), "the group, as one").toEqual(
+    PIECES.map((piece) => piece.id).sort(byName),
   );
   await pickWay(inspector(page), "enter", "pieces");
   await expect(way(inspector(page), "enter", "pieces")).toHaveAttribute("aria-checked", "true");
