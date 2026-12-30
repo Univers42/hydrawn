@@ -1,3 +1,4 @@
+import { FORMAT } from "@drawnosaurus/contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ASK_EVERY_MS,
@@ -192,6 +193,15 @@ describe("a peer's newer build", () => {
     expect(await heard).toBe(false);
     expect(await gate.hear()).toBe(false);
   });
+
+  it("is no longer vouched for by the site's last answer once the API has refused", async () => {
+    const { gate, answer } = gateAt(2, 2);
+    expect(await gate.hear()).toBe(true);
+    gate.close();
+    // Within the thirty seconds that answer would otherwise stand.
+    expect(await gate.hear()).toBe(false);
+    expect(answer.asked).toBe(1);
+  });
 });
 
 describe("what the person is told of a peer's newer build", () => {
@@ -246,6 +256,73 @@ describe("Reload that brings the same build back", () => {
       const gate = new ReloadGate({ own: 2, ask: () => Promise.resolve(site), storage: tab });
       await gate.check();
       expect(reloadedInVain(tab, 2), `site ${site}`).toBe(inVain);
+    }
+  });
+
+  /**
+   * A build that is not out yet has saved the board, and the API refuses this one's saves:
+   * the site serves this very build, so Reload brings it back however often it is pressed.
+   */
+  it("is remembered while the API is what stops the tab, though the site serves this build", async () => {
+    const tab = storage();
+    const opened = () => new ReloadGate({ own: 2, ask: () => Promise.resolve(2), storage: tab });
+    const first = opened();
+    first.close();
+    expect(reloadedInVain(tab, 2), "Reload was not pressed yet").toBe(false);
+    noteReload(tab, 2);
+    for (let reload = 1; reload <= 2; reload += 1) {
+      const gate = opened();
+      expect(await gate.hear(), "she goes on until a save is refused").toBe(true);
+      gate.close();
+      expect(reloadedInVain(tab, 2), `reload ${reload}`).toBe(true);
+      noteReload(tab, 2);
+    }
+  });
+
+  it("is forgotten, whoever stopped the tab, once the site has the newer build", async () => {
+    const tab = storage();
+    const at = (site: number) =>
+      new ReloadGate({ own: 2, ask: () => Promise.resolve(site), storage: tab });
+    at(2).close();
+    noteReload(tab, 2);
+    await at(3).check();
+    expect(reloadedInVain(tab, 2), "it is there: Reload brings it").toBe(false);
+    // The one that comes back is still the old one: a release spreading, as any other.
+    noteReload(tab, 2);
+    await at(3).check();
+    expect(reloadedInVain(tab, 2)).toBe(true);
+    // And the API's refusal is over with: the site alone is the judge again.
+    await at(2).check();
+    expect(reloadedInVain(tab, 2)).toBe(false);
+  });
+
+  it("is not forgotten by an answer that comes after the tab has stopped", async () => {
+    const tab = storage();
+    let answer: (site: number) => void = () => {};
+    const gate = new ReloadGate({
+      own: 2,
+      ask: () => new Promise((resolve) => (answer = resolve)),
+      storage: tab,
+    });
+    const asked = gate.check();
+    gate.close();
+    noteReload(tab, 2);
+    answer(2);
+    expect(await asked).toBe(false);
+    expect(reloadedInVain(tab, 2)).toBe(true);
+  });
+
+  it("is noted and forgotten in the tab's own storage, when nobody names another", async () => {
+    const tab = storage();
+    vi.stubGlobal("sessionStorage", tab);
+    try {
+      noteReload();
+      expect(reloadedInVain()).toBe(true);
+      // As the route makes it (`routes/boards/[slug]/+page.svelte`).
+      await new ReloadGate({ ask: () => Promise.resolve(FORMAT) }).check();
+      expect(reloadedInVain()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

@@ -55,6 +55,8 @@ export async function siteFormat(
 
 /** Where a tab remembers, across the reload, which build Reload was pressed on. */
 const RELOADED_KEY = "hydrawn:reloaded-at";
+/** And which build the API has refused a save of, since the site last had a newer one. */
+const REFUSED_KEY = "hydrawn:refused-at";
 
 /** The tab's own storage, which may be blocked: then a reload is simply not remembered. */
 function tabStorage(): Storage | null {
@@ -65,13 +67,33 @@ function tabStorage(): Storage | null {
   }
 }
 
-/** Reload is being pressed, on the build that writes `own`. */
-export function noteReload(storage: Storage | null = tabStorage(), own = FORMAT): void {
+function note(storage: Storage | null, key: string, own: number): void {
   try {
-    storage?.setItem(RELOADED_KEY, String(own));
+    storage?.setItem(key, String(own));
   } catch {
     // Full: as if blocked.
   }
+}
+
+function noted(storage: Storage | null, key: string, own: number): boolean {
+  try {
+    return storage?.getItem(key) === String(own);
+  } catch {
+    return false;
+  }
+}
+
+function forget(storage: Storage | null, key: string): void {
+  try {
+    storage?.removeItem(key);
+  } catch {
+    // Blocked: nothing was remembered.
+  }
+}
+
+/** Reload is being pressed, on the build that writes `own`. */
+export function noteReload(storage: Storage | null = tabStorage(), own = FORMAT): void {
+  note(storage, RELOADED_KEY, own);
 }
 
 /**
@@ -80,20 +102,20 @@ export function noteReload(storage: Storage | null = tabStorage(), own = FORMAT)
  * reload in the same words would read as a button that does nothing.
  */
 export function reloadedInVain(storage: Storage | null = tabStorage(), own = FORMAT): boolean {
-  try {
-    return storage?.getItem(RELOADED_KEY) === String(own);
-  } catch {
-    return false;
-  }
+  return noted(storage, RELOADED_KEY, own);
 }
 
-/** The site serves this build: whatever Reload brought back before, it was not in vain. */
-function forgetReload(storage: Storage | null): void {
-  try {
-    storage?.removeItem(RELOADED_KEY);
-  } catch {
-    // Blocked: nothing was remembered.
-  }
+/**
+ * The site has answered `site`: whether an earlier Reload still says anything of the next
+ * stop. After a stop the site caused, not once the site serves this build: that release was
+ * taken back, or never was. After one the API caused, that same answer is why Reload was in
+ * vain, and stays so until the site has a newer build to bring.
+ */
+function weighReload(storage: Storage | null, site: number, own: number): void {
+  const refused = noted(storage, REFUSED_KEY, own);
+  if (site > own !== refused) return;
+  forget(storage, RELOADED_KEY);
+  forget(storage, REFUSED_KEY);
 }
 
 export interface ReloadGateOptions {
@@ -101,7 +123,7 @@ export interface ReloadGateOptions {
   ask: () => Promise<number | null>;
   /** This build's number. */
   own?: number;
-  /** Where `noteReload` left its note; the tab's own, or a test's. */
+  /** Where the notes about Reload are kept; the tab's own, or a test's. */
   storage?: Storage | null;
 }
 
@@ -132,9 +154,14 @@ export class ReloadGate {
     return this.stopped;
   }
 
-  /** Someone with a right to know says this tab is behind: the site, or the API. */
+  /** The API has refused a save as an older build's: this tab is behind, whatever the site has. */
   close(): void {
     if (this.stopped) return;
+    note(this.storage, REFUSED_KEY, this.own);
+    this.stop();
+  }
+
+  private stop(): void {
     this.stopped = true;
     for (const listener of this.listeners) listener();
   }
@@ -147,10 +174,10 @@ export class ReloadGate {
     if (this.stopped) return Promise.resolve(false);
     this.asking ??= this.ask()
       .then((site) => {
-        if (site === null) return false;
-        if (site > this.own) this.close();
-        else forgetReload(this.storage);
-        // The API may have closed it while the site was asked.
+        // The API may have closed it while the site was asked: too late to weigh anything.
+        if (site === null || this.stopped) return false;
+        weighReload(this.storage, site, this.own);
+        if (site > this.own) this.stop();
         return !this.stopped;
       })
       .finally(() => {
