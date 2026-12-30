@@ -87,6 +87,7 @@ describe("a drawing never shared", () => {
     const { desk: d, card } = desk({ shared: false });
     d.open();
     await until("the code", () => card() === "open");
+    expect(card()).toBe("open");
   });
 });
 
