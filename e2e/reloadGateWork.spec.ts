@@ -21,6 +21,7 @@ import {
   FILE_MICROPHONE,
   fakeMicrophone,
   fakeMicrophoneArgs,
+  leastTakeMs,
   needsRecorder,
   sceneVoices,
 } from "./voice.ts";
@@ -99,7 +100,7 @@ test.describe("a voice being recorded for a scene", () => {
     await expect(reloadButton(page)).toBeEnabled({ timeout: 10_000 });
     const saved = (await patchedElements(page)).filter((element) => element.id === "one").at(-1);
     expect(saved?.sound, "Reload was offered with the take not saved").toMatch(/^data:audio\//);
-    expect(saved?.scene?.voice?.ms).toBeGreaterThan(900);
+    expect(saved?.scene?.voice?.ms).toBeGreaterThan(leastTakeMs(1));
     expect((await sceneVoices(page))[0]).toMatchObject({ frameId: "one", hasSound: true });
     await expect(behindNotice(page)).not.toContainText("voice");
   });

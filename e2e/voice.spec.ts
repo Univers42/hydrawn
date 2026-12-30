@@ -203,6 +203,29 @@ test("a voice is recorded on a scene in two presses, and the scene lasts as long
   expect(saved.scene.voice.env.length).toBeGreaterThan(100);
 });
 
+test("the end of a take is kept when the page was busy as Stop was pressed", async ({ page }) => {
+  test.skip(NO_RECORDER, WHY);
+  await twoScenes(page);
+  await openVoices(page);
+  await row(page, 1).getByRole("button", { name: "Record" }).click();
+  await expect(prompter(page).getByText("Recording 0:02")).toBeVisible({ timeout: 15_000 });
+  // A page that does nothing else for a second and a half, and then answers the press: the
+  // sound of that time waits its turn behind it. A heavy board does this for less long.
+  await prompter(page)
+    .getByRole("button", { name: "Stop and keep" })
+    .evaluate((stop: HTMLButtonElement) => {
+      const from = performance.now();
+      while (performance.now() - from < 1500);
+      stop.click();
+    });
+  await expect(row(page, 1).getByRole("button", { name: "Record again" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const [voice] = await voices(page);
+  expect(voice!.ms, "what was said while the page was busy").toBeGreaterThan(leastTakeMs(3.5));
+  expectTheTrack(await tonesOfSound(page, (await soundOf(page, "one"))!));
+});
+
 test("a scene's voice is heard with the scene, where the scene's clock is", async ({ page }) => {
   test.skip(NO_RECORDER, WHY);
   await twoScenes(page);

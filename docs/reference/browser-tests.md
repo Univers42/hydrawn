@@ -28,9 +28,9 @@ runner.
 - **A spec about where the camera lands** uses
   `page.emulateMedia({ reducedMotion: "reduce" })`, or `waitForCameraStable` /
   `waitForCameraLanded`. Without it the spec measures the animation, not the result.
-- **A take is shorter than its clock** — by up to a packet of 60 ms, and more on a busy machine.
-  Compare its length with `leastTakeMs(seconds)` (`e2e/voice.ts`), never with the seconds the
-  clock showed.
+- **A take is shorter than its clock** — the sound comes in packets of 60 ms, and the last one or
+  two are not in it. Compare its length with `leastTakeMs(seconds)` (`e2e/voice.ts`), never with
+  the seconds the clock showed.
 - **CI's fonts differ from the Docker image's** (`monospace` is wider on CI), so never assert
   on font-metric pixel values.
 

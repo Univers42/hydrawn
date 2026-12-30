@@ -12,7 +12,8 @@
  * take recorded in one plays in another — that it does, on real devices, is on the
  * checklist a person runs (`docs/reference/device-checklist.md`).
  *
- * Pure and injected: the recorder class and the clock come from outside.
+ * Pure and injected: the recorder class, the clock and the wait for the page's next turn
+ * come from outside.
  */
 
 /** A format worth asking the recorder for. */
@@ -91,7 +92,14 @@ export class VoiceRecorder {
     startedAt: number;
   } | null = null;
 
-  constructor(private readonly deps: { Recorder: VoiceRecorderConstructor; now: () => number }) {}
+  constructor(
+    private readonly deps: {
+      Recorder: VoiceRecorderConstructor;
+      now: () => number;
+      /** Resolves once what was already waiting for the page's thread has had its turn. */
+      nextTurn: () => Promise<void>;
+    },
+  ) {}
 
   get recording(): boolean {
     return this.active !== null;
@@ -127,10 +135,19 @@ export class VoiceRecorder {
     recorder.start(CHUNK_MS);
   }
 
-  /** Ends the take and resolves with its file — `null` when there was none to end. */
-  stop(): Promise<Blob | null> {
+  /**
+   * Ends the take and resolves with its file — `null` when there was none to end, or it was
+   * cancelled or failed meanwhile.
+   *
+   * A turn of the page's thread is given up first. The sound is encoded on another thread and
+   * handed to this one packet by packet, and Chromium's `stop()` throws away the packets still
+   * waiting: a page busy for half a second as she pressed Stop lost the last half second said.
+   */
+  async stop(): Promise<Blob | null> {
     const active = this.active;
-    if (!active) return Promise.resolve(null);
+    if (!active) return null;
+    await this.deps.nextTurn();
+    if (this.active !== active) return null;
     return new Promise((resolve) => {
       active.recorder.onstop = () => {
         this.release();

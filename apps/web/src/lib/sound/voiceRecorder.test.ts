@@ -44,6 +44,8 @@ function fakeStream(): MediaStream & { stopped: number } {
   return stream as unknown as MediaStream & { stopped: number };
 }
 
+const nextTurn = (): Promise<void> => Promise.resolve();
+
 describe("pickVoiceType", () => {
   it("asks for Opus first, AAC where the browser records only that, and says when it cannot", () => {
     expect(pickVoiceType(() => true)?.mime).toBe("audio/webm;codecs=opus");
@@ -67,7 +69,7 @@ describe("VoiceRecorder", () => {
   it("records one channel of speech at 32 kbit/s and hands back the file", async () => {
     const { Fake, made } = fakeRecorder();
     let now = 1000;
-    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => now });
+    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => now, nextTurn });
     const stream = fakeStream();
     recorder.start(stream, VOICE_TYPES[0]!);
     expect(made[0]!.options).toEqual({
@@ -89,9 +91,35 @@ describe("VoiceRecorder", () => {
     expect(await recorder.stop()).toBeNull();
   });
 
+  it("lets in the sound still waiting for the page before it ends the take", async () => {
+    const { Fake, made } = fakeRecorder();
+    const recorder = new VoiceRecorder({
+      Recorder: Fake,
+      now: () => 0,
+      // The browser's packets, handed over once the page has a turn to take them.
+      nextTurn: async () => made[0]!.ondataavailable?.({ data: new Blob(["cd"]) }),
+    });
+    recorder.start(fakeStream(), VOICE_TYPES[0]!);
+    made[0]!.ondataavailable?.({ data: new Blob(["ab"]) });
+    const ending = recorder.stop();
+    expect(made[0]!.stopped, "stopped with sound still on its way").toBe(0);
+    expect(await (await ending)?.text()).toBe("abcd");
+    expect(made[0]!.stopped).toBe(1);
+  });
+
+  it("ends with nothing when the take is cancelled while its last sound is let in", async () => {
+    const { Fake, made } = fakeRecorder();
+    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0, nextTurn });
+    recorder.start(fakeStream(), VOICE_TYPES[0]!);
+    const ending = recorder.stop();
+    recorder.cancel();
+    expect(await ending).toBeNull();
+    expect(made[0]!.stopped, "stopped once, by the cancel").toBe(1);
+  });
+
   it("throws a cancelled take away and turns the microphone off", async () => {
     const { Fake, made } = fakeRecorder();
-    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0 });
+    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0, nextTurn });
     const stream = fakeStream();
     recorder.start(stream, VOICE_TYPES[0]!);
     made[0]!.ondataavailable?.({ data: new Blob(["ab"]) });
@@ -104,7 +132,7 @@ describe("VoiceRecorder", () => {
 
   it("turns the microphone off when the browser's recorder dies, and says so", () => {
     const { Fake, made } = fakeRecorder();
-    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0 });
+    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0, nextTurn });
     const stream = fakeStream();
     const failed: unknown[] = [];
     recorder.start(stream, VOICE_TYPES[0]!, (cause) => failed.push(cause));
@@ -120,7 +148,7 @@ describe("VoiceRecorder", () => {
         throw new Error("NotSupportedError");
       }
     }
-    const recorder = new VoiceRecorder({ Recorder: Refuses as never, now: () => 0 });
+    const recorder = new VoiceRecorder({ Recorder: Refuses as never, now: () => 0, nextTurn });
     const stream = fakeStream();
     expect(() => recorder.start(stream, VOICE_TYPES[0]!)).toThrow(/NotSupported/);
     expect(stream.stopped).toBe(1);
@@ -128,7 +156,7 @@ describe("VoiceRecorder", () => {
 
   it("records one take at a time", () => {
     const { Fake } = fakeRecorder();
-    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0 });
+    const recorder = new VoiceRecorder({ Recorder: Fake, now: () => 0, nextTurn });
     recorder.start(fakeStream(), VOICE_TYPES[0]!);
     expect(() => recorder.start(fakeStream(), VOICE_TYPES[0]!)).toThrow(/already recording/);
   });
