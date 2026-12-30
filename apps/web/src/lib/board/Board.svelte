@@ -704,7 +704,7 @@
         bind:this={surface}
         bind:presenting
         stopped={outOfReach}
-        onNewerPeer={() => gate?.close()}
+        onNewerPeer={gate && (() => gate.hear())}
         {scene}
         {title}
         {slug}

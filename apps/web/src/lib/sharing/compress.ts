@@ -8,9 +8,17 @@
  */
 
 async function pipe(bytes: Uint8Array, through: CompressionStream | DecompressionStream) {
-  // A copy, so the Blob owns an ArrayBuffer of its own whatever view it was handed.
-  const stream = new Blob([bytes.slice()]).stream().pipeThrough(through);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  // Not `new Blob([bytes]).stream()`: WebKit loads that from a `blob:` URL, which it refuses
+  // once the page is leaving, and that is when a shared drawing's last edit is written
+  // (`e2e/public/lastEdit.spec.ts`).
+  const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) {
+      // A copy, on an ArrayBuffer of its own whatever view it was handed.
+      controller.enqueue(bytes.slice());
+      controller.close();
+    },
+  });
+  return new Uint8Array(await new Response(source.pipeThrough(through)).arrayBuffer());
 }
 
 export const compress = (bytes: Uint8Array): Promise<Uint8Array> =>
