@@ -67,6 +67,12 @@ jobs:
           pnpm --filter @drawnosaurus/web build
           sh scripts/check-public-build.sh apps/web/build
 
+      # Before the deploy and not after it: the seconds that follow a release are the ones
+      # in which a page can be there before its files, and a minute spent installing
+      # browsers is a minute nobody was looking.
+      - name: Install the browsers the live site is opened in
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
       - name: Deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -78,3 +84,12 @@ jobs:
           fi
           cd packages/store
           npx -y wrangler@4.149.0 pages deploy --branch main --commit-hash "${GITHUB_SHA}"
+          echo "deployed=1" >> "$GITHUB_ENV"
+
+      # A release that built and deployed is not yet one that opens: a board that came up
+      # as "500 Internal Error" in one browser was green here (2026-12-30). This runs after
+      # the deploy and takes nothing back: a red step means a release that is live and does
+      # not open, and the script says what to do about it.
+      - name: The live site opens, in three browsers
+        if: env.deployed == '1'
+        run: node scripts/check-live-site.mjs https://hydrawn-app.pages.dev "$(git rev-parse --short HEAD)"

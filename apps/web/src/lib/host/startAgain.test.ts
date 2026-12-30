@@ -1,0 +1,137 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import {
+  COULD_NOT_OPEN,
+  MISSING_FILE,
+  isMissingFile,
+  saidOf,
+  startAgainIfMissing,
+} from "./startAgain.ts";
+
+/** What each browser throws when it is handed a page where it asked for a module. */
+const SAID = {
+  safari:
+    "'text/html' is not a valid JavaScript MIME type for module script 'https://example.test/_app/immutable/nodes/0.AQBW9PpW.js'.",
+  safariOffline: "Importing a module script failed.",
+  chromium:
+    "Failed to fetch dynamically imported module: https://example.test/_app/immutable/nodes/2.Dx1.js",
+  firefox:
+    "error loading dynamically imported module: https://example.test/_app/immutable/nodes/2.Dx1.js",
+  // Vite's, for the stylesheet of a page it fetches ahead of the page's module.
+  stylesheet: "Unable to preload CSS for /_app/immutable/assets/5.B1x.css",
+};
+
+const ARRIVING = "A new version is arriving. One moment…";
+const missing = (going = false, status = 500) => ({
+  error: new TypeError(SAID.safari),
+  status,
+  going,
+});
+
+describe("a file of the app that is not there yet", () => {
+  it("is known in every browser's own words", () => {
+    for (const [browser, message] of Object.entries(SAID)) {
+      expect(isMissingFile(new TypeError(message)), browser).toBe(true);
+      expect(isMissingFile(message), `${browser}, as a string`).toBe(true);
+    }
+  });
+
+  it("is not what a page of ours throws, nor nothing at all", () => {
+    for (const other of [
+      new Error("Not Found"),
+      new Error("already mutably borrowed"),
+      new TypeError("undefined is not an object (evaluating 'a.b')"),
+      undefined,
+      null,
+      { message: SAID.chromium },
+    ]) {
+      expect(isMissingFile(other)).toBe(false);
+    }
+  });
+
+  // "module" alone matched all three, and each was looked for six times as a new version.
+  it("is not an address with the word in it, nor a fault of ours in a file that is there", () => {
+    for (const other of [
+      // SvelteKit's, for an address that is no page of the app.
+      "Not found: /modules/42",
+      // Firefox and Chromium, for a file that imports a name its chunk does not export.
+      "The requested module 'https://example.test/_app/immutable/chunks/Ds.js' doesn't provide an export named: 'nope'",
+      "The requested module '../chunks/Ds.js' does not provide an export named 'nope'",
+    ]) {
+      expect(isMissingFile(new Error(other)), other).toBe(false);
+    }
+  });
+
+  it("is read by the page's own lines in the same words", () => {
+    const page = readFileSync(new URL("../../app.html", import.meta.url), "utf8");
+    expect(page).toContain(`/${MISSING_FILE.source}/${MISSING_FILE.flags}`);
+  });
+});
+
+describe("looking for it again", () => {
+  it("is asked of the page for a missing file, and only for that", () => {
+    const world = { hydrawnStartAgain: vi.fn(() => ARRIVING) };
+    expect(
+      startAgainIfMissing({ error: new Error("broken"), status: 500, going: true }, world),
+    ).toBeNull();
+    expect(world.hydrawnStartAgain).not.toHaveBeenCalled();
+    expect(startAgainIfMissing(missing(), world)).toBe(ARRIVING);
+    expect(world.hydrawnStartAgain).toHaveBeenCalledTimes(1);
+  });
+
+  // A link the pointer rests on is fetched ahead: only a page nobody is looking at yet, or
+  // one that was asked for, is worth a reload.
+  it("says whether the page was asked to go anywhere, which the page decides on", () => {
+    const world = { hydrawnStartAgain: vi.fn((anyway: boolean) => (anyway ? ARRIVING : "")) };
+    expect(startAgainIfMissing(missing(false), world)).toBeNull();
+    expect(world.hydrawnStartAgain).toHaveBeenLastCalledWith(false);
+    expect(startAgainIfMissing(missing(true), world)).toBe(ARRIVING);
+    expect(world.hydrawnStartAgain).toHaveBeenLastCalledWith(true);
+  });
+
+  it("is not asked for an address that is no page, whatever the error says", () => {
+    const world = { hydrawnStartAgain: vi.fn(() => ARRIVING) };
+    expect(startAgainIfMissing(missing(true, 404), world)).toBeNull();
+    expect(world.hydrawnStartAgain).not.toHaveBeenCalled();
+  });
+
+  it("is not asked with no network: a reload would take the page away", () => {
+    const world = { hydrawnStartAgain: vi.fn(() => ARRIVING), navigator: { onLine: false } };
+    expect(startAgainIfMissing(missing(true), world)).toBeNull();
+    expect(world.hydrawnStartAgain).not.toHaveBeenCalled();
+    expect(startAgainIfMissing(missing(true), { ...world, navigator: { onLine: true } })).toBe(
+      ARRIVING,
+    );
+  });
+
+  it("says no where the page cannot look again", () => {
+    expect(startAgainIfMissing(missing(), {})).toBeNull();
+    expect(startAgainIfMissing(missing(), undefined)).toBeNull();
+    expect(startAgainIfMissing(missing(), { hydrawnStartAgain: () => "" })).toBeNull();
+  });
+});
+
+describe("what a page that threw says", () => {
+  it("is the sentence shown while it looks again, and that is no error to log", () => {
+    const log = vi.fn();
+    expect(saidOf(missing(true), { hydrawnStartAgain: () => ARRIVING }, log)).toEqual({
+      message: ARRIVING,
+    });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("is that it could not open for anything else, and the error is logged", () => {
+    const log = vi.fn();
+    const error = new Error("already mutably borrowed");
+    const world = { hydrawnStartAgain: () => ARRIVING };
+    expect(saidOf({ error, status: 500, going: true }, world, log)).toEqual({
+      message: COULD_NOT_OPEN,
+    });
+    expect(log).toHaveBeenCalledWith(error);
+    // A missing file the page did not look for again is one too.
+    expect(saidOf(missing(false), { hydrawnStartAgain: () => "" }, log)).toEqual({
+      message: COULD_NOT_OPEN,
+    });
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+});
