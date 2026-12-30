@@ -4,8 +4,8 @@
 // what a browser sees around a release (docs/reference/architecture.md › "A page before its
 // files"). Run before the deploy (.github/workflows/deploy.yml).
 //
-//   node scripts/check-missed-files.mjs [build-dir]   (default apps/web/build)
-//   make check-missed-files                           (the same, in the Playwright image)
+//   node scripts/check-missed-files.mjs   (serves apps/web/build: `make build-public` first)
+//   make check-missed-files               (the same, in the Playwright image)
 //
 // It is not one of the browser specs because they run on Vite's dev server, which links no
 // stylesheet and serves every module under its own name: neither the missing stylesheet nor
@@ -13,10 +13,13 @@
 import { createServer } from "node:http";
 import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const { chromium, firefox, webkit } = createRequire(import.meta.url)("@playwright/test");
-const root = resolve(process.argv[2] ?? "apps/web/build");
+// The one build this repository makes, and no argument: a path taken from the command line or
+// from a request is a path somebody else chose.
+const root = fileURLToPath(new URL("../apps/web/build", import.meta.url));
 const ARRIVING = "A new version is arriving. One moment…";
 const STOPPED = "The app could not open. Reload the page in a minute.";
 const NEW_VERSION = "A new version of the app is out. Reload the page to use this.";
@@ -33,6 +36,16 @@ const TYPES = {
 };
 
 const index = await readFile(join(root, "index.html"), "utf8");
+/**
+ * Every file of the build by the address it is asked at, listed once from the folder itself:
+ * what a request names is looked up here and never joined to a path.
+ */
+const files = new Map();
+for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile()) continue;
+  const file = join(entry.parentPath, entry.name);
+  files.set(`/${relative(root, file).split(sep).join("/")}`, file);
+}
 /** The app's first file, and the stylesheets the document itself links. */
 const start = /entry\/start\.[^"]+\.js/.exec(index)?.[0].replace(/^/, "/_app/immutable/");
 if (!start) throw new Error(`${root}/index.html names no start of the app`);
@@ -72,12 +85,9 @@ const server = createServer(async (request, response) => {
   if (request.method === "GET") asked.push(isPage ? `page ${path}` : path);
   if (broken(path)) return request.socket.destroy();
   if (isPage || missed(path)) return answer(TYPES[".html"], index);
-  try {
-    const body = await readFile(join(root, normalize(path)));
-    return answer(TYPES[extname(path)] ?? "application/octet-stream", body);
-  } catch {
-    return answer(TYPES[".html"], index);
-  }
+  const file = files.get(path);
+  if (!file) return answer(TYPES[".html"], index);
+  return answer(TYPES[extname(file)] ?? "application/octet-stream", await readFile(file));
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${server.address().port}/`;

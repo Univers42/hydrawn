@@ -76,7 +76,7 @@ jobs:
       # On the build that is about to be served, and before it is: what a page does in the
       # seconds when some of its files are not there yet, or not any more.
       - name: A page that misses some of its files gets over it, in three browsers
-        run: node scripts/check-missed-files.mjs apps/web/build
+        run: node scripts/check-missed-files.mjs
 
       - name: Deploy to Cloudflare Pages
         env:
