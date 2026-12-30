@@ -4,7 +4,9 @@ import {
   MISSING_FILE,
   isMissingFile,
   reloadAfresh,
+  reloadIfAnswered,
   saidOf,
+  siteAnswers,
   startAgainIfMissing,
 } from "./startAgain.ts";
 
@@ -140,6 +142,28 @@ describe("Reload, where a part of the app was missed", () => {
     // The board in a host's page (`mountBoard`), whose page is not `app.html`.
     reloadAfresh({ location: world.location });
     expect(world.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the page, and says it did, when the site does not answer", async () => {
+    const page = { hydrawnReload: vi.fn(), location: { href: "https://example.test/gallery" } };
+    const dead = { ...page, fetch: () => Promise.reject(new TypeError("Load failed")) };
+    expect(await reloadIfAnswered(dead)).toBe(false);
+    expect(page.hydrawnReload).not.toHaveBeenCalled();
+    expect(await reloadIfAnswered({ ...page, fetch: () => Promise.resolve({}) })).toBe(true);
+    expect(page.hydrawnReload).toHaveBeenCalledTimes(1);
+  });
+
+  // A request on a dead network can hang for minutes, and somebody has pressed a button.
+  it("takes an answer that is ten seconds late for none", async () => {
+    vi.useFakeTimers();
+    try {
+      const location = { href: "https://example.test/" };
+      const answer = siteAnswers({ location, fetch: () => new Promise(() => {}) });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await answer).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

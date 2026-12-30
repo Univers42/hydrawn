@@ -24,6 +24,7 @@ import {
   say,
   type ToolResult,
 } from "@hydrawn/ai-link";
+import { isMissingFile } from "../host/startAgain.ts";
 import { sceneJson } from "../mermaid/importMermaid.ts";
 import { SkeletonError, skeletonToElements, type Skeleton } from "../mermaid/skeleton.ts";
 import type { AiBoard } from "./aiBoard.ts";
@@ -453,6 +454,10 @@ function addExactly(
   });
 }
 
+/** The converter's own file was missed: Mermaid never ran, and there is nothing to rewrite. */
+const NO_MERMAID =
+  "The part of the app that reads Mermaid could not be loaded, so nothing was drawn. The definition was not read: nothing is known to be wrong with it. The person may have to reload the page before add_mermaid works; add_elements works meanwhile.";
+
 async function addMermaid(board: AiBoard, args: Json): Promise<ToolResult> {
   const code = string(args.code, "code", MAX_MERMAID_CHARS);
   if (!code.trim()) throw new BadArgs("code must be a Mermaid definition");
@@ -462,6 +467,7 @@ async function addMermaid(board: AiBoard, args: Json): Promise<ToolResult> {
   try {
     elements = await board.mermaidToElements(code);
   } catch (error) {
+    if (isMissingFile(error)) return refusal(NO_MERMAID);
     const why = error instanceof Error ? error.message : String(error);
     return refusal(`Mermaid could not read the definition, so nothing was drawn. It said: ${why}`);
   }

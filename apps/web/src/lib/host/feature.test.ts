@@ -64,41 +64,104 @@ describe("a feature fetched when it is asked for", () => {
     );
     await expect(ask()).rejects.toThrow(CHROMIUM);
   });
+
+  // Each such copy is the whole parser again, evaluated and kept for the life of the page.
+  it("is asked for under another address no more once a copy came under other names", async () => {
+    const again = vi.fn(() => Promise.resolve({ bB: host }));
+    const load = vi.fn(nowhere as () => Promise<typeof host>);
+    const ask = feature(load, "startAiHost", again);
+    for (let press = 0; press < 3; press += 1) await expect(ask()).rejects.toThrow(CHROMIUM);
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(load, "its own address is, each time").toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("what is said of a feature that did not come", () => {
-  const world = (language: string, fetch = () => Promise.resolve({})) => ({
+  const answers = (type: string, status = 200) =>
+    vi.fn((_address: string, _how: object) =>
+      Promise.resolve({ status, headers: { get: () => type } }),
+    );
+  const world = (language: string, fetch = answers("text/html; charset=utf-8")) => ({
     navigator: { onLine: true, language },
     location: { href: "https://example.test/boards/abc" },
     fetch,
   });
+  const COULD_NOT = "This part could not load. Reload the page to use it.";
 
-  it("is that there is a new version, with a button to load it, in the browser's language", async () => {
+  it("is that there is a new version where the file is gone, in the browser's language", async () => {
     for (const said of [CHROMIUM, SAFARI, FIREFOX]) {
-      expect(await troubleWith(missed(said), world("en-GB"))).toEqual({
+      const site = world("en-GB");
+      expect(await troubleWith(missed(said), true, site)).toEqual({
         said: "A new version of the app is out. Reload the page to use this.",
+        missed: true,
         reload: "Reload",
       });
+      expect(site.fetch.mock.calls, "the file itself is what is asked for").toEqual([
+        [AT, expect.objectContaining({ method: "HEAD" })],
+      ]);
     }
-    expect(await troubleWith(missed(), world("fr-FR"))).toEqual({
+    // A host that has no page to give in a file's place.
+    expect(
+      (await troubleWith(missed(), true, world("en", answers("text/plain", 404)))).said,
+    ).toContain("A new version");
+    expect(await troubleWith(missed(), true, world("fr-FR"))).toEqual({
       said: "Une nouvelle version de l'application est sortie. Rechargez la page pour utiliser cette fonction.",
+      missed: true,
       reload: "Recharger",
     });
   });
 
-  it("is the error's own words for anything else, and no button", async () => {
-    expect(await troubleWith(new Error("Parse error on line 2"), world("fr"))).toEqual({
-      said: "Parse error on line 2",
+  // Chromium keeps a miss as long as the page lives, one made by a network that dropped too.
+  it("is nothing of a new version where the file is there: that a reload is needed, and no more", async () => {
+    const there = answers("text/javascript");
+    expect(await troubleWith(missed(), true, world("en", there))).toEqual({
+      said: COULD_NOT,
+      missed: true,
+      reload: "Reload",
+    });
+    expect((await troubleWith(missed(), true, world("fr", there))).said).toBe(
+      "Cette partie n'a pas pu se charger. Rechargez la page pour l'utiliser.",
+    );
+    // Safari's other sentence, which names no file: the site is asked for its page.
+    const site = world("en");
+    expect((await troubleWith(missed("Importing a module script failed."), true, site)).said).toBe(
+      COULD_NOT,
+    );
+    expect(site.fetch.mock.calls[0]![0]).toBe(site.location.href);
+  });
+
+  // A board in somebody else's page (`mountBoard`): the page is theirs to load again, with
+  // what else is on it, and the app that has a new version is not one they know.
+  it("offers no reload, and speaks of no app, in a page that is not ours", async () => {
+    expect(await troubleWith(missed(), false, world("en"))).toEqual({
+      said: COULD_NOT,
+      missed: true,
       reload: null,
     });
-    expect(await troubleWith("no", world("en"))).toEqual({ said: "no", reload: null });
+  });
+
+  it("is the error's own words for anything else, and no button", async () => {
+    expect(await troubleWith(new Error("Parse error on line 2"), true, world("fr"))).toEqual({
+      said: "Parse error on line 2",
+      missed: false,
+      reload: null,
+    });
+    expect(await troubleWith("no", true, world("en"))).toEqual({
+      said: "no",
+      missed: false,
+      reload: null,
+    });
   });
 
   // The browsers have one sentence for a file that is gone and for a network that is.
-  it("is nothing of a new version while the site does not answer", async () => {
-    const dead = world("en", () => Promise.reject(new TypeError("Load failed")));
-    expect(await troubleWith(missed(), dead)).toEqual({ said: CHROMIUM, reload: null });
+  it("is its own words too while the site does not answer", async () => {
+    const own = { said: CHROMIUM, missed: false, reload: null };
+    const dead = world(
+      "en",
+      vi.fn(() => Promise.reject(new TypeError("Load failed"))),
+    );
+    expect(await troubleWith(missed(), true, dead)).toEqual(own);
     const offline = { ...world("en"), navigator: { onLine: false, language: "en" } };
-    expect(await troubleWith(missed(), offline)).toEqual({ said: CHROMIUM, reload: null });
+    expect(await troubleWith(missed(), true, offline)).toEqual(own);
   });
 });

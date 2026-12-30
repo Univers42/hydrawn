@@ -168,15 +168,23 @@ something to know about it:
   she did last could not be saved;
 - the browser has no room for the recording: a **Download** button is beside Reload.
 
-Some parts of the app are fetched only when they are asked for: "Connect your AI", "Mermaid to
-diagram", a story. A new version that changes nothing of how a drawing is stored does not stop
-the tab, but it takes those parts of the old one off the site. Asked for then, they say so
-where she pressed: "A new version of the app is out. Reload the page to use this.", with a
-**Reload** button that saves first and loads the page after. If something could not be saved,
-the page stays and the sentence and the lines above are shown.
-
 If Reload brings the same old version back, the sentence says that the new one is not there
 yet and to try again in a minute.
+
+**A part of the app that does not load.** Some parts are fetched only when they are asked for:
+"Connect your AI", what reads Mermaid, a story. A new version that changes nothing of how a
+drawing is stored does not stop the tab, but it takes those parts of the old one off the site.
+Asked for then, they say so where she pressed: "A new version of the app is out. Reload the
+page to use this.", with a **Reload** button. Where the network dropped the file and the site
+has it, the words are "This part could not load. Reload the page to use it.", and the button is
+the same.
+
+That Reload stops the editing ("Editing has stopped, to reload the page."), saves, and loads
+the page after. A save that fails is tried again, and the page is loaded by itself once it
+lands. If something cannot be saved at all, the page stays with the matching line of the list
+above, and a Reload that is hers to press. What is in the box of "Draw with your AI" or of
+"Mermaid to diagram" is there when she opens it again. When the site does not answer, it says
+so and stops nothing: the board goes on, and the button can be pressed again.
 
 A tab finds out:
 

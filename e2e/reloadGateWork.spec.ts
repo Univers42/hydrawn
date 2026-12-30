@@ -364,6 +364,9 @@ test("big bytes the room was waiting for are not sent again after a final no", a
  */
 test.describe("Reload, pressed in a dialog whose file is gone", () => {
   const dialog = (page: Page) => page.getByRole("dialog", { name: "Mermaid to diagram" });
+  /** Not that the tab is older than the app: nobody has said so, and it may not be. */
+  const notice = (page: Page) =>
+    page.getByRole("alert").filter({ hasText: "Editing has stopped, to reload the page." });
 
   /** The dialog says so, and what is drawn next is not saved yet when Reload is pressed. */
   async function pressReload(page: Page): Promise<() => number> {
@@ -401,11 +404,30 @@ test.describe("Reload, pressed in a dialog whose file is gone", () => {
     });
     const loads = await pressReload(page);
     await expect(dialog(page)).toHaveCount(0);
-    await expect(behindNotice(page)).toContainText("Saving what you did…");
+    await expect(notice(page)).toContainText("Saving what you did…");
     await page.waitForTimeout(1_000);
     expect(loads(), "reloaded over a save still on its way").toBe(0);
     answer();
     await expect.poll(loads).toBe(1);
+    expect((await patchedElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
+  });
+
+  test("waits out a save that fails first, and loads the page by itself when one lands", async ({
+    page,
+  }) => {
+    await openBoard(page);
+    let down = true;
+    await page.route("**/v1/boards/*/elements", (route) =>
+      down
+        ? route.fulfill({ status: 503, json: { error: { code: "down", message: "no" } } })
+        : route.fallback(),
+    );
+    const loads = await pressReload(page);
+    await expect(notice(page)).toContainText("Your last changes are not saved yet. Trying again.");
+    await page.waitForTimeout(1_000);
+    expect(loads(), "reloaded over a save that failed").toBe(0);
+    down = false;
+    await expect.poll(loads, { timeout: 20_000 }).toBe(1);
     expect((await patchedElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
   });
 
@@ -415,9 +437,12 @@ test.describe("Reload, pressed in a dialog whose file is gone", () => {
       route.fulfill({ status: 422, json: { error: { code: "invalid", message: "no" } } }),
     );
     const loads = await pressReload(page);
-    await expect(behindNotice(page)).toContainText("Your last changes could not be saved.");
+    await expect(notice(page)).toContainText("Your last changes could not be saved.");
     await page.waitForTimeout(1_000);
     expect(loads(), "reloaded over what was not saved").toBe(0);
-    await expect(reloadButton(page), "and Reload is hers to press").toBeEnabled();
+    await expect(
+      notice(page).getByRole("button", { name: "Reload" }),
+      "and Reload is hers to press",
+    ).toBeEnabled();
   });
 });

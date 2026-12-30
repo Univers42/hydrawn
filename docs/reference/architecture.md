@@ -291,8 +291,10 @@ both and `app.html` says on `<html>` which is shown.
 A stylesheet that `index.html` links is looked for again too. Answered with the page, it is
 refused and nothing is thrown: the app came up working and without its look. WebKit and
 Firefox say `error` of such a link and Chromium says `load`, and in all three the sheet holds
-no rule, so that is what `app.html` reads once the document is parsed. A stylesheet linked
-later reloads nothing.
+no rule, so that is what `app.html` reads once the document is parsed. One whose connection
+broke is looked for too: Chromium and WebKit then refuse to have its rules read. The looks
+end as any do, but with the app shown: it works without its look, and a sentence in its place
+would keep a person from their drawings. A stylesheet linked later reloads nothing.
 
 The looks are counted in the tab, and what ends the count is time, not a page that opened:
 `/` has its bar on the page before the drawing it goes on to is asked for, so "something is
@@ -316,22 +318,32 @@ is a release that is live.
 is gone from the site in a tab left open across a release. The board is up, so nothing reloads
 by itself. `lib/host/feature.ts` carries the rule: a fetch that failed is never kept, so the
 next try asks again; and where it is a missed file and the site answers, the person is told
-where they pressed that a new version is out, with a Reload. On a board that Reload is
-`Board.svelte` › `reloadKept`: the tab stops as one that is behind the site does, and the page
-is loaded again once the last save is kept, or stays and says what was not. It asks for the
-files afresh first, as a look does and for the same reason. Any other failure is said in its
-own words. A new `import()` of a feature goes through `feature()`, and what catches it through
-`troubleWith()`.
+where they pressed, with a Reload (`draw-chrome/ReloadOffer.svelte`). That a new version is out
+is said only when the site, asked for the file, has it no more: a network that dropped misses
+files too, and Chromium and WebKit keep that miss after it is back. Any other failure is said
+in its own words. A new `import()` of a feature goes through `feature()`, and what catches it
+through `troubleWith()`.
+
+On a board that Reload is `Board.svelte` › `reloadKept`. It asks the site for itself first, and
+with no answer leaves the board as it was. Then the tab stops as one that is behind the site
+does, and the page is loaded again once the last save is kept: at once, or when a try after a
+failed one lands. A save that is refused for good keeps the page, which says so. The files are
+asked for afresh first, as for a look and for the same reason. The answer typed into "Draw with
+your AI" is kept over it in the tab (`ai/keptAnswer.ts`). A board in someone else's page
+(`mountBoard`) offers no Reload and speaks of no new version: the page has work of its own on
+it, which the board cannot hold a reload for. An AI that asked for a Mermaid diagram is told
+that its definition was not read (`ai/aiTools.ts`), and the person is told on the board.
 
 Asking again has a limit that is the browser's. Chromium keeps a miss by its address as long
 as the page lives, and WebKit does for a file fetched ahead, so `feature()` asks once more
 under another address. That gets back a feature with a file of its own name (the AI link, a
 story). It does not get back the built Mermaid parser, whose exports the bundler renamed and
 whose diagrams import it by its first address, nor a feature whose own imports were missed:
-there Reload is the only way, and it is what the sentence says.
+there Reload is the only way, and it is what the sentence says. A copy that came under other
+names is not asked for a second time.
 
 `scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet and the
-features on the built site, in three browsers, and the deploy job runs it before it deploys.
+features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
 The dev server the specs run on links no stylesheet and serves every module under its own
 name, so neither can be seen there.
 

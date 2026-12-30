@@ -26,8 +26,9 @@ describe("the words of a page that could not be shown", () => {
     }
   });
 
-  // No script of `error.html` runs: it holds the link in both, and `app.html` says which.
-  it("are what error.html holds, one of them shown", () => {
+  // No script of `error.html` runs: it holds the link in both, and `app.html` says which. That
+  // one alone is seen is `e2e/public/beforeItsFiles.spec.ts`'s.
+  it("are what error.html holds, and app.html knows French by the same pattern", () => {
     const page = source("../../error.html");
     for (const language of ["en", "fr"] as const) {
       expect(page).toContain(`<span lang="${language}">${ERROR_WORDS[language].again}</span>`);

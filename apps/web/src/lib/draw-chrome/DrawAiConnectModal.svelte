@@ -14,6 +14,7 @@
     type AiClientId,
   } from "./aiConnect.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ReloadOffer from "./ReloadOffer.svelte";
   import { copyText } from "./share.ts";
 
   /**
@@ -131,9 +132,8 @@
     </section>
     {#if trouble}
       <p class="ask" role="alert">
-        {#if trouble.reload}
-          {trouble.said}
-          <button type="button" class="quiet" onclick={host.reload}>{trouble.reload}</button>
+        {#if trouble.missed}
+          <ReloadOffer {trouble} reload={host.reload} />
         {:else}
           This part of the app could not load. Close this and open it to try again.
         {/if}

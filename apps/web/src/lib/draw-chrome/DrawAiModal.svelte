@@ -22,8 +22,11 @@
   import { TERMINAL_AGENTS, aiPrompt } from "../ai/prompt.ts";
   import { getBoardHost } from "../board/host.ts";
   import { readAiReply } from "../ai/reply.ts";
+  import { keepAnswer, takeAnswer } from "../ai/keptAnswer.ts";
   import { troubleWith, type Trouble } from "../host/feature.ts";
+  import { tabStorage } from "../reloadGate.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ReloadOffer from "./ReloadOffer.svelte";
 
   let {
     onInsert,
@@ -42,7 +45,7 @@
   const guideUrl = aiGuideHref ? new URL(aiGuideHref, location.href).href : null;
   const prompt = aiPrompt(guideUrl);
 
-  let answer = $state("");
+  let answer = $state(takeAnswer(tabStorage()));
   let elements = $state.raw<DrawElementDto[]>([]);
   let error = $state<Trouble | null>(null);
   let preview = $state.raw<DrawEngine | null>(null);
@@ -64,6 +67,16 @@
     }
   }
 
+  /** The host's Reload, which closes this dialog first: what is in the box is there after it. */
+  const reload = $derived(host.reload && (() => reloadWithAnswer(host.reload!)));
+
+  async function reloadWithAnswer(leave: () => Promise<boolean>): Promise<boolean> {
+    keepAnswer(tabStorage(), answer);
+    const left = await leave();
+    if (!left) takeAnswer(tabStorage());
+    return left;
+  }
+
   // Read once pasting settles; a result that arrives after a newer one started is dropped.
   let latest = 0;
   $effect(() => {
@@ -82,7 +95,7 @@
         elements = placed;
         error = null;
       } catch (cause) {
-        const trouble = await troubleWith(cause);
+        const trouble = await troubleWith(cause, host.reload !== undefined);
         if (run !== latest) return;
         elements = [];
         error = trouble;
@@ -99,6 +112,7 @@
     if (!preview.insertJson(sceneJson(elements))) {
       error = {
         said: "The board could not read these shapes. Ask the AI to follow the guide's format.",
+        missed: false,
         reload: null,
       };
       elements = [];
@@ -203,12 +217,7 @@
               onReady={(engine) => (preview = engine)}
             />
             {#if error}
-              <p class="error" role="alert">
-                {error.said}
-                {#if error.reload}
-                  <button type="button" onclick={host.reload}>{error.reload}</button>
-                {/if}
-              </p>
+              <p class="error" role="alert"><ReloadOffer trouble={error} {reload} /></p>
             {/if}
           </div>
         </div>
@@ -433,20 +442,6 @@
     border-top: 1px solid var(--line);
     max-height: 50%;
     overflow: auto;
-  }
-
-  /* The Reload beside a sentence that asks for one. */
-  .error button {
-    margin-left: 8px;
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--ink);
-    font:
-      600 13px system-ui,
-      sans-serif;
-    cursor: pointer;
   }
 
   .actions {

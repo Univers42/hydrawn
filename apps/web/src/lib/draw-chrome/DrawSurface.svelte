@@ -816,10 +816,9 @@
       try {
         return await mermaidToElements(code);
       } catch (error) {
-        const trouble = await troubleWith(error);
-        if (!trouble.reload) throw error;
-        offerReload(trouble);
-        throw new Error(trouble.said, { cause: error });
+        const trouble = await troubleWith(error, boardHost.reload !== undefined);
+        if (trouble.missed) offerReload(trouble);
+        throw error;
       }
     },
   };
@@ -884,8 +883,8 @@
     try {
       await step;
     } catch (error) {
-      aiTrouble = await troubleWith(error);
-      if (!aiTrouble.reload) console.error(error);
+      aiTrouble = await troubleWith(error, boardHost.reload !== undefined);
+      if (!aiTrouble.missed) console.error(error);
     }
   }
 
@@ -1672,9 +1671,18 @@
     imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
   }
 
-  /** A part of the app is gone from the site: said on the board, with the way to have it. */
-  function offerReload({ said, reload }: Trouble): void {
-    notify(said, reload === null ? undefined : { label: reload, run: boardHost.reload });
+  /** A part of the app did not load: said on the board, with the way to have it. */
+  function offerReload(trouble: Trouble): void {
+    const { reload } = boardHost;
+    if (trouble.reload === null || !reload) {
+      notify(trouble.said);
+      return;
+    }
+    const run = async (): Promise<void> => {
+      if (await reload()) return;
+      offerReload({ ...trouble, said: reloadWords(navigator.language).siteAway });
+    };
+    notify(trouble.said, { label: trouble.reload, run: () => void run() });
   }
 
   /** A show begins with nothing said over it: what was said was about drawing. */
@@ -2013,7 +2021,7 @@
    * that does not convert is pasted as the text it is: the oracle warns and falls through to
    * the same `addTextFromPaste` any other text reaches (`App.tsx@1118751f:4704-4708`), where
    * this used to re-paste the engine's internal buffer instead — never the definition. Said
-   * only when it is the converter that is gone from the site: nothing is wrong with the text.
+   * only when it is the converter that did not load: nothing is wrong with the text.
    */
   async function pasteMermaid(target: DrawEngine, text: string): Promise<void> {
     const at = lastPointer ?? viewportCentre();
@@ -2022,8 +2030,8 @@
       target.insertJson(sceneJson(await mermaidToElements(text)), world);
     } catch (error) {
       if (!target.pasteText(text, world)) target.pasteJson(null, world);
-      const trouble = await troubleWith(error);
-      if (trouble.reload) offerReload(trouble);
+      const trouble = await troubleWith(error, boardHost.reload !== undefined);
+      if (trouble.missed) offerReload(trouble);
     }
   }
 

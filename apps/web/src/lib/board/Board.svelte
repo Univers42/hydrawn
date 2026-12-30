@@ -19,7 +19,7 @@
   import DrawSurface from "../draw-chrome/DrawSurface.svelte";
   import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
   import { saveLine } from "../draw-chrome/status.ts";
-  import { reloadAfresh } from "../host/startAgain.ts";
+  import { reloadAfresh, siteAnswers, theWindow } from "../host/startAgain.ts";
   import type { ReloadGate } from "../reloadGate.ts";
   import { drawingSecret } from "../sharing/secret.ts";
   import { createShareSession } from "../sharing/shareSession.ts";
@@ -120,7 +120,9 @@
     get aiGuideHref() {
       return aiGuideHref;
     },
-    reload: reloadKept,
+    get reload() {
+      return gate && reloadKept;
+    },
   });
 
   /** The longest Reload waits for the last save, in a tab that is behind the site. */
@@ -454,18 +456,22 @@
 
   onMount(() => gate?.onBehind(stopEditing));
 
-  /** Reload was pressed over the board, and not yet on the notice. */
+  /** Reload was pressed over the board, where a part of the app did not load. */
   let leaving = $state(false);
+  let left = false;
 
   /**
-   * Reload, pressed where a part of the app is gone from the site: this tab is of an older
-   * version, so it stops as one that learned it from the site does, and the page is loaded
-   * again once the last save is kept. What could not be kept is said by the notice, and
-   * Reload is then hers to press on it.
+   * That Reload: the tab stops as one that is behind the site does, so that nothing is drawn
+   * after the last save, and the page is loaded again once that is kept, however many tries
+   * it takes. What cannot be kept is said by the notice, and Reload is then hers to press on
+   * it. With the site gone there would be no page to come back to, and the board goes on.
    */
-  function reloadKept(): void {
+  async function reloadKept(): Promise<boolean> {
+    // She may have left the board while the site was asked.
+    if (!(await siteAnswers(theWindow())) || destroyed) return false;
     leaving = true;
     stopEditing();
+    return true;
   }
 
   // Its Stop is out of reach with the rest, and a reload would lose the take.
@@ -480,10 +486,10 @@
 
   // After the effect above: a recording it has just begun to end is waited for.
   $effect(() => {
-    if (!leaving || !outOfReach || voiceKept) return;
+    if (!leaving || left || !outOfReach || voiceKept) return;
     const unkeptRecording = surface?.hasUnkeptRecording() ?? false;
     if (keeping || reloadLine({ status, keeping, unkeptRecording, lost }) !== null) return;
-    leaving = false;
+    left = true;
     reloadAfresh();
   });
 
@@ -770,6 +776,7 @@
   {#if outOfReach}
     <ReloadNotice
       {status}
+      {leaving}
       {keeping}
       unkeptRecording={surface?.hasUnkeptRecording() ?? false}
       {lost}

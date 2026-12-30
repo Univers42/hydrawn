@@ -20,6 +20,7 @@ const root = resolve(process.argv[2] ?? "apps/web/build");
 const ARRIVING = "A new version is arriving. One moment…";
 const STOPPED = "The app could not open. Reload the page in a minute.";
 const NEW_VERSION = "A new version of the app is out. Reload the page to use this.";
+const COULD_NOT = "This part could not load. Reload the page to use it.";
 const OPENS_MS = 30_000;
 const TYPES = {
   ".css": "text/css",
@@ -32,7 +33,9 @@ const TYPES = {
 };
 
 const index = await readFile(join(root, "index.html"), "utf8");
-/** The stylesheets the document itself links. */
+/** The app's first file, and the stylesheets the document itself links. */
+const start = /entry\/start\.[^"]+\.js/.exec(index)?.[0].replace(/^/, "/_app/immutable/");
+if (!start) throw new Error(`${root}/index.html names no start of the app`);
 const linked = [...index.matchAll(/<link href="([^"]+\.css)" rel="stylesheet">/g)].map((m) => m[1]);
 if (linked.length === 0) throw new Error(`${root}/index.html links no stylesheet`);
 
@@ -48,9 +51,11 @@ async function chunkWith(has) {
 }
 const aiHost = await chunkWith((code) => /export\{[^}]*\bas startAiHost\b/.test(code));
 const mermaid = await chunkWith((code) => /Syntax error in text/.test(code));
+const story = await chunkWith((code) => code.startsWith('const e="osidraw"'));
 
-/** Which files are answered with the page now, and every GET since the last `reset`. */
+/** Which files are answered with the page now, or not at all, and every GET of a check. */
 let missed = (_path) => false;
+let broken = (_path) => false;
 let asked = [];
 const documents = () => asked.filter((path) => path.startsWith("page ")).length;
 
@@ -65,6 +70,7 @@ const server = createServer(async (request, response) => {
   };
   const isPage = request.headers["sec-fetch-dest"] === "document";
   if (request.method === "GET") asked.push(isPage ? `page ${path}` : path);
+  if (broken(path)) return request.socket.destroy();
   if (isPage || missed(path)) return answer(TYPES[".html"], index);
   try {
     const body = await readFile(join(root, normalize(path)));
@@ -94,6 +100,20 @@ async function choose(page, item) {
 const inDialog = (page, name) =>
   page.getByRole("dialog").getByRole("button", { name, disabled: false });
 
+/** The page looks once more for a stylesheet it did not get, gets it, and opens with it. */
+async function looksOnceForItsStyles(page) {
+  await page.goto(url);
+  await said(page, ARRIVING);
+  await page.waitForFunction(
+    () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() !== "",
+    undefined,
+    { timeout: OPENS_MS },
+  );
+  await opened(page);
+  same("pages loaded", documents(), 2);
+  same("the sentence is gone", await page.getByText(ARRIVING).count(), 0);
+}
+
 /** What is checked, each in a browser context of its own. */
 const CHECKS = {
   "with every file there, it opens at once": async (page) => {
@@ -105,21 +125,36 @@ const CHECKS = {
   },
   "a stylesheet of the page's own that is missed is looked for again": async (page) => {
     missed = (path) => linked.includes(path) && documents() <= 1;
-    await page.goto(url);
-    await said(page, ARRIVING);
-    await page.waitForFunction(
-      () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() !== "",
-      undefined,
-      { timeout: OPENS_MS },
-    );
-    await opened(page);
-    same("pages loaded", documents(), 2);
+    await looksOnceForItsStyles(page);
     // Once by each load, and once afresh before the second.
     same("times it was asked for", asked.filter((path) => path === linked[0]).length, 3);
-    same("the sentence is gone", await page.getByText(ARRIVING).count(), 0);
   },
-  "one that never comes stops being looked for, and says so": async (page) => {
+  // Chromium and WebKit throw when the rules of such a sheet are read.
+  "so is one whose connection broke": async (page) => {
+    broken = (path) => linked.includes(path) && documents() <= 1;
+    await looksOnceForItsStyles(page);
+  },
+  "one that never comes stops being looked for, and the app is there without it": async (page) => {
     missed = (path) => linked.includes(path);
+    await page.addInitScript((last) => {
+      if (sessionStorage.getItem("hydrawn-start-again") === null) {
+        sessionStorage.setItem("hydrawn-start-again", last);
+      }
+    }, "5");
+    await page.goto(url);
+    await said(page, ARRIVING);
+    await opened(page);
+    await page.waitForTimeout(2500);
+    same("pages loaded", documents(), 2);
+    same("nothing is said over it", await page.getByText(STOPPED).count(), 0);
+    // And at the next load by hand, with the looks used up, there is nothing to wait for.
+    await page.reload();
+    await opened(page);
+    same("pages loaded", documents(), 3);
+  },
+  // The stylesheet is let go, and a script that is missed too must still be able to say so.
+  "one that never comes, and the app's start with it, ends in words": async (page) => {
+    missed = (path) => linked.includes(path) || path === start;
     await page.addInitScript(() => sessionStorage.setItem("hydrawn-start-again", "6"));
     await page.goto(url);
     await said(page, STOPPED);
@@ -167,13 +202,48 @@ const CHECKS = {
     await inDialog(page, /^Insert/).waitFor();
     same("pages loaded", documents(), 2);
   },
+  // The browser may keep the miss, and what it is asked again for has other names here
+  // (`lib/host/feature.ts`): nothing brings the parser back but a reload. Not a new version's.
+  "a network that dropped is no new version, and is asked over once": async (page, context) => {
+    await page.goto(url);
+    await opened(page);
+    await context.setOffline(true);
+    await choose(page, "Mermaid to diagram");
+    await page.getByRole("dialog").getByRole("alert").waitFor();
+    await context.setOffline(false);
+    asked = asked.filter((path) => path.startsWith("page "));
+    for (const node of ["B", "C", "D", "E"]) {
+      await page.getByRole("dialog").getByRole("textbox").fill(`flowchart TD\n A-->${node}`);
+      await page.waitForTimeout(1200);
+      same("called a new version", await page.getByText(NEW_VERSION).count(), 0);
+    }
+    await inDialog(page, /^Insert/)
+      .or(page.getByRole("dialog").getByText(COULD_NOT))
+      .waitFor();
+    // Asked for by its own address and by another one, or by its own alone.
+    const copies = asked.filter((path) => path === mermaid).length;
+    if (copies > 2) throw new Error(`the parser was fetched ${copies} times`);
+    same("pages loaded", documents(), 1);
+  },
+  "a missed story says so beside it, and opens once it is back": async (page) => {
+    await page.goto(`${url}gallery`);
+    const card = page.getByRole("button", { name: /Mia & Pip go around the world/ });
+    await card.waitFor({ timeout: OPENS_MS });
+    missed = (path) => path === story;
+    await card.click();
+    await said(page, NEW_VERSION);
+    missed = () => false;
+    await card.click();
+    await opened(page);
+    same("pages loaded", documents(), 1);
+  },
 };
 
 let failed = false;
 for (const [name, browser] of Object.entries({ chromium, firefox, webkit })) {
   const running = await browser.launch();
   for (const [what, check] of Object.entries(CHECKS)) {
-    missed = () => false;
+    missed = broken = () => false;
     asked = [];
     const context = await running.newContext({ locale: "en-US" });
     const page = await context.newPage();
@@ -181,7 +251,7 @@ for (const [name, browser] of Object.entries({ chromium, firefox, webkit })) {
     const thrown = [];
     page.on("pageerror", (error) => thrown.push(error.message.split("\n")[0]));
     try {
-      await check(page);
+      await check(page, context);
       if (thrown.length > 0) throw new Error(`the page threw: ${thrown.join(" | ")}`);
       console.log(`ok   ${name}: ${what}`);
     } catch (error) {

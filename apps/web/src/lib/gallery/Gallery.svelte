@@ -9,8 +9,9 @@
   import { chatStore } from "$lib/chat/boardChat.ts";
   import { takeStore } from "$lib/sound/boardVoice.ts";
   import { cardPicture } from "./cardPicture.ts";
-  import { troubleWith } from "$lib/host/feature.ts";
-  import { reloadAfresh } from "$lib/host/startAgain.ts";
+  import ReloadOffer from "$lib/draw-chrome/ReloadOffer.svelte";
+  import { troubleWith, type Trouble } from "$lib/host/feature.ts";
+  import { reloadIfAnswered } from "$lib/host/startAgain.ts";
   import { STORIES, type Story } from "$lib/stories/index.ts";
   import { openStory } from "$lib/stories/open.ts";
 
@@ -97,8 +98,8 @@
 
   /** The story being opened, while its file is fetched and its board made. */
   let opening = $state<string | null>(null);
-  /** The stories' file is gone from the site: said beside them, where she pressed. */
-  let storyGone = $state<{ said: string; reload: string } | null>(null);
+  /** A story's file did not load: said beside the stories, where she pressed. */
+  let storyGone = $state.raw<Trouble | null>(null);
 
   /**
    * Opens a story as a new drawing of its own and goes there. Never into a drawing that
@@ -113,8 +114,8 @@
       error = null;
       await goto(resolve("/boards/[slug]", { slug: board.slug }));
     } catch (cause) {
-      const { said, reload } = await troubleWith(cause);
-      if (reload) storyGone = { said, reload };
+      const trouble = await troubleWith(cause, true);
+      if (trouble.missed) storyGone = trouble;
       else error = `Could not open "${story.name}": ${describe(cause)}`;
     } finally {
       opening = null;
@@ -220,8 +221,7 @@
     </div>
     {#if storyGone}
       <div class="alert error" role="alert">
-        {storyGone.said}
-        <button type="button" onclick={() => reloadAfresh()}>{storyGone.reload}</button>
+        <ReloadOffer trouble={storyGone} reload={() => reloadIfAnswered()} />
       </div>
     {/if}
     <div class="grid">
@@ -305,10 +305,6 @@
     padding: 0.75rem 1rem;
     border-radius: var(--radius);
     margin-bottom: 1.5rem;
-  }
-  .alert.error button {
-    margin-left: 0.75rem;
-    font-weight: 600;
   }
   .empty-state {
     text-align: center;

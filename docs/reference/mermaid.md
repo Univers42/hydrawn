@@ -12,9 +12,9 @@ skeletons into our elements (`apps/web/src/lib/mermaid/skeleton.ts`).
   the main menu (`DrawMermaidModal.svelte`).
   - The preview redraws as you type.
   - A definition Mermaid cannot read shows the error, and Insert is disabled.
-  - The converter is fetched the first time it is needed. Where it is gone from the site, in
-    a tab left open across a release, the dialog says a new version is out and offers a
-    Reload (`architecture.md` › "A part of the app fetched when it is asked for").
+  - The converter is fetched the first time it is needed. Where it does not load — in a tab
+    left open across a release its file is gone — the dialog says so and offers a Reload
+    (`architecture.md` › "A part of the app fetched when it is asked for").
   - Insert, or Ctrl+Enter, places the diagram in the middle of the view, selected, with
     the camera fitted to it.
   - The dialog keeps the last definition in `localStorage`.
@@ -23,8 +23,8 @@ skeletons into our elements (`apps/web/src/lib/mermaid/skeleton.ts`).
   camera does not move (`App.tsx@1118751f:4686-4708`).
   - Text that only looks like a definition, such as "graph paper", falls back to the
     engine's ordinary paste.
-  - So does a definition whose converter is gone from the site, and the board says why, with
-    the same Reload.
+  - So does a definition whose converter does not load, and the board says why, with the same
+    Reload.
 - Both ways go through `engine.insertJson` (`engine/…/engine/clipboard.rs` › `place_json`).
   Either way, the whole diagram comes back with one undo.
 

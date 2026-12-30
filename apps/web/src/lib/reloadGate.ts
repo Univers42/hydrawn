@@ -49,7 +49,7 @@ export async function siteFormat(
 const RELOADED_KEY = "hydrawn:reloaded-at";
 
 /** The tab's own storage, which may be blocked: then a reload is simply not remembered. */
-function tabStorage(): Storage | null {
+export function tabStorage(): Storage | null {
   try {
     return globalThis.sessionStorage ?? null;
   } catch {

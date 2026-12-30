@@ -17,6 +17,7 @@
   import { mermaidToElements, sceneJson } from "../mermaid/importMermaid.ts";
   import { troubleWith, type Trouble } from "../host/feature.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ReloadOffer from "./ReloadOffer.svelte";
 
   let {
     onInsert,
@@ -83,7 +84,7 @@
         elements = converted;
         error = null;
       } catch (cause) {
-        const trouble = await troubleWith(cause);
+        const trouble = await troubleWith(cause, host.reload !== undefined);
         if (run !== latest) return;
         elements = [];
         error = trouble;
@@ -142,12 +143,7 @@
         <div class="preview" class:failed={error !== null}>
           <DrawCanvas ariaLabel="Mermaid preview" onReady={(engine) => (preview = engine)} />
           {#if error}
-            <p class="error" role="alert">
-              {error.said}
-              {#if error.reload}
-                <button type="button" onclick={host.reload}>{error.reload}</button>
-              {/if}
-            </p>
+            <p class="error" role="alert"><ReloadOffer trouble={error} reload={host.reload} /></p>
           {/if}
         </div>
       </div>
@@ -276,20 +272,6 @@
     border-top: 1px solid var(--line);
     max-height: 50%;
     overflow: auto;
-  }
-
-  /* The Reload beside a sentence that asks for one. */
-  .error button {
-    margin-left: 8px;
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--ink);
-    font:
-      600 13px system-ui,
-      sans-serif;
-    cursor: pointer;
   }
 
   .actions {
