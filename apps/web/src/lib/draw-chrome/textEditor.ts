@@ -30,13 +30,16 @@ export function editorBox(
   layout: TextEditLayout,
   canvas: { width: number; height: number },
 ): EditorBox {
-  const { zoom } = layout;
-  const width = layout.containerId
+  const { zoom, squeeze } = layout;
+  const shown = layout.containerId
     ? layout.width + 0.5
     : Math.min(layout.width, (canvas.width - 8 - layout.x) / zoom);
+  // The letters are drawn that many times as wide as the face has them, and the box with
+  // them: the field is the letters' own size, and the transform makes both the board's.
+  const width = shown / squeeze;
   const height = layout.height * 1.05;
   const maxHeight = (canvas.height - layout.y) / zoom;
-  const tx = (width * (zoom - 1)) / 2;
+  const tx = (width * (zoom * squeeze - 1)) / 2;
   const ty = (Math.min(height, maxHeight) * (zoom - 1)) / 2;
   const degrees = (180 * layout.angle) / Math.PI;
   return {
@@ -45,7 +48,32 @@ export function editorBox(
     width,
     height,
     maxHeight,
-    transform: `translate(${tx}px, ${ty}px) scale(${zoom}) rotate(${degrees}deg)`,
+    transform:
+      `translate(${tx}px, ${ty}px) scale(${zoom}) rotate(${degrees}deg)` +
+      (squeeze === 1 ? "" : ` scaleX(${squeeze})`),
+  };
+}
+
+/**
+ * How the letters are drawn, as the engine draws them: the weight its face is asked for,
+ * the stroke round them for one it has not got — under the fill, so half of it shows, as
+ * on the canvas, where it lies over — and the space after each. The engine gives each; a
+ * text with none of the three gives the field nothing to say.
+ *
+ * `room` is the air the stroke needs outside the letters' own box: a field cuts off what
+ * it holds at its edge, and the first letter's rim with it.
+ */
+export function letterStyle(layout: TextEditLayout): {
+  fontWeight: string | undefined;
+  letterSpacing: string | undefined;
+  stroke: string | undefined;
+  room: number;
+} {
+  return {
+    fontWeight: layout.fontWeight === undefined ? undefined : String(layout.fontWeight),
+    letterSpacing: layout.letterSpacing === 0 ? undefined : `${layout.letterSpacing}em`,
+    stroke: layout.thickening === 0 ? undefined : `${layout.thickening}px ${layout.color}`,
+    room: layout.thickening / 2,
   };
 }
 

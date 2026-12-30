@@ -385,12 +385,12 @@ be. The oracle's answer for a tablet is the column, and it is the same answer he
 | `CombinedShapeProperties` | one button        | fill, width, stroke style, edges, opacity  |
 | `CombinedArrowProperties` | one button        | the arrow's type and its heads             |
 | `changeFontFamily`        | one button        | the font list                              |
-| `CombinedTextProperties`  | one button        | size, alignment, vertical alignment        |
+| `CombinedTextProperties`  | one button        | size, letters (ours), alignment, wrap      |
 | — (ours)                  | one button        | Animate: entrance, joint, motion, acts     |
 | — (ours)                  | one button        | Scene: a frame's hold and how it gives way |
 | `duplicateSelection`      | one button        | —                                          |
 | `deleteSelectedElements`  | one button        | —                                          |
-| `CombinedExtraActions`    | one button        | layers, mirror, grouping, alignment        |
+| `CombinedExtraActions`    | one button        | angle, layers, mirror, grouping, alignment |
 
 The plan is `tabletActions.ts`, and the rows the popovers open are the phone's own
 (`ShapeActionRows.svelte`), so a property cannot behave one way on a phone and another

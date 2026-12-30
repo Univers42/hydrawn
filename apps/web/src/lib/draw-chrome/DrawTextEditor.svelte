@@ -18,6 +18,7 @@
     elementsClipboardText,
     indent,
     isWritable,
+    letterStyle,
     normalizeText,
     outdent,
     pressKeepsEditor,
@@ -68,6 +69,8 @@
       height: chrome?.clientHeight ?? window.innerHeight,
     });
   });
+
+  const letters = $derived(layout && letterStyle(layout));
 
   // A fixed-width free text shows the box it wraps in while it is typed, as the oracle's
   // interactive layer does for one that is not `autoResize` (`renderTextBox`,
@@ -241,6 +244,11 @@
   style:font-size={layout ? `${layout.fontSize}px` : undefined}
   style:font-family={layout ? engine.fontFamily(layout.fontFamily) : undefined}
   style:line-height={layout?.lineHeight}
+  style:font-weight={letters?.fontWeight}
+  style:letter-spacing={letters?.letterSpacing}
+  style:-webkit-text-stroke={letters?.stroke}
+  style:padding={letters?.room ? `${letters.room}px` : undefined}
+  style:margin={letters?.room ? `${-letters.room}px` : undefined}
   style:text-align={layout?.textAlign}
   style:color={layout?.color}
   style:opacity={layout?.opacity}
@@ -275,6 +283,9 @@
     white-space: pre;
     overflow-wrap: break-word;
     box-sizing: content-box;
+    /* Only told apart by a text whose letters are thickened. */
+    paint-order: stroke fill;
+    stroke-linejoin: round;
   }
 
   /* A label, or a text of fixed width: wrapped at its width, as the engine wraps it. */

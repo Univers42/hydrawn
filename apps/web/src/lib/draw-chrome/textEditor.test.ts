@@ -7,6 +7,7 @@ import {
   giveKeysBack,
   indent,
   isWritable,
+  letterStyle,
   normalizeText,
   outdent,
   pressKeepsEditor,
@@ -22,6 +23,9 @@ const layout = (partial: Partial<TextEditLayout> = {}): TextEditLayout => ({
   fontSize: 20,
   lineHeight: 1.25,
   fontFamily: 5,
+  thickening: 0,
+  letterSpacing: 0,
+  squeeze: 1,
   textAlign: "left",
   verticalAlign: "top",
   angle: 0,
@@ -60,6 +64,33 @@ describe("editorBox", () => {
     const box = editorBox(layout({ y: 780, height: 100, zoom: 2 }), canvas);
     expect(box.maxHeight).toBe(10);
     expect(box.transform).toBe("translate(40px, 5px) scale(2) rotate(0deg)");
+  });
+});
+
+describe("the letters in the editor", () => {
+  it("are the face's own size in a field that is drawn as wide as the board has them", () => {
+    // 80 wide on the board at half their width: 160 of the letters' own, scaled by a half
+    // about its middle, and moved back by the 40 its left edge came in.
+    const box = editorBox(layout({ squeeze: 0.5 }), canvas);
+    expect(box.width).toBe(160);
+    expect(box.transform).toBe("translate(-40px, 0px) scale(1) rotate(0deg) scaleX(0.5)");
+    const zoomed = editorBox(layout({ squeeze: 0.5, zoom: 2 }), canvas);
+    expect(zoomed.transform).toBe("translate(0px, 13.125px) scale(2) rotate(0deg) scaleX(0.5)");
+  });
+
+  it("say nothing for a text with none of the three, and what the engine gave otherwise", () => {
+    expect(letterStyle(layout())).toEqual({
+      fontWeight: undefined,
+      letterSpacing: undefined,
+      stroke: undefined,
+      room: 0,
+    });
+    expect(letterStyle(layout({ fontWeight: 700, letterSpacing: 0.04, thickening: 0.9 }))).toEqual({
+      fontWeight: "700",
+      letterSpacing: "0.04em",
+      stroke: "0.9px #1e1e1e",
+      room: 0.45,
+    });
   });
 });
 

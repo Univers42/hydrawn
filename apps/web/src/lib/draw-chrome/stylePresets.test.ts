@@ -73,6 +73,11 @@ describe("pickStyleFields", () => {
     expect(pickStyleFields({ fontFamily: 7 })).toEqual({ fontFamily: 7 });
   });
 
+  it("keeps how a text's letters are drawn", () => {
+    const letters = { fontWeight: 700, letterSpacing: 0.04, squeeze: 0.9 };
+    expect(pickStyleFields({ ...letters, fontFamily: 60 })).toEqual({ ...letters, fontFamily: 60 });
+  });
+
   it("omits a field the source does not have, rather than writing undefined", () => {
     const result = pickStyleFields({ strokeColor: "#000" });
     expect(result).toEqual({ strokeColor: "#000" });
