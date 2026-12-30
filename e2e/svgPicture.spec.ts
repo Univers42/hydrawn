@@ -363,6 +363,48 @@ for (const { what, inside, read } of HOSTILE) {
   });
 }
 
+/**
+ * What a drawing program leaves in every file it writes, and what an animated SVG has
+ * between its shapes: things that are no shape, among those that are.
+ */
+test("an SVG as Inkscape writes it, or with its own animation, is read as its shapes", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const lines = `<path d="M20 100H280" stroke="#000"/><path d="M20 50H280" stroke="#000"/>`;
+  const files = {
+    plain: lines,
+    inkscape: `<sodipodi:namedview xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" pagecolor="#fff"/>${lines}`,
+    animated: `<g>${lines}<animateTransform attributeName="transform" type="rotate" values="0;5" dur="1s"/></g>`,
+    view: `<view id="near" viewBox="0 0 10 10"/>${lines}`,
+  };
+  const read = await page.evaluate(
+    async (urls) => {
+      const from = "/src/lib/draw-chrome/svgShapes.ts";
+      const { readSvgShapes } = (await import(from)) as {
+        readSvgShapes(url: string): Promise<{ shapes: { shapes: unknown[] } } | null>;
+      };
+      const count = async ([name, url]: [string, string]) => [
+        name,
+        await readSvgShapes(url).then(
+          (found) => found?.shapes.shapes.length ?? null,
+          (error: unknown) => String(error),
+        ),
+      ];
+      return Object.fromEntries(await Promise.all(Object.entries(urls).map(count)));
+    },
+    Object.fromEntries(
+      Object.entries(files).map(([name, inside]) => [
+        name,
+        svgUrl(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200" viewBox="0 0 320 200">${inside}</svg>`,
+        ),
+      ]),
+    ),
+  );
+  expect(read).toEqual({ plain: 2, inkscape: 2, animated: 2, view: 2 });
+});
+
 /** A scene with one of each way of coming in that a file has to write differently. */
 function manyWays(): SceneElement[] {
   const at = (id: string, x: number, y: number, more: object): SceneElement =>
@@ -619,4 +661,88 @@ test.describe("on a phone", () => {
     const [download] = await Promise.all([page.waitForEvent("download"), card.tap()]);
     expect(download.suggestedFilename()).toBe("one.svg");
   });
+});
+
+/**
+ * A colour is uncovered through a clip, and a browser that gets that clip wrong leaves
+ * stripes of the colour out of the finished picture, for good (`export/scene_svg.rs` ›
+ * `bands`). It got it wrong for one box in twenty, so many are looked at, of the sizes the
+ * first ones to go wrong were and of a hundred others.
+ */
+test("a scene that draws itself ends with all of every colour, whatever its size", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const CELL = 460;
+  const SIDE = 11;
+  let seed = 11;
+  const some = () => 40 + (380 * (seed = (seed * 16807) % 2147483647)) / 2147483647;
+  const known = [
+    [103, 344],
+    [274, 49],
+    [160, 283],
+    [147, 130],
+    [110, 255],
+  ];
+  const boxes: Box[] = Array.from({ length: SIDE * SIDE }, (_, i) => {
+    const [width, height] = known[i] ?? [some(), some()];
+    return {
+      x: 20 + (i % SIDE) * CELL,
+      y: 20 + Math.floor(i / SIDE) * CELL,
+      width: width!,
+      height: height!,
+    };
+  });
+  await load(page, [
+    {
+      ...rectangleElement("scene", 0, 0),
+      type: "frame",
+      name: "Boxes",
+      width: SIDE * CELL,
+      height: SIDE * CELL,
+      pathStep: 0,
+    },
+    ...boxes.map((box, i) => ({
+      ...rectangleElement(`box-${i}`, box.x, box.y),
+      ...box,
+      frameId: "scene",
+      roundness: null,
+      roughness: 0,
+      strokeColor: "transparent",
+      backgroundColor: "#f3a158",
+      fillStyle: "solid" as const,
+    })),
+  ]);
+  const svg = await page.evaluate(() => window.__drawEngine!.exportSceneSvg("scene", {}));
+  const size = 1210;
+  await page.setViewportSize({ width: size, height: size });
+  await openSvgFile(
+    page,
+    svg.replace(
+      /<svg ([^>]*?)width="[^"]*" height="[^"]*"/,
+      `<svg $1width="${size}" height="${size}"`,
+    ),
+  );
+  const short = await page.evaluate(
+    async ({ url, boxes, scale }) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0);
+      return boxes.flatMap((box) => {
+        const [x, y] = [Math.ceil(box.x * scale) + 1, Math.ceil(box.y * scale) + 1];
+        const [w, h] = [Math.floor(box.width * scale) - 3, Math.floor(box.height * scale) - 3];
+        const pixels = ctx.getImageData(x, y, w, h).data;
+        let paper = 0;
+        for (let at = 2; at < pixels.length; at += 4) if (pixels[at]! > 150) paper += 1;
+        return paper > 0 ? [`${Math.round(box.width)} x ${Math.round(box.height)}: ${paper}`] : [];
+      });
+    },
+    { url: pngUrl(await fileAt(page, 200_000)), boxes, scale: size / (SIDE * CELL) },
+  );
+  expect(short, "boxes with paper showing through their colour").toEqual([]);
 });

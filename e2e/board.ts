@@ -42,6 +42,8 @@ declare global {
       exportJson(): string;
       /** Every frame as a scene, in milliseconds — `docs/reference/playback.md`. */
       scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;
+      /** A scene as an SVG that draws itself — `docs/reference/export.md`. */
+      exportSceneSvg(frameId: string, options: object): string;
       getTool(): string;
       getSelection(): string[];
       getGrid(): { enabled: boolean; size: number; step: number; snap: boolean };
