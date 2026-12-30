@@ -139,6 +139,7 @@ on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The pa
 | Scene: how long it lasts, and what from                     | the same                                                |
 | Scene: Stays for, Then, Shows                               | the same three; the flipbook buttons stay the desktop's |
 | Scene: Rhythm, a step's pictures, Everything here enters as | the same                                                |
+| Scene: Draws with (the whole video's)                       | the same, two choices to a line                         |
 
 **The rows of a cut-out film are all here** (`playback.md` › "Cut in, in pieces,
 uncovered", "The rhythm", "Things that leave"; a fresh design of 2026-12-29). They are

@@ -814,6 +814,25 @@ test.describe("phone portrait 390×844", () => {
     expect((await elementById(page, "scene")).scene).toEqual({ enter: "pieces" });
   });
 
+  test("a frame's Scene sheet says what the whole video is drawn with, by a tap", async ({
+    page,
+  }) => {
+    await openRig(page, ["scene"]);
+    const sheet = await openSheet(page, "Scene");
+    const row = "What the whole video is seen drawn with";
+    await choice(sheet, row, "Right hand").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ pen: "right" });
+    await expect(choice(sheet, row, "Right hand")).toHaveAttribute("aria-pressed", "true");
+    const right = page.viewportSize()!.width;
+    for (const button of await sheet.getByRole("group", { name: row }).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x + box.width, "no word runs past the sheet").toBeLessThanOrEqual(right);
+    }
+    await choice(sheet, row, "Nothing").tap();
+    expect((await elementById(page, "scene")).scene).toBeUndefined();
+    await expect(sheet, "still open").toBeVisible();
+  });
+
   test("a frame's Scene sheet sets how long it stays and how it gives way", async ({ page }) => {
     await openRig(page, ["scene"]);
     await expect(

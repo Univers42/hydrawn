@@ -8,6 +8,12 @@ import {
   EDGES,
   CUT_OUT_WORDS,
   CUT_OUT_WORDS_FR,
+  DRAWS_WITH_FR,
+  DRAWS_WITH_OPTIONS,
+  DRAWS_WITH_WORDS,
+  DRAWS_WITH_WORDS_FR,
+  drawsWithChoice,
+  drawsWithFor,
   ENTER_COLUMNS,
   DRAW_ORDER_COLUMNS,
   DRAW_ORDER_FR,
@@ -67,6 +73,7 @@ import {
 } from "./inspector.ts";
 import {
   DEFAULT_STAY_MS,
+  DRAWS_WITH,
   DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
@@ -439,6 +446,29 @@ describe("the playback rows", () => {
     expect(Object.keys(SCENE_RHYTHM_FR).sort()).toEqual(["smooth", "steps"]);
     for (const map of [ENTER_KIND_FR, ENTER_FROM_FR, STAYS_FR, SCENE_RHYTHM_FR]) {
       for (const said of Object.values(map)) expect(said.trim()).not.toBe("");
+    }
+  });
+
+  it("offers every hand the engine has and nothing, in plain words, in French beside", () => {
+    expect(DRAWS_WITH_OPTIONS.map((option) => option.value)).toEqual(["nothing", ...DRAWS_WITH]);
+    expect(DRAWS_WITH_OPTIONS.map((option) => option.label)).toEqual([
+      "Nothing",
+      "Pen",
+      "Right hand",
+      "Left hand",
+    ]);
+    // What a pick writes is what the row then shows; nothing is the engine's null.
+    for (const { value } of DRAWS_WITH_OPTIONS) {
+      expect(drawsWithChoice(drawsWithFor(value))).toBe(value);
+    }
+    expect(drawsWithFor("nothing")).toBeNull();
+    for (const { label, value } of DRAWS_WITH_OPTIONS) {
+      expect(DRAWS_WITH_FR[value].trim(), `the French for "${label}"`).not.toBe("");
+      expect(DRAWS_WITH_FR[value], `"${label}" is left in English`).not.toBe(label);
+    }
+    for (const key of ["label", "aria", "hint"] as const) {
+      expect(DRAWS_WITH_WORDS_FR[key].trim()).not.toBe("");
+      expect(DRAWS_WITH_WORDS_FR[key]).not.toBe(DRAWS_WITH_WORDS[key]);
     }
   });
 

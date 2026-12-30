@@ -5,6 +5,7 @@ import {
   type ArrowType,
   type ColorDomain,
   type DrawOrder,
+  type DrawsWith,
   type EnterFacts,
   type EnterKind,
   type EnterSpeed,
@@ -584,6 +585,59 @@ export function stepSays(
 ): string | null {
   if (step === null || step <= 0 || stepMs === null) return null;
   return words.step.says(step, Math.round(stepMs));
+}
+
+// --- What draws it (`docs/reference/hand.md`) -------------------------------------------
+//
+// A fresh design (2026-12-30): no oracle. One choice for the whole film, so the row shows
+// the film's and not the selected scenes', and never reads as mixed.
+
+/** What the film is seen drawn with, as its row offers it: the engine's word, or nothing. */
+export type DrawsWithChoice = "nothing" | DrawsWith;
+
+export const DRAWS_WITH_OPTIONS: Array<{ label: string; value: DrawsWithChoice }> = [
+  { label: "Nothing", value: "nothing" },
+  { label: "Pen", value: "pen" },
+  { label: "Right hand", value: "right" },
+  { label: "Left hand", value: "left" },
+];
+
+export const DRAWS_WITH_FR: Record<DrawsWithChoice, string> = {
+  nothing: "Rien",
+  pen: "Un feutre",
+  right: "Main droite",
+  left: "Main gauche",
+};
+
+/** Two words to a choice, so two choices to a line. */
+export const DRAWS_WITH_COLUMNS = 2;
+
+export interface DrawsWithWords {
+  label: string;
+  aria: string;
+  hint: string;
+}
+
+export const DRAWS_WITH_WORDS: DrawsWithWords = {
+  label: "Draws with",
+  aria: "What the whole video is seen drawn with",
+  hint: "For every scene of the video. It draws what is drawn in, and rubs clear what is scratched or uncovered.",
+};
+
+export const DRAWS_WITH_WORDS_FR: DrawsWithWords = {
+  label: "Dessine avec",
+  aria: "Avec quoi on voit toute la vidéo se dessiner",
+  hint: "Pour toutes les scènes de la vidéo. Il dessine ce qui se dessine, et efface ce qui cache le reste.",
+};
+
+/** The row's value: the engine's `null` is the first choice, and is never mixed. */
+export function drawsWithChoice(pen: DrawsWith | null): DrawsWithChoice {
+  return pen ?? "nothing";
+}
+
+/** What a pick tells the engine: the hand, or `null` for nothing. */
+export function drawsWithFor(choice: DrawsWithChoice): DrawsWith | null {
+  return choice === "nothing" ? null : choice;
 }
 
 /**

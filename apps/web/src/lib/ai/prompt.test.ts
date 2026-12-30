@@ -87,6 +87,8 @@ describe("what the guides say of a drawing that moves", () => {
     '"leave"',
     '"stay"',
     '"step"',
+    // What a video is seen drawn with.
+    '"pen"',
   ];
 
   for (const [name, guide] of [

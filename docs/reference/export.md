@@ -617,6 +617,10 @@ it**, so it plays in an `<img>`, where an SVG runs none.
 
 In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
 
+**The hand that draws it is in it** when the film has one ([`hand.md`](hand.md)): its
+strokes once for the marker and once for the rubber, moved and turned by a place written
+every 20 ms, the marker's ink changed by `color`. It is hidden in the file at rest.
+
 **What does not carry**, and stands at rest in the file: what loops
 ([`motion.md`](motion.md)), what a thing does once it has arrived ([`rig.md`](rig.md)), the
 camera, the voice, and every other scene. The dialog says so under the card.

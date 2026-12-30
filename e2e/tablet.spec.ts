@@ -517,6 +517,12 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await choice(popover, "The rhythm of the scene", "In steps").tap();
     await choice(popover, "How everything in the scene enters", "Cut in").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ step: 2, enter: "cut" });
+    await choice(popover, "What the whole video is seen drawn with", "Left hand").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({
+      step: 2,
+      enter: "cut",
+      pen: "left",
+    });
     const size = page.viewportSize()!;
     const box = (await popover.boundingBox())!;
     expect(box.y, "the popover's head is on the screen").toBeGreaterThanOrEqual(0);

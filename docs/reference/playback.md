@@ -28,6 +28,7 @@ nothing set. The settings are the three ways to depart from that.
 | Then: Fly, Cut                        | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
 | Rhythm: Smooth, In steps              | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
 | Everything here enters as             | a frame    | how its things enter when they do not say: in place of Draw                                            |
+| Draws with                            | the film   | nothing, a pen, or a hand holding one, seen drawing it ([`hand.md`](hand.md))                          |
 
 An element nobody has animated stores nothing. A board saved before any of this reads
 exactly as it did.
@@ -313,6 +314,9 @@ time being built — the wrong way round.
 | an uncover                        | four beats: 360 ms, or four steps                 |
 | between one entrance and the next | 90 ms; in a stepped scene, one step               |
 | Slow, Fast                        | 1.8 times, half                                   |
+
+With a pen seen drawing it a film is a little slower: [`hand.md` › The time it
+takes](hand.md#the-time-it-takes).
 
 **A group is one entrance.** A drawing is many strokes and arrives as one thing: a run of
 a scene's children that share their outermost group is drawn end to end with no pause, each
@@ -739,8 +743,6 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   each was drawn, so the tracing is not in her original rhythm.
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
-- **No pen and no hand.** Nothing follows the tip of the line being drawn — though the
-  engine now knows where it is for a picture too (`Uncovered::tip`).
 - **A picture's order is geometry, not sense.** As it comes may draw an eye before the
   head it is in; and a drawing whose every part touches one line — a ground everything
   stands on — is one thing to it, drawn in one sweep of the pen from its top-left corner

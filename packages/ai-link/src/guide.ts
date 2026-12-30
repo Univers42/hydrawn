@@ -196,7 +196,10 @@ your AI** dialog, and press Play in the Board panel.
   \`"scene": { "step": 2, "enter": "cut" }\`: \`"step"\` is a rhythm — everything comes in a
   step at a time, each step so many pictures of the video (2 is a cut-out film's beat) —
   and \`"enter"\` is how its things arrive when they do not say. Leave either out for a
-  scene that is smooth, and drawn in.
+  scene that is smooth, and drawn in. And what the **whole video** is seen drawn with, the
+  same on every frame: \`"scene": { "pen": "right" }\` — a hand holding a marker — or
+  \`"left"\`, or \`"pen"\` for the marker alone; leave it out for none. A thing the hand
+  draws takes a little longer to come in.
 
 Then any element may carry:
 

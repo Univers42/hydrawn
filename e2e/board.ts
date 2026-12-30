@@ -130,6 +130,8 @@ declare global {
       clearPlayback(): void;
       /** The pictures a scene draws in that have no line plan yet, by id. */
       picturesWantingPlan(): string[];
+      /** Sets what the whole film is seen drawn with, as the panel's row does. */
+      setDrawsWith(pen: "pen" | "right" | "left" | null): void;
       /** Sets how the selection enters, as the panel's Enter rows do. */
       setEntrance(patch: { kind?: string; order?: string }): void;
       /**
@@ -138,7 +140,12 @@ declare global {
        * that comes to in milliseconds at the rate the scene is shown at.
        */
       selectionStyle(): {
-        scene: { step: number | null; stepMs: number | null; enter: string | null } | null;
+        scene: {
+          step: number | null;
+          stepMs: number | null;
+          enter: string | null;
+          pen: string | null;
+        } | null;
       };
       clearSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
@@ -260,6 +267,8 @@ export interface SceneElement {
     target?: number;
     /** The small part of its voice: which take, how long, how loud every 20 ms. */
     voice?: { id: string; ms: number; env?: string; gain?: number; from?: number; to?: number };
+    /** What the whole film is seen drawn with: "pen", "right" or "left". */
+    pen?: string;
   };
   /** A frame's voice as a scene, the bytes: a `data:audio/…` URL. */
   sound?: string;
