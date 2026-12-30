@@ -1,12 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import {
-  COULD_NOT_OPEN,
-  MISSING_FILE,
-  isMissingFile,
-  saidOf,
-  startAgainIfMissing,
-} from "./startAgain.ts";
+import { MISSING_FILE, isMissingFile, saidOf, startAgainIfMissing } from "./startAgain.ts";
 
 /** What each browser throws when it is handed a page where it asked for a module. */
 const SAID = {
@@ -137,6 +131,15 @@ describe("what a page that threw says", () => {
       message: ARRIVING,
     });
     expect(log).not.toHaveBeenCalled();
+  });
+
+  const COULD_NOT_OPEN = "This page could not open.";
+
+  it("is in French in a French browser", async () => {
+    const thrown = { error: new Error("already mutably borrowed"), status: 500, going: true };
+    expect(await saidOf(thrown, { navigator: { language: "fr-CA" } }, vi.fn())).toEqual({
+      message: "Cette page n'a pas pu s'ouvrir.",
+    });
   });
 
   it("is that it could not open for anything else, and the error is logged", async () => {

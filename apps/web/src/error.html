@@ -7,7 +7,9 @@
     <!-- What is shown when not even the app's own error page (routes/+error.svelte) can be
          loaded: SvelteKit's own for this is "500 Internal Error". Its words are
          hooks.client.ts's: a new version arriving, which app.html is looking for again, or
-         a page that could not open. No script of this page runs: it is put in as nodes. -->
+         a page that could not open. No script of this page runs: it is put in as nodes. So
+         the link is here in both languages (`lib/host/errorWords.ts`), and app.html, whose
+         <html> stays, says which is read. -->
     <style>
       body {
         display: grid;
@@ -39,6 +41,10 @@
         font-weight: 600;
         text-decoration: none;
       }
+      html[data-language="fr"] [lang="en"],
+      html:not([data-language="fr"]) [lang="fr"] {
+        display: none;
+      }
       a:focus-visible {
         outline: 2px solid #6965db;
         outline-offset: 2px;
@@ -56,6 +62,8 @@
   </head>
   <body>
     <p role="status">%sveltekit.error.message%</p>
-    <a href="" data-load-again>Load it again</a>
+    <a href="" data-load-again
+      ><span lang="en">Load it again</span><span lang="fr">Recharger la page</span></a
+    >
   </body>
 </html>

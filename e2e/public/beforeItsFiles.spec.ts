@@ -287,3 +287,38 @@ test("a page that breaks for another reason says so in words, and offers to load
   await page.waitForTimeout(2500);
   expect(loads(), "and it does not load itself again").toBe(1);
 });
+
+test.describe("in a French browser", () => {
+  test.use({ locale: "fr-FR" });
+
+  test("a page that broke is in French, all of it", async ({ page }) => {
+    await page.route(ITS_OWN, (route) => route.fulfill(broken));
+    await page.goto("/");
+    // The layout's is a main too.
+    const said = page.getByRole("main").getByRole("main");
+    await expect(said.getByRole("alert")).toHaveText("Cette page n'a pas pu s'ouvrir.");
+    await expect(said).toContainText("Vos dessins sont gardés dans ce navigateur.");
+    await expect(said.getByRole("button", { name: "Recharger la page" })).toBeVisible();
+    await expect(said).toHaveAttribute("lang", "fr");
+    await expect(page).toHaveTitle("Cette page n'a pas pu s'ouvrir · Hydrawn");
+  });
+
+  test("so is an address that is no page", async ({ page }) => {
+    await page.goto("/nowhere/42");
+    const said = page.getByRole("main").getByRole("main");
+    await expect(said.getByRole("alert")).toHaveText("Il n'y a pas de page à cette adresse.");
+    await expect(said.getByRole("link", { name: "Aller à votre dessin" })).toBeVisible();
+    await expect(page).toHaveTitle("Page introuvable · Hydrawn");
+  });
+
+  test("and the page shown when nothing of the app is there", async ({ page }) => {
+    await notYet(page, Number.POSITIVE_INFINITY, A_PAGE);
+    await page.addInitScript((count) => sessionStorage.setItem(count, "6"), COUNT);
+    await page.goto("/");
+    await expect(page.getByRole("status")).toHaveText(
+      "L'application n'a pas pu s'ouvrir. Rechargez la page dans une minute.",
+    );
+    await expect(page.getByRole("link", { name: "Recharger la page" })).toBeVisible();
+    await expect(page.getByText("Load it again")).toBeHidden();
+  });
+});

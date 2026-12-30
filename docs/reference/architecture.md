@@ -284,7 +284,9 @@ is not reloaded for it; nor is anything reloaded with no network, or for an addr
 no page. Where the root layout's file is the one missing, nothing of the app can be drawn and
 SvelteKit puts `src/error.html` in the page's place: it carries that sentence and a link, and
 no number. Any other error of a page is `routes/+error.svelte`: words, and a button to load
-it again.
+it again. Both are in one language at a time, French in a French browser and English in any
+other (`lib/host/errorWords.ts`). No script of `error.html` runs, so it holds its link in
+both and `app.html` says on `<html>` which is shown.
 
 A stylesheet that `index.html` links is looked for again too. Answered with the page, it is
 refused and nothing is thrown: the app came up working and without its look. WebKit and

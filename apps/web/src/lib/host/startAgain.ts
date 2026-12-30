@@ -1,3 +1,5 @@
+import { errorWords } from "./errorWords.ts";
+
 /**
  * A file of the app that could not be loaded, as each browser says it.
  *
@@ -27,7 +29,7 @@ interface World {
    * `anyway` it does that only while nothing of the app is on the page.
    */
   hydrawnStartAgain?: (anyway: boolean) => string;
-  navigator?: { onLine?: boolean };
+  navigator?: { onLine?: boolean; language?: string };
   location?: { href: string };
   fetch?: (address: string, how: { method: string; cache: "no-store" }) => Promise<unknown>;
 }
@@ -43,8 +45,8 @@ export interface Thrown {
   going: boolean;
 }
 
-/** What is said of a page that broke for any other reason (`routes/+error.svelte`). */
-export const COULD_NOT_OPEN = "This page could not open.";
+/** The window, or nothing where there is none. */
+const theWindow = (): World | undefined => (typeof window === "undefined" ? undefined : window);
 
 /**
  * Has the page looked for again when what was thrown is a file that was not there: the
@@ -59,7 +61,7 @@ export const COULD_NOT_OPEN = "This page could not open.";
  */
 export async function startAgainIfMissing(
   { error, status, going }: Thrown,
-  world: World | undefined = typeof window === "undefined" ? undefined : window,
+  world: World | undefined = theWindow(),
 ): Promise<string | null> {
   if (status === 404 || !isMissingFile(error)) return null;
   if (world?.navigator?.onLine === false) return null;
@@ -80,10 +82,10 @@ export async function startAgainIfMissing(
  */
 export async function saidOf(
   thrown: Thrown,
-  world?: World,
+  world: World | undefined = theWindow(),
   log: (error: unknown) => void = console.error,
 ): Promise<{ message: string }> {
   const arriving = await startAgainIfMissing(thrown, world);
   if (arriving === null) log(thrown.error);
-  return { message: arriving ?? COULD_NOT_OPEN };
+  return { message: arriving ?? errorWords(world?.navigator?.language).couldNotOpen };
 }

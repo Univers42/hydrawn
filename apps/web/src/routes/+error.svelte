@@ -1,28 +1,31 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { COULD_NOT_OPEN } from "$lib/host/startAgain.ts";
+  import { errorWords } from "$lib/host/errorWords.ts";
+  import { readsFrench } from "$lib/host/language.ts";
   import { BROWSER_MODE } from "$lib/mode.ts";
 
   // Ours: SvelteKit's own page for this is a number and two words, "500 Internal Error",
   // with nothing to press. A file of the app that is not there yet never gets here: it is
   // looked for again (`hooks.client.ts`).
   const missing = $derived(page.status === 404);
+  const language = typeof navigator === "undefined" ? undefined : navigator.language;
+  const words = errorWords(language);
 </script>
 
 <svelte:head>
-  <title>{missing ? "No such page" : "This page could not open"} · Hydrawn</title>
+  <title>{missing ? words.noSuchPage : words.couldNotOpen.replace(/\.$/, "")} · Hydrawn</title>
 </svelte:head>
 
-<main>
-  <p role="alert">{missing ? "There is no page at this address." : COULD_NOT_OPEN}</p>
+<main lang={readsFrench(language) ? "fr" : "en"}>
+  <p role="alert">{missing ? words.nothingHere : words.couldNotOpen}</p>
   {#if BROWSER_MODE}
-    <p class="kept">Your drawings are kept in this browser.</p>
+    <p class="kept">{words.kept}</p>
   {/if}
   {#if missing}
-    <a href={resolve("/")}>Go to your drawing</a>
+    <a href={resolve("/")}>{words.toDrawing}</a>
   {:else}
-    <button type="button" onclick={() => location.reload()}>Load it again</button>
+    <button type="button" onclick={() => location.reload()}>{words.again}</button>
   {/if}
 </main>
 

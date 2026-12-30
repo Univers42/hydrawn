@@ -27,6 +27,9 @@
         const FORGET = 5 * 60 * 1000;
         // The browsers' sentences for a file that was not there (`lib/host/startAgain.ts`).
         const MISSING = /dynamically imported module|module script|Unable to preload CSS/i;
+        const french = /^fr\b/i.test(navigator.language);
+        // Which of its two languages `error.html` shows: no script of that page runs.
+        document.documentElement.dataset.language = french ? "fr" : "en";
         let asked = false;
         let words = "";
         const empty = () => !document.querySelector("body > div > :not(script)");
@@ -60,7 +63,6 @@
           } catch {
             return;
           }
-          const french = /^fr/i.test(navigator.language);
           const said = document.createElement("p");
           said.setAttribute("role", "status");
           said.style.cssText =

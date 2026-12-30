@@ -1,4 +1,5 @@
 import type { DrawNotice } from "@osionos/draw-engine/types";
+import { readsFrench } from "../host/language.ts";
 
 /**
  * The words for the things the motor reports.
@@ -101,11 +102,10 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
 
 /**
  * The reload words for a browser's language: French for any French, else the English. The
- * only words here that follow the browser before there is a switch, because they are the
- * ones that stop a person: she cannot go on without having read them.
+ * only words here that follow the browser before there is a switch (`host/language.ts`).
  */
 export function reloadWords(language: string | undefined): ReloadWords {
-  return RELOAD_WORDS[/^fr\b/i.test(language ?? "") ? "fr" : "en"];
+  return RELOAD_WORDS[readsFrench(language) ? "fr" : "en"];
 }
 
 /**
