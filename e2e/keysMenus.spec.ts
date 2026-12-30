@@ -296,6 +296,10 @@ test.describe("the canvas context menu", () => {
         // see it from here: an engine test can call `copySelection()` directly and never
         // touch the menu that called it. Re-selected first — picking the item handed the
         // focus back to the board, and the paste has to reach the engine.
+        // The write takes some milliseconds, and the clipboard holds what an earlier spec left.
+        await expect
+          .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+          .toContain('"osidraw"');
         await clickElement(board, 0);
         await page.keyboard.press("Control+v");
         await expect
@@ -380,8 +384,10 @@ test.describe("the canvas context menu", () => {
   ];
 
   for (const row of ROWS) {
-    test(`${row.name} (${row.checklist})`, async ({ page }, testInfo) => {
+    test(`${row.name} (${row.checklist})`, async ({ page, context }, testInfo) => {
       if (row.fixme) test.fixme(true, row.fixme);
+      // Copy writes to the computer's clipboard, which a headless browser refuses unasked.
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const board = await openBoard(page);
       await focusBoard(board);
       await loadBoxes(page, row.scene);

@@ -1250,7 +1250,7 @@
 
   /* What is brought into sight stops under the row that stays. */
   .panel:has(> .tabs.finger) {
-    scroll-padding-top: 48px;
+    scroll-padding-top: 52px;
   }
 
   .tabs {
@@ -1302,7 +1302,7 @@
 
   /* On a phone, with undo and redo in the row: a finger's size, not a pointer's. */
   .tabs.finger button {
-    height: 36px;
+    height: 40px;
   }
 
   /* And there however far the panel is rolled: the strip that has them is under it. */
