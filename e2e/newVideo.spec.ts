@@ -742,8 +742,11 @@ test.describe("tablet 820×1180", () => {
     const play = popover.getByRole("button", { name: "Play this scene" });
     const slider = popover.getByRole("slider", { name: "A moment of the scene" });
     const hold = popover.getByLabel("How long the finished scene stays, in seconds");
-    expect((await play.boundingBox())!.y).toBeLessThan((await slider.boundingBox())!.y);
-    expect((await slider.boundingBox())!.y).toBeLessThan((await hold.boundingBox())!.y);
+    // The popover is moved up to fit once its rows are drawn: read again if it moved between.
+    await expect(async () => {
+      expect((await play.boundingBox())!.y).toBeLessThan((await slider.boundingBox())!.y);
+      expect((await slider.boundingBox())!.y).toBeLessThan((await hold.boundingBox())!.y);
+    }).toPass({ timeout: 5000 });
     await slider.fill("500");
     await expect(slider).toHaveAttribute("aria-valuetext", "0.5 s of 2.0 s");
     await expect(popover.getByText("from the words of its sentence")).toBeVisible();

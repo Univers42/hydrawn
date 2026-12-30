@@ -151,11 +151,14 @@ export function keysHome(node: HTMLElement, quiet: () => boolean): { destroy: ()
 
   /**
    * A press that ends without a click on it — a slider let go somewhere else on the page.
-   * Only what was pressed gives the keys up here: anything else has them for a reason.
+   * Only what was pressed gives the keys up here: anything else has them for a reason. And
+   * not once another press has begun, which a page that is busy drawing may hear first: a
+   * slider then lost the focus, and wrote its value, in the middle of its drag.
    */
   function onRelease(): void {
+    const press = presses;
     setTimeout(() => {
-      if (pressed !== null && root.activeElement === pressed) settle();
+      if (press === presses && pressed !== null && root.activeElement === pressed) settle();
     });
   }
 
@@ -182,7 +185,10 @@ export function keysHome(node: HTMLElement, quiet: () => boolean): { destroy: ()
     borrowed = null;
     // A button that was pressed and is gone took the focus with it. Two frames: the one
     // that takes it away, and the browser's own notice of a button that went dead.
-    if (event.key !== "Tab") requestAnimationFrame(() => setTimeout(settle));
+    // Unless something has been pressed since, which settles for itself.
+    const press = presses;
+    if (event.key === "Tab") return;
+    requestAnimationFrame(() => setTimeout(() => void (press === presses && settle())));
   }
 
   // Heard on the window, past every handler of the page's own.

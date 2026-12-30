@@ -309,6 +309,24 @@ test("an act added or taken away from the keyboard keeps the focus in its list",
   await expect(canvas(page)).toBeFocused();
 });
 
+// The browser may run what a release put off only once the next press is down, on a page
+// that is busy drawing: the slider then lost the focus, and wrote its value, mid-drag.
+test("the end of one press never takes the keys from the next", async ({ page }) => {
+  const board = await openBoard(page, "keys", { scene: [box()] });
+  await clickElement(board, 0);
+  const slider = inspector(page).getByRole("slider", { name: "Opacity" });
+  await slider.scrollIntoViewIfNeeded();
+  await slider.evaluate((node: HTMLElement) => {
+    const on = (type: string) =>
+      node.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true }));
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    on("pointerdown");
+    node.focus();
+  });
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  await expect(slider, "still being dragged").toBeFocused();
+});
+
 test("a tool picked in More with Enter leaves the keys on the board", async ({ page }) => {
   await openBoard(page, "keys");
   const more = page.getByRole("button", { name: "More tools" });
