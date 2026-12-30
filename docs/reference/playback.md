@@ -88,7 +88,7 @@ strength, a part at a time.
 - **A stroke, a line, an arrow**: along its length. An arrow's head goes on once its line is
   drawn. **A freehand loop with a colour** is a shape: its line is traced, then its colour
   is brushed in under it (below).
-- **A text**: letter by letter.
+- **A text**: letter by letter, each where it will stay: a centred line does not slide as it grows.
 - **A label**: written letter by letter **once its shape is drawn** — a speech bubble, then
   what is said in it — and what comes next waits for its last letter. Under a shape that
   fades or pops in, it does as its shape does.
