@@ -15,9 +15,13 @@ on:
     branches: [main, develop, dev]
   workflow_dispatch:
 
+# A pull request's newer run cancels its older one: only its last state is merged. A push to
+# `main` or `develop` is a commit of its own, `main`'s is live, and each is run to the end.
+# So a push gets a group of its own, by its run's id. `cancel-in-progress: false` in one group
+# a branch is not enough: a group holds one waiting run, and a third push would cancel it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
