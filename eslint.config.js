@@ -24,6 +24,8 @@ export default ts.config(
       "**/coverage/**",
       "**/node_modules/**",
       ".pnpm-store/**",
+      // Copied in whole with its licence, and kept as it came (its README says from where).
+      "apps/web/src/lib/export/vendor/**",
     ],
   },
   js.configs.recommended,

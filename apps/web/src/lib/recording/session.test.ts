@@ -156,6 +156,25 @@ describe("RecordingSession", () => {
     expect(refused.last().notice).toMatch(/microphone/i);
   });
 
+  it("records the scenes' voices with a take of the video, the microphone in with them", async () => {
+    const heard: (MediaStream | null)[] = [];
+    const voices = (microphone: MediaStream | null): MediaStream => {
+      heard.push(microphone);
+      return stream(track("audio"));
+    };
+    const { session } = setup();
+    await session.load();
+    await session.start(voices);
+    expect(FakeRecorder.made[0]!.stream.getAudioTracks(), "one sound").toHaveLength(1);
+    expect(heard).toEqual([null]);
+    await session.stop();
+
+    session.setMicrophone(true);
+    await session.start(voices);
+    expect(FakeRecorder.made[1]!.stream.getAudioTracks(), "still one").toHaveLength(1);
+    expect(heard[1]?.getAudioTracks()).toHaveLength(1);
+  });
+
   it("says so, and records nothing, in a browser that cannot record", async () => {
     const { session, last } = setup({ formats: [] });
     await session.load();

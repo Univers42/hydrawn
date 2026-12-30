@@ -237,6 +237,13 @@ Known limits:
   board and above the name chip, with **Stop and keep** and **Cancel** 44 px tall: a phone's
   sheet covers the board, and the bar is where the sentence and the way out are while the
   microphone is on.
+- **Download** (`PanelDownload.svelte`) is the desktop's rows in the same board tab: what
+  the file will be and the button first, then Format, Shape, Size, Pictures a second and
+  Paper. The buttons and the papers are 40 px tall under a coarse pointer. A phone makes
+  the same file a laptop does, picture for picture: the picture is the scene's size and
+  not the window's (`e2e/filmFiles.spec.ts`). While it is made the board shows it whole,
+  with
+  grey either side of it, over the bar that says how far it is.
 - **Bring in a sound…** opens the device's own picker; on a phone that is its files and,
   where the system offers it, its voice memos.
 
@@ -270,6 +277,11 @@ phone, and a chord there is noise where the row's name should be. `mainMenu.ts` 
 chords and the rule; a tablet and a desktop keep every one of them.
 
 ## The overlays
+
+**Use its own shapes** (Vectorize) and **SVG that draws itself** (Export) are a choice and
+a card of two dialogs a phone and a tablet already have, by the same components: a long
+press on the picture, and Export… in the command palette and the main menu. Neither has a
+form of its own here, and needs none (`e2e/svgPicture.spec.ts` › "on a phone").
 
 Every dialog is capped at the screen's height and scrolls inside it
 (`.draw-chrome.phone .modal-card`, `draw-chrome.css`): the shortcuts list alone is more

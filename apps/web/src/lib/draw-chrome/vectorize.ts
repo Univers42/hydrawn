@@ -10,6 +10,7 @@ import {
   MAX_POINTS_PER_ELEMENT,
 } from "@drawnosaurus/contract";
 import type {
+  OwnShapes,
   PlanStats,
   TraceConfig,
   TracePreset,
@@ -18,6 +19,7 @@ import type {
   VectorizeLimits,
   VectorizeRefusal,
 } from "@osionos/draw-engine/vectorize";
+import type { Unread } from "./svgShapes.ts";
 
 /**
  * The longest side a picture is traced at, in pixels.
@@ -148,7 +150,7 @@ export function pictureUrlLength(svgBytes: number): number {
   return "data:image/svg+xml;base64,".length + 4 * Math.ceil(svgBytes / 3);
 }
 
-export type InsertAs = "shapes" | "picture" | "lines";
+export type InsertAs = "own" | "shapes" | "picture" | "lines";
 
 /**
  * The three ways a picture is put back on the board, in the order the dialog offers
@@ -161,7 +163,18 @@ export const INSERT_AS_OPTIONS: ReadonlyArray<{ label: string; value: InsertAs }
   { label: "Drawn lines", value: "lines" },
 ];
 
+/**
+ * The ways offered for this picture. An SVG need not be traced at all: its own shapes come
+ * first, and are what the dialog opens on, when they could be read.
+ */
+export function insertAsOptions(own: boolean): ReadonlyArray<{ label: string; value: InsertAs }> {
+  return own
+    ? [{ label: "Use its own shapes", value: "own" }, ...INSERT_AS_OPTIONS]
+    : INSERT_AS_OPTIONS;
+}
+
 export const INSERT_AS_FR: Record<InsertAs, string> = {
+  own: "Utiliser ses propres formes",
   shapes: "Formes modifiables",
   picture: "Une image vectorielle",
   lines: "Traits dessinés",
@@ -249,6 +262,99 @@ export function linesNotes(stats: PlanStats, words: LinesWords = LINES_WORDS): s
 
 /** Why these lines cannot be inserted, or `null` if they can. The engine checks again. */
 export function linesBlocker(stats: PlanStats, words: LinesWords = LINES_WORDS): string | null {
+  const things = stats.lines + stats.areas;
+  if (things === 0) return words.none;
+  if (things > MAX_TRACE_SHAPES) return words.many(things);
+  return null;
+}
+
+// --- Its own shapes --------------------------------------------------------------------
+//
+// What the dialog says of an SVG taken as the shapes it is made of (`docs/reference/
+// vectorize.md` › "Its own shapes"). A fresh design (2026-12-29): no oracle.
+
+export interface OwnWords {
+  lines: (n: number) => string;
+  areas: (n: number) => string;
+  points: string;
+  /** What was not read as it is: how many of each, and what became of them. */
+  unread: Record<keyof Unread, (n: number) => string>;
+  /** There is nothing in it that is a shape. */
+  none: string;
+  many: (n: number) => string;
+  /** Why the sliders are greyed. */
+  noDials: string;
+}
+
+export const OWN_WORDS: OwnWords = {
+  lines: LINES_WORDS.lines,
+  areas: (n) => `${count(n)} ${n === 1 ? "filled shape" : "filled shapes"}`,
+  points: LINES_WORDS.points,
+  unread: {
+    gradients: (n) =>
+      `${count(n)} ${n === 1 ? "blend of colours becomes" : "blends of colours become"} one flat colour.`,
+    patterns: (n) => `${count(n)} ${n === 1 ? "pattern is" : "patterns are"} left out.`,
+    clips: (n) => `${count(n)} ${n === 1 ? "cut-out is" : "cut-outs are"} taken whole, not cut.`,
+    filters: (n) =>
+      `${count(n)} ${n === 1 ? "effect" : "effects"} (a blur, a shadow) ${n === 1 ? "is" : "are"} left out.`,
+    texts: (n) =>
+      `${count(n)} ${n === 1 ? "line of writing is" : "lines of writing are"} left out.`,
+    pictures: (n) =>
+      `${count(n)} ${n === 1 ? "picture inside it is" : "pictures inside it are"} left out.`,
+    markers: (n) =>
+      `${count(n)} ${n === 1 ? "arrowhead or dot on a line’s end is" : "arrowheads or dots on lines’ ends are"} left out.`,
+  },
+  none: "There are no shapes in this picture. Try editable shapes.",
+  many: (n) =>
+    `${count(n)} shapes is too many to edit — at most ${count(MAX_TRACE_SHAPES)} at once. Try one vector picture.`,
+  noDials: "Its own shapes have nothing to set: they are taken as they were drawn.",
+};
+
+export const OWN_WORDS_FR: OwnWords = {
+  lines: LINES_WORDS_FR.lines,
+  areas: (n) => `${count(n)} ${n === 1 ? "forme remplie" : "formes remplies"}`,
+  points: LINES_WORDS_FR.points,
+  unread: {
+    gradients: (n) =>
+      `${count(n)} ${n === 1 ? "dégradé devient" : "dégradés deviennent"} un aplat de couleur.`,
+    patterns: (n) => `${count(n)} ${n === 1 ? "motif est laissé" : "motifs sont laissés"} de côté.`,
+    clips: (n) =>
+      `${count(n)} ${n === 1 ? "découpe est prise entière" : "découpes sont prises entières"}, sans être coupée${n === 1 ? "" : "s"}.`,
+    filters: (n) =>
+      `${count(n)} ${n === 1 ? "effet (un flou, une ombre) est laissé" : "effets (un flou, une ombre) sont laissés"} de côté.`,
+    texts: (n) =>
+      `${count(n)} ${n === 1 ? "ligne de texte est laissée" : "lignes de texte sont laissées"} de côté.`,
+    pictures: (n) =>
+      `${count(n)} ${n === 1 ? "image qu’elle contient est laissée" : "images qu’elle contient sont laissées"} de côté.`,
+    markers: (n) =>
+      `${count(n)} ${n === 1 ? "pointe ou point en bout de trait est laissé" : "pointes ou points en bout de trait sont laissés"} de côté.`,
+  },
+  none: "Il n’y a aucune forme dans cette image. Essayez les formes modifiables.",
+  many: (n) =>
+    `${count(n)} formes, c’est trop pour être modifié — ${count(MAX_TRACE_SHAPES)} au plus à la fois. Essayez une image vectorielle.`,
+  noDials:
+    "Ses propres formes n’ont rien à régler : elles sont prises telles qu’elles ont été dessinées.",
+};
+
+/** The stats line under the preview, for an SVG's own shapes. */
+export function ownLine(stats: OwnShapes, words: OwnWords = OWN_WORDS): string {
+  return [
+    ...(stats.lines > 0 ? [words.lines(stats.lines)] : []),
+    ...(stats.areas > 0 ? [words.areas(stats.areas)] : []),
+    `${count(stats.points)} ${words.points}`,
+  ].join(" · ");
+}
+
+/** What of an SVG was not read as it is, said before it is put on the board: a sentence
+ *  for each kind there is any of. */
+export function ownNotes(unread: Unread, words: OwnWords = OWN_WORDS): string[] {
+  return (Object.keys(words.unread) as Array<keyof Unread>)
+    .filter((kind) => unread[kind] > 0)
+    .map((kind) => words.unread[kind](unread[kind]));
+}
+
+/** Why its own shapes cannot be inserted, or `null` if they can. The engine checks again. */
+export function ownBlocker(stats: OwnShapes, words: OwnWords = OWN_WORDS): string | null {
   const things = stats.lines + stats.areas;
   if (things === 0) return words.none;
   if (things > MAX_TRACE_SHAPES) return words.many(things);

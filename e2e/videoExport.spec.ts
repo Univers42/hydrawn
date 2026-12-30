@@ -2,6 +2,15 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
+import {
+  boardPanel as inspector,
+  downloadFilm,
+  filmProgress as progress,
+  keptFilms as takes,
+  openDownload,
+  pickFilm,
+  played,
+} from "./film.ts";
 import { drawnPicture, pictureScene } from "./pictures.ts";
 
 /**
@@ -13,10 +22,6 @@ import { drawnPicture, pictureScene } from "./pictures.ts";
  * node against readers written from the formats. Here the browser's own decoders are the
  * judges: a `<video>` plays the WebM, and an `ImageDecoder` counts the GIF's frames.
  */
-
-const inspector = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
-const takes = (page: Page) => inspector(page).getByRole("list", { name: "Recordings" });
-const progress = (page: Page) => page.getByRole("dialog", { name: /^Exporting the video as / });
 
 /** One scene: a box drawn in over 0.45 s, then held `holdMs`. */
 function scene(holdMs: number): SceneElement[] {
@@ -38,21 +43,12 @@ function scene(holdMs: number): SceneElement[] {
   return [frame, box];
 }
 
-async function exportAs(page: Page, format: "WebM" | "GIF"): Promise<Buffer> {
-  await page.getByRole("button", { name: "Board panel", exact: true }).click();
-  await inspector(page)
-    .getByRole("button", { name: `Export as ${format}` })
-    .click();
-  await expect(progress(page)).toBeVisible();
-  await expect(progress(page), "it ends by itself").toHaveCount(0, { timeout: 60_000 });
-  await expect(takes(page).getByRole("listitem")).toHaveCount(1);
-  const downloading = page.waitForEvent("download");
-  await takes(page)
-    .getByRole("button", { name: /^Download / })
-    .click();
-  const download = await downloading;
-  expect(download.suggestedFilename().endsWith(`.${format.toLowerCase()}`)).toBe(true);
-  return readFile(await download.path());
+async function exportAs(page: Page, format: "MP4" | "WebM" | "GIF"): Promise<Buffer> {
+  await openDownload(page);
+  await pickFilm(page, { Format: format });
+  const { bytes, name } = await downloadFilm(page);
+  expect(name.endsWith(`.${format.toLowerCase()}`)).toBe(true);
+  return bytes;
 }
 
 test("a WebM is as long as its scenes say, to the frame, and a player can seek in it", async ({
@@ -63,37 +59,23 @@ test("a WebM is as long as its scenes say, to the frame, and a player can seek i
   const bytes = await exportAs(page, "WebM");
   expect(bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe(true);
 
-  const played = await page.evaluate(async (base64) => {
-    const raw = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-    const video = document.createElement("video");
-    video.muted = true;
-    video.src = URL.createObjectURL(new Blob([raw], { type: "video/webm" }));
-    await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error(`cannot play: ${video.error?.message ?? "?"}`));
-    });
-    // Seek to the middle: it lands, which a file with no duration and no cues cannot do.
-    video.currentTime = video.duration / 2;
-    await new Promise<void>((resolve) => (video.onseeked = () => resolve()));
-    return {
-      duration: video.duration,
-      width: video.videoWidth,
-      height: video.videoHeight,
-      at: video.currentTime,
-    };
-  }, bytes.toString("base64"));
-
-  expect(Number.isFinite(played.duration), "it knows its own length").toBe(true);
-  expect(played.duration).toBeGreaterThan(0.95);
-  expect(played.duration).toBeLessThan(1.05);
-  expect(played.width % 2).toBe(0);
-  expect(played.height % 2).toBe(0);
-  expect(played.width).toBeGreaterThan(600);
-  expect(played.at).toBeGreaterThan(0.4);
-  expect(played.at).toBeLessThan(0.6);
+  const film = await played(page, bytes, "video/webm");
+  expect(Number.isFinite(film.duration), "it knows its own length").toBe(true);
+  expect(film.duration).toBeCloseTo(1, 2);
+  // The scene's own shape, 640 by 320, and not the window's.
+  expect([film.width, film.height]).toEqual([2160, 1080]);
+  expect(film.at).toBeGreaterThan(0.4);
+  expect(film.at).toBeLessThan(0.6);
 
   // The take says how long it is, and the board is the board again.
+  await expect(takes(page).getByRole("listitem")).toHaveCount(1);
   await expect(takes(page).getByRole("listitem")).toContainText("0:01 · ");
+  // And the file in the list is the one that was downloaded.
+  const again = page.waitForEvent("download");
+  await takes(page)
+    .getByRole("button", { name: /^Download / })
+    .click();
+  expect((await readFile(await (await again).path())).equals(bytes)).toBe(true);
   await expect(page.getByRole("group", { name: "Presentation controls" })).toHaveCount(0);
 });
 
@@ -115,7 +97,8 @@ test("an export waits for a picture's plan: the video is the length the drawn pi
   // Told to fade, a picture is not drawn in and nothing reads its plan.
   elements[1] = { ...elements[1]!, enter: { kind: "fade" } } as SceneElement;
   await openBoard(page, "export", { scene: elements });
-  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await openDownload(page);
+  await pickFilm(page, { Format: "WebM" });
   const wanting = () => page.evaluate(() => window.__drawEngine!.picturesWantingPlan().length);
   expect(await wanting(), "setup: a picture that fades wants no plan").toBe(0);
 
@@ -127,28 +110,9 @@ test("an export waits for a picture's plan: the video is the length the drawn pi
     engine.setEntrance({ kind: "draw" });
   });
   expect(await wanting(), "setup: it has no plan yet").toBe(1);
-  await inspector(page).getByRole("button", { name: "Export as WebM" }).click();
-
-  await expect(progress(page)).toBeVisible({ timeout: 20_000 });
+  const { bytes } = await downloadFilm(page);
   expect(await wanting(), "the plan was read before the first picture was taken").toBe(0);
-  await expect(progress(page), "it ends by itself").toHaveCount(0, { timeout: 60_000 });
-  await expect(takes(page).getByRole("listitem")).toHaveCount(1);
-  const downloading = page.waitForEvent("download");
-  await takes(page)
-    .getByRole("button", { name: /^Download / })
-    .click();
-  const bytes = await readFile(await (await downloading).path());
-  const duration = await page.evaluate(async (base64) => {
-    const raw = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-    const video = document.createElement("video");
-    video.muted = true;
-    video.src = URL.createObjectURL(new Blob([raw], { type: "video/webm" }));
-    await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error(`cannot play: ${video.error?.message ?? "?"}`));
-    });
-    return video.duration;
-  }, bytes.toString("base64"));
+  const { duration } = await played(page, bytes, "video/webm");
   // 0.6 s of drawing and 0.3 s of hold; a scribble would make it 1.2 s.
   expect(duration).toBeGreaterThan(0.85);
   expect(duration).toBeLessThan(0.97);
@@ -336,9 +300,9 @@ test("an export can be cancelled: nothing is kept, and the board is hers again",
   page,
 }) => {
   // A long hold, so there is something to cancel.
-  await openBoard(page, "export", { scene: scene(20_000) });
-  await page.getByRole("button", { name: "Board panel", exact: true }).click();
-  await inspector(page).getByRole("button", { name: "Export as WebM" }).click();
+  await openBoard(page, "export", { scene: scene(400_000) });
+  await openDownload(page);
+  await inspector(page).getByRole("button", { name: "Download the video", exact: true }).click();
   await expect(progress(page).getByRole("progressbar")).toBeVisible();
   await expect
     .poll(async () =>

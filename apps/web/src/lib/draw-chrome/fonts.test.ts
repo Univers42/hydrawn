@@ -12,6 +12,7 @@ import {
   fontListPlace,
   fontPickerKey,
   loadFontFamily,
+  loadTextFaces,
   readFontSize,
   watchFonts,
 } from "./fonts.ts";
@@ -381,6 +382,35 @@ describe("loadFontFamily", () => {
     await expect(
       loadFontFamily({ load: () => Promise.reject(new Error("offline")) }, "Nunito"),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("loadTextFaces", () => {
+  it("asks for each face by the letters its texts hold, and says when one was missing", async () => {
+    const asked: [string, string | undefined][] = [];
+    const fonts = {
+      check: (font: string) => font.includes("Virgil"),
+      load: async (font: string, text?: string) => void asked.push([font, text]),
+    };
+    const text = (words: string, fontFamily: number, isDeleted = false) => ({
+      type: "text",
+      isDeleted,
+      text: words,
+      fontFamily,
+    });
+    const stackOf = (id?: number): string => (id === 1 ? "Virgil" : "Nunito");
+    const board = [
+      text("été", 6),
+      text("tué", 6),
+      text("gone", 6, true),
+      { type: "rectangle", isDeleted: false },
+    ];
+    expect(await loadTextFaces(fonts, board, stackOf)).toBe(true);
+    expect(asked, "one face, each letter once").toEqual([["10px Nunito", "étu"]]);
+    // All there already: nothing is asked for, and nothing has to be laid out again.
+    asked.length = 0;
+    expect(await loadTextFaces(fonts, [text("a", 1)], stackOf)).toBe(false);
+    expect(asked).toEqual([]);
   });
 });
 

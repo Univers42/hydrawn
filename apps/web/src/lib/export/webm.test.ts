@@ -161,6 +161,68 @@ describe("muxWebm", () => {
   });
 });
 
+describe("muxWebm with sound", () => {
+  /** Pictures at 25 a second, a key one every ten, and packets of 20 ms under them. */
+  const pictures = Array.from({ length: 50 }, (_, i) => frame(i * 40, i % 10 === 0, 1));
+  const packets = Array.from({ length: 101 }, (_, i) => ({
+    data: new Uint8Array(3).fill(i),
+    samples: 960,
+  }));
+  const head = new TextEncoder().encode("OpusHead-and-the-rest");
+  const file = muxWebm({
+    width: 640,
+    height: 360,
+    codec: "V_VP9",
+    frames: pictures,
+    durationMs: 2000,
+    fps: 25,
+    sound: { head, channels: 2, sampleRate: 48_000, lead: 312, packets },
+  });
+  const segment = read(find(read(file), "18538067").body);
+  const tracks = all(read(find(segment, "1654ae6b").body), "ae").map((entry) => read(entry.body));
+
+  it("has a second track that says it is Opus, and how much of it is the encoder's own", () => {
+    expect(tracks).toHaveLength(2);
+    const [video, audio] = tracks;
+    expect(uint(find(video!, "23e383").body), "a picture's length, in billionths").toBe(40_000_000);
+    expect(text(find(audio!, "86").body)).toBe("A_OPUS");
+    expect(uint(find(audio!, "83").body), "2 is audio").toBe(2);
+    expect(find(audio!, "63a2").body, "the encoder's header, untouched").toEqual(head);
+    expect(uint(find(audio!, "56aa").body), "312 samples of 48,000").toBe(6_500_000);
+    expect(uint(find(audio!, "56bb").body)).toBe(80_000_000);
+    const inside = read(find(audio!, "e1").body);
+    expect(uint(find(inside, "9f").body)).toBe(2);
+    expect(find(read(read(file)[0]!.body), "4287").body, "a version that knows Opus").toEqual(
+      Uint8Array.of(4),
+    );
+  });
+
+  it("lays both tracks in the order they are played, every packet at its own time", () => {
+    const blocks = all(segment, "1f43b675").flatMap((cluster) => {
+      const inside = read(cluster.body);
+      const start = uint(find(inside, "e7").body);
+      return all(inside, "a3").map(({ body }) => ({
+        track: body[0]! & 0x7f,
+        ms: start + new DataView(body.buffer, body.byteOffset + 1, 2).getInt16(0),
+        first: body[4],
+      }));
+    });
+    const times = blocks.map((block) => block.ms);
+    expect(times, "never back in time").toEqual([...times].sort((a, b) => a - b));
+    const heard = blocks.filter((block) => block.track === 2);
+    expect(heard.map((block) => block.ms)).toEqual(packets.map((_, i) => i * 20));
+    expect(heard.map((block) => block.first)).toEqual(packets.map((_, i) => i));
+    expect(blocks.filter((block) => block.track === 1)).toHaveLength(50);
+  });
+
+  it("begins every cluster with a key picture, so a seek has its sound from there", () => {
+    for (const cluster of all(segment, "1f43b675")) {
+      const first = all(read(cluster.body), "a3")[0]!.body;
+      expect([first[0]! & 0x7f, first[3]! & 0x80]).toEqual([1, 0x80]);
+    }
+  });
+});
+
 describe("ebmlSize", () => {
   it("writes a length in the fewest bytes, the first marked with how many", () => {
     expect(ebmlSize(0)).toEqual([0x80]);

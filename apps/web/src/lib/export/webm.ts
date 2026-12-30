@@ -1,11 +1,11 @@
 /**
- * A WebM muxer: encoded video frames in, a `.webm` file out.
+ * A WebM muxer: encoded video frames in, and encoded sound beside them, a `.webm` file out.
  *
  * The browser encodes (`VideoEncoder`, WebCodecs); what it hands back is bare frames, and
  * a file is those frames in a container. WebM's container is Matroska, which is EBML: every
- * element is an id, a length and a body. This writes the handful a video-only file needs —
- * the header, the segment's info, one track, the frames in clusters, and cues so a player
- * can seek — and nothing else.
+ * element is an id, a length and a body. This writes the handful a file of one video and at
+ * most one Opus track needs — the header, the segment's info, the tracks, the frames in
+ * clusters, and cues so a player can seek — and nothing else.
  *
  * Written here rather than installed, for the reason `gif.ts` is. The whole file is built in
  * memory, so every length is known when it is written and none is left "unknown": a file
@@ -24,6 +24,21 @@ export interface WebmFrame {
   key: boolean;
 }
 
+/** The sound, as Opus packets one after another (`encoders.ts` › `encodeSound`). */
+export interface WebmSound {
+  /** The encoder's identification header: "OpusHead" and what follows it (RFC 7845). */
+  head: Uint8Array;
+  channels: number;
+  sampleRate: number;
+  /**
+   * How many samples of the encoder's own come before the first of the film's. Matroska's
+   * `CodecDelay`: a player takes it off the time of every packet, so the packets are timed
+   * from it and the sound begins with the first picture.
+   */
+  lead: number;
+  packets: readonly { data: Uint8Array; samples: number }[];
+}
+
 export interface WebmInput {
   width: number;
   height: number;
@@ -32,7 +47,13 @@ export interface WebmInput {
   frames: readonly WebmFrame[];
   /** The length of the whole video, in milliseconds. */
   durationMs: number;
+  /** How many pictures a second: a player's to show, never used to time one. */
+  fps?: number;
+  sound?: WebmSound | undefined;
 }
+
+/** What a decoder of Opus has to be given before the moment sought: 80 ms, by its RFC. */
+const OPUS_SEEK_PREROLL_NS = 80_000_000;
 
 /** A cluster's frames are timed relative to it in a signed 16-bit field. */
 const MAX_CLUSTER_MS = 30_000;
@@ -58,7 +79,14 @@ const ID = {
   trackUid: [0x73, 0xc5],
   flagLacing: [0x9c],
   codecId: [0x86],
+  codecPrivate: [0x63, 0xa2],
+  codecDelay: [0x56, 0xaa],
+  seekPreRoll: [0x56, 0xbb],
+  defaultDuration: [0x23, 0xe3, 0x83],
   trackType: [0x83],
+  audio: [0xe1],
+  samplingFrequency: [0xb5],
+  channels: [0x9f],
   video: [0xe0],
   pixelWidth: [0xb0],
   pixelHeight: [0xba],
@@ -134,44 +162,100 @@ function master(id: readonly number[], children: readonly Uint8Array[]): Uint8Ar
   return concat([id, ebmlSize(body.length), body]);
 }
 
-function block(frame: WebmFrame, clusterMs: number): Uint8Array {
-  const relative = Math.round(frame.timestampMs - clusterMs);
-  const head = new Uint8Array(4);
-  // Track 1, as a one-byte EBML number; then when, relative to the cluster; then flags.
-  head[0] = 0x81;
-  new DataView(head.buffer).setInt16(1, relative);
-  head[3] = frame.key ? 0x80 : 0x00;
-  return leaf(ID.simpleBlock, concat([head, frame.data]));
+/** A frame of either track, timed in milliseconds from the start of the file. */
+interface Block {
+  track: 1 | 2;
+  timeMs: number;
+  key: boolean;
+  data: Uint8Array;
 }
 
-/** The frames in clusters: a new one on each key frame, and before one runs too long. */
-function clusters(frames: readonly WebmFrame[]): Array<{ startMs: number; bytes: Uint8Array }> {
-  const out: Array<{ startMs: number; frames: WebmFrame[] }> = [];
-  for (const frame of frames) {
+function block({ track, timeMs, key, data }: Block, clusterMs: number): Uint8Array {
+  const head = new Uint8Array(4);
+  // The track, as a one-byte EBML number; then when, relative to the cluster; then flags.
+  head[0] = 0x80 | track;
+  new DataView(head.buffer).setInt16(1, timeMs - clusterMs);
+  head[3] = key ? 0x80 : 0x00;
+  return leaf(ID.simpleBlock, concat([head, data]));
+}
+
+/** The packets of the sound, each at the moment its first sample is, encoder's own included. */
+function soundBlocks(sound: WebmSound): Block[] {
+  let samples = 0;
+  return sound.packets.map((packet) => {
+    const timeMs = Math.round((samples * 1000) / sound.sampleRate);
+    samples += packet.samples;
+    return { track: 2, timeMs, key: true, data: packet.data };
+  });
+}
+
+/** Both tracks in the order they are played: at one moment, the sound before the picture. */
+function interleaved(video: Block[], sound: Block[]): Block[] {
+  const out: Block[] = [];
+  let next = 0;
+  for (const frame of video) {
+    // Never ahead of a key frame at the same moment: a cluster begins with the picture a
+    // player seeks to, and the sound of that moment is in it.
+    while (
+      next < sound.length &&
+      (frame.key ? sound[next]!.timeMs < frame.timeMs : sound[next]!.timeMs <= frame.timeMs)
+    ) {
+      out.push(sound[next++]!);
+    }
+    out.push(frame);
+  }
+  return [...out, ...sound.slice(next)];
+}
+
+/** The blocks in clusters: a new one on each key picture, and before one runs too long. */
+function clusters(blocks: readonly Block[]): Array<{ startMs: number; bytes: Uint8Array }> {
+  const out: Array<{ startMs: number; blocks: Block[] }> = [];
+  for (const each of blocks) {
     const current = out.at(-1);
-    if (!current || frame.key || frame.timestampMs - current.startMs >= MAX_CLUSTER_MS) {
-      out.push({ startMs: Math.round(frame.timestampMs), frames: [frame] });
+    const opens = each.track === 1 && each.key;
+    if (!current || opens || each.timeMs - current.startMs >= MAX_CLUSTER_MS) {
+      out.push({ startMs: each.timeMs, blocks: [each] });
     } else {
-      current.frames.push(frame);
+      current.blocks.push(each);
     }
   }
-  return out.map(({ startMs, frames: inside }) => ({
+  return out.map(({ startMs, blocks: inside }) => ({
     startMs,
     bytes: master(ID.cluster, [
       leaf(ID.timecode, uint(startMs)),
-      ...inside.map((frame) => block(frame, startMs)),
+      ...inside.map((each) => block(each, startMs)),
     ]),
   }));
 }
 
-export function muxWebm({ width, height, codec, frames, durationMs }: WebmInput): Uint8Array {
+function soundTrack(sound: WebmSound): Uint8Array {
+  return master(ID.trackEntry, [
+    leaf(ID.trackNumber, [2]),
+    leaf(ID.trackUid, [2]),
+    leaf(ID.flagLacing, [0]),
+    leaf(ID.codecId, ascii("A_OPUS")),
+    leaf(ID.codecPrivate, sound.head),
+    leaf(ID.codecDelay, uint(Math.round((sound.lead * 1e9) / sound.sampleRate))),
+    leaf(ID.seekPreRoll, uint(OPUS_SEEK_PREROLL_NS)),
+    // 2 is audio.
+    leaf(ID.trackType, [2]),
+    master(ID.audio, [
+      leaf(ID.samplingFrequency, float64(sound.sampleRate)),
+      leaf(ID.channels, uint(sound.channels)),
+    ]),
+  ]);
+}
+
+export function muxWebm(input: WebmInput): Uint8Array {
+  const { width, height, codec, frames, durationMs, fps, sound } = input;
   const header = master(ID.ebml, [
     leaf(ID.ebmlVersion, [1]),
     leaf(ID.ebmlReadVersion, [1]),
     leaf(ID.ebmlMaxIdLength, [4]),
     leaf(ID.ebmlMaxSizeLength, [8]),
     leaf(ID.docType, ascii("webm")),
-    leaf(ID.docTypeVersion, [2]),
+    // Version 4 is where Opus's two fields come in.
+    leaf(ID.docTypeVersion, [sound ? 4 : 2]),
     leaf(ID.docTypeReadVersion, [2]),
   ]);
   const info = master(ID.info, [
@@ -189,11 +273,19 @@ export function muxWebm({ width, height, codec, frames, durationMs }: WebmInput)
       leaf(ID.codecId, ascii(codec)),
       // 1 is video.
       leaf(ID.trackType, [1]),
+      ...(fps ? [leaf(ID.defaultDuration, uint(Math.round(1e9 / fps)))] : []),
       master(ID.video, [leaf(ID.pixelWidth, uint(width)), leaf(ID.pixelHeight, uint(height))]),
     ]),
+    ...(sound ? [soundTrack(sound)] : []),
   ]);
 
-  const made = clusters(frames);
+  const pictures = frames.map((frame): Block => ({
+    track: 1,
+    timeMs: Math.round(frame.timestampMs),
+    key: frame.key,
+    data: frame.data,
+  }));
+  const made = clusters(sound ? interleaved(pictures, soundBlocks(sound)) : pictures);
   // Where each cluster starts, counted from the first byte of the segment's body: what a
   // cue points at.
   let position = info.length + tracks.length;

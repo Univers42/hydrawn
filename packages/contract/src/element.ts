@@ -226,6 +226,8 @@ export const MAX_SCENE_HOLD_MS = 600_000;
  * the same in every picture of an export (`docs/reference/playback.md` › "The rhythm").
  */
 export const MAX_SCENE_STEP = 12;
+/** The rates a film can be made at, in pictures a second. Mirrors the engine's `FILM_RATES`. */
+export const FILM_RATES = [24, 25, 30, 60] as const;
 /** How a thing told to leave goes. Mirrors the engine's `LeaveKind`. */
 export const LEAVE_KINDS = ["cut"] as const;
 /** The longest a thing can be told to stay before it leaves: the engine's `MAX_STAY_MS`. */
@@ -455,6 +457,14 @@ const sceneTimingSchema = z.object({
   // a frame nobody narrated carries none. Declared, or a narrated scene would come back
   // from the server silent and as long as its words.
   voice: sceneVoiceSchema.optional(),
+  // What the whole film is made with — pictures a second, and its paper — the same on
+  // every frame, since a board has no record of its own to keep them in. Absent: 30, and
+  // whatever paper each screen has.
+  rate: z.literal(FILM_RATES).optional(),
+  paper: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/, { message: "must be a colour, #rrggbb" })
+    .optional(),
 });
 
 export const drawElementSchema = z.object({
