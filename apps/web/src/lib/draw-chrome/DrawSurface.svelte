@@ -2925,9 +2925,10 @@
     const bounds = boundsOf(entered);
     if (!bounds) return;
     // Where the camera is headed, not where it is: Enter pressed while a reveal still
-    // eases would otherwise come back to a camera halfway there.
-    cameraBeforeFocus = engine.cameraTarget;
-    const target = focusCamera(bounds, viewportSize(), engine.camera, {
+    // eases, or the way back from the last label, would otherwise come back to a camera
+    // halfway there — and leave the board zoomed in a little further after each label.
+    cameraBeforeFocus = focusAnim?.heading() ?? engine.cameraTarget;
+    const target = focusCamera(bounds, viewportSize(), cameraBeforeFocus, {
       natural: naturalZoom(entered),
     });
     focusAnim?.cancel();

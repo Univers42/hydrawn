@@ -62,7 +62,9 @@ Pressing **Enter** on a selected shape or text (`prompt/shortkey.md`'s "type in 
 opens its label and eases the camera so the shape fills the viewport width with an 80%
 margin, capped at 2×, and never _below_ the camera's current zoom — entering a shape while
 already zoomed in past that must not pull back. Leaving the edit eases back to the camera
-from before. A **double-click** does not trigger it: the engine's `onRequestTextEdit`
+from before, and Enter pressed during that ease comes back to the same one:
+`CameraAnimation.heading()` is where the page's own ease is going, which the engine's
+`cameraTarget` cannot say. A **double-click** does not trigger it: the engine's `onRequestTextEdit`
 carries no origin, so `DrawSurface.svelte`'s `onFocusModeKeydown` flags a plain Enter over
 the board ahead of the engine's own listener (the same capture-phase technique
 `onStyleShortcut` already uses), consumed by the next `onRequestTextEdit` and otherwise

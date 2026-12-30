@@ -155,6 +155,38 @@ test.describe("focus mode", () => {
     expect(landed.scale).toBeCloseTo(fitted.scale, 5);
   });
 
+  // Motion on: both labels are typed inside the ease. Labels typed one after another —
+  // Escape, the next shape, Enter — each came back to wherever the camera had got to, and
+  // the board was left zoomed in a little further after every one.
+  test("Enter pressed while Escape still eases back returns to the camera from before both", async ({
+    page,
+  }) => {
+    await paintEvery(page, 50);
+    const board = await openBoard(page);
+    await focusBoard(board);
+    await placeFilledRectangle(board, { x: OPEN_CANVAS.left + 60, y: OPEN_CANVAS.top + 60 });
+    await page.evaluate(() => (window.__drawEngine as unknown as SelectHandle).select(["shape"]));
+    const before = await camera(page);
+
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    const focused = await waitForCameraStable(page);
+    expect(focused.scale, "zoomed in on the shape").toBeGreaterThan(before.scale);
+
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Enter");
+    await expect(editor(page)).toBeFocused();
+    const between = await camera(page);
+    expect(between.scale, "Enter came before the camera was back").toBeGreaterThan(before.scale);
+
+    await page.keyboard.press("Escape");
+    await expect(editor(page)).toHaveCount(0);
+    const restored = await waitForCameraStable(page);
+    expect(restored.x).toBeCloseTo(before.x, 3);
+    expect(restored.y).toBeCloseTo(before.y, 3);
+    expect(restored.scale).toBeCloseTo(before.scale, 5);
+  });
+
   // The rig, not the app: every story converts world points to screen ones on what
   // `waitForCameraStable` says. Two reads that agreed were taken for a camera at rest, and
   // two reads inside one frame always agree — on a machine that paints slowly, mid-ease.
