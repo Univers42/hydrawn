@@ -595,11 +595,13 @@ export async function openBoard(
 
   await page.goto(`/boards/${slug}${options.hash ?? ""}`);
 
-  const canvas = page.locator("canvas").first();
-  await expect(canvas).toBeVisible();
   // The engine is WASM fetched and instantiated after hydration; until the handle is
   // there, a wheel event would land on a canvas with no listener and silently do nothing.
+  // Waited for before anything is asked of the page: how long the app takes to load is the
+  // machine's, and an `expect` ahead of this gave it five seconds.
   await page.waitForFunction(() => window.__drawEngine !== undefined);
+  const canvas = page.locator("canvas").first();
+  await expect(canvas).toBeVisible();
 
   // The handle appears as soon as the engine is constructed, which is earlier than the
   // app is settled: the board route is still finishing its fetch, the autosaver is still

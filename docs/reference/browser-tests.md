@@ -9,6 +9,12 @@ unless it says otherwise.
 **No retries, one worker, fixed 1280×800 viewport.** A flaky spec is a bug to fix, never to
 retry. Kept out of `make quality` on purpose — the browser suite is not part of the gate.
 
+**The first test of a run opens a Vite that has compiled nothing**: it answers its address at
+once and compiles a module when a page first asks for it, some 450 of them before there is a
+canvas. So `openBoard` waits for the engine before it expects anything of the page: an
+`expect` ahead of that gave the compiling five seconds, which is what it takes on GitHub's
+runner.
+
 ## The rules a spec has to follow
 
 - **No spec may need the API or Mongo.** Every spec stubs `/v1/**` and the websocket through
