@@ -1,6 +1,16 @@
+<script module lang="ts">
+  import { asset } from "$app/paths";
+  import { ReloadGate, siteFormat } from "$lib/reloadGate.ts";
+
+  // One for the tab, not one a board: a tab that is behind stays behind on every board
+  // opened in it, until it is reloaded.
+  const gate = new ReloadGate({ ask: () => siteFormat(asset("/format.json")) });
+</script>
+
 <script lang="ts">
+  import { onMount } from "svelte";
   import { beforeNavigate, goto } from "$app/navigation";
-  import { asset, resolve } from "$app/paths";
+  import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import Board from "$lib/board/Board.svelte";
   import { holdForSave } from "$lib/boards/holdForSave.ts";
@@ -20,6 +30,8 @@
 
   let title = $state("Board");
   let board = $state<ReturnType<typeof Board> | null>(null);
+
+  onMount(() => gate.watch({ window, document }));
 
   async function open(next: string): Promise<void> {
     await goto(resolve("/boards/[slug]", { slug: next }));
@@ -60,6 +72,7 @@
     galleryHref={resolve("/gallery")}
     projectHref="https://github.com/Univers42/hydrawn"
     aiGuideHref={asset("/ai-guide.md")}
+    {gate}
   />
 </div>
 

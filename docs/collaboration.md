@@ -137,6 +137,58 @@ someone who asked their system for less motion gets cursors that are simply wher
 Live frames are handled in the order they arrived, even when a later one finishes
 decrypting first.
 
+## A tab older than the app
+
+A tab left open for days still runs the app as it was when it was opened. That version drops
+whatever it does not know from a drawing it opens, and used to save the drawing back without
+it: a tab forgotten on one computer undid work done on another. So a tab that is behind stops
+editing. The board stays on the screen, out of reach, and one sentence says what to do: "This
+tab is older than the app. Reload to edit.", with a **Reload** button — in French, where the
+browser is.
+
+What she was typing is kept, and what she did before the tab found out is saved first. A menu
+or a dialog that was open is shut, a recording under way is ended and kept, and the bars are
+dimmed. While she presents, all of that and the sentence wait for the end of the show.
+
+**Reload** waits a moment for that last save. Under the sentence the tab says when there is
+something to know about it:
+
+- the save failed, as it can while a release is going out: it is tried again until it lands;
+- the save was refused, because someone has saved the board from the newer version since, or
+  it is too large: what she did last is only on this screen, and **Reload loses it**;
+- the browser has no room for the recording: a **Download** button is beside Reload.
+
+If Reload brings the same old version back, the sentence says that the new one is not there
+yet and to try again in a minute.
+
+A tab finds out:
+
+- from the site, when she comes back to the tab, when the network comes back, and every five
+  minutes the tab is on the screen;
+- in a live room, as soon as someone on a newer version is in it with her. What an older tab
+  draws is not taken by the newer ones, and each of those says so once: "Someone here has an
+  older tab open, and what they draw does not reach you. Ask them to reload.";
+- on a board kept by a server (`make up`), when it saves: a server refuses a save older than
+  the board's last one.
+
+**What this does not cover on the public site**, which keeps each drawing in the browser and
+has no server to refuse anything:
+
+- _A tab opened before this existed_ never asks and never stops. It keeps everything the first
+  version with a number keeps, so until a version adds something, the two draw together as
+  before. From then on the newer tabs do not take what it draws, and say so; the old tab
+  itself says nothing. Alone, or in the copy a share link opens, it still writes what it
+  likes.
+- _Two tabs of one browser_ share one copy of a drawing. The older one asks as she comes back
+  to it, so what it could still write over the newer one's work is what she does in it before
+  the site has answered, a fraction of a second on most networks. With no network there is no
+  answer: it goes on editing.
+- _A laptop and a tablet_ meet only through a shared drawing. In the live room the older one
+  stops at once. If the two are never in the room together, the site's answer is what stops
+  it.
+
+Beyond Excalidraw, which has nothing of the kind: our own design, 2026-12-29.
+
 ## A full room
 
 The relay copies every frame to everyone, so a room's traffic grows with the square of the

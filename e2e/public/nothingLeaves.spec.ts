@@ -20,6 +20,13 @@ import { drawAndSave, drawingReady, openApp, pictureStoredAt, saveLine } from ".
 /** The web app on this disk: the spec runs beside the dev server (`playwright.config.ts`). */
 const WEB = fileURLToPath(new URL("../../apps/web/", import.meta.url));
 
+/**
+ * The number of the build the site serves, which a tab reads to learn that it is older
+ * (`lib/reloadGate.ts`). The build writes it beside the app (`vite.config.ts`), so it is
+ * one of the app's files with nothing on this disk to match.
+ */
+const FORMAT_FILE = "/format.json";
+
 /** The pages of the app this spec opens: `/`, and a drawing. Each is the app's one page. */
 const PAGE = /^\/(boards\/[a-z0-9]{6,32})?$/;
 
@@ -36,13 +43,15 @@ const isFile = (path: string): boolean => {
  * the app; a module of Vite's own (`/@vite/…`, `/@id/…`, code it names rather than keeps on a
  * path); or a file on this disk — the web app's sources, its `static/` folder and Vite's
  * prebundled dependencies under `apps/web`, or one Vite serves by its absolute path
- * (`/@fs/…`: the engine's package and sources).
+ * (`/@fs/…`: the engine's package and sources); or `format.json`, asked for with nothing
+ * said — no query a number or a name could ride on.
  */
 function ownFile(request: Request, origin: string): boolean {
   const url = new URL(request.url());
   if (url.origin !== origin || request.method() !== "GET") return false;
   const path = decodeURIComponent(url.pathname);
   if (request.resourceType() === "document") return PAGE.test(path);
+  if (path === FORMAT_FILE) return url.search === "";
   if (/^\/@(vite|id)\//.test(path)) return true;
   if (path.startsWith("/@fs/")) return isFile(path.slice("/@fs".length));
   return isFile(join(WEB, path)) || isFile(join(WEB, "static", path));
@@ -81,6 +90,10 @@ test("a drawing never shared sends nothing: opened, drawn on, saved and opened a
 
   const { board, slug } = await openApp(page);
   await drawAndSave(board);
+  // Coming back to the tab, it asks the site which build it serves, and nothing more.
+  const asked = page.waitForRequest((request) => request.url().endsWith(FORMAT_FILE));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await asked).postData()).toBeNull();
   // The picture is made a few seconds after the save (`thumbnailUploader.ts`): past it,
   // everything a save sets off has happened.
   await expect.poll(() => pictureStoredAt(page, slug), { timeout: 10_000 }).not.toBeNull();

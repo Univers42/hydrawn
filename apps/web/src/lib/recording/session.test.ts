@@ -253,11 +253,42 @@ describe("RecordingSession", () => {
     expect(last().recordings).toHaveLength(1);
   });
 
+  it("finishes one that is being stopped by waiting for the same end", async () => {
+    const { session, store, last } = setup();
+    await session.load();
+    await session.start();
+    void session.stop();
+    expect(last().status).toBe("saving");
+    await session.finish();
+    expect(store.rows, "kept once, and kept by then").toHaveLength(1);
+  });
+
+  it("begins nothing once finished, the microphone's answer included", async () => {
+    let answer!: (stream: MediaStream) => void;
+    const heard = track("audio");
+    const { session, store, board, last } = setup({
+      microphone: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await session.load();
+    session.setMicrophone(true);
+    const starting = session.start();
+    await session.finish();
+    answer(stream(heard));
+    await starting;
+    expect(last().status).toBe("idle");
+    expect(FakeRecorder.made, "recorded with nobody able to stop it").toHaveLength(0);
+    // The browser's own sign that it listens goes out with the tracks.
+    for (const each of [heard, ...board.getTracks()]) expect(each.stop).toHaveBeenCalled();
+    await session.start();
+    expect(FakeRecorder.made).toHaveLength(0);
+    expect(store.rows).toHaveLength(0);
+  });
+
   it("stops and keeps what it has when the board goes away mid-take", async () => {
     const { session, store } = setup();
     await session.load();
     await session.start();
-    await session.dispose();
+    await session.finish();
     expect(store.rows).toHaveLength(1);
   });
 });

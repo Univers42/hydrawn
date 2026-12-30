@@ -38,6 +38,67 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
 export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
 
 /**
+ * What a tab older than the site says once it has stopped editing
+ * (`board/ReloadNotice.svelte`), and what a newer one says of an older one in its room.
+ */
+export interface ReloadWords {
+  sentence: string;
+  /** In its place, once Reload has brought the same version back. */
+  notYet: string;
+  button: string;
+  /** Under it, while what she did last is on its way: Reload waits for it. */
+  saving: string;
+  /** Under it, when that failed and is being tried again. */
+  retrying: string;
+  /** Under it, when that was refused for good. */
+  notSaved: string;
+  /** Under it, when this browser had no room for the recording that was under way. */
+  recordingNotKept: string;
+  download: string;
+  /** Said to the newer tab, once, when what somebody draws is not taken from their tab. */
+  olderPeer: string;
+}
+
+export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
+  en: {
+    sentence: "This tab is older than the app. Reload to edit.",
+    notYet:
+      "This tab is older than the app, and the new version is not here yet. Try again in a minute.",
+    button: "Reload",
+    saving: "Saving what you did…",
+    retrying: "Your last changes are not saved yet. Trying again.",
+    notSaved: "Your last changes could not be saved.",
+    recordingNotKept: "There was no room to keep your recording. Download it before you reload.",
+    download: "Download",
+    olderPeer:
+      "Someone here has an older tab open, and what they draw does not reach you. Ask them to reload.",
+  },
+  fr: {
+    sentence: "Cet onglet est plus ancien que l'application. Rechargez la page pour modifier.",
+    notYet:
+      "Cet onglet est plus ancien que l'application, et la nouvelle version n'est pas encore là. Réessayez dans une minute.",
+    button: "Recharger",
+    saving: "Enregistrement de votre travail…",
+    retrying: "Vos dernières modifications ne sont pas encore enregistrées. Nouvel essai en cours.",
+    notSaved: "Vos dernières modifications n'ont pas pu être enregistrées.",
+    recordingNotKept:
+      "Il n'y avait plus de place pour garder votre vidéo. Téléchargez-la avant de recharger.",
+    download: "Télécharger",
+    olderPeer:
+      "Quelqu'un ici a un onglet plus ancien, et ce qu'il dessine ne vous parvient pas. Demandez-lui de recharger la page.",
+  },
+};
+
+/**
+ * The reload words for a browser's language: French for any French, else the English. The
+ * only words here that follow the browser before there is a switch, because they are the
+ * ones that stop a person: she cannot go on without having read them.
+ */
+export function reloadWords(language: string | undefined): ReloadWords {
+  return RELOAD_WORDS[/^fr\b/i.test(language ?? "") ? "fr" : "en"];
+}
+
+/**
  * What a click on something another person holds says, instead of doing nothing: whose
  * it is, and that it comes back on its own. See `engine/peers.rs`.
  */
