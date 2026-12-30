@@ -398,10 +398,10 @@ each point as it was pressed.
 - **One for every point, or none.** A list of any other length says nothing of which
   point each is for: it is not read (`DrawElement::pressed`), and is dropped when a
   document comes in (`scene/element.rs` › `normalize_pressures`), as is one on anything
-  that is not a stroke. A pressure that is not a number is read as the middle and one
-  outside 0 to 1 as the nearest end, which is the oracle's restore
-  (`packages/excalidraw/data/restore.ts@1118751f:186-217`); the oracle's empty list is read
-  as none. None of this refuses a board. The contract (`packages/contract/src/element.ts`)
+  that is not a stroke. A pressure that is not a number is read as the middle, which is the
+  oracle's restore (`packages/excalidraw/data/restore.ts@1118751f:186-217`), and one outside
+  0 to 1 as the nearest end, which is ours: the oracle keeps it as it is. The oracle's empty
+  list is read as none. None of this refuses a board. The contract (`packages/contract/src/element.ts`)
   is stricter about what may be **saved**: each a number from 0 to 1, no more than a
   stroke has points.
 
@@ -459,6 +459,11 @@ found by measuring pixels:
   stroke away: the line drew in towards its end over all of that run — a sixth of a unit a
   side on a line 3.8 wide, 8% thinner than told, measured in `e2e/freedrawPressure.spec.ts`
   before this.
+- **A turn keeps the points beside it** (`path_data.rs` › `simplify_turning`): where what is
+  left of the outline still turns by more than ten degrees, the point before and the point
+  after stay too, so that the turn is rounded off as it was drawn. Without them the inside
+  of a traced right angle was cut across and filled in with a black wedge, zoomed out
+  (`ci_freehand_pressure.rs` › `it_is_not_filled_in_at_any_zoom`).
 - **The outline is begun half way along a side**, not beside its round start
   (`begin_mid_side`): where an outline begins is the one place its path is not smoothed,
   and beside a round end simplified to a handful of points that showed as one flat side.
@@ -469,17 +474,21 @@ The host forwards one number, `PointerEvent.pressure` as it came, before the pre
 before each move (`engine/src/host/pointerInput.ts`, `setPointerPressure`). What it means
 is the engine's (`engine/pointer.rs`):
 
-- **A press of exactly a half begins no record**: it is what the platform reports for a
-  pointer that cannot tell, and the oracle's own test,
-  `const simulatePressure = event.pressure === 0.5` (`App.tsx@1118751f:9910`). The stroke
-  is a mouse's, and nothing is written.
+- **A press of exactly a half begins no record by itself**: it is what the platform reports
+  for a pointer that cannot tell, and the oracle's own test,
+  `const simulatePressure = event.pressure === 0.5` (`App.tsx@1118751f:9910`). When every
+  move says a half too the stroke is a mouse's, and nothing is written.
 - Any other press begins a record, one pressure for each point, as the oracle's does
   (`pressures: simulatePressure ? [] : [event.pressure]`, `:9937-9939`, and
   `[...newElement.pressures, event.pressure]` on each move, `:11189-11191`). Written to a
   thousandth.
-- **Two departures, both on what counts as a reading.** A press of **nothing** begins no
-  record either: a pointer that is down and pressing on nothing has not been measured, and
-  some platforms report a finger so. And the record is **not read until a sample differs**
+- **Three departures, all on what counts as a reading.** A press of **nothing** begins no
+  record by itself either: a pointer that is down and pressing on nothing has not been
+  measured, and some platforms report a finger so. **A pen may land on either number**, so
+  after a press of nothing or of a half the first move that says another begins the record,
+  and the points before it are given the press they had (`engine/pointer.rs` ›
+  `record_pressure`; `ci_freehand_pressure.rs` ›
+  `a_pen_that_lands_on_a_half_or_on_nothing_is_still_a_pen`). And the record is **not read until a sample differs**
   from the press: a device that says one number for the whole stroke — a finger on most
   screens says 1 — has told nothing, and read as a pressure it would turn every finger's
   stroke into a line of one width. Until then the stroke says `simulatePressure: true`

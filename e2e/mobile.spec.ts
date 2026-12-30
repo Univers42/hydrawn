@@ -964,6 +964,53 @@ test.describe("phone portrait 390×844", () => {
     await expect(sheet, "the sheet is still open under the finger").toBeVisible();
   });
 
+  test("a picture in no scene is put in one by a tap, and the sheet gives way while it plays", async ({
+    page,
+  }) => {
+    // As wide as the phone, as a picture brought in on one is: there is no room round it to
+    // draw a frame in, and a frame that crosses it does not hold it.
+    const [, picture] = plannedPictureScene();
+    const wide = {
+      ...picture!,
+      frameId: null,
+      // Something it does late, so that the scene is still playing when it is looked at.
+      acts: [{ at: 8000, turn: 5 }],
+    } as SceneElement;
+    const narrow = { ...SCENE_FRAME, x: -100, width: 200, y: 300 } as SceneElement;
+    await openRig(page, ["scene"], [narrow, wide]);
+    const empty = await openSheet(page, "Scene");
+    await expect(empty, "a scene with nothing in it says so").toContainText(
+      "Nothing is in this scene, so there is nothing to play.",
+    );
+    await strip(page).getByRole("button", { name: "Scene", exact: true }).tap();
+    await expect(empty).toBeHidden();
+
+    await page.evaluate(() => window.__drawEngine!.select(["picture"]));
+    const sheet = await openSheet(page, "Animate");
+    await expect(sheet.getByRole("note")).toContainText("Only things in a scene are animated.");
+    await sheet.getByRole("button", { name: "Put it in a scene of its own" }).tap();
+    await expect.poll(async () => (await elementById(page, "picture")).frameId).toBeTruthy();
+    const made = await elementById(page, (await elementById(page, "picture")).frameId!);
+    expect([made.x, made.width], "a frame round it, wider than it is").toEqual([
+      wide.x - 16,
+      wide.width + 32,
+    ]);
+
+    // The same sheet, and now it can be played from it.
+    await expect(sheet.getByRole("note")).toHaveCount(0);
+    const open = (await sheet.boundingBox())!.height;
+    await sheet.getByRole("button", { name: "Play this scene" }).tap();
+    const stop = sheet.getByRole("button", { name: "Stop", exact: true });
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    expect(
+      (await sheet.boundingBox())!.height,
+      "a strip with Play and the slider, not half the screen",
+    ).toBeLessThan(150);
+    await stop.tap();
+    await expect(sheet.getByRole("button", { name: "Play this scene" })).toBeVisible();
+    expect((await sheet.boundingBox())!.height, "all of it is back").toBe(open);
+  });
+
   test("a frame's Scene sheet sets its rhythm and what everything in it enters as", async ({
     page,
   }) => {
@@ -982,6 +1029,25 @@ test.describe("phone portrait 390×844", () => {
     await expect(sheet, "still open").toBeVisible();
     await choice(sheet, "The rhythm of the scene", "Smooth").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ enter: "pieces" });
+  });
+
+  test("a frame's Scene sheet says what the whole video is drawn with, by a tap", async ({
+    page,
+  }) => {
+    await openRig(page, ["scene"]);
+    const sheet = await openSheet(page, "Scene");
+    const row = "What the whole video is seen drawn with";
+    await choice(sheet, row, "Right hand").tap();
+    expect((await elementById(page, "scene")).scene).toEqual({ pen: "right" });
+    await expect(choice(sheet, row, "Right hand")).toHaveAttribute("aria-pressed", "true");
+    const right = page.viewportSize()!.width;
+    for (const button of await sheet.getByRole("group", { name: row }).getByRole("button").all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.x + box.width, "no word runs past the sheet").toBeLessThanOrEqual(right);
+    }
+    await choice(sheet, row, "Nothing").tap();
+    expect((await elementById(page, "scene")).scene).toBeUndefined();
+    await expect(sheet, "still open").toBeVisible();
   });
 
   test("a frame's Scene sheet sets how long it stays and how it gives way", async ({ page }) => {
@@ -1128,6 +1194,13 @@ test.describe("phone narrow 360×740", () => {
     }, kinds.lastIndexOf("image"));
     await longPress(page, imageAt);
     await page.getByRole("menuitem", { name: "Vectorize image…" }).click();
+    // Its three ways to insert are one list: a line that wraps starts under the first.
+    const ways = page.getByRole("dialog", { name: "Vectorize image" }).getByRole("radio");
+    await expect(ways).toHaveCount(3);
+    const lefts = await ways.evaluateAll((all) =>
+      all.map((radio) => radio.getBoundingClientRect().left),
+    );
+    expect(Math.min(...lefts), "none of them under the name of the list").toBe(lefts[0]);
     await expectDialogFits("vectorize");
   });
 });

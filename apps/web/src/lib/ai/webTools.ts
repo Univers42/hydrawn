@@ -3,7 +3,7 @@
  *
  * WebMCP (`window.toolManager`, https://webmachinelearning.github.io/webmcp/) lets a page
  * register functions that an agent built into the browser — or an extension's — can find
- * and call. For Hydrawn that is the same seven tools the bridge gives an AI in a terminal
+ * and call. For Hydrawn that is the same tools the bridge gives an AI in a terminal
  * (`@hydrawn/ai-link` › `TOOLS`), with no bridge, no relay and no pairing: the agent is
  * in the person's own browser, and the call never leaves it.
  *

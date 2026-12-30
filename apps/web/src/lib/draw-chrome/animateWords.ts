@@ -19,6 +19,7 @@
 import type {
   DrawElementType,
   DrawOrder,
+  DrawsWith,
   EnterKind,
   EnterSpeed,
   MotionAmount,
@@ -167,13 +168,19 @@ export interface AnimateWords {
   /** Of a selection that is in no scene, and of one in several. */
   noScene: string;
   scenes: string;
+  /** The button beside the first: a frame round what is selected, holding it. */
+  wrap: string;
   scene: {
+    /** Said first, of a scene that holds nothing. */
+    empty: string;
     hold: Row & { mixed: string };
     next: Choices<Exclude<SceneTransition, "fade">>;
     shows: Choices<"drawn" | "instant">;
     rhythm: Choices<"smooth" | "steps">;
     step: Row & { says: (pictures: number, ms: number) => string };
     enter: Row & { hint: string };
+    /** What the whole film is seen drawn with: one row for all its scenes. */
+    pen: Choices<"nothing" | DrawsWith> & { hint: string };
     before: string;
   };
   /** The bar over the board while a click is asked for, and what came of the click. */
@@ -459,7 +466,10 @@ export const ANIMATE_WORDS_EN: AnimateWords = {
   },
   noScene: "Only things in a scene are animated. Put a frame around it.",
   scenes: "These are not all in one scene: each plays with its own.",
+  wrap: "Put it in a scene of its own",
   scene: {
+    empty:
+      "Nothing is in this scene, so there is nothing to play. A frame holds what lies wholly inside it: make it bigger, or select the drawing and press “Put it in a scene of its own” under Animate.",
     hold: {
       label: "Stays for (seconds)",
       aria: "How long the finished scene stays, in seconds",
@@ -490,6 +500,12 @@ export const ANIMATE_WORDS_EN: AnimateWords = {
       label: "Everything here appears",
       aria: "How everything here appears",
       hint: "Unless a thing says otherwise in its own “How it appears”.",
+    },
+    pen: {
+      label: "Drawn with",
+      aria: "What the whole video is seen drawn with",
+      choices: { nothing: "Nothing", pen: "Pen", right: "Right hand", left: "Left hand" },
+      hint: "The same for every scene of the video. It draws what comes in “Drawn”, and rubs clear what is “Scribbled in” or “Uncovered”.",
     },
     before: "Show the frame before, faintly",
   },
@@ -745,7 +761,10 @@ export const ANIMATE_WORDS_FR: AnimateWords = {
   },
   noScene: "Seul ce qui est dans une scène s'anime. Mettez un cadre autour.",
   scenes: "Tous ne sont pas dans la même scène : chacun joue avec la sienne.",
+  wrap: "Le mettre dans sa propre scène",
   scene: {
+    empty:
+      "Rien n'est dans cette scène, il n'y a donc rien à jouer. Un cadre tient ce qui est entièrement dedans : agrandissez-le, ou sélectionnez le dessin et appuyez sur «\u00a0Le mettre dans sa propre scène\u00a0» sous Animer.",
     hold: {
       label: "Reste encore (secondes)",
       aria: "Combien de temps la scène finie reste, en secondes",
@@ -776,6 +795,12 @@ export const ANIMATE_WORDS_FR: AnimateWords = {
       label: "Ici, tout apparaît",
       aria: "Ici, tout apparaît : comment",
       hint: "Sauf si une chose dit autrement dans sa propre «\u00a0Apparition\u00a0».",
+    },
+    pen: {
+      label: "Dessinée avec",
+      aria: "Avec quoi on voit toute la vidéo se dessiner",
+      choices: { nothing: "Rien", pen: "Un feutre", right: "Main droite", left: "Main gauche" },
+      hint: "La même chose pour toutes les scènes de la vidéo. Il trace ce qui «\u00a0Se dessine\u00a0», et efface ce qui cache ce qui «\u00a0Se gribouille\u00a0» ou «\u00a0Se dévoile\u00a0».",
     },
     before: "Voir l'image d'avant en transparence",
   },

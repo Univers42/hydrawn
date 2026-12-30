@@ -164,6 +164,9 @@ on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The pa
 | Scene: how long it lasts, and what from                                 | the same                                                |
 | Scene: Stays for, To go to the next scene, Shows what it holds          | the same three; the flipbook buttons stay the desktop's |
 | Scene: Rhythm, a step's pictures, Everything here appears               | the same                                                |
+| Animate: Put it in a scene of its own, on what is in none               | the same                                                |
+| Scene: "Nothing is in this scene…", on an empty one                     | the same                                                |
+| Scene: Drawn with (the whole video's)                                   | the same, two choices to a line                         |
 
 **The rows of a cut-out film are all here** (`playback.md` › "Cut in, bit by bit,
 uncovered", "The rhythm", "Things that leave"; a fresh design of 2026-12-29). They are
@@ -229,6 +232,11 @@ the desktop for a click (`canvasPick.ts`):
   — as does a tap that cuts nothing, which changes nothing (`rig.md` › "Picking a place on
   the board").
 
+**It gives way while its scene plays**, on both (`.aside`): Play this scene and its slider
+are in the sheet, and open it covers more than half of a phone and the left of a tablet's
+picture. While the scene plays the sheet and the popover are only as tall as that row, 9 rem,
+scrolled to it, and are back to their height when it ends.
+
 **The tablet's popover is placed again once it is drawn.** It opens beside its button for
 a popover of a few rows; the Animate rows are many and grow as acts are added, so its
 foot is kept on the screen whatever its height (`DrawTabletActions.svelte` ›
@@ -244,6 +252,8 @@ Known limits:
 - **What is brought into sight is small.** Half a phone is the sheet's: a scene as wide as
   the screen is seen whole above it, and a tall one smaller. On a phone 667 wide on its
   side the room beside the sheet is about 120 pixels.
+- **A scene that lies under the 9 rem** a sheet keeps while its scene plays has still to be
+  brought up first.
 - **The lines that say why are here too**: under "Only while it is going somewhere" when
   nothing ever takes the thing anywhere, under the presets when a leg's motion is on
   several things, and the notice for a tap of "Move it to…" outside the scene — each the

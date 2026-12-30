@@ -225,6 +225,12 @@ export const WIPE_FROMS = ["left", "right", "top", "bottom", "round"] as const;
  */
 export const DRAW_ORDERS = ["plan", "across", "down", "inward"] as const;
 export const SCENE_TRANSITIONS = ["fly", "cut", "fade"] as const;
+/**
+ * What a film is seen drawn with: a pen by itself, or a right or a left hand holding one.
+ * Mirrors the engine's `DrawsWith` (`scene/hand.rs`, `docs/reference/hand.md`). A fresh
+ * design, 2026-12-30.
+ */
+export const DRAWS_WITH = ["pen", "right", "left"] as const;
 /** The longest a scene can be told to stay: ten minutes, the engine's `MAX_HOLD_MS`. */
 export const MAX_SCENE_HOLD_MS = 600_000;
 /**
@@ -480,6 +486,9 @@ const sceneTimingSchema = z.object({
     .string()
     .regex(/^#[0-9a-f]{6}$/, { message: "must be a colour, #rrggbb" })
     .optional(),
+  // What the whole film is seen drawn with; absent is nothing. One choice, written on every
+  // frame by one call, because a film's settings live on its frames.
+  pen: z.enum(DRAWS_WITH).optional(),
 });
 
 export const drawElementSchema = z.object({

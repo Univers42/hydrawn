@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 4,
   "fields": [
     "acts",
     "acts.at",
@@ -183,6 +183,10 @@
     "scene.instant",
     "scene.note",
     "scene.paper",
+    "scene.pen",
+    "scene.pen=left",
+    "scene.pen=pen",
+    "scene.pen=right",
     "scene.rate",
     "scene.rate=24",
     "scene.rate=25",
