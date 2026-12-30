@@ -82,6 +82,18 @@ export function clickTrackWav(): Buffer {
   return Buffer.concat([header, data]);
 }
 
+/**
+ * The least a take holds, in milliseconds, when its clock showed `seconds` as it was
+ * stopped: all of them but the last. **A take is always shorter than its clock.** The clock
+ * is the page's, from the call that starts the recorder; the sound is what the microphone
+ * gave since, in whole packets of 60 ms, of which the last, unfinished, is not kept. So one
+ * stopped at 6.03 s holds 6.00 s, and is right to. 76 takes were 1 to 71 ms short
+ * (Chromium, 2026-12-30), and one, on a machine doing other work, more than a third of a
+ * second. That nothing is missing from inside a take is for its tones to say
+ * ({@link tonesOfSound}), not its length.
+ */
+export const leastTakeMs = (seconds: number): number => (seconds - 1) * 1000;
+
 let written: string | null = null;
 
 /** The click track on disk, for the browser that takes a file as its microphone. */

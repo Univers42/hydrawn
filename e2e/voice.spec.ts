@@ -9,6 +9,7 @@ import {
   fakeMicrophone,
   fakeMicrophoneArgs,
   heardTones,
+  leastTakeMs,
   sceneSound,
   sceneVoices,
   startListening,
@@ -173,7 +174,7 @@ test("a voice is recorded on a scene in two presses, and the scene lasts as long
 
   const [voice] = await voices(page);
   expect(voice).toMatchObject({ frameId: "one", hasSound: true });
-  expect(voice!.ms).toBeGreaterThan(2000);
+  expect(voice!.ms).toBeGreaterThan(leastTakeMs(2));
   expect(voice!.ms).toBeLessThan(4000);
   const sound = (await soundOf(page, "one"))!;
   expect(sound).toMatch(/^data:audio\/[a-z0-9.+-]+;base64,/);

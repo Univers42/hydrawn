@@ -22,6 +22,9 @@ retry. Kept out of `make quality` on purpose — the browser suite is not part o
 - **A spec about where the camera lands** uses
   `page.emulateMedia({ reducedMotion: "reduce" })`, or `waitForCameraStable` /
   `waitForCameraLanded`. Without it the spec measures the animation, not the result.
+- **A take is shorter than its clock** — by up to a packet of 60 ms, and more on a busy machine.
+  Compare its length with `leastTakeMs(seconds)` (`e2e/voice.ts`), never with the seconds the
+  clock showed.
 - **CI's fonts differ from the Docker image's** (`monospace` is wider on CI), so never assert
   on font-metric pixel values.
 
@@ -67,8 +70,7 @@ the test — Playwright hands a stubbed body to the browser as one message, whic
 browser refuses past 100 MB and is slow at long before.
 
 **Run one alone before believing it.** On a machine that is doing something else a time
-fails for that reason; so does the five seconds `openBoard` gives a cold Vite to show a
-canvas.
+fails for that reason.
 
 ## WebKit
 
