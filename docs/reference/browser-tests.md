@@ -211,5 +211,16 @@ through, as `make test-e2e-public E2E_DOCKER_FLAGS="--memory 3g --memory-swap 3g
 `packages/board/e2e/` drives the built library (`dist/`), not the app: a fixture page mounts
 it into a shadow root under a strict CSP (`packages/board/e2e/serve.mjs`), with an in-memory
 store. **`pnpm --filter @hydrawn/board test:browser`** builds and runs it, on port **5476**,
-with the same rules — no retries, one worker. CI runs it after `pnpm test:e2e`, which it
-splits over three machines by file (`--shard`): a test may count on no other file's.
+with the same rules — no retries, one worker.
+
+## In CI
+
+`.github/workflows/ci.yml` runs all three, each test once, in two jobs side by side:
+
+- **`e2e` is `pnpm test:e2e`, split over several machines** (`--shard`). Each has one worker,
+  as here: a shard is another machine, not another browser on the same CPU. The matrix's
+  `part` list is the only place their number is written. Playwright deals whole files, by
+  the number of tests in them and not by their length, and a new file can move others to
+  another shard: a test may count on no other file's.
+- **`e2e-public` is the public build's suite, then the board library's**, on one machine. A
+  red public suite does not stop the library's from running.
