@@ -14,6 +14,11 @@
  *   that opens the board draws the picture the same way, and none reads it again;
  * - until its plan is there a picture is scribbled in, which the engine does by itself.
  *
+ * An SVG is not traced: its paths are already the way a pen would go, so its own shapes
+ * are read off the document (`svgShapes.ts`) and handed over as they are. Unless the
+ * engine says they are no way to draw it (`"not-drawn-by-its-shapes"`), and then it is
+ * read as any picture is.
+ *
  * Nothing here is worked out about the picture or the board: which, when and what are
  * the engine's and the tracer's. See `docs/reference/playback.md` › "A picture is drawn
  * in".
@@ -22,8 +27,10 @@ import {
   TraceWorker,
   type PlanKind,
   type PlanRefusal,
+  type SvgShapes,
   type TraceLines,
 } from "@osionos/draw-engine/vectorize";
+import { isSvg, readSvgShapes } from "./svgShapes.ts";
 
 /**
  * The longest side a picture is read at, in pixels: the size the dialog traces at
@@ -64,15 +71,34 @@ export function planSize(width: number, height: number): { width: number; height
   };
 }
 
+/**
+ * A decoded picture as a bitmap `width` by `height`. An SVG goes by way of a canvas: one
+ * that says nothing of its size — a `viewBox` and no more, which is how most are written —
+ * is no bitmap to a browser, whatever size it is asked for at.
+ */
+export function sizedBitmap(
+  image: HTMLImageElement,
+  { width, height }: { width: number; height: number },
+): Promise<ImageBitmap> {
+  if (!isSvg(image.src)) {
+    return createImageBitmap(image, {
+      resizeWidth: width,
+      resizeHeight: height,
+      resizeQuality: "high",
+    });
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")?.drawImage(image, 0, 0, width, height);
+  return createImageBitmap(canvas);
+}
+
 /** A decoded picture as the bitmap its lines are read off, at {@link planSize}. */
 export function planBitmap(image: HTMLImageElement): Promise<ImageBitmap> {
   // An SVG with no size of its own reports 0: it is read as a square of the full side.
   const size = planSize(image.naturalWidth || PLAN_MAX_SIDE, image.naturalHeight || PLAN_MAX_SIDE);
-  return createImageBitmap(image, {
-    resizeWidth: size.width,
-    resizeHeight: size.height,
-    resizeQuality: "high",
-  });
+  return sizedBitmap(image, size);
 }
 
 /** How long after the board last changed the maker looks for pictures to read. */
@@ -87,10 +113,15 @@ export interface PlanBoard {
   picturesWantingPlan(): string[];
   pictureOf(id: string): string | null;
   setDrawPlan(id: string, lines: TraceLines | null): PlanRefusal | null;
+  setDrawPlanOfShapes(id: string, shapes: SvgShapes): PlanRefusal | null;
 }
 
-/** Reads a picture's lines off its `data:` URL. */
-export type PlanRead = (dataUrl: string) => Promise<{ kind: PlanKind; lines: TraceLines }>;
+/** What was read off a picture: its lines, or — off an SVG — its own shapes. */
+export type PlanReading =
+  { kind: PlanKind; lines: TraceLines } | { kind: "own"; shapes: SvgShapes };
+
+/** Reads a picture's lines off its `data:` URL: off its pixels when `traced` says so. */
+export type PlanRead = (dataUrl: string, traced: boolean) => Promise<PlanReading>;
 
 /** Runs something later, and hands back how to call that off. */
 export type Later = (run: () => void, ms: number) => () => void;
@@ -101,10 +132,15 @@ const timeout: Later = (run, ms) => {
 };
 
 /**
- * Reads a picture's lines in the tracer's worker: decoded, brought to the size a plan is
- * read at ({@link planSize}), read, and the worker let go.
+ * Reads a picture's lines: an SVG's off its own document, any other's in the tracer's
+ * worker — decoded, brought to the size a plan is read at ({@link planSize}), read, and
+ * the worker let go.
  */
-export const readPictureLines: PlanRead = async (dataUrl) => {
+export const readPictureLines: PlanRead = async (dataUrl, traced) => {
+  if (!traced && isSvg(dataUrl)) {
+    const read = await readSvgShapes(dataUrl);
+    if (read) return { kind: "own", shapes: read.shapes };
+  }
   const image = new Image();
   image.src = dataUrl;
   await image.decode();
@@ -128,7 +164,9 @@ export class PlanMaker {
   /** Pictures that could not be read, or never taken: left to be scribbled in. */
   private readonly left = new Set<string>();
   /** Read, and waiting for the board to be still enough to take them. */
-  private readonly read = new Map<string, { kind: PlanKind; lines: TraceLines }>();
+  private readonly read = new Map<string, PlanReading>();
+  /** SVGs whose own shapes the engine would not draw them by: read as pixels. */
+  private readonly traced = new Set<string>();
   private waiters: Array<() => void> = [];
 
   constructor(
@@ -194,7 +232,7 @@ export class PlanMaker {
         const dataUrl = this.board.pictureOf(id);
         try {
           if (!dataUrl) throw new Error("no picture");
-          plan = await this.reader(dataUrl);
+          plan = await this.reader(dataUrl, this.traced.has(id));
         } catch {
           this.left.add(id);
           continue;
@@ -202,7 +240,10 @@ export class PlanMaker {
         if (this.stopped) return;
         this.read.set(id, plan);
       }
-      const refused = this.board.setDrawPlan(id, plan.kind === "lines" ? plan.lines : null);
+      const refused =
+        plan.kind === "own"
+          ? this.board.setDrawPlanOfShapes(id, plan.shapes)
+          : this.board.setDrawPlan(id, plan.kind === "lines" ? plan.lines : null);
       if (refused === "busy" && this.asks < MOST_ASKS) {
         // Something is being drawn or played. What was read is kept; ask again.
         this.asks += 1;
@@ -212,7 +253,8 @@ export class PlanMaker {
       }
       this.asks = 0;
       this.read.delete(id);
-      if (refused) this.left.add(id);
+      if (refused === "not-drawn-by-its-shapes" && !this.traced.has(id)) this.traced.add(id);
+      else if (refused) this.left.add(id);
     }
     this.working = false;
     this.done();

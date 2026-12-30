@@ -147,7 +147,7 @@ without its sound keeps the one here **only when it names the same take**
 | `apps/api/src/boards/pictures.ts`        | each is its own document beside the board (`picture`, `voiceKey` on the stored element), written once; `keepPictures` is `blobKept`                                                               |
 | `sharing/storedCopy.ts`                  | the shared drawing's online copy: the scene without big bytes, and each stored once under a keyed id (`pictures`, `sounds` in the sealed document). A sound is named with its take                |
 | `store/browser.ts`, `store/host.ts`      | the browser's own store and a host's: `fillPictures`                                                                                                                                              |
-| the engine                               | `engine/clipboard.rs` › `inherit_picture`, `brings_picture`; `engine/voice.rs` › `inherit_sound`, `brings_sound`. A drag streams the element without them (`peers.rs`)                            |
+| the engine                               | `engine/clipboard.rs` › `inherit_picture`, `brings_what_came`; `engine/voice.rs` › `inherit_sound`. A drag streams the element without them (`peers.rs`)                                          |
 | `realtime/liveBroadcast.ts`              | the room's ledger, the join inventory's third entry (1 when an image has its picture and a narrated scene its sound), and the rule below                                                          |
 
 **No frame carries more than it can.** The relay drops a publish over 65,536 bytes,
@@ -167,16 +167,20 @@ picture, for good. So:
   fails is tried again, further apart, for as long as the page lives.
 - **Everyone reads the stored copy** (`catchUp`) and the engine takes from it the bytes its
   element lacks, even from a copy older than the edit it has by now
-  (`brings_picture`, `brings_sound`) — the image may have been moved again meanwhile.
-  A picture brings its line plan with it. Bytes that land on an element being dragged
-  outlive the drag, also one that is put back (`scene/store.rs` › `fill_in`), and are taken
-  from a newer copy that the drag itself refuses.
+  (`brings_what_came`) — the image may have been moved again meanwhile.
+  A picture brings its line plan with it, and a plan that comes alone is taken the same way.
+  Bytes that land on an element being dragged outlive the drag, also one that is put back
+  (`scene/store.rs` › `fill_in`), and are taken from a newer copy that the drag itself
+  refuses. They outlive a delete that is undone, done again and undone again as well: the
+  tombstone keeps none, so the step of history is given them before it is replayed
+  (`engine/stamp.rs` › `fill_in_step`).
   What reached a page from the server is not saved back to it (`saved.note` in
   `fetchLatest`).
 - **The page is handed what the engine keeps, and nothing else**
-  (`LiveSceneBroadcaster.taken`): of a board read whole, the copies newer than its own,
-  and of the others only the bytes its own lacks. The stored copy can be behind the screen
-  by the second an edit takes to be saved; handed over whole, a copy older than an edit
+  (`LiveSceneBroadcaster.taken`): of a peer's patch and of a board read whole, the copies
+  newer than its own, and of the others only the bytes and the line plan its own lacks.
+  The stored copy can be behind the screen by the second an edit takes to be saved, and a
+  peer's patch by the time it takes to come; handed over whole, a copy older than an edit
   just made put that element back as it was in the page's record of the scene, and the
   save then had nothing to send for it.
 - **A patch over a frame's worth goes as several** (`roomFrames`, `ROOM_PATCH_BYTES`): its

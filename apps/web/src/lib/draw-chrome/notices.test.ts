@@ -16,6 +16,7 @@ describe("notice text", () => {
     "fill-region-too-complex",
     "fill-closed-a-gap",
     "fill-region-open",
+    "fill-held",
   ];
 
   it("says something for every code", () => {
@@ -54,6 +55,15 @@ describe("the bucket's words in two languages", () => {
   it("says an area is open, and what to do about it", () => {
     expect(NOTICE_WORDS.en["fill-region-open"]).toBe("This area is open. Close the gap.");
     expect(NOTICE_WORDS.fr["fill-region-open"]).toBe("Cette zone est ouverte. Fermez l'écart.");
+  });
+
+  it("says someone else has it, and that it can be filled later", () => {
+    expect(NOTICE_WORDS.en["fill-held"]).toBe(
+      "Someone else is working on this. Fill it once they let go.",
+    );
+    expect(NOTICE_WORDS.fr["fill-held"]).toBe(
+      "Quelqu'un travaille dessus. Remplissez quand la place est libre.",
+    );
   });
 
   it("has a French sentence of its own for every code", () => {

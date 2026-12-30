@@ -91,7 +91,9 @@ heavily.
   colour with their name on it, and nobody else can select it, move it, resize it, edit
   its text, delete it or erase it — the eraser passes over it, and undo leaves it as they
   have it. A click on it says who is working on it. When they select something else, it
-  is anyone's again.
+  is anyone's again. The bucket leaves it alone too, and a scene's name, sentence and voice
+  cannot be changed while somebody else has the scene. The order of the scenes can: it is
+  the film's, not one scene's.
 - **Two people reaching for the same shape at once:** the one who took it first keeps it
   — both screens agree — and the other lets go without their change being applied.
 - **A text shows while it is typed**, word by word, and nobody else can touch it until
