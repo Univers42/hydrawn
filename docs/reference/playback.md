@@ -13,21 +13,21 @@ the order they were drawn.** Array order is creation order and z-order
 (`docs/reference/zorder.md`), so a board she drew top to bottom plays top to bottom with
 nothing set. The settings are the three ways to depart from that.
 
-| setting                               | where      | what it changes                                                                                        |
-| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| Enter: Draw, Fade, Pop, None          | an element | how it comes in. Draw traces it; None is there from the scene's first moment                           |
-| Enter: Build, Drop, Slide, Grow       | an element | it arrives whole, and moves into its place (below)                                                     |
-| Enter: Scratch                        | an element | it is there whole and covered, and a scribble uncovers it (below)                                      |
-| Enter: Cut in, Bit by bit, Uncover    | an element | it is simply there at its turn; a group's parts one at a beat; uncovered by one hard edge (below)      |
-| From: Left, Right, Top, Bottom, Round | an element | the side an Uncover comes from                                                                         |
-| Start: After, With                    | an element | whether it waits for the one before it, or starts with it                                              |
-| Speed: Slow, Normal, Fast             | an element | how long its entrance takes                                                                            |
-| Stays: To the end, For a while        | an element | whether it is gone again, and how long after it arrived ("Things that leave")                          |
-| Stays for                             | a frame    | how long the finished scene is held before the next, and never less than what happens once in it takes |
-| its sentence, and its words           | a frame    | what is said over it, and the length that comes to ("How long a scene lasts")                          |
-| Then: Fly, Cut                        | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
-| Rhythm: Smooth, In steps              | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
-| Everything here enters as             | a frame    | how its things enter when they do not say: in place of Draw                                            |
+| setting                                                 | where      | what it changes                                                                                        |
+| ------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| How it appears: Drawn, Fades in, Pops up, Already there | an element | how it comes in. Drawn traces it; Already there is there from the scene's first moment                 |
+| How it appears: Rises, Falls, Slides in, Grows          | an element | it arrives whole, and moves into its place (below)                                                     |
+| How it appears: Scribbled in                            | an element | it is there whole and covered, and a scribble uncovers it (below)                                      |
+| How it appears: At once, Bit by bit, Uncovered          | an element | it is simply there at its turn; a group's parts one at a beat; uncovered by one hard edge (below)      |
+| From: Left, Right, Top, Bottom, Round                   | an element | the side a thing Uncovered is uncovered from                                                           |
+| Start: In turn, Together with the one before            | an element | whether it waits for the one before it, or starts with it                                              |
+| Speed: Slow, Normal, Fast                               | an element | how long its entrance takes                                                                            |
+| How long it stays: Stays, Leaves after                  | an element | whether it is gone again, and how long after it arrived ("Things that leave")                          |
+| Stays for                                               | a frame    | how long the finished scene is held before the next, and never less than what happens once in it takes |
+| its sentence, and its words                             | a frame    | what is said over it, and the length that comes to ("How long a scene lasts")                          |
+| To go to the next scene: Camera glides, Cut             | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
+| Rhythm: Smooth, In steps                                | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
+| Everything here appears                                 | a frame    | how its things enter when they do not say: in place of Drawn                                           |
 
 And one way to say the order apart from the stack: a scene drawn **in pieces**, one key
 between two of them and pauses where she asks ([`pieces.md`](pieces.md)).
@@ -35,33 +35,43 @@ between two of them and pauses where she asks ([`pieces.md`](pieces.md)).
 An element nobody has animated stores nothing. A board saved before any of this reads
 exactly as it did.
 
+**The words are in one place.** What each row and each choice is called, in English and in
+French, is `apps/web/src/lib/draw-chrome/animateWords.ts` (`ANIMATE_WORDS_EN`,
+`ANIMATE_WORDS_FR`), and the lists of `inspector.ts` are built from it. A choice says what a
+thing does and not what to do to it, so it is not the engine's word: "Rises" writes `build`,
+"At once" writes `cut`. Below, a name in bold is the engine's idea, with the panel's word
+beside it where the two differ.
+
 ## Who owns what
 
 The law holds: **the engine owns the render data**. What a scene looks like at a moment,
 how long an element takes, and how long a scene lasts are all Rust. The web app owns the
 clock and nothing else, as it does for the presentation's flight.
 
-| what                                                                         | where                                                              |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| the timeline: who enters when, for how long                                  | `engine/crates/draw-engine/src/scene/playback.rs`                  |
-| how long a scene lasts: the one rule                                         | `engine/…/src/scene/length.rs`                                     |
-| drawing part of something: an outline so far, a stroke so far, a text so far | `engine/…/src/render/reveal.rs`                                    |
-| where a thing that is built, dropped, slid or grown is at a moment           | `engine/…/src/render/reveal.rs` › `arrival`, `placed`              |
-| what a scribble has uncovered of a thing, and whose box it crosses           | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes` |
-| what an Uncover's edge has passed; the lines of a text in pieces             | `engine/…/src/render/reveal.rs` › `wipe_clip`, `partial_lines`     |
-| what of a picture is uncovered so far: along its plan, or by a scribble      | `engine/…/src/render/reveal.rs` › `uncover`, `scribble`            |
-| a picture's plan as it is kept, and the order it is drawn in                 | `engine/…/src/scene/draw_plan.rs`                                  |
-| which pictures want a plan, and keeping one                                  | `engine/…/src/engine/picture_plan.rs`                              |
-| reading a picture's plan off its pixels                                      | `engine/crates/draw-trace/src/plan` (in the tracer's worker)       |
-| having the plans read: when, and waiting for them                            | `apps/web/src/lib/draw-chrome/drawPlans.ts`                        |
-| a scene's step, and the moment a stepped scene shows                         | `engine/…/src/scene/playback.rs` › `scene_step_ms`, `on_step`      |
-| the moment on screen, and the two edits                                      | `engine/…/src/engine/playback.rs`                                  |
-| painting an element so far                                                   | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`           |
-| the fields on the wire                                                       | `packages/contract/src/element.ts` › `enter`, `scene`              |
-| Play and a moment of a scene, at the top of its rows                         | `ScenePlayRow.svelte`; `video/scrub.ts` (`make-a-video.md`)        |
-| the two clocks: play, pause, on to the next scene                            | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                      |
-| the rows                                                                     | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`           |
-| the rows on a phone and a tablet                                             | the same two, through `ShapeActionRows.svelte` (`mobile.md`)       |
+| what                                                                          | where                                                                                         |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| the timeline: who enters when, for how long                                   | `engine/crates/draw-engine/src/scene/playback.rs`                                             |
+| how long a scene lasts: the one rule                                          | `engine/…/src/scene/length.rs`                                                                |
+| drawing part of something: an outline so far, a stroke so far, a text so far  | `engine/…/src/render/reveal.rs`                                                               |
+| where a thing that is built, dropped, slid or grown is at a moment            | `engine/…/src/render/reveal.rs` › `arrival`, `placed`                                         |
+| what a scribble has uncovered of a thing, and whose box it crosses            | `engine/…/src/render/reveal.rs` › `scratch_marks`, `scratch_boxes`                            |
+| what an uncovering edge has passed; the lines of a text that comes bit by bit | `engine/…/src/render/reveal.rs` › `wipe_clip`, `partial_lines`                                |
+| what of a picture is uncovered so far: along its plan, or by a scribble       | `engine/…/src/render/reveal.rs` › `uncover`, `scribble`                                       |
+| a picture's plan as it is kept, and the order it is drawn in                  | `engine/…/src/scene/draw_plan.rs`                                                             |
+| which pictures want a plan, and keeping one                                   | `engine/…/src/engine/picture_plan.rs`                                                         |
+| reading a picture's plan off its pixels                                       | `engine/crates/draw-trace/src/plan` (in the tracer's worker)                                  |
+| having the plans read: when, and waiting for them                             | `apps/web/src/lib/draw-chrome/drawPlans.ts`                                                   |
+| a scene's step, and the moment a stepped scene shows                          | `engine/…/src/scene/playback.rs` › `scene_step_ms`, `on_step`                                 |
+| the moment on screen, and the two edits                                       | `engine/…/src/engine/playback.rs`                                                             |
+| painting an element so far                                                    | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`                                      |
+| the fields on the wire                                                        | `packages/contract/src/element.ts` › `enter`, `scene`                                         |
+| Play and a moment of a scene, at the top of its rows                          | `ScenePlayRow.svelte`; `video/scrub.ts` (`make-a-video.md`)                                   |
+| the two clocks: play, pause, on to the next scene                             | `apps/web/src/lib/draw-chrome/scenePlayer.ts`                                                 |
+| the rows                                                                      | `AnimateRows.svelte`, `SceneRows.svelte`; `inspector.ts`                                      |
+| a choice seen on the board: what is on it at a moment, and for how long       | `engine/…/src/engine/animate_preview.rs`                                                      |
+| … its clock, its states and its Undo; the engine and the browser it is given  | `animatePreview.ts`; `previewHost.ts`                                                         |
+| … a row that can be pointed at and walked with the arrows; the line           | `ChoiceRow.svelte`, `choiceRow.ts`; `PreviewLine.svelte`, `previewLine.ts`, `previewWords.ts` |
+| the rows on a phone and a tablet                                              | the same two, through `ShapeActionRows.svelte` (`mobile.md`)                                  |
 
 `engine.setPlayback(frameId, tMs, showMs)` shows a scene as it looks `tMs` after it began,
 `showMs` after the show did. The third is the show's own clock: it runs what loops and
@@ -78,7 +88,7 @@ scene at its end is the scene, byte for byte.
 ## How a thing is drawn in
 
 **Drawn in, never faded in.** A colour that brightens from nothing is a fade, and a fade is
-the one thing a hand cannot do. Everything Draw can trace or lay down, it does at full
+the one thing a hand cannot do. Everything Drawn can trace or lay down, it does at full
 strength, a part at a time.
 
 - **A shape**: its outline traced first, as a hand would, and its fill laid in under the
@@ -91,27 +101,31 @@ strength, a part at a time.
 - **A stroke, a line, an arrow**: along its length. An arrow's head goes on once its line is
   drawn. **A freehand loop with a colour** is a shape: its line is traced, then its colour
   is brushed in under it (below).
-- **A text**: letter by letter.
+- **A text**: letter by letter, **each where it will stay**. A centred or a right-aligned
+  line begins where the whole of it will (`render/paint.rs` › `line_start`, with the width
+  of the finished line), so what is written does not slide while it is written. The canvas
+  centres what it is handed, and it was handed the letters so far. A line written from right
+  to left still slides: its letters so far would have to end where it begins.
 - **A label**: written letter by letter **once its shape is drawn** — a speech bubble, then
   what is said in it — and what comes next waits for its last letter. Under a shape that
   fades or pops in, it does as its shape does.
 - **A picture** someone brought in: uncovered along the lines a pen would have drawn it
   with, then its colours brushed in — or, when it has no lines, by a marker scribbling
   across it ("A picture is drawn in", below). Never faded.
-- **A page, a note**: nothing to trace, so Draw fades them in.
+- **A page, a note**: nothing to trace, so Drawn fades them in.
 
 ### Arriving without being drawn
 
 Drawing a line little by little is one way to bring a thing in. Four entrances bring it in
-**whole and opaque, and move it into its place** — as Fade and Pop are entrances of a
+**whole and opaque, and move it into its place** — as Fades in and Pops up are entrances of a
 finished thing, not tracings of one.
 
-| Enter | what                                                                                                                                                                    | how long |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| Build | rises into place from below, by its own height and 24 units more, easing out. Over the first quarter it goes from clear to opaque, so it does not show under the ground | 420 ms   |
-| Drop  | falls into place from 260 units above and bounces once                                                                                                                  | 520 ms   |
-| Slide | comes in from 320 units to the left, easing out                                                                                                                         | 420 ms   |
-| Grow  | grows from the middle of the bottom of its box as it stands, turned or not, to 6% over its size and back                                                                | 420 ms   |
+| How it appears      | what                                                                                                                                                                    | how long |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Rises (`build`)     | rises into place from below, by its own height and 24 units more, easing out. Over the first quarter it goes from clear to opaque, so it does not show under the ground | 420 ms   |
+| Falls (`drop`)      | falls into place from 260 units above and bounces once                                                                                                                  | 520 ms   |
+| Slides in (`slide`) | comes in from 320 units to the left, easing out                                                                                                                         | 420 ms   |
+| Grows (`grow`)      | grows from the middle of the bottom of its box as it stands, turned or not, to 6% over its size and back                                                                | 420 ms   |
 
 - **A group that is built is built piece by piece.** Its members go one after another, end
   to end, in the order they are in — put the bottom course first — each for an equal share,
@@ -137,7 +151,7 @@ of it (`docs/reference/motion.md`).
 
 ### Scratched out
 
-**Scratch** is neither a tracing nor a journey. The whole thing — its line, its colour, its
+**Scratch** (`scratch`, "Scribbled in" in the panel) is neither a tracing nor a journey. The whole thing — its line, its colour, its
 label — is there from the first moment, at full strength, and **covered**; a scribble going
 back and forth across it uncovers it, as a coin does a scratch card.
 
@@ -264,7 +278,7 @@ draws a thing in or carries it in, which is what a whiteboard video does. A cut-
 does neither: every piece of it is simply **there**, whole, at its turn, on a beat. These
 three entrances are that film, and with a scene's rhythm ("The rhythm") they are all of it.
 
-- **Cut in** (`cut`): not there before its turn, and all of it at it. Never a part of it,
+- **Cut in** (`cut`, "At once" in the panel): not there before its turn, and all of it at it. Never a part of it,
   never a strength of it. It takes no time; what comes next comes one gap later. A group
   cuts in as one, its labels with it. Slow and Fast change nothing: there is nothing to be
   slow about.
@@ -278,10 +292,10 @@ three entrances are that film, and with a scene's rhythm ("The rhythm") they are
   - **A text on its own comes line by line**, its first line at its turn. A line is whole
     or not there (`partial_lines`); the lines are the text's own, as it is stored. A text
     inside a group is one part like any other.
-  - **One thing that is not a text is one part**: a picture set to Bit by bit cuts in. In
-    pieces is for things drawn or brought in separately; for one picture, Uncover.
+  - **One thing that is not a text is one part**: a picture set to come bit by bit cuts in.
+    It is for things drawn or brought in separately; for one picture, Uncovered.
   - Nothing travels and nothing is traced: a reveal of a part is 0 or it is not in the map.
-- **Uncover** (`wipe`): the whole thing is there from the first moment and covered, as a
+- **Uncover** (`wipe`, "Uncovered"): the whole thing is there from the first moment and covered, as a
   scratched thing is, and **one hard edge** uncovers it — from the left, the right, the
   top or the bottom, straight across; or **going round**, what a clock's hand has passed
   since twelve about the middle of its box, so a quarter of the way is exactly the top
@@ -370,12 +384,12 @@ and a step of two is 67 ms; at 25 the same step is the 80 ms a cut-out film move
 is read in one place, `scene_rate`, and the export asks the engine for the same number
 (`filmFacts`), so a step is a whole number of the file's pictures at every rate.
 
-**Everything here enters as** (`scene.enter`) is the other thing a frame says of all it
-holds: how a thing enters that does not say how itself, in place of Draw. A thing's own
-Enter row shows what its scene says until it says otherwise, and stores nothing for it.
+**Everything here appears** (`scene.enter`) is the other thing a frame says of all it
+holds: how a thing enters that does not say how itself, in place of being drawn. A thing's own
+"How it appears" shows what its scene says until it says otherwise, and stores nothing for it.
 A thing told to be **drawn**, in a scene that says otherwise, keeps the word
 (`enter.kind: "draw"`) — left out, it would enter as the scene says; in a scene that says
-nothing, Draw is still what nothing said means and is still not stored. Neither row is
+nothing, Drawn is still what nothing said means and is still not stored. Neither row is
 shown for a scene whose things are all there at once.
 
 ### Things that leave
@@ -656,6 +670,73 @@ before it starts the recorder (`scenePlayer.ts` › `untilReady`), so a take doe
 on the board as it is edited. It films the board, so the show's clock in
 a take is the player's; nothing in `recording/` knows of either clock.
 
+## Seen before it is kept
+
+**DESIGN, ours** (2026-12-30). A choice in the Animate rows — how it appears, From,
+Order, how it moves, either Speed, Amount, and a ready-made one — is **seen on the drawing**: played once, where the thing
+stands, with the rest of the board as it is.
+
+| what she does                                | what happens                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| rests the mouse on a choice, 0.3 s           | it plays; nothing is written. The neighbour then plays at once                                    |
+| leaves the row                               | the thing is back as it was                                                                       |
+| Tab                                          | one stop for each row, on the choice in force                                                     |
+| ← → ↑ ↓, Home, End, a first letter           | the focus moves there and it plays; nothing is written                                            |
+| clicks it, or Enter, or Space                | it is kept, one step of undo, and plays once. The line says "Pops up: kept." and offers Undo      |
+| Escape while one is being tried              | it is tried no longer, and the focus is on the choice in force; a second Escape goes to the board |
+| taps it, with a finger or a pen              | it is kept and plays. A finger has nothing to point with                                          |
+| presses the board, a key, or plays the scene | the preview is over                                                                               |
+
+**The engine says what it looks like, the page says what time it is.**
+`previewAnimation(draft, tMs)` shows the selection as it is `tMs` into its entrance, or into
+its motion, as `draft` would have it, and answers how long the whole lasts; without `tMs`,
+one still moment; `null` ends it. `draft` is `{ enter?, move?, acts }`: only what is said is
+tried, over what the thing has. It goes through the timeline's own code, so a preview and a
+show cannot differ. **It writes nothing**: no element, no step of undo, no event. It is
+session state, as `setPlayback` and `previewAct` are, and any edit of the board ends it —
+a peer's too, after which the next moment is of the board as it now is.
+
+- **An entrance lasts what it lasts; a motion is shown for 4 s** (`PREVIEW_MOVE_MS`) and
+  eases to rest at both ends, so it neither jumps in nor out. A blink comes a second in and
+  not after its usual wait (`BEFORE_A_BLINK_MS`).
+- **What is simply there** — Already there, At once, a group in one piece — has 0.3 s of nothing
+  first (`PREVIEW_BLANK_MS`), or there would be nothing to see.
+- **A thing on its own, several at once, a group**: what is selected plays, together, and
+  nobody else. What is pinned to it is carried along.
+- **In no scene** it plays all the same.
+- **While its scene plays from the panel**, a way of moving is seen inside that show, as it
+  was before this; an entrance stops the show, and plays.
+
+**A still moment, and "Show it".** Somebody who asked for less motion sees one picture: an
+entrance half-way in, a motion where it is furthest from rest. So does a board on which the
+first picture took more than a tenth of a second (`FIRST_PICTURE_MS`). The line then has
+**Show it**, which plays it — asked for, so it does. The picture of a choice that was kept
+goes after 4 s: left there it would be taken for the drawing.
+
+**The line** is two lines high whatever it says, so no choice moves under the pointer. One
+stands over how a thing enters, one over how it moves. **Undo** there undoes the pick and
+can undo nothing else: it is offered only while the board is as the pick left it
+(`styleRevision`), and goes with the next edit or another selection. A pick of what the
+thing did already wrote nothing: it plays, and offers no Undo.
+
+**It has to be in sight.** Before it plays, what is selected is brought into what the
+panels leave free of the board, if it is not wholly there (`showInRoom(null)`), and so is
+the scene before "Play this scene" (`showInRoom(frame)`). What is in sight already is not
+moved. On a phone and a tablet the scene is brought as the sheet opens:
+[`mobile.md` › "Animate and Scene"](mobile.md#animate-and-scene). The player waits until
+the view has arrived. Played for the recording of a voice, the scene is not brought: that
+clock is the voice's (`playSceneHere`, `atOnce`).
+
+Known limits:
+
+- **The selection's frame and handles stay where the thing rests** while it moves.
+- **Already there, At once, and Bit by bit of one piece have a still moment that is the
+  thing at rest**, and so nearly has Fades in: half-way in, it is nearly all there.
+- **Stays still, and Trembles on a shape with no line of its own, have nothing to show.** The line
+  says what is tried, and the board does not change.
+- **Start, How long it stays, Trails behind and Bends are kept by a click and not tried**: what they
+  change is seen in the scene, not in the thing.
+
 ## Flipbook
 
 Drawing a movement frame by frame needs nothing new to play, record or export. **A flipbook
@@ -677,12 +758,12 @@ flipbook is a run of short scenes.
   is one step of undo.
 - The frame it follows becomes a flipbook frame too if nobody had timed it, so the first
   drawing flips like the rest.
-- **Onion skin**: under each flipbook frame, the frame before it is drawn faintly, moved to
+- **Show the frame before, faintly** (an onion skin): under each flipbook frame, the frame before it is drawn faintly, moved to
   lie where this one is and cut off at its edge. It is a way of looking, like the grid, kept
   per browser and on by default. It is never in a play, a recording or an export: the
   engine knows a scene is being played (`is_playing`), which is not the same as something
   still coming in — a flipbook frame is shown whole and is played all the same.
-- **Shows what it holds: Drawn in / At once** is the same field by hand, for any scene: a
+- **Shows what it holds: In turn / Everything from the start** is the same field by hand, for any scene: a
   title card that should simply be there, or a flipbook frame that should draw itself in.
 
 Eight drawings a second is the default hold (125 ms): "on threes" at twenty-four frames a
@@ -771,13 +852,13 @@ no moment of a play and in no picture of a film.
   stays — is an act (`docs/reference/rig.md`); a drawing that changes shape from one
   moment to the next is still a flipbook, a frame at a time.
 - **Fade between scenes is stored and not offered.** Nothing blends two scenes yet, so it
-  plays as a cut, and the panel offers Fly and Cut.
+  plays as a cut, and the panel offers Camera glides and Cut.
 - **The scene list shows every flipbook frame as a scene of its own.** A run of them is
   not folded into one row.
 - **A phone and a tablet have the Animate and Scene rows in a simpler form**
   (`docs/reference/mobile.md` › "Animate and Scene"): the first motion and an act's turn.
-  The rows of a cut-out film — From, Stays, Rhythm, a step's pictures, "Everything here
-  enters as" — are all there.
+  The rows of a cut-out film — From, How long it stays, Rhythm, a step's pictures,
+  "Everything here appears" — are all there.
   The flipbook buttons are the desktop's; Play this scene and its slider are on all three.
 - **Play from the panel starts the scene over**, wherever the slider was left.
 - **Record the video is the live recorder's**: a slow computer records a slow video. The
@@ -787,6 +868,7 @@ no moment of a play and in no picture of a film.
 - **Keep the tab in front while a video is made.** Nothing waits for the screen any more,
   but a browser slows or stops a page it has put away, and that is not measured here.
 - **An arrow with a label shows the gap for its label** before the label has faded in.
+- **A line of Arabic or Hebrew that is centred or right-aligned slides while it is written.**
 
 ## Tests
 
@@ -809,11 +891,10 @@ no moment of a play and in no picture of a film.
   given an act; a card cut in and told to stay 0.12 s, gone that many pictures later; an
   uncover's edge hard from the side it was told and its first quarter going round; a
   scene whose things all cut in storing nothing on them, and one told to be drawn drawn.
-- `e2e/playback.spec.ts` — the From, Stays, Rhythm, step and "Everything here enters as"
+- `e2e/playback.spec.ts` — the From, stay, Rhythm, step and "Everything here appears"
   rows write and read back, a step of undo each. `e2e/mobile.spec.ts`,
   `e2e/tablet.spec.ts` — the same by a tap.
-- `apps/web/…/inspector.test.ts` — the rows' words and what each reads and writes; the
-  French beside every new word; the engine's rate and the export's are one number.
+- `apps/web/…/inspector.test.ts` — what each row reads and writes, and the engine's rate and the export's are one number.
 - `engine/…/tests/ci_script.rs`, `apps/web/src/lib/video/*.test.ts`, `e2e/newVideo.spec.ts`
   — the length rule, the scenes a script makes, Play and the slider: listed in
   `docs/reference/make-a-video.md` › "Tests".
@@ -833,8 +914,22 @@ no moment of a play and in no picture of a film.
 - `engine/…/tests/ci_flipbook.rs` — the next frame's place, name, timing and path step; a
   copy's children; a frame in the way stepped over; a cel played whole; the ghost's elements
   and offset, and its absence while playing and in an export.
+- `apps/web/…/animateWords.test.ts` — every choice of the engine's has a word in English and
+  in French; no two rows read aloud alike, no word that means two things, none of the old
+  names left. The width of each word is a browser's to say: `e2e/rigPanel.spec.ts` and
+  `e2e/tablet.spec.ts` › "in French either".
 - `e2e/flipbook.spec.ts` — the buttons; ink where the frame before would be, and none with
   the onion skin off.
+- `engine/…/tests/ci_animate_preview.rs` — a preview's reveal is the played scene's for every
+  entrance; every motion seen while it lasts and at rest at both ends; its still moment;
+  the selection and nobody else; the scene's JSON and the undo stack the same after it; a
+  peer's edit taken in. `ci_zoom_fit.rs` — brought into the free part, and not moved when
+  there.
+- `apps/web/…/choiceRow.test.ts`, `animatePreview.test.ts`, `previewLine.test.ts` — the
+  keys and the rest of the mouse; every state of a preview and of its Undo; what the line
+  says. `e2e/playback.spec.ts` — a pick seen on the board, pointing and the arrows writing
+  nothing, less motion, a press letting go; `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` —
+  the scene above and beside what opens.
 - `packages/contract/tests/element.test.ts` — the two fields accepted, refused, never added;
   the three entrances, an uncover's side, a scene's step and entrance and a thing's
   leaving carried through, refused when malformed or out of range, and never added.

@@ -355,7 +355,7 @@
   white-space: nowrap;
 }
 
-/* Why an image was refused. Above the canvas and clear of the toolbars, so it is read
+/* What the board has to say: why an image was refused, what became of a sentence. Above the canvas and clear of the toolbars, so it is read
    rather than discovered. */
 .image-notice {
   position: absolute;
@@ -373,6 +373,9 @@
   color: var(--text);
   /* It reports; it is not something to aim at. */
   pointer-events: none;
+  /* Over the panels (15) and the sheets (40): a phone's board panel lies where it is, and
+     what it answers was typed there. */
+  z-index: 45;
 }
 
 /* Except the one thing it offers to do. As wide as its words and that need, up to the

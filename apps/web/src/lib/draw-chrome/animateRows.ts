@@ -5,8 +5,8 @@
  * What a row shows and what was typed into it, as functions of the engine's facts
  * (`selectionStyle().enter`) and nothing else: no DOM and no engine, so each is a line of
  * `animateRows.test.ts`. The values are the engine's own — milliseconds, degrees, a scale,
- * a share of a cycle — and only the words and the units a person reads are this file's:
- * seconds, per cent, "A little". Nothing here places, turns or times anything; the engine
+ * a share of a cycle — and only the units a person reads are this file's: seconds, per
+ * cent. The words are `animateWords.ts`'s. Nothing here places, turns or times anything; the engine
  * holds every value in range again when it is written (`engine/rig.rs`).
  *
  * No oracle: Excalidraw animates nothing.
@@ -16,7 +16,6 @@ import {
   MAX_MOTIONS,
   type Act,
   type ActPatch,
-  type DrawElementType,
   type EnterFacts,
   type EnterSpeed,
   type JointFacts,
@@ -24,8 +23,15 @@ import {
   type MotionAmount,
   type MotionKind,
 } from "@osionos/draw-engine/types";
+import {
+  ANIMATE_WORDS,
+  type AnimateWords,
+  type MotionRowNames,
+  type Press,
+} from "./animateWords.ts";
 import type { SceneVoiceHost } from "../sound/voiceHost.ts";
 import type { PickRequest, Picking } from "./canvasPick.ts";
+import type { PreviewHost } from "./previewHost.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
 
 /**
@@ -43,6 +49,11 @@ export interface AnimateHost {
   shownAct: number | null;
   /** Shows the selection as it is when act `index` is done; `null` puts the picture back. */
   onPreviewAct: (index: number | null, draft?: ActPatch) => void;
+  /** What a choice looks like on the drawing (`previewHost.ts`); unset where none can be. */
+  preview?: PreviewHost | undefined;
+  /** The Animate or the Scene rows have just opened over the board: what they speak of is
+   *  brought to where it can be seen. */
+  onOpened?: (() => void) | undefined;
   /** Play, and the slider, at the top of a scene's rows; unset where nothing plays. */
   play?: ScenePlayHost | undefined;
   /** The scene's voice row (`SceneVoiceRow.svelte`); unset where no voice can be given. */
@@ -129,8 +140,8 @@ export function motionHasAmount(kind: MotionKind): boolean {
 export type Bends = "along" | "stiff";
 
 export const BENDS_OPTIONS: Array<{ label: string; value: Bends }> = [
-  { label: "Along its length", value: "along" },
-  { label: "Not at all", value: "stiff" },
+  { label: ANIMATE_WORDS.motion.bend.along, value: "along" },
+  { label: ANIMATE_WORDS.motion.bend.stiff, value: "stiff" },
 ];
 
 /**
@@ -159,63 +170,22 @@ export function bendsStiff(choice: Bends): boolean {
   return choice === "stiff";
 }
 
-/** What each motion's rows are called: read by a screen reader, and by the specs. */
-export interface MotionRowNames {
-  /** The label over its kinds. */
-  label: string;
-  /** The whole of one motion: its kinds, pace, amount and boxes. */
-  group: string;
-  kinds: string;
-  pace: string;
-  amount: string;
-  bends: string;
-}
-
-const MOTION_NAMES: readonly Omit<MotionRowNames, "label">[] = [
-  {
-    group: "What it keeps doing",
-    kinds: "How it moves",
-    pace: "How fast it moves",
-    amount: "How much it moves",
-    bends: "How it bends",
-  },
-  {
-    group: "What it also keeps doing",
-    kinds: "How it also moves",
-    pace: "How fast it also moves",
-    amount: "How much it also moves",
-    bends: "How it also bends",
-  },
-  {
-    group: "A third thing it keeps doing",
-    kinds: "A third way it moves",
-    pace: "How fast the third way moves",
-    amount: "How much the third way moves",
-    bends: "How the third way bends",
-  },
-];
-
-/** The names of motion `index` among `count`: one motion is "Moves", more are numbered. */
-export function motionRowNames(index: number, count: number): MotionRowNames {
-  const names = MOTION_NAMES[Math.min(Math.max(index, 0), MOTION_NAMES.length - 1)]!;
-  return { ...names, label: count > 1 ? `Moves ${index + 1}` : "Moves" };
+/** What the rows of motion `index` are called: the first, the one it also does, a third. */
+export function motionRowNames(index: number): MotionRowNames {
+  const { names } = ANIMATE_WORDS.motion;
+  return names[Math.min(Math.max(index, 0), names.length - 1)]!;
 }
 
 /**
- * What is said under a motion's boxes when "Only while it is going somewhere" is ticked
- * and nothing ever takes the thing anywhere — the engine's answer
- * (`enter.goingNowhere`, `scene/rig.rs` › `going_nowhere`): no act of its own, of what it
- * is pinned to or of its group moves it. It then stands still for as long as its scene is
- * played, which looked like a preset that did nothing: a leg given Walk beside a body it
- * was never pinned to, or on a body with no act yet.
- */
-export const GOING_NOWHERE =
-  "Nothing takes it anywhere yet, so it will stand still. It moves once an act moves it, what it is pinned to or its group: + Add an act, then Move it to…";
-
-/**
- * Whether to say so under motion `going`'s boxes: that motion waits to go — `null` for a
- * selection that differs on it, where some of it does — and the engine says nothing will
- * take it.
+ * Whether to say, under a motion's boxes when "Only while it is going somewhere" is
+ * ticked, that nothing ever takes the thing anywhere (`motion.goingNowhere`): the engine's
+ * answer (`enter.goingNowhere`, `scene/rig.rs` › `going_nowhere`) — no gesture of its own,
+ * of what it is attached to or of its group moves it. It then stands still for as long as
+ * its scene is played, which looked like a preset that did nothing: a leg given Walks
+ * beside a body it was never attached to, or on a body with no gesture yet.
+ *
+ * `going` is that motion's: whether it waits to go, `null` for a selection that differs
+ * on it, where some of it does.
  */
 export function saysGoingNowhere(going: boolean | null, nowhere: boolean): boolean {
   return going !== false && nowhere;
@@ -223,8 +193,8 @@ export function saysGoingNowhere(going: boolean | null, nowhere: boolean): boole
 
 /**
  * What is said under the presets when the motion of a leg — a swing told to be stiff,
- * which is what Step and Walk write — is on several things at once: each of them then
- * swings by itself, about its own joint, on the same beat. A whole figure given Walk
+ * which is what Steps and Walks write — is on several things at once: each of them then
+ * swings by itself, about its own joint, on the same beat. A whole figure given Walks
  * rocked from head to foot, body and all, and nothing said the preset is one leg's.
  * `null` when there is nothing to say: one thing, things that do not move alike, or no
  * such motion.
@@ -239,9 +209,7 @@ export function limbNote(motions: EnterFacts["motions"], several: boolean): stri
       motion.stiff === true &&
       motion.together !== true,
   );
-  return limb
-    ? "Every one of these now swings by itself, on the same beat. Step and Walk are for one leg: select a leg alone, and give the other the other foot."
-    : null;
+  return limb ? ANIMATE_WORDS.presets.limbs : null;
 }
 
 /**
@@ -249,19 +217,16 @@ export function limbNote(motions: EnterFacts["motions"], several: boolean): stri
  * `others` they do not: that they are there, and that nothing here touches them.
  */
 export function alsoMoves(others: number): string {
-  if (others <= 0) return "";
-  return others === 1
-    ? "It also moves one other way, which is kept as it is."
-    : "It also moves two other ways, which are kept as they are.";
+  return others <= 0 ? "" : ANIMATE_WORDS.motion.others(others);
 }
 
 // --- The joint ---------------------------------------------------------------------------
 
 /** How far a pinned thing trails behind, in the milliseconds `joint.loose` stores. */
 export const TRAIL_OPTIONS: Array<{ label: string; value: number }> = [
-  { label: "Not at all", value: 0 },
-  { label: "A little", value: 120 },
-  { label: "A lot", value: 260 },
+  { label: ANIMATE_WORDS.trails.choices.none, value: 0 },
+  { label: ANIMATE_WORDS.trails.choices.little, value: 120 },
+  { label: ANIMATE_WORDS.trails.choices.lot, value: 260 },
 ];
 
 /** The Trails behind row's value: `null` for a lag a script wrote that is none of them. */
@@ -269,45 +234,21 @@ export function trailChoice(loose: number): number | null {
   return TRAIL_OPTIONS.some((option) => option.value === loose) ? loose : null;
 }
 
-/** What a person calls each kind of thing: the words of the tool bar, not of the file. */
-const KIND_WORDS: Record<DrawElementType, string> = {
-  rectangle: "rectangle",
-  diamond: "diamond",
-  ellipse: "ellipse",
-  line: "line",
-  arrow: "arrow",
-  freedraw: "stroke",
-  text: "text",
-  image: "picture",
-  frame: "frame",
-  embed: "page",
-  stickynote: "note",
-  figure: "shape",
-};
-
-/** What the Joint row says of a thing that has one. */
 /**
- * The line under the Joint row: what a click on the board will do. Only one open stroke
- * or line is cut (`enter.canCut`, the engine's to say), so only then is a cut spoken of —
- * and still spoken of once it has a joint, when "Add a joint along it…" is how.
+ * The line under "Where it turns": what a click on the board will do. Only one open
+ * stroke or line is cut (`enter.canCut`, the engine's to say), so only then is a cut
+ * spoken of — and still spoken of once it has a joint, when "Add another along it…" is how.
  */
-export function jointHint(
-  hasJoint: boolean,
-  canCut: boolean,
-  by: "click" | "tap" = "click",
-): string {
-  const press = by === "tap" ? "Tap" : "Click";
-  if (hasJoint) {
-    return "A joint along its line cuts it there — an elbow, a knee — and the far piece is pinned to this one.";
-  }
-  const where = `${press} where it turns: a shoulder, a hip, a hinge.`;
-  return canCut ? `${where} ${press} on its line to cut it there.` : where;
+export function jointHint(hasJoint: boolean, canCut: boolean, by: Press = "click"): string {
+  const words = ANIMATE_WORDS.joint;
+  if (hasJoint) return words.hintAnother;
+  return canCut ? words.hintOnLine(by) : words.hint(by);
 }
 
+/** What "Where it turns" says of a thing that has a joint. */
 export function jointSays(joint: JointFacts): string {
-  if (joint.to === null) return "Turns about its joint.";
-  const kind = joint.toKind === null ? "thing" : KIND_WORDS[joint.toKind];
-  return `Turns about its joint, pinned to the ${kind} under it.`;
+  const words = ANIMATE_WORDS.joint;
+  return joint.to === null ? words.says : words.attachedTo(joint.toKind);
 }
 
 // --- Numbers a person types ---------------------------------------------------------------
@@ -414,8 +355,8 @@ export function actRow(act: Act): ActRow {
 export type ActSeen = "shown" | "hidden";
 
 export const ACT_SEEN_OPTIONS: Array<{ label: string; value: ActSeen }> = [
-  { label: "Shown", value: "shown" },
-  { label: "Hidden", value: "hidden" },
+  { label: ANIMATE_WORDS.acts.seens.shown, value: "shown" },
+  { label: ANIMATE_WORDS.acts.seens.hidden, value: "hidden" },
 ];
 
 export function actSeen(seen: boolean): ActSeen {
@@ -430,15 +371,17 @@ const plain = (value: number): string =>
  * One line for an act folded away: when, and what it does. An act with nothing set is
  * the way back to how the thing was drawn, and says so.
  */
-export function actSummary(act: Act): string {
+export function actSummary(
+  act: Act,
+  words: AnimateWords["acts"]["summary"] = ANIMATE_WORDS.acts.summary,
+): string {
   const row = actRow(act);
   const does: string[] = [];
-  if (row.turn !== 0) does.push(`turns ${plain(row.turn)}°`);
-  if (row.dx !== 0 || row.dy !== 0) does.push("moves");
-  if (row.scale !== 1) does.push(`${sizePercent(row.scale)}% size`);
-  if (!row.seen) does.push("hides");
-  const what = does.length > 0 ? does.join(", ") : "as it was drawn";
-  return `After ${plain(seconds(row.at))} s: ${what}`;
+  if (row.turn !== 0) does.push(words.turns(plain(row.turn)));
+  if (row.dx !== 0 || row.dy !== 0) does.push(words.moves);
+  if (row.scale !== 1) does.push(words.size(String(sizePercent(row.scale))));
+  if (!row.seen) does.push(words.hides);
+  return words.at(plain(seconds(row.at)), does.length > 0 ? does.join(", ") : words.asDrawn);
 }
 
 /**
@@ -458,9 +401,6 @@ export function keptPose(
 export function canAddAct(acts: EnterFacts["acts"]): boolean {
   return acts === "mixed" || acts.length < MAX_ACTS;
 }
-
-/** Why "+ Add an act" is not to be pressed, said beside it. */
-export const ACTS_FULL = "Eight acts is the most a thing has. Remove one to add another.";
 
 /**
  * How often the acts start over when "Again and again" is first ticked: a breath after
@@ -482,10 +422,8 @@ export function everyDefault(acts: readonly Act[]): number {
  * it until it is in one.
  */
 export function sceneNote(scene: EnterFacts["scene"]): string | null {
-  if (scene === null) {
-    return "It is in no scene yet. Put it in a frame: it enters, moves and acts when that scene is played.";
-  }
-  if (scene === "mixed") return "These are not all in one scene: each plays with its own.";
+  if (scene === null) return ANIMATE_WORDS.noScene;
+  if (scene === "mixed") return ANIMATE_WORDS.scenes;
   return null;
 }
 

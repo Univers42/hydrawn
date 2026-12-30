@@ -134,15 +134,12 @@ test("through the panel alone: a group of seventeen comes in pieces and a title 
   expect((await selection(page)).sort(), "the group, as one").toEqual(
     PIECES.map((piece) => piece.id).sort(),
   );
-  await pickWay(inspector(page), "How it enters", "Bit by bit");
-  await expect(way(inspector(page), "How it enters", "Bit by bit")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await pickWay(inspector(page), "enter", "pieces");
+  await expect(way(inspector(page), "enter", "pieces")).toHaveAttribute("aria-checked", "true");
 
   await clickMiddle(page, TITLE_BOX);
   expect(await selection(page)).toEqual([TITLE.id]);
-  await pickWay(inspector(page), "How it enters", "Bit by bit");
+  await pickWay(inspector(page), "enter", "pieces");
 
   // The scene is its frame: a click on its edge.
   await clickElement(board, 0);
@@ -201,8 +198,8 @@ test("a card cut in and told to stay 0.12 s is there for that many pictures of t
 }) => {
   const board = await openBoard(page, "cut-out", { scene: card() });
   await clickElement(board, 1);
-  await pickWay(inspector(page), "How it enters", "Cut in");
-  await pick(rows(page, "How long it stays"), "For a while").click();
+  await pickWay(inspector(page), "enter", "cut");
+  await pick(rows(page, "How long it stays"), "Leaves after").click();
   const stay = inspector(page).getByLabel("How long it stays, in seconds");
   await expect(stay, "what a stay is when nobody says").toHaveValue("1.2");
   await stay.fill("0.12");
@@ -247,13 +244,13 @@ test("an uncover is one hard edge from the side it was told, whole where it has 
 }) => {
   const board = await openBoard(page, "cut-out", { scene: card() });
   await clickElement(board, 1);
-  await pickWay(inspector(page), "How it enters", "Uncover");
-  const from = rows(page, "Where it is uncovered from");
-  await expect(pick(from, "Left"), "the left, when nothing is said").toHaveAttribute(
-    "aria-pressed",
+  await pickWay(inspector(page), "enter", "wipe");
+  const from = wayRow(inspector(page), "from");
+  await expect(wayChoice(from, "left"), "the left, when nothing is said").toHaveAttribute(
+    "aria-checked",
     "true",
   );
-  await pick(from, "Right").click();
+  await wayChoice(from, "right").click();
   expect((await byId(page, CARD.id)).enter).toEqual({ kind: "wipe", from: "right" });
 
   const whole = await drawMs(page);
@@ -285,7 +282,7 @@ test("an uncover is one hard edge from the side it was told, whole where it has 
 
   // Going round, a quarter of the way: the top right quarter of its box, and no other.
   await page.evaluate(() => window.__drawEngine!.clearPlayback());
-  await pick(from, "Round").click();
+  await wayChoice(from, "round").click();
   expect((await byId(page, CARD.id)).enter).toEqual({ kind: "wipe", from: "round" });
   await show(page, whole / 4);
   const quarter = (right: boolean, bottom: boolean): Box => ({
@@ -308,7 +305,7 @@ test("an uncover is one hard edge from the side it was told, whole where it has 
 
   // The left again is what nothing said means: the word is not kept.
   await page.evaluate(() => window.__drawEngine!.clearPlayback());
-  await pick(from, "Left").click();
+  await wayChoice(from, "left").click();
   expect((await byId(page, CARD.id)).enter).toEqual({ kind: "wipe" });
 });
 
@@ -325,7 +322,7 @@ test("a scene told that everything in it cuts in: nothing in it keeps a word, al
   await page.evaluate(() => window.__drawEngine!.clearPlayback());
 
   await clickElement(board, 0);
-  await pick(rows(page, "How everything in the scene enters"), "Cut in").click();
+  await pick(rows(page, "How everything here appears"), "At once").click();
   expect((await byId(page, SCENE_ID)).scene).toEqual({ enter: "cut" });
   for (const element of await sceneElements(page)) {
     expect(element.enter, `${element.id}: the scene says it for all of them`).toBeUndefined();
@@ -342,14 +339,14 @@ test("a scene told that everything in it cuts in: nothing in it keeps a word, al
 
   // The title's own row shows what the scene says; told to be drawn, it keeps the word.
   await clickMiddle(page, TITLE_BOX);
-  const enter = wayRow(inspector(page), "How it enters");
-  await expect(wayChoice(enter, "Cut in"), "as its scene says").toHaveAttribute(
-    "aria-pressed",
+  const enter = wayRow(inspector(page), "enter");
+  await expect(wayChoice(enter, "cut"), "as its scene says").toHaveAttribute(
+    "aria-checked",
     "true",
   );
-  await wayChoice(enter, "Draw").click();
+  await wayChoice(enter, "draw").click();
   expect((await byId(page, TITLE.id)).enter).toEqual({ kind: "draw" });
-  await expect(wayChoice(enter, "Draw")).toHaveAttribute("aria-pressed", "true");
+  await expect(wayChoice(enter, "draw")).toHaveAttribute("aria-checked", "true");
 
   // Written letter by letter again: part-way through, its first line and not its second.
   const all = await drawMs(page);

@@ -179,6 +179,8 @@
       // are many and grow as acts are added: whatever its height, its foot stays on screen.
       watch = new ResizeObserver(keepOnScreen);
       watch.observe(dialog);
+      // What its rows speak of comes to rest beside it, as on a phone above its sheet.
+      if (open === "animate" || open === "scene") animate?.onOpened?.();
     });
     return () => {
       watch?.disconnect();
@@ -322,6 +324,7 @@
     bind:this={dialog}
     class="popover draw-panel"
     popover="manual"
+    data-viewport-ui="side"
     role="dialog"
     aria-label={slotLabel[open]}
     tabindex="-1"

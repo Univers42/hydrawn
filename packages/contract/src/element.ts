@@ -191,7 +191,7 @@ const figureSchema = z.object({
  *
  * Three more are what a cut-out film is made of (a fresh design, 2026-12-29): `cut`, there
  * whole at its turn; `pieces`, a group's parts one at a beat; `wipe`, uncovered by one hard
- * edge from a side or going round (`WIPE_FROMS`) — "Cut in", "Bit by bit" and "Uncover" to a
+ * edge from a side or going round (`WIPE_FROMS`) — "At once", "Bit by bit" and "Uncovered" to a
  * person.
  */
 export const ENTER_KINDS = [
@@ -209,7 +209,7 @@ export const ENTER_KINDS = [
   "wipe",
 ] as const;
 export const ENTER_SPEEDS = ["slow", "normal", "fast"] as const;
-/** Where the edge of an Uncover sets off from. Mirrors the engine's `WipeFrom`. */
+/** Where the edge of a `wipe` sets off from. Mirrors the engine's `WipeFrom`. */
 export const WIPE_FROMS = ["left", "right", "top", "bottom", "round"] as const;
 /**
  * The order a picture is drawn in along its plan (`drawPlan`): as the plan has it, from
@@ -266,7 +266,7 @@ export const MAX_MOTIONS = 3;
 /**
  * `kind` absent is not "draw": it is "as its scene says everything in it enters"
  * (`sceneTimingSchema.enter`), which is drawn when the scene says nothing. `from` is the
- * side an Uncover comes from, absent being the left; no other entrance reads it, and it
+ * side a `wipe` comes from, absent being the left; no other entrance reads it, and it
  * may stand by itself on a thing that enters as its scene says.
  */
 const entranceSchema = z.object({

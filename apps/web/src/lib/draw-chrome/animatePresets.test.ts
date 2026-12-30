@@ -6,6 +6,7 @@ import {
   presetGroups,
   type AnimatePreset,
 } from "./animatePresets.ts";
+import { ANIMATE_WORDS, type PresetId } from "./animateWords.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
 
 /** A thing a preset could be put on: a valid element, pinned, so a lag can be stored. */
@@ -49,7 +50,10 @@ function written(preset: AnimatePreset): Record<string, unknown> {
   };
 }
 
-const preset = (id: string): AnimatePreset => {
+const { choices, says } = ANIMATE_WORDS.presets;
+const name = (id: PresetId): string => choices[id];
+
+const preset = (id: PresetId): AnimatePreset => {
   const found = ANIMATE_PRESETS.find((each) => each.id === id);
   if (!found) throw new Error(`no preset ${id}`);
   return found;
@@ -57,41 +61,41 @@ const preset = (id: string): AnimatePreset => {
 
 describe("the presets", () => {
   it("are the thirteen the design lists, in its order, by its words but for one", () => {
-    expect(ANIMATE_PRESETS.map((each) => each.label)).toEqual([
-      "Wave hello",
-      "Nod",
-      "Step",
-      "Step, other foot",
-      "Walk",
-      "Walk, other foot",
-      "Sway",
-      "Breathe",
-      "Wag",
-      "Talk",
-      "Blink",
-      "Appear later",
-      "Still",
+    expect(ANIMATE_PRESETS.map((each) => name(each.id))).toEqual([
+      "Waves hello",
+      "Nods",
+      "Steps",
+      "Steps, other leg",
+      "Walks",
+      "Walks, other leg",
+      "Sways",
+      "Breathes",
+      "Wags",
+      "Talks",
+      "Blinks",
+      "Appears later",
+      "Stays still",
     ]);
     expect(new Set(ANIMATE_PRESETS.map((each) => each.id)).size).toBe(ANIMATE_PRESETS.length);
   });
 
-  it("never use a word of the Moves row for something else", () => {
-    // The two rows are one screen apart in the same section. "Wave" under Moves ripples
-    // a line; a preset of that name that raised an arm was two buttons with one word.
+  it("never use a word of How it moves for something else", () => {
+    // The two rows are one screen apart in the same section. "Wave" was once the
+    // word of both: a line that ripples, and an arm that is raised.
     for (const each of ANIMATE_PRESETS) {
-      const moves = MOTION_KIND_OPTIONS.find((option) => option.label === each.label);
+      const moves = MOTION_KIND_OPTIONS.find((option) => option.label === name(each.id));
       if (moves === undefined) continue;
       expect(
         (each.motions ?? []).map((motion) => motion.kind),
-        `${each.label} is a way of moving, and the preset moves that way`,
+        `${name(each.id)} is a way of moving, and the preset moves that way`,
       ).toEqual(moves.value === "still" ? [] : [moves.value]);
       // Still takes the acts off as well; any other says nothing of them.
-      expect(each.acts, each.label).toEqual(moves.value === "still" ? [] : null);
+      expect(each.acts, name(each.id)).toEqual(moves.value === "still" ? [] : null);
     }
-    expect(preset("wave").label).toBe("Wave hello");
+    expect(name("wave")).toBe("Waves hello");
   });
 
-  it.each(ANIMATE_PRESETS.map((each) => [each.label, each] as const))(
+  it.each(ANIMATE_PRESETS.map((each) => [name(each.id), each] as const))(
     "%s is a document the contract accepts, with nothing of it dropped",
     (_label, each) => {
       const element = written(each);
@@ -102,7 +106,7 @@ describe("the presets", () => {
     },
   );
 
-  it.each(ANIMATE_PRESETS.map((each) => [each.label, each] as const))(
+  it.each(ANIMATE_PRESETS.map((each) => [name(each.id), each] as const))(
     "%s says only what the engine would store: no default, nothing out of order",
     (_label, each) => {
       const motions = each.motions ?? [];
@@ -135,7 +139,7 @@ describe("the presets", () => {
         expect(each.loose).toBeGreaterThanOrEqual(0);
         expect(each.loose).toBeLessThanOrEqual(MAX_LOOSE_MS);
       }
-      expect(each.says.length, "it says what it does").toBeGreaterThan(10);
+      expect(says[each.id].length, "it says what it does").toBeGreaterThan(10);
     },
   );
 
@@ -212,8 +216,8 @@ describe("the presets", () => {
   });
 
   it("set the two feet of a pair apart by the beat and by nothing else", () => {
-    // What "Step" and "Step, other foot" are to each other, "Walk" and "Walk, other
-    // foot" are: two legs so set are on opposite beats and alike in all the rest.
+    // What "Steps" and "Steps, other leg" are to each other, "Walks" and "Walks, other
+    // leg" are: two legs so set are on opposite beats and alike in all the rest.
     for (const [one, other] of [
       ["step", "step-other"],
       ["walk", "walk-other"],
@@ -222,7 +226,7 @@ describe("the presets", () => {
       const [second] = preset(other).motions!;
       expect(first!.offset, one).toBeUndefined();
       expect(second, other).toEqual({ ...first, offset: 0.5 });
-      expect(preset(other).label, "named after its pair").toBe(`${preset(one).label}, other foot`);
+      expect(name(other), "named after its pair").toBe(`${name(one)}, other leg`);
     }
     // And a walk is a step that says one thing more.
     expect(preset("walk").motions).toEqual([{ ...preset("step").motions![0]!, going: true }]);
@@ -231,7 +235,7 @@ describe("the presets", () => {
     expect(preset("walk-other").acts).toBeNull();
   });
 
-  it("keep a foot and its other foot on one line of the row, and every other alone", () => {
+  it("keep a leg and its other leg on one line of the row, and every other alone", () => {
     const groups = presetGroups().map((group) => group.map((each) => each.id));
     expect(groups.flat(), "every one of them, once, in order").toEqual(
       ANIMATE_PRESETS.map((each) => each.id),
@@ -247,7 +251,7 @@ describe("the presets", () => {
   });
 
   it("use a person's words", () => {
-    const said = ANIMATE_PRESETS.map((each) => `${each.label} ${each.says}`).join(" ");
+    const said = ANIMATE_PRESETS.map((each) => `${name(each.id)} ${says[each.id]}`).join(" ");
     expect(said).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
   });
 });

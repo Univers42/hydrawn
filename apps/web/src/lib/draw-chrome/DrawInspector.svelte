@@ -36,17 +36,20 @@
   import { rootOf } from "./shadowRoot.ts";
   import { giveKeysBack } from "./textEditor.ts";
   import Icon from "./Icon.svelte";
+  import { HISTORY_WORDS } from "./historyWords.ts";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorColorPicker from "./InspectorColorPicker.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
+  import { ANIMATE_WORDS } from "./animateWords.ts";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import TracingRows from "./TracingRows.svelte";
   import PieceRows from "./PieceRows.svelte";
   import type { PickRequest, Picking } from "./canvasPick.ts";
+  import type { PreviewHost } from "./previewHost.ts";
   import {
     ARROW_TYPES,
     EDGES,
@@ -108,6 +111,7 @@
     onToggleSection = () => {},
     onTab = () => {},
     onCloseBoard = () => {},
+    onHistory,
     stops = [],
     onVisitStop = () => {},
     onReorderStops = () => {},
@@ -123,6 +127,7 @@
     onPick = () => {},
     shownAct = null,
     onPreviewAct = () => {},
+    preview = null,
     scenePlay = null,
     voice = null,
     voiceSharedCap = null,
@@ -188,6 +193,8 @@
     onTab?: (tab: PanelTab) => void;
     /** Escape in the board tab, or its close button when it is the only tab. */
     onCloseBoard?: () => void;
+    /** Undo and redo, in the head of the panel: on a phone it covers the strip that has them. */
+    onHistory?: ((step: "undo" | "redo") => void) | undefined;
     /** The board tab's scenes: the frames in path order, and what a row does. */
     stops?: Slide[];
     onVisitStop?: (frameId: string) => void;
@@ -214,6 +221,8 @@
     /** The act whose pose the board shows, and a row asking for one — or a value tried. */
     shownAct?: number | null;
     onPreviewAct?: (index: number | null, draft?: ActPatch) => void;
+    /** Shows a choice of the Animate rows on the drawing, tried or kept. */
+    preview?: PreviewHost | null;
     /**
      * Play and the slider at the top of the Scene and the Animate rows: the scene the
      * selection is or is in, played where it stands or looked at a moment at a time.
@@ -467,7 +476,7 @@
   aria-label="Style inspector"
   data-viewport-ui="side"
 >
-  <div class="tabs" role="tablist" aria-label="Panel" bind:this={tabRow}>
+  <div class="tabs" class:finger={!!onHistory} role="tablist" aria-label="Panel" bind:this={tabRow}>
     {#each tabs as id (id)}
       <button
         type="button"
@@ -485,6 +494,17 @@
         {id === "selection" ? title : "Board"}
       </button>
     {/each}
+    {#if onHistory}
+      {#each ["undo", "redo"] as const as step (step)}
+        <button
+          type="button"
+          class="close"
+          aria-label={HISTORY_WORDS[step]}
+          title={HISTORY_WORDS[step]}
+          onclick={() => onHistory(step)}><Icon name={step} size={16} /></button
+        >
+      {/each}
+    {/if}
     {#if tabs.length === 1 && tab === "board"}
       <button type="button" class="close" aria-label="Close the board panel" onclick={onCloseBoard}
         >×</button
@@ -1004,6 +1024,7 @@
             {onPick}
             {shownAct}
             {onPreviewAct}
+            {preview}
           />
         </PanelSection>
       {/if}
@@ -1069,7 +1090,7 @@
               checked={onionSkin}
               onchange={(event) => onToggleOnionSkin(event.currentTarget.checked)}
             />
-            <span>Onion skin: show the frame before, faintly</span>
+            <span>{ANIMATE_WORDS.scene.before}</span>
           </label>
           {#if onPlayScenes}
             <button
@@ -1246,6 +1267,11 @@
     right: 12px;
   }
 
+  /* What is brought into sight stops under the row that stays. */
+  .panel:has(> .tabs.finger) {
+    scroll-padding-top: 52px;
+  }
+
   .tabs {
     display: flex;
     gap: 2px;
@@ -1291,6 +1317,25 @@
     width: 26px;
     padding: 0;
     font-size: 15px;
+  }
+
+  /* On a phone, with undo and redo in the row: a finger's size, not a pointer's. */
+  .tabs.finger button {
+    height: 40px;
+  }
+
+  /* And there however far the panel is rolled: the strip that has them is under it. */
+  .tabs.finger {
+    position: sticky;
+    /* To the panel's edge, over its padding: nothing goes by above it. */
+    top: -14px;
+    z-index: 1;
+  }
+
+  .tabs.finger .close {
+    display: grid;
+    place-items: center;
+    width: 36px;
   }
 
   .tabs .close:hover {

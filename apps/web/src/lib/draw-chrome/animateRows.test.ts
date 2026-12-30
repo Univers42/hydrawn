@@ -14,7 +14,6 @@ import {
 import { MOTION_KINDS, type Act, type JointFacts, type Motion } from "@osionos/draw-engine/types";
 import {
   ACTS_EVERY_RANGE,
-  ACTS_FULL,
   ACT_AFTER_RANGE,
   ACT_OVER_MS,
   ACT_OVER_RANGE,
@@ -24,7 +23,6 @@ import {
   ACT_TURN_SLIDER,
   ALSO_KIND_OPTIONS,
   BENDS_OPTIONS,
-  GOING_NOWHERE,
   OTHER_BEAT,
   TRAIL_OPTIONS,
   actRow,
@@ -57,6 +55,7 @@ import {
   sliderTurn,
   trailChoice,
 } from "./animateRows.ts";
+import { ANIMATE_WORDS, ANIMATE_WORDS_EN, ANIMATE_WORDS_FR } from "./animateWords.ts";
 
 describe("the motions' rows", () => {
   it("are one row a motion, with what is not said read as it plays", () => {
@@ -172,20 +171,14 @@ describe("the motions' rows", () => {
     expect(MOTION_KINDS.filter((kind) => !motionHasAmount(kind))).toEqual(["blink"]);
   });
 
-  it("are named apart, and the first by the names it always had", () => {
-    expect(motionRowNames(0, 1)).toEqual({
-      label: "Moves",
-      group: "What it keeps doing",
-      kinds: "How it moves",
-      pace: "How fast it moves",
-      amount: "How much it moves",
-      bends: "How it bends",
-    });
-    expect(motionRowNames(0, 2).label).toBe("Moves 1");
-    expect(motionRowNames(1, 2).label).toBe("Moves 2");
-    expect(motionRowNames(2, 3).label).toBe("Moves 3");
+  it("are named apart: the first, the one it also does, a third", () => {
+    expect(motionRowNames(0).kinds).toBe("How it moves");
+    expect(motionRowNames(1).kinds).toBe("How it also moves");
+    expect(motionRowNames(2).kinds).toBe("A third way it moves");
+    expect(motionRowNames(7), "three is the most a thing has").toBe(motionRowNames(2));
+    expect(motionRowNames(-1)).toBe(motionRowNames(0));
     const names = [0, 1, 2].flatMap((index) => {
-      const { group, kinds, pace, amount, bends } = motionRowNames(index, 3);
+      const { group, kinds, pace, amount, bends } = motionRowNames(index);
       return [group, kinds, pace, amount, bends];
     });
     expect(new Set(names).size, "no two rows share a name").toBe(names.length);
@@ -200,15 +193,16 @@ describe("the motions' rows", () => {
     expect(saysGoingNowhere(false, true)).toBe(false);
     expect(saysGoingNowhere(true, false)).toBe(false);
     // It names the way out in the panel's own words.
-    expect(GOING_NOWHERE).toContain("+ Add an act");
-    expect(GOING_NOWHERE).toContain("Move it to…");
-    expect(GOING_NOWHERE).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
+    for (const words of [ANIMATE_WORDS_EN, ANIMATE_WORDS_FR]) {
+      expect(words.motion.goingNowhere).toContain(words.acts.add);
+      expect(words.motion.goingNowhere).toContain(words.acts.moveTo);
+    }
   });
 
   it("say that a leg's motion on several things is every one of them swinging", () => {
     const walk: Motion = { kind: "swing", stiff: true, going: true };
     const said = limbNote([walk], true);
-    expect(said).toMatch(/Step and Walk are for one leg/);
+    expect(said).toMatch(/Steps and Walks are for one leg/);
     expect(said).not.toMatch(/\b(bone|rig|keyframe|IK|FK)\b/i);
     expect(limbNote([{ kind: "bob" }, { kind: "flap", stiff: true }], true)).toBe(said);
     // One thing: it is the leg.
@@ -240,13 +234,13 @@ describe("the joint's row", () => {
     ...more,
   });
 
-  it("says what it turns about, and what it is pinned to by a person's word for it", () => {
-    expect(jointSays(joint())).toBe("Turns about its joint.");
+  it("says what it turns about, and what it is attached to by a person's word for it", () => {
+    expect(jointSays(joint())).toBe("It turns about its own point.");
     expect(jointSays(joint({ to: "b", toKind: "rectangle" }))).toBe(
-      "Turns about its joint, pinned to the rectangle under it.",
+      "It turns about its own point, attached to the rectangle under it.",
     );
     expect(jointSays(joint({ to: "b", toKind: "freedraw" })), "nobody draws a freedraw").toBe(
-      "Turns about its joint, pinned to the stroke under it.",
+      "It turns about its own point, attached to the stroke under it.",
     );
     expect(jointSays(joint({ to: "b", toKind: "image" }))).toContain("the picture under it");
     expect(jointSays(joint({ to: "b", toKind: null }))).toContain("the thing under it");
@@ -264,7 +258,7 @@ describe("the joint's row", () => {
     expect(jointHint(false, false, "tap")).not.toMatch(/Click|cut/);
     // With a joint the way to an elbow is the button over this line.
     expect(jointHint(true, true)).toBe(
-      "A joint along its line cuts it there — an elbow, a knee — and the far piece is pinned to this one.",
+      "Another along its line cuts it there — an elbow, a knee — and the far piece is attached to this one.",
     );
     expect(jointHint(true, true, "tap")).toBe(jointHint(true, true));
     for (const said of [jointHint(false, true), jointHint(true, true), jointHint(false, false)]) {
@@ -397,6 +391,14 @@ describe("an act's row", () => {
     );
   });
 
+  it("is summed up in French with the comma French numbers have", () => {
+    const words = ANIMATE_WORDS_FR.acts.summary;
+    expect(actSummary({ at: 1200, turn: 12.5 }, words)).toBe("Après 1,2 s : tourne de 12,5°");
+    expect(actSummary({ at: 0, scale: 1.5, seen: false }, words)).toBe(
+      "Après 0 s : taille 150 %, se cache",
+    );
+  });
+
   it("says of an act with nothing set that it is the way back", () => {
     expect(actSummary({ at: 1500 })).toBe("After 1.5 s: as it was drawn");
     expect(actSummary({ at: 1500, over: 0, ease: "bounce" }), "how is not what").toBe(
@@ -413,7 +415,7 @@ describe("the list of acts", () => {
     expect(canAddAct(acts(0))).toBe(true);
     expect(canAddAct(acts(7))).toBe(true);
     expect(canAddAct(acts(8))).toBe(false);
-    expect(ACTS_FULL).toContain("Eight");
+    expect(ANIMATE_WORDS.acts.full).toContain("Eight");
   });
 
   it("keeps a pose up while the selection still has that act, and lets it go otherwise", () => {
@@ -456,9 +458,7 @@ describe("the scene it is in", () => {
 
   it("is said when there is none: a thing in no frame is never played", () => {
     expect(sceneNote("frame-1")).toBeNull();
-    expect(sceneNote(null)).toBe(
-      "It is in no scene yet. Put it in a frame: it enters, moves and acts when that scene is played.",
-    );
+    expect(sceneNote(null)).toBe("Only things in a scene are animated. Put a frame around it.");
     expect(sceneNote("mixed")).toBe("These are not all in one scene: each plays with its own.");
   });
 });

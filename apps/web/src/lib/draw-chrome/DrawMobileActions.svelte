@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import { eventOrigin } from "./shadowRoot.ts";
   /**
    * The phone's compact style strip: what a selection can be made of, in one row.
@@ -12,14 +13,16 @@
    * thresholds; this file draws it).
    *
    * Divergence, deliberate: the oracle's strip appears with a selection, while this one
-   * is always on the phone's dock. With nothing selected the two colour buttons act on
-   * the *next* shape — the engine's own next style, the way Excalidraw's canvas
-   * properties work — so a thumb can pick a look before it draws. Everything else on
-   * the row is the selection's, and appears with it.
+   * is always on the phone's dock. With a drawing tool in hand and nothing selected the
+   * two colour buttons act on the *next* shape — the engine's own next style, the way
+   * Excalidraw's canvas properties work — so a thumb can pick a look before it draws.
+   * Everything else on the row is the selection's, and appears with it. With neither
+   * (`can` is `null`) undo and redo are left, at the dock's right end.
    */
   import type { SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import Icon from "./Icon.svelte";
+  import { HISTORY_WORDS } from "./historyWords.ts";
   import type { IconName } from "./icons.ts";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorColorPicker from "./InspectorColorPicker.svelte";
@@ -35,6 +38,7 @@
   import { TRACE_WORDS } from "./traceWords.ts";
   import PieceButton from "./PieceButton.svelte";
   import { PIECE_WORDS } from "./pieces.ts";
+  import { sheetDock } from "./viewportOffsets.ts";
 
   let {
     summary,
@@ -47,8 +51,8 @@
     animate,
   }: {
     summary: SelectionStyle;
-    /** Which properties apply, as the panel reads them. */
-    can: ShapeActions;
+    /** Which properties apply, as the panel reads them; `null` when there is nothing to style. */
+    can: ShapeActions | null;
     engine: DrawEngine | null;
     themeMode?: ThemeMode;
     onApply: (patch: StylePatch) => void;
@@ -76,6 +80,20 @@
       },
     },
   );
+  // What a sheet or a picker was about is gone: none is waiting for the next selection.
+  $effect(() => {
+    if (can !== null) return;
+    open = null;
+    openPicker = null;
+    openFont = false;
+  });
+  // The sheet covers most of the board: once it is up, the scene its rows speak of is
+  // brought to rest in what is left (`docs/reference/mobile.md`).
+  $effect(() => {
+    if (open !== "animate" && open !== "scene") return;
+    untrack(() => void tick().then(() => animate?.onOpened?.()));
+  });
+
   /** Which colour picker is open — the strip's own, over the row. */
   let openPicker = $state<ColorKind | null>(null);
   /** The font list, which is a picker of its own. */
@@ -86,6 +104,9 @@
    * carries the safe-area insets. Read on mount and again whenever the dock is resized.
    */
   let rowWidth = $state(0);
+  /** The page's own size: which way the phone is held. */
+  let innerWidth = $state(0);
+  let innerHeight = $state(0);
   let row: HTMLDivElement | undefined = $state();
 
   function measure(): void {
@@ -119,7 +140,7 @@
    * before drawing one.
    */
   const actions = $derived(
-    summary.count > 0 ? can : { ...can, strokeColor: true, backgroundColor: true },
+    can === null || summary.count > 0 ? can : { ...can, strokeColor: true, backgroundColor: true },
   );
   const plan = $derived(mobileActionBarPlan(rowWidth, actions));
 
@@ -228,9 +249,15 @@
   };
 </script>
 
-<svelte:window onpointerdown={onWindowPointerDown} />
+<svelte:window bind:innerWidth bind:innerHeight onpointerdown={onWindowPointerDown} />
 
-<div class="mobile-strip-row" role="toolbar" aria-label="Shape actions" bind:this={row}>
+<div
+  class="mobile-strip-row"
+  class:alone={can === null}
+  role="toolbar"
+  aria-label={can === null ? HISTORY_WORDS.both : "Shape actions"}
+  bind:this={row}
+>
   {#each plan.left as item (item)}
     {#if item === "stroke"}
       <div class="slot colour">
@@ -294,7 +321,7 @@
           aria-haspopup="dialog"
           aria-expanded={open === item}
           title={slotLabel[item]}
-          disabled={item === "piece pause" && !can.piecePause}
+          disabled={item === "piece pause" && !can?.piecePause}
           onclick={() => toggleSheet(item)}
         >
           <Icon name={slotIcon[item]} size={16} />
@@ -303,15 +330,17 @@
     {/if}
   {/each}
 
-  <span class="gap" aria-hidden="true"></span>
+  {#if plan.left.length > 0}
+    <span class="gap" aria-hidden="true"></span>
+  {/if}
 
   {#each plan.right as item (item)}
     {#if item === "undo"}
       <button
         type="button"
         class="tool"
-        aria-label="Undo"
-        title="Undo"
+        aria-label={HISTORY_WORDS.undo}
+        title={HISTORY_WORDS.undo}
         onclick={() => run((e) => e.undo())}
       >
         <Icon name="undo" size={16} />
@@ -320,8 +349,8 @@
       <button
         type="button"
         class="tool"
-        aria-label="Redo"
-        title="Redo"
+        aria-label={HISTORY_WORDS.redo}
+        title={HISTORY_WORDS.redo}
         onclick={() => run((e) => e.redo())}
       >
         <Icon name="redo" size={16} />
@@ -354,8 +383,14 @@
   {/each}
 </div>
 
-{#if open}
-  <div class="sheet draw-panel" role="dialog" aria-label={slotLabel[open]} bind:this={sheet}>
+{#if open && can}
+  <div
+    class="sheet draw-panel"
+    role="dialog"
+    aria-label={slotLabel[open]}
+    bind:this={sheet}
+    data-viewport-ui={sheetDock(innerWidth, innerHeight)}
+  >
     {#if open === "shape properties"}
       <ShapeActionRows section="shape" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "arrow properties"}
@@ -463,6 +498,11 @@
     /* A row that does not fit scrolls rather than running off the screen. */
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  /* Undo and redo by themselves: at the right, where the thumb that erased is. */
+  .mobile-strip-row.alone {
+    align-self: flex-end;
   }
 
   .slot {

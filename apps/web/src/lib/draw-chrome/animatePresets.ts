@@ -9,19 +9,21 @@
  * every one of them to the contract's schema.
  *
  * **A preset writes the half it is about.** A thing has what it keeps doing (its
- * motions) and what it does once (its acts). A way of moving — Step, Walk, Sway, Wag,
- * Talk — says the motions and nothing of the acts, so an arm that was pointed still
- * points while it wags, and a leg set to Walk keeps the act that takes it somewhere; Nod and Appear later say the acts and leave how it keeps moving. What a
- * preset does not say is `null` here, and the engine leaves it. Only Wave hello, which
- * is both, and Still, which is neither, replace both. (Replacing both from every button
- * took a pointed arm's act away the moment Wag was pressed on it, with nothing said.)
+ * motions) and what it does once (its acts). A way of moving — Steps, Walks, Sways,
+ * Wags, Talks — says the motions and nothing of the acts, so an arm that was pointed still
+ * points while it wags, and a leg set to Walks keeps the act
+ * that takes it somewhere; Nods and Appears later say the acts and leave how it keeps
+ * moving. What a
+ * preset does not say is `null` here, and the engine leaves it. Only Waves hello,
+ * which is both, and Stays still, which is neither, replace both. (Replacing both from every button
+ * took a pointed arm's act away the moment Wags was pressed on it, with nothing said.)
  *
- * **Step and Walk are stiff.** A swing bends a drawn line along its length, which is a
+ * **Steps and Walks are stiff.** A swing bends a drawn line along its length, which is a
  * tail and not a thigh; the four leg presets say `stiff`, and the Bends row under them
  * then reads "Not at all" on a line that could bend. On a box, or a line of two points,
  * there is nothing to bend and no row: `stiff` is stored and does nothing
- * (`scene/motion.rs` › `bending`). Walk adds `going`: the leg swings only while the thing,
- * what it is pinned to, or its group is being moved by an act — the box "Only while it is
+ * (`scene/motion.rs` › `bending`). Walks adds `going`: the leg swings only while the thing,
+ * what it is attached to, or its group is being moved by an act — the box "Only while it is
  * going somewhere" then shows ticked.
  *
  * Turns are in degrees and **clockwise is positive** (`scene/rig.rs`). A raised arm is
@@ -31,13 +33,11 @@
  * No oracle: Excalidraw animates nothing.
  */
 import type { Act, Motion } from "@osionos/draw-engine/types";
+import type { PresetId } from "./animateWords.ts";
 
 export interface AnimatePreset {
-  id: string;
-  /** The button's word. */
-  label: string;
-  /** What it does, for the button's tooltip and a screen reader. */
-  says: string;
+  /** What the button is called and what it says it does are `animateWords.ts`'s. */
+  id: PresetId;
   /** The motions it writes in place of the ones there; `null` leaves those as they are. */
   motions: Motion[] | null;
   /** The acts it writes in place of the ones there; `null` leaves those as they are. */
@@ -54,9 +54,6 @@ export interface AnimatePreset {
 export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   {
     id: "wave",
-    // Not "Wave": that is a word of the Moves row, where it ripples a line.
-    label: "Wave hello",
-    says: "It rises 70° and stays up, with a small quick swing",
     motions: [{ kind: "swing", speed: "fast", amount: "small" }],
     acts: [{ at: 0, turn: -70 }],
     actsEvery: null,
@@ -64,8 +61,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "nod",
-    label: "Nod",
-    says: "Every 2.4 seconds it dips 12° and comes back",
     motions: null,
     acts: [
       { at: 0, over: 300, turn: 12 },
@@ -76,8 +71,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "step",
-    label: "Step",
-    says: "It swings as one stiff piece, as a leg does",
     motions: [{ kind: "swing", stiff: true }],
     acts: null,
     actsEvery: null,
@@ -85,8 +78,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "step-other",
-    label: "Step, other foot",
-    says: "The same swing on the other beat: two legs so set, step",
     motions: [{ kind: "swing", offset: 0.5, stiff: true }],
     acts: null,
     actsEvery: null,
@@ -94,8 +85,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "walk",
-    label: "Walk",
-    says: "A leg's stiff swing, only while it is going somewhere",
     motions: [{ kind: "swing", stiff: true, going: true }],
     acts: null,
     actsEvery: null,
@@ -103,8 +92,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "walk-other",
-    label: "Walk, other foot",
-    says: "The same on the other beat: two legs so set walk, and stand when it has arrived",
     motions: [{ kind: "swing", offset: 0.5, stiff: true, going: true }],
     acts: null,
     actsEvery: null,
@@ -112,8 +99,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "sway",
-    label: "Sway",
-    says: "It leans from side to side",
     motions: [{ kind: "sway" }],
     acts: null,
     actsEvery: null,
@@ -121,8 +106,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "breathe",
-    label: "Breathe",
-    says: "It swells and settles, slowly and a little",
     motions: [{ kind: "pulse", speed: "slow", amount: "small" }],
     acts: null,
     actsEvery: null,
@@ -130,8 +113,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "wag",
-    label: "Wag",
-    says: "A small quick swing that trails a little behind what it is pinned to",
     motions: [{ kind: "swing", speed: "fast", amount: "small" }],
     acts: null,
     actsEvery: null,
@@ -139,8 +120,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "talk",
-    label: "Talk",
-    says: "It opens and shuts in bursts, as a mouth does",
     motions: [{ kind: "talk" }],
     acts: null,
     actsEvery: null,
@@ -148,8 +127,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "blink",
-    label: "Blink",
-    says: "It shuts for a moment every few seconds, as an eye does",
     motions: [{ kind: "blink" }],
     acts: null,
     actsEvery: null,
@@ -157,8 +134,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "appear-later",
-    label: "Appear later",
-    says: "It is hidden when it arrives, and shown a second and a half later",
     motions: null,
     acts: [
       { at: 0, over: 0, seen: false },
@@ -169,8 +144,6 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
   },
   {
     id: "still",
-    label: "Still",
-    says: "It does nothing: every motion and every act is taken off",
     motions: [],
     acts: [],
     actsEvery: null,
@@ -179,9 +152,9 @@ export const ANIMATE_PRESETS: readonly AnimatePreset[] = [
 ];
 
 /**
- * The presets as their row lays them out: each a button of its own, but a foot and its
- * other foot kept together, so a line never ends between "Step" and "Step, other foot" —
- * which read, on the next line, as a thing apart beside "Walk". The other foot of a
+ * The presets as their row lays them out: each a button of its own, but a leg and its
+ * other leg kept together, so a line never ends between "Steps" and "Steps, other leg" —
+ * which read, on the next line, as a thing apart beside "Walks". The other leg of a
  * preset is the one named after it: `step-other` of `step`.
  */
 export function presetGroups(
