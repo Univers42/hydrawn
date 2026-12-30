@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   camera,
+  focusBoard,
   openBoard,
   patchedElements,
   rectangleElement,
