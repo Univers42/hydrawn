@@ -128,6 +128,7 @@
 <div
   bind:this={menuEl}
   class="draw-panel menu"
+  class:phone
   role="menu"
   tabindex="-1"
   aria-label="Canvas menu"
@@ -413,6 +414,12 @@
     border-radius: 8px;
     padding: 4px 0;
     overflow-y: auto;
+  }
+
+  /* From the top of a phone's screen to its bars: over the header and the card with one's
+     name, which lay over its first rows. A dialog (100) still goes over it. */
+  .menu.phone {
+    z-index: 92;
   }
 
   /* Focused only so that the menu has the keys: the ring is a row's, once one is reached. */
