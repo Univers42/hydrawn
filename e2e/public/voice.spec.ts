@@ -5,6 +5,7 @@ import {
   FILE_MICROPHONE,
   fakeMicrophone,
   fakeMicrophoneArgs,
+  leastTakeMs,
   sceneSound,
   sceneVoices,
 } from "../voice.ts";
@@ -84,7 +85,7 @@ test("a narrated drawing of 36 scenes is shared whole: no 413, under 2 MB, and t
   await prompter.getByRole("button", { name: "Stop and keep" }).click();
   await expect(row.getByRole("button", { name: "Record again" })).toBeVisible({ timeout: 15_000 });
   const [recorded] = await voices(page);
-  expect(recorded!.ms).toBeGreaterThan(TAKE_SECONDS * 1000);
+  expect(recorded!.ms).toBeGreaterThan(leastTakeMs(TAKE_SECONDS));
 
   // The other thirty-five: a take of that very weight each, and each its own bytes — the
   // recorded one with three bytes of its own at the end — so none is stored as a copy of

@@ -9,6 +9,13 @@ unless it says otherwise.
 **No retries, one worker, fixed 1280×800 viewport.** A flaky spec is a bug to fix, never to
 retry. Kept out of `make quality` on purpose — the browser suite is not part of the gate.
 
+**The first test of a run opens a Vite that has compiled nothing**: it answers its address at
+once and compiles a module when a page first asks for it, some 450 of them before there is a
+canvas. So `openBoard`, and `openApp` and `drawingReady` of the public run, wait for the
+engine before they expect anything of the page: an `expect` ahead of that gave the compiling
+five seconds, which is what it takes on GitHub's runner. A spec that opens the app by itself
+does the same, and on a page with no engine waits for what it is about (`locator.waitFor()`).
+
 ## The rules a spec has to follow
 
 - **No spec may need the API or Mongo.** Every spec stubs `/v1/**` and the websocket through
@@ -25,6 +32,9 @@ retry. Kept out of `make quality` on purpose — the browser suite is not part o
 - **Enter on a shape moves the camera**, and so does the Escape that ends its label (focus
   mode, 400 ms each way): wait for the camera before the next point on the board. Never
   judge it at rest by two reads from the test — inside one frame they always agree.
+- **A take is shorter than its clock** — the sound comes in packets of 60 ms, and the last one or
+  two are not in it. Compare its length with `leastTakeMs(seconds)` (`e2e/voice.ts`), never with
+  the seconds the clock showed.
 - **CI's fonts differ from the Docker image's** (`monospace` is wider on CI), so never assert
   on font-metric pixel values.
 
@@ -70,8 +80,7 @@ the test — Playwright hands a stubbed body to the browser as one message, whic
 browser refuses past 100 MB and is slow at long before.
 
 **Run one alone before believing it.** On a machine that is doing something else a time
-fails for that reason; so does the five seconds `openBoard` gives a cold Vite to show a
-canvas.
+fails for that reason.
 
 ## WebKit
 

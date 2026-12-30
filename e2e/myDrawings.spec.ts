@@ -72,10 +72,11 @@ async function stubApi(page: Page): Promise<Stub> {
 async function enterBoard(page: Page): Promise<{ x: number; y: number }> {
   await page.goto("/");
   await page.getByRole("link", { name: /Mine/ }).click();
+  // The engine first, as there: the board page is loaded before its address is shown.
+  await page.waitForFunction(() => window.__drawEngine !== undefined);
   await expect(page).toHaveURL(BOARD_URL);
   const canvas = page.locator("canvas").first();
   await expect(canvas).toBeVisible();
-  await page.waitForFunction(() => window.__drawEngine !== undefined);
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
   const box = await canvas.boundingBox();

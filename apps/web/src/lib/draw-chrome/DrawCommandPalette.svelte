@@ -48,7 +48,7 @@
     const command = flat[activeIndex];
     if (!command) return;
     command.run();
-    // Running a command is what makes it recent. Hovering one (`onmouseenter`, below) and
+    // Running a command is what makes it recent. Hovering one (`onmousemove`, below) and
     // arrowing onto one move the highlight and nothing else, which is the oracle's own
     // split: `executeCommand` fills the memory after `perform`
     // (`CommandPalette.tsx@1118751f:665`), while the highlight never reaches it (`:933`).
@@ -105,6 +105,11 @@
           {#if group.category !== "Results"}
             <div class="palette-group-label">{group.category}</div>
           {/if}
+          <!--
+            On a move, as the oracle has it (`CommandPalette.tsx@1118751f:933`, `:951`), and
+            not on entering: the rows appear under a pointer that lies still, the browser
+            says it entered one, and Enter would run that row and not the first result.
+          -->
           {#each group.commands as command (command.id)}
             {@const index = flat.indexOf(command)}
             <button
@@ -114,7 +119,7 @@
               aria-selected={index === activeIndex}
               class="palette-item"
               class:active={index === activeIndex}
-              onmouseenter={() => (activeIndex = index)}
+              onmousemove={() => (activeIndex = index)}
               onclick={() => {
                 activeIndex = index;
                 runActive();
