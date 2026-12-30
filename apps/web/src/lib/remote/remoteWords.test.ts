@@ -28,7 +28,7 @@ const STATES: Exclude<PhoneState, Remote>[] = [
   { at: "connecting" },
   { at: "nobody", known: false },
   { at: "number", digits: "47" },
-  ...(["taken", "closed", "replaced", "ended", "update", "silent"] as const).map(
+  ...(["taken", "closed", "replaced", "ended", "update", "silent", "unused"] as const).map(
     (why) => ({ at: "over", why }) as const,
   ),
 ];
@@ -51,6 +51,29 @@ describe.each(LANGUAGES)("in %s", (_name, words) => {
     ];
     for (const sentence of said) expect(sentence).toMatch(/\S.*\S/);
     expect(new Set(said).size).toBe(said.length);
+  });
+
+  it("says what sharing gives away, before it is done", () => {
+    expect(words.card.share).toMatch(/can also change it|peut aussi le modifier/);
+    expect(words.card.share).toMatch(/stays online|reste en ligne/);
+  });
+
+  it("tells a second phone how it can take the first one's place, in the card's own words", () => {
+    expect(words.phone.nobody).toContain(words.open);
+    expect(words.phone.nobody).toContain(words.card.another);
+  });
+
+  it("calls one thing by one name", () => {
+    const all = JSON.stringify(words, (_key, value: unknown) =>
+      typeof value === "function" ? String((value as (a: string) => string)("1")) : value,
+    );
+    expect(all).not.toMatch(/\b[Tt]he show\b|\b[Tt]alk\b|\bcomputer\b|ordinateur/);
+    expect(all).not.toMatch(/\b([Ll]e|du|au) téléphone\b/);
+  });
+
+  it("says one phone waits, or how many", () => {
+    expect(words.card.waiting(1)).not.toMatch(/1/);
+    expect(words.card.waiting(3)).toContain("3");
   });
 
   it("says nothing over a show that is going well", () => {

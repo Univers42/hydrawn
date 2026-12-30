@@ -3,11 +3,25 @@
  * (`packages/relay`) under the sockets and the clock of the AI link's own tests
  * (`packages/ai-link/tests/wire.ts`), and nothing between the two ends but that.
  */
+import {
+  Assembler,
+  BridgeSession,
+  RelayChannel,
+  fromUtf8,
+  toParts,
+  utf8,
+} from "@hydrawn/ai-link/transport";
 import { Clock, Wire, pass, settled, until } from "../../../packages/ai-link/tests/wire.ts";
 import { RemoteHost, type HostState, type ShowView } from "../src/lib/remote/remoteHost.ts";
 import { RemotePhone, type PhoneState } from "../src/lib/remote/remotePhone.ts";
-import { readCode } from "../src/lib/remote/remoteCode.ts";
-import type { RemoteAct } from "../src/lib/remote/remoteWire.ts";
+import { channelId, newKeys, pairKey, pairing, readCode } from "../src/lib/remote/remoteCode.ts";
+import {
+  readCarried,
+  readScreenMessage,
+  type PhoneMessage,
+  type RemoteAct,
+  type ScreenMessage,
+} from "../src/lib/remote/remoteWire.ts";
 
 export { settled, until };
 
@@ -36,6 +50,18 @@ export interface TestPhone {
   buzzes: ("moved" | "stayed")[];
   /** Out of sight, or in front again. */
   see(visible: boolean): void;
+}
+
+/**
+ * A phone somebody wrote himself: its handshake is right and it seals as it should, and it
+ * says what it likes, whether it was chosen or not.
+ */
+export interface RawPhone {
+  /** Its name on the channel. */
+  point: string;
+  /** What the big screen told it, in order. */
+  heard: ScreenMessage[];
+  say(message: PhoneMessage): Promise<void>;
 }
 
 /** What a frame on the relay is, by its envelope: who sent it and the session's own kind. */
@@ -75,11 +101,11 @@ export class World {
     relay.receive = (id, text) => {
       const frame = JSON.parse(text) as {
         type: string;
-        payload?: { k: Seen["from"]; p: string; f: { k: string } };
+        payload?: { p: string; f: { k: string; d: string } };
       };
       if (frame.type !== "PUBLISH" || !frame.payload) return receive(id, text);
-      const { k: from, p: phone, f } = frame.payload;
-      const seen: Seen = { from, phone, kind: f?.k };
+      const { p: phone, f } = frame.payload;
+      const seen: Seen = { from: f?.d === "p" ? "screen" : "phone", phone, kind: f?.k };
       this.seen.push(seen);
       if (this.hold(seen)) {
         this.held.push({ id, text });
@@ -113,6 +139,12 @@ export class World {
 
   end(): void {
     this.show = { ...this.show, show: "off", index: 0, count: 0, note: "", blank: null };
+    this.host.changed();
+  }
+
+  /** With no show on, a video is being made, or is made. */
+  film(making: boolean): void {
+    this.show = { ...this.show, show: making ? "busy" : "off" };
     this.host.changed();
   }
 
@@ -171,6 +203,47 @@ export class World {
       if (next) phone.front();
     };
     return { phone, tab, buzzes, see, now: () => state };
+  }
+
+  /** A `RawPhone` with a session of its own, as far as asking for one takes it. */
+  async raw(link: string): Promise<RawPhone> {
+    const screen = readCode(new URL(link).hash)!;
+    const { privateKey, point } = await newKeys();
+    const key = await pairKey(privateKey, screen, { screen, phone: point });
+    const line = pairing(RELAY, await channelId(screen), key);
+    const session = new BridgeSession(line);
+    const assembler = new Assembler();
+    const heard: ScreenMessage[] = [];
+    let inbox: Promise<void> = Promise.resolve();
+    const publish = (f: unknown): boolean => channel.publish({ v: 1, p: point, f });
+    const channel = new RelayChannel({
+      pairing: line,
+      open: this.wire.open,
+      timers: this.clock,
+      onState: () => {},
+      // One at a time, as a session reads them: it takes the very next frame or none.
+      onPayload: (payload) => (inbox = inbox.then(() => read(payload))),
+    });
+    const read = async (payload: unknown): Promise<void> => {
+      const frame = readCarried(payload);
+      if (frame?.p !== point) return;
+      const got = await session.receive(frame.f);
+      if (got?.kind !== "data") return;
+      const message = readScreenMessage(assembler.push(JSON.parse(fromUtf8(got.bytes))));
+      if (message) heard.push(message);
+    };
+    channel.connect();
+    await until("his socket", () => channel.ready);
+    publish(await session.hello({ inst: "raw", client: "remote", proto: 1 }));
+    await until("his session", () => session.established);
+    let m = 0;
+    const say = async (message: PhoneMessage): Promise<void> => {
+      for (const part of toParts(m++, message)) {
+        publish(await session.seal(utf8(JSON.stringify(part))));
+      }
+      await settled(this.wire);
+    };
+    return { point, heard, say };
   }
 
   /** Lets time go by, everything in flight landing on the way. */

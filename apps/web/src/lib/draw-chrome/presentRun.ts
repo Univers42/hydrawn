@@ -39,22 +39,39 @@ export function remoteFocus(target: Element | null): RemoteFocus {
 }
 
 /**
- * Whose a key is: the browser's, to type or to press the button with; the card's, to
- * close; nobody's; or the show's, as every key is with no card. A clicker's keys are the
- * show's wherever the focus is, so it goes on working with the card up.
+ * The remote's card, as far as a key goes: `number` while its box takes one, and for the moment
+ * after the right one; `other` for a card that only has buttons; null for none.
+ */
+export type RemoteCardUp = "number" | "other" | null;
+
+/**
+ * Whose a key is: the browser's, to `type` in the box or to `press` the button with; the
+ * `box`'s, from wherever the focus is; the card's, to close; nobody's; or the show's, as every
+ * key is with no card. A clicker's keys are the show's wherever the focus is, so it goes on
+ * working with the card up. Escape closes the card first, wherever the focus is.
  */
 export function remoteKey(
   key: string,
   on: RemoteFocus,
-): "type" | "press" | "close" | "nothing" | "show" {
-  if (on === "elsewhere") return "show";
+  card: RemoteCardUp,
+): "type" | "box" | "press" | "close" | "nothing" | "show" {
   const presses = key === "Enter" || key === " ";
-  if (on === "barButton") return presses ? "press" : "show";
+  if (presses && (on === "barButton" || on === "cardButton")) return "press";
+  if (card === null) return "show";
   if (key === "Escape") return "close";
-  if (on === "cardButton" && presses) return "press";
-  if (on === "box") {
-    if (/^[0-9]$/.test(key) || key === "Backspace" || key === "Delete") return "type";
-    if (presses) return "nothing";
+  if (card === "other") return "show";
+  if (/^[0-9]$/.test(key) || key === "Backspace" || key === "Delete") {
+    return on === "box" ? "type" : "box";
   }
-  return "show";
+  // Enter after the number, out of habit: in the box, and on the card once it was right.
+  return presses && on !== "elsewhere" ? "nothing" : "show";
+}
+
+/**
+ * Where Tab goes while the card is up, among `count` stops of which the card's begin at `card`
+ * and the bar's are before them. From anywhere else it goes into the card.
+ */
+export function nextStop(count: number, card: number, at: number, back: boolean): number {
+  if (at < 0) return back ? count - 1 : card;
+  return (at + (back ? count - 1 : 1)) % count;
 }

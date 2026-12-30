@@ -41,10 +41,12 @@ export type ScreenMessage =
   | { t: "note"; text: string }
   | { t: "over"; why: OverWhy };
 
-/** A frame on the relay: which phone it is from or for, in clear, and what is sealed. */
+/**
+ * A frame on the relay: which phone it is from or for, in clear, and what is sealed. Which end
+ * sealed it is the session's to say, and to check.
+ */
 export interface Carried {
   v: 1;
-  k: "phone" | "screen";
   /** The phone's one-time public key: its name on the channel. */
   p: string;
   /** The sealed session's own envelope, which the session reads. */
@@ -72,11 +74,11 @@ const SHOWS: readonly ShowState[] = ["on", "off", "busy"];
 const BLANKS: readonly BlankScreen[] = ["black", "white"];
 const POINT = new RegExp(`^[A-Za-z0-9_-]{${POINT_CHARS}}$`);
 
-export function readCarried(value: unknown, from: Carried["k"]): Carried | null {
+export function readCarried(value: unknown): Carried | null {
   const frame = record(value);
-  if (!frame || frame.v !== 1 || frame.k !== from) return null;
+  if (!frame || frame.v !== 1) return null;
   if (typeof frame.p !== "string" || !POINT.test(frame.p)) return null;
-  return { v: 1, k: from, p: frame.p, f: frame.f };
+  return { v: 1, p: frame.p, f: frame.f };
 }
 
 export function readPhoneMessage(value: unknown): PhoneMessage | null {

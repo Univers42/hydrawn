@@ -68,6 +68,8 @@ export type CodeState =
       reached: boolean;
       /** The last number typed that no phone shows, and how many times one was. */
       wrong: { digits: string; times: number } | null;
+      /** How many phones show a number, for the card to say. */
+      waiting: number;
       /** As many phones as a code answers. */
       crowded: boolean;
     }
@@ -104,6 +106,8 @@ class Caller {
   /** Which session this is, counted: what was queued for an earlier one is not sent. */
   epoch = 0;
   did = 0;
+  /** It was sent its number, which takes a session that proved itself: it can be chosen. */
+  shown = false;
   /** What this session has been sent. */
   readonly sent = new Map<number, SentAt>();
   note: string | null = null;
@@ -199,6 +203,11 @@ class Line {
     return this.channel.ready;
   }
 
+  /** How many phones show a number. */
+  get waiting(): number {
+    return [...this.callers.values()].filter((each) => each.shown).length;
+  }
+
   /** How long the chosen phone has said nothing. */
   silence(): number {
     return this.options.timers.now() - this.heardAt;
@@ -207,7 +216,7 @@ class Line {
   /** The phone that shows `digits` is the remote, and the only one. False: none does. */
   choose(digits: string): boolean {
     if (!this.keys) return false;
-    const caller = [...this.callers.values()].find((each) => each.digits === digits);
+    const caller = [...this.callers.values()].find((each) => each.shown && each.digits === digits);
     if (!caller) return false;
     this.keys = null;
     this.chosen = caller;
@@ -236,7 +245,7 @@ class Line {
 
   private async read(payload: unknown): Promise<void> {
     if (this.closed) return;
-    const frame = readCarried(payload, "phone");
+    const frame = readCarried(payload);
     if (!frame) return;
     const caller = this.callers.get(frame.p);
     if (!caller) {
@@ -295,12 +304,12 @@ class Line {
       return;
     }
     if (caller !== this.chosen) {
-      this.send(
-        caller,
-        this.chosen
-          ? { t: "over", why: "taken" }
-          : { t: "number", did: caller.did, digits: caller.digits },
-      );
+      if (this.chosen) this.send(caller, { t: "over", why: "taken" });
+      else {
+        caller.shown = true;
+        this.send(caller, { t: "number", did: caller.did, digits: caller.digits });
+        this.options.onChange();
+      }
       return;
     }
     const now = this.options.timers.now();
@@ -356,7 +365,7 @@ class Line {
   }
 
   private publish(caller: Caller, frame: unknown): void {
-    this.channel.publish({ v: 1, k: "screen", p: caller.point, f: frame });
+    this.channel.publish({ v: 1, p: caller.point, f: frame });
   }
 }
 
@@ -437,9 +446,10 @@ export class RemoteHost {
 
   /** Whatever the show is, it may have changed. */
   changed(): void {
-    const off = this.options.view().show === "off";
-    if (!off) this.endedAt = null;
-    else if (this.endedAt === null) {
+    const { show } = this.options.view();
+    // A video made after the show is not a show: it gives the pairing no more time.
+    if (show === "on") this.endedAt = null;
+    else if (show === "off" && this.endedAt === null) {
       this.endedAt = this.timers.now();
       this.dropCode();
     }
@@ -504,6 +514,7 @@ export class RemoteHost {
       link: this.link,
       reached: this.code?.reached ?? false,
       wrong: this.wrong,
+      waiting: this.code?.waiting ?? 0,
       crowded: this.code?.crowded ?? false,
     };
   }

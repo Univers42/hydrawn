@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { presentRun, remoteFocus, remoteKey, type RemoteFocus } from "./presentRun.ts";
+import {
+  nextStop,
+  presentRun,
+  remoteFocus,
+  remoteKey,
+  type RemoteCardUp,
+  type RemoteFocus,
+} from "./presentRun.ts";
 import { presentKeyAction, type PresentAction } from "./presentation.ts";
 
 describe("presentRun", () => {
@@ -37,22 +44,51 @@ describe("presentRun", () => {
 });
 
 describe("a key while the remote's card may be up", () => {
-  const table: [RemoteFocus, string[], string][] = [
-    ["box", ["0", "9", "Backspace", "Delete"], "type"],
-    ["box", ["Enter"], "nothing"],
-    ["box", ["Escape"], "close"],
-    ["box", ["PageDown", "PageUp", "ArrowRight", "ArrowLeft", "Home", "End", "b", "w"], "show"],
-    ["cardButton", ["Enter", " "], "press"],
-    ["cardButton", ["Escape"], "close"],
-    ["cardButton", ["PageDown", "PageUp", "ArrowDown", "Home", "End", "b", "W", "3"], "show"],
-    ["card", ["Escape"], "close"],
-    ["card", ["Enter", " ", "PageDown", "b"], "show"],
-    ["barButton", ["Enter", " "], "press"],
-    ["barButton", ["Escape", "PageDown", "ArrowRight", "b"], "show"],
-    ["elsewhere", ["Enter", " ", "Escape", "PageDown", "3", "Backspace"], "show"],
+  const steps = ["PageDown", "PageUp", "ArrowRight", "ArrowLeft", "Home", "End", "b", "W"];
+  const table: [RemoteCardUp, RemoteFocus, string[], string][] = [
+    // The number is being typed.
+    ["number", "box", ["0", "9", "Backspace", "Delete"], "type"],
+    ["number", "box", ["Enter", " "], "nothing"],
+    // The number was the right one, and Enter was pressed after it out of habit.
+    ["number", "card", ["Enter", " "], "nothing"],
+    ["number", "cardButton", ["Enter", " "], "press"],
+    ["number", "barButton", ["Enter", " "], "press"],
+    ["number", "elsewhere", ["Enter", " "], "show"],
+    // Wherever the focus is, a digit is for the box: never a slide to go to.
+    ["number", "elsewhere", ["0", "4", "9", "Backspace"], "box"],
+    ["number", "card", ["4", "Backspace"], "box"],
+    ["number", "cardButton", ["4"], "box"],
+    ["number", "barButton", ["4"], "box"],
+    // A card with no box: a digit is the show's.
+    ["other", "cardButton", ["Enter", " "], "press"],
+    ["other", "cardButton", ["3"], "show"],
+    ["other", "card", ["Enter", " "], "show"],
+    ["other", "elsewhere", ["Enter", " ", "3"], "show"],
+    ["other", "barButton", ["Enter", " "], "press"],
+    [null, "barButton", ["Enter", " "], "press"],
+    [null, "barButton", ["Escape", "3"], "show"],
+    [null, "elsewhere", ["Enter", " ", "Escape", "3", "Backspace"], "show"],
   ];
-  it.each(table)("in %s, %j: %s", (on, keys, does) => {
-    for (const key of keys) expect(remoteKey(key, on), key).toBe(does);
+  it.each(table)("card %s, focus in %s, %j: %s", (card, on, keys, does) => {
+    for (const key of keys) expect(remoteKey(key, on, card), key).toBe(does);
+  });
+
+  const everywhere: RemoteFocus[] = ["box", "cardButton", "card", "barButton", "elsewhere"];
+  it.each(everywhere)("Escape closes the card first, and a clicker works: in %s", (on) => {
+    for (const card of ["number", "other"] as const) {
+      expect(remoteKey("Escape", on, card)).toBe("close");
+      for (const key of steps) expect(remoteKey(key, on, card), key).toBe("show");
+    }
+  });
+
+  it("Tab goes round the card and the bar, and from anywhere else into the card", () => {
+    // Five stops, the card's from the third on.
+    expect(nextStop(5, 2, 2, false)).toBe(3);
+    expect(nextStop(5, 2, 4, false)).toBe(0);
+    expect(nextStop(5, 2, 0, true)).toBe(4);
+    expect(nextStop(5, 2, 3, true)).toBe(2);
+    expect(nextStop(5, 2, -1, false)).toBe(2);
+    expect(nextStop(5, 2, -1, true)).toBe(4);
   });
 
   it("knows where the focus is", () => {

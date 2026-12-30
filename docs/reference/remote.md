@@ -14,7 +14,8 @@ Excalidraw+ has a phone remote and no source to read, so this is a design of our
    button on the presenting bar). The show opens on slide 1 with a card over it.
 2. If the drawing was never shared, the card asks to share it live first (below).
 3. She scans the code. The phone shows two digits.
-4. She types them on the computer. No Enter. The card closes and the phone is the remote.
+4. She types them on the computer, wherever the focus is. No Enter. The card closes and the
+   phone is the remote. Until then the card says how many phones are waiting.
 
 A press on the phone does what that key does on the computer, by the same function
 (`presentRun.ts` › `presentRun`): a step ends a play, and the first Next after a blank only
@@ -38,7 +39,8 @@ itself. Elsewhere the row, the palette's command and the bar's button are absent
 ## A drawing that was never shared
 
 An unshared drawing opens no socket (`e2e/public/nothingLeaves.spec.ts`), so the card shares
-it live first. That is **one constant**, `REMOTE_NEEDS_SHARING` in
+it live first, and says what that gives away: whoever has the link can change the drawing, and
+it stays online afterwards. That is **one constant**, `REMOTE_NEEDS_SHARING` in
 `apps/web/src/lib/remote/remoteRules.ts`, read by `firstStep` and by nothing else. The remote
 does not need the share: its own channel carries nothing of the drawing but the notes and the
 slide's number. To let an unshared drawing go straight to the code, the owner's yes is that
@@ -80,6 +82,7 @@ session: `PageSession` on the big screen, `BridgeSession` on the phone.
   the key the two make (ECDH, HKDF-SHA-256). The big screen answers; the phone says `here`; the
   answer is its two digits, or the slide if it is already the remote.
 - **Every frame says which phone it is from or for**, in clear, by that phone's one-time key.
+  It is what the big screen finds the phone's session by.
 - **Every `here` and press is numbered and answered**, and the answer names the last number
   dealt with. One rule heals everything lost: nothing answered in 4 s, and the phone starts a
   new session, which is always given the notes and the slide whole.
@@ -93,11 +96,19 @@ the big screen, which is known by the key in the code, nor as the phone, whose k
 What it does not protect against:
 
 - wrong digits that happen to be a stranger's: the presenter's phone says at once that another
-  was chosen;
+  was chosen. A code answers eight phones (`MAX_PHONES`), so a slip meets one of at most seven
+  strangers among ninety numbers, and only a phone that shows a number can be chosen;
 - a code that is not the one on her own screen;
-- somebody who floods the channel: the remote then fails to pair, and the keyboard works;
+- somebody who blocks pairing, which is cheap. With the code, eight phones that scan first
+  fill it, and the card offers **New code**. Without it, four made-up hellos a second on the
+  channel, whose name anyone on the relay can see, use up the new phones looked at in each
+  second (`NEW_PHONES_A_SECOND`). The remote then does not pair, and the keyboard works;
 - whoever holds the phone, unlocked;
-- the relay seeing that a channel is in use, when, and how big its frames are.
+- what the relay sees, and so does anyone who subscribes to all of it, since it asks nobody
+  who they are: that a channel is in use, when, and how big its frames are; that it is a phone
+  remote's and not an AI link's, by the phone's key on each frame; how many phones scanned;
+  each one's frames, across its reconnections, by that same key; and, from who goes on being
+  answered, which one was chosen. Not the code, the notes, the slide or which drawing it is.
 
 ## What closes, and when
 
@@ -105,7 +116,7 @@ What it does not protect against:
 | ---------------------------------------- | ------------------------------------------------------------------------------------- |
 | a code nobody used                       | the card closes, the show ends, or 3 minutes: the card then offers **New code**       |
 | a code that was used                     | at once, when a phone is chosen: the big screen answers no new phone on it            |
-| a pairing with no show on                | 2 minutes after the show ended                                                        |
+| a pairing with no show on                | 2 minutes after the show ended, a video being made meanwhile or not                   |
 | a pairing whose phone is silent          | 30 minutes, during a show                                                             |
 | by hand                                  | **Disconnect**, another phone chosen, or the board left                               |
 | the big screen's page reloaded or closed | at once: keys are in memory only. The phone can only see silence, and says what to do |
@@ -127,7 +138,10 @@ step would be in the film.
 ## The phone's screen
 
 - **Next** and **Previous** are where they are in every state of a show, and the size they
-  are: they are for a thumb nobody is looking at. On its side, one at each edge.
+  are: they are for a thumb nobody is looking at. Upright, Next is the whole of the bottom, so
+  either hand's thumb rests on it, and Previous is a bar above it. On its side there is one at
+  each edge, and Previous is only the upper half of its own.
+- On the last slide Next is dimmed and still answers: after a blank it brings the slide back.
 - The number changes only when the big screen says so. A short vibration then, and a double
   one when it answered without moving; some phones have neither.
 - The dot is filled while the big screen answers and a ring while it does not, with the word
@@ -135,8 +149,12 @@ step would be in the film.
 - Both screens are kept awake during the show (`lib/export/wakeLock.ts`): the phone's until
   two minutes pass without an answer. A browser that refuses — a battery saver — says nothing,
   and neither do we.
-- Dark is the theme chosen on this site in that browser, as on every page here. A phone that
-  has never opened it is light, whatever the system is set to.
+- Dark is the theme chosen on this site in that browser; where none was, it is the phone's own
+  setting, on this page alone (`+layout.svelte`), which has no switch.
+- The words are in `rem`, so a browser set to larger text shows them larger. The two buttons'
+  are not: they are large already and stay where they are. The page does not zoom, as no page
+  here does.
+- Notes that do not fit fade where they are cut.
 
 ## The keys, with the card up
 
@@ -147,12 +165,15 @@ remote's card".
 
 - `apps/web/src/lib/remote/*.test.ts`: the rules, the code, the readers; and `remote.test.ts`,
   both ends over the relay's own state machine with a clock the test moves — a stranger who
-  scans first, one who hears every frame, frames lost and held, and each closing above.
+  scans first, one who sends presses without being chosen, one who hears every frame, frames
+  lost and held, and each closing above. What passes is searched through `test/inClear.ts`,
+  which undoes the base64 a message travels in: a word looked for in the frame itself is never
+  found, sealed or not.
 - `draw-chrome/presentRun.test.ts`: what a press does, and whose a key is.
 - `e2e/public/remote.spec.ts`: two pages on the relay's own code (`remoteRelay.ts`). Next on
   the phone moves the board's camera; the network of either end goes and comes back; a press
   twenty seconds late moves nothing; the buttons are the same rectangle in every state, in
-  French, at three sizes.
+  French, at five sizes.
 
 ## Known limits
 

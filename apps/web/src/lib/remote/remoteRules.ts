@@ -73,8 +73,11 @@ export const SILENCE_MS = 30 * 60_000;
 /** How long the card says "connected" before it closes by itself. */
 export const CHOSEN_SHOWN_MS = 1_000;
 
-/** Phones a code answers at all, and how many new ones a second. */
-export const MAX_PHONES = 40;
+/**
+ * Phones a code answers at all, and how many new ones a second. Few: each one that waits is
+ * one of the ninety numbers that a slip in typing could choose.
+ */
+export const MAX_PHONES = 8;
 export const NEW_PHONES_A_SECOND = 4;
 
 /** The phone says "here" this often, in front. */

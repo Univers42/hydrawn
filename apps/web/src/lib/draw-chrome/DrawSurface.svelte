@@ -46,7 +46,14 @@
     type Slide,
     type SlideElement,
   } from "./presentation.ts";
-  import { presentRun, remoteFocus, remoteKey } from "./presentRun.ts";
+  import {
+    REMOTE_CARD,
+    nextStop,
+    presentRun,
+    remoteFocus,
+    remoteKey,
+    type RemoteCardUp,
+  } from "./presentRun.ts";
   import { remoteOffered, remoteShow } from "../remote/remoteRules.ts";
   import { REMOTE_WORDS } from "../remote/remoteSays.ts";
   import type { DeskState, RemoteDesk } from "../remote/remoteDesk.ts";
@@ -927,6 +934,11 @@
   let remoteDesk: RemoteDesk | null = null;
   let remoteGone = false;
   let presentBar = $state<DrawPresentBar | undefined>();
+  let remoteCard = $state<DrawRemoteCard | undefined>();
+  const remoteCardUp = $derived.by((): RemoteCardUp => {
+    const at = remote.card?.at;
+    return at === undefined ? null : at === "open" || at === "chosen" ? "number" : "other";
+  });
   const remoteIsOffered = $derived(
     remoteOffered({
       browser,
@@ -3879,9 +3891,26 @@
     }
   }
 
+  /** Tab, with the remote's card up: round the card and the bar, and nowhere behind them. */
+  function tabInRemote(event: KeyboardEvent): void {
+    const stops = [
+      ...(chromeRoot?.querySelectorAll<HTMLElement>(
+        `.present-bar button, [${REMOTE_CARD}] :is(input, button:not([disabled]))`,
+      ) ?? []),
+    ];
+    const card = stops.findIndex((stop) => stop.closest(`[${REMOTE_CARD}]`));
+    if (card < 0) return;
+    event.preventDefault();
+    const at = stops.indexOf(event.target as HTMLElement);
+    stops[nextStop(stops.length, card, at, event.shiftKey)]?.focus();
+  }
+
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
-    if (event.key === "Tab") return false;
+    if (event.key === "Tab") {
+      if (presenting && remoteCardUp !== null && !filmState?.making) tabInRemote(event);
+      return false;
+    }
     // An export is stepping the board through the video: a key must not step it too.
     // Escape cancels, and nothing else does anything.
     if (filmState?.making) {
@@ -3895,11 +3924,13 @@
     }
     if (presenting) {
       event.stopPropagation();
-      const whose = remoteKey(event.key, remoteFocus(event.target as Element | null));
+      const focus = remoteFocus(event.target as Element | null);
+      const whose = remoteKey(event.key, focus, remoteCardUp);
       // Left to the browser: a digit in the remote's box, a press on its button.
       if (whose === "type" || whose === "press") return true;
       event.preventDefault();
       if (whose === "close") remoteDesk?.close();
+      if (whose === "box") remoteCard?.type(event.key);
       if (whose !== "show") return true;
       const { action, typed } = presentKey(event.key, typedSlide);
       typedSlide = typed;
@@ -5391,7 +5422,11 @@
       class="present-blank"
       class:white={blank === "white"}
       role="presentation"
-      onclick={() => (blank = null)}
+      onclick={() => {
+        blank = null;
+        // The screen that was clicked is gone, and it can hold no focus: the keys are the bar's.
+        presentBar?.focus();
+      }}
     ></div>
   {/if}
 
@@ -5418,6 +5453,7 @@
 
   {#if remote.card && !filmState?.making}
     <DrawRemoteCard
+      bind:this={remoteCard}
       card={remote.card}
       quiet={remote.phone === "quiet"}
       onShare={() => void remoteDesk?.share()}

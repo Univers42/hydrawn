@@ -326,13 +326,15 @@ key is the board's) and in `e2e/share.spec.ts` and `e2e/templates.spec.ts` for t
 `DrawRemoteCard` is up during a show, when every key but Tab is the show's. Whose a key is
 while it is there is `presentRun.ts` › `remoteKey`:
 
-| the focus is on                                 | key                                          | it                            |
-| ----------------------------------------------- | -------------------------------------------- | ----------------------------- |
-| the box for the digits                          | a digit, Backspace, Delete                   | is typed                      |
-| the box for the digits                          | Enter, Space                                 | does nothing                  |
-| a button of the card, or the bar's phone button | Enter, Space                                 | presses it                    |
-| anywhere in the card                            | Escape                                       | closes the card, not the show |
-| anywhere in the card                            | every other: Page Down, the arrows, `B`, `W` | is the show's, as a clicker's |
+| the focus is on                                  | key                                          | it                              |
+| ------------------------------------------------ | -------------------------------------------- | ------------------------------- |
+| anywhere, the slide included                     | Escape                                       | closes the card, not the show   |
+| anywhere, while a number is asked for            | a digit, Backspace, Delete                   | goes to the box, with the focus |
+| the box, or the card just after the right number | Enter, Space                                 | does nothing                    |
+| a button of the card, or the bar's phone button  | Enter, Space                                 | presses it                      |
+| anywhere                                         | every other: Page Down, the arrows, `B`, `W` | is the show's, as a clicker's   |
+
+Tab goes round the card and the bar (`nextStop`), and never to the board behind them.
 
 It hands the focus to the bar and not to the phone button that opened it: Space there would
 open it again instead of moving to the next slide. In fullscreen the browser keeps Escape for

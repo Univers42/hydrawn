@@ -68,11 +68,10 @@ describe("what the big screen sends", () => {
 
 describe("the frame round it", () => {
   const p = "A".repeat(86);
-  it("is read from the end it is expected from, and no other", () => {
-    expect(readCarried({ v: 1, k: "phone", p, f: 1 }, "phone")?.p).toBe(p);
-    expect(readCarried({ v: 1, k: "phone", p, f: 1 }, "screen")).toBeNull();
-    expect(readCarried({ v: 2, k: "phone", p, f: 1 }, "phone")).toBeNull();
-    expect(readCarried({ v: 1, k: "phone", p: `${p}A`, f: 1 }, "phone")).toBeNull();
+  it("is read when it names a phone, in the version we speak", () => {
+    expect(readCarried({ v: 1, p, f: 1 })?.p).toBe(p);
+    expect(readCarried({ v: 2, p, f: 1 })).toBeNull();
+    expect(readCarried({ v: 1, p: `${p}A`, f: 1 })).toBeNull();
   });
 });
 

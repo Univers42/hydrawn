@@ -39,16 +39,27 @@
   $effect(() => {
     void card.at;
     digits = "";
-    (root?.querySelector<HTMLElement>("input, .actions button") ?? root)?.focus();
+    const first = root?.querySelector<HTMLInputElement | HTMLButtonElement>(
+      "input, .actions button",
+    );
+    // A button that is off hears no key, Escape among them.
+    (first && !first.disabled ? first : root)?.focus();
   });
 
-  function onInput(event: Event & { currentTarget: HTMLInputElement }): void {
-    digits = event.currentTarget.value.replace(/[^0-9]/g, "").slice(0, 2);
-    event.currentTarget.value = digits;
+  function enter(box: HTMLInputElement, text: string): void {
+    digits = box.value = text.replace(/[^0-9]/g, "").slice(0, 2);
     if (digits.length < 2) return;
     onDigits(digits);
     // Wrong, it is typed again from nothing; right, the box goes.
-    digits = event.currentTarget.value = "";
+    digits = box.value = "";
+  }
+
+  /** A key for the box that was pressed with the focus elsewhere: it brings the focus too. */
+  export function type(key: string): void {
+    const box = root?.querySelector("input");
+    if (!box) return;
+    box.focus();
+    enter(box, /^[0-9]$/.test(key) ? digits + key : digits.slice(0, -1));
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -83,7 +94,7 @@
         maxlength="2"
         aria-label={words.box}
         value={digits}
-        oninput={onInput}
+        oninput={(event) => enter(event.currentTarget, event.currentTarget.value)}
       />
       <p class="said" class:wrong={card.reached && card.wrong !== null} role="status">
         {#if !card.reached}
@@ -92,6 +103,8 @@
           {#key card.wrong.times}<span>{words.wrong(card.wrong.digits)}</span>{/key}
         {:else if card.crowded}
           {words.crowded}
+        {:else if card.waiting > 0}
+          {words.waiting(card.waiting)}
         {/if}
       </p>
       <p class="what">{words.what}</p>

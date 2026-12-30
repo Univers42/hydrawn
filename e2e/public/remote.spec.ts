@@ -3,7 +3,9 @@ import { expect, test } from "../fixtures.ts";
 import { acceptInvite, camera, invitation, type Board } from "../board.ts";
 import { qrSource } from "../../apps/web/src/lib/draw-chrome/qr.ts";
 import { REMOTE_WORDS_EN as WORDS } from "../../apps/web/src/lib/remote/remoteWords.ts";
+import { inClear, unsealed } from "../../apps/web/test/inClear.ts";
 import { openApp } from "./drawing.ts";
+import { watch } from "./ownFiles.ts";
 import { RemoteRelay } from "./remoteRelay.ts";
 
 /**
@@ -22,11 +24,11 @@ const NOTES = ["Open with the question.", "The second scene, slowly.", "Thank th
 const bar = (page: Page) => page.getByRole("group", { name: "Presentation controls" });
 const card = (page: Page) => page.getByRole("dialog", { name: WORDS.open });
 const box = (page: Page) => page.getByRole("textbox", { name: WORDS.card.box });
-const next = (page: Page) => page.getByRole("button", { name: /^(Next|Last slide)$/ });
+const next = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
 const prev = (page: Page) => page.getByRole("button", { name: "Previous", exact: true });
 
 /** The board with three scenes, each with a sentence, on `relay` as "board". */
-async function openTalk(page: Page, relay: RemoteRelay): Promise<Board> {
+async function openTalk(page: Page, relay: RemoteRelay, says = NOTES): Promise<Board> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await relay.join(page, "board");
   const { board } = await openApp(page);
@@ -38,7 +40,7 @@ async function openTalk(page: Page, relay: RemoteRelay): Promise<Board> {
       "landscape",
       notes.map((note) => ({ note, words: 3 })),
     );
-  }, NOTES);
+  }, says);
   return board;
 }
 
@@ -84,9 +86,9 @@ async function digitsOn(phone: Page): Promise<string> {
 }
 
 /** The whole way: shared, presenting, scanned, typed. */
-async function talkWithPhone(page: Page, browser: Browser) {
+async function talkWithPhone(page: Page, browser: Browser, says = NOTES) {
   const relay = new RemoteRelay();
-  const board = await openTalk(page, relay);
+  const board = await openTalk(page, relay, says);
   await shareLive(page);
   await presentFromPhone(page);
   const phone = await scan(browser, relay, await codeOn(page));
@@ -166,10 +168,20 @@ test("Next on the phone moves the board's camera, and the phone shows the slide 
   await expect(phone.getByText(WORDS.phone.blank)).toBeHidden();
   await expect(phone.getByText("2 / 3")).toBeVisible();
 
-  // Nothing that passed says any of it in clear.
-  const passed = relay.published.map(({ text }) => text).join("\n");
-  expect(relay.published.some(({ topic }) => topic.startsWith("ai/"))).toBe(true);
-  for (const word of [...NOTES, '"next"', '"digits"', "2 / 3"]) expect(passed).not.toContain(word);
+  // Nothing that passed says any of it in clear, and it would be found if it did.
+  const ours = relay.published.filter(({ topic }) => topic.startsWith("ai/"));
+  expect(ours.length).toBeGreaterThan(5);
+  const passed = relay.published.map(({ text }) => inClear(text)).join("\n");
+  const open = [
+    ...NOTES.map((text) => ({ t: "note", text })),
+    { t: "do", act: "next" },
+    { t: "number", digits: "42" },
+    { t: "at", index: 1 },
+  ].map((message) => inClear(unsealed(message)));
+  for (const word of [...NOTES, '"next"', '"digits"', '"index"']) {
+    expect(open.join("\n"), word).toContain(word);
+    expect(passed, word).not.toContain(word);
+  }
 });
 
 test("a stranger scans first, and the presenter's phone is the one that drives", async ({
@@ -204,18 +216,13 @@ test("a stranger scans first, and the presenter's phone is the one that drives",
  * `nothingLeaves.spec.ts` holds the whole drawing to that; this is the remote's own half:
  * a show given without touching the remote asks for nothing and opens no line, shared or not.
  */
-test("the remote not touched, a show sends nothing: unshared, then shared", async ({ page }) => {
+test("the remote not touched, a show sends nothing: unshared, then shared", async ({
+  page,
+  baseURL,
+}) => {
   const relay = new RemoteRelay();
-  const sent: string[] = [];
+  const { left } = watch(page, baseURL);
   await openTalk(page, relay);
-  const origin = new URL(page.url()).origin;
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (/^(data|blob):/.test(url.protocol)) return;
-    if (url.origin !== origin || request.method() !== "GET") {
-      sent.push(`${request.method()} ${request.url()}`);
-    }
-  });
   const show = async (): Promise<void> => {
     await page.keyboard.press("Control+Alt+p");
     await expect(bar(page).getByText("1 / 3")).toBeVisible();
@@ -229,7 +236,7 @@ test("the remote not touched, a show sends nothing: unshared, then shared", asyn
   };
 
   await show();
-  expect(sent).toEqual([]);
+  expect(left, "what a show asked for that is not one of the app's files").toEqual([]);
   expect(relay.sockets("board").opened).toBe(0);
 
   await shareLive(page);
@@ -395,11 +402,14 @@ test("End on the phone is asked once, and a show begun again needs no scan", asy
   const sure = phone.getByRole("group", { name: WORDS.phone.endAsk });
   await sure.getByRole("button", { name: WORDS.phone.end }).tap();
   await expect(bar(page)).toBeHidden();
-  await expect(phone.getByText(/The show has ended\. .* 1:[0-9]{2}\./)).toBeVisible();
+  await expect(phone.getByText(/The presentation has ended\. .* 1:[0-9]{2}\./)).toBeVisible();
   await expect(next(phone)).toHaveCount(0);
 
   // The computer says a phone is still there: in the header, and on the menu's row.
-  await expect(page.getByLabel("Canvas header")).toContainText(WORDS.chip);
+  const header = page.getByLabel("Canvas header");
+  await expect(header).toContainText(WORDS.chip);
+  // Folded for want of room, as it is at this width, the chip is a phone and not a dot.
+  await expect(header.locator(".folded-status svg")).toBeVisible();
   await page.getByRole("button", { name: "Open main menu" }).click();
   await page.getByRole("menuitem", { name: WORDS.still }).click();
   await card(page).getByRole("button", { name: WORDS.card.present }).click();
@@ -414,11 +424,9 @@ test("End on the phone is asked once, and a show begun again needs no scan", asy
 });
 
 test("by the keyboard alone, and a clicker works with the card up", async ({ page, browser }) => {
-  // No full screen, as in a browser that refuses it: in full screen Escape is the browser's
-  // own and ends the show, which WebKit does here as Safari does.
-  await page.addInitScript(() => {
-    Element.prototype.requestFullscreen = () => Promise.reject(new Error("refused"));
-  });
+  // In full screen Escape is the browser's own and ends the show, which WebKit does here as
+  // Safari does.
+  await refuseFullScreen(page);
   const relay = new RemoteRelay();
   await openTalk(page, relay);
   await shareLive(page);
@@ -469,6 +477,181 @@ test("by the keyboard alone, and a clicker works with the card up", async ({ pag
   await expect(bar(page)).toBeFocused();
   await page.keyboard.press("PageUp");
   await expect(phone.getByText("2 / 3")).toBeVisible();
+});
+
+/** No full screen, as in a browser that refuses it: Escape is then the page's. */
+async function refuseFullScreen(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error("refused"));
+  });
+}
+
+test("the number is typed wherever the focus is, and moves no slide", async ({ page, browser }) => {
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await presentFromPhone(page);
+  const phone = await scan(browser, relay, await codeOn(page));
+  const own = await digitsOn(phone);
+  await expect(card(page).getByText(WORDS.card.waiting(1))).toBeVisible();
+
+  // The slide is clicked, beside the card, and a number no phone shows is typed.
+  const wrong = own === "42" ? "43" : "42";
+  await page.mouse.click(40, 400);
+  await expect(box(page)).not.toBeFocused();
+  await page.keyboard.type(wrong);
+  await expect(card(page).getByText(WORDS.card.wrong(wrong))).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(bar(page).getByText("1 / 3")).toBeVisible();
+
+  // The same over a blank screen, whose click brings the slide back.
+  await page.keyboard.press("b");
+  await expect(page.locator(".present-blank")).toBeVisible();
+  await page.mouse.click(40, 400);
+  await expect(page.locator(".present-blank")).toHaveCount(0);
+  await page.keyboard.type(own);
+  await page.keyboard.press("Enter");
+  await expect(next(phone)).toBeEnabled();
+  await expect(card(page)).toBeHidden();
+  await expect(bar(page).getByText("1 / 3")).toBeVisible();
+  await expectCameraOn(page, 0);
+});
+
+test("Tab stays in the card and the bar, and Escape closes the card before the show", async ({
+  page,
+}) => {
+  await refuseFullScreen(page);
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await presentFromPhone(page);
+  const place = (): Promise<string> =>
+    page.evaluate(() => {
+      const on = document.activeElement;
+      if (on?.closest("[data-remote-card]")) return "card";
+      return on?.closest(".present-bar") ? "bar" : (on?.tagName ?? "nothing");
+    });
+  for (const keys of ["Tab", "Shift+Tab"]) {
+    await expect(box(page)).toBeFocused();
+    const seen = new Set<string>();
+    for (let i = 0; i < 24; i += 1) {
+      await page.keyboard.press(keys);
+      seen.add(await place());
+    }
+    expect([...seen].sort()).toEqual(["bar", "card"]);
+    await box(page).focus();
+  }
+
+  // From the slide, and from the bar.
+  await page.mouse.click(40, 400);
+  await expect(box(page)).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toBeHidden();
+  await expect(bar(page)).toBeVisible();
+  await bar(page).getByRole("button", { name: WORDS.open }).click();
+  await expect(box(page)).toBeFocused();
+  await bar(page).getByRole("button", { name: "Next slide" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toBeHidden();
+  await expect(bar(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toBeHidden();
+});
+
+test("a second phone is told how to take the first one's place", async ({ page, browser }) => {
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await presentFromPhone(page);
+  const link = await codeOn(page);
+  const phone = await scan(browser, relay, link);
+  await page.keyboard.type(await digitsOn(phone));
+  await expect(next(phone)).toBeEnabled();
+  const second = await scan(browser, relay, link, "second");
+  await expect(second.getByText(WORDS.phone.nobody)).toBeVisible({ timeout: 15_000 });
+});
+
+test("both screens are kept on during the show, and let go after it", async ({ page, browser }) => {
+  const fake = (): void => {
+    const count = window as unknown as { __held: number };
+    count.__held = 0;
+    const request = async () => {
+      count.__held += 1;
+      return { release: async () => void (count.__held -= 1) };
+    };
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+  };
+  const held = (on: Page): Promise<number> =>
+    on.evaluate(() => (window as unknown as { __held: number }).__held);
+  await page.addInitScript(fake);
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  expect(await held(page)).toBe(0);
+  await presentFromPhone(page);
+  await expect.poll(() => held(page)).toBe(1);
+  const context = await browser.newContext(PHONE);
+  await context.addInitScript(fake);
+  const phone = await context.newPage();
+  await relay.join(phone, "phone");
+  await phone.goto(await codeOn(page));
+  await page.keyboard.type(await digitsOn(phone));
+  await expect.poll(() => held(phone)).toBe(1);
+  await expect(card(page)).toBeHidden();
+  await bar(page).getByRole("button", { name: "Exit presentation" }).click();
+  await expect.poll(() => held(page)).toBe(0);
+});
+
+test("a phone set to dark has a dark remote, unless light was chosen here", async ({ browser }) => {
+  const dark = async (chosen: string | null): Promise<boolean> => {
+    const context = await browser.newContext({ ...PHONE, colorScheme: "dark" });
+    if (chosen) {
+      await context.addInitScript((theme) => {
+        localStorage.setItem("drawnosaurus:theme", theme);
+      }, chosen);
+    }
+    const phone = await context.newPage();
+    await phone.goto("/remote");
+    await expect(phone.getByText(WORDS.phone.noCode)).toBeVisible();
+    return phone.evaluate(() => document.documentElement.classList.contains("dark"));
+  };
+  expect(await dark(null)).toBe(true);
+  expect(await dark("light")).toBe(false);
+});
+
+test("larger text in the phone's settings makes the notes larger, and Next stays", async ({
+  page,
+  browser,
+}) => {
+  const { phone } = await talkWithPhone(page, browser);
+  const size = (selector: string): Promise<number> =>
+    phone
+      .locator(selector)
+      .first()
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  const before = { notes: await size(".notes"), link: await size(".link") };
+  const at = await next(phone).boundingBox();
+  await phone.addStyleTag({ content: "html { font-size: 32px }" });
+  expect(await size(".notes")).toBeCloseTo(before.notes * 2);
+  expect(await size(".link")).toBeCloseTo(before.link * 2);
+  expect(await next(phone).boundingBox()).toEqual(at);
+  const end = (await phone.locator("button.end").boundingBox())!;
+  expect(end.x + end.width).toBeLessThanOrEqual(390 - 12 + 0.5);
+});
+
+test("notes that do not fit fade where they are cut, until they are read to the end", async ({
+  page,
+  browser,
+}) => {
+  const long = "A sentence that goes on for a while. ".repeat(30);
+  const { phone } = await talkWithPhone(page, browser, [long, "Short.", "End."]);
+  const notes = phone.locator(".notes");
+  await expect(notes).toHaveClass(/\bmore\b/);
+  await notes.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(notes).not.toHaveClass(/\bmore\b/);
+  await next(phone).tap();
+  await expect(phone.getByText("Short.")).toBeVisible();
+  await expect(notes).not.toHaveClass(/\bmore\b/);
 });
 
 test("the room sees nobody new, and Follow follows what the phone does", async ({
@@ -534,11 +717,14 @@ for (const [width, height] of [
   [390, 844],
   [844, 390],
   [360, 640],
+  [320, 568],
+  [568, 320],
 ] as const) {
   test(`Next stays where it is on every slide, in French, at ${width}x${height}`, async ({
     page,
     browser,
   }) => {
+    test.setTimeout(60_000);
     const relay = new RemoteRelay();
     await openTalk(page, relay);
     await shareLive(page);
@@ -562,12 +748,26 @@ for (const [width, height] of [
       expect(at.x + at.width).toBeLessThanOrEqual(width);
       expect(at.y + at.height).toBeLessThanOrEqual(height);
     }
+    // A thumb that rests in either bottom corner of an upright phone is on Next.
+    if (height > width) {
+      expect(first.next!.y).toBeGreaterThanOrEqual(first.prev!.y + first.prev!.height);
+      expect(first.next!.width).toBeGreaterThanOrEqual(width - 24);
+    } else {
+      expect(first.prev!.height).toBeLessThan(first.next!.height * 0.6);
+    }
     const same = async (): Promise<void> => {
       expect(await forward.boundingBox()).toEqual(first.next);
       expect(await back.boundingBox()).toEqual(first.prev);
-      // Its words are inside it.
-      for (const button of [forward, back]) {
-        expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      // Their words are inside them, each on one line, and over nothing else.
+      for (const button of [forward, back, phone.locator("button.end")]) {
+        const fits = await button.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          const [line, ...more] = [...words.getClientRects()].filter(({ width }) => width > 0);
+          const box = el.getBoundingClientRect();
+          return !!line && !more.length && line.left >= box.left && line.right <= box.right;
+        });
+        expect(fits, (await button.textContent()) ?? "").toBe(true);
       }
     };
     await same();
@@ -582,9 +782,18 @@ for (const [width, height] of [
     await same();
     await phone.locator("button.end").tap();
     await same();
+    for (const answer of await phone.locator(".ask button").all()) {
+      const at = (await answer.boundingBox())!;
+      expect(at.y + at.height).toBeLessThanOrEqual(height);
+    }
+    await phone.locator(".ask button").last().tap();
     relay.cut("phone");
     await expect(forward).toBeDisabled();
     await same();
+    // Not answered for ten seconds: the sentence is longer, and leaves the notes two lines.
+    await expect(phone.locator(".line")).toHaveText(/\S/, { timeout: 15_000 });
+    await same();
+    expect((await phone.locator(".notes").boundingBox())!.height).toBeGreaterThanOrEqual(40);
     for (const dark of [true, false]) {
       await phone.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark);
       await same();

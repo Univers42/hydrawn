@@ -77,6 +77,24 @@
     const letGo = holdScreenOn(browserScreen());
     return () => void letGo();
   });
+  /** Says when there is more of `node` below what it shows: its last line fades. */
+  function fadesWhereCut(node: HTMLElement): { destroy: () => void } {
+    const look = (): void => {
+      const below = node.scrollHeight - node.scrollTop - node.clientHeight;
+      node.classList.toggle("more", below > 4);
+    };
+    const sizes = new ResizeObserver(look);
+    sizes.observe(node);
+    for (const child of node.children) sizes.observe(child);
+    node.addEventListener("scroll", look, { passive: true });
+    return {
+      destroy: () => {
+        sizes.disconnect();
+        node.removeEventListener("scroll", look);
+      },
+    };
+  }
+
   const canHold = "wakeLock" in navigator;
 
   // Asked about once per press of End, and not of a show that ended meanwhile.
@@ -115,7 +133,11 @@
           <span class="heard">{slide}</span>
         </p>
         <!-- "Reconnecting" is beside the dot already. -->
-        <p class="line" role="status">{line === words.lost ? "" : (line ?? "")}</p>
+        <p class="line" role="status">
+          {#if line === words.gone}
+            <span class="long">{line}</span><span class="short">{words.goneShort}</span>
+          {:else if line !== words.lost && !asking}{line ?? ""}{/if}
+        </p>
         {#if asking}
           <div class="ask" role="group" aria-label={words.endAsk}>
             <p>{words.endAsk}</p>
@@ -135,7 +157,7 @@
         {:else}
           <!-- A new slide's notes start at their top. -->
           {#key current.index}
-            <section class="notes" aria-label={words.notes}>
+            <section class="notes" aria-label={words.notes} use:fadesWhereCut>
               {#if current.note}
                 <p>{current.note}</p>
               {:else}
@@ -156,9 +178,9 @@
       <button
         type="button"
         class="next"
+        class:spent={current.index + 1 >= current.count && !current.blank}
         disabled={!current.ready}
-        onclick={() => phone?.press("next")}
-        >{current.index + 1 >= current.count ? words.last : words.next}</button
+        onclick={() => phone?.press("next")}>{words.next}</button
       >
     </div>
   {:else}
@@ -201,6 +223,8 @@
     margin: 0;
   }
 
+  /* The words are in rem: a phone set to larger text shows them larger. The two buttons'
+     are not, for they are large already and must stay where they are. */
   .alone {
     display: grid;
     align-content: center;
@@ -212,7 +236,7 @@
     padding: 0 12px;
     overflow-y: auto;
     text-align: center;
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.45;
   }
 
@@ -225,15 +249,14 @@
   }
 
   .again {
-    font-size: 16px;
+    font-size: 1rem;
     color: var(--muted);
   }
 
+  /* Next is the whole of the bottom: whichever thumb holds the phone rests on it. */
   .show {
     display: grid;
-    grid-template:
-      "top top" auto "middle middle" minmax(0, 1fr) "prev next" 40% / minmax(0, 1fr)
-      minmax(0, 2fr);
+    grid-template: "top" auto "middle" minmax(0, 1fr) "prev" 60px "next" 30% / minmax(0, 1fr);
     gap: 12px;
     height: 100%;
   }
@@ -244,20 +267,27 @@
     align-items: center;
     gap: 14px;
     min-height: 44px;
-    font-size: 16px;
+    font-size: 1rem;
   }
 
+  /* Its word is cut before anything beside it is: the dot says the same. */
   .link {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--muted);
   }
 
   /* Filled while it is answered and a ring while it is not: never by colour alone. */
   .dot {
+    display: inline-block;
+    box-sizing: border-box;
     width: 12px;
     height: 12px;
+    margin-right: 4px;
+    vertical-align: -1px;
     border-radius: 50%;
     border: 3px solid var(--accent);
     background: var(--accent);
@@ -269,6 +299,7 @@
   }
 
   .time {
+    flex: none;
     margin-left: auto;
     font-variant-numeric: tabular-nums;
   }
@@ -280,17 +311,25 @@
     color: var(--ink);
   }
 
+  .remote-page .end {
+    flex: none;
+    padding: 0 10px;
+    font-size: min(1rem, 6vw);
+  }
+
   .middle {
     grid-area: middle;
     display: flex;
     flex-direction: column;
     gap: 8px;
     min-height: 0;
+    overflow-y: auto;
   }
 
   .count {
     position: relative;
-    font-size: 56px;
+    flex: none;
+    font-size: min(3.5rem, 18vw);
     font-weight: 700;
     line-height: 1.05;
     font-variant-numeric: tabular-nums;
@@ -318,7 +357,7 @@
     padding: 8px 12px;
     border-radius: var(--radius);
     background: var(--accent-subtle);
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1.4;
   }
 
@@ -327,14 +366,24 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
+  /* Cut short, with more below: a class put on by `fadesWhereCut`. */
+  .notes:global(.more) {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+  }
+
+  .short {
+    display: none;
+  }
+
   .none {
-    font-size: 16px;
+    font-size: 1rem;
     color: var(--muted);
   }
 
@@ -343,7 +392,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 600;
   }
 
@@ -361,14 +410,13 @@
     min-width: 0;
     padding: 8px;
     border-radius: 16px;
-    font-size: 24px;
-    overflow-wrap: anywhere;
+    font-size: 22px;
+    white-space: nowrap;
     touch-action: manipulation;
   }
 
   .prev {
     grid-area: prev;
-    font-size: clamp(16px, 4.6vw, 22px);
   }
 
   .remote-page .next {
@@ -379,12 +427,18 @@
     font-size: 30px;
   }
 
+  /* On the last slide there is nothing after it. It can still be pressed: it says so. */
+  .remote-page .spent:not(:disabled) {
+    opacity: 0.6;
+  }
+
   .prev:active:not(:disabled),
   .next:active:not(:disabled) {
     filter: brightness(0.82);
   }
 
-  /* On its side: each thumb has an edge, and the notes are between them. */
+  /* On its side: each thumb has an edge, and the notes are between them. Previous is the upper
+     half of its own, clear of where a thumb rests. */
   @media (orientation: landscape) {
     .show {
       grid-template:
@@ -392,8 +446,23 @@
         30%;
     }
 
+    .prev {
+      align-self: start;
+      height: 50%;
+    }
+
     .count {
-      font-size: 40px;
+      font-size: min(2.5rem, 14vh);
+    }
+  }
+
+  @media (max-height: 600px) {
+    .long {
+      display: none;
+    }
+
+    .short {
+      display: inline;
     }
   }
 </style>

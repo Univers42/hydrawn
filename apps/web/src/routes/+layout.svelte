@@ -11,15 +11,14 @@
 
   let { children } = $props();
   // A board and the phone remote take the whole screen: no header of the site's.
-  const wholeScreen = $derived(
-    page.url.pathname.includes("/boards/") || page.route.id === "/remote",
-  );
+  const remote = $derived(page.route.id === "/remote");
+  const wholeScreen = $derived(page.url.pathname.includes("/boards/") || remote);
   let dark = $state(false);
 
   onMount(() => {
     // The gallery's toggle is two-state, but the stored preference may be "system" —
     // set from the board's menu. Resolve it rather than treating it as "not dark".
-    const preference = readThemePreference(localStorage);
+    const preference = readThemePreference(localStorage, remote ? "system" : "light");
     dark =
       resolveThemeMode(preference, window.matchMedia("(prefers-color-scheme: dark)").matches) ===
       "dark";

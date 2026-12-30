@@ -6,7 +6,7 @@
  */
 
 /** Why a phone is no longer the remote. */
-type Why = "taken" | "replaced" | "closed" | "ended" | "update" | "silent";
+type Why = "taken" | "replaced" | "closed" | "ended" | "update" | "silent" | "unused";
 
 export interface RemoteWords {
   /** The menu's row, the palette's command and the card's name. */
@@ -31,6 +31,8 @@ export interface RemoteWords {
     /** The picture of the code, for a screen reader. */
     qr: string;
     what: string;
+    /** How many phones show a number now. */
+    waiting: (phones: number) => string;
     wrong: (digits: string) => string;
     unreached: string;
     crowded: string;
@@ -53,11 +55,12 @@ export interface RemoteWords {
     type: string;
     nobody: string;
     gone: string;
+    /** The same where there is no room for it: a small phone, or one on its side. */
+    goneShort: string;
     lost: string;
     on: string;
     /** `left`: "1:52". */
     off: (left: string) => string;
-    offShort: string;
     busy: string;
     blank: string;
     late: string;
@@ -65,7 +68,6 @@ export interface RemoteWords {
     over: Record<Why, string>;
     scanAgain: string;
     next: string;
-    last: string;
     prev: string;
     slide: (at: number, of: number) => string;
     notes: string;
@@ -87,7 +89,8 @@ export const REMOTE_WORDS_EN: RemoteWords = {
   card: {
     share:
       "To use your phone, this drawing is shared live first. A sealed copy is put online; " +
-      "only people with its link can open it.",
+      "only people with its link can open it. Whoever has that link can also change it, and " +
+      "it stays online after the presentation.",
     shareNow: "Share live",
     sharing: "Sharing…",
     shareFailed: "It could not be shared. Check your connection.",
@@ -101,6 +104,8 @@ export const REMOTE_WORDS_EN: RemoteWords = {
     what:
       "Your phone gets the slide number, your notes and the time. " +
       "Sealed: no server can read them.",
+    waiting: (phones) =>
+      phones === 1 ? "A phone is waiting for its number." : `${phones} phones are waiting.`,
     wrong: (digits) => `No phone shows ${digits}. Look again.`,
     unreached: "No connection. Trying again…",
     crowded: "Too many phones have used this code.",
@@ -109,7 +114,7 @@ export const REMOTE_WORDS_EN: RemoteWords = {
     chosen: "Your phone is connected",
     connected: "Your phone is connected.",
     quiet: "Your phone is not answering. Unlock it, or use another one.",
-    after: "Your phone is still connected, for two minutes after the show.",
+    after: "Your phone is still connected, for two minutes after the presentation.",
     another: "Use another phone",
     disconnect: "Disconnect",
     present: "Present",
@@ -124,16 +129,17 @@ export const REMOTE_WORDS_EN: RemoteWords = {
     connecting: "Connecting…",
     type: "Type this number on the big screen",
     nobody:
-      "Nobody is answering this code. Press the phone button on the big screen for a new one.",
+      "Nobody is answering this code. On the big screen, press Present from your phone for a " +
+      "new one, or Use another phone if one is connected already.",
     gone:
       "The big screen is not answering. Still trying. If its page was closed or reloaded, " +
       "press Present from your phone there and scan again.",
+    goneShort: "No answer. Still trying. Page reloaded there? Scan again.",
     lost: "Reconnecting…",
     on: "Connected",
     off: (left) =>
-      `The show has ended. Press Present on the computer to go on. ` +
+      `The presentation has ended. Press Present on the big screen to go on. ` +
       `This phone stays connected for ${left}.`,
-    offShort: "Show ended",
     busy: "A video is being made on the big screen. The remote is back when it is done.",
     blank: "The big screen is blank. Next brings the slide back.",
     late: "That press came too late and was not used.",
@@ -142,47 +148,50 @@ export const REMOTE_WORDS_EN: RemoteWords = {
       taken: "Another phone was chosen.",
       replaced: "Another phone has the remote now.",
       closed: "Disconnected on the big screen.",
-      ended: "The show has ended.",
+      ended: "The presentation has ended.",
       update: "Reload this page: the big screen runs another version.",
       silent: "The big screen has not answered for half an hour.",
+      unused: "This code was closed on the big screen.",
     },
     scanAgain: "To use this phone again, scan a new code.",
     next: "Next",
-    last: "Last slide",
     prev: "Previous",
     slide: (at, of) => `Slide ${at} of ${of}`,
     notes: "Notes",
     noNotes: "No notes for this slide.",
     time: "Time since the start",
     end: "End",
-    endAsk: "End the talk?",
+    endAsk: "End the presentation?",
     keepGoing: "Keep going",
     keepOn: "Keep your phone from locking.",
   },
 };
 
 export const REMOTE_WORDS_FR: RemoteWords = {
-  open: "Présenter depuis le téléphone",
+  open: "Présenter depuis votre téléphone",
   still: "Votre téléphone est encore connecté",
   chip: "Téléphone connecté",
   bar: { here: "Téléphone : connecté", quiet: "Téléphone : ne répond pas" },
   card: {
     share:
       "Pour utiliser votre téléphone, ce dessin est d'abord partagé en direct. Une copie " +
-      "scellée est mise en ligne ; seules les personnes qui ont son lien peuvent l'ouvrir.",
+      "scellée est mise en ligne ; seules les personnes qui ont son lien peuvent l'ouvrir. Qui a " +
+      "ce lien peut aussi le modifier, et il reste en ligne après la présentation.",
     shareNow: "Partager en direct",
     sharing: "Partage en cours…",
     shareFailed: "Le partage n'a pas marché. Vérifiez votre connexion.",
     tryAgain: "Réessayer",
     notNow: "Pas maintenant",
     making: "Préparation du code…",
-    scan: "Scannez ce code avec l'appareil photo du téléphone.",
-    type: "Tapez le numéro affiché sur le téléphone.",
-    box: "Le numéro affiché sur le téléphone",
-    qr: "Code à scanner avec le téléphone",
+    scan: "Scannez ce code avec l'appareil photo de votre téléphone.",
+    type: "Tapez le numéro affiché sur votre téléphone.",
+    box: "Le numéro affiché sur votre téléphone",
+    qr: "Code à scanner avec votre téléphone",
     what:
-      "Le téléphone reçoit le numéro de la diapositive, vos notes et le temps. " +
+      "Votre téléphone reçoit le numéro de la diapositive, vos notes et le temps. " +
       "Tout est scellé : aucun serveur ne peut les lire.",
+    waiting: (phones) =>
+      phones === 1 ? "Un téléphone attend son numéro." : `${phones} téléphones attendent.`,
     wrong: (digits) => `Aucun téléphone n'affiche ${digits}. Regardez encore.`,
     unreached: "Pas de connexion. Nouvel essai…",
     crowded: "Trop de téléphones ont utilisé ce code.",
@@ -201,23 +210,23 @@ export const REMOTE_WORDS_FR: RemoteWords = {
     title: "Télécommande",
     noCode:
       "Ouvrez cette page en scannant le code sur le grand écran : menu principal, " +
-      "Présenter depuis le téléphone.",
+      "Présenter depuis votre téléphone.",
     cannotSeal:
       "Cette adresse ne peut pas servir de télécommande. Scannez encore le code du grand écran.",
     connecting: "Connexion…",
     type: "Tapez ce numéro sur le grand écran",
     nobody:
-      "Personne ne répond à ce code. Sur le grand écran, le bouton du téléphone en donne " +
-      "un nouveau.",
+      "Personne ne répond à ce code. Sur le grand écran, choisissez Présenter depuis votre " +
+      "téléphone pour en avoir un nouveau, ou Prendre un autre téléphone s'il y en a déjà un.",
     gone:
       "Le grand écran ne répond pas. On continue d'essayer. Si sa page a été fermée ou " +
-      "rechargée, choisissez-y Présenter depuis le téléphone et scannez de nouveau.",
+      "rechargée, choisissez-y Présenter depuis votre téléphone et scannez de nouveau.",
+    goneShort: "Pas de réponse. On essaie encore. Page rechargée ? Scannez de nouveau.",
     lost: "Reconnexion…",
     on: "Connecté",
     off: (left) =>
-      `La présentation est finie. Pour continuer, choisissez Présenter sur l'ordinateur. ` +
+      `La présentation est finie. Pour continuer, choisissez Présenter sur le grand écran. ` +
       `Ce téléphone reste connecté ${left}.`,
-    offShort: "Présentation finie",
     busy: "Une vidéo est en cours sur le grand écran. La télécommande revient après.",
     blank: "Le grand écran est masqué. Suivant fait revenir la diapositive.",
     late: "Cet appui est arrivé trop tard et n'a pas servi.",
@@ -229,10 +238,10 @@ export const REMOTE_WORDS_FR: RemoteWords = {
       ended: "La présentation est finie.",
       update: "Rechargez cette page : le grand écran a une autre version.",
       silent: "Le grand écran n'a pas répondu depuis une demi-heure.",
+      unused: "Ce code a été fermé sur le grand écran.",
     },
     scanAgain: "Pour reprendre ce téléphone, scannez un nouveau code.",
     next: "Suivant",
-    last: "Dernière diapositive",
     prev: "Précédent",
     slide: (at, of) => `Diapositive ${at} sur ${of}`,
     notes: "Notes",
@@ -241,6 +250,6 @@ export const REMOTE_WORDS_FR: RemoteWords = {
     end: "Terminer",
     endAsk: "Terminer la présentation ?",
     keepGoing: "Continuer",
-    keepOn: "Empêchez le téléphone de se verrouiller.",
+    keepOn: "Empêchez votre téléphone de se verrouiller.",
   },
 };

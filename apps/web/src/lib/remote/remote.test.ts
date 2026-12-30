@@ -1,6 +1,9 @@
-import { PageSession } from "@hydrawn/ai-link/transport";
+import { PageSession, fromBase64Url } from "@hydrawn/ai-link/transport";
 import { describe, expect, it } from "vitest";
+import { inClear, unsealed } from "../../../test/inClear.ts";
 import { channelId, newKeys, pairKey, pairing, readCode } from "./remoteCode.ts";
+import { MAX_PHONES } from "./remoteRules.ts";
+import { PHONE_KEY } from "./remotePhone.ts";
 import { Tab, World, settled, shown, until, type Seen } from "../../../test/remoteWorld.ts";
 
 /** The big screen's end and the phone's, against each other over the real relay. */
@@ -84,9 +87,109 @@ describe("somebody else in the room", () => {
     await until("the remote", () => mine.now().at === "remote");
     await until("the stranger told", () => stranger.now().at === "over");
     expect(stranger.now()).toEqual({ at: "over", why: "taken" });
-    stranger.phone.press("next");
-    await settled(world.wire);
+  });
+
+  it("a phone that was not chosen presses nothing, whatever it sends", async () => {
+    const world = new World();
+    const link = await world.code();
+    const his = await world.raw(link);
+    await his.say({ t: "here", n: 1 });
+    const number = his.heard.at(-1);
+    expect(number).toMatchObject({ t: "number", did: 1 });
+    // Before the choice: answered with his number again, and that is all.
+    await his.say({ t: "do", n: 2, seen: 1, since: 0, act: "next" });
+    await his.say({ t: "do", n: 3, seen: 1, since: 0, act: "exit" });
+    expect(his.heard.at(-1)).toEqual({ ...number, did: 3 });
+
+    const phone = world.scan(link);
+    world.host.choose(await world.digits(phone));
+    await until("the remote", () => phone.now().at === "remote");
+    await until("him told", () => his.heard.at(-1)?.t === "over");
+    const told = his.heard.length;
+    await his.say({ t: "do", n: 4, seen: 1, since: 0, act: "next" });
+    await his.say({ t: "do", n: 5, seen: 1, since: 0, act: "exit" });
+    expect(his.heard.slice(told)).toEqual([
+      { t: "over", why: "taken" },
+      { t: "over", why: "taken" },
+    ]);
     expect(world.ran).toEqual([]);
+    expect(shown(phone)).toMatchObject({ slide: "1/3", ready: true });
+  });
+
+  it("a phone that was replaced presses nothing any more", async () => {
+    const world = new World();
+    const old = await world.raw(await world.code());
+    await old.say({ t: "here", n: 1 });
+    const number = old.heard.at(-1);
+    world.host.choose(number?.t === "number" ? number.digits : "");
+    await until("it is the remote", () => old.heard.at(-1)?.t === "at");
+    const press = async (n: number, act: "next" | "exit"): Promise<void> => {
+      const at = old.heard.filter((each) => each.t === "at").at(-1);
+      await old.say({ t: "do", n, seen: at?.t === "at" ? at.s : 0, since: 0, act });
+    };
+    // The same press, while it is the remote, is one that counts.
+    await press(2, "next");
+    expect(world.ran).toEqual(["next"]);
+
+    const phone = world.scan(await world.code());
+    world.host.choose(await world.digits(phone));
+    await until("the remote", () => phone.now().at === "remote");
+    await until("the old one told", () => old.heard.at(-1)?.t === "over");
+    expect(old.heard.at(-1)).toEqual({ t: "over", why: "replaced" });
+    await press(3, "next");
+    await press(4, "exit");
+    expect(world.ran).toEqual(["next"]);
+  });
+
+  it("a phone that never proved itself has no number to be typed", async () => {
+    const world = new World();
+    const his = await world.raw(await world.code());
+    expect(his.heard).toEqual([]);
+    expect(world.state.code).toMatchObject({ at: "open", waiting: 0 });
+    for (let at = 10; at < 100; at += 1) expect(world.host.choose(String(at))).toBe(false);
+    await his.say({ t: "here", n: 1 });
+    expect(world.state.code).toMatchObject({ at: "open", waiting: 1 });
+  });
+
+  it("the card is told how many phones wait", async () => {
+    const world = new World();
+    const link = await world.code();
+    await world.digits(world.scan(link));
+    await settled(world.wire);
+    expect(world.state.code).toMatchObject({ waiting: 1 });
+    await world.digits(world.scan(link));
+    await settled(world.wire);
+    expect(world.state.code).toMatchObject({ waiting: 2 });
+  });
+
+  it("a hello copied under made-up names takes no phone's place", async () => {
+    const world = new World();
+    const link = await world.code();
+    const first = world.scan(link);
+    await world.digits(first);
+    const { frame } = world.wire.published.find(
+      (each) => (each.frame.payload as { f: { k: string } }).f.k === "hello",
+    )!;
+    const stranger = world.wire.stranger();
+    for (let i = 0; i < MAX_PHONES; i += 1) {
+      const payload = { ...(frame.payload as object), p: (await newKeys()).point };
+      stranger.send(JSON.stringify({ ...frame, payload }));
+      await world.pass(1_000, 1_000);
+    }
+    await world.digits(world.scan(link));
+    expect(world.state.code).toMatchObject({ at: "open", crowded: false });
+  });
+
+  it("four new phones a second are looked at, and the fifth when it asks again", async () => {
+    const world = new World();
+    const link = await world.code();
+    const phones = Array.from({ length: 5 }, () => world.scan(link));
+    const waiting = (): number => phones.filter((each) => each.now().at === "number").length;
+    await until("four numbers", () => waiting() === 4);
+    await settled(world.wire);
+    expect(waiting()).toBe(4);
+    await world.pass(3_000);
+    expect(waiting()).toBe(5);
   });
 
   it("who knows the code and hears every frame reads nothing, and presses nothing", async () => {
@@ -104,19 +207,34 @@ describe("somebody else in the room", () => {
     await until("the slide to move", () => shown(phone).slide === "2/3");
     await settled(world.wire);
 
-    const all = heard.join("\n");
+    const all = world.wire.published.map(({ frame }) => inClear(JSON.stringify(frame))).join("\n");
     expect(heard.length).toBeGreaterThan(5);
-    for (const word of ["secret", "digits", '"next"', '"index"', "note"]) {
-      expect(all, word).not.toContain(word);
-    }
-    // With keys of his own, the code, and the name the phone goes by: still none of it opens.
+    const words = ["secret", "digits", '"next"', '"index"', '"note"'];
+    for (const word of words) expect(all, word).not.toContain(word);
+    // They would be found, were they there: the same frames with nothing sealed.
+    const open = [
+      { t: "note", text: world.notes[0] },
+      { t: "number", did: 1, digits: "42" },
+      { t: "do", act: "next" },
+      { t: "at", index: 0 },
+    ].map((message) => inClear(unsealed(message)));
+    for (const word of words) expect(open.join("\n"), word).toContain(word);
+
+    // With keys of his own, the code, and the name the phone goes by: no hello of its opens,
+    // and what opens a hello is what every other key is made from.
     const [his, theirs] = [await newKeys(), world.seen[0]!.phone];
     const screen = readCode(new URL(link).hash)!;
     const key = await pairKey(his.privateKey, screen, { screen, phone: theirs });
-    const spy = new PageSession(pairing("", await channelId(screen), key));
-    for (const { frame } of world.wire.published) {
-      const { f } = frame.payload as { f: { d: string } };
-      expect(await spy.receive({ ...f, d: "b" }, Infinity)).toBeNull();
+    const id = await channelId(screen);
+    const hellos = world.wire.published
+      .map(({ frame }) => (frame.payload as { f: { k: string } }).f)
+      .filter(({ k }) => k === "hello");
+    expect(hellos.length).toBeGreaterThan(0);
+    const kept = JSON.parse(phone.tab.getItem(PHONE_KEY)!) as { key: string };
+    const own = pairing("", id, fromBase64Url(kept.key)!);
+    for (const hello of hellos) {
+      expect(await new PageSession(pairing("", id, key)).receive(hello, 0)).toBeNull();
+      expect(await new PageSession(own).receive(hello, 0)).toMatchObject({ kind: "hello" });
     }
 
     // Every frame there was, again, from him.
@@ -142,11 +260,12 @@ describe("somebody else in the room", () => {
     expect(shown(phone).ready).toBe(true);
   });
 
-  it("forty phones are answered and no more, and the card says so", async () => {
+  it("eight phones are answered and no more, and the card says so", async () => {
     const world = new World();
     const link = await world.code();
     const phones = [];
-    for (let i = 0; i < 41; i += 1) {
+    expect(MAX_PHONES).toBe(8);
+    for (let i = 0; i < MAX_PHONES + 1; i += 1) {
       phones.push(world.scan(link));
       if (i % 4 === 3) await world.pass(1_000, 1_000);
     }
@@ -156,9 +275,9 @@ describe("somebody else in the room", () => {
       return now.at === "number" ? now.digits : null;
     });
     const given = numbers.filter((each) => each !== null);
-    expect(given).toHaveLength(40);
-    expect(new Set(given).size).toBe(40);
-    expect(world.state.code).toMatchObject({ at: "open", crowded: true });
+    expect(given).toHaveLength(MAX_PHONES);
+    expect(new Set(given).size).toBe(MAX_PHONES);
+    expect(world.state.code).toMatchObject({ at: "open", crowded: true, waiting: MAX_PHONES });
   }, 30_000);
 });
 
@@ -178,8 +297,12 @@ describe("when things close", () => {
 
   it("an unused code with its card, or with its show", async () => {
     const world = new World();
-    await world.code();
+    const waiting = world.scan(await world.code());
+    await world.digits(waiting);
     world.host.closeCode();
+    await until("the phone told", () => waiting.now().at === "over");
+    // It never was the remote: it is not told that it was disconnected.
+    expect(waiting.now()).toEqual({ at: "over", why: "unused" });
     await settled(world.wire);
     expect(world.state.code).toBeNull();
     expect(world.open).toBe(0);
@@ -215,6 +338,21 @@ describe("when things close", () => {
     expect(phone.now()).toEqual({ at: "over", why: "ended" });
     expect(world.state.phone).toBeNull();
     expect(world.open).toBe(0);
+  });
+
+  it("a video made after the show gives the pairing no more time", async () => {
+    const world = new World();
+    const phone = await world.paired();
+    world.end();
+    await world.pass(60_000, 5_000);
+    world.film(true);
+    await world.pass(50_000, 5_000);
+    expect(world.state.phone).toBe("here");
+    await world.pass(15_000, 5_000);
+    expect(phone.now()).toEqual({ at: "over", why: "ended" });
+    expect(world.state.phone).toBeNull();
+    world.film(false);
+    expect(world.state.phone).toBeNull();
   });
 
   it("a second show within the two minutes needs no scan", async () => {
@@ -313,6 +451,32 @@ describe("a press", () => {
     expect(world.ran).toEqual([]);
   });
 
+  it("with the buttons off sends nothing at all", async () => {
+    const world = new World();
+    const phone = await world.paired();
+    const sent = (): number =>
+      world.seen.filter((each) => each.from === "phone" && each.kind === "data").length;
+    // Not answered for a second and a half, its session still up.
+    world.hold = (seen) => seen.from === "phone";
+    phone.phone.press("next");
+    await world.pass(2_000);
+    expect(shown(phone)).toMatchObject({ link: "lost", ready: false });
+    let before = sent();
+    phone.phone.press("next");
+    await settled(world.wire);
+    expect(sent()).toBe(before);
+    world.release();
+    await settled(world.wire);
+
+    // And with the show over.
+    world.end();
+    await until("the end", () => (phone.now() as { show?: string }).show === "off");
+    before = sent();
+    phone.phone.press("next");
+    await settled(world.wire);
+    expect(sent()).toBe(before);
+  });
+
   it("is dropped, and said to be, when it was twenty seconds on its way", async () => {
     const world = new World();
     const phone = await world.paired();
@@ -398,7 +562,7 @@ describe("one end gone", () => {
     expect(phone.now()).toMatchObject({ awake: false });
     await world.pass(31 * 60_000, 30_000);
     expect(phone.now()).toEqual({ at: "over", why: "silent" });
-  });
+  }, 30_000);
 
   it("the phone's page reloaded: the same number while it waits, the remote once chosen", async () => {
     const world = new World();

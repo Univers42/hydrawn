@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import MainMenuIcon from "./MainMenuIcon.svelte";
   import { autosaveIsTrouble, autosaveLabel, type SaveLine } from "./status.ts";
   import { SHARED_LABELS, type SharedLine } from "../sharing/status.ts";
   import { TITLE_MAX, topBarPlan, type TopBarPlan } from "./topBar.ts";
@@ -309,6 +310,8 @@
           <span class="dot-pulse"></span>
         {:else if trouble}
           <span class="dot-offline"></span>
+        {:else if phoneRemote}
+          <MainMenuIcon name="phone" />
         {:else}
           <span class="dot-quiet"></span>
         {/if}
@@ -542,6 +545,13 @@
   /* The folded chip: one icon, and the words as its name. */
   .folded-status {
     padding: 3px 8px;
+  }
+
+  /* As wide as a dot and its room: the plan gives the folded chip `FOLDED_CHIPS`. */
+  .folded-status :global(svg) {
+    width: 12px;
+    height: 12px;
+    margin: 0 -3px;
   }
 
   /* The words are there for the screen reader and the tooltip, and out of the way. */

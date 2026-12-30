@@ -74,7 +74,10 @@ export type PhoneState =
       /** The last press came too late; or every one of the last few did. */
       late: "late" | "slow" | null;
     }
-  | { at: "over"; why: OverWhy | "silent" };
+  | { at: "over"; why: Ended };
+
+/** `unused`: closed before this phone was the remote, so nothing was disconnected. */
+export type Ended = OverWhy | "silent" | "unused";
 
 export interface RemotePhoneOptions {
   relay: string;
@@ -137,7 +140,7 @@ export class RemotePhone {
   private outbox: Promise<void> = Promise.resolve();
   private nextMessage = 0;
   private stopped = false;
-  private over: OverWhy | "silent" | null = null;
+  private over: Ended | null = null;
 
   /** The session asked for, counted: what was queued in an earlier one is not sent. */
   private epoch = 0;
@@ -316,12 +319,12 @@ export class RemotePhone {
   }
 
   private publish(frame: unknown): void {
-    this.channel?.publish({ v: 1, k: "phone", p: this.place?.phone, f: frame });
+    this.channel?.publish({ v: 1, p: this.place?.phone, f: frame });
   }
 
   private async read(payload: unknown): Promise<void> {
     const { session } = this;
-    const frame = readCarried(payload, "screen");
+    const frame = readCarried(payload);
     if (!session || !frame || frame.p !== this.place?.phone || this.over) return;
     const heard = await session.receive(frame.f);
     if (!heard || this.stopped || this.over) return;
@@ -384,7 +387,7 @@ export class RemotePhone {
   }
 
   private finish(why: OverWhy | "silent"): void {
-    this.over = why;
+    this.over = why === "closed" && !this.place?.chosen ? "unused" : why;
     try {
       this.options.storage?.removeItem(PHONE_KEY);
     } catch {
