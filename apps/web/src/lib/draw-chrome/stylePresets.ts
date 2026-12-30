@@ -6,7 +6,8 @@
  * A preset covers exactly what `DrawEngine::apply_style`/`engine.applyStyle` already
  * take — `DrawElementStylePatch`'s 8 style fields (stroke/background colour, fill style,
  * stroke width and style, roughness, opacity, roundness) plus its font — family, size,
- * horizontal alignment — reusing that one existing engine path rather than adding another.
+ * horizontal alignment, and how its letters are drawn: weight, spacing, width — reusing
+ * that one existing engine path rather than adding another.
  * The font reaches the selected texts and the labels of selected shapes, laid out again as
  * one step with the rest of the patch, and falls back to the next text's style with
  * nothing selected, exactly like the other fields (`engine/selection_style.rs`).
@@ -32,6 +33,9 @@ const STYLE_FIELDS = [
   "fontFamily",
   "fontSize",
   "textAlign",
+  "fontWeight",
+  "letterSpacing",
+  "squeeze",
 ] as const satisfies readonly (keyof StylePatch)[];
 
 /** The `StylePatch` fields present on `source`, dropping everything else — an element's
@@ -45,6 +49,19 @@ export function pickStyleFields(source: Partial<StylePatch>): StylePatch {
     }
   }
   return result;
+}
+
+/**
+ * What a preset asks the engine for: its width and its size of text as what they are on the
+ * board, whatever is selected. In a scene a preset's M is the scene's M, as the M button's
+ * is, and one saved before scenes counted in pixels of the video says the same as it did.
+ */
+export function presetPatch({ strokeWidth, fontSize, ...style }: StylePatch): StylePatch {
+  return {
+    ...style,
+    ...(strokeWidth === undefined ? {} : { strokeWidthKey: strokeWidth }),
+    ...(fontSize === undefined ? {} : { fontSizeKey: fontSize }),
+  };
 }
 
 /**

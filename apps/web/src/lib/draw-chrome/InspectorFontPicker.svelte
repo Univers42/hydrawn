@@ -11,6 +11,7 @@
     type FontChoice,
   } from "./fonts.ts";
   import { eventOrigin } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
 
   /**
    * The font family row: three quick picks, a divider, and a trigger opening the list of
@@ -53,6 +54,9 @@
      */
     compact?: boolean;
   } = $props();
+
+  /** Tells the board that a press on it also shut this (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   let trigger: HTMLButtonElement | undefined = $state();
   let dialog: HTMLDivElement | undefined = $state();
@@ -160,6 +164,7 @@
     if (!open) return;
     const target = eventOrigin(event) as Node | null;
     if (target && (dialog?.contains(target) || trigger?.contains(target))) return;
+    pressCloses(open);
     onToggle(false);
   }
 </script>
@@ -229,6 +234,7 @@
     class="picker draw-panel"
     popover="manual"
     role="dialog"
+    data-own-keys
     aria-label="Font picker"
     tabindex="-1"
     style:left={`${place.left}px`}

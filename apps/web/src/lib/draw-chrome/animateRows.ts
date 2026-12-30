@@ -23,6 +23,7 @@ import {
   type MotionAmount,
   type MotionKind,
 } from "@osionos/draw-engine/types";
+import type { DrawEngine } from "@osionos/draw-engine/engine";
 import {
   ANIMATE_WORDS,
   type AnimateWords,
@@ -33,6 +34,7 @@ import type { SceneVoiceHost } from "../sound/voiceHost.ts";
 import type { PickRequest, Picking } from "./canvasPick.ts";
 import type { PreviewHost } from "./previewHost.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
+import { readWithin, type NumberRange } from "./numberField.ts";
 
 /**
  * What the Animate rows need of whoever holds the board, wherever they are mounted: whose
@@ -253,11 +255,7 @@ export function jointSays(joint: JointFacts): string {
 
 // --- Numbers a person types ---------------------------------------------------------------
 
-export interface NumberRange {
-  min: number;
-  max: number;
-  step: number;
-}
+export type { NumberRange };
 
 /** When an act begins, and how long it takes, in the seconds the panel shows. */
 export const ACT_AFTER_RANGE: NumberRange = { min: 0, max: 600, step: 0.1 };
@@ -275,22 +273,18 @@ export function seconds(ms: number): number {
   return Math.round(ms / 10) / 100;
 }
 
-/** What was typed, held to `range` — or `null` when it is not a number. A comma is a point. */
-export function readNumber(typed: string, range: NumberRange): number | null {
-  const value = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(value)) return null;
-  return Math.min(Math.max(value, range.min), range.max);
-}
+/** What was typed, held to `range` — or `null` when it is not a number. */
+export { readWithin as readNumber };
 
 /** What was typed as seconds, in the milliseconds the engine keeps. */
 export function readSeconds(typed: string, range: NumberRange): number | null {
-  const value = readNumber(typed, range);
+  const value = readWithin(typed, range);
   return value === null ? null : Math.round(value * 1000);
 }
 
 /** A typed distance: any number, as the engine takes any. */
 export function readMove(typed: string): number | null {
-  return readNumber(typed, { min: -Infinity, max: Infinity, step: 1 });
+  return readWithin(typed, { min: -Infinity, max: Infinity, step: 1 });
 }
 
 /**
@@ -307,7 +301,7 @@ export function sizePercent(scale: number): number {
 }
 
 export function readSize(typed: string): number | null {
-  const percent = readNumber(typed, ACT_SIZE_RANGE);
+  const percent = readWithin(typed, ACT_SIZE_RANGE);
   return percent === null ? null : percent / 100;
 }
 
@@ -425,6 +419,18 @@ export function sceneNote(scene: EnterFacts["scene"]): string | null {
   if (scene === null) return ANIMATE_WORDS.noScene;
   if (scene === "mixed") return ANIMATE_WORDS.scenes;
   return null;
+}
+
+/**
+ * Puts what is selected in a scene of its own — a frame round it, holding it — and leaves
+ * it selected, so the rows it was pressed in are the rows it goes on being set in. The
+ * frame's size is the engine's (`wrapSelectionInFrame`), and it is one step.
+ */
+export function putInScene(
+  engine: Pick<DrawEngine, "getSelection" | "wrapSelectionInFrame" | "select">,
+): void {
+  const selected = engine.getSelection();
+  if (engine.wrapSelectionInFrame() !== null) engine.select(selected);
 }
 
 /** The scene "Play this scene" plays: the one frame all of the selection is in. */

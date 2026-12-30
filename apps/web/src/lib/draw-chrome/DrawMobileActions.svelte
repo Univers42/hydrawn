@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { eventOrigin } from "./shadowRoot.ts";
+  import { DRAW_WORDS } from "./drawWords.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   /**
    * The phone's compact style strip: what a selection can be made of, in one row.
    *
@@ -49,6 +51,9 @@
     onPreview,
     run,
     animate,
+    onSmoothing,
+    penRowsAsked = 0,
+    onCover,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them; `null` when there is nothing to style. */
@@ -60,7 +65,16 @@
     run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose of the Animate sheet, held by whoever holds the board. */
     animate?: AnimateHost | undefined;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: ((smoothing: number) => void) | undefined;
+    /** Counts the times someone was sent to the pen's rows: each opens them. */
+    penRowsAsked?: number;
+    /** Rows that change what is selected have opened over the board, or grown. */
+    onCover?: (rows: HTMLElement) => void;
   } = $props();
+
+  /** Tells the board that a press on it also shut something here (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   /** Which popover is open; one at a time. */
   let open = $state<StripItem | null>(null);
@@ -92,6 +106,11 @@
   $effect(() => {
     if (open !== "animate" && open !== "scene") return;
     untrack(() => void tick().then(() => animate?.onOpened?.()));
+  });
+  const playingScene = $derived(animate?.play?.playing === true);
+  // Play is the sheet's first row: that is what is left of it while the scene plays.
+  $effect(() => {
+    if (playingScene) sheet?.scrollTo({ top: 0 });
   });
 
   /** Which colour picker is open — the strip's own, over the row. */
@@ -169,8 +188,43 @@
       );
   }
 
+  /** Whether the pen's rows are open as the rows around them open: she was sent to them. */
+  let penOpen = $state(false);
+  let answered = untrack(() => penRowsAsked);
+  $effect(() => {
+    if (penRowsAsked === answered) return;
+    answered = penRowsAsked;
+    untrack(() => void openPenRows());
+  });
+
+  async function openPenRows(): Promise<void> {
+    if (!plan.left.includes("shape properties")) return;
+    open = null;
+    await tick();
+    toggleSheet("shape properties");
+    penOpen = true;
+    await tick();
+    sheet
+      ?.querySelector(`[aria-label="${DRAW_WORDS.pressure.label}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }
+
+  /**
+   * A sheet covers the lower half of a phone, and what it changes with it: the board is
+   * moved as the sheet opens, and again if it grows. Not for how a thing enters, or for a
+   * scene, which are watched by playing them.
+   */
+  $effect(() => {
+    if (!sheet || !open || open === "animate" || open === "scene") return;
+    const rows = sheet;
+    const watch = new ResizeObserver(() => onCover?.(rows));
+    watch.observe(rows);
+    return () => watch.disconnect();
+  });
+
   /** Opens a popover, closing the others: one sheet at a time. */
   function toggleSheet(item: StripItem): void {
+    penOpen = false;
     open = open === item ? null : item;
     openPicker = null;
     openFont = false;
@@ -182,6 +236,7 @@
     // row's sibling: unless it is spared too, it shuts under the finger and the control
     // that was pressed is gone before its click.
     if (target && (row?.contains(target) || sheet?.contains(target))) return;
+    pressCloses(open !== null || openPicker !== null || openFont);
     open = null;
     openPicker = null;
     openFont = false;
@@ -386,13 +441,34 @@
 {#if open && can}
   <div
     class="sheet draw-panel"
+    class:aside={playingScene}
     role="dialog"
     aria-label={slotLabel[open]}
     bind:this={sheet}
     data-viewport-ui={sheetDock(innerWidth, innerHeight)}
   >
     {#if open === "shape properties"}
-      <ShapeActionRows section="shape" {summary} {can} {engine} {onApply} {onPreview} {run} />
+      <ShapeActionRows
+        section="shape"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        widthSlider={false}
+      />
+      <ShapeActionRows
+        section="pen"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        {onSmoothing}
+        {penOpen}
+      />
     {:else if open === "arrow properties"}
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "text"}
@@ -551,6 +627,14 @@
   /* The sheet's own last row, not the last row of every group inside it. */
   .sheet > :global(.row:last-child) {
     margin-bottom: 0;
+  }
+
+  /*
+   * While its scene plays, the sheet is Play, the slider and no more: the whole of it hid
+   * the lower half of the picture being played. The rest is a scroll away.
+   */
+  .sheet.aside {
+    max-height: 9rem;
   }
 
   .sheet-action {

@@ -6,6 +6,9 @@ import {
   DARK_FILL_SWATCHES,
   DARK_STROKE_SWATCHES,
   EDGES,
+  DRAWS_WITH_OPTIONS,
+  drawsWithChoice,
+  drawsWithFor,
   DRAW_ORDER_COLUMNS,
   DRAW_ORDER_OPTIONS,
   ENTER_FROM_COLUMNS,
@@ -57,6 +60,7 @@ import {
 import { ANIMATE_WORDS, ANIMATE_WORDS_FR } from "./animateWords.ts";
 import {
   DEFAULT_STAY_MS,
+  DRAWS_WITH,
   DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
@@ -396,6 +400,21 @@ describe("the playback rows", () => {
     expect(stepSays(0, null)).toBeNull();
     expect(stepSays(null, null)).toBeNull();
     expect(stepSays(2, null), "the time is the engine's, and is not worked out here").toBeNull();
+  });
+
+  it("offers every hand the engine has and nothing, and shows what a pick wrote", () => {
+    expect(DRAWS_WITH_OPTIONS.map((option) => option.value)).toEqual(["nothing", ...DRAWS_WITH]);
+    expect(DRAWS_WITH_OPTIONS.map((option) => option.label)).toEqual([
+      "Nothing",
+      "Pen",
+      "Right hand",
+      "Left hand",
+    ]);
+    // Nothing is the engine's null.
+    for (const { value } of DRAWS_WITH_OPTIONS) {
+      expect(drawsWithChoice(drawsWithFor(value))).toBe(value);
+    }
+    expect(drawsWithFor("nothing")).toBeNull();
   });
 
   it("offers an order for a picture drawn along its own lines, and for nothing else", () => {

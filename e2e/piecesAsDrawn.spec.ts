@@ -248,7 +248,7 @@ test("the buttons do what the keys do, and the pause is typed or dragged", async
   await stroke(page, box, 0);
   await panel(page).getByRole("button", { name: "Next piece", exact: true }).click();
   await stroke(page, box, 1);
-  const typed = panel(page).getByRole("textbox", {
+  const typed = panel(page).getByRole("spinbutton", {
     name: "Pause before this piece, in seconds",
   });
   await expect(typed).toHaveCount(0);
@@ -453,8 +453,8 @@ for (const [form, size, mobile] of [
 
       await pause.tap();
       const sheet = page.getByRole("dialog", { name: "Pause before this piece" });
-      await sheet.getByRole("textbox").fill("0.5");
-      await sheet.getByRole("textbox").press("Enter");
+      await sheet.getByRole("spinbutton").fill("0.5");
+      await sheet.getByRole("spinbutton").press("Enter");
       await expect.poll(async () => (await drawn(page))[2]!.enter!.wait).toBe(500);
       await expect(sheet.getByText("Pause before it — 0.5 s")).toBeVisible();
     });

@@ -110,6 +110,13 @@ describe("menuElementFromSelection", () => {
     ).toBeNull();
   });
 
+  it("offers to wrap anything in a frame, but a frame", () => {
+    const box = el({ id: "r", type: "rectangle" });
+    const frame = el({ id: "f", type: "frame" });
+    expect(menuElementFromSelection([box], false, false)?.wrapFrame).toBe(true);
+    expect(menuElementFromSelection([box, frame], false, false)?.wrapFrame).toBe(false);
+  });
+
   it("returns null on empty canvas", () => {
     expect(menuElementFromSelection([], false, false)).toBeNull();
   });

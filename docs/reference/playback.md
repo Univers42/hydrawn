@@ -28,6 +28,7 @@ nothing set. The settings are the three ways to depart from that.
 | To go to the next scene: Camera glides, Cut             | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
 | Rhythm: Smooth, In steps                                | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
 | Everything here appears                                 | a frame    | how its things enter when they do not say: in place of Drawn                                           |
+| Drawn with                                              | the film   | nothing, a pen, or a hand holding one, seen drawing it ([`hand.md`](hand.md))                          |
 
 And one way to say the order apart from the stack: a scene drawn **in pieces**, one key
 between two of them and pauses where she asks ([`pieces.md`](pieces.md)).
@@ -102,7 +103,7 @@ strength, a part at a time.
   drawn. **A freehand loop with a colour** is a shape: its line is traced, then its colour
   is brushed in under it (below).
 - **A text**: letter by letter, **each where it will stay**. A centred or a right-aligned
-  line begins where the whole of it will (`render/paint.rs` › `line_start`, with the width
+  line begins where the whole of it will (`render/lettering.rs` › `text_plan`, with the width
   of the finished line), so what is written does not slide while it is written. The canvas
   centres what it is handed, and it was handed the letters so far. A line written from right
   to left still slides: its letters so far would have to end where it begins.
@@ -208,7 +209,8 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
     outlined, its eyes are drawn, and it is coloured round them, and the sky comes last. The
     three other orders keep to this too (`scene/draw_plan.rs` › `in_order`).
   - **a line is drawn only where it is seen**: not behind a shape that hides it, and not
-    where a colour's edge is only the edge of the picture.
+    where the edge of a colour that fills the picture's corner — a sky, a ground — is only
+    the edge of the picture. An outline that merely touches that edge is drawn all round.
 
   Two kinds of SVG are read as pixels are instead. **Line art written as outlines** — each
   line a thin filled shape, as font and logo tools write it — would have a pen go round
@@ -336,6 +338,9 @@ time being built — the wrong way round.
 | between one entrance and the next | 90 ms; in a stepped scene, one step               |
 | Slow, Fast                        | 1.8 times, half                                   |
 
+With a pen seen drawing it a film is a little slower: [`hand.md` › The time it
+takes](hand.md#the-time-it-takes).
+
 **A group is one entrance.** A drawing is many strokes and arrives as one thing: a run of
 a scene's children that share their outermost group is drawn end to end with no pause, each
 member for the share of the time its own length is of the whole, the lot in 450 ms — and
@@ -387,10 +392,12 @@ is read in one place, `scene_rate`, and the export asks the engine for the same 
 **Everything here appears** (`scene.enter`) is the other thing a frame says of all it
 holds: how a thing enters that does not say how itself, in place of being drawn. A thing's own
 "How it appears" shows what its scene says until it says otherwise, and stores nothing for it.
-A thing told to be **drawn**, in a scene that says otherwise, keeps the word
-(`enter.kind: "draw"`) — left out, it would enter as the scene says; in a scene that says
-nothing, Drawn is still what nothing said means and is still not stored. Neither row is
-shown for a scene whose things are all there at once.
+A thing told to be **drawn** keeps the word (`enter.kind: "draw"`), in every scene: what
+the scene says later is not what was chosen here
+(`ci_entrances.rs` › `draw_chosen_by_hand_stays_when_the_scene_is_told_something_else_later`).
+What says nothing of its own is not stored: in turn, at a normal speed, an order as it comes,
+a side a thing is uncovered from anyway (`Entrance::without_defaults`). Neither row is shown
+for a scene whose things are all there at once.
 
 ### Things that leave
 
@@ -512,6 +519,14 @@ the pen, read off the canvas).
 - **A frame is a camera, not a drawing.** No frame has a border or a name while a scene is
   played, recorded or exported (`engine/playback.rs` › `set_playback`, `frame.rs` ›
   `frame_chrome`). At rest they are back.
+- **A scene holds what lies wholly inside its frame**, as any frame does. A picture as wide
+  as the screen leaves no room to draw one round it, and a scene that holds nothing plays
+  and exports as a still page. So the panel says it: on a frame with nothing in it,
+  "Nothing is in this scene…" (`selectionStyle().scene.empty`), and under Animate, on a
+  thing that is in no scene, **Put it in a scene of its own**: the engine lays a frame
+  round what is selected, with the oracle's margin, and puts it in
+  (`engine.wrapSelectionInFrame()`, `groups.md` › "Wrap selection in frame"), one step of
+  undo, and the thing stays selected (`animateRows.ts` › `putInScene`; its words are `ANIMATE_WORDS.wrap` and `.scene.empty`).
 - **The scenes after this one are blank paper.** What belongs to a scene later on the path
   is not drawn until the story gets there; what belongs to an earlier one is whole; what is
   in no scene is always there. So a story can open on an overview of a sheet that fills as
@@ -814,15 +829,22 @@ no moment of a play and in no picture of a film.
   each was drawn, so the tracing is not in her original rhythm.
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
-- **No pen and no hand.** Nothing follows the tip of the line being drawn — though the
-  engine now knows where it is for a picture too (`Uncovered::tip`).
-- **A picture's order is geometry, not sense.** As it comes may draw an eye before the
-  head it is in; and a drawing whose every part touches one line — a ground everything
-  stands on — is one thing to it, drawn in one sweep of the pen from its top-left corner
-  rather than figure by figure. Left to right is the row for that.
+- **A picture's order is geometry, not sense.** An outline drawn in one stroke comes before
+  what is in it, a head before its eyes; one the plan has in several strokes may still come
+  after them. A drawing whose every part touches one line — a ground everything stands on —
+  is one thing to it, and is not taken figure by figure. Left to right is the row for that.
+- **A dark colour takes the line round it with it.** A fill darker than half way from the
+  paper to the ink is read as ink, and the outline of it as its edge: the two sides of a
+  dark red pot come in when its colour does, after the lines.
+- **On a dark board a drawing on white paper is drawn as white outlines.** The picture is its
+  own colours, paper and all: what is uncovered beside a black line is the white sheet it is
+  on, the black does not show on the dark board, and the rest of the sheet comes up over the
+  last tenth. Nothing of the picture is changed for the theme, as nothing of any picture is.
 - **A picture's plan is read for a dark or coloured line on a plain ground.** What it
   makes of scans, phone pictures, light on dark and photographs, picture by picture, is in
   [`vectorize.md` › What it was tried on](vectorize.md#what-it-was-tried-on).
+- **A sheet that is not white comes in with the last fade too**: under a scan of a cream or
+  a shaded page the board is white until then, and its paper arrives at the end.
 - **A picture that is all ground comes in with its last fade.** What a picture is drawn
   on — a dark board, a coloured tile — is no part of its plan, and comes up with the rest
   over the last tenth. Chalk on a board reads well that way, each line with a dark edge
@@ -891,6 +913,11 @@ no moment of a play and in no picture of a film.
   given an act; a card cut in and told to stay 0.12 s, gone that many pictures later; an
   uncover's edge hard from the side it was told and its first quarter going round; a
   scene whose things all cut in storing nothing on them, and one told to be drawn drawn.
+- `e2e/drawItIn.spec.ts` — the whole way, by hand and through the interface alone: a line
+  drawing brought in, made drawn lines, put in a scene, drawn by a right hand, played, and
+  taken away as a video and as an SVG that draws itself; the same for an SVG from its own
+  shapes. The canvas and both files begin empty, are seen part drawn with a hand over them,
+  and end whole.
 - `e2e/playback.spec.ts` — the From, stay, Rhythm, step and "Everything here appears"
   rows write and read back, a step of undo each. `e2e/mobile.spec.ts`,
   `e2e/tablet.spec.ts` — the same by a tap.

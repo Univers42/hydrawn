@@ -320,6 +320,48 @@ Asserted in `e2e/shortcuts.spec.ts` (the export dialog, the shortcuts dialog and
 canvas menu: the board has the focus, the overlay takes it, Escape gives it back, the next
 key is the board's) and in `e2e/share.spec.ts` and `e2e/templates.spec.ts` for the take.
 
+### After a field of the panel
+
+A number typed in the panel — a font size, an angle, a scene's "Stays for", an act's "After" —
+leaves the keys with the board and the selection as it was (`focusHandback.ts` › `fieldDone`,
+first thing after the picking in the chrome root's capture-phase `onkeydown`):
+
+- **Enter** takes the value. The oracle's rule: `handleInputValue(…); app.focusContainer()`
+  (`Stats/DragInput.tsx@1118751f:372-380`).
+- **Escape** puts back the value the field had when she entered it, through the field's own
+  handlers and only as far as it had gone: a row that shows a value while it is typed (an act's
+  Turn) is shown the old one, and one whose arrow keys had already written is written back. What
+  was only typed is only untyped — a field may show a value nobody chose, a scene's length worked
+  out from its words, and writing it down would choose it. The oracle's field has no Escape.
+- **A press anywhere else** takes the value first (`pressedAway`). On the board, as the press
+  lands: the browser moves the focus only after it has been heard, and by then the board had
+  selected what was pressed, and the value was written on that. On a panel button, as it is
+  clicked: a press there moves no focus at all, so the button did its work without the value
+  beside it — and not as the press lands, because a value taken then can add a row above the
+  button, and the click is lost.
+
+**A slider gives the keys back when it is let go** (`sliderPressed`): it kept the focus the
+press gave it, and there Ctrl+Z, Delete and the arrows did nothing to the drawing just changed.
+One come to by Tab keeps it, for its own arrow keys. A click on the board that only leaves a
+field or a slider leaves no dot with the pen in hand (`drawing.md` › A tap is a dot).
+
+**A comma is a decimal point.** The panel's number fields are text fields with the role of a
+number field (`numberField.ts`): a browser's own drops a comma it was not told of, so 12,5
+became 125. The arrow keys step them as before; what is no number is put back.
+
+The hand-back is for the panel's `number` and `text` inputs on every form of the panel. What answers its own
+Enter and Escape is marked `data-own-keys` and left alone: the colour picker, the font picker and
+the board tab. Not "anything in a `role="dialog"`": a tablet's popover and a phone's sheet are
+dialogs, and hold every row there is. A `<textarea>` keeps its Enter.
+
+Until 2026-12-30 Enter kept the focus in the field, on purpose for an act that moves in the list,
+and every chord after a typed value was typing. **UNKNOWN**: whether a tablet's on-screen
+keyboard closes when the field is left; no device was tried.
+
+Tests: `focusHandback.test.ts`, `numberField.test.ts`, `e2e/numberFields.spec.ts`,
+`e2e/keysAfterPanelField.spec.ts`, `e2e/rigPanel.spec.ts` ›
+an act moved in time.
+
 ### The hand-back when there is nowhere to go
 
 `takeFocus` restores the captured element when it is still in the document, and otherwise

@@ -9,7 +9,49 @@ import {
   bendsStiff,
   trailChoice,
 } from "../draw-chrome/animateRows.ts";
+import {
+  DRAWS_WITH_OPTIONS,
+  DRAW_ORDER_OPTIONS,
+  ENTER_FROM_OPTIONS,
+  ENTER_KIND_OPTIONS,
+  ENTER_SPEED_OPTIONS,
+  SCENE_STEP_RANGE,
+  SCENE_TRANSITION_OPTIONS,
+  readStay,
+  readStep,
+} from "../draw-chrome/inspector.ts";
 import { STORIES } from "./index.ts";
+
+type StoryElement = ReturnType<typeof osidrawFileSchema.parse>["elements"][number];
+
+/**
+ * What of an element's entrance, leaving and scene no row of the panel writes: each as
+ * `field: value`. A value is one the row offers, a number one its field takes as typed.
+ */
+function noRowWrites(element: Pick<StoryElement, "enter" | "leave" | "scene">): string[] {
+  const offered = (field: string, value: unknown, options: readonly { value: unknown }[]) =>
+    value === undefined || options.some((option) => option.value === value)
+      ? []
+      : [`${field}: ${String(value)}`];
+  const { enter, leave, scene } = element;
+  const stay = leave?.stay;
+  const step = scene?.step;
+  return [
+    ...offered("enter.kind", enter?.kind, ENTER_KIND_OPTIONS),
+    ...offered("enter.speed", enter?.speed, ENTER_SPEED_OPTIONS),
+    ...offered("enter.from", enter?.from, ENTER_FROM_OPTIONS),
+    ...offered("enter.order", enter?.order, DRAW_ORDER_OPTIONS),
+    // Start: With is a yes, and After is nothing said.
+    ...offered("enter.with", enter?.with, [{ value: true }]),
+    ...offered("scene.enter", scene?.enter, ENTER_KIND_OPTIONS),
+    ...offered("scene.pen", scene?.pen, DRAWS_WITH_OPTIONS.slice(1)),
+    ...offered("scene.transition", scene?.transition, SCENE_TRANSITION_OPTIONS),
+    ...(stay !== undefined && readStay(String(stay / 1000)) !== stay
+      ? [`leave.stay: ${stay}`]
+      : []),
+    ...(step !== undefined && readStep(String(step)) !== step ? [`scene.step: ${step}`] : []),
+  ];
+}
 
 const staticDir = fileURLToPath(new URL("../../../static/stories/", import.meta.url));
 
@@ -17,6 +59,39 @@ describe("stories", () => {
   it("each has a unique id", () => {
     expect(STORIES.length).toBeGreaterThan(0);
     expect(new Set(STORIES.map((story) => story.id)).size).toBe(STORIES.length);
+  });
+
+  it("a value no row of the panel writes is told from one a row does", () => {
+    expect(
+      noRowWrites({
+        enter: { kind: "wipe", from: "round", speed: "slow", order: "inward", with: true },
+        leave: { stay: 120 },
+        scene: { step: 2, enter: "pieces", pen: "left", transition: "cut" },
+      } as Parameters<typeof noRowWrites>[0]),
+    ).toEqual([]);
+    expect(
+      noRowWrites({
+        enter: { kind: "spin", from: "under", speed: "brisk", order: "odd", with: false },
+        leave: { stay: 10 },
+        scene: {
+          step: SCENE_STEP_RANGE.max + 1,
+          enter: "spin",
+          pen: "nothing",
+          transition: "fade",
+        },
+      } as unknown as Parameters<typeof noRowWrites>[0]),
+    ).toEqual([
+      "enter.kind: spin",
+      "enter.speed: brisk",
+      "enter.from: under",
+      "enter.order: odd",
+      "enter.with: false",
+      "scene.enter: spin",
+      "scene.pen: nothing",
+      "scene.transition: fade",
+      "leave.stay: 10",
+      `scene.step: ${SCENE_STEP_RANGE.max + 1}`,
+    ]);
   });
 
   for (const story of STORIES) {
@@ -62,6 +137,24 @@ describe("stories", () => {
         `every lag is one of ${trails.join(", ")}`,
       ).toEqual([]);
       for (const lag of lags) expect(trailChoice(lag), `${lag} ms shows as a choice`).toBe(lag);
+    });
+
+    it(`${story.name} brings everything in, and plays every scene, as the rows can say`, async () => {
+      const { elements } = osidrawFileSchema.parse(await story.load());
+      expect(
+        elements.flatMap((element) =>
+          noRowWrites(element).map((said) => `${element.id} · ${said}`),
+        ),
+      ).toEqual([]);
+      // What draws it is the film's, and the row writes it on every scene of it alike.
+      const pens = elements.filter((el) => el.type === "frame").map((el) => el.scene?.pen);
+      expect(new Set(pens).size, "one hand for the film, or none").toBe(1);
+      // A stroke that says how hard it was pressed says it of every point.
+      expect(
+        elements
+          .filter((el) => el.pressures !== undefined && el.pressures.length !== el.points?.length)
+          .map((el) => el.id),
+      ).toEqual([]);
     });
 
     it(`${story.name} bends no line and stops no motion in a way the rows cannot say`, async () => {

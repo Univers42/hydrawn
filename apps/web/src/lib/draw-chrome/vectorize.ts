@@ -203,6 +203,8 @@ export interface LinesWords {
   many: (n: number) => string;
   /** What the bar says while the lines are read. */
   reading: string;
+  /** A black line on a dark board. */
+  dark: string;
   /** Why the sliders are greyed. */
   noDials: string;
 }
@@ -220,6 +222,7 @@ export const LINES_WORDS: LinesWords = {
   many: (n) =>
     `${count(n)} lines and areas is too many to edit — at most ${count(MAX_TRACE_SHAPES)} at once. Try editable shapes, or a smaller picture.`,
   reading: "Finding lines",
+  dark: "This board is dark: black lines keep their colour, and do not show on it.",
   noDials: "Drawn lines have nothing to set: the lines are read off the picture as they are.",
 };
 
@@ -236,6 +239,7 @@ export const LINES_WORDS_FR: LinesWords = {
   many: (n) =>
     `${count(n)} traits et zones, c’est trop pour être modifié — ${count(MAX_TRACE_SHAPES)} au plus à la fois. Essayez les formes modifiables, ou une image plus petite.`,
   reading: "Recherche des traits",
+  dark: "Ce tableau est sombre : les traits noirs gardent leur couleur, et ne s’y voient pas.",
   noDials: "Les traits dessinés n’ont rien à régler : ils sont lus sur l’image tels qu’ils sont.",
 };
 
@@ -250,11 +254,17 @@ export function linesLine(stats: PlanStats, words: LinesWords = LINES_WORDS): st
 
 /**
  * What the plan could not turn into lines, said to the person before they insert it: in
- * the order that matters most first. Nothing when there is nothing to say.
+ * the order that matters most first. Nothing when there is nothing to say. `onDark` is a
+ * board whose sheet is dark; light marks on a dark ground bring their ground with them.
  */
-export function linesNotes(stats: PlanStats, words: LinesWords = LINES_WORDS): string[] {
+export function linesNotes(
+  stats: PlanStats,
+  words: LinesWords = LINES_WORDS,
+  onDark = false,
+): string[] {
   return [
     ...(stats.kind === "photograph" ? [words.photograph] : []),
+    ...(onDark && !stats.inverted ? [words.dark] : []),
     ...(stats.specks > 0 ? [words.specks(stats.specks)] : []),
     ...(stats.areas > 0 ? [words.flat] : []),
   ];

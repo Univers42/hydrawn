@@ -94,6 +94,9 @@ export async function openDownload(page: Page): Promise<void> {
   if (!(await boardPanel(page).isVisible())) {
     await page.getByRole("button", { name: "Board panel", exact: true }).click();
   }
+  // Something is selected, and the panel is on its tab.
+  const board = boardPanel(page).getByRole("tab", { name: "Board", selected: false });
+  if (await board.isVisible()) await board.click();
   const step = boardPanel(page)
     .getByRole("button", { name: /Download$/ })
     .first();

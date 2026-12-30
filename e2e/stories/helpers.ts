@@ -24,9 +24,11 @@ import { editor, writeText, type BoardElement } from "../textBoard.ts";
  * reload) lives here once rather than five times.
  *
  * Coordinates are screen pixels inside `OPEN_CANVAS`. A fresh board's camera is
- * `x: 0, y: 0, scale: 1`, so a screen point there is also its own world point until
- * something pans or zooms — none of these stories do — the same assumption
- * `multiSelect.spec.ts` and `arrowLabel.spec.ts` already make.
+ * `x: 0, y: 0, scale: 1`, so a screen point there is also its own world point for as long
+ * as the camera is there. No story pans or zooms by hand, but **Enter on a shape does**:
+ * focus mode eases in on it and, at Escape, back out for 400 ms (`docs/reference/camera.md`
+ * › "Focus mode"). `labelSelected` waits for the way back, so that whatever is placed next
+ * lands where the story says.
  */
 
 export { OPEN_CANVAS, focusBoard, pickTool, sceneElements, writeText };
@@ -114,7 +116,9 @@ export async function runPaletteCommand(board: Board, query: string): Promise<vo
 }
 
 /** Enter starts editing whatever is selected, types `text`, Escape commits it — the
- *  same key the flowchart and figure specs use to label a just-created node. */
+ *  same key the flowchart and figure specs use to label a just-created node. Done when the
+ *  camera is back from the label (focus mode): the editor is gone at the start of that
+ *  ease, and a shape drawn during it is drawn somewhere else, at another size. */
 export async function labelSelected(board: Board, text: string): Promise<void> {
   const { page } = board;
   await page.keyboard.press("Enter");
@@ -122,6 +126,7 @@ export async function labelSelected(board: Board, text: string): Promise<void> {
   await page.keyboard.type(text);
   await page.keyboard.press("Escape");
   await expect(editor(board)).toHaveCount(0);
+  await waitForCameraStable(page);
 }
 
 /** The palette's "Add rectangle", labelled — the checkout story's keyboard-first start. */
@@ -307,9 +312,9 @@ export async function drawClosedLine(
 /** A world point translated to this page's current camera, in canvas-relative pixels
  *  (not screen-absolute — `writeText` and the mouse helpers add `board.box` themselves).
  *  Waits for the camera to stop moving first (`waitForCameraStable`): a flowchart
- *  commit's reveal can still be easing toward an off-screen node when a caller — `connect`
- *  converting a drag's two ends, say — reads it, and reading it mid-flight would compute
- *  those ends in two different frames. */
+ *  commit's reveal, or focus mode's way back from a label, can still be easing when a
+ *  caller — `connect` converting a drag's two ends, say — reads it, and reading it
+ *  mid-flight would compute those ends in two different frames. */
 export async function worldToCanvas(board: Board, wx: number, wy: number): Promise<Pt> {
   const { x, y, scale } = await waitForCameraStable(board.page);
   return { x: wx * scale + x, y: wy * scale + y };
