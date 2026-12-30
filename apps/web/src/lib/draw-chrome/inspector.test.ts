@@ -306,13 +306,13 @@ describe("the playback rows", () => {
       "Grow",
       "Scratch",
       "Cut in",
-      "In pieces",
+      "Bit by bit",
       "Uncover",
     ]);
   });
 
   it("puts the entrances three to a line: twelve of them in four full lines", () => {
-    // "Scratch" does not fit a quarter of the panel, and "In pieces" less
+    // "Scratch" does not fit a quarter of the panel, and "Bit by bit" less
     // (`e2e/motionPanel.spec.ts` measures both), so they are three to a line; twelve
     // leave no line short.
     expect(ENTER_COLUMNS).toBe(3);

@@ -153,6 +153,22 @@ async function writePayload(
   }
 }
 
+/**
+ * Copies or cuts the selected shapes and puts them on the computer's clipboard, as Ctrl+C and
+ * Ctrl+X do (`engine/src/host/keys.ts`). The engine keeps a copy of its own, but Ctrl+V reads
+ * the computer's first: without the write it pasted whatever had been copied before.
+ *
+ * A browser that refuses the write leaves the engine's copy, as it does for the keys.
+ */
+export function shapesToClipboard(
+  engine: DrawEngine,
+  how: "copy" | "cut",
+  clipboard: Pick<Clipboard, "writeText"> | undefined = hostClipboard(),
+): void {
+  const shapes = how === "cut" ? engine.cutSelection() : engine.copySelection();
+  if (shapes) clipboard?.writeText(shapes).catch(() => undefined);
+}
+
 function hostClipboard(): Pick<Clipboard, "write" | "writeText"> | undefined {
   return typeof window === "undefined" ? undefined : window.navigator.clipboard;
 }

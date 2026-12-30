@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { FORMAT } from "../packages/contract/src/limits.ts";
 
 /**
  * Two builds of the app, for the specs about a tab older than the site
@@ -9,6 +10,10 @@ import type { Locator, Page } from "@playwright/test";
  * page is a newer build when it is served that module with a higher number: everything
  * else about it is the app as it is.
  */
+
+/** This build's number, and the next one's: what is newer than us moves as we do. */
+export const OURS = FORMAT;
+export const NEWER = FORMAT + 1;
 
 /** The site now serves the build that writes `format`: what `format.json` answers. */
 export async function siteServes(page: Page, format: number): Promise<void> {

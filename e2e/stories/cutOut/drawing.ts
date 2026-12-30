@@ -3,7 +3,7 @@ import { rectangleElement, type SceneElement } from "../../board.ts";
 /**
  * "A house on a hill": a neutral drawing of the project's own, made the way a cut-out film
  * is — of flat pieces, seventeen of them in one group, and a title of two lines beside it
- * (`docs/reference/playback.md` › "Cut in, in pieces, uncovered").
+ * (`docs/reference/playback.md` › "Cut in, bit by bit, uncovered").
  *
  * Nothing in it is animated: no entrance, no rhythm, no act. A spec sets those through
  * the panel, as a person would, and then reads the canvas. Every piece is one flat

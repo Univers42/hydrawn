@@ -105,6 +105,26 @@ Tab and the arrows are the menu's wherever the focus is — but typing in a fiel
 typing — and every other key is work on the board, so it shuts the menu and goes on to the board. What each key does
 is `toolMenu.ts`, pure. A key inside another dialog or menu is not looked at.
 
+## Enter: a label, or the next piece
+
+With something selected Enter edits its text or adds its label, as the oracle's does. With
+nothing selected that is nothing, and there it is ours: a drawing tool held, **Enter** begins
+the next piece of the scene and **Shift+Enter** one after a pause ([`pieces.md`](pieces.md)).
+The engine's listener decides it (`host/keys.ts`) and asks the page (`onNextPiece`), which
+knows the tools that draw. Not while a press is down, not for a held key, and never ahead of
+the Line tool's Enter, which ends its line.
+
+## Escape while a colour is being picked off the board
+
+Shift+S, I and Shift+G (`styleShortcut`, on the board alone) lay a sheet over the canvas that
+takes the next press (`EyeDropper.svelte`). Escape takes it away, on the same capture-phase
+handler and ahead of the picking above; so do another tool, a press on the chrome, a right
+click, and the window losing the focus. The keys stay with the board throughout: the sheet
+takes the press and not the focus. A touch screen has a Cancel button in the bar.
+
+**Alt+T** shows or hides the tracing pictures (`tracing.md`), on the same handler: on the board
+alone, by `code`, and only while the board holds one.
+
 ## The target-relative guard, and what it does not cover
 
 `insideDialog` and `insideOverlay` (`shortcuts.ts`) both ask the same question in two

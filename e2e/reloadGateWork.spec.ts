@@ -16,7 +16,7 @@ import {
   type SceneElement,
 } from "./board.ts";
 import { boardPanel, colourFilm, filmProgress, keptFilms, openDownload, pickFilm } from "./film.ts";
-import { behindNotice, comeBack, siteServes } from "./formats.ts";
+import { behindNotice, comeBack, NEWER, OURS, siteServes } from "./formats.ts";
 import {
   FILE_MICROPHONE,
   fakeMicrophone,
@@ -36,14 +36,14 @@ if (FILE_MICROPHONE) test.use({ launchOptions: { args: fakeMicrophoneArgs() } })
 
 /** The site gets ahead, and the person comes back to the tab. */
 async function fallBehind(page: Page): Promise<void> {
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await comeBack(page);
 }
 
 const reloadButton = (page: Page) => behindNotice(page).getByRole("button", { name: "Reload" });
 
 async function reload(page: Page): Promise<void> {
-  await siteServes(page, 1);
+  await siteServes(page, OURS);
   await Promise.all([page.waitForEvent("load"), reloadButton(page).click()]);
   await page.waitForFunction(() => window.__drawEngine !== undefined);
   await page.waitForLoadState("networkidle");

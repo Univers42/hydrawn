@@ -32,6 +32,10 @@
   import { loadFontFamily } from "./fonts.ts";
   import { takeFocus } from "./focusHandback.ts";
   import type { AnimateHost } from "./animateRows.ts";
+  import TracingToggle from "./TracingToggle.svelte";
+  import { TRACE_WORDS } from "./traceWords.ts";
+  import PieceButton from "./PieceButton.svelte";
+  import { PIECE_WORDS } from "./pieces.ts";
 
   let {
     summary,
@@ -103,6 +107,10 @@
     "arrow properties": "Arrow properties",
     "font family": "Font family",
     "text properties": "Text properties",
+    tracing: TRACE_WORDS.title,
+    "next piece": PIECE_WORDS.next,
+    "paused piece": PIECE_WORDS.nextAfterPause,
+    "piece pause": PIECE_WORDS.pauseName,
     animate: "Animate",
     scene: "Scene",
     duplicate: "Duplicate selection",
@@ -118,6 +126,10 @@
     "arrow properties": "arrow",
     "font family": "text",
     "text properties": "textSize",
+    tracing: "tracing",
+    "next piece": "nextPiece",
+    "paused piece": "nextPiecePaused",
+    "piece pause": "piecePause",
     animate: "motion",
     scene: "scene",
     duplicate: "copy",
@@ -173,6 +185,11 @@
       handBack?.();
       handBack = null;
     };
+  });
+
+  // A picture to trace over taken in hand from a popover is moved on the board beside it.
+  $effect(() => {
+    if (summary.tracing.adjusting) open = null;
   });
 
   function keepOnScreen(): void {
@@ -256,6 +273,10 @@
             onPreview={(id) => void previewFont(id)}
             compact
           />
+        {:else if item === "tracing"}
+          <TracingToggle tracing={summary.tracing} {run} />
+        {:else if item === "next piece" || item === "paused piece"}
+          <PieceButton afterPause={item === "paused piece"} />
         {:else if item === "duplicate"}
           <button
             type="button"
@@ -285,6 +306,7 @@
             aria-haspopup="dialog"
             aria-expanded={open === item}
             title={slotLabel[item]}
+            disabled={item === "piece pause" && !can.piecePause}
             onclick={(event) => togglePopover(item, event)}
           >
             <Icon name={slotIcon[item]} size={16} />
@@ -318,6 +340,8 @@
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "text properties"}
       <ShapeActionRows section="text" {summary} {can} {engine} {onApply} {onPreview} {run} />
+    {:else if open === "piece pause"}
+      <ShapeActionRows section="pieces" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "animate"}
       <ShapeActionRows
         section="animate"
@@ -394,6 +418,10 @@
 
   .tool:hover {
     background: var(--bg-hover);
+  }
+
+  .tool:disabled {
+    opacity: 0.35;
   }
 
   .tool.on {

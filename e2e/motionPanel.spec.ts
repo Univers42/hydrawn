@@ -156,7 +156,7 @@ test("Build is a way to enter, and twelve ways sit on four lines without the pan
     "Grow",
     "Scratch",
     "Cut in",
-    "In pieces",
+    "Bit by bit",
     "Uncover",
   ]);
   await wayChoice(enter, "Build").click();

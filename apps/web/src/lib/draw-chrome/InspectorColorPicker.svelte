@@ -4,10 +4,12 @@
   import Icon from "./Icon.svelte";
   import { takeFocus } from "./focusHandback.ts";
   import { INK_SHOWN } from "./ink.ts";
+  import { BOARD_ASKS, type BoardAsks } from "./boardAsks.ts";
   import {
     COLOR_HOTKEYS,
     COLOR_LABELS,
     ELEMENT_PALETTE,
+    EYE_DROP_WORDS,
     colorNameAndShade,
     defaultShade,
     initialSection,
@@ -23,7 +25,9 @@
    * A colour row: five top picks, a divider, and the current colour, which opens
    * Excalidraw's picker (`components/ColorPicker/*.tsx@1118751f`) — most used custom
    * colours, the fifteen-colour grid at the active shade, the shades of the current
-   * colour, a hex field and, where the browser has one, an eyedropper.
+   * colour, a hex field and an eyedropper, which reads the board on every browser
+   * (`eyeDropper.ts`). The button picks for the row it is in: the line's in the line's
+   * picker, the fill's in the fill's.
    *
    * `value` is `null` for a mixed selection: nothing is marked as current, and the
    * trigger shows a slash instead of a colour.
@@ -89,8 +93,8 @@
   let handBack: (() => void) | null = null;
 
   const current = $derived(colorNameAndShade(value));
-  /** The native eyedropper, where there is one (Chromium). See `docs/reference/console.md`. */
-  const canEyeDrop = typeof window !== "undefined" && "EyeDropper" in window;
+  /** Whoever holds the board picks a colour off it: the picker is over what is picked. */
+  const asks = getContext<BoardAsks | undefined>(BOARD_ASKS);
 
   /** Set up each time the picker opens, as the oracle's `Picker` mounts afresh. */
   $effect(() => {
@@ -153,17 +157,12 @@
     onToggle(false);
   }
 
+  /** The picker goes first: it hands the keys back, and then the board is all there is. */
   async function eyeDrop(): Promise<void> {
-    if (!canEyeDrop) return;
-    const Dropper = (
-      window as unknown as { EyeDropper: new () => { open(): Promise<{ sRGBHex: string }> } }
-    ).EyeDropper;
-    try {
-      const { sRGBHex } = await new Dropper().open();
-      pick(sRGBHex.toLowerCase());
-    } catch {
-      // Dismissed with Escape: nothing was picked.
-    }
+    if (!asks) return;
+    close();
+    await tick();
+    asks.pickColour(kind);
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -342,12 +341,12 @@
           hexError = null;
         }}
       />
-      {#if canEyeDrop}
+      {#if asks}
         <button
           type="button"
           class="dropper"
-          aria-label="Pick color from canvas"
-          title="Pick color from canvas — I"
+          aria-label={EYE_DROP_WORDS.pick}
+          title={`${EYE_DROP_WORDS.pick} — I`}
           onmousedown={holdFocus}
           onclick={() => void eyeDrop()}
         >
@@ -529,6 +528,20 @@
     background: transparent;
     color: var(--fg-strong);
     cursor: pointer;
+  }
+
+  /* Under a finger it is as large as the field it is in: on a tablet and a phone this
+     button is the only way to pick a colour off the board. */
+  @media (pointer: coarse) {
+    .hex {
+      height: 40px;
+      padding-right: 0;
+    }
+
+    .dropper {
+      width: 44px;
+      height: 38px;
+    }
   }
 
   .dropper:hover {

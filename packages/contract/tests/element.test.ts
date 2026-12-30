@@ -1089,6 +1089,53 @@ describe("patchElementsSchema", () => {
   });
 });
 
+describe("the piece a thing is in, and the pause before it", () => {
+  it("carries both through, with and without the rest of an entrance", () => {
+    // Stripped, every piece of a scene is gone after a reload and its pauses with them
+    // (`docs/reference/pieces.md`).
+    for (const enter of [
+      { at: 2.250131 },
+      { at: 3.000001, wait: 1000 },
+      { kind: "cut", at: -4, wait: contract.MAX_WAIT_MS },
+      { wait: 0 },
+    ]) {
+      expect(drawElementSchema.parse({ ...element(), enter }).enter).toEqual(enter);
+    }
+    expect(drawElementSchema.parse({ ...element(), enter: { kind: "pop" } }).enter).toEqual({
+      kind: "pop",
+    });
+  });
+
+  it("refuses a key that is no number and a pause out of range", () => {
+    for (const enter of [
+      { at: "2" },
+      { at: Number.NaN },
+      { at: Number.POSITIVE_INFINITY },
+      { wait: -1 },
+      { wait: 10.5 },
+      { wait: contract.MAX_WAIT_MS + 1 },
+    ]) {
+      expect(
+        drawElementSchema.safeParse({ ...element(), enter }).success,
+        JSON.stringify(enter),
+      ).toBe(false);
+    }
+  });
+});
+
+describe("a tracing picture", () => {
+  it("keeps what makes a picture a tracing picture, and adds nothing to one that is not", () => {
+    // Stripped, what comes back from a save is an ordinary picture: it plays, it is in every
+    // export, and it is in her video (`docs/reference/tracing.md`).
+    const image = element({ type: "image", locked: true, opacity: 30 });
+    const parsed = drawElementSchema.safeParse({ ...image, underlay: true });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.underlay).toBe(true);
+    expect(drawElementSchema.parse(image)).not.toHaveProperty("underlay");
+    expect(drawElementSchema.safeParse({ ...image, underlay: "yes" }).success).toBe(false);
+  });
+});
+
 describe("a stroke carries its own width: how hard the pen pressed at each point", () => {
   const stroke = element({
     type: "freedraw",

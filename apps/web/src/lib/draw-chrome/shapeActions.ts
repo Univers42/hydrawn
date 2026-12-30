@@ -180,6 +180,22 @@ export interface ShapeActions {
   motionTogether: boolean;
   /** The Scene section: the selection is frames and nothing else (`selectionStyle().scene`). */
   scene: boolean;
+  /**
+   * The tracing picture's rows beside the pen's: a drawing tool is held, nothing is
+   * selected, and the scene she draws in has one (`selectionStyle().tracing`). Ours.
+   */
+  tracing: boolean;
+  /**
+   * The next piece's buttons: a drawing tool is held, nothing is selected, and there is a
+   * scene to draw in whose things come in (`selectionStyle().pieces`). Ours, as are the
+   * two under it.
+   */
+  nextPiece: boolean;
+  /** The pause before the piece she is on can be set: the scene has been cut in pieces. Its
+   *  button is there with the other two, waiting, so that nothing moves under a finger. */
+  piecePause: boolean;
+  /** Which piece the selection is in: a scene that has pieces, and only one of them. */
+  pieceOf: boolean;
 }
 
 /**
@@ -236,7 +252,22 @@ export interface SelectionFacts {
   wholeGroup?: boolean;
   /** The selection's timing as scenes, or null unless it is frames alone. */
   scene?: object | null;
+  /** The tracing pictures: `picture` is the one of the scene she draws in. */
+  tracing?: { picture: object | null } | null;
+  /** The pieces of the scene it is in, or of the one she draws in. */
+  pieces?: {
+    scene: string | null;
+    cut: boolean;
+    count: number;
+    current: number | null;
+    wait: number | null;
+    atOnce: boolean;
+  };
 }
+
+/** Whether there is a scene here and things come into it, one piece after another. */
+const takesPieces = (pieces: { scene: string | null; atOnce: boolean }): boolean =>
+  pieces.scene !== null && !pieces.atOnce;
 
 export function getShapeActions(
   activeTool: DrawTool,
@@ -262,6 +293,9 @@ export function getShapeActions(
   // and the one way all of it moves.
   const animate = (selection.enter ?? null) !== null;
   const moving = (selection.enter?.motion ?? null) !== null;
+  const pieces = selection.pieces ?? null;
+  const nextPiece =
+    isDrawingTool(activeTool) && !hasSelection && pieces !== null && takesPieces(pieces);
 
   return {
     visible,
@@ -309,5 +343,10 @@ export function getShapeActions(
     motionAmount: moving,
     motionTogether: moving && selection.wholeGroup === true,
     scene: (selection.scene ?? null) !== null,
+    tracing:
+      isDrawingTool(activeTool) && !hasSelection && (selection.tracing?.picture ?? null) !== null,
+    nextPiece,
+    piecePause: nextPiece && (pieces.count > 1 || pieces.wait !== null),
+    pieceOf: animate && pieces !== null && pieces.cut && pieces.current !== null,
   };
 }

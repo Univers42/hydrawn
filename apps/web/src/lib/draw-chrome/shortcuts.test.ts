@@ -78,7 +78,9 @@ describe("style shortcuts", () => {
   it("opens no picker for a row that is not showing", () => {
     const arrow = { ...selection, backgroundRow: false };
     expect(styleShortcut(key({ key: "g" }), arrow)).toBeNull();
-    expect(styleShortcut(key({ key: "S", shiftKey: true }), selection)).toBeNull();
+    // With Shift it is not the picker's key: it picks a colour off the board instead
+    // (`App.tsx@1118751f:5961-5963`), and asks for no row.
+    expect(styleShortcut(key({ key: "S", shiftKey: true }), selection)).toBe("pickStroke");
   });
 });
 

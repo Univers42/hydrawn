@@ -99,6 +99,8 @@ describe("menuElementFromSelection", () => {
     const image = el({ id: "i", type: "image" });
     expect(menuElementFromSelection([image], false, false)?.vectorizeId).toBe("i");
     expect(menuElementFromSelection([image], true, false)?.vectorizeId).toBeNull();
+    // One to trace over, in hand, is no element to duplicate or unlock.
+    expect(menuElementFromSelection([{ ...image, underlay: true }], false, false)).toBeNull();
     expect(
       menuElementFromSelection([image, el({ id: "r", type: "rectangle" })], false, false)
         ?.vectorizeId,
@@ -142,6 +144,23 @@ describe("menuElementFromSelection", () => {
       true,
     );
     expect(info).toMatchObject({ linear: null, multi: true, grouped: true });
+  });
+});
+
+describe("Trace over this picture", () => {
+  const image = el({ id: "i", type: "image" });
+
+  it("is offered on one picture, a locked one too", () => {
+    // Faint and locked is how a board was set up to trace before there was a word for it.
+    expect(menuElementFromSelection([image], false, false)?.traceId).toBe("i");
+    expect(menuElementFromSelection([image], true, false)?.traceId).toBe("i");
+  });
+
+  it("is not offered on several, nor on anything else", () => {
+    expect(menuElementFromSelection([image, image], false, false)?.traceId).toBeNull();
+    expect(
+      menuElementFromSelection([el({ id: "r", type: "rectangle" })], false, false)?.traceId,
+    ).toBeNull();
   });
 });
 

@@ -277,17 +277,18 @@ export const ENTER_KIND_OPTIONS: Array<{ label: string; value: EnterKind }> = [
   { label: "Slide", value: "slide" },
   { label: "Grow", value: "grow" },
   { label: "Scratch", value: "scratch" },
-  // The three a cut-out film is made of (`docs/reference/playback.md` › "Cut in, in
-  // pieces, uncovered"): the engine's `cut`, `pieces` and `wipe`.
+  // The three a cut-out film is made of (`docs/reference/playback.md` › "Cut in, bit by
+  // bit, uncovered"): the engine's `cut`, `pieces` and `wipe`. Not "In pieces", which is
+  // what a scene is cut in (`pieces.ts`).
   { label: "Cut in", value: "cut" },
-  { label: "In pieces", value: "pieces" },
+  { label: "Bit by bit", value: "pieces" },
   { label: "Uncover", value: "wipe" },
 ];
 
 /** The French for the entrances named since the app was to speak it (2026-12-29). */
 export const ENTER_KIND_FR: Pick<Record<EnterKind, string>, "cut" | "pieces" | "wipe"> = {
   cut: "D’un coup",
-  pieces: "En morceaux",
+  pieces: "Petit à petit",
   wipe: "Dévoiler",
 };
 
@@ -299,7 +300,7 @@ export const ENTER_KIND_FR: Pick<Record<EnterKind, string>, "cut" | "pieces" | "
 export const ANIMATE_COLUMNS = 4;
 
 /**
- * And for the entrances, three: "Scratch" is seven letters and "In pieces" nine, and
+ * And for the entrances, three: "Scratch" is seven letters and "Bit by bit" ten, and
  * wider than a quarter of the panel. Twelve entrances are four full lines of three.
  */
 export const ENTER_COLUMNS = 3;
@@ -325,7 +326,7 @@ export function enterStart(withPrevious: boolean | null): EnterStart | null {
 
 // --- A cut-out film: uncovered from a side, gone again, and a scene on a beat ------------
 //
-// The rows of `docs/reference/playback.md` › "Cut in, in pieces, uncovered", "The rhythm"
+// The rows of `docs/reference/playback.md` › "Cut in, bit by bit, uncovered", "The rhythm"
 // and "Things that leave". A fresh design (2026-12-29): no oracle. Every word of them is
 // here, in English and — beside it, since the app is to speak both — in French; the
 // components read the English today and write no sentence of their own.
@@ -334,7 +335,7 @@ export function enterStart(withPrevious: boolean | null): EnterStart | null {
 export interface CutOutWords {
   from: { label: string; aria: string };
   stays: { label: string; aria: string; seconds: string; unit: string; hint: string };
-  /** Said under the Enter row of a thing that comes in pieces. */
+  /** Said under the Enter row of a thing that comes bit by bit. */
   pieces: string;
   rhythm: { label: string; aria: string };
   step: { label: string; aria: string; says: (pictures: number, ms: number) => string };

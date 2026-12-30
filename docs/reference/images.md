@@ -197,6 +197,11 @@ two things that trace any other picture take an SVG's paths as they are: **Draw*
   limit the SVG is traced as any picture is, and _Use its own shapes_ is not offered.
   **Not covered: showing it.** An SVG of that kind stops the browser's own `<img>`.
 
+## A picture to draw over
+
+One word on an image, `underlay`, makes it a tracing picture: faint, never picked, and in no
+play and no export. All of it is in [`tracing.md`](tracing.md).
+
 ## Rendering
 
 **IMPLEMENTATION DETAIL** — decoded `<img>`s are cached by element id in `wasm/paint.rs`,

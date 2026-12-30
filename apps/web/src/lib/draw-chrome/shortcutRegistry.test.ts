@@ -242,6 +242,22 @@ describe("tool lock, edit text, and the shape switch", () => {
     expect(calls).toEqual(["editSelectedText"]);
   });
 
+  it("Enter and Shift+Enter begin the next piece where there is nothing to edit", () => {
+    const asked: boolean[] = [];
+    const callbacks = { onNextPiece: (afterPause: boolean) => asked.push(afterPause) > 0 };
+    for (const id of ["editor.nextPiece", "editor.nextPieceAfterPause"]) {
+      const { engine } = recording();
+      const chord = keyEvent(entry(id).chords[0]!);
+      expect(dispatchKeyDown(session(engine, { callbacks }), chord), id).toBe("prevent");
+    }
+    expect(asked).toEqual([false, true]);
+    // With a shape selected Enter is its label's, as `tool.editText` says.
+    const { engine, calls } = recording(["shape"]);
+    dispatchKeyDown(session(engine, { callbacks }), keyEvent(entry("tool.editText").chords[0]!));
+    expect(calls).toEqual(["editSelectedText"]);
+    expect(asked).toHaveLength(2);
+  });
+
   it("Tab opens the switch, Shift+Tab steps it back once open (`toolBar.convertElementType`)", () => {
     const [tab, shiftTab] = entry("tool.shapeSwitch").chords;
     expect(switchKey(parseChord(tab!), { open: false, switchable: true, onBoard: true })).toBe(
@@ -515,6 +531,53 @@ describe("style chords (owned by the chrome, ahead of the engine)", () => {
     );
   });
 
+  it("Shift+S picks the line colour off the board, I and Shift+G the fill, with any tool", () => {
+    // As the oracle's (`App.tsx@1118751f:5961-5971`): the pen held and nothing selected is
+    // the case it is for, and there S and G alone say nothing.
+    for (const context of [
+      selection,
+      { ...selection, selected: 0, tool: "freedraw" },
+      { ...selection, selected: 0, tool: "select" },
+    ]) {
+      for (const chord of entry("editor.pickStroke").chords) {
+        expect(styleShortcut(parseChord(chord), context), chord).toBe("pickStroke");
+      }
+      for (const chord of entry("editor.pickBackground").chords) {
+        // A bare letter is typed small.
+        const typed = parseChord(chord);
+        expect(
+          styleShortcut(
+            typed.shiftKey ? typed : { ...typed, key: typed.key.toLowerCase() },
+            context,
+          ),
+          chord,
+        ).toBe("pickBackground");
+      }
+    }
+    const shiftS = parseChord("Shift+S");
+    for (const target of ["field", "textEditor", "overlay"] as const) {
+      expect(styleShortcut(shiftS, { ...selection, target }), target).toBeNull();
+    }
+    // Snap to objects is Alt+S and stays it, with Shift too.
+    expect(styleShortcut({ ...shiftS, altKey: true }, selection)).toBeNull();
+  });
+
+  it("Alt+T shows or hides the tracing pictures, and is nobody's with none", () => {
+    const chord = parseChord(entry("view.tracing").chords[0]!);
+    const pen = { ...selection, selected: 0, tool: "freedraw" };
+    expect(styleShortcut(chord, { ...pen, tracing: true })).toBe("toggleTracing");
+    // What a Mac types with it.
+    expect(styleShortcut({ ...chord, key: "†" }, { ...pen, tracing: true })).toBe("toggleTracing");
+    expect(styleShortcut(chord, { ...pen, tracing: false })).toBeNull();
+    expect(styleShortcut(chord, { ...pen, tracing: true, target: "field" })).toBeNull();
+    // The letter alone is the text tool's.
+    expect(styleShortcut({ ...chord, altKey: false }, { ...pen, tracing: true })).toBeNull();
+    // And the engine makes nothing of the chord, so none of its own is taken.
+    const { engine, calls } = recording([], false);
+    expect(dispatchKeyDown(session(engine), keyEvent("Alt+T"))).toBe("pass");
+    expect(calls).toEqual([]);
+  });
+
   it("Ctrl/Cmd+Shift+< steps the font size down, +Shift+> steps it up", () => {
     expect(styleShortcut(parseChord(entry("editor.decreaseFontSize").chords[0]!), selection)).toBe(
       "fontSizeDown",
@@ -699,6 +762,10 @@ describe("the command palette prints this registry's own text", () => {
     openExport: () => {},
     openTemplates: () => {},
     openVideo: () => {},
+    traceOver: () => {},
+    toggleTracing: () => {},
+    pickColour: () => {},
+    nextPiece: () => {},
     openMermaid: () => {},
     openAi: () => {},
     enterPresent: () => {},
@@ -720,6 +787,16 @@ describe("the command palette prints this registry's own text", () => {
     vectorize: () => {},
   };
   const commands = buildCommands(host);
+
+  it("picking a colour and hiding the tracing pictures print their own keys", () => {
+    const printed = (id: string): string | undefined => commands.find((c) => c.id === id)?.shortcut;
+    expect(printed("board:pick:stroke")).toBe(shortcutFor("editor.pickStroke"));
+    expect(printed("board:pick:background")).toBe(shortcutFor("editor.pickBackground"));
+    expect(printed("view:tracing")).toBe(shortcutFor("view.tracing"));
+    // And no command to hide what there is none of.
+    const none = buildCommands({ ...host, toggleTracing: null });
+    expect(none.some((c) => c.id === "view:tracing")).toBe(false);
+  });
 
   it("every element and editor command with a registry entry prints that entry's text", () => {
     const printed = commands.filter((c) => /^(element|editor):/.test(c.id));

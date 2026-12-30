@@ -1190,7 +1190,7 @@ describe("realtimeClient keeping everyone up to date", () => {
     channel.sendStored(EVERYONE);
     await tick();
     expect(socket.messages().find((msg) => msg.type === "stored")).toMatchObject({ to: "*" });
-    channel.handleMessage({ type: "stored", clientId: "ben", to: EVERYONE });
+    channel.handleMessage({ type: "stored", clientId: "ben", to: EVERYONE, format: FORMAT });
     expect(heard).toEqual(["ben"]);
     channel.disconnect();
   });
