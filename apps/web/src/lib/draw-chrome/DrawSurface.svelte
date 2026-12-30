@@ -201,6 +201,7 @@
   import { downloadBlob } from "./download.ts";
   import DrawToolbar from "./DrawToolbar.svelte";
   import { getBoardHost } from "../board/host.ts";
+  import { feature, troubleWith, type Trouble } from "../host/feature.ts";
   import GitHubLink from "./GitHubLink.svelte";
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
@@ -429,7 +430,8 @@
    */
   let touched = $state(false);
   /** The project's page, when the host is Hydrawn itself: `board/host.ts`. */
-  const { projectHref } = getBoardHost();
+  const boardHost = getBoardHost();
+  const { projectHref } = boardHost;
   let toolLocked = $state(false);
 
   /**
@@ -779,6 +781,9 @@
   /** The connected AI's cursor, where it last changed something (`ai/aiPointer.ts`). */
   let aiCursor = $state<PeerCursor | null>(null);
   let aiPointer: AiPointer | null = null;
+  const aiHost = feature(() => import("../ai/aiHost.ts"), "startAiHost");
+  /** Why the dialog has no link to turn on, or no switch that turns: it says so. */
+  let aiTrouble = $state.raw<Trouble | null>(null);
   /** What the AI is to the room, after this person's own id (`guestId`). */
   const AI_GUEST = "ai";
   /**
@@ -806,13 +811,23 @@
     },
     gesturing: () => dragging || textEdit !== null,
     beforeReveal: measureRoom,
-    mermaidToElements,
+    // The AI is told by the error, and the person by the board.
+    mermaidToElements: async (code: string) => {
+      try {
+        return await mermaidToElements(code);
+      } catch (error) {
+        const trouble = await troubleWith(error);
+        if (!trouble.reload) throw error;
+        offerReload(trouble);
+        throw new Error(trouble.said, { cause: error });
+      }
+    },
   };
 
   /** The AI's cursor: shown here beside the room's, and to the room as a collaborator. */
   async function aiPointerNow(): Promise<AiPointer> {
     if (aiPointer) return aiPointer;
-    const { AiPointer } = await import("../ai/aiHost.ts");
+    const { AiPointer } = await aiHost();
     aiPointer ??= new AiPointer(AI_GUEST, (cursor) => {
       // Drawn by the component that draws everyone's, as one more of them.
       aiCursor = cursor ? { ...cursor, pointed: true, lastActive: Date.now() } : null;
@@ -827,7 +842,7 @@
    * person's switch, kept per browser; nothing is registered until it is on.
    */
   async function setWebTools(on: boolean): Promise<void> {
-    const host = await import("../ai/aiHost.ts");
+    const host = await aiHost();
     const manager = host.toolManagerOf(window);
     if (!manager) return;
     // One switch for the page's life, and whose turn it is settled inside it
@@ -859,13 +874,29 @@
     } catch {
       // Private browsing: nothing was kept, and the switch starts off.
     }
-    if (readWebToolsPreference(storage)) void setWebTools(true);
+    // Nobody pressed anything: the switch reads Off, which it is, and pressing it says why.
+    if (readWebToolsPreference(storage)) setWebTools(true).catch(console.error);
   }
 
-  async function openAiConnect(): Promise<void> {
+  /** `step`, taken in the dialog, which says it when it fails. */
+  async function inAiDialog(step: Promise<void>): Promise<void> {
+    aiTrouble = null;
+    try {
+      await step;
+    } catch (error) {
+      aiTrouble = await troubleWith(error);
+      if (!aiTrouble.reload) console.error(error);
+    }
+  }
+
+  function openAiConnect(): void {
     showAiConnect = true;
+    void inAiDialog(startAi());
+  }
+
+  async function startAi(): Promise<void> {
     if (aiLink) return;
-    const { startAiHost } = await import("../ai/aiHost.ts");
+    const { startAiHost } = await aiHost();
     const pointer = await aiPointerNow();
     if (aiLink) return;
     aiLink = startAiHost({
@@ -1641,6 +1672,11 @@
     imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
   }
 
+  /** A part of the app is gone from the site: said on the board, with the way to have it. */
+  function offerReload({ said, reload }: Trouble): void {
+    notify(said, reload === null ? undefined : { label: reload, run: boardHost.reload });
+  }
+
   /** A show begins with nothing said over it: what was said was about drawing. */
   function clearNotice(): void {
     clearTimeout(imageNoticeTimer);
@@ -1976,15 +2012,18 @@
    * left where it is, as the oracle's paste does (`App.tsx@1118751f:4686-4708`). A definition
    * that does not convert is pasted as the text it is: the oracle warns and falls through to
    * the same `addTextFromPaste` any other text reaches (`App.tsx@1118751f:4704-4708`), where
-   * this used to re-paste the engine's internal buffer instead — never the definition.
+   * this used to re-paste the engine's internal buffer instead — never the definition. Said
+   * only when it is the converter that is gone from the site: nothing is wrong with the text.
    */
   async function pasteMermaid(target: DrawEngine, text: string): Promise<void> {
     const at = lastPointer ?? viewportCentre();
     const world = target.screenToWorld(at.x, at.y);
     try {
       target.insertJson(sceneJson(await mermaidToElements(text)), world);
-    } catch {
+    } catch (error) {
       if (!target.pasteText(text, world)) target.pasteJson(null, world);
+      const trouble = await troubleWith(error);
+      if (trouble.reload) offerReload(trouble);
     }
   }
 
@@ -4541,7 +4580,7 @@
             onOpenVideo={() => (showVideo = true)}
             onTraceOver={() => traceOver(null)}
             onOpenShare={collaboration ? openShare : undefined}
-            onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
+            onOpenAiConnect={aiConnectOffered ? openAiConnect : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
             onOpenPath={openPath}
@@ -5265,7 +5304,8 @@
         if (aiLink) aiCode = aiLink.newCode();
       }}
       {aiWebTools}
-      onAiWebTools={(on) => void setWebTools(on)}
+      {aiTrouble}
+      onAiWebTools={(on) => void inAiDialog(setWebTools(on))}
       bind:showShortcuts
       bind:showClear
       bind:showPalette

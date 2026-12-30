@@ -1,6 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
-import { DRAWING_URL, drawingReady, openApp } from "./drawing.ts";
+import { sceneElements } from "../board.ts";
+import { DRAWING_URL, drawingReady, drawRectangle, openApp } from "./drawing.ts";
 
 /**
  * A page that is there before its files are: for a few seconds after a release the site
@@ -288,8 +289,157 @@ test("a page that breaks for another reason says so in words, and offers to load
   expect(loads(), "and it does not load itself again").toBe(1);
 });
 
+/**
+ * What a board fetches only when it is asked for: the AI link, the Mermaid parser, a story.
+ * In a tab left open across a release those files are gone, and the site answers with the
+ * page. The board is up and somebody is drawing on it: nothing reloads by itself, and the
+ * person is told where they pressed.
+ *
+ * On the built site, where a browser may keep a miss: `scripts/check-missed-files.mjs`.
+ */
+const AI_HOST = /\/ai\/aiHost\.ts(\?.*)?$/;
+const MERMAID = /excalidraw_mermaid-to-excalidraw\.js(\?.*)?$/;
+const STORY = /\/worldTour\.osidraw\.json(\?.*)?$/;
+const NEW_VERSION = "A new version of the app is out. Reload the page to use this.";
+const FLOW = "flowchart TD\n A-->B";
+
+const aiDialog = (page: Page): Locator => page.getByRole("dialog", { name: "Connect your AI" });
+const mermaidDialog = (page: Page): Locator =>
+  page.getByRole("dialog", { name: "Mermaid to diagram" });
+
+async function choose(page: Page, item: string | RegExp): Promise<void> {
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+/** `text` pasted on the board, as the browser hands it over. */
+async function paste(page: Page, text: string): Promise<void> {
+  await page
+    .locator("canvas")
+    .first()
+    .evaluate((canvas, pasted) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", pasted);
+      const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      // Firefox gives an event made by a page an empty one, whatever it is made with.
+      Object.defineProperty(event, "clipboardData", { value: data });
+      canvas.dispatchEvent(event);
+    }, text);
+}
+
+test("the AI link whose file is gone says so in its dialog, and opens once it is back", async ({
+  page,
+}) => {
+  await openApp(page);
+  const loaded = loadsOf(page);
+  await page.route(AI_HOST, (route) => route.fulfill(THE_PAGE));
+  await choose(page, /^Connect your AI/);
+  await expect(aiDialog(page).getByRole("alert")).toContainText(NEW_VERSION);
+  await expect(aiDialog(page).getByRole("button", { name: "Reload" })).toBeEnabled();
+  await expect(aiDialog(page).getByRole("button", { name: "Turn on" })).toBeDisabled();
+
+  await page.unroute(AI_HOST);
+  await page.keyboard.press("Escape");
+  await choose(page, /^Connect your AI/);
+  await expect(aiDialog(page).getByRole("button", { name: "Turn on" })).toBeEnabled();
+  await expect(aiDialog(page).getByRole("alert")).toHaveCount(0);
+  expect(loaded(), "and nothing was loaded again").toBe(0);
+});
+
+test("so does Mermaid to diagram, which converts at the next try", async ({ page }) => {
+  await openApp(page);
+  const loaded = loadsOf(page);
+  await page.route(MERMAID, (route) => route.fulfill(THE_PAGE));
+  await choose(page, /^Mermaid to diagram/);
+  const dialog = mermaidDialog(page);
+  await expect(dialog.getByRole("alert")).toContainText(NEW_VERSION);
+  await expect(dialog.getByRole("alert")).not.toContainText("module");
+  await expect(dialog.getByRole("button", { name: "Reload" })).toBeEnabled();
+
+  await page.unroute(MERMAID);
+  await dialog.getByRole("textbox").fill(FLOW);
+  await expect(dialog.getByRole("button", { name: /^Insert/ })).toBeEnabled({ timeout: 20_000 });
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(loaded(), "and nothing was loaded again").toBe(0);
+});
+
+test("a pasted diagram goes in as its text, and the board says why", async ({ page }) => {
+  await openApp(page);
+  const loaded = loadsOf(page);
+  await page.route(MERMAID, (route) => route.fulfill(THE_PAGE));
+  await paste(page, FLOW);
+  const notice = page.getByRole("status").filter({ hasText: NEW_VERSION });
+  await expect(notice.getByRole("button", { name: "Reload" })).toBeVisible();
+  const placed = await sceneElements(page);
+  expect(placed.map(({ type }) => type)).toEqual(["text", "text"]);
+  expect(
+    placed.map(({ text }) => text?.trim()),
+    "a line each, as any text",
+  ).toEqual(FLOW.split("\n").map((line) => line.trim()));
+  expect(loaded()).toBe(0);
+});
+
+test("a story whose file is gone says so beside it, and opens at the next press", async ({
+  page,
+}) => {
+  await page.goto("/gallery");
+  const stories = page.getByRole("region", { name: "Stories" });
+  const story = stories.getByRole("button", { name: /Mia & Pip go around the world/ });
+  const loaded = loadsOf(page);
+  await page.route(STORY, (route) => route.fulfill(THE_PAGE));
+  await story.click();
+  await expect(stories.getByRole("alert")).toContainText(NEW_VERSION);
+  await expect(stories.getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.unroute(STORY);
+  await story.click();
+  await expect(page).toHaveURL(DRAWING_URL);
+  await drawingReady(page);
+  expect(loaded(), "and nothing was loaded again").toBe(0);
+});
+
+test("its Reload loads the page again, with what was drawn a moment before", async ({ page }) => {
+  const { board } = await openApp(page);
+  await page.route(AI_HOST, (route) => route.fulfill(THE_PAGE));
+  await choose(page, /^Connect your AI/);
+  await expect(aiDialog(page).getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await drawRectangle(board);
+  await choose(page, /^Connect your AI/);
+  const loaded = loadsOf(page);
+  await aiDialog(page).getByRole("button", { name: "Reload" }).click();
+  await expect.poll(loaded).toBe(1);
+  await drawingReady(page);
+  await expect
+    .poll(async () => (await sceneElements(page)).map((element) => element.type))
+    .toEqual(["rectangle"]);
+});
+
+// With no network nothing is known of a new version, and a reload would leave no board.
+test("with the site out of reach nothing is said of a new version", async ({ page, context }) => {
+  await openApp(page);
+  await context.setOffline(true);
+  await choose(page, /^Connect your AI/);
+  await expect(aiDialog(page).getByRole("alert")).toContainText("could not load");
+  await expect(aiDialog(page).getByText(NEW_VERSION)).toHaveCount(0);
+  await expect(aiDialog(page).getByRole("button", { name: "Reload" })).toHaveCount(0);
+  await context.setOffline(false);
+  await page.keyboard.press("Escape");
+  await choose(page, /^Connect your AI/);
+  await expect(aiDialog(page).getByRole("button", { name: "Turn on" })).toBeEnabled();
+});
+
 test.describe("in a French browser", () => {
   test.use({ locale: "fr-FR" });
+
+  test("a feature that is gone says so in French", async ({ page }) => {
+    await openApp(page);
+    await page.route(AI_HOST, (route) => route.fulfill(THE_PAGE));
+    await choose(page, /^Connect your AI/);
+    await expect(aiDialog(page).getByRole("alert")).toContainText(
+      "Une nouvelle version de l'application est sortie. Rechargez la page pour utiliser cette fonction.",
+    );
+    await expect(aiDialog(page).getByRole("button", { name: "Recharger" })).toBeVisible();
+  });
 
   test("a page that broke is in French, all of it", async ({ page }) => {
     await page.route(ITS_OWN, (route) => route.fulfill(broken));

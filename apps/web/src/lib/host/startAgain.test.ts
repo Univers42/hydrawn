@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { MISSING_FILE, isMissingFile, saidOf, startAgainIfMissing } from "./startAgain.ts";
+import {
+  MISSING_FILE,
+  isMissingFile,
+  reloadAfresh,
+  saidOf,
+  startAgainIfMissing,
+} from "./startAgain.ts";
 
 /** What each browser throws when it is handed a page where it asked for a module. */
 const SAID = {
@@ -121,6 +127,19 @@ describe("looking for it again", () => {
     expect(await startAgainIfMissing(missing(), {})).toBeNull();
     expect(await startAgainIfMissing(missing(), undefined)).toBeNull();
     expect(await startAgainIfMissing(missing(), { hydrawnStartAgain: () => "" })).toBeNull();
+  });
+});
+
+describe("Reload, where a part of the app was missed", () => {
+  // A plain reload hands WebKit the page it was given in the file's place.
+  it("asks for the files afresh where the page can, and reloads where it cannot", () => {
+    const world = { hydrawnReload: vi.fn(), location: { href: "", reload: vi.fn() } };
+    reloadAfresh(world);
+    expect(world.hydrawnReload).toHaveBeenCalledTimes(1);
+    expect(world.location.reload).not.toHaveBeenCalled();
+    // The board in a host's page (`mountBoard`), whose page is not `app.html`.
+    reloadAfresh({ location: world.location });
+    expect(world.location.reload).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -13,6 +13,7 @@
   import DrawPublicShareModal from "./DrawPublicShareModal.svelte";
   import DrawAiConnectModal from "./DrawAiConnectModal.svelte";
   import type { AiLinkState } from "../ai/aiLink.ts";
+  import type { Trouble } from "../host/feature.ts";
   import DrawShortcutsDialog from "./DrawShortcutsDialog.svelte";
   import DrawCommandPalette from "./DrawCommandPalette.svelte";
   import DrawContextMenu from "./DrawContextMenu.svelte";
@@ -47,6 +48,7 @@
     showAiConnect = $bindable(false),
     aiLink = { status: "off" },
     aiCode = "",
+    aiTrouble = null,
     onAiTurnOn = () => {},
     onAiTurnOff = () => {},
     onAiAllow = () => {},
@@ -109,6 +111,8 @@
     showAiConnect?: boolean;
     aiLink?: AiLinkState;
     aiCode?: string;
+    /** Why what the dialog turns on did not come, when it did not. */
+    aiTrouble?: Trouble | null;
     onAiTurnOn?: () => void;
     onAiTurnOff?: () => void;
     onAiAllow?: () => void;
@@ -233,6 +237,7 @@
   <DrawAiConnectModal
     link={aiLink}
     code={aiCode}
+    trouble={aiTrouble}
     onTurnOn={onAiTurnOn}
     onTurnOff={onAiTurnOff}
     onAllow={onAiAllow}

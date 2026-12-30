@@ -19,6 +19,7 @@
   import DrawSurface from "../draw-chrome/DrawSurface.svelte";
   import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
   import { saveLine } from "../draw-chrome/status.ts";
+  import { reloadAfresh } from "../host/startAgain.ts";
   import type { ReloadGate } from "../reloadGate.ts";
   import { drawingSecret } from "../sharing/secret.ts";
   import { createShareSession } from "../sharing/shareSession.ts";
@@ -31,6 +32,7 @@
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
   import { LastVoice } from "./lastVoice.ts";
+  import { reloadLine } from "./reloadLine.ts";
   import ReloadNotice from "./ReloadNotice.svelte";
 
   /**
@@ -118,6 +120,7 @@
     get aiGuideHref() {
       return aiGuideHref;
     },
+    reload: reloadKept,
   });
 
   /** The longest Reload waits for the last save, in a tab that is behind the site. */
@@ -451,11 +454,37 @@
 
   onMount(() => gate?.onBehind(stopEditing));
 
+  /** Reload was pressed over the board, and not yet on the notice. */
+  let leaving = $state(false);
+
+  /**
+   * Reload, pressed where a part of the app is gone from the site: this tab is of an older
+   * version, so it stops as one that learned it from the site does, and the page is loaded
+   * again once the last save is kept. What could not be kept is said by the notice, and
+   * Reload is then hers to press on it.
+   */
+  function reloadKept(): void {
+    leaving = true;
+    stopEditing();
+  }
+
   // Its Stop is out of reach with the rest, and a reload would lose the take.
   $effect(() => {
     if (!outOfReach || !surface) return;
     endingRecording = true;
     void surface.endRecording().finally(() => (endingRecording = false));
+  });
+
+  const keeping = $derived(savingLast || endingRecording);
+  const lost = $derived(wordsLost || (voiceLeftOut && !voiceKept));
+
+  // After the effect above: a recording it has just begun to end is waited for.
+  $effect(() => {
+    if (!leaving || !outOfReach || voiceKept) return;
+    const unkeptRecording = surface?.hasUnkeptRecording() ?? false;
+    if (keeping || reloadLine({ status, keeping, unkeptRecording, lost }) !== null) return;
+    leaving = false;
+    reloadAfresh();
   });
 
   onMount(() => {
@@ -741,9 +770,9 @@
   {#if outOfReach}
     <ReloadNotice
       {status}
-      keeping={savingLast || endingRecording}
+      {keeping}
       unkeptRecording={surface?.hasUnkeptRecording() ?? false}
-      lost={wordsLost || (voiceLeftOut && !voiceKept)}
+      {lost}
       {voiceKept}
       onDownloadRecording={() => surface?.downloadUnkeptRecording()}
     />

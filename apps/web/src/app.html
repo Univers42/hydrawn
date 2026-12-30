@@ -105,6 +105,9 @@
         // shown is `error.html`, with this for its words. The look again is under way. With
         // no `anyway` a page that is up is left alone, and the sentence is empty.
         window.hydrawnStartAgain = (anyway) => (again(anyway), words);
+        // For the Reload offered on a board that is up, where a part of the app was missed
+        // (`lib/host/startAgain.ts` › `reloadAfresh`).
+        window.hydrawnReload = afresh;
         // `error.html`'s way on. A link to "" drops what follows the # of the address, and
         // for a shared drawing that is its key: the page is loaded again as it stands.
         addEventListener("click", (event) => {

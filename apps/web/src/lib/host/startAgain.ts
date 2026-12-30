@@ -23,14 +23,16 @@ export function isMissingFile(error: unknown): boolean {
 }
 
 /** What the page needs of the window: `app.html`'s lines, and whether there is a network. */
-interface World {
+export interface World {
   /**
    * Loads the page again a few times, saying so, and gives the sentence it shows. Without
    * `anyway` it does that only while nothing of the app is on the page.
    */
   hydrawnStartAgain?: (anyway: boolean) => string;
+  /** Asks for the page's files afresh, then loads the page again. */
+  hydrawnReload?: () => void;
   navigator?: { onLine?: boolean; language?: string };
-  location?: { href: string };
+  location?: { href: string; reload?: () => void };
   fetch?: (address: string, how: { method: string; cache: "no-store" }) => Promise<unknown>;
 }
 
@@ -46,7 +48,32 @@ export interface Thrown {
 }
 
 /** The window, or nothing where there is none. */
-const theWindow = (): World | undefined => (typeof window === "undefined" ? undefined : window);
+export const theWindow = (): World | undefined =>
+  typeof window === "undefined" ? undefined : window;
+
+/**
+ * Whether the site answers for the page that is up. The browser's word for it is not
+ * enough — a Wi-Fi with nothing behind it is "online" — so it is asked for the page itself.
+ */
+export async function siteAnswers(world: World | undefined): Promise<boolean> {
+  if (world?.navigator?.onLine === false) return false;
+  if (!world?.fetch || !world.location) return true;
+  try {
+    await world.fetch(world.location.href, { method: "HEAD", cache: "no-store" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The Reload offered where a file was missed. A plain one is not enough in WebKit, which
+ * hands back the page it was given in the file's place (`app.html`).
+ */
+export function reloadAfresh(world: World | undefined = theWindow()): void {
+  if (world?.hydrawnReload) world.hydrawnReload();
+  else world?.location?.reload?.();
+}
 
 /**
  * Has the page looked for again when what was thrown is a file that was not there: the
@@ -54,9 +81,9 @@ const theWindow = (): World | undefined => (typeof window === "undefined" ? unde
  * look with, or when looking again would lose more than it finds:
  *
  * - an address that is no page is a 404 whatever its words;
- * - with no network a reload swaps the page for the browser's own "you are offline". The
- *   browser's word for it is not enough — a Wi-Fi with nothing behind it is "online" — so a
- *   page that is up asks the site for itself first, and stays when that fails too;
+ * - with no network a reload swaps the page for the browser's own "you are offline", so a
+ *   page that is up asks the site for itself first (`siteAnswers`), and stays when that
+ *   fails too;
  * - a page that is up and was not asked to go anywhere stays.
  */
 export async function startAgainIfMissing(
@@ -65,13 +92,7 @@ export async function startAgainIfMissing(
 ): Promise<string | null> {
   if (status === 404 || !isMissingFile(error)) return null;
   if (world?.navigator?.onLine === false) return null;
-  if (going && world?.fetch && world.location) {
-    try {
-      await world.fetch(world.location.href, { method: "HEAD", cache: "no-store" });
-    } catch {
-      return null;
-    }
-  }
+  if (going && !(await siteAnswers(world))) return null;
   return world?.hydrawnStartAgain?.(going) || null;
 }
 

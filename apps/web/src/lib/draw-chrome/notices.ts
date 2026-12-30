@@ -51,6 +51,11 @@ export interface ReloadWords {
   /** In its place, once Reload has brought the same version back. */
   notYet: string;
   button: string;
+  /**
+   * Where a part of the app is asked for and its file is gone, in a tab that has not
+   * stopped (`host/feature.ts`), beside the same button.
+   */
+  newVersion: string;
   /** Under it, while what she did last is on its way: Reload waits for it. */
   saving: string;
   /** Under it, when that failed and is being tried again. */
@@ -72,6 +77,7 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     notYet:
       "This tab is older than the app, and the new version is not here yet. Try again in a minute.",
     button: "Reload",
+    newVersion: "A new version of the app is out. Reload the page to use this.",
     saving: "Saving what you did…",
     retrying: "Your last changes are not saved yet. Trying again.",
     notSaved: "Your last changes could not be saved.",
@@ -87,6 +93,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
     notYet:
       "Cet onglet est plus ancien que l'application, et la nouvelle version n'est pas encore là. Réessayez dans une minute.",
     button: "Recharger",
+    newVersion:
+      "Une nouvelle version de l'application est sortie. Rechargez la page pour utiliser cette fonction.",
     saving: "Enregistrement de votre travail…",
     retrying: "Vos dernières modifications ne sont pas encore enregistrées. Nouvel essai en cours.",
     notSaved: "Vos dernières modifications n'ont pas pu être enregistrées.",

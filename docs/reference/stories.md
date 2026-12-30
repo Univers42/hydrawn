@@ -16,7 +16,8 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
 - **It is fetched when it is opened.** A story is not in `TEMPLATES` and not in the app's
   bundle: `worldTour.osidraw.json` is four tenths of a megabyte of freehand points, loaded by
   `import()` on the click. Until then the gallery has its name and its picture
-  (`static/stories/<id>.png`).
+  (`static/stories/<id>.png`). Where the file is gone from the site, in a tab left open
+  across a release, that is said beside the stories with a Reload (`lib/host/feature.ts`).
 - **The file is read before the board is made**, so a story that cannot be loaded leaves no
   empty board behind (`open.test.ts`).
 - It works in every build through the board store: the public build's is this browser's

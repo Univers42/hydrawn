@@ -312,14 +312,31 @@ turns the deploy job red when the board does not come up, or showed an error on 
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
 is a release that is live.
 
-`scripts/check-missed-files.mjs` (`make check-missed-files`) holds this on the built site, in
-three browsers, and the deploy job runs it before it deploys. The dev server the specs run on
-links no stylesheet, so it cannot be seen there.
+**A part of the app fetched when it is asked for** — the AI link, the Mermaid parser, a story —
+is gone from the site in a tab left open across a release. The board is up, so nothing reloads
+by itself. `lib/host/feature.ts` carries the rule: a fetch that failed is never kept, so the
+next try asks again; and where it is a missed file and the site answers, the person is told
+where they pressed that a new version is out, with a Reload. On a board that Reload is
+`Board.svelte` › `reloadKept`: the tab stops as one that is behind the site does, and the page
+is loaded again once the last save is kept, or stays and says what was not. It asks for the
+files afresh first, as a look does and for the same reason. Any other failure is said in its
+own words. A new `import()` of a feature goes through `feature()`, and what catches it through
+`troubleWith()`.
+
+Asking again has a limit that is the browser's. Chromium keeps a miss by its address as long
+as the page lives, and WebKit does for a file fetched ahead, so `feature()` asks once more
+under another address. That gets back a feature with a file of its own name (the AI link, a
+story). It does not get back the built Mermaid parser, whose exports the bundler renamed and
+whose diagrams import it by its first address, nor a feature whose own imports were missed:
+there Reload is the only way, and it is what the sentence says.
+
+`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet and the
+features on the built site, in three browsers, and the deploy job runs it before it deploys.
+The dev server the specs run on links no stylesheet and serves every module under its own
+name, so neither can be seen there.
 
 Not covered by any of this:
 
-- what a board fetches only when asked (the Mermaid parser, the AI link), which in a tab left
-  open across a release fails where it is used;
 - a stylesheet of a page the app goes to, the board's own among them. SvelteKit fetches a page
   twice over and drops the first failure, and the second does not ask for the stylesheet: the
   page opens without that part of its look until somebody reloads it;

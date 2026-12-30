@@ -8,9 +8,10 @@
 //   make check-missed-files                           (the same, in the Playwright image)
 //
 // It is not one of the browser specs because they run on Vite's dev server, which links no
-// stylesheet, so a missing one cannot be seen there.
+// stylesheet and serves every module under its own name: neither the missing stylesheet nor
+// what a browser keeps of a missed chunk can be seen there.
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, join, normalize, resolve } from "node:path";
 
@@ -18,6 +19,7 @@ const { chromium, firefox, webkit } = createRequire(import.meta.url)("@playwrigh
 const root = resolve(process.argv[2] ?? "apps/web/build");
 const ARRIVING = "A new version is arriving. One moment…";
 const STOPPED = "The app could not open. Reload the page in a minute.";
+const NEW_VERSION = "A new version of the app is out. Reload the page to use this.";
 const OPENS_MS = 30_000;
 const TYPES = {
   ".css": "text/css",
@@ -33,6 +35,19 @@ const index = await readFile(join(root, "index.html"), "utf8");
 /** The stylesheets the document itself links. */
 const linked = [...index.matchAll(/<link href="([^"]+\.css)" rel="stylesheet">/g)].map((m) => m[1]);
 if (linked.length === 0) throw new Error(`${root}/index.html links no stylesheet`);
+
+/** The one chunk that `has` says is a feature's: their names change with every build. */
+async function chunkWith(has) {
+  const dir = "/_app/immutable/chunks";
+  const found = [];
+  for (const file of await readdir(join(root, dir))) {
+    if (has(await readFile(join(root, dir, file), "utf8"))) found.push(`${dir}/${file}`);
+  }
+  if (found.length !== 1) throw new Error(`expected one chunk, found: ${found.join(", ")}`);
+  return found[0];
+}
+const aiHost = await chunkWith((code) => /export\{[^}]*\bas startAiHost\b/.test(code));
+const mermaid = await chunkWith((code) => /Syntax error in text/.test(code));
 
 /** Which files are answered with the page now, and every GET since the last `reset`. */
 let missed = (_path) => false;
@@ -71,6 +86,14 @@ const styled = (page) =>
   page.evaluate(
     () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() !== "",
   );
+async function choose(page, item) {
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+/** A button of the dialog that is open: the board under it has an "Insert image" of its own. */
+const inDialog = (page, name) =>
+  page.getByRole("dialog").getByRole("button", { name, disabled: false });
+
 /** What is checked, each in a browser context of its own. */
 const CHECKS = {
   "with every file there, it opens at once": async (page) => {
@@ -117,6 +140,32 @@ const CHECKS = {
     same("the stylesheet was asked for", asked.includes("/_app/immutable/assets/later.css"), true);
     same("pages loaded", documents(), 1);
     same("tools there", await tools(page).isVisible(), true);
+  },
+  "a missed feature says so where it was opened, and opens once it is back": async (page) => {
+    await page.goto(url);
+    await opened(page);
+    missed = (path) => path === aiHost;
+    await choose(page, "Connect your AI");
+    await said(page, NEW_VERSION);
+    await inDialog(page, "Reload").waitFor();
+    missed = () => false;
+    await page.keyboard.press("Escape");
+    await choose(page, "Connect your AI");
+    await inDialog(page, "Turn on").waitFor();
+    same("pages loaded", documents(), 1);
+  },
+  "and one a browser keeps the miss of opens after its Reload": async (page) => {
+    await page.goto(url);
+    await opened(page);
+    missed = (path) => path === mermaid;
+    await choose(page, "Mermaid to diagram");
+    await said(page, NEW_VERSION);
+    missed = () => false;
+    await inDialog(page, "Reload").click();
+    await opened(page);
+    await choose(page, "Mermaid to diagram");
+    await inDialog(page, /^Insert/).waitFor();
+    same("pages loaded", documents(), 2);
   },
 };
 

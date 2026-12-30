@@ -168,6 +168,13 @@ something to know about it:
   she did last could not be saved;
 - the browser has no room for the recording: a **Download** button is beside Reload.
 
+Some parts of the app are fetched only when they are asked for: "Connect your AI", "Mermaid to
+diagram", a story. A new version that changes nothing of how a drawing is stored does not stop
+the tab, but it takes those parts of the old one off the site. Asked for then, they say so
+where she pressed: "A new version of the app is out. Reload the page to use this.", with a
+**Reload** button that saves first and loads the page after. If something could not be saved,
+the page stays and the sentence and the lines above are shown.
+
 If Reload brings the same old version back, the sentence says that the new one is not there
 yet and to try again in a minute.
 

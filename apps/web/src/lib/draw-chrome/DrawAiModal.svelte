@@ -22,6 +22,7 @@
   import { TERMINAL_AGENTS, aiPrompt } from "../ai/prompt.ts";
   import { getBoardHost } from "../board/host.ts";
   import { readAiReply } from "../ai/reply.ts";
+  import { troubleWith, type Trouble } from "../host/feature.ts";
   import { takeFocus } from "./focusHandback.ts";
 
   let {
@@ -36,13 +37,14 @@
   const SETTLE_MS = 200;
 
   // The guide's address is the host page's to give; in someone else's page there is none.
-  const { aiGuideHref } = getBoardHost();
+  const host = getBoardHost();
+  const { aiGuideHref } = host;
   const guideUrl = aiGuideHref ? new URL(aiGuideHref, location.href).href : null;
   const prompt = aiPrompt(guideUrl);
 
   let answer = $state("");
   let elements = $state.raw<DrawElementDto[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<Trouble | null>(null);
   let preview = $state.raw<DrawEngine | null>(null);
   let copyButton: HTMLButtonElement | undefined = $state();
   let promptBox: HTMLTextAreaElement | undefined = $state();
@@ -80,9 +82,10 @@
         elements = placed;
         error = null;
       } catch (cause) {
+        const trouble = await troubleWith(cause);
         if (run !== latest) return;
         elements = [];
-        error = cause instanceof Error ? cause.message : String(cause);
+        error = trouble;
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
@@ -94,7 +97,10 @@
     if (elements.length === 0) return;
     // A reply whose JSON the engine itself refuses is said so, not shown as an empty box.
     if (!preview.insertJson(sceneJson(elements))) {
-      error = "The board could not read these shapes. Ask the AI to follow the guide's format.";
+      error = {
+        said: "The board could not read these shapes. Ask the AI to follow the guide's format.",
+        reload: null,
+      };
       elements = [];
       return;
     }
@@ -197,7 +203,12 @@
               onReady={(engine) => (preview = engine)}
             />
             {#if error}
-              <p class="error" role="alert">{error}</p>
+              <p class="error" role="alert">
+                {error.said}
+                {#if error.reload}
+                  <button type="button" onclick={host.reload}>{error.reload}</button>
+                {/if}
+              </p>
             {/if}
           </div>
         </div>
@@ -422,6 +433,20 @@
     border-top: 1px solid var(--line);
     max-height: 50%;
     overflow: auto;
+  }
+
+  /* The Reload beside a sentence that asks for one. */
+  .error button {
+    margin-left: 8px;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    font:
+      600 13px system-ui,
+      sans-serif;
+    cursor: pointer;
   }
 
   .actions {
