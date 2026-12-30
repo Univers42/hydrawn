@@ -233,7 +233,12 @@ that is not whole:
   or within half its size of it), begins the decoding of at most `PICTURES_AT_ONCE` (3)
   at a time — this scene's first, then those of the scene after it on the path — and
   answers whether every one of this scene's is there. The player and the exporter hold a
-  scene back until it is (`docs/reference/playback.md` › "Playing").
+  scene back until it is (`docs/reference/playback.md` › "Playing"). The three are the
+  page's, not the poll's: what was begun for a scene asked for before, or by the painter,
+  counts until it is decoded.
+- **A picture the browser cannot read is not waited for.** It is a state of its own
+  (`PictureState::Broken`, said by the image's `error`): its faint box is painted, on the
+  board, in a show and in an export, where there used to be nothing at all.
 - **What is asked for is kept.** The cache held 32 decoded pictures and, past that,
   dropped everything not on screen at the next full repaint — which is what a scene about
   to be shown is. `evict_images` keeps what the last poll named as well. `clearPlayback`
@@ -257,8 +262,8 @@ that is not whole:
 place of a picture, by a frame or by an export, since the page loaded. The editor at rest
 still paints them — a board that opens, a picture scrolled into view, the board after a
 show has let its pictures go — which is the placeholder doing its job. A played scene, a
-slide presented by hand, an exported one and the gallery's picture never should, and the
-budgets read it either side of each.
+slide presented by hand, an exported one and the gallery's picture never should — but for a
+picture that cannot be read — and the budgets read it either side of each.
 
 **Presenting by hand** (`draw-chrome/wholeStep.ts`). An arrow used to fly to a slide whose
 pictures nobody had asked for: 193 faint boxes over five moves on the 50 MB board, presented

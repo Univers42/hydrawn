@@ -290,6 +290,11 @@ chords and the rule; a tablet and a desktop keep every one of them.
 
 ## The overlays
 
+**Use its own shapes** (Vectorize) and **SVG that draws itself** (Export) are a choice and
+a card of two dialogs a phone and a tablet already have, by the same components: a long
+press on the picture, and Export… in the command palette and the main menu. Neither has a
+form of its own here, and needs none (`e2e/svgPicture.spec.ts` › "on a phone").
+
 Every dialog is capped at the screen's height and scrolls inside it
 (`.draw-chrome.phone .modal-card`, `draw-chrome.css`): the shortcuts list alone is more
 than twice a phone's height, and the Mermaid dialog's two panels are 360px each. The

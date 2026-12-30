@@ -429,6 +429,14 @@ both kinds of stroke. A stroke at pressure 1 being exactly `strokeWidth` wide is
 a path with a width of its own needs. The **range** is the oracle's to within a tenth: its
 thinnest is 0.33 of its widest, ours 0.4.
 
+**Into a corner it is as wide as along its runs** (2026-12-30): at a corner sample
+(`corners`) the outline's two points stand further out than the half-width, by as much as
+the turn is sharp, so the two sides meet as a mitre does — never further than twice the
+half-width (`FURTHEST_CORNER`). Before, a line drew in towards every corner from the
+sample before it, a seventh thinner at a right angle
+(`ci_freehand_pressure.rs` › `a_line_is_as_wide_going_into_a_corner_as_along_its_run`). A
+stroke with no pressures keeps the outline it always had.
+
 ### Its ends are round
 
 A stroke with pressures ends in a **half turn round its first sample and one round its

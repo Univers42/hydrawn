@@ -34,6 +34,13 @@ export interface BoardVoiceOptions {
   engine: () => DrawEngine | null;
   /** The scenes' voices as last read from the engine (`engine.sceneVoices`). */
   voices: () => readonly VoiceFacts[];
+  /** Whether someone else in the room holds scene `frameId`: nothing is written on it then. */
+  held: (frameId: string) => boolean;
+  /**
+   * A sound could not be put back just now — its scene is held, or something is being
+   * dragged: {@link BoardVoice.lookForLost} is to be asked again.
+   */
+  onNotYet: () => void;
   /** Plays scene `frameId` where it stands, from its start: the prompter's picture. */
   prompt: (frameId: string) => void;
   unprompt: () => void;
@@ -111,6 +118,7 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
         .engine()
         ?.scenePlan()
         .some((scene) => scene.frameId === frameId) ?? false,
+    held: options.held,
     keep: async (frameId, sound, measured) => {
       // The first take is when a browser is asked to keep this site's data for good.
       if (!asked) {
@@ -151,6 +159,8 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
     wake: () => voice.wake(),
     tap: (microphone) => voice.tap(microphone),
     remove: async (frameId) => {
+      // Refused, its spare copy must not go either.
+      if (options.held(frameId)) return;
       // The spare copy first: gone from the scene with its take still kept, the scene
       // would at once be offered the voice she has just taken away.
       await store.forgetScene(options.slug(), frameId).catch(() => {});
@@ -171,8 +181,10 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
       let written = false;
       for (const lost of back.sounds) {
         if (restored.has(lost.id)) continue;
-        restored.add(lost.id);
-        written = engine.restoreSceneSound(lost.frameId, lost.sound) || written;
+        if (engine.restoreSceneSound(lost.frameId, lost.sound)) {
+          restored.add(lost.id);
+          written = true;
+        } else options.onNotYet();
       }
       if (written) options.onWritten();
       return back.offers.map((take) => take.frameId);

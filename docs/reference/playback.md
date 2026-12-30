@@ -180,6 +180,24 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
   (`scene/draw_plan.rs`). Kept and not worked out again at play time so that **every
   machine draws the picture in the same order**: two browsers do not bring a picture
   down to the very same pixels, and would not read the very same plan.
+- **An SVG's plan is its own paths**, and nothing is traced
+  ([`images.md` › An SVG's own shapes](images.md#an-svgs-own-shapes)): each line along
+  itself, each colour's edge and then the colour, in the order the file has them. The
+  order departs from the file's in one way, and what is drawn from the paths in another,
+  both because what is uncovered is the **finished** picture, where the shapes already lie
+  over one another (`scene/svg_shapes.rs` › `SvgShapes::lines`):
+  - **a colour waits for everything that lies on it.** The sky is the first thing in most
+    files; laid in first it would show the whole landscape in one go. So a face is
+    outlined, its eyes are drawn, and it is coloured round them, and the sky comes last. The
+    three other orders keep to this too (`scene/draw_plan.rs` › `in_order`).
+  - **a line is drawn only where it is seen**: not behind a shape that hides it, and not
+    where a colour's edge is only the edge of the picture.
+
+  Two kinds of SVG are read as pixels are instead. **Line art written as outlines** — each
+  line a thin filled shape, as font and logo tools write it — would have a pen go round
+  both edges of every line; the tracer finds the middles. And more than 1,500 sub-paths is
+  no drawing.
+
 - **A line is drawn**, at an even speed along the whole of the pen's way: each thing's
   lines, then that thing's colours, then the next thing. A line of the plan is laid a
   quarter wider than the widest its mark was measured, and a pixel and a half more, so a
@@ -189,7 +207,11 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
   clips and one painting of the picture: a see-through picture is not painted twice.
 - **What the plan missed comes up at the end.** A plan covers marks; a soft shadow, a
   mark too small to plan and the paper's own tone are in no line. Over the last tenth of
-  the entrance (`PLAN_DRAWN_BY`) the whole picture comes up under what is drawn.
+  the entrance (`PLAN_DRAWN_BY`) the rest of the picture comes up round what is drawn. The
+  two are put together on a canvas of their own and laid on the board as one
+  (`wasm/paint.rs` › `paint_coming_up`): painted one over the other, a picture that lets
+  anything through was darker where it was drawn, until the entrance ended
+  (`e2e/pictureStates.spec.ts`).
 - **How long**: 0.6 ms for each unit of the pen's way, as a stroke takes, and never under
   0.6 s nor over 2.4 s (`MIN_PICTURE_MS`, `MAX_PICTURE_MS`). Slow and Fast as for every
   entrance.
@@ -217,8 +239,9 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
   nothing. The web app has each read once, one at a time, a moment after the board last
   changed (`drawPlans.ts` › `PlanMaker`), and hands the answer to the engine
   (`setDrawPlan`), which refuses it while something is being dragged or played — the
-  maker asks again — and otherwise keeps it: **stamped**, so it is saved and sent like
-  any edit, and **no step of undo**. An undo of an older step, and a peer's copy made
+  maker asks again — or while somebody else has the picture selected: it is wanted again,
+  and given what was read, once they let go. Otherwise the engine keeps it: **stamped**, so
+  it is saved and sent like any edit, and **no step of undo**. An undo of an older step, and a peer's copy made
   before the plan reached them, do not take it away: it is read off the picture, which
   has not changed (`clipboard.rs` › `inherit_picture`).
 - **The video waits.** A picture still waiting for its plan would be scribbled in here
@@ -361,7 +384,8 @@ three of a thing's eight acts.
 
 - Its stay is counted from its **arrival**, the end of its entrance; for a group, from
   when the last of it arrived, so a drawing leaves as it came, as one. A label goes with
-  its shape.
+  its shape: a stay set with only the label selected is its shape's, as every Animate row
+  is (`engine/playback.rs` › `entering_selection`).
 - When it does not say how long, 1,200 ms (`DEFAULT_STAY_MS`), which is not stored. The
   longest is ten minutes.
 - **In a stepped scene it stays the whole number of steps nearest that, and never none.**
@@ -433,9 +457,38 @@ So a corner is found, kept, and gone through:
 
 What it does not do: two corners one step apart — a box narrower than its samples are
 spaced — are each other's turning neighbour and are rounded as before; the ends of an
-**open** stroke are rounded from the last point kept, as before; and a sketched colour
+**open** stroke are rounded from the last point kept, as before; and a sketched pattern
 (`roughness` above 0) still strays a unit or two either side of the line, as rough's fill
 does on every shape.
+
+### A solid colour inside a freehand loop is not sketched
+
+**A fresh design, 2026-12-29: beyond Excalidraw, by the owner's decision of that day.** The
+oracle sketches the colour of a freehand loop as it sketches every fill: rough strays the
+curve by `roughness + fillShapeRoughnessGain`, which is 1.3 units for the pen's own
+Sloppiness on a loop under 20 units wide and 1.8 on a larger one. It lays that under a line
+`strokeWidth × 4.25` wide (`packages/element/src/shape.ts@1118751f:980-988, 1200-1244`),
+which hides the stray. Our line is `strokeWidth` wide, one pixel at S, so the stray showed:
+paper between the colour and the line on one side, colour past the line on the other. A
+narrow black loop with a black Background — a lock of hair — had white streaks along it.
+
+So when the Fill style is **Solid**, the curve is laid at roughness 0 whatever the stroke's
+Sloppiness: through the simplified points, and with nothing taken from the seed
+(`render/shape.rs` › `unit_drawable`, the `Freedraw` arm; a loop with corners goes through
+`cornered_fill` at the same 0). The canvas, a PNG and a video all paint that curve. The SVG
+export never sketched it — it writes the loop's own points as a `<polygon>` — so the file
+now holds the colour the board shows, to within what simplifying to 0.75 rounds off.
+
+What did not change, and is held in place by a test: a **pattern** (hachure, cross-hatch,
+zigzag) inside a freehand loop is still rough's, sketched from the seed; so is the fill and
+the line of every other shape; a stroke's ink never was. A board made before this opens with
+its solid loops laid cleanly, and no file changes: nothing is stored.
+
+`ci_freehand_fill_covers.rs` (twenty seeds: no paper inside the line, no colour past it,
+the exported polygon the same shape), `ci_freehand_fill_scope.rs` (everything else, pinned
+on the tree before the change), `ci_freehand_corners.rs` › the solid colour of a loop with
+no corner is rough's curve unsketched, `e2e/freehandFill.spec.ts` (eight loops drawn with
+the pen, read off the canvas).
 
 ### While a scene is played
 
@@ -476,6 +529,10 @@ and the player, the exporter and the panel all read its answer (`scenePlan()` �
   out through a sum that could lose a bit of it. `ci_script.rs` holds every kind of scene
   there was to the bit, and `e2e/stories/worldTour.spec.ts` holds the gallery's story,
   scene by scene, to the numbers it had before.
+- **A typed 1.2 s is a typed time**, though 1.2 s is also what nothing said means: it is
+  stored, and comes before a voice or a sentence added later. Until 2026-12-29 it was
+  dropped from a scene that said nothing else, so a board saved before then cannot tell
+  that it was typed: such a scene goes by its voice or its words.
 - **The voice is as long as it is heard**: the take between the two ends it is trimmed
   to (`scene/voice.rs` › `SceneVoice::played_ms`), and it counts whether or not the sound
   itself has reached this device yet — a scene whose sound is still on its way is already
@@ -566,8 +623,11 @@ seconds, in a scene told nothing, used to be left by the camera — and by "Play
 scene" — a tenth of the way across, and nothing on the board said why. What a thing does
 again and again (`actsEvery`) has no end and makes no scene longer; an act that is done
 while the scene is still being drawn, or inside the hold it has, changes nothing. The
-"Stays for" row shows what the frame says, not what the plan made of it. The player, the
-recorder and the exporter all read the plan, so all three wait.
+"Stays for" row shows the time she typed as she typed it, and with nothing typed the hold
+the plan came to; "Lasts" is the plan's either way. The player, the recorder and the
+exporter all read the plan, so all three wait. The line under "Lasts" then says it is for
+what moves in it, and not for the pause or the typed time that would have been shorter
+(`LengthFrom::Acts`).
 
 One loop, never two: only `arm` asks for a frame, and asks for none while one is asked
 for — a landing inside `goTo` (a cut, reduced motion, a scene with no place) and the loop
@@ -678,10 +738,6 @@ is, and so is the film's length.
   on — a dark board, a coloured tile — is no part of its plan, and comes up with the rest
   over the last tenth. Chalk on a board reads well that way, each line with a dark edge
   and the board last; a white mark on a tile has nothing to show until then.
-- **A see-through picture is a shade strong for a tenth of its entrance.** While what the
-  plan missed comes up, the picture is painted under what is already uncovered as well:
-  on a picture with soft see-through edges those read a little heavy until the entrance
-  ends. An opaque picture shows nothing of it.
 - **A plan travels with every edit of its picture**, up to 48,000 characters
   (`MAX_DRAW_PLAN_LENGTH`; the engine simplifies a plan until it fits). It is a
   top-level text field so that it can ride the path a picture's own bytes do — sent once
@@ -833,6 +889,13 @@ is, and so is the film's length.
   second, paper where the pen has not been — scribbled in when it has no plan, a traced
   group scribbled in as one, the Order row writing `enter.order` and changing which line
   comes first, and a picture told to be drawn only later given its plan then.
+- `engine/…/tests/ci_review_show.rs`, `e2e/pictureStates.spec.ts` — a stay, an entrance and
+  an act set with only a label selected being its shape's; the panel's length the one a
+  scene with an act is played with; a script's scenes after an unplaced one, and a caption
+  taller than its scene still in it; a typed 1.2 s kept; a picture a thousandth of a unit
+  wide uncovered as a large one; one the browser cannot read, a faint box nothing waits
+  for; a half-strength one no darker over the last tenth; three decoding at once whichever
+  scenes were asked for.
 - `engine/…/tests/ci_draw_plan.rs` — the plan from the tracer's lines and back from its
   text, the same on every machine, held under its length, nothing for what is not one;
   the four orders; what is uncovered at a moment (capsules along the lines so far, each

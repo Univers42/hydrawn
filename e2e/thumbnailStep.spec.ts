@@ -171,3 +171,38 @@ test("and the comparison would notice: one box three units aside is not the same
   );
   expect(moved).toBeGreaterThan(8);
 });
+
+test("a theme changed while the picture is being made: it is the new theme's, all of it", async ({
+  page,
+}) => {
+  await openBoard(page, "thumbnail-step", { scene: scene() });
+  const seen = await page.evaluate(async () => {
+    const engine = window.__drawEngine! as unknown as Steps & { setTheme(theme: object): void };
+    const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
+    /** The picture's top left corner: paper, whatever is on the board. */
+    const corner = async (blob: Blob) => {
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    };
+    while (!engine.picturesReady()) await frame();
+    // Three runs of it are on the old paper.
+    const early = [0, 1, 2].map(() => engine.thumbnailStep(0) === null);
+    engine.setTheme({ background: "#123456", grid: "#223344", accent: "#6965db" });
+    let made: Promise<Blob | null> | null = null;
+    while (made === null) {
+      made = engine.thumbnailStep(0);
+      if (made === null) await frame();
+    }
+    const stepped = await corner((await made)!);
+    while (!engine.picturesReady()) await frame();
+    return { early, stepped, whole: await corner((await engine.exportThumbnail())!) };
+  });
+  expect(seen.early, "setup: it was part-way").toEqual([true, true, true]);
+  expect(seen.whole, "setup: a picture is painted on the theme's paper").toEqual([
+    0x12, 0x34, 0x56, 255,
+  ]);
+  expect(seen.stepped, "the picture was gone on with on the old paper").toEqual(seen.whole);
+});

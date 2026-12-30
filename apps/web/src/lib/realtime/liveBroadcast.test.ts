@@ -442,7 +442,7 @@ describe("roomFrames", () => {
   });
 });
 
-describe("what a client takes of a board read from the stored copy", () => {
+describe("what a client takes of a patch, or of a board read from the stored copy", () => {
   // The stored copy is read whenever someone's big bytes reach it. It is the board as it
   // was saved, which may be older than what is on this screen: an edit made here in the
   // last second is not in it yet, and must not be handed back to the page as it was.
@@ -477,6 +477,27 @@ describe("what a client takes of a board read from the stored copy", () => {
       image(5, { x: 640, dataUrl: PNG }),
       scene(3, "t1", { name: "Opening", sound: SOUND }),
     ]);
+  });
+
+  it("takes the plan its picture lacks from an older or equal copy, and nothing else of it", () => {
+    const PLAN = "p1:AAAAQAABAAEAAADlAAIAmhkzM5mZMzM=";
+    const broadcaster = new LiveSceneBroadcaster();
+    broadcaster.reset([image(5, { x: 640, dataUrl: PNG })]);
+    // A peer leaves the picture off, the room having it; the stored copy has it.
+    for (const picture of [{}, { dataUrl: PNG }]) {
+      for (const version of [3, 5]) {
+        expect(
+          broadcaster.taken([image(version, { x: 10, drawPlan: PLAN, ...picture })]),
+          `version ${version}`,
+        ).toEqual([image(5, { x: 640, dataUrl: PNG, drawPlan: PLAN })]);
+      }
+    }
+    expect(
+      broadcaster.taken([image(3, { drawPlan: PLAN, dataUrl: `${PNG}AAAA` })]),
+      "read off other bytes",
+    ).toEqual([]);
+    broadcaster.reset([image(5, { dataUrl: PNG, drawPlan: PLAN })]);
+    expect(broadcaster.taken([image(3, { drawPlan: `${PLAN}` })]), "it has one").toEqual([]);
   });
 
   it("takes no sound of a take the scene no longer names", () => {

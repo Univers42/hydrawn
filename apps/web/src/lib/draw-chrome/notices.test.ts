@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DrawNotice } from "@osionos/draw-engine/types";
-import { heldNotice, NOTICE_TEXT } from "./notices.ts";
+import { heldNotice, NOTICE_TEXT, NOTICE_WORDS } from "./notices.ts";
 
 /**
  * Every code the motor can emit has words.
@@ -11,7 +11,13 @@ import { heldNotice, NOTICE_TEXT } from "./notices.ts";
  * a broken tool.
  */
 describe("notice text", () => {
-  const CODES: DrawNotice[] = ["fill-region-not-closed", "fill-region-too-complex"];
+  const CODES: DrawNotice[] = [
+    "fill-region-not-closed",
+    "fill-region-too-complex",
+    "fill-closed-a-gap",
+    "fill-region-open",
+    "fill-held",
+  ];
 
   it("says something for every code", () => {
     for (const code of CODES) {
@@ -33,6 +39,38 @@ describe("notice text", () => {
       "Couldn't find an enclosed region to fill here.",
     );
     expect(NOTICE_TEXT["fill-region-too-complex"]).toBe("This region is too complex to fill.");
+  });
+});
+
+describe("the bucket's words in two languages", () => {
+  it("says a gap was closed, and how to take it back", () => {
+    expect(NOTICE_WORDS.en["fill-closed-a-gap"]).toBe(
+      "Closed a gap to fill here. Undo if that is not what you meant.",
+    );
+    expect(NOTICE_WORDS.fr["fill-closed-a-gap"]).toBe(
+      "Un écart a été fermé pour remplir ici. Annulez si ce n'est pas voulu.",
+    );
+  });
+
+  it("says an area is open, and what to do about it", () => {
+    expect(NOTICE_WORDS.en["fill-region-open"]).toBe("This area is open. Close the gap.");
+    expect(NOTICE_WORDS.fr["fill-region-open"]).toBe("Cette zone est ouverte. Fermez l'écart.");
+  });
+
+  it("says someone else has it, and that it can be filled later", () => {
+    expect(NOTICE_WORDS.en["fill-held"]).toBe(
+      "Someone else is working on this. Fill it once they let go.",
+    );
+    expect(NOTICE_WORDS.fr["fill-held"]).toBe(
+      "Quelqu'un travaille dessus. Remplissez quand la place est libre.",
+    );
+  });
+
+  it("has a French sentence of its own for every code", () => {
+    for (const code of Object.keys(NOTICE_WORDS.en) as DrawNotice[]) {
+      expect(NOTICE_WORDS.fr[code], code).toBeTruthy();
+      expect(NOTICE_WORDS.fr[code], code).not.toBe(NOTICE_WORDS.en[code]);
+    }
   });
 });
 

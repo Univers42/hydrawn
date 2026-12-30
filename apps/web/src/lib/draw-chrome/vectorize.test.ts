@@ -5,12 +5,25 @@ import {
   MAX_POINTS_PER_ELEMENT,
   drawElementSchema,
 } from "@drawnosaurus/contract";
-import type { PlanStats, TraceStats, VectorizeRefusal } from "@osionos/draw-engine/vectorize";
+import type {
+  OwnShapes,
+  PlanStats,
+  TraceStats,
+  VectorizeRefusal,
+} from "@osionos/draw-engine/vectorize";
+import type { Unread } from "./svgShapes.ts";
 import {
   DIAL_RANGE,
   INSERT_AS_OPTIONS,
   LINES_WORDS,
   LINES_WORDS_FR,
+  OWN_WORDS,
+  OWN_WORDS_FR,
+  insertAsOptions,
+  ownBlocker,
+  ownLine,
+  ownNotes,
+  INSERT_AS_FR,
   MAX_GROUP_DEPTH,
   MAX_TRACE_SHAPES,
   PRESETS,
@@ -293,23 +306,91 @@ describe("drawn lines", () => {
   });
 
   it("has every word in French too, and none of them left in English", () => {
-    const flat = (words: object): string[] =>
-      Object.values(words).flatMap((value) =>
-        typeof value === "function"
-          ? [(value as (n: number) => string)(2), (value as (n: number) => string)(1)]
-          : typeof value === "string"
-            ? [value]
-            : flat(value as object),
-      );
-    const english = flat(LINES_WORDS);
-    const french = flat(LINES_WORDS_FR);
-    expect(french).toHaveLength(english.length);
-    for (const [index, said] of french.entries()) {
-      expect(said.trim(), `the French for "${english[index]}"`).not.toBe("");
-      // "points" is one word in both.
-      if (english[index] !== "points") {
-        expect(said, `"${english[index]}" is left in English`).not.toBe(english[index]);
-      }
-    }
+    saidInFrench(flat(LINES_WORDS), flat(LINES_WORDS_FR));
   });
 });
+
+describe("an SVG's own shapes", () => {
+  const says = (over: Partial<OwnShapes> = {}): OwnShapes => ({
+    lines: 3,
+    areas: 7,
+    points: 1_261,
+    preview: "<svg/>",
+    ...over,
+  });
+  const none: Unread = {
+    gradients: 0,
+    patterns: 0,
+    clips: 0,
+    filters: 0,
+    texts: 0,
+    pictures: 0,
+    markers: 0,
+  };
+
+  it("are offered first, and only for a picture that has them", () => {
+    expect(insertAsOptions(false)).toEqual(INSERT_AS_OPTIONS);
+    expect(insertAsOptions(true).map(({ value }) => value)).toEqual([
+      "own",
+      "shapes",
+      "picture",
+      "lines",
+    ]);
+    expect(insertAsOptions(true)[0]!.label).toBe("Use its own shapes");
+    expect(Object.keys(INSERT_AS_FR).sort()).toEqual(
+      insertAsOptions(true)
+        .map(({ value }) => value)
+        .sort(),
+    );
+  });
+
+  it("are counted, each kind there is any of", () => {
+    expect(ownLine(says())).toBe("3 lines · 7 filled shapes · 1,261 points");
+    expect(ownLine(says({ lines: 0, areas: 1 }))).toBe("1 filled shape · 1,261 points");
+    expect(ownLine(says({ areas: 0 }))).toBe("3 lines · 1,261 points");
+  });
+
+  it("say what was not read as it is and how many of each, and nothing when all of it was", () => {
+    expect(ownNotes(none)).toEqual([]);
+    expect(ownNotes({ ...none, texts: 1, gradients: 2 })).toEqual([
+      "2 blends of colours become one flat colour.",
+      "1 line of writing is left out.",
+    ]);
+    // Every kind the reader counts has something said of it.
+    const one = Object.fromEntries(Object.keys(none).map((kind) => [kind, 1])) as unknown;
+    expect(ownNotes(one as Unread)).toHaveLength(Object.keys(none).length);
+  });
+
+  it("are refused when there are none, and past what the board takes at once", () => {
+    expect(ownBlocker(says())).toBeNull();
+    expect(ownBlocker(says({ lines: 0, areas: 0 }))).toBe(OWN_WORDS.none);
+    expect(ownBlocker(says({ lines: MAX_TRACE_SHAPES, areas: 0 }))).toBeNull();
+    expect(ownBlocker(says({ lines: MAX_TRACE_SHAPES, areas: 1 }))).toContain("5,001");
+  });
+
+  it("have every word in French too", () => {
+    saidInFrench(flat(OWN_WORDS), flat(OWN_WORDS_FR));
+  });
+});
+
+/** Every word of a set, each count said for two and for one. */
+const flat = (words: object): string[] =>
+  Object.values(words).flatMap((value) =>
+    typeof value === "function"
+      ? [(value as (n: number) => string)(2), (value as (n: number) => string)(1)]
+      : typeof value === "string"
+        ? [value]
+        : flat(value as object),
+  );
+
+/** Every word of `english` has one in `french`, and none is the English left there. */
+function saidInFrench(english: readonly string[], french: readonly string[]): void {
+  expect(french).toHaveLength(english.length);
+  for (const [index, said] of french.entries()) {
+    expect(said.trim(), `the French for "${english[index]}"`).not.toBe("");
+    // "points" is one word in both.
+    if (english[index] !== "points") {
+      expect(said, `"${english[index]}" is left in English`).not.toBe(english[index]);
+    }
+  }
+}

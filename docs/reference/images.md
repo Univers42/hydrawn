@@ -126,9 +126,63 @@ elsewhere or sent to a peer plays the same.
   build, a hand-written file or a newer format never refuses the picture, which is then
   scribbled in.
 - **Never written by an AI or by hand**: it is derived, and the engine derives it again.
+- **An SVG's is made from its own shapes**, not from its pixels (`setDrawPlanOfShapes`;
+  "An SVG's own shapes", below) — the same plan, kept and drawn along the same way. The
+  engine refuses it (`"not-drawn-by-its-shapes"`) when they are no way to draw it, and the
+  maker then has it traced like any other.
 
 What it holds and how it is read: [`vectorize.md` › The line plan](vectorize.md#the-line-plan).
 How it is played: [`playback.md` › A picture is drawn in](playback.md#a-picture-is-drawn-in).
+
+## An SVG's own shapes
+
+**A fresh design, 2026-12-29; no oracle** — Excalidraw brings an SVG in as a picture and
+nothing more. A picture made of pixels has to be read for its lines; an SVG has them. So
+two things that trace any other picture take an SVG's paths as they are: **Draw** on it
+([`playback.md` › A picture is drawn in](playback.md#a-picture-is-drawn-in)) and Vectorize ›
+**Use its own shapes** ([`vectorize.md` › Its own shapes](vectorize.md#its-own-shapes)).
+
+| part                                                                      | where                                                                               |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| what the document says: each shape's path, matrix, colours, width, dashes | `apps/web/src/lib/draw-chrome/svgShapes.ts` › `readSvgShapes`, asked of the browser |
+| path data as lines and curves, and those as points                        | `engine/…/scene/svg_path.rs`                                                        |
+| what lies over what, the pen's way through it, what it is on the board    | `engine/…/scene/svg_shapes.rs` › `SvgShapes::{lines, pieces}`                       |
+
+- **No dependency.** The browser already parses an SVG, applies its styles and works out
+  its transforms; it is asked for each shape's own numbers, `getScreenCTM`, and the
+  computed `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, opacities and rules, and
+  the engine is handed them untouched (`SvgShapes`). The crate that would do it,
+  `usvg`, is 600 KB of WASM (`ROADMAP` W3-12).
+- **The document is somebody else's, so it is opened where it can do nothing**: in a
+  sandboxed frame that runs no script (`sandbox="allow-same-origin"`), under a policy that
+  loads nothing (`default-src 'none'`), off the page, and gone once it is read. An `<img>`
+  makes an SVG the same two promises. The frame is of this origin, or nothing in it could
+  be read, so it must never be let run a script: `host/sinks.test.ts` holds the exact
+  words of its sandbox, and `e2e/svgPicture.spec.ts` › "reading an SVG runs nothing in it
+  and loads nothing for it" leaves the frame standing and tries: a script, three event
+  handlers, an `@import`, a remote picture and a frame.
+- **What is read**: `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`;
+  groups, nested `<svg>`s, `<use>` and `<symbol>` (put in their place first, eight deep at
+  most); a style from an attribute, a `style` or the file's own `<style>`; percentages and
+  units, as the browser resolves them; `display`, `visibility` and every opacity.
+- **What is not**, and what becomes of it. Each kind is counted (`Unread`) and the dialog
+  says how many:
+
+  | not understood                        | what becomes of it                                                                                              |
+  | ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+  | a gradient                            | one flat colour, the mean of its stops, each counting for its strength                                          |
+  | a pattern                             | no colour                                                                                                       |
+  | a clip or a mask                      | the thing is taken whole. A clip that is one rectangle round the whole picture cuts nothing, and is not counted |
+  | a filter — a blur, a shadow           | left out                                                                                                        |
+  | writing                               | left out of the shapes; its box is laid in at its turn when the picture is drawn                                |
+  | a picture inside it, a foreign object | the same                                                                                                        |
+  | a marker on a line's end              | left out                                                                                                        |
+
+  Also not read, and not counted: `mix-blend-mode`, `paint-order`,
+  `vector-effect`, a path written in CSS (`d: path(…)`), and the picture's own animations,
+  which are read where they begin.
+
+- **More than 5,000 shapes** and it is a picture, not a drawing: it is not read this way.
 
 ## Rendering
 

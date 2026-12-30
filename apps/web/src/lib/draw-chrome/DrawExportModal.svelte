@@ -1,12 +1,15 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import type { SlideElement } from "./presentation.ts";
+  import { SCENE_SVG_WORDS, sceneChoices, sceneFileName, startingScene } from "./sceneSvg.ts";
 
   let {
     engine,
     darkInk = false,
+    onPicturesRead,
     onClose,
   }: {
     engine: DrawEngine | null;
@@ -15,6 +18,11 @@
      * the dark one, the engine does not consult the switch, and the switch is not shown.
      */
     darkInk?: boolean;
+    /**
+     * Waits until no picture is still to be read for the lines it is drawn along
+     * (`drawPlans.ts` › `PlanMaker.settled`), as the video export does.
+     */
+    onPicturesRead?: () => Promise<void> | undefined;
     onClose: () => void;
   } = $props();
 
@@ -54,6 +62,46 @@
    * takes that as the answer rather than making them tick a box to get it.
    */
   let selectionOnly = $state(hasSelection());
+
+  /** The board's scenes, and the one that is written out. Read once: the board cannot
+   *  change under a dialog. */
+  function readScenes() {
+    if (!engine) return [];
+    const { elements = [] } = JSON.parse(engine.exportJson()) as { elements?: SlideElement[] };
+    return sceneChoices(elements);
+  }
+  const scenes = readScenes();
+  let sceneId = $state(
+    startingScene(
+      scenes,
+      untrack(() => engine?.getSelectedElements() ?? []),
+    ),
+  );
+  let making = $state(false);
+  let sceneFailed = $state(false);
+
+  async function handleExportScene(): Promise<void> {
+    const scene = scenes.find((choice) => choice.frameId === sceneId);
+    if (!engine || !scene || making) return;
+    making = true;
+    sceneFailed = false;
+    try {
+      // A picture still to be read would be scribbled in here and drawn along its lines on
+      // the next machine.
+      await onPicturesRead?.();
+      const svg = engine.exportSceneSvg(scene.frameId, { transparent, darkMode });
+      if (!svg) {
+        sceneFailed = true;
+        return;
+      }
+      downloadBlob(sceneFileName(scene.name), new Blob([svg], { type: "image/svg+xml" }));
+      onClose();
+    } catch {
+      sceneFailed = true;
+    } finally {
+      making = false;
+    }
+  }
 
   let card: HTMLDivElement | undefined;
 
@@ -166,6 +214,42 @@
           <span>Scalable vector graphics for design tools</span>
         </div>
       </button>
+      <button
+        type="button"
+        class="action-card"
+        onclick={() => void handleExportScene()}
+        disabled={scenes.length === 0 || making}
+      >
+        <div class="card-icon svg-badge">SVG</div>
+        <div class="card-text">
+          <strong>{SCENE_SVG_WORDS.title}</strong>
+          <span>
+            {scenes.length === 0
+              ? SCENE_SVG_WORDS.noScene
+              : making
+                ? SCENE_SVG_WORDS.making
+                : SCENE_SVG_WORDS.says}
+          </span>
+        </div>
+      </button>
+      {#if scenes.length > 0}
+        <div class="scene-options">
+          {#if scenes.length > 1}
+            <label class="option-row">
+              <span>{SCENE_SVG_WORDS.scene}</span>
+              <select bind:value={sceneId}>
+                {#each scenes as choice (choice.frameId)}
+                  <option value={choice.frameId}>{choice.label}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+          <p>{SCENE_SVG_WORDS.leaves}</p>
+          {#if sceneFailed}
+            <p class="failed" role="alert">{SCENE_SVG_WORDS.failed}</p>
+          {/if}
+        </div>
+      {/if}
       <button type="button" class="action-card" onclick={handleExportJson}>
         <div class="card-icon json-badge">OSI</div>
         <div class="card-text">
@@ -196,6 +280,10 @@
     padding: 24px;
     width: 480px;
     max-width: 92vw;
+    /* Six rows and four cards are taller than a phone held upright. */
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    box-sizing: border-box;
     box-shadow: var(--shadow-lg);
   }
 
@@ -294,7 +382,42 @@
     transition: all var(--transition);
   }
 
-  .action-card:hover {
+  .action-card:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .scene-options {
+    margin: -4px 4px 4px 74px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .scene-options p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .scene-options .failed {
+    color: var(--danger, #e03131);
+  }
+
+  .scene-options select {
+    min-width: 0;
+    max-width: 14rem;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+  }
+
+  .action-card:hover:not(:disabled) {
     border-color: var(--accent);
     transform: translateY(-1px);
     box-shadow: var(--shadow-sm);

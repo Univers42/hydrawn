@@ -23,7 +23,8 @@ import type { SoundWords } from "./words.ts";
  */
 
 export interface VoiceState {
-  status: "idle" | "asking" | "recording" | "reading";
+  /** `waiting`: the voice is ready, and someone else holds its scene (`held`). */
+  status: "idle" | "asking" | "recording" | "reading" | "waiting";
   /** The scene being given a voice; `null` at rest. */
   frameId: string | null;
   /** How long the take has run. */
@@ -58,6 +59,12 @@ export interface VoiceSessionDeps {
   write: (frameId: string, sound: string, voice: SceneVoice) => boolean;
   /** Whether scene `frameId` is still on the board: it can be undone while she records. */
   here: (frameId: string) => boolean;
+  /**
+   * Whether someone else in the room holds the scene, when the engine writes nothing on it
+   * (`engine/peers.rs`). They may take it while she records, so a take the engine refuses
+   * for that is held here until they let go, never lost.
+   */
+  held: (frameId: string) => boolean;
   /** Keeps the take in this browser as well (`takeStore.ts`). Rejects when it cannot. */
   keep: (frameId: string, sound: string, voice: SceneVoice) => Promise<void>;
   /** Plays the scene from its start, silent, as the prompter's picture; and lets it go. */
@@ -214,8 +221,28 @@ export class VoiceSession {
       this.rest(this.deps.words.refused[measured.why]);
       return;
     }
+    if (this.deps.held(frameId)) {
+      this.set({ status: "waiting" });
+      this.ticking = this.deps.every(TAKE_TICK_MS, () => {
+        if (this.deps.held(frameId)) return;
+        this.deps.stopEvery(this.ticking);
+        this.ticking = null;
+        void this.put(frameId, measured.sound, measured.voice, turn);
+      });
+      return;
+    }
+    await this.put(frameId, measured.sound, measured.voice, turn);
+  }
+
+  /** Writes a voice on its scene, and keeps the spare copy. */
+  private async put(
+    frameId: string,
+    sound: string,
+    voice: SceneVoice,
+    turn: number,
+  ): Promise<void> {
     const { words } = this.deps;
-    const written = this.deps.write(frameId, measured.sound, measured.voice);
+    const written = this.deps.write(frameId, sound, voice);
     if (!written && this.deps.here(frameId)) {
       // The engine took nothing: the file is not what it claims.
       this.rest(words.refused.unreadable);
@@ -225,7 +252,7 @@ export class VoiceSession {
     // this browser as every take is, and offered back to the scene if it returns.
     let notice = written ? null : words.sceneGone;
     try {
-      await this.deps.keep(frameId, measured.sound, measured.voice);
+      await this.deps.keep(frameId, sound, voice);
     } catch {
       notice = written ? words.notKeptHere : words.sceneGoneLost;
     }

@@ -14,7 +14,9 @@ import {
   sceneElements,
   selection,
   type Board,
+  type SceneElement,
 } from "./board.ts";
+import { drawnPicture, pictureScene, planOf } from "./pictures.ts";
 
 /**
  * What drawing together must not lose, as two people see it.
@@ -309,6 +311,232 @@ test("a photo too big for a frame reaches the other screen by the server, once, 
     server.received.filter((el) => "dataUrl" in el).length,
     "the picture crossed to the server more than once",
   ).toBe(1);
+  await other.done();
+});
+
+test("a sentence typed for a scene somebody else has is written once they let go of it", async ({
+  page,
+  browser,
+}) => {
+  const { live, hash } = await host(page);
+  const other = await colleague(browser, live, hash);
+  const theirs = other.board.page;
+  const [first] = await page.evaluate(() =>
+    (
+      window.__drawEngine as unknown as {
+        addScenes(shape: string, script: { note: string; words: number }[]): string[];
+      }
+    ).addScenes("landscape", [
+      { note: "Un.", words: 1 },
+      { note: "Deux.", words: 1 },
+    ]),
+  );
+  const noteOf = async (target: Page) =>
+    (
+      (await sceneElements(target)).find((el) => el.id === first) as
+        { scene?: { note?: string } } | undefined
+    )?.scene?.note;
+  await expect.poll(() => noteOf(theirs)).toBe("Un.");
+  // Making them selected them, and a scene selected is a scene held.
+  const select = (target: Page, ids: string[]) =>
+    target.evaluate((list) => window.__drawEngine!.select(list), ids);
+  await select(page, []);
+  await expect
+    .poll(async () => {
+      await select(theirs, [first!]);
+      return selection(theirs);
+    })
+    .toEqual([first]);
+
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  const field = page
+    .getByRole("dialog", { name: "Board" })
+    .getByLabel("What is said in scene 1", { exact: true });
+  await expect
+    .poll(async () => {
+      await select(page, [first!]);
+      return selection(page);
+    }, "setup: the colleague holds it")
+    .toEqual([]);
+  await field.fill("Bonjour.");
+  await field.press("Enter");
+  await expect(page.getByText(/is working on this/)).toBeVisible();
+  expect(await noteOf(page), "nobody else writes on a scene that is held").toBe("Un.");
+  await expect(field).toHaveValue("Bonjour.");
+
+  await select(theirs, []);
+  await expect
+    .poll(() => noteOf(theirs), { message: "her words were left in the field and nowhere else" })
+    .toBe("Bonjour.");
+  expect(await noteOf(page)).toBe("Bonjour.");
+  await other.done();
+});
+
+/** `target` holds exactly `ids`: selected there, and nobody else able to select them. */
+async function holds(target: Page, ids: string[]): Promise<void> {
+  await expect
+    .poll(async () => {
+      await target.evaluate((list) => window.__drawEngine!.select(list), ids);
+      return selection(target);
+    })
+    .toEqual(ids);
+}
+
+const SCENE_BOX = { x: 220, y: 140, width: 640, height: 400 };
+const PICTURE_BOX = { x: 300, y: 200, width: 400, height: 200 };
+
+test("a picture somebody has is given its lines once they let go of it", async ({
+  page,
+  browser,
+}) => {
+  const dataUrl = await drawnPicture(page, { width: 600, height: 300 }, [
+    { from: [60, 150], to: [540, 150], width: 10 },
+  ]);
+  // The scene brings its things in by a fade, so nothing reads the picture yet.
+  const [frame, picture] = pictureScene(dataUrl, SCENE_BOX, PICTURE_BOX);
+  const live = relay();
+  await openBoard(page, "e2e", {
+    live: live.join,
+    scene: [{ ...frame!, scene: { enter: "fade" } } as typeof frame, picture] as SceneElement[],
+  });
+  // Theirs is a page that cannot read a picture, or it would read this one itself.
+  const other = await colleague(browser, live, new URL(page.url()).hash, () => {
+    window.createImageBitmap = () => Promise.reject(new Error("not here"));
+  });
+  const theirs = other.board.page;
+  await expect.poll(async () => (await sceneElements(theirs)).length).toBe(2);
+  await holds(theirs, ["picture"]);
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.__drawEngine!.select(["picture"]));
+      return selection(page);
+    }, "setup: the colleague holds it")
+    .toEqual([]);
+
+  await page.evaluate(() => {
+    const engine = window.__drawEngine! as unknown as {
+      select(ids: string[]): void;
+      setSceneTiming(patch: { enter: string }): void;
+    };
+    engine.select(["scene"]);
+    engine.setSceneTiming({ enter: "draw" });
+  });
+  // Longer than the page waits after a change before it looks for pictures to read.
+  await page.waitForTimeout(1200);
+  const planOn = async (target: Page) =>
+    (await sceneElements(target)).find((el) => el.id === "picture")?.drawPlan;
+  expect(await planOn(page), "nobody else writes on a picture that is held").toBeUndefined();
+
+  await theirs.evaluate(() => window.__drawEngine!.select([]));
+  const plan = await planOf(page);
+  await expect.poll(() => planOn(theirs)).toBe(plan);
+  await other.done();
+});
+
+test("a plan that comes with an older copy does not take her last move out of the save", async ({
+  page,
+  browser,
+}) => {
+  const dataUrl = await drawnPicture(page, { width: 600, height: 300 }, [
+    { from: [60, 150], to: [540, 150], width: 10 },
+  ]);
+  const [frame, picture] = pictureScene(dataUrl, SCENE_BOX, PICTURE_BOX);
+  const live = relay();
+  // What the room sends her is kept back while `late`, and then comes in its order.
+  let late = false;
+  const waiting: (() => void)[] = [];
+  const slow: typeof live.join = (socket) =>
+    live.join({
+      onMessage: (heard: (message: string | Buffer) => void) => socket.onMessage(heard),
+      onClose: (heard: () => void) => socket.onClose(heard),
+      send: (message: string) => {
+        if (late) waiting.push(() => socket.send(message));
+        else socket.send(message);
+      },
+    } as unknown as typeof socket);
+  // Hers is a page that cannot read a picture, so the plan is the colleague's to send.
+  await page.addInitScript(() => {
+    window.createImageBitmap = () => Promise.reject(new Error("not here"));
+  });
+  const board = await openBoard(page, "e2e", {
+    live: slow,
+    scene: [{ ...frame!, scene: { enter: "fade" } } as typeof frame, picture] as SceneElement[],
+  });
+  const other = await colleague(browser, live, new URL(page.url()).hash);
+  const theirs = other.board.page;
+  await expect.poll(async () => (await sceneElements(theirs)).length).toBe(2);
+
+  late = true;
+  await theirs.evaluate(() => {
+    const engine = window.__drawEngine! as unknown as {
+      select(ids: string[]): void;
+      setSceneTiming(patch: { enter: string }): void;
+    };
+    engine.select(["scene"]);
+    engine.setSceneTiming({ enter: "draw" });
+    engine.select([]);
+  });
+  const plan = await planOf(theirs);
+  const here = async () => (await sceneElements(page)).find((el) => el.id === "picture")!;
+  const planned = (await sceneElements(theirs)).find((el) => el.id === "picture")!;
+  const sent = live.frames.length;
+  await page.mouse.click(board.box.x + 500, board.box.y + 300);
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  const moved = await here();
+  expect(moved.version, "setup: her copy is the newer").toBeGreaterThan(planned.version!);
+  expect(live.frames.length, "setup: and she is on the line").toBeGreaterThan(sent);
+  const saved = async () =>
+    (await patchedElements(page)).filter((el) => el.id === "picture").map((el) => el.x);
+  expect(await saved(), "setup: nothing is saved yet").toEqual([]);
+
+  late = false;
+  for (const send of waiting.splice(0)) send();
+  await expect.poll(async () => (await here()).drawPlan, "the plan is taken").toBe(plan);
+  expect((await here()).x, "and the picture stays where she put it").toBe(moved.x);
+  await expect.poll(saved, "her move was left out of the save").toContain(moved.x);
+  await other.done();
+});
+
+test("a name typed for a scene somebody took meanwhile is not written, and that is said", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  const [frame] = pictureScene("", SCENE_BOX, PICTURE_BOX);
+  const board = await openBoard(page, "e2e", { live: live.join, scene: [frame!] });
+  const other = await colleague(browser, live, new URL(page.url()).hash);
+  const theirs = other.board.page;
+  await expect.poll(async () => (await sceneElements(theirs)).length).toBe(1);
+  const nameOf = async (target: Page) => (await sceneElements(target))[0]?.name;
+  const typeName = async (name: string) => {
+    await page.mouse.dblclick(board.box.x + SCENE_BOX.x + 10, board.box.y + SCENE_BOX.y - 10);
+    await page.getByLabel("Frame name", { exact: true }).fill(name);
+  };
+
+  await typeName("Mine");
+  await page.evaluate(() => window.__drawEngine!.select([]));
+  await holds(theirs, ["scene"]);
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.__drawEngine!.select(["scene"]));
+      return selection(page);
+    }, "setup: the colleague holds it")
+    .toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/is working on this/)).toBeVisible();
+  expect(await nameOf(page)).toBe("One");
+
+  await theirs.evaluate(() => window.__drawEngine!.select([]));
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.__drawEngine!.select(["scene"]));
+      return selection(page);
+    })
+    .toEqual(["scene"]);
+  await typeName("Ours");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => nameOf(theirs)).toBe("Ours");
   await other.done();
 });
 

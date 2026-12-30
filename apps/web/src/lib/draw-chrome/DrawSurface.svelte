@@ -161,6 +161,7 @@
     previewInterval,
     resolvePeers,
     type Claims,
+    type ResolvedPeer,
   } from "../realtime/peerClaims.ts";
   import { syncPeerLasers } from "../realtime/peerLaser.ts";
   import { SMALL_ROOM, previewPace } from "../realtime/roomPacing.ts";
@@ -222,6 +223,7 @@
     type PlayerState,
   } from "./scenePlayer.ts";
   import { showBusy } from "./showBusy.ts";
+  import { HeldNotes } from "../video/heldNotes.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice } from "../sound/boardVoice.ts";
@@ -1018,6 +1020,8 @@
   const liveBroadcast = new LiveSceneBroadcaster<StampedElement>();
   /** What peers hold and are doing, as the live link last said — see `syncPeers`. */
   let peerStates: Peer<StampedElement>[] = [];
+  /** Who holds what, as {@link syncPeers} last told the engine. */
+  let peersTold: readonly ResolvedPeer<StampedElement>[] = [];
   /** What the engine was last told, so a repeat is not a repaint. */
   let toldEngine = "";
   let raf = 0;
@@ -1996,7 +2000,7 @@
    * Reads the line plans of the pictures a scene draws in, and has the engine keep each
    * with its picture (`drawPlans.ts`, `docs/reference/playback.md` › "A picture is drawn
    * in"). Told to look whenever the board may hold a picture that wants one: once it is
-   * loaded, and at every change made here or by a peer.
+   * loaded, at every change made here or by a peer, and when who holds what changes.
    */
   let planMaker: PlanMaker | null = null;
   $effect(() => {
@@ -2059,8 +2063,31 @@
     const told = JSON.stringify(resolved);
     if (told === toldEngine) return;
     toldEngine = told;
+    peersTold = resolved;
     engine.setPeers(resolved as unknown as DrawPeer[]);
     editorRevision += 1;
+    for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
+      setSceneNote(frameId, note);
+    }
+    // A sound that could not be put back on a scene somebody held (`onNotYet`).
+    if (voicesRead === "") refreshVoices();
+    // A picture somebody held is given no plan, and letting go of it changes nothing on the
+    // board, so nothing else would have it looked at again.
+    planMaker?.nudge();
+  }
+
+  /** The peer who holds element `id`, as the engine was last told. */
+  function holderOf(id: string): { name: string } | undefined {
+    return peersTold.find(
+      (peer) => peer.holds.includes(id) || peer.preview.some((element) => element.id === id),
+    );
+  }
+
+  /** Whether someone else holds scene `frameId`, saying whose it is when they do. */
+  function sayHeld(frameId: string): boolean {
+    const holder = holderOf(frameId);
+    if (holder) notify(heldNotice(holder.name));
+    return holder !== undefined;
   }
 
   /** Says what we now hold: the selection, each element with when it was taken. */
@@ -2234,7 +2261,9 @@
     if (!incoming.elements?.length && !incoming.order?.length) return;
     // Pictures its sender left off, because this client has them: put back before
     // anything reads the patch, or the autosave would save an image without its picture.
-    const elements = liveBroadcast.withPictures(incoming.elements ?? []);
+    // And of a copy behind the one here, only what the one here lacks: the page's own
+    // record takes whatever it is handed, and an edit made here would be out of the save.
+    const elements = liveBroadcast.taken(liveBroadcast.withPictures(incoming.elements ?? []));
     const patch: ScenePatch<StampedElement> = incoming.order
       ? { elements, order: incoming.order }
       : { elements };
@@ -2296,9 +2325,9 @@
         } catch {
           return;
         }
-        // What is newer than what is here, and the big bytes what is here lacks: the copy
-        // may be behind this screen by the second an edit takes to be saved.
-        applyRemote({ elements: liveBroadcast.taken(elements) });
+        // The copy may be behind this screen by the second an edit takes to be saved:
+        // `applyRemote` takes only what is newer, and what is here lacks.
+        applyRemote({ elements });
       } while (catchUpAgain);
     } finally {
       catchingUp = false;
@@ -2518,25 +2547,31 @@
       offers: voiceOffers,
       listening: playingHere ? (playing[0]?.frameId ?? null) : null,
       onRecord: (frameId) => {
+        if (sayHeld(frameId)) return;
         voice.wake();
         void voice.session.record(frameId);
       },
       onStop: () => void voice.session.stop(),
       onCancel: () => voice.session.cancel(),
       onBringIn: (frameId, file) => {
+        if (sayHeld(frameId)) return;
         stopPlayingHere();
         void voice.session.bringIn(frameId, file);
       },
       onRemove: (frameId) => {
+        if (sayHeld(frameId)) return;
         stopPlayingHere();
         void voice.remove(frameId);
       },
       onTrim: (frameId, from, to) => {
+        if (sayHeld(frameId)) return;
         stopPlayingHere();
         if (engine?.trimSceneVoice(frameId, from, to)) voiceWritten();
       },
       onListen: playSceneHere,
-      onPutBack: (frameId) => void voice.putBack(frameId),
+      onPutBack: (frameId) => {
+        if (!sayHeld(frameId)) void voice.putBack(frameId);
+      },
       onDismiss: () => voice.session.dismiss(),
       onWake: () => voice.wake(),
     };
@@ -2956,10 +2991,25 @@
   /** A sentence changed in the Script section: the engine works its scene's length out. */
   function setSceneNote(frameId: string, note: string): void {
     if (!engine) return;
+    if (sayHeld(frameId)) {
+      heldNotes.keep(frameId, note, noteOf(frameId) ?? "");
+      return;
+    }
+    heldNotes.drop(frameId);
     stopPlayingHere();
     engine.setSceneNote(frameId, note, wordsIn(note));
     refreshStyle();
     refreshPathStops();
+  }
+
+  /** Sentences typed for a scene someone else holds, for when they let go. */
+  const heldNotes = new HeldNotes();
+
+  /** The sentence of scene `frameId`; `undefined` when there is no such scene. */
+  function noteOf(frameId: string): string | undefined {
+    const all = currentSlideElements() as (SlideElement & { scene?: { note?: string } })[];
+    const frame = all.find((element) => element.id === frameId && !element.isDeleted);
+    return frame && (frame.scene?.note ?? "");
   }
 
   /** How many words a sentence has, by the browser's own rules (`video/script.ts`). */
@@ -3237,6 +3287,9 @@
       slug: () => slug ?? "",
       engine: () => engine,
       voices: () => sceneVoices,
+      held: (frameId) => holderOf(frameId) !== undefined,
+      // Looked at again at the next change, as a voice that came or went is.
+      onNotYet: () => (voicesRead = ""),
       prompt: (frameId) => {
         stopPlayingHere();
         playSceneHere(frameId);
@@ -4559,7 +4612,12 @@
 
   {#if frameRename && engine}
     {#key frameRename.id}
-      <FrameRenameEditor {engine} request={frameRename} onDone={() => (frameRename = null)} />
+      <FrameRenameEditor
+        {engine}
+        request={frameRename}
+        held={sayHeld}
+        onDone={() => (frameRename = null)}
+      />
     {/key}
   {/if}
 
@@ -4578,6 +4636,7 @@
       bind:menu
       bind:showMainMenu
       bind:showExport
+      onPicturesRead={() => planMaker?.settled()}
       bind:showMermaid
       bind:showAi
       bind:showTemplates
