@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlanRefusal, TraceLines } from "@osionos/draw-engine/vectorize";
+import type { PlanRefusal, SvgShapes, TraceLines } from "@osionos/draw-engine/vectorize";
 import {
   PLAN_MAX_SIDE,
   PLAN_SMALL_SIDE,
@@ -19,7 +19,7 @@ const LINES = { aspect: 2 } as unknown as TraceLines;
 
 /** A board that wants plans for `wanting`, and remembers what it was given. */
 function board(wanting: string[], refuse: Record<string, PlanRefusal[]> = {}) {
-  const given: Array<[string, "lines" | "scribble"]> = [];
+  const given: Array<[string, "lines" | "scribble" | "own"]> = [];
   const asked: string[] = [];
   const fake: PlanBoard = {
     picturesWantingPlan: () => wanting.filter((id) => !given.some(([done]) => done === id)),
@@ -29,6 +29,13 @@ function board(wanting: string[], refuse: Record<string, PlanRefusal[]> = {}) {
       const refusal = refuse[id]?.shift();
       if (refusal) return refusal;
       given.push([id, lines ? "lines" : "scribble"]);
+      return null;
+    },
+    setDrawPlanOfShapes: (id) => {
+      asked.push(id);
+      const refusal = refuse[id]?.shift();
+      if (refusal) return refusal;
+      given.push([id, "own"]);
       return null;
     },
   };
@@ -125,6 +132,44 @@ describe("PlanMaker", () => {
     maker.nudge();
     await time.run();
     expect(seen, "once").toHaveLength(1);
+  });
+
+  /** An SVG's own shapes the first time, and its traced lines once it is asked for those. */
+  const readsAnSvg =
+    (seen: boolean[]): PlanRead =>
+    (_dataUrl, traced) => {
+      seen.push(traced);
+      return Promise.resolve(
+        traced
+          ? { kind: "lines", lines: LINES }
+          : { kind: "own", shapes: { frame: [], shapes: [] } satisfies SvgShapes },
+      );
+    };
+
+  it("hands an SVG's own shapes over as they are, and traces nothing", async () => {
+    const { fake, given } = board(["svg"], { svg: ["busy"] });
+    const seen: boolean[] = [];
+    const time = clock();
+    const maker = new PlanMaker(fake, readsAnSvg(seen), time.later);
+    maker.nudge();
+    await time.run();
+    expect(given).toEqual([["svg", "own"]]);
+    expect(seen, "read once, and not traced").toEqual([false]);
+  });
+
+  it("reads an SVG as pixels when its own shapes are no way to draw it, and only then", async () => {
+    const refusals: PlanRefusal[] = ["not-drawn-by-its-shapes"];
+    const { fake, given } = board(["svg", "png"], { svg: refusals });
+    const seen: boolean[] = [];
+    const time = clock();
+    const maker = new PlanMaker(fake, readsAnSvg(seen), time.later);
+    maker.nudge();
+    await time.run();
+    expect(given).toEqual([
+      ["svg", "lines"],
+      ["png", "own"],
+    ]);
+    expect(seen).toEqual([false, true, false]);
   });
 
   it("asks again later when the board is busy, without reading the picture twice", async () => {

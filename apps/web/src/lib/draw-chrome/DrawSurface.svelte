@@ -4556,6 +4556,7 @@
       bind:menu
       bind:showMainMenu
       bind:showExport
+      onPicturesRead={() => planMaker?.settled()}
       bind:showMermaid
       bind:showAi
       bind:showTemplates

@@ -581,6 +581,59 @@ placed with `transform="translate(x y)"` and, made at depth, `scale(sizeScale)`
 pixel at that zoom is a twelfth of a unit, and past about 800% a round end shows facets.
 A PNG is the canvas's own painter and needs nothing.
 
+## A scene that draws itself
+
+**A fresh design, 2026-12-29; no oracle** — Excalidraw animates nothing. Export › **SVG
+that draws itself** writes one scene as one SVG file that plays its entrances when it is
+opened, once, and stays as the scene stands (`export/scene_svg.rs`;
+`DrawEngine.exportSceneSvg(frameId, { transparent, darkMode })`). There is **no script in
+it**, so it plays in an `<img>`, where an SVG runs none.
+
+- **The timing is the player's**: the cues of `scene_cues`, and what is seen at a moment
+  from the functions the painter asks (`render/reveal.rs`). Nothing is sampled a picture
+  at a time: each entrance is written once, as when each part of it begins and ends.
+- **The drawing is the canvas's**: the same sketched lines (`render/shape.rs` ›
+  `element_drawable`) and the same ink, not the crisp shapes of the plain SVG export.
+  Held in `e2e/svgPicture.spec.ts`: the file, stopped at four moments of its own clock,
+  beside the board at the same four; under four pixels in a thousand differ plainly.
+- **SMIL** (`<animate>`, `<set>`), and not CSS: every animation of a file runs by the one
+  clock of the document, which can be stopped and asked for a moment (`setCurrentTime`).
+- **What stands in the file is the finished scene.** Every animation covers the time from
+  nought to its part's arrival and then lets go. A program that animates nothing — a
+  design tool, a file manager — shows the scene whole.
+- **Clips and masks are all in one `<defs>`** and never inside what they cut: what is hidden
+  until its turn hides everything in it, and a hidden mask cuts everything away for good.
+
+| entrance                            | what it is in the file                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Draw, a line or an outline          | a path for each stroke of the pen, one dash as long as itself slid into place                                                                     |
+| Draw, a colour                      | clipped to the marker's six sweeps, each growing in its turn; a hatching stroke by stroke                                                         |
+| Draw, a freehand stroke             | its ink, masked by a wider line drawn along its middle — ink of many widths is no line that could be dashed. A dashed line is masked the same way |
+| Draw, a text                        | a `<tspan>` a letter, hidden until its turn                                                                                                       |
+| Draw, a picture                     | masked by its plan's lines and colours, or by the scribble                                                                                        |
+| Fade, Pop, Build, Drop, Slide, Grow | an opacity and a transform, in sixteen straight steps                                                                                             |
+| Scratch, Uncover                    | one clip for the group, the player's nine passes or its one edge                                                                                  |
+| Cut in, In pieces, Stays            | hidden until its turn; hidden again for good once it leaves                                                                                       |
+
+In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
+
+**What does not carry**, and stands at rest in the file: what loops
+([`motion.md`](motion.md)), what a thing does once it has arrived ([`rig.md`](rig.md)), the
+camera, the voice, and every other scene. The dialog says so under the card.
+
+- **One scene a file.** The dialog lists the board's scenes when there are several and
+  starts on the one selected, or the one what is selected is in (`sceneSvg.ts`); on a
+  board with no frame the card is off and says why. It waits for the plans of the
+  pictures, as the video does.
+- **No scene is carried inside**, unlike the other two (`embed_scene`): it is a film of the
+  drawing and is made to be put on a page, where the drawing would double its size.
+- **Two files in one page keep apart**: every id begins with the frame's own.
+- **Approximations.** Where a freehand stroke crosses itself, both passes show as soon as
+  the first is drawn. A hatching of more than 48 strokes comes in several at a time. A
+  text's letters are laid out by the reader's text engine one `<tspan>` each, so a
+  ligature may come apart. There is no reduced-motion form: SMIL cannot ask, and the page
+  that shows the file can.
+
 ## What is not here yet
 
 Phase 4's other export tasks, and what each would need:
@@ -703,6 +756,11 @@ Phase 4's other export tasks, and what each would need:
 - `apps/web/src/lib/draw-chrome/exportParity.test.ts` — that the dialog hands both switches to
   the **vector** card as well as the raster one, which is the defect 4.5 exists to fix and the
   one place it can come back.
+- `crates/draw-engine/tests/ci_scene_svg.rs` — a scene that draws itself: the file is read
+  back by a reader of its own (what an `<animate>` makes of an attribute at a moment) and
+  held against the player's functions at the same moment, entrance by entrance, stepped
+  and smooth. `e2e/svgPicture.spec.ts` — the file beside the board, and playing in an
+  `<img>`.
 - `crates/draw-engine/tests/ci_freehand_pressure.rs` › `drawn_in_and_written_out` — a
   stroke that carries its own width is written as its outline, placed and scaled where the
   stroke is, and one with none as the `<polyline>` it always was, character for character.
