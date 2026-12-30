@@ -286,27 +286,43 @@ SvelteKit puts `src/error.html` in the page's place: it carries that sentence an
 no number. Any other error of a page is `routes/+error.svelte`: words, and a button to load
 it again.
 
+A stylesheet that `index.html` links is looked for again too. Answered with the page, it is
+refused and nothing is thrown: the app came up working and without its look. WebKit and
+Firefox say `error` of such a link and Chromium says `load`, and in all three the sheet holds
+no rule, so that is what `app.html` reads once the document is parsed. A stylesheet linked
+later reloads nothing.
+
 The looks are counted in the tab, and what ends the count is time, not a page that opened:
 `/` has its bar on the page before the drawing it goes on to is asked for, so "something is
 on the page" is no start.
 
-A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had
-fetched ahead: it gets back the page it was handed in the file's place, for as long as the
-tab lives, and used up every look on a file that was there by the second one. So the page's
-scripts are fetched afresh first (`cache: "reload"`) and the reload follows. And a page that
-is up asks the site for itself before it looks again: a network that is not there misses
+A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had fetched
+ahead: it gets back the page it was handed in the file's place, for as long as the tab lives,
+and used up every look on a file that was there by the second one. So the page's scripts and
+stylesheets are fetched afresh first (`cache: "reload"`) and the reload follows. And a page
+that is up asks the site for itself before it looks again: a network that is not there misses
 files too, whatever the browser says of it, and a reload would then leave nothing.
-`error.html`'s link loads the page as it stands — a link to "" would drop what follows the
-`#`, which for a shared drawing is its key.
+`error.html`'s link loads the page as it stands — a link to "" would drop what follows the `#`,
+which for a shared drawing is its key.
 
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
 is a release that is live.
 
-Not covered by any of this: a stylesheet answered with the page, which leaves the app up and
-unstyled until somebody reloads it; and what a board fetches only when asked (the Mermaid
-parser, the AI link), which in a tab left open across a release fails where it is used.
+`scripts/check-missed-files.mjs` (`make check-missed-files`) holds this on the built site, in
+three browsers, and the deploy job runs it before it deploys. The dev server the specs run on
+links no stylesheet, so it cannot be seen there.
+
+Not covered by any of this:
+
+- what a board fetches only when asked (the Mermaid parser, the AI link), which in a tab left
+  open across a release fails where it is used;
+- a stylesheet of a page the app goes to, the board's own among them. SvelteKit fetches a page
+  twice over and drops the first failure, and the second does not ask for the stylesheet: the
+  page opens without that part of its look until somebody reloads it;
+- the engine, whose loader keeps a failure: the board says so in its place, with a Reload;
+- the picture tracer's worker, fetched by the engine when a picture is vectorized.
 
 Every toolbar entry in `tools.ts` is typed `DrawTool`, the engine's own union — the sticky
 note included, which the engine owns now — so the toolbar cannot offer a tool `setTool` does

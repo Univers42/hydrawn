@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+// Serves a built public site the way its host does — a file it does not have is answered with
+// the page, 200 — and answers chosen files so on purpose, in Chromium, Firefox and WebKit:
+// what a browser sees around a release (docs/reference/architecture.md › "A page before its
+// files"). Run before the deploy (.github/workflows/deploy.yml).
+//
+//   node scripts/check-missed-files.mjs [build-dir]   (default apps/web/build)
+//   make check-missed-files                           (the same, in the Playwright image)
+//
+// It is not one of the browser specs because they run on Vite's dev server, which links no
+// stylesheet, so a missing one cannot be seen there.
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { extname, join, normalize, resolve } from "node:path";
+
+const { chromium, firefox, webkit } = createRequire(import.meta.url)("@playwright/test");
+const root = resolve(process.argv[2] ?? "apps/web/build");
+const ARRIVING = "A new version is arriving. One moment…";
+const STOPPED = "The app could not open. Reload the page in a minute.";
+const OPENS_MS = 30_000;
+const TYPES = {
+  ".css": "text/css",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".wasm": "application/wasm",
+  ".woff2": "font/woff2",
+};
+
+const index = await readFile(join(root, "index.html"), "utf8");
+/** The stylesheets the document itself links. */
+const linked = [...index.matchAll(/<link href="([^"]+\.css)" rel="stylesheet">/g)].map((m) => m[1]);
+if (linked.length === 0) throw new Error(`${root}/index.html links no stylesheet`);
+
+/** Which files are answered with the page now, and every GET since the last `reset`. */
+let missed = (_path) => false;
+let asked = [];
+const documents = () => asked.filter((path) => path.startsWith("page ")).length;
+
+const server = createServer(async (request, response) => {
+  const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+  const answer = (type, body) => {
+    response.writeHead(200, {
+      "content-type": type,
+      "cache-control": "public, max-age=0, must-revalidate",
+    });
+    response.end(request.method === "HEAD" ? undefined : body);
+  };
+  const isPage = request.headers["sec-fetch-dest"] === "document";
+  if (request.method === "GET") asked.push(isPage ? `page ${path}` : path);
+  if (isPage || missed(path)) return answer(TYPES[".html"], index);
+  try {
+    const body = await readFile(join(root, normalize(path)));
+    return answer(TYPES[extname(path)] ?? "application/octet-stream", body);
+  } catch {
+    return answer(TYPES[".html"], index);
+  }
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+const url = `http://127.0.0.1:${server.address().port}/`;
+
+function same(what, got, wanted) {
+  if (got !== wanted) throw new Error(`${what}: ${JSON.stringify(got)}, not ${wanted}`);
+}
+const tools = (page) => page.getByRole("toolbar", { name: "Drawing tools" });
+const opened = (page) => tools(page).waitFor({ timeout: OPENS_MS });
+const said = (page, words) => page.getByText(words).first().waitFor({ timeout: 10_000 });
+const styled = (page) =>
+  page.evaluate(
+    () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() !== "",
+  );
+/** What is checked, each in a browser context of its own. */
+const CHECKS = {
+  "with every file there, it opens at once": async (page) => {
+    await page.goto(url);
+    await opened(page);
+    await page.waitForTimeout(2500);
+    same("pages loaded", documents(), 1);
+    same("styled", await styled(page), true);
+  },
+  "a stylesheet of the page's own that is missed is looked for again": async (page) => {
+    missed = (path) => linked.includes(path) && documents() <= 1;
+    await page.goto(url);
+    await said(page, ARRIVING);
+    await page.waitForFunction(
+      () => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() !== "",
+      undefined,
+      { timeout: OPENS_MS },
+    );
+    await opened(page);
+    same("pages loaded", documents(), 2);
+    // Once by each load, and once afresh before the second.
+    same("times it was asked for", asked.filter((path) => path === linked[0]).length, 3);
+    same("the sentence is gone", await page.getByText(ARRIVING).count(), 0);
+  },
+  "one that never comes stops being looked for, and says so": async (page) => {
+    missed = (path) => linked.includes(path);
+    await page.addInitScript(() => sessionStorage.setItem("hydrawn-start-again", "6"));
+    await page.goto(url);
+    await said(page, STOPPED);
+    await page.waitForTimeout(2500);
+    same("pages loaded", documents(), 1);
+  },
+  "a stylesheet added after the page is up reloads nothing": async (page) => {
+    await page.goto(url);
+    await opened(page);
+    missed = (path) => path.endsWith("/later.css");
+    await page.evaluate(() => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/_app/immutable/assets/later.css";
+      document.head.append(link);
+    });
+    await page.waitForTimeout(2500);
+    same("the stylesheet was asked for", asked.includes("/_app/immutable/assets/later.css"), true);
+    same("pages loaded", documents(), 1);
+    same("tools there", await tools(page).isVisible(), true);
+  },
+};
+
+let failed = false;
+for (const [name, browser] of Object.entries({ chromium, firefox, webkit })) {
+  const running = await browser.launch();
+  for (const [what, check] of Object.entries(CHECKS)) {
+    missed = () => false;
+    asked = [];
+    const context = await running.newContext({ locale: "en-US" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const thrown = [];
+    page.on("pageerror", (error) => thrown.push(error.message.split("\n")[0]));
+    try {
+      await check(page);
+      if (thrown.length > 0) throw new Error(`the page threw: ${thrown.join(" | ")}`);
+      console.log(`ok   ${name}: ${what}`);
+    } catch (error) {
+      failed = true;
+      const why = [...error.message.split("\n").filter(Boolean).slice(0, 3), ...thrown];
+      console.error(`FAIL ${name}: ${what}\n       ${why.join("\n       ")}`);
+    }
+    await context.close();
+  }
+  await running.close();
+}
+server.close();
+process.exit(failed ? 1 : 0);

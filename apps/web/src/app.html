@@ -30,6 +30,19 @@
         let asked = false;
         let words = "";
         const empty = () => !document.querySelector("body > div > :not(script)");
+        // A reload alone is not a look in WebKit: a file it fetched ahead is not asked for
+        // again, and the page it was handed in its place is what it gets back, as long as
+        // the tab lives. So the page's files are asked for afresh first, and the reload
+        // follows whatever they answer, or four seconds.
+        const afresh = () => {
+          const files = performance
+            .getEntriesByType("resource")
+            .map((entry) => entry.name)
+            .filter((name) => name.startsWith(location.origin) && /\.(js|css)(\?|$)/.test(name));
+          const fetched = Promise.allSettled(files.map((file) => fetch(file, { cache: "reload" })));
+          const late = new Promise((done) => setTimeout(done, 4000));
+          Promise.race([fetched, late]).then(() => location.reload());
+        };
         const again = (anyway) => {
           if (asked || !(anyway || empty())) return;
           asked = true;
@@ -66,29 +79,25 @@
           document.body.append(said);
           words = said.textContent;
           if (!wait) return;
-          // A reload alone is not a look in WebKit: a file it fetched ahead is not asked
-          // for again, and the page it was handed in its place is what it gets back, as
-          // long as the tab lives. So the page's scripts are asked for afresh first, and
-          // the reload follows whatever they answer, or four seconds.
-          setTimeout(
-            () => {
-              const files = performance
-                .getEntriesByType("resource")
-                .map((entry) => entry.name)
-                .filter((name) => name.startsWith(location.origin) && /\.js(\?|$)/.test(name));
-              const fetched = Promise.allSettled(
-                files.map((file) => fetch(file, { cache: "reload" })),
-              );
-              const late = new Promise((done) => setTimeout(done, 4000));
-              Promise.race([fetched, late]).then(() => location.reload());
-            },
-            1500 + tries * 1500,
-          );
+          setTimeout(afresh, 1500 + tries * 1500);
         };
         addEventListener("unhandledrejection", (event) => {
           if (!MISSING.test(String(event.reason && event.reason.message))) return;
           if (empty()) event.preventDefault();
           again();
+        });
+        // A stylesheet this page links, answered with the page: the browser refuses it, no
+        // error is thrown, and the app comes up without its look. WebKit and Firefox say
+        // `error` of the link and Chromium says `load`; in all three it holds no rule, so
+        // that is what is read. It is settled by now, because the script under the links
+        // waits for them, and what the app links later, for a page or a part of it, is not
+        // here yet: a board in use is not loaded again for that.
+        addEventListener("DOMContentLoaded", () => {
+          const refused = [...document.querySelectorAll('link[rel="stylesheet"]')].some(
+            (link) =>
+              link.href.startsWith(`${location.origin}/`) && link.sheet?.cssRules.length === 0,
+          );
+          if (refused) again(true);
         });
         // The sentence too: where not even the app's own error page can be loaded, what is
         // shown is `error.html`, with this for its words. The look again is under way. With
