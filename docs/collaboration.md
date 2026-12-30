@@ -148,11 +148,11 @@ browser is.
 
 What she was typing is kept, and what she did before the tab found out is saved first. A menu
 or a dialog that was open is shut, the eraser's menu and the New video dialog with them (what
-was typed in New video is there after Reload), a recording under way is ended and kept, and
-the bars are dimmed. A voice she was recording for a scene is ended too, and saved on its
-scene. While she presents, or a film of the video is being made, all of that and the sentence
-wait for the end of it: the film is finished and handed over, or she stops it, as on any
-other day.
+was typed in New video is there after Reload), a recording under way is ended and kept, and the
+bars are dimmed. What was in the box of "Draw with your AI" is there after Reload too. A voice
+she was recording for a scene is ended too, and saved on its scene. While she presents, or a
+film of the video is being made, all of that and the sentence wait for the end of it: the film
+is finished and handed over, or she stops it, as on any other day.
 
 **Reload** waits a moment for that last save. Under the sentence the tab says when there is
 something to know about it:
@@ -182,11 +182,13 @@ has it, the words are "This part could not load. Reload the page to use it.", an
 the same.
 
 That Reload stops the editing ("Editing has stopped, to reload the page."), saves, and loads
-the page after. A save that fails is tried again, and the page is loaded by itself once it
-lands. If something cannot be saved at all, the page stays with the matching line of the list
-above, and a Reload that is hers to press. What is in the box of "Draw with your AI" or of
-"Mermaid to diagram" is there when she opens it again. When the site does not answer, it says
-so and stops nothing: the board goes on, and the button can be pressed again.
+the page after. If the site's answer is that the tab is older than the app as well, it says
+that instead, and it is still the one Reload. A save that fails is tried again, and the page is
+loaded by itself once it lands. If something cannot be saved at all, the page stays with the
+matching line of the list above, and a Reload that is hers to press. What is in the box of
+"Draw with your AI" or of "Mermaid to diagram" is there when she opens it again. When the site
+does not answer, it says so and stops nothing: the board goes on, and the button can be pressed
+again.
 
 A tab finds out:
 

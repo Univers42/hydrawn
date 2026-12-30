@@ -375,11 +375,22 @@ On a board that Reload is `Board.svelte` › `reloadKept`. It asks the site for 
 with no answer leaves the board as it was. Then the tab stops as one that is behind the site
 does, and the page is loaded again once the last save is kept: at once, or when a try after a
 failed one lands. A save that is refused for good keeps the page, which says so. The files are
-asked for afresh first, as for a look and for the same reason. The answer typed into "Draw with
-your AI" is kept over it in the tab (`ai/keptAnswer.ts`). A board in someone else's page
-(`mountBoard`) offers no Reload and speaks of no new version: the page has work of its own on
-it, which the board cannot hold a reload for. An AI that asked for a Mermaid diagram is told
-that its definition was not read (`ai/aiTools.ts`), and the person is told on the board.
+asked for afresh first, as for a look and for the same reason.
+
+Both Reloads can be due at once: a release that raised `FORMAT` also takes files away. So
+`reloadKept` has the gate ask too (`ReloadGate.check`). A tab found behind says that it is older
+in place of "Editing has stopped", is loaded again by itself all the same, and remembers the
+press (`noteReload`), so the same build coming back reads "not here yet". A tab the gate stops
+first shuts the dialog and takes down the board's notice, and the bar's Reload is the only one.
+A release that left `FORMAT` alone is the feature's to tell of and the gate says nothing: "a new
+version is out" and "this tab is current" are then both true. The answer in "Draw with your AI"
+is kept in the tab as it is written, so either Reload keeps it, and forgotten when she closes the
+dialog (`ai/keptAnswer.ts`).
+
+A board in someone else's page (`mountBoard`) offers no Reload and speaks of no new version:
+the page has work of its own on it, which the board cannot hold a reload for. An AI that asked
+for a Mermaid diagram is told that its definition was not read (`ai/aiTools.ts`), and the
+person is told on the board.
 
 Asking again has a limit that is the browser's. Chromium keeps a miss by its address as long
 as the page lives, and WebKit does for a file fetched ahead, so `feature()` asks once more

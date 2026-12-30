@@ -445,4 +445,26 @@ test.describe("Reload, pressed in a dialog whose file is gone", () => {
       "and Reload is hers to press",
     ).toBeEnabled();
   });
+
+  test("stopped by the site while that save is on its way, it says the tab is older, and still loads by itself", async ({
+    page,
+  }) => {
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await openBoard(page);
+    await page.route("**/v1/boards/*/elements", async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    const loads = await pressReload(page);
+    await expect(notice(page)).toBeVisible();
+    await siteServes(page, NEWER);
+    await comeBack(page);
+    await expect(behindNotice(page)).toContainText("Saving what you did…");
+    await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(1);
+    expect(loads(), "reloaded over a save still on its way").toBe(0);
+    answer();
+    await expect.poll(loads).toBe(1);
+    expect((await patchedElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
+  });
 });

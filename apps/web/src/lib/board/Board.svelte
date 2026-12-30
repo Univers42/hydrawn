@@ -20,7 +20,7 @@
   import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
   import { saveLine } from "../draw-chrome/status.ts";
   import { reloadAfresh, siteAnswers, theWindow } from "../host/startAgain.ts";
-  import type { ReloadGate } from "../reloadGate.ts";
+  import { noteReload, type ReloadGate } from "../reloadGate.ts";
   import { drawingSecret } from "../sharing/secret.ts";
   import { createShareSession } from "../sharing/shareSession.ts";
   import { StoredCopy, classifyShared } from "../sharing/storedCopy.ts";
@@ -454,7 +454,15 @@
     online?.dispose();
   }
 
-  onMount(() => gate?.onBehind(stopEditing));
+  /** The gate's word that this tab is older, which a Reload pressed on the board is not. */
+  let older = $state(false);
+
+  onMount(() =>
+    gate?.onBehind(() => {
+      older = true;
+      stopEditing();
+    }),
+  );
 
   /** Reload was pressed over the board, where a part of the app did not load. */
   let leaving = $state(false);
@@ -465,10 +473,14 @@
    * after the last save, and the page is loaded again once that is kept, however many tries
    * it takes. What cannot be kept is said by the notice, and Reload is then hers to press on
    * it. With the site gone there would be no page to come back to, and the board goes on.
+   *
+   * The gate asks at the same time: a file that is gone is often the first sign of a release,
+   * and a tab that is behind says that, and remembers that Reload was pressed on it.
    */
   async function reloadKept(): Promise<boolean> {
     // She may have left the board while the site was asked.
-    if (!(await siteAnswers(theWindow())) || destroyed) return false;
+    const [answers] = await Promise.all([siteAnswers(theWindow()), gate?.check()]);
+    if (!answers || destroyed) return false;
     leaving = true;
     stopEditing();
     return true;
@@ -490,6 +502,7 @@
     const unkeptRecording = surface?.hasUnkeptRecording() ?? false;
     if (keeping || reloadLine({ status, keeping, unkeptRecording, lost }) !== null) return;
     left = true;
+    if (older) noteReload();
     reloadAfresh();
   });
 
@@ -776,7 +789,7 @@
   {#if outOfReach}
     <ReloadNotice
       {status}
-      {leaving}
+      leaving={leaving && !older}
       {keeping}
       unkeptRecording={surface?.hasUnkeptRecording() ?? false}
       {lost}

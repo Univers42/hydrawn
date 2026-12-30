@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { acceptInvite, relay, sceneElements, type Board } from "../board.ts";
 import {
@@ -171,4 +171,98 @@ test("a shared drawing: a build the site does not serve yet does not stop this t
   await expect(saveLine(page)).toHaveText("Saved");
   expect((await kept()).sort()).toEqual(["diamond", "diamond", "rectangle"]);
   await leave();
+});
+
+/**
+ * A release that raised the number, met from both sides at once: the site has a newer build,
+ * and no longer has a part of this one that is asked for (`beforeItsFiles.spec.ts`). Two
+ * things offer a Reload then, and she is to see one.
+ */
+test.describe("a tab behind the site that misses a part of the app too", () => {
+  const MERMAID = /excalidraw_mermaid-to-excalidraw\.js(\?.*)?$/;
+  const FLOW = "flowchart TD\n A-->B";
+  const aiAnswer = (page: Page): Locator => page.getByRole("dialog", { name: "Draw with your AI" });
+  const reloads = (page: Page): Locator => page.getByRole("button", { name: "Reload" });
+
+  async function openAiAnswer(page: Page): Promise<Locator> {
+    await page.keyboard.press("Control+/");
+    await page.keyboard.type("draw with your ai");
+    await page.keyboard.press("Enter");
+    return aiAnswer(page).getByLabel("The AI's answer");
+  }
+
+  /** The site has released: Mermaid's file is gone, and `format.json` says the next number. */
+  async function released(page: Page): Promise<() => number> {
+    await page.route(MERMAID, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }),
+    );
+    await siteServes(page, NEWER);
+    let loads = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1;
+    });
+    return () => loads;
+  }
+
+  test("the tab stops over the dialog that said so: one Reload, and the answer in the box is kept", async ({
+    page,
+  }) => {
+    const { board } = await openApp(page);
+    await drawAndSave(board);
+    const loads = await released(page);
+    await (await openAiAnswer(page)).fill(FLOW);
+    await expect(aiAnswer(page).getByRole("alert")).toContainText(
+      "A new version of the app is out.",
+    );
+    await comeBack(page);
+    await expect(behindNotice(page)).toBeVisible();
+    await expect(aiAnswer(page)).toHaveCount(0);
+    await expect(reloads(page)).toHaveCount(1);
+    expect(loads(), "nothing reloads by itself").toBe(0);
+
+    await page.unroute(MERMAID);
+    await reloads(page).click();
+    await expect.poll(loads).toBe(1);
+    await drawingReady(page);
+    expect(await types(page)).toEqual(["rectangle"]);
+    await expect(await openAiAnswer(page), "what she had in the box").toHaveValue(FLOW);
+  });
+
+  test("what the board said of it is gone once the tab stops: one sentence, one Reload", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await released(page);
+    await page
+      .locator("canvas")
+      .first()
+      .evaluate((canvas, pasted) => {
+        const data = new DataTransfer();
+        data.setData("text/plain", pasted);
+        const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "clipboardData", { value: data });
+        canvas.dispatchEvent(event);
+      }, FLOW);
+    const said = page.getByText("A new version of the app is out.");
+    await expect(said).toBeVisible();
+    await comeBack(page);
+    await expect(behindNotice(page)).toBeVisible();
+    await expect(said).toHaveCount(0);
+  });
+
+  test("the dialog's Reload that brings the same build back is remembered as the bar's is, and loads it once", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const loads = await released(page);
+    await (await openAiAnswer(page)).fill(FLOW);
+    await aiAnswer(page).getByRole("alert").getByRole("button", { name: "Reload" }).click();
+    await expect.poll(loads).toBe(1);
+    await drawingReady(page);
+    await comeBack(page);
+    await expect(stoppedNotice(page)).toContainText("the new version is not here yet");
+    await expect(reloads(page)).toHaveCount(1);
+    await page.waitForTimeout(5_000);
+    expect(loads(), "a loop of reloads").toBe(1);
+  });
 });

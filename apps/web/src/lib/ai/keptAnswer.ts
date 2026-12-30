@@ -1,8 +1,9 @@
 /**
- * What is in the box of "Draw with your AI", kept in the tab over the Reload that dialog
- * offers when the Mermaid converter could not load. The answer may have been changed by hand
- * since it was pasted, and then it is nowhere else. Given back once: opened any other time,
- * the dialog is empty.
+ * What is in the box of "Draw with your AI", kept in the tab while the dialog is open: over
+ * the Reload it offers when the Mermaid converter could not load, and over the one of a tab
+ * that is behind the site, which shuts the dialog. The answer may have been changed by hand
+ * since it was pasted, and then it is nowhere else. Forgotten when she closes the dialog, and
+ * given back once: opened any other time, it is empty.
  */
 const KEY = "hydrawn:ai-answer";
 
@@ -10,7 +11,7 @@ export function keepAnswer(storage: Pick<Storage, "setItem"> | null, answer: str
   try {
     storage?.setItem(KEY, answer);
   } catch {
-    // Blocked or full: it is not kept, as it is not when she reloads the page herself.
+    // Blocked or full: it is not kept, and a reload loses it.
   }
 }
 

@@ -67,15 +67,11 @@
     }
   }
 
-  /** The host's Reload, which closes this dialog first: what is in the box is there after it. */
-  const reload = $derived(host.reload && (() => reloadWithAnswer(host.reload!)));
-
-  async function reloadWithAnswer(leave: () => Promise<boolean>): Promise<boolean> {
-    keepAnswer(tabStorage(), answer);
-    const left = await leave();
-    if (!left) takeAnswer(tabStorage());
-    return left;
-  }
+  // As it is written: a tab that stops shuts this dialog without asking it. Forgotten when
+  // she closes it herself (`DrawModals.svelte` › `closeAi`).
+  $effect(() => {
+    if (host.reload) keepAnswer(tabStorage(), answer);
+  });
 
   // Read once pasting settles; a result that arrives after a newer one started is dropped.
   let latest = 0;
@@ -217,7 +213,7 @@
               onReady={(engine) => (preview = engine)}
             />
             {#if error}
-              <p class="error" role="alert"><ReloadOffer trouble={error} {reload} /></p>
+              <p class="error" role="alert"><ReloadOffer trouble={error} reload={host.reload} /></p>
             {/if}
           </div>
         </div>

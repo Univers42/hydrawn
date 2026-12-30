@@ -1716,6 +1716,8 @@
 
   /** A part of the app did not load: said on the board, with the way to have it. */
   function offerReload(trouble: Trouble): void {
+    // The bar of a tab that has stopped has the one Reload.
+    if (stopped) return;
     const { reload } = boardHost;
     if (trouble.reload === null || !reload) {
       notify(trouble.said);
@@ -2410,6 +2412,8 @@
     webToolsGone = true;
     webToolsSwitch?.stop();
     closeWhatIsOpen();
+    // Out of reach with the rest, and it may offer a Reload of its own.
+    clearNotice();
     // The last save has these bytes, and is the board's to try again.
     heldBack?.dispose();
     return heldNotes.forget();

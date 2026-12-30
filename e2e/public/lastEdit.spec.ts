@@ -45,3 +45,45 @@ test("a shared drawing reloaded before its copy is written: the last edit is in 
   expect((await types(theirs)).sort()).toEqual(["diamond", "rectangle"]);
   await context.close();
 });
+
+/** The same edit, when what takes the page away is the Reload of a part that did not load. */
+test("and so it is when the Reload of a part that is gone takes the page away", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  await page.routeWebSocket(/\/ws$/, relay().join);
+  const { board, slug } = await openApp(page);
+  await drawAndSave(board);
+  const link = await shareLive(page);
+  await page.route(/\/ai\/aiHost\.ts(\?.*)?$/, (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await draw(page, "Diamond", 150);
+  await expect(page.getByLabel("Shared copy", { exact: true })).toHaveText(
+    "Shared copy: unsaved changes",
+  );
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: /^Connect your AI/ }).click();
+
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (request.method() === "PUT" && pathname.startsWith("/store/v1/")) writes.push(pathname);
+  });
+  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
+  await Promise.all([
+    page.waitForEvent("load"),
+    dialog.getByRole("button", { name: "Reload" }).click(),
+  ]);
+  await drawingReady(page);
+  expect(writes[0], "what was sent as the page went").toBe(`/store/v1/drawings/${slug}`);
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const theirs = await context.newPage();
+  await theirs.routeWebSocket(/\/ws$/, relay().join);
+  await theirs.goto(link);
+  await drawingReady(theirs);
+  expect((await types(theirs)).sort()).toEqual(["diamond", "rectangle"]);
+  await context.close();
+});

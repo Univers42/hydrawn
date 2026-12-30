@@ -14,6 +14,8 @@
   import DrawAiConnectModal from "./DrawAiConnectModal.svelte";
   import type { AiLinkState } from "../ai/aiLink.ts";
   import type { Trouble } from "../host/feature.ts";
+  import { takeAnswer } from "../ai/keptAnswer.ts";
+  import { tabStorage } from "../reloadGate.ts";
   import DrawShortcutsDialog from "./DrawShortcutsDialog.svelte";
   import DrawCommandPalette from "./DrawCommandPalette.svelte";
   import DrawContextMenu from "./DrawContextMenu.svelte";
@@ -155,6 +157,12 @@
     onPaletteRun: (id: string) => void;
   } = $props();
 
+  /** She closed it, or placed what was in it: the next one opens empty. */
+  function closeAi(): void {
+    showAi = false;
+    takeAnswer(tabStorage());
+  }
+
   /**
    * One Escape handler for every layer instead of one inside each dialog. These stack
    * — export and mermaid are opened *from* the main menu — so the key has to dismiss
@@ -169,7 +177,7 @@
     else if (showPalette) showPalette = false;
     else if (showExport) showExport = false;
     else if (showMermaid) showMermaid = false;
-    else if (showAi) showAi = false;
+    else if (showAi) closeAi();
     else if (showTemplates) showTemplates = false;
     else if (showVideo) showVideo = false;
     else if (showShare) showShare = false;
@@ -193,7 +201,7 @@
 {/if}
 
 {#if showAi}
-  <DrawAiModal onInsert={onInsertMermaid} onClose={() => (showAi = false)} />
+  <DrawAiModal onInsert={onInsertMermaid} onClose={closeAi} />
 {/if}
 
 {#if showTemplates}
