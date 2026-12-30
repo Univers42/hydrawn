@@ -30,12 +30,32 @@ well as the guard.
 
 `DrawSurface.svelte`'s `keyTarget` (`:472-479`) sorts the press into one of four:
 
-| target       | what it is                                             | who answers              |
-| ------------ | ------------------------------------------------------ | ------------------------ |
-| `textEditor` | the textarea over the text being edited on the board   | the editor               |
-| `field`      | any other input, textarea, select or `contenteditable` | typing                   |
-| `overlay`    | inside a `role="dialog"` or a `role="menu"`            | the overlay              |
-| `board`      | anything else                                          | the board and the engine |
+| target       | what it is                                                 | who answers              |
+| ------------ | ---------------------------------------------------------- | ------------------------ |
+| `textEditor` | the textarea over the text being edited on the board       | the editor               |
+| `field`      | any other input, textarea, select or `contenteditable`     | typing                   |
+| `overlay`    | inside a `role="dialog"`, a `role="menu"`, or the timeline | the overlay              |
+| `board`      | anything else                                              | the board and the engine |
+
+The timeline is no overlay, but answers as one while the focus is inside it: its root says
+`data-own-keys` (`insideOwnKeys` in `shortcuts.ts`), so a letter typed on a scene there
+picks no tool and an arrow nudges nothing on the board. Undo still works from it.
+
+## The timeline: `Alt+B`
+
+**DESIGN, ours.** `Alt+B`, on `code` like `Alt+Z`, shows and hides the timeline
+(`docs/reference/band.md`): `band.toggle` in the registry's Timeline section, `"band"` from
+`appShortcut`. It is refused in a field, while presenting and in zen mode, and does nothing
+on a phone. Opened by the key the timeline takes the focus, and closed it hands it back.
+
+With the focus on one of its scenes, `Alt+←` and `Alt+→` move the scene (`band.move`) and
+`Shift+←` and `Shift+→` make it shorter or longer (`band.length`). They are `band.ts` ›
+`bandKey`'s, not `appShortcut`'s: on the board the same arrows are the engine's. The rest
+of its keys are in `band.md`.
+
+While something in it is dragged, **Escape** gives the drag up, ahead of all the rest of
+this page and wherever the focus is: the timeline listens on the window for as long as it
+is there.
 
 ## Undo, from anywhere
 
@@ -215,6 +235,7 @@ difference is worth stating plainly because `shortkey.md:384` reads the other wa
 | the tools' key hints                                             | **hidden**  | `.ToolIcon__keybinding` and `.HintViewer` (`Toolbar.scss@1118751f:5-10`)                                 |
 | the panel — the style rows, and its board tab (ours)             | **hidden**  | `transition-left` → `translate(-999px, 0)` (`LayerUI.tsx@1118751f:253-255`)                              |
 | the zoom controls                                                | **kept**    | see the dangling class below (`Footer.tsx@1118751f:40-42`)                                               |
+| the timeline, and its button on the zoom bar (ours)              | **hidden**  | none: it has no timeline                                                                                 |
 | the undo and redo buttons                                        | **hidden**  | `--transition-bottom` → `translate(0, 92px)` (`Footer.tsx@1118751f:56-58`)                               |
 | the canvas, the text being edited, the canvas menu, every dialog | **kept**    | sibling containers, outside every zen rule (`App.tsx@1118751f:2529-2531`)                                |
 | the "Exit zen mode" button                                       | **shown**   | `disable-zen-mode`, hidden until `disable-zen-mode--visible` (`Actions.tsx@1118751f:915-931`)            |

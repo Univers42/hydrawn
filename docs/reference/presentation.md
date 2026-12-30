@@ -39,6 +39,8 @@ in `menu.ts` — and from the tab itself whenever the panel is up.
   on its corner (`pathBadges`).
 - A click on a stop flies the camera there, as Present will.
 - A drag, Alt+↑/↓, or the ↑/↓ buttons move a stop. The focus stays on the stop that moved.
+- The timeline moves scenes too, by dragging a block (`docs/reference/band.md`), through
+  the same call.
 - Each move is one call to `engine.setPresentationPath(ids)`. That numbers the frames
   0, 1, 2… as one step, so one undo takes a reorder back.
 - **Present** at the bottom starts the show from the first stop.
