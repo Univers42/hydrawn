@@ -65,7 +65,25 @@
           if (shown) shown.style.display = "none";
           document.body.append(said);
           words = said.textContent;
-          if (wait) setTimeout(() => location.reload(), 1500 + tries * 1500);
+          if (!wait) return;
+          // A reload alone is not a look in WebKit: a file it fetched ahead is not asked
+          // for again, and the page it was handed in its place is what it gets back, as
+          // long as the tab lives. So the page's scripts are asked for afresh first, and
+          // the reload follows whatever they answer, or four seconds.
+          setTimeout(
+            () => {
+              const files = performance
+                .getEntriesByType("resource")
+                .map((entry) => entry.name)
+                .filter((name) => name.startsWith(location.origin) && /\.js(\?|$)/.test(name));
+              const fetched = Promise.allSettled(
+                files.map((file) => fetch(file, { cache: "reload" })),
+              );
+              const late = new Promise((done) => setTimeout(done, 4000));
+              Promise.race([fetched, late]).then(() => location.reload());
+            },
+            1500 + tries * 1500,
+          );
         };
         addEventListener("unhandledrejection", (event) => {
           if (!MISSING.test(String(event.reason && event.reason.message))) return;
@@ -76,6 +94,15 @@
         // shown is `error.html`, with this for its words. The look again is under way. With
         // no `anyway` a page that is up is left alone, and the sentence is empty.
         window.hydrawnStartAgain = (anyway) => (again(anyway), words);
+        // `error.html`'s way on. A link to "" drops what follows the # of the address, and
+        // for a shared drawing that is its key: the page is loaded again as it stands.
+        addEventListener("click", (event) => {
+          if (!(event.target instanceof Element && event.target.closest("[data-load-again]"))) {
+            return;
+          }
+          event.preventDefault();
+          location.reload();
+        });
       })();
     </script>
     %sveltekit.head%

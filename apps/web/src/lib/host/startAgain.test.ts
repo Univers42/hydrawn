@@ -69,67 +69,86 @@ describe("a file of the app that is not there yet", () => {
 });
 
 describe("looking for it again", () => {
-  it("is asked of the page for a missing file, and only for that", () => {
+  it("is asked of the page for a missing file, and only for that", async () => {
     const world = { hydrawnStartAgain: vi.fn(() => ARRIVING) };
     expect(
-      startAgainIfMissing({ error: new Error("broken"), status: 500, going: true }, world),
+      await startAgainIfMissing({ error: new Error("broken"), status: 500, going: true }, world),
     ).toBeNull();
     expect(world.hydrawnStartAgain).not.toHaveBeenCalled();
-    expect(startAgainIfMissing(missing(), world)).toBe(ARRIVING);
+    expect(await startAgainIfMissing(missing(), world)).toBe(ARRIVING);
     expect(world.hydrawnStartAgain).toHaveBeenCalledTimes(1);
   });
 
   // A link the pointer rests on is fetched ahead: only a page nobody is looking at yet, or
   // one that was asked for, is worth a reload.
-  it("says whether the page was asked to go anywhere, which the page decides on", () => {
+  it("says whether the page was asked to go anywhere, which the page decides on", async () => {
     const world = { hydrawnStartAgain: vi.fn((anyway: boolean) => (anyway ? ARRIVING : "")) };
-    expect(startAgainIfMissing(missing(false), world)).toBeNull();
+    expect(await startAgainIfMissing(missing(false), world)).toBeNull();
     expect(world.hydrawnStartAgain).toHaveBeenLastCalledWith(false);
-    expect(startAgainIfMissing(missing(true), world)).toBe(ARRIVING);
+    expect(await startAgainIfMissing(missing(true), world)).toBe(ARRIVING);
     expect(world.hydrawnStartAgain).toHaveBeenLastCalledWith(true);
   });
 
-  it("is not asked for an address that is no page, whatever the error says", () => {
+  it("is not asked for an address that is no page, whatever the error says", async () => {
     const world = { hydrawnStartAgain: vi.fn(() => ARRIVING) };
-    expect(startAgainIfMissing(missing(true, 404), world)).toBeNull();
+    expect(await startAgainIfMissing(missing(true, 404), world)).toBeNull();
     expect(world.hydrawnStartAgain).not.toHaveBeenCalled();
   });
 
-  it("is not asked with no network: a reload would take the page away", () => {
+  it("is not asked with no network: a reload would take the page away", async () => {
     const world = { hydrawnStartAgain: vi.fn(() => ARRIVING), navigator: { onLine: false } };
-    expect(startAgainIfMissing(missing(true), world)).toBeNull();
+    expect(await startAgainIfMissing(missing(true), world)).toBeNull();
     expect(world.hydrawnStartAgain).not.toHaveBeenCalled();
-    expect(startAgainIfMissing(missing(true), { ...world, navigator: { onLine: true } })).toBe(
-      ARRIVING,
-    );
+    expect(
+      await startAgainIfMissing(missing(true), { ...world, navigator: { onLine: true } }),
+    ).toBe(ARRIVING);
   });
 
-  it("says no where the page cannot look again", () => {
-    expect(startAgainIfMissing(missing(), {})).toBeNull();
-    expect(startAgainIfMissing(missing(), undefined)).toBeNull();
-    expect(startAgainIfMissing(missing(), { hydrawnStartAgain: () => "" })).toBeNull();
+  // A Wi-Fi with nothing behind it is "online" to the browser.
+  it("is not asked of a page that is up when the site does not answer for the page either", async () => {
+    const location = { href: "https://example.test/boards/abc#key" };
+    const dead = {
+      hydrawnStartAgain: vi.fn(() => ARRIVING),
+      location,
+      fetch: vi.fn(() => Promise.reject(new TypeError("Load failed"))),
+    };
+    expect(await startAgainIfMissing(missing(true), dead)).toBeNull();
+    expect(dead.fetch).toHaveBeenCalledWith(location.href, { method: "HEAD", cache: "no-store" });
+    expect(dead.hydrawnStartAgain).not.toHaveBeenCalled();
+
+    const there = { ...dead, fetch: vi.fn(() => Promise.resolve({})) };
+    expect(await startAgainIfMissing(missing(true), there)).toBe(ARRIVING);
+    // The first page of a load has nothing to lose, and is not made to wait for an answer.
+    expect(await startAgainIfMissing(missing(false), dead)).toBe(ARRIVING);
+    expect(dead.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("says no where the page cannot look again", async () => {
+    expect(await startAgainIfMissing(missing(), {})).toBeNull();
+    expect(await startAgainIfMissing(missing(), undefined)).toBeNull();
+    expect(await startAgainIfMissing(missing(), { hydrawnStartAgain: () => "" })).toBeNull();
   });
 });
 
 describe("what a page that threw says", () => {
-  it("is the sentence shown while it looks again, and that is no error to log", () => {
+  it("is the sentence shown while it looks again, and that is no error to log", async () => {
     const log = vi.fn();
-    expect(saidOf(missing(true), { hydrawnStartAgain: () => ARRIVING }, log)).toEqual({
+    expect(await saidOf(missing(true), { hydrawnStartAgain: () => ARRIVING }, log)).toEqual({
       message: ARRIVING,
     });
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("is that it could not open for anything else, and the error is logged", () => {
+  it("is that it could not open for anything else, and the error is logged", async () => {
     const log = vi.fn();
     const error = new Error("already mutably borrowed");
     const world = { hydrawnStartAgain: () => ARRIVING };
-    expect(saidOf({ error, status: 500, going: true }, world, log)).toEqual({
+    expect(await saidOf({ error, status: 500, going: true }, world, log)).toEqual({
       message: COULD_NOT_OPEN,
     });
     expect(log).toHaveBeenCalledWith(error);
     // A missing file the page did not look for again is one too.
-    expect(saidOf(missing(false), { hydrawnStartAgain: () => "" }, log)).toEqual({
+    expect(await saidOf(missing(false), { hydrawnStartAgain: () => "" }, log)).toEqual({
       message: COULD_NOT_OPEN,
     });
     expect(log).toHaveBeenCalledTimes(2);
