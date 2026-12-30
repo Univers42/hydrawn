@@ -140,7 +140,7 @@ on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The pa
 | Scene: Stays for, Then, Shows                               | the same three; the flipbook buttons stay the desktop's |
 | Scene: Rhythm, a step's pictures, Everything here enters as | the same                                                |
 
-**The rows of a cut-out film are all here** (`playback.md` › "Cut in, in pieces,
+**The rows of a cut-out film are all here** (`playback.md` › "Cut in, bit by bit,
 uncovered", "The rhythm", "Things that leave"; a fresh design of 2026-12-29). They are
 rows of the two shared components, so nothing was written for a small screen: Enter has
 its three more choices, From shows under it for an Uncover alone, and Stays sits under
@@ -404,8 +404,18 @@ bar; here the tool bar's row is above it, so the column is below both.
 
 While the pen is held and the scene she draws in has a tracing picture, the column and the
 phone's dock each have one more button, which shows or hides it: `TracingToggle.svelte`, a
-press and not a popover. The tablet's Shape properties popover has its Strength, under the
-pen's own Opacity; a phone has none ([`tracing.md`](tracing.md)).
+press and not a popover. The tablet's Shape properties popover and the phone's Opacity sheet
+have the rest of its rows, under the pen's own Opacity: move or resize, make it ordinary,
+remove, and on the tablet alone its Strength ([`tracing.md`](tracing.md)).
+
+### The next piece
+
+While a drawing tool is held and there is a scene to draw in, two more: the next piece, and
+the next after a pause (`PieceButton.svelte`), each a press and not a popover, because a hand
+on glass has no Enter. A third opens the pause before the piece she is on, to be typed or
+dragged, and the offer to play the scene in steps. It is there from the first and disabled
+until there are two pieces, so that no button moves under a finger
+([`pieces.md`](pieces.md)).
 
 ## The tablet's top bar
 

@@ -18,6 +18,7 @@
     x,
     y,
     element,
+    tracing = null,
     unlockAll = false,
     onPickArrowhead,
     onRun,
@@ -28,11 +29,16 @@
     onEditLink,
     onVectorize,
     onTrace,
+    onUntrace,
+    onDoneTracing,
     onClose,
   }: {
     x: number;
     y: number;
     element: MenuElementInfo | null;
+    /** The tracing picture it was opened over, on the board's menu, and whether it is in
+     *  hand: a picture no click selects has no menu of its own. */
+    tracing?: { id: string; inHand: boolean } | null;
     /** The board menu offers "Unlock all": nothing selected and something locked. */
     unlockAll?: boolean;
     onPickArrowhead: (patch: { start?: Arrowhead; end?: Arrowhead }) => void;
@@ -52,6 +58,8 @@
     onVectorize: (id: string) => void;
     /** Makes the picture a tracing picture of the scene it lies in. */
     onTrace: (id: string) => void;
+    onUntrace: (id: string) => void;
+    onDoneTracing: () => void;
     onClose: () => void;
   } = $props();
 
@@ -287,6 +295,33 @@
       <span>Delete</span><span class="hint">⌫</span>
     </button>
   {:else}
+    {#if tracing}
+      {@const { id } = tracing}
+      {#if tracing.inHand}
+        <button type="button" role="menuitem" onclick={onDoneTracing}>
+          <span>{TRACE_WORDS.done}</span>
+        </button>
+      {:else}
+        <button
+          type="button"
+          role="menuitem"
+          onclick={() => onRun((engine) => engine.adjustUnderlay(id))}
+        >
+          <span>{TRACE_WORDS.adjustThis}</span>
+        </button>
+      {/if}
+      <button type="button" role="menuitem" onclick={() => onUntrace(id)}>
+        <span>{TRACE_WORDS.ordinary}</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => onRun((engine) => engine.removeUnderlay(id))}
+      >
+        <span>{TRACE_WORDS.removeThis}</span>
+      </button>
+      <div class="rule" aria-hidden="true"></div>
+    {/if}
     <button
       type="button"
       role="menuitem"

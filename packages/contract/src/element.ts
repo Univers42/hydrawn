@@ -191,7 +191,7 @@ const figureSchema = z.object({
  *
  * Three more are what a cut-out film is made of (a fresh design, 2026-12-29): `cut`, there
  * whole at its turn; `pieces`, a group's parts one at a beat; `wipe`, uncovered by one hard
- * edge from a side or going round (`WIPE_FROMS`) — "Cut in", "In pieces" and "Uncover" to a
+ * edge from a side or going round (`WIPE_FROMS`) — "Cut in", "Bit by bit" and "Uncover" to a
  * person.
  */
 export const ENTER_KINDS = [
@@ -232,6 +232,8 @@ export const FILM_RATES = [24, 25, 30, 60] as const;
 export const LEAVE_KINDS = ["cut"] as const;
 /** The longest a thing can be told to stay before it leaves: the engine's `MAX_STAY_MS`. */
 export const MAX_STAY_MS = 600_000;
+/** The longest pause there is before a piece: the engine's `MAX_WAIT_MS`. */
+export const MAX_WAIT_MS = 600_000;
 
 /**
  * Motion (`engine/crates/draw-engine/src/scene/motion.rs`): how an element that has
@@ -274,6 +276,12 @@ const entranceSchema = z.object({
   from: z.enum(WIPE_FROMS).optional(),
   // The order a picture is drawn in along its plan; absent is the plan's own.
   order: z.enum(DRAW_ORDERS).optional(),
+  // The key of the piece it is in (`docs/reference/pieces.md`): what shares one arrives
+  // together, the pieces in the order of their keys, whatever is in front of what. Any
+  // number: the bit after the point tells two pieces begun at one moment apart.
+  at: finite.optional(),
+  // How long after the entrance before it has arrived this one begins, in milliseconds.
+  wait: finiteInt.min(0).max(MAX_WAIT_MS).optional(),
 });
 
 /**

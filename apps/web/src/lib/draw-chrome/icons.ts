@@ -56,6 +56,9 @@ export type IconName =
   | "eyeDropper"
   | "tracing"
   | "tracingOff"
+  | "nextPiece"
+  | "nextPiecePaused"
+  | "piecePause"
   | "fontNormal"
   | "fontHeading"
   | "fontCode"
@@ -386,6 +389,19 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
     { tag: "path", d: "M3 7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
     { tag: "path", d: "M20 9v9a2 2 0 0 1-2 2H9" },
     { tag: "path", d: "M2 2l20 20" },
+  ],
+  // What is drawn, and one more; what is drawn, and a pause; how long the pause is.
+  nextPiece: [
+    { tag: "path", d: "M3 17c1-7 4-10 6-7s-1 7 2 7" },
+    { tag: "path", d: "M18 8v8M14 12h8" },
+  ],
+  nextPiecePaused: [
+    { tag: "path", d: "M3 17c1-7 4-10 6-7s-1 7 2 7" },
+    { tag: "path", d: "M16 8v8M20 8v8" },
+  ],
+  piecePause: [
+    { tag: "path", d: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" },
+    { tag: "path", d: "M10 9v6M14 9v6" },
   ],
   // A pipette, for picking a colour off the screen.
   eyeDropper: [

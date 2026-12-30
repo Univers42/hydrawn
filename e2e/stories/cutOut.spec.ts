@@ -24,8 +24,8 @@ import {
 } from "./cutOut/drawing.ts";
 
 /**
- * A cut-out film, made through the panel alone (`docs/reference/playback.md` › "Cut in, in
- * pieces, uncovered", "The rhythm", "Things that leave").
+ * A cut-out film, made through the panel alone (`docs/reference/playback.md` › "Cut in, bit
+ * by bit, uncovered", "The rhythm", "Things that leave").
  *
  * The drawing is a neutral one of the project's own — a house on a hill, seventeen flat
  * pieces in one group and a title of two lines (`cutOut/drawing.ts`) — and it opens with
@@ -130,15 +130,15 @@ test("through the panel alone: a group of seventeen comes in pieces and a title 
   expect((await selection(page)).sort(), "the group, as one").toEqual(
     PIECES.map((piece) => piece.id).sort(),
   );
-  await pick(rows(page, "How it enters"), "In pieces").click();
-  await expect(pick(rows(page, "How it enters"), "In pieces")).toHaveAttribute(
+  await pick(rows(page, "How it enters"), "Bit by bit").click();
+  await expect(pick(rows(page, "How it enters"), "Bit by bit")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
 
   await clickMiddle(page, TITLE_BOX);
   expect(await selection(page)).toEqual([TITLE.id]);
-  await pick(rows(page, "How it enters"), "In pieces").click();
+  await pick(rows(page, "How it enters"), "Bit by bit").click();
 
   // The scene is its frame: a click on its edge.
   await clickElement(board, 0);

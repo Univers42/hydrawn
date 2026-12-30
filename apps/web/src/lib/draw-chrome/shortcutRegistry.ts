@@ -20,6 +20,7 @@ import type { DrawTool } from "@osionos/draw-engine/types";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { toolDef } from "./tools.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
+import { PIECE_WORDS } from "./pieces.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
 export type ShortcutSection = "Tools" | "View" | "Editor" | "Presentation" | "Flowchart";
@@ -284,6 +285,20 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     section: "Editor",
     label: EYE_DROP_WORDS.shortcuts.background,
     chords: ["I", "Shift+G"],
+  },
+  // Ours: the pieces of a scene. Enter is "Edit text / add label" with something selected and
+  // is this with a drawing tool held and nothing selected, where that one does nothing.
+  {
+    id: "editor.nextPiece",
+    section: "Editor",
+    label: PIECE_WORDS.shortcuts.next,
+    chords: ["Enter"],
+  },
+  {
+    id: "editor.nextPieceAfterPause",
+    section: "Editor",
+    label: PIECE_WORDS.shortcuts.nextAfterPause,
+    chords: ["Shift+Enter"],
   },
   { id: "editor.showFonts", section: "Editor", label: "Show font picker", chords: ["Shift+F"] },
   {

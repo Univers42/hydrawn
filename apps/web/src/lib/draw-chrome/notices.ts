@@ -24,6 +24,8 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-closed-a-gap": "Closed a gap to fill here. Undo if that is not what you meant.",
     "fill-region-open": "This area is open. Close the gap.",
     "fill-held": "Someone else is working on this. Fill it once they let go.",
+    "piece-taken-back": "Next piece taken back. What you draw joins the piece before.",
+    "piece-asked-again": "Next piece again. What you draw begins it.",
   },
   fr: {
     "fill-region-not-closed": "Impossible de trouver une région à remplir ici.",
@@ -31,6 +33,8 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-closed-a-gap": "Un écart a été fermé pour remplir ici. Annulez si ce n'est pas voulu.",
     "fill-region-open": "Cette zone est ouverte. Fermez l'écart.",
     "fill-held": "Quelqu'un travaille dessus. Remplissez quand la place est libre.",
+    "piece-taken-back": "Morceau suivant annulé. Ce que vous dessinez s'ajoute au précédent.",
+    "piece-asked-again": "Morceau suivant rétabli. Ce que vous dessinez le commence.",
   },
 };
 

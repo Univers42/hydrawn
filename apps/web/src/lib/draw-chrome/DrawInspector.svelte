@@ -45,6 +45,7 @@
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import TracingRows from "./TracingRows.svelte";
+  import PieceRows from "./PieceRows.svelte";
   import type { PickRequest, Picking } from "./canvasPick.ts";
   import {
     ARROW_TYPES,
@@ -958,6 +959,10 @@
         {#if can.tracing}
           <TracingRows place="draw" tracing={summary.tracing} {run} />
         {/if}
+        <!-- Ours: what she draws next begins a piece of the scene, and the pause before it. -->
+        {#if can.nextPiece}
+          <PieceRows place="draw" pieces={summary.pieces} {run} />
+        {/if}
       </PanelSection>
       <!--
         Ours: how the selection enters when its scene is played, its joint, how it keeps
@@ -986,6 +991,10 @@
               onPlay={scenePlay.onPlay}
               onScrub={scenePlay.onScrub}
             />
+          {/if}
+          <!-- Which piece of its scene it is in, and the pause before it: when it comes. -->
+          {#if can.pieceOf}
+            <PieceRows place="selection" pieces={summary.pieces} {run} />
           {/if}
           <AnimateRows
             enter={summary.enter}
@@ -1031,6 +1040,7 @@
           <!-- Its timing: the rows a phone and a tablet show too (`SceneRows.svelte`). -->
           <SceneRows scene={summary.scene} {run} />
           {#if summary.scene.frameId}
+            <PieceRows place="scene" pieces={summary.pieces} {run} />
             <TracingRows place="scene" tracing={summary.tracing} {run} />
           {/if}
           <!--

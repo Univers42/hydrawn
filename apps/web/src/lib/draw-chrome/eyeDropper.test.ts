@@ -50,7 +50,12 @@ describe("what the colour becomes", () => {
     for (const words of [EYE_DROP_WORDS_EN, EYE_DROP_WORDS_FR]) {
       expect(words.target.stroke).not.toBe(words.target.background);
     }
-    expect(EYE_DROP_WORDS_EN.target).toEqual({ stroke: "Line", background: "Fill" });
+    // As the rows of the panel are named, and Alt's other one by its name.
+    expect(EYE_DROP_WORDS_EN.target).toEqual({ stroke: "Stroke", background: "Background" });
+    expect(EYE_DROP_WORDS_EN.hint.mouse.stroke).toContain("Alt: the background");
+    expect(EYE_DROP_WORDS_EN.hint.mouse.background).toContain("Alt: the stroke");
+    expect(EYE_DROP_WORDS_FR.hint.mouse.stroke).toContain("Alt : le fond");
+    expect(EYE_DROP_WORDS_FR.hint.mouse.background).toContain("Alt : le trait");
     expect(EYE_DROP_WORDS_FR.target).toEqual({ stroke: "Trait", background: "Fond" });
   });
 });

@@ -236,6 +236,22 @@ describe("tool lock, edit text, and the shape switch", () => {
     expect(calls).toEqual(["editSelectedText"]);
   });
 
+  it("Enter and Shift+Enter begin the next piece where there is nothing to edit", () => {
+    const asked: boolean[] = [];
+    const callbacks = { onNextPiece: (afterPause: boolean) => asked.push(afterPause) > 0 };
+    for (const id of ["editor.nextPiece", "editor.nextPieceAfterPause"]) {
+      const { engine } = recording();
+      const chord = keyEvent(entry(id).chords[0]!);
+      expect(dispatchKeyDown(session(engine, { callbacks }), chord), id).toBe("prevent");
+    }
+    expect(asked).toEqual([false, true]);
+    // With a shape selected Enter is its label's, as `tool.editText` says.
+    const { engine, calls } = recording(["shape"]);
+    dispatchKeyDown(session(engine, { callbacks }), keyEvent(entry("tool.editText").chords[0]!));
+    expect(calls).toEqual(["editSelectedText"]);
+    expect(asked).toHaveLength(2);
+  });
+
   it("Tab opens the switch, Shift+Tab steps it back once open (`toolBar.convertElementType`)", () => {
     const [tab, shiftTab] = entry("tool.shapeSwitch").chords;
     expect(switchKey(parseChord(tab!), { open: false, switchable: true, onBoard: true })).toBe(
@@ -714,6 +730,7 @@ describe("the command palette prints this registry's own text", () => {
     traceOver: () => {},
     toggleTracing: () => {},
     pickColour: () => {},
+    nextPiece: () => {},
     openMermaid: () => {},
     openAi: () => {},
     enterPresent: () => {},

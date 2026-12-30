@@ -68,6 +68,8 @@
     onFit,
     onOpenBoard,
     onTracePicture,
+    onUntrace,
+    onDoneTracing,
     onPaletteRun,
     onPicturesRead,
   }: {
@@ -86,7 +88,13 @@
     onProfile?: (chosen: ChosenProfile) => void;
     /** The public build's: "Share live", which mints the secret and writes the first copy. */
     onShareLive?: () => Promise<string>;
-    menu: { x: number; y: number; element: MenuElementInfo | null; unlockAll: boolean } | null;
+    menu: {
+      x: number;
+      y: number;
+      element: MenuElementInfo | null;
+      tracing: { id: string; inHand: boolean } | null;
+      unlockAll: boolean;
+    } | null;
     showMainMenu: boolean;
     showExport: boolean;
     showMermaid: boolean;
@@ -134,6 +142,9 @@
     onOpenBoard: () => void;
     /** The canvas menu's "Trace over this picture", on the picture it was opened on. */
     onTracePicture: (id: string) => void;
+    /** And its rows on one that is traced: an ordinary picture again, or let go of. */
+    onUntrace: (id: string) => void;
+    onDoneTracing: () => void;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -268,6 +279,7 @@
     x={menu.x}
     y={menu.y}
     element={menu.element}
+    tracing={menu.tracing}
     unlockAll={menu.unlockAll}
     onPickArrowhead={(patch) => {
       engine?.setArrowheads(patch);
@@ -308,6 +320,14 @@
     onTrace={(id) => {
       menu = null;
       onTracePicture(id);
+    }}
+    onUntrace={(id) => {
+      menu = null;
+      onUntrace(id);
+    }}
+    onDoneTracing={() => {
+      menu = null;
+      onDoneTracing();
     }}
     onClose={() => {
       menu = null;

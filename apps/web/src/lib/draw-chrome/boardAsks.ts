@@ -15,4 +15,10 @@ export interface BoardAsks {
   pickColour: (kind: ColorKind) => void;
   /** Opens the file picker for a picture to trace over, in `frameId` or where she draws. */
   traceOver: (frameId: string | null) => void;
+  /** What she draws next begins a piece of the scene, after a pause or not, and says so. */
+  nextPiece: (afterPause: boolean) => void;
+  /** Has the scene bring its pieces in one a step, and says so. */
+  playInSteps: (frameId: string) => void;
+  /** Lets go of the picture `id` as a tracing picture: an ordinary one, in hand. */
+  untrace: (id: string) => void;
 }

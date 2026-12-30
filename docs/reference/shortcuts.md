@@ -70,6 +70,15 @@ to do a named thing, and these are the way out of a state a button put them in, 
 bar over the board says for itself ("— Esc to cancel"). `e2e/rigPanel.spec.ts` presses
 each.
 
+## Enter: a label, or the next piece
+
+With something selected Enter edits its text or adds its label, as the oracle's does. With
+nothing selected that is nothing, and there it is ours: a drawing tool held, **Enter** begins
+the next piece of the scene and **Shift+Enter** one after a pause ([`pieces.md`](pieces.md)).
+The engine's listener decides it (`host/keys.ts`) and asks the page (`onNextPiece`), which
+knows the tools that draw. Not while a press is down, not for a held key, and never ahead of
+the Line tool's Enter, which ends its line.
+
 ## Escape while a colour is being picked off the board
 
 Shift+S, I and Shift+G (`styleShortcut`, on the board alone) lay a sheet over the canvas that

@@ -41,6 +41,9 @@ export type StripItem =
   | "figure"
   | "opacity"
   | "tracing"
+  | "next piece"
+  | "paused piece"
+  | "piece pause"
   | "animate"
   | "scene"
   | "layer actions";
@@ -86,6 +89,8 @@ export function mobileActionBarPlan(width: number, actions: ShapeActions): Mobil
   if (actions.opacity) left.push("opacity");
   // Ours: Show and Hide of the tracing picture, one press, while the pen is held.
   if (actions.tracing) left.push("tracing");
+  // Ours: the next piece of the scene, one press, and the pause of the one she is on.
+  if (actions.nextPiece) left.push("next piece", "paused piece", "piece pause");
   // Ours. The engine says which: a thing that enters a scene, or frames that are scenes.
   if (actions.animate) left.push("animate");
   if (actions.scene) left.push("scene");

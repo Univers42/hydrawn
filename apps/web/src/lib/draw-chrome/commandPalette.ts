@@ -25,6 +25,7 @@ import type { ThemePreference } from "./theme.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
+import { PIECE_WORDS } from "./pieces.ts";
 
 export interface Command {
   id: string;
@@ -201,6 +202,8 @@ export interface PaletteHost {
   toggleTracing: (() => void) | null;
   /** The next press on the board picks a colour off it. */
   pickColour: (kind: "stroke" | "background") => void;
+  /** The next piece of the scene; `null` while there is none to draw in, or no tool to. */
+  nextPiece: ((afterPause: boolean) => void) | null;
   openMermaid: () => void;
   openAi: () => void;
   enterPresent: () => void;
@@ -775,6 +778,26 @@ export function buildCommands(host: PaletteHost): Command[] {
       keywords: ["eyedropper", "pipette", "color", "colour", "couleur"],
       run: () => host.pickColour(kind),
     })),
+    ...(host.nextPiece
+      ? [
+          {
+            id: "editor:nextPiece",
+            label: PIECE_WORDS.next,
+            category: "Tools" as const,
+            shortcut: shortcutFor("editor.nextPiece"),
+            keywords: ["scene", "order", "beat", "morceau", "scène"],
+            run: () => host.nextPiece?.(false),
+          },
+          {
+            id: "editor:nextPieceAfterPause",
+            label: PIECE_WORDS.nextAfterPause,
+            category: "Tools" as const,
+            shortcut: shortcutFor("editor.nextPieceAfterPause"),
+            keywords: ["scene", "wait", "beat", "piece", "morceau", "pause"],
+            run: () => host.nextPiece?.(true),
+          },
+        ]
+      : []),
   );
 
   for (const preset of host.presets) {

@@ -34,6 +34,9 @@ import type { ShapeActions } from "./shapeActions.ts";
  * | `changeFontFamily`               | `font family`      | the font list                        |
  * | `CombinedTextProperties`         | `text properties`  | size, alignment, vertical alignment  |
  * | — (ours)                        | `tracing`          | nothing: it shows or hides, itself   |
+ * | — (ours)                        | `next piece`       | nothing: a press begins it           |
+ * | — (ours)                        | `paused piece`     | nothing: a press begins it           |
+ * | — (ours)                        | `piece pause`      | the pause before the piece she is on |
  * | — (ours: it animates nothing)   | `animate`          | entrance, joint, motion, acts        |
  * | — (ours)                        | `scene`            | a frame's hold and how it gives way  |
  * | `duplicateSelection`             | `duplicate`        | —                                   |
@@ -48,6 +51,9 @@ export type TabletAction =
   | "font family"
   | "text properties"
   | "tracing"
+  | "next piece"
+  | "paused piece"
+  | "piece pause"
   | "animate"
   | "scene"
   | "duplicate"
@@ -88,6 +94,8 @@ export function tabletActionPlan(actions: ShapeActions, selected: boolean): Tabl
   // Ours: looking at the drawing without the picture under it is what a hand that traces
   // does most, so it is one press of the column and not a row of a popover.
   if (actions.tracing) plan.push("tracing");
+  // And the next piece, which a hand on glass has no Enter for, with its pause.
+  if (actions.nextPiece) plan.push("next piece", "paused piece", "piece pause");
 
   // `CombinedArrowProperties` (`Actions.tsx@1118751f:669-677`).
   if (actions.arrowType || actions.arrowheads) plan.push("arrow properties");

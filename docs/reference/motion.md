@@ -393,7 +393,7 @@ its scene's frame even when it rests wholly inside it: a cloud drifts out past t
 sign slides in from outside it. At rest and in an export nothing is clipped that was not
 before.
 
-**Three entrances neither draw nor travel** (`playback.md` › "Cut in, in pieces,
+**Three entrances neither draw nor travel** (`playback.md` › "Cut in, bit by bit,
 uncovered", a fresh design of 2026-12-29): a thing cut in, or one part of a group in
 pieces, is not there and then is, and an uncovered thing stands where it rests behind
 one hard edge. `travels` is false for all three and `placed` has nothing to say of them,

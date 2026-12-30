@@ -177,17 +177,19 @@ the point-drag coupling and the JSON round trip read the flag itself
 ## Picking a colour off the board
 
 The oracle's keys and its two answers (`App.tsx@1118751f:5959-5971`, `:3079-3110`):
-**Shift+S** picks the **line** colour, **I** or **Shift+G** the **fill**, Alt the other one,
+**Shift+S** picks the **stroke** colour, **I** or **Shift+G** the **background**, Alt the other
+one, which the bar over the board names,
 Escape leaves. With something selected the colour restyles it; with a drawing tool held, or
 nothing selected, it is the next element's. The button in a colour's own picker picks for
-that row: the line's in the line's, the fill's in the fill's.
+that row.
 
 It works on **every browser**. The browser's own `EyeDropper`, which only Chromium has, is no
 longer used.
 
-**The trap, and the answer.** With the pen in hand `I` picks the fill, not the pen's colour:
-the pen's is Shift+S. The keys are the oracle's and stay; the swatch that rides beside the
-pointer says which it is filling, **Line** or **Fill** (`eyeDropper.ts`).
+**The trap, and the answer.** With the pen in hand `I` picks the background, not the pen's
+colour: the pen's is Shift+S. The keys are the oracle's and stay; the swatch that rides beside
+the pointer says which it is filling, **Stroke** or **Background**, as the panel's rows are
+named (`eyeDropper.ts`).
 
 Which colour a point has is the engine's answer, `sampleColour` (`engine/sample.rs`). What is
 under the point is painted one thing at a time, topmost first, alone, on nothing and at full
@@ -198,7 +200,8 @@ strength, into 5 × 5 pixels; the first with ink within a pixel of the point ans
   be a mixture;
 - a picture gives the mean of the 5 × 5. A tracing picture is read at full strength, so she
   gets its colour and not the one washed with paper;
-- bare paper gives the paper.
+- bare paper gives the paper, and the swatch says that it is the paper's: a stroke of it is
+  not seen (`Sampled` › `paper`).
 
 Always stored colours: on a dark theme there is no filter to undo. On a board of 7,500
 strokes the middle of sixty picks took 0.8 ms in Chromium and 1.0 ms in WebKit, in the

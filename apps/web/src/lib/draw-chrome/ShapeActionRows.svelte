@@ -25,6 +25,7 @@
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import TracingRows from "./TracingRows.svelte";
+  import PieceRows from "./PieceRows.svelte";
   import ScenePlayRow from "./ScenePlayRow.svelte";
   import SceneLengthRow from "./SceneLengthRow.svelte";
   import SceneVoiceRow from "./SceneVoiceRow.svelte";
@@ -55,7 +56,7 @@
 
   /** The group of rows to draw. */
   type ActionSection =
-    "shape" | "arrow" | "text" | "figure" | "opacity" | "actions" | "animate" | "scene";
+    "shape" | "arrow" | "text" | "figure" | "opacity" | "actions" | "pieces" | "animate" | "scene";
 
   let {
     section,
@@ -69,7 +70,7 @@
     small = false,
   }: {
     section: ActionSection;
-    /** A phone: the tracing picture has no strength slider there. */
+    /** A phone: the tracing picture has no strength slider there, and all its other rows. */
     small?: boolean;
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -336,8 +337,8 @@
   </InspectorRow>
   <!-- Its strength, under the pen's own Opacity and never it. Show and Hide are a button
        of the column (`TracingToggle.svelte`). -->
-  {#if can.tracing && !small}
-    <TracingRows place="draw" tracing={summary.tracing} {run} toggle={false} />
+  {#if can.tracing}
+    <TracingRows place="draw" tracing={summary.tracing} {run} toggle={false} strength={!small} />
   {/if}
 {:else if section === "actions"}
   {#if can.layers}
@@ -460,6 +461,11 @@
       />
     </InspectorRow>
   {/if}
+{:else if section === "pieces"}
+  <!-- Its two buttons are of the column (`PieceButton.svelte`): the pause alone is here. -->
+  {#if can.piecePause}
+    <PieceRows place="draw" pieces={summary.pieces} {run} buttons={false} />
+  {/if}
 {:else if section === "animate"}
   <!--
     Ours: the desktop's Animate rows in their simplest form. Where a joint goes, what a
@@ -477,6 +483,10 @@
         onPlay={animate.play.onPlay}
         onScrub={animate.play.onScrub}
       />
+    {/if}
+    <!-- Which piece of its scene it is in, and the pause before it. -->
+    {#if can.pieceOf}
+      <PieceRows place="selection" pieces={summary.pieces} {run} />
     {/if}
     <AnimateRows
       simple
@@ -515,6 +525,7 @@
     {/if}
     <SceneRows scene={summary.scene} {run} />
     {#if summary.scene.frameId}
+      <PieceRows place="scene" pieces={summary.pieces} {run} />
       <TracingRows place="scene" tracing={summary.tracing} {run} strength={!small} />
     {/if}
   {/if}

@@ -99,6 +99,8 @@ describe("menuElementFromSelection", () => {
     const image = el({ id: "i", type: "image" });
     expect(menuElementFromSelection([image], false, false)?.vectorizeId).toBe("i");
     expect(menuElementFromSelection([image], true, false)?.vectorizeId).toBeNull();
+    // One to trace over, in hand, is no element to duplicate or unlock.
+    expect(menuElementFromSelection([{ ...image, underlay: true }], false, false)).toBeNull();
     expect(
       menuElementFromSelection([image, el({ id: "r", type: "rectangle" })], false, false)
         ?.vectorizeId,

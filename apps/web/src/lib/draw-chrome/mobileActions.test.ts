@@ -42,6 +42,9 @@ describe("mobileActionBarPlan", () => {
     motionTogether: true,
     scene: true,
     tracing: false,
+    nextPiece: false,
+    piecePause: false,
+    pieceOf: false,
   };
 
   const rectangle: ShapeActions = {
@@ -62,6 +65,14 @@ describe("mobileActionBarPlan", () => {
     const pen: ShapeActions = { ...rectangle, animate: false, scene: false, tracing: true };
     expect(mobileActionBarPlan(360, pen).left).toContain("tracing");
     expect(mobileActionBarPlan(360, { ...pen, tracing: false }).left).not.toContain("tracing");
+  });
+
+  it("has the next piece's two buttons on the row and its pause beside them, always", () => {
+    const pen: ShapeActions = { ...rectangle, animate: false, scene: false, nextPiece: true };
+    const { left } = mobileActionBarPlan(360, pen);
+    expect(left).toEqual(expect.arrayContaining(["next piece", "paused piece", "piece pause"]));
+    // Nothing on the row moves when the pause can be set.
+    expect(mobileActionBarPlan(360, { ...pen, piecePause: true }).left).toEqual(left);
   });
 
   it("shows the properties the selection can act on, in the oracle's order", () => {

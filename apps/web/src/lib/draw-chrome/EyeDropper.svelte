@@ -11,6 +11,7 @@
    */
   import { onMount } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
+  import type { Sampled } from "@osionos/draw-engine/types";
   import { EYE_DROP_WORDS as words, type ColorKind } from "./colors.ts";
   import { eyeDropTarget, swatchPlace } from "./eyeDropper.ts";
   import { eventOrigin } from "./shadowRoot.ts";
@@ -40,7 +41,7 @@
   let swatch: HTMLDivElement | undefined = $state();
   let at = $state<{ x: number; y: number; touch: boolean } | null>(null);
   let alt = $state(false);
-  let color = $state<string | null>(null);
+  let sampled = $state.raw<Sampled | null>(null);
   let place = $state({ left: 0, top: 0 });
 
   const target = $derived(eyeDropTarget(kind, alt));
@@ -51,12 +52,14 @@
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      if (at) color = engine.sampleColour(at.x, at.y);
+      if (at) sampled = engine.sampleColour(at.x, at.y);
     });
   }
 
   $effect(() => {
     if (!at || !swatch || !sheet) return;
+    // As wide as what it says, which is longer on bare paper.
+    void sampled?.paper;
     place = swatchPlace(
       at,
       at.touch,
@@ -116,7 +119,7 @@
     const point = pointOf(event);
     // Asked here and not read off the swatch, which may be a frame behind the finger.
     const picked = engine.sampleColour(point.x, point.y);
-    if (picked) onPick(picked, eyeDropTarget(kind, event.altKey));
+    if (picked) onPick(picked.colour, eyeDropTarget(kind, event.altKey));
     else onCancel();
   }
 
@@ -153,17 +156,17 @@
     onCancel();
   }}
 >
-  {#if at && color}
+  {#if at && sampled}
     <div
       bind:this={swatch}
       class="swatch"
       data-target={target}
-      data-color={color}
+      data-color={sampled.colour}
       style:left={`${place.left}px`}
       style:top={`${place.top}px`}
     >
-      <span class="colour" style:background={shown(color)}></span>
-      <span>{words.target[target]}</span>
+      <span class="colour" style:background={shown(sampled.colour)}></span>
+      <span>{words.target[target]}{sampled.paper ? ` — ${words.paper}` : ""}</span>
     </div>
   {/if}
 </div>

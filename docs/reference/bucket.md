@@ -38,6 +38,9 @@ not how much is in the scene.
 is still counted whole and still stops at the cap, with "This region is too complex to
 fill." A scene's ground is better made with a rectangle.
 
+In a scene that comes in pieces the colour is of the piece of the lines round it, whenever it
+is laid ([`pieces.md`](pieces.md)).
+
 ## Gaps
 
 Up to **6 units** a gap between two strokes is bridged without a word, as in the oracle

@@ -6,7 +6,8 @@
    * - `scene`: under a selected scene's own rows — choose one, or its strength, move it,
    *   take it away;
    * - `draw`: beside the pen's rows, while a drawing tool is held and the scene she draws
-   *   in has one — show or hide it, which is the act she repeats most, and its strength;
+   *   in has one — show or hide it, which is the act she repeats most, its strength, and
+   *   the same rows under them, since a scene that fills the screen is hard to select;
    * - `board`: the board tab, for all of them at once.
    *
    * Every value is the engine's (`selectionStyle().tracing`). The strength has its own
@@ -67,6 +68,25 @@
   >
 {/snippet}
 
+{#snippet acts()}
+  {#if picture}
+    {@const { id } = picture}
+    <div class="buttons">
+      <button type="button" onmousedown={holdFocus} onclick={() => run((e) => e.adjustUnderlay(id))}
+        >{words.adjust}</button
+      >
+      <button type="button" onmousedown={holdFocus} onclick={() => run((e) => e.removeUnderlay(id))}
+        >{words.remove}</button
+      >
+      {#if asks}
+        <button type="button" onmousedown={holdFocus} onclick={() => asks.untrace(id)}
+          >{words.ordinary}</button
+        >
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet slider()}
   {#if picture}
     <label class="strength">
@@ -110,30 +130,20 @@
     </div>
   {/if}
 {:else if place === "draw"}
-  {#if picture && (toggle || strength)}
+  {#if picture}
     <InspectorRow label={words.title}>
       {#if toggle}
         <div class="buttons">{@render showing()}</div>
       {/if}
       {#if strength}{@render slider()}{/if}
+      {@render acts()}
       {#if tracing.hushed}<p>{words.hushed}</p>{/if}
     </InspectorRow>
   {/if}
 {:else if picture}
   <InspectorRow label={words.title}>
     {#if strength}{@render slider()}{/if}
-    <div class="buttons">
-      <button
-        type="button"
-        onmousedown={holdFocus}
-        onclick={() => run((e) => e.adjustUnderlay(picture.id))}>{words.adjust}</button
-      >
-      <button
-        type="button"
-        onmousedown={holdFocus}
-        onclick={() => run((e) => e.removeUnderlays(tracing.scene))}>{words.remove}</button
-      >
-    </div>
+    {@render acts()}
     <p>{words.hint}</p>
   </InspectorRow>
 {:else if asks && tracing.scene}

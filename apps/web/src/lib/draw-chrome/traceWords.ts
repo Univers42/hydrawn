@@ -17,11 +17,17 @@ export interface TraceWords {
   adjust: string;
   remove: string;
   removeAll: string;
+  /** The way back from tracing, and what is said once it is taken. */
+  ordinary: string;
+  ordinaryNow: string;
   show: string;
   hide: string;
   hint: string;
   /** The canvas menu's row on one selected picture. */
   thisPicture: string;
+  /** Its rows on a tracing picture, where "Remove" alone would not say what. */
+  adjustThis: string;
+  removeThis: string;
   /** Said once it has landed: she may never have seen the hint. */
   landed: string;
   /** The bar while it is moved or resized, and its button. */
@@ -42,14 +48,18 @@ export const TRACE_WORDS_EN: TraceWords = {
   adjust: "Move or resize",
   remove: "Remove",
   removeAll: "Remove all",
+  ordinary: "Make it an ordinary picture",
+  ordinaryNow: "It is an ordinary picture now. It is in the video, and in a picture you export.",
   show: "Show",
   hide: "Hide",
   hint: "Only for drawing over. It is never in the video, in a picture you export, or in a play. It stays in this drawing: people you share the drawing with can see it.",
   thisPicture: "Trace over this picture",
+  adjustThis: "Move or resize the tracing picture",
+  removeThis: "Remove the tracing picture",
   landed: "Draw over it. It is never in the video, nor in a picture you export.",
   adjusting: "Drag the picture, or its corners.",
   done: "Done",
-  hushed: "Off the board while you record.",
+  hushed: "Off the board during a presentation or a recording.",
   shortcut: "Show or hide the tracing pictures",
 };
 
@@ -62,14 +72,19 @@ export const TRACE_WORDS_FR: TraceWords = {
   adjust: "Déplacer ou redimensionner",
   remove: "Retirer",
   removeAll: "Tout retirer",
+  ordinary: "En faire une image ordinaire",
+  ordinaryNow:
+    "C’est maintenant une image ordinaire. Elle est dans la vidéo et dans une image exportée.",
   show: "Afficher",
   hide: "Masquer",
   hint: "Elle ne sert qu’à dessiner par-dessus. Elle n’est jamais dans la vidéo, dans une image exportée ni à la lecture. Elle reste dans ce dessin : les personnes avec qui vous le partagez peuvent la voir.",
   thisPicture: "Décalquer cette image",
+  adjustThis: "Déplacer ou redimensionner l’image à décalquer",
+  removeThis: "Retirer l’image à décalquer",
   landed: "Dessinez par-dessus. Elle n’est jamais dans la vidéo ni dans une image exportée.",
   adjusting: "Faites glisser l’image, ou ses coins.",
   done: "Terminé",
-  hushed: "Hors du tableau pendant l’enregistrement.",
+  hushed: "Hors du tableau pendant une présentation ou un enregistrement.",
   shortcut: "Afficher ou masquer les images à décalquer",
 };
 

@@ -807,7 +807,7 @@ test.describe("phone portrait 390×844", () => {
     await pictures.fill("3");
     await pictures.blur();
     await expect.poll(async () => (await elementById(page, "scene")).scene).toEqual({ step: 3 });
-    await choice(sheet, "How everything in the scene enters", "In pieces").tap();
+    await choice(sheet, "How everything in the scene enters", "Bit by bit").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ step: 3, enter: "pieces" });
     await expect(sheet, "still open").toBeVisible();
     await choice(sheet, "The rhythm of the scene", "Smooth").tap();

@@ -17,6 +17,8 @@ describe("notice text", () => {
     "fill-closed-a-gap",
     "fill-region-open",
     "fill-held",
+    "piece-taken-back",
+    "piece-asked-again",
   ];
 
   it("says something for every code", () => {

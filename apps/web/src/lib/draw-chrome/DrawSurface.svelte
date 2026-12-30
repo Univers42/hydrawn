@@ -77,6 +77,7 @@
   import EyeDropper from "./EyeDropper.svelte";
   import { eyeDropPatch } from "./eyeDropper.ts";
   import { TRACE_WORDS } from "./traceWords.ts";
+  import { PIECE_WORDS, pieceSays } from "./pieces.ts";
   import {
     chromeForMode,
     DEFAULT_GRID_PREFERENCE,
@@ -248,7 +249,7 @@
     type PanelSectionId,
     type PanelTab,
   } from "./panelTabs.ts";
-  import { getShapeActions } from "./shapeActions.ts";
+  import { getShapeActions, isDrawingTool } from "./shapeActions.ts";
   import { copyAsClipboard, outcomeWords } from "./clipboard.ts";
   import {
     appShortcut,
@@ -576,6 +577,7 @@
     x: number;
     y: number;
     element: MenuElementInfo | null;
+    tracing: { id: string; inHand: boolean } | null;
     unlockAll: boolean;
   } | null>(null);
   let eraserTrailSvgPath = $state("");
@@ -1189,7 +1191,13 @@
     giveKeysBack(rootOf(chromeRoot));
   }
 
-  setContext(BOARD_ASKS, { pickColour, traceOver } satisfies BoardAsks);
+  setContext(BOARD_ASKS, {
+    pickColour,
+    traceOver,
+    nextPiece,
+    playInSteps,
+    untrace,
+  } satisfies BoardAsks);
 
   function copyStyles(): void {
     if (engine?.copyStyles()) notify("Copied styles.");
@@ -1463,14 +1471,27 @@
    * is broken, and the person who dropped it has no way to tell whether it was too big,
    * the wrong kind, or corrupt. Cleared on a timer so it does not become furniture.
    */
-  let imageNotice = $state<string | null>(null);
+  let imageNotice = $state.raw<{ text: string; offer?: NoticeOffer } | null>(null);
   let imageNoticeTimer = 0;
 
-  function notify(message: string): void {
-    imageNotice = message;
+  /** The one thing a notice can offer to do about what it says. */
+  interface NoticeOffer {
+    label: string;
+    run: () => void;
+  }
+
+  function notify(text: string, offer?: NoticeOffer): void {
+    imageNotice = { text, offer };
     if (typeof window === "undefined") return;
     clearTimeout(imageNoticeTimer);
-    imageNoticeTimer = window.setTimeout(() => (imageNotice = null), 5000);
+    // Longer with something to press: it is to be read, decided on and reached.
+    imageNoticeTimer = window.setTimeout(() => (imageNotice = null), offer ? 12000 : 5000);
+  }
+
+  /** A show begins with nothing said over it: what was said was about drawing. */
+  function clearNotice(): void {
+    clearTimeout(imageNoticeTimer);
+    imageNotice = null;
   }
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
@@ -1562,12 +1583,21 @@
     // Laid in a scene she is not looking at — one made for it, or the first of a board she
     // was looking past the edge of — she is taken there.
     if (placed.madeScene || engine.tracingFacts().scene !== placed.frameId) {
-      flyToScene(placed.frameId);
+      void flyToScene(placed.frameId);
     }
   }
 
   function tracePicture(id: string): void {
     if (engine?.setUnderlay(id, true)) startTracing();
+  }
+
+  /** An ordinary picture again, whole and in hand: what it is now in, she is told. */
+  function untrace(id: string): void {
+    stopPlayingHere();
+    handleToolSelect("select");
+    if (engine?.setUnderlay(id, false)) notify(TRACE_WORDS.ordinaryNow);
+    refreshStyle();
+    giveKeysBack(rootOf(chromeRoot));
   }
 
   /** It is there to be drawn over: the pen is taken, and she is told what it is not in. */
@@ -1595,22 +1625,61 @@
     giveKeysBack(rootOf(chromeRoot));
   }
 
-  function flyToScene(frameId: string): void {
-    const bounds = slidesFromScene(currentSlideElements()).find(
-      (slide) => slide.frameId === frameId,
-    )?.bounds;
-    if (!bounds) return;
+  /**
+   * What she draws next begins a piece of the scene (`docs/reference/pieces.md`). The engine
+   * notes it and writes nothing, so it is said, every time; and a scene just cut in pieces
+   * that does not play in steps is offered to.
+   */
+  function nextPiece(afterPause: boolean): void {
+    if (!engine) return;
+    const { text, offer } = pieceSays(engine.nextPiece(afterPause));
+    refreshStyle();
+    notify(
+      text,
+      offer === null ? undefined : { label: PIECE_WORDS.inSteps, run: () => playInSteps(offer) },
+    );
+  }
+
+  function playInSteps(frameId: string): void {
+    runOnEngine((e) => e.playInSteps(frameId));
+    notify(PIECE_WORDS.nowInSteps);
+    // The button that was pressed goes with the notice, or the row, it was in.
+    giveKeysBack(rootOf(chromeRoot));
+  }
+
+  /** A line that missed the scene she is cutting is said to have, once: it looks like any
+   *  other, and is in no piece and no video. */
+  const drewOutside = $derived(summary.pieces.outside);
+  $effect(() => {
+    if (drewOutside) untrack(() => notify(PIECE_WORDS.outside));
+  });
+
+  /** Enter on the board with nothing selected: a drawing tool's, and nobody else's. */
+  function onPieceKey(afterPause: boolean): boolean {
+    if (presenting || playingHere || !isDrawingTool(tool)) return false;
+    nextPiece(afterPause);
+    return true;
+  }
+
+  /** Shows a scene whole, clear of the panel — of the one the pen just taken brings, too. */
+  async function flyToScene(frameId: string): Promise<void> {
+    await tick();
     pathAnim?.cancel();
-    pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
+    measureRoom();
+    engine?.zoomToFitScene(frameId);
   }
 
   /**
-   * The tracing pictures are off the board while it is presented or recorded: what is shown
-   * and what is filmed are the drawing. From before a take begins, since what is on the
-   * canvas as it does is its first picture. The engine keeps them out of a play and a film
-   * by itself; a presentation and a recording are the page's to know of.
+   * The tracing pictures are off the board while it is presented, followed or recorded: what
+   * is shown and what is filmed are the drawing. From before a take begins, since what is on
+   * the canvas as it does is its first picture. The engine keeps them out of a play and a
+   * film by itself; a presentation and a recording are the page's to know of.
    */
-  const tracingHushed = $derived(presenting || (recording !== null && recording.status !== "idle"));
+  const tracingHushed = $derived(
+    presenting ||
+      (following && presentingPeer !== null) ||
+      (recording !== null && recording.status !== "idle"),
+  );
   $effect.pre(() => {
     engine?.setUnderlaysHushed(tracingHushed);
     untrack(refreshStyle);
@@ -1920,6 +1989,19 @@
     // before it. Picking a tool must never edit an existing element. The engine
     // already defaults an arrow's head from its type (render::default_arrowhead),
     // so this was redundant as well as harmful.
+  }
+
+  /**
+   * A tool picked on the bar, whose buttons take no focus. On a board just opened nothing had
+   * it, and the next key — Enter for the next piece — went nowhere. The oracle gives its board
+   * the focus on a tool's pick too (`components/App.tsx@1118751f:6180-6182`). A field she is
+   * typing in keeps it.
+   */
+  function pickFromBar(next: DrawTool): void {
+    handleToolSelect(next);
+    const root = rootOf(chromeRoot);
+    const active = root.activeElement;
+    if (active === null || active === document.body) giveKeysBack(root);
   }
 
   /** Returning `true` claims the gesture, so the engine does not also act on it. */
@@ -2720,6 +2802,7 @@
 
   function playSceneHere(frameId: string): void {
     if (!engine || !scenePlayer || presenting) return;
+    clearNotice();
     // Inside her press: a browser gives no sound that is asked for a frame later.
     boardVoice?.wake();
     if (playingHere) {
@@ -2801,6 +2884,7 @@
   /** Starts playing from the slide at `from`. Presenting already. */
   function beginPlay(from: number): void {
     if (!engine || !scenePlayer) return;
+    clearNotice();
     boardVoice?.wake();
     refreshVoices();
     const scenes = scenesToPlay(slides, engine.scenePlan());
@@ -3148,6 +3232,7 @@
   /** `quietly`: only the chrome leaves — for a video being made, which nobody presents. */
   async function enterPresent({ quietly = false } = {}): Promise<void> {
     if (!engine || presenting) return;
+    clearNotice();
     endPick();
     eyeDrop = null;
     stopPlayingHere();
@@ -3709,7 +3794,10 @@
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
       contentVisible = engine?.contentInView() ?? true;
-      if (summary.tracing.count > 0 && engine?.tracingFacts().scene !== summary.tracing.scene) {
+      if (
+        (summary.tracing.count > 0 || shapeActions.nextPiece) &&
+        engine?.tracingFacts().scene !== summary.tracing.scene
+      ) {
         tracingLooks += 1;
       }
       // An `<iframe>` is a real element over the canvas; it has to keep up with the
@@ -3983,6 +4071,7 @@
     traceOver: () => traceOver(null),
     toggleTracing: summary.tracing.count > 0 ? toggleTracing : null,
     pickColour,
+    nextPiece: shapeActions.nextPiece ? nextPiece : null,
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
@@ -4177,7 +4266,12 @@
         if (shapeSwitch && engine?.canConvertSelection()) placeShapeSwitch();
         else closeShapeSwitch();
       }}
-      onNotice={(notice) => notify(NOTICE_TEXT[notice])}
+      onNotice={(notice) => {
+        notify(NOTICE_TEXT[notice]);
+        // What it is about may be a row's to show, with nothing changed on the board.
+        refreshStyle();
+      }}
+      onNextPiece={onPieceKey}
       onRequestTextEdit={(request) => {
         endPick();
         textEdit = request;
@@ -4195,6 +4289,8 @@
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
+        const inHand = engine.tracingFacts().adjusting;
+        const traced = kind === "canvas" ? engine.underlayAt(point.x, point.y) : inHand;
         menu = {
           x: point.x,
           y: point.y,
@@ -4207,6 +4303,7 @@
                   engine.selectionIsGroup(),
                   engine.selectionStyle(),
                 ),
+          tracing: traced === null ? null : { id: traced, inHand: traced === inHand },
           // The board menu's "Unlock all", on its oracle's predicate: nothing selected and
           // something locked (`actionElementLock.ts@1118751f:166-171`).
           unlockAll: kind === "canvas" && engine.canUnlockAll(),
@@ -4334,7 +4431,9 @@
       onCancel={() => (eyeDrop = null)}
     />
     <PickHint
-      text={formFactor === "desktop" ? EYE_DROP_WORDS.hint.mouse : EYE_DROP_WORDS.hint.touch}
+      text={formFactor === "desktop"
+        ? EYE_DROP_WORDS.hint.mouse[eyeDrop]
+        : EYE_DROP_WORDS.hint.touch}
       lower={formFactor === "phone" || presentingPeer !== null}
       leave={formFactor === "desktop" ? undefined : EYE_DROP_WORDS.cancel}
       onLeave={() => (eyeDrop = null)}
@@ -4403,7 +4502,16 @@
   {/each}
 
   {#if imageNotice}
-    <p class="image-notice" role="status">{imageNotice}</p>
+    <p class="image-notice" class:offers={imageNotice.offer} role="status">
+      {imageNotice.text}
+      {#if imageNotice.offer}
+        <button
+          type="button"
+          onmousedown={(event) => event.preventDefault()}
+          onclick={imageNotice.offer.run}>{imageNotice.offer.label}</button
+        >
+      {/if}
+    </p>
   {/if}
 
   {#if editingEmbed}
@@ -4486,7 +4594,7 @@
           onPickMode={handleEraserMode}
         />
       {/if}
-      <DrawMobileToolbar active={tool} onSelect={handleToolSelect} />
+      <DrawMobileToolbar active={tool} onSelect={pickFromBar} />
     </div>
   {/if}
 
@@ -4495,7 +4603,7 @@
       active={tool}
       {toolLocked}
       {zenMode}
-      onSelect={handleToolSelect}
+      onSelect={pickFromBar}
       onWidth={(width) => (toolbarWidth = width)}
       onToggleToolLock={() => {
         if (!engine) return;
@@ -4789,6 +4897,8 @@
       onFit={zoomToFit}
       onOpenBoard={openPath}
       onTracePicture={tracePicture}
+      onUntrace={untrace}
+      onDoneTracing={doneAdjusting}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };

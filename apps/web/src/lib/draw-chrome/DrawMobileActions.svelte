@@ -33,6 +33,8 @@
   import type { AnimateHost } from "./animateRows.ts";
   import TracingToggle from "./TracingToggle.svelte";
   import { TRACE_WORDS } from "./traceWords.ts";
+  import PieceButton from "./PieceButton.svelte";
+  import { PIECE_WORDS } from "./pieces.ts";
 
   let {
     summary,
@@ -125,7 +127,12 @@
   const fillRow = $derived(colorRow("background", summary.backgroundDomain, themeMode));
 
   /** The next shape's look, when nothing is selected: the engine's own next style. */
-  const nextStyle = $derived(engine?.getNextStyle() ?? null);
+  const nextStyle = $derived.by(() => {
+    // Read again whenever the panel is: a colour picked off the board changes it and
+    // nothing this component is handed but the summary.
+    void summary;
+    return engine?.getNextStyle() ?? null;
+  });
   const strokeValue = $derived(
     summary.count > 0 ? summary.strokeColor : (nextStyle?.strokeColor ?? null),
   );
@@ -158,6 +165,11 @@
     openFont = false;
   }
 
+  // A picture to trace over taken in hand from a sheet is moved on the board under it.
+  $effect(() => {
+    if (summary.tracing.adjusting) open = null;
+  });
+
   const isPolygon = $derived(summary.isPolygon ?? false);
 
   /** The font family: the face is loaded first, as the panel's own row does. */
@@ -187,6 +199,9 @@
     figure: "Figure properties",
     opacity: "Opacity",
     tracing: TRACE_WORDS.title,
+    "next piece": PIECE_WORDS.next,
+    "paused piece": PIECE_WORDS.nextAfterPause,
+    "piece pause": PIECE_WORDS.pauseName,
     animate: "Animate",
     scene: "Scene",
     "layer actions": "Layer actions",
@@ -203,6 +218,9 @@
     figure: "figure",
     opacity: "opacity",
     tracing: "tracing",
+    "next piece": "nextPiece",
+    "paused piece": "nextPiecePaused",
+    "piece pause": "piecePause",
     animate: "motion",
     scene: "scene",
     "layer actions": "sendToBack",
@@ -251,6 +269,8 @@
       </div>
     {:else if item === "tracing"}
       <div class="slot"><TracingToggle tracing={summary.tracing} {run} /></div>
+    {:else if item === "next piece" || item === "paused piece"}
+      <div class="slot"><PieceButton afterPause={item === "paused piece"} /></div>
     {:else if item === "polygon"}
       <button
         type="button"
@@ -273,6 +293,7 @@
           aria-haspopup="dialog"
           aria-expanded={open === item}
           title={slotLabel[item]}
+          disabled={item === "piece pause" && !can.piecePause}
           onclick={() => toggleSheet(item)}
         >
           <Icon name={slotIcon[item]} size={16} />
@@ -366,6 +387,8 @@
         {onPreview}
         {run}
       />
+    {:else if open === "piece pause"}
+      <ShapeActionRows section="pieces" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "animate"}
       <ShapeActionRows
         section="animate"
@@ -453,6 +476,10 @@
     place-items: center;
     border-radius: 8px;
     color: var(--ink);
+  }
+
+  .tool:disabled {
+    opacity: 0.35;
   }
 
   .tool.on {

@@ -17,6 +17,10 @@ describe("the tracing picture's words", () => {
         words.show,
         words.hide,
         words.done,
+        words.ordinary,
+        words.thisPicture,
+        words.adjustThis,
+        words.removeThis,
       ];
       expect(new Set(buttons).size).toBe(buttons.length);
       expect(words.all(3)).toContain("3");

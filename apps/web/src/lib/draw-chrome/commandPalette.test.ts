@@ -279,6 +279,7 @@ describe("buildCommands", () => {
       traceOver: vi.fn(),
       toggleTracing: null,
       pickColour: vi.fn(),
+      nextPiece: null,
       openMermaid: vi.fn(),
       openAi: vi.fn(),
       enterPresent: vi.fn(),

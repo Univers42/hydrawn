@@ -54,16 +54,16 @@ test("the picker has the button on every browser, and the line's picker picks th
   });
   await pickTool(page, "Draw");
   const panel = page.getByRole("complementary", { name: "Style inspector" });
-  for (const [row, word, key] of [
-    ["Stroke", "Line", "strokeColor"],
-    ["Background", "Fill", "backgroundColor"],
+  for (const [row, key] of [
+    ["Stroke", "strokeColor"],
+    ["Background", "backgroundColor"],
   ] as const) {
     await panel.getByRole("button", { name: row, exact: true }).click();
     const picker = page.getByRole("dialog", { name: `${row} colour picker` });
     await picker.getByRole("button", { name: "Pick a colour from the board" }).click();
     await expect(picker, "it is out of the way of what is picked").toBeHidden();
     await page.mouse.move(board.box.x + 560, board.box.y + 290);
-    await expect(swatch(page)).toHaveText(word);
+    await expect(swatch(page)).toHaveText(row);
     await expect(swatch(page)).toHaveAttribute("data-color", RED);
     await page.mouse.click(board.box.x + 560, board.box.y + 290);
     await expect(swatch(page)).toHaveCount(0);
@@ -99,8 +99,11 @@ test("Shift+S gives the pen the colour under it, and I the fill, and each says w
   const on = { x: board.box.x + 590, y: board.box.y + 300 };
 
   await page.keyboard.press("Shift+S");
+  // The sheet first: a move in the same frame as the key is still the canvas's, and no hand
+  // makes one.
+  await expect(page.locator(".eye-drop")).toBeVisible();
   await page.mouse.move(on.x, on.y);
-  await expect(swatch(page)).toHaveText("Line");
+  await expect(swatch(page)).toHaveText("Stroke");
   await page.mouse.click(on.x, on.y);
   const drawn = await drawStroke(page, { x: board.box.x + 500, y: board.box.y + 400 });
   expect(drawn.strokeColor, "word for word, off the edge of a line").toBe(RED);
@@ -113,17 +116,19 @@ test("Shift+S gives the pen the colour under it, and I the fill, and each says w
   );
   await page.keyboard.press("i");
   await page.mouse.move(on.x, on.y);
-  await expect(swatch(page)).toHaveText("Fill");
+  await expect(swatch(page)).toHaveText("Background");
   await expect(swatch(page)).toHaveAttribute("data-target", "background");
   await page.mouse.click(on.x, on.y);
   expect(await next(page)).toMatchObject({ strokeColor: "#1971c2", backgroundColor: RED });
 
   // Alt says the other one, before anything is picked, and picks it.
+  await expect(page.getByText("Alt: the stroke instead.", { exact: false })).toHaveCount(0);
   await page.keyboard.press("Shift+G");
+  await expect(page.getByText("Alt: the stroke instead.", { exact: false })).toBeVisible();
   await page.mouse.move(on.x + 2, on.y);
-  await expect(swatch(page)).toHaveText("Fill");
+  await expect(swatch(page)).toHaveText("Background");
   await page.keyboard.down("Alt");
-  await expect(swatch(page)).toHaveText("Line");
+  await expect(swatch(page)).toHaveText("Stroke");
   await page.mouse.click(on.x, on.y);
   await page.keyboard.up("Alt");
   expect((await next(page)).strokeColor).toBe(RED);
@@ -132,6 +137,10 @@ test("Shift+S gives the pen the colour under it, and I the fill, and each says w
   const before = await next(page);
   await page.keyboard.press("Shift+S");
   await expect(page.getByText("Click a colour on the board.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Alt: the background instead.", { exact: false })).toBeVisible();
+  // Where nothing is, it says it is the paper's: a line of it is not seen.
+  await page.mouse.move(board.box.x + 900, board.box.y + 600);
+  await expect(swatch(page)).toHaveText("Stroke — the paper’s own colour");
   await page.keyboard.press("Escape");
   await expect(page.locator(".eye-drop")).toHaveCount(0);
   expect(await next(page)).toEqual(before);
@@ -234,6 +243,28 @@ test("on a dark theme the colour is the one that is stored", async ({ page }) =>
   expect((await next(page)).backgroundColor).toBe(RED);
 });
 
+test.describe("on a phone", () => {
+  test.skip(process.env.E2E_BROWSER === "firefox", "no phone in this Firefox");
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("the strip shows the colour that was picked", async ({ page }) => {
+    const board = await openBoard(page, "strip", {
+      scene: [box("patch", 60, 300, { width: 160, height: 120, backgroundColor: RED })],
+    });
+    await page.evaluate(() =>
+      (window.__drawEngine as unknown as { setTool(tool: string): void }).setTool("freedraw"),
+    );
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    const stroke = strip.getByRole("button", { name: "Stroke", exact: true });
+    await expect(stroke).not.toHaveAttribute("title", `Stroke: ${RED}`);
+    await stroke.tap();
+    await page.getByRole("button", { name: "Pick a colour from the board" }).tap();
+    await page.touchscreen.tap(board.box.x + 140, board.box.y + 360);
+    await expect.poll(async () => (await next(page)).strokeColor).toBe(RED);
+    await expect(stroke).toHaveAttribute("title", `Stroke: ${RED}`);
+  });
+});
+
 test("on a board of 7,500 strokes a pick answers within a frame", async ({ page }) => {
   test.setTimeout(90_000);
   const strokes = Array.from({ length: 7_500 }, (_, i) => ({
@@ -253,7 +284,7 @@ test("on a board of 7,500 strokes a pick answers within a frame", async ({ page 
   await expect.poll(() => colouredOnScreen(page)).toBeGreaterThan(10_000);
   const times = await page.evaluate(() => {
     const engine = window.__drawEngine as unknown as {
-      sampleColour(x: number, y: number): string | null;
+      sampleColour(x: number, y: number): { colour: string } | null;
     };
     const took: number[] = [];
     for (let i = 0; i < 60; i += 1) {

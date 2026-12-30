@@ -173,6 +173,9 @@ export function menuElementFromSelection(
   style?: TextMenuFacts,
 ): MenuElementInfo | null {
   if (selected.length === 0) return null;
+  // A tracing picture in hand is no element to duplicate, unlock or send to the back: the
+  // board's menu is opened on it, with its own rows (`DrawContextMenu.svelte`).
+  if (selected.length === 1 && selected[0]?.underlay) return null;
 
   // Not a locked one: the engine passes it by, so a head picked for it would change only
   // the next arrow's while the row showed it picked.

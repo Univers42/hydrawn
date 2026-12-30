@@ -6,6 +6,7 @@ import {
   focusBoard,
   openBoard,
   pickTool,
+  relay,
   sceneElements,
   selection,
   type SceneElement,
@@ -180,6 +181,91 @@ test("moved and resized by its own button, then out of reach again", async ({ pa
   expect((await at()).x).toBe(SCENE.x + 30);
 });
 
+test("with the pen in hand it is moved, made ordinary and taken away, without the scene's rows", async ({
+  page,
+}) => {
+  await openBoard(page, "trace", { scene: [sceneFrame()] });
+  const id = await trace(page);
+  await pickTool(page, "Draw");
+  await panel(page).getByRole("button", { name: "Move or resize", exact: true }).click();
+  await expect.poll(async () => (await tracing(page)).adjusting).toBe(id);
+  await row(page, "Done").click();
+  await expect.poll(() => activeTool(page)).toBe("freedraw");
+
+  // Ordinary again: as it was before, in hand, and one step.
+  await panel(page).getByRole("button", { name: "Make it an ordinary picture" }).click();
+  await expect.poll(async () => (await tracing(page)).count).toBe(0);
+  const picture = async () => (await sceneElements(page)).find((el) => el.id === id)!;
+  expect((await picture()).opacity).toBe(100);
+  expect(await picture()).not.toHaveProperty("underlay");
+  expect(await selection(page)).toEqual([id]);
+  await expect.poll(() => activeTool(page), "to be moved, not drawn on").toBe("select");
+  await expect(page.getByRole("status").filter({ hasText: "ordinary picture" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await tracing(page)).count).toBe(1);
+
+  await pickTool(page, "Draw");
+  await panel(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect.poll(async () => (await tracing(page)).count).toBe(0);
+  expect((await sceneElements(page)).map((el) => el.id)).toEqual([SCENE_ID]);
+});
+
+test("one that lies in no scene has the same rows, and goes alone", async ({ page }) => {
+  const loose = (id: string, x: number): SceneElement =>
+    ({
+      ...sceneFrame(id, x),
+      type: "image",
+      name: undefined,
+      width: 200,
+      dataUrl:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      underlay: true,
+      locked: true,
+      opacity: 30,
+    }) as unknown as SceneElement;
+  await openBoard(page, "loose", { scene: [loose("one", 460), loose("two", 720)] });
+  await pickTool(page, "Draw");
+  await panel(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect.poll(async () => (await tracing(page)).count).toBe(1);
+});
+
+test("a right-click on it is about it, on the board and in hand", async ({ page }) => {
+  const board = await openBoard(page, "trace", { scene: [sceneFrame()] });
+  const id = await trace(page);
+  await pickTool(page, "Select");
+  const at = quarter("yellow");
+  const menu = page.getByRole("menu", { name: "Canvas menu" });
+  const open = async (x = at.x, y = at.y): Promise<void> => {
+    await page.mouse.click(board.box.x + x, board.box.y + y, { button: "right" });
+    await expect(menu).toBeVisible();
+  };
+  // Beside it, the board's menu says nothing of it.
+  await open(SCENE.x + SCENE.width + 30, SCENE.y + SCENE.height + 60);
+  await expect(menu.getByRole("menuitem", { name: /tracing picture|ordinary/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await open();
+  await menu.getByRole("menuitem", { name: "Move or resize the tracing picture" }).click();
+  await expect.poll(async () => (await tracing(page)).adjusting).toBe(id);
+  // In hand it is still no ordinary picture: no Unlock, no Send to back.
+  await open();
+  await expect(menu.getByRole("menuitem", { name: /ock|Send|Duplicate|Trace over/ })).toHaveCount(
+    0,
+  );
+  await menu.getByRole("menuitem", { name: "Done", exact: true }).click();
+  await expect.poll(async () => (await tracing(page)).adjusting).toBe(null);
+  await expect.poll(() => activeTool(page)).toBe("freedraw");
+
+  await open();
+  await menu.getByRole("menuitem", { name: "Make it an ordinary picture" }).click();
+  await expect.poll(async () => (await tracing(page)).count).toBe(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await tracing(page)).count).toBe(1);
+  await open();
+  await menu.getByRole("menuitem", { name: "Remove the tracing picture" }).click();
+  await expect.poll(async () => (await tracing(page)).count).toBe(0);
+});
+
 test("a picture already on the board becomes one from its own menu, a faint locked one too", async ({
   page,
 }) => {
@@ -218,14 +304,21 @@ test("the menu makes a scene for it on a bare board, and the board tab takes the
   await page.keyboard.press("Alt+T");
   await expect.poll(async () => (await tracing(page)).shown, "her keys draw").toBe(false);
   await page.keyboard.press("Alt+T");
-  // It is brought into sight whole.
+  // It is brought into sight whole, and clear of the panel that came with the pen.
+  const beside = (await panel(page).boundingBox())!;
   await expect
     .poll(() =>
-      page.evaluate(({ x, width }) => {
-        const { camera } = window.__drawEngine!;
-        const [left, right] = [x * camera.scale + camera.x, (x + width) * camera.scale + camera.x];
-        return left >= 0 && right <= window.innerWidth;
-      }, frame),
+      page.evaluate(
+        ({ frame: { x, width }, from }) => {
+          const { camera } = window.__drawEngine!;
+          const [left, right] = [
+            x * camera.scale + camera.x,
+            (x + width) * camera.scale + camera.x,
+          ];
+          return left >= from && right <= window.innerWidth;
+        },
+        { frame, from: beside.x + beside.width },
+      ),
     )
     .toBe(true);
 
@@ -250,6 +343,34 @@ test("a presentation has none, and it is back when that ends", async ({ page }) 
   await expect.poll(() => colouredOnScreen(page)).toBe(0);
   await page.keyboard.press("Escape");
   await expect.poll(() => colouredOnScreen(page)).toBeGreaterThan(100_000);
+});
+
+test("nor has the screen of someone following it, and theirs is back when they stop", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const live = relay();
+  await openBoard(page, "watched", { live: live.join, scene: [sceneFrame()] });
+  await trace(page, 100);
+  const { hash } = new URL(page.url());
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    const guest = await context.newPage();
+    await openBoard(guest, "watched", { live: live.join, hash, scene: [sceneFrame()] });
+    await expect.poll(() => colouredOnScreen(guest), { timeout: 15_000 }).toBeGreaterThan(100_000);
+    await page.evaluate(() => document.querySelector<HTMLElement>("canvas")!.focus());
+    await page.keyboard.press("ControlOrMeta+Alt+p");
+    await guest.getByRole("button", { name: "Follow", exact: true }).click();
+    await expect(guest.getByText("Following — press Esc to stop")).toBeVisible();
+    await expect.poll(() => colouredOnScreen(guest)).toBe(0);
+    // The Follow button took the keys with it as it went.
+    await guest.getByRole("application").focus();
+    await guest.keyboard.press("Escape");
+    await expect.poll(() => colouredOnScreen(guest)).toBeGreaterThan(10_000);
+  } finally {
+    await context.close();
+  }
 });
 
 // ── In no file the app writes ───────────────────────────────────────────────────────
@@ -531,6 +652,11 @@ for (const [form, size, mobile] of [
         await chrome.getByRole("button", { name: "Opacity", exact: true }).tap();
         await expect(page.getByRole("slider", { name: "Opacity" })).toBeVisible();
         await expect(strength).toHaveCount(0);
+        const opacity = page.getByRole("dialog", { name: "Opacity" });
+        for (const name of ["Move or resize", "Make it an ordinary picture", "Remove"]) {
+          const button = opacity.getByRole("button", { name, exact: true });
+          expect((await button.boundingBox())!.height, name).toBeGreaterThanOrEqual(40);
+        }
       } else {
         await chrome.getByRole("button", { name: "Shape properties", exact: true }).tap();
         await strength.fill("60");

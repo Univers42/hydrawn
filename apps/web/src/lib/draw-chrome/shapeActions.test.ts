@@ -616,6 +616,48 @@ describe("the Animate and Scene sections", () => {
     expect(getShapeActions("freedraw", facts([el("rectangle")], picture), "").tracing).toBe(false);
   });
 
+  it("offers the next piece beside a tool that draws, in a scene whose things come in", () => {
+    const pieces = { scene: "s", cut: true, count: 3, current: 3, wait: null, atOnce: false };
+    const can = (tool: DrawTool, selected: Sel[], over: object = {}, enter: object | null = null) =>
+      getShapeActions(
+        tool,
+        { ...factsOf(selected), enter: enter as never, pieces: { ...pieces, ...over } },
+        "",
+      );
+    for (const tool of ["freedraw", "bucketfill", "line", "text"] as const) {
+      expect(can(tool, []).nextPiece, tool).toBe(true);
+    }
+    for (const tool of ["select", "eraser", "hand", "laser"] as const) {
+      expect(can(tool, []).nextPiece, tool).toBe(false);
+    }
+    expect(can("freedraw", [], { scene: null }).nextPiece).toBe(false);
+    expect(can("freedraw", [], { atOnce: true }).nextPiece).toBe(false);
+    expect(can("freedraw", [el("rectangle")]).nextPiece).toBe(false);
+    // Its pause, once there are pieces to pause between.
+    expect(can("freedraw", [], { count: 1 }).piecePause).toBe(false);
+    expect(can("freedraw", []).piecePause).toBe(true);
+    expect(can("freedraw", [], { count: 1, wait: 1000 }).piecePause).toBe(true);
+    expect(can("select", [], { wait: 1000 }).piecePause).toBe(false);
+  });
+
+  it("says which piece the selection is in: one piece, of a scene that has any", () => {
+    const pieces = { scene: "s", cut: true, count: 2, current: 2, wait: null, atOnce: false };
+    const of = (over: object, enter: object | null = { motion: null }) =>
+      getShapeActions(
+        "select",
+        {
+          ...factsOf([el("rectangle")]),
+          enter: enter as never,
+          pieces: { ...pieces, ...over },
+        },
+        "",
+      ).pieceOf;
+    expect(of({})).toBe(true);
+    expect(of({ cut: false }), "a scene nobody cut").toBe(false);
+    expect(of({ current: null }), "things of several").toBe(false);
+    expect(of({}, null), "nothing that enters").toBe(false);
+  });
+
   it("offers Scene exactly when the engine says the selection is scenes", () => {
     expect(getShapeActions("select", { ...factsOf([el("frame")]), scene: timed }, "").scene).toBe(
       true,

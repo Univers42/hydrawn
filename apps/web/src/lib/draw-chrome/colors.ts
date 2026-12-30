@@ -105,14 +105,17 @@ export type ColorKind = "stroke" | "background";
  *
  * The oracle's are "Pick color from canvas" and « Choisir la couleur depuis le canevas »
  * (`en.json@1118751f:176`, `fr-FR.json@1118751f:175`). The board is « le tableau »
- * everywhere in this app. "Line" and "Fill" are ours: see `eyeDropper.ts`.
+ * everywhere in this app. What is filled is named as its row of the panel is.
  */
 export interface EyeDropWords {
   pick: string;
   /** What the swatch says it is filling. */
   target: Record<ColorKind, string>;
-  /** The bar over the board: with a mouse, and with a finger, which has no Escape. */
-  hint: { mouse: string; touch: string };
+  /** And after it, where nothing is and the colour is the paper's: ink of it is not seen. */
+  paper: string;
+  /** The bar over the board: with a mouse, for what it picks and what Alt picks instead, and
+   *  with a finger, which has no Escape. */
+  hint: { mouse: Record<ColorKind, string>; touch: string };
   cancel: string;
   /** The shortcuts dialog's rows. */
   shortcuts: Record<ColorKind, string>;
@@ -120,23 +123,32 @@ export interface EyeDropWords {
 
 export const EYE_DROP_WORDS_EN: EyeDropWords = {
   pick: "Pick a colour from the board",
-  target: { stroke: "Line", background: "Fill" },
+  target: { stroke: "Stroke", background: "Background" },
+  paper: "the paper’s own colour",
   hint: {
-    mouse: "Click a colour on the board. Alt: the other one. Esc to stop.",
+    mouse: {
+      stroke: "Click a colour on the board. Alt: the background instead. Esc to stop.",
+      background: "Click a colour on the board. Alt: the stroke instead. Esc to stop.",
+    },
     touch: "Touch a colour on the board, then lift.",
   },
   cancel: "Cancel",
   shortcuts: {
-    stroke: "Pick the line colour from the board",
-    background: "Pick the fill colour from the board",
+    stroke: "Pick the stroke colour from the board",
+    background: "Pick the background colour from the board",
   },
 };
 
 export const EYE_DROP_WORDS_FR: EyeDropWords = {
   pick: "Choisir une couleur sur le tableau",
   target: { stroke: "Trait", background: "Fond" },
+  paper: "la couleur du papier",
   hint: {
-    mouse: "Cliquez une couleur sur le tableau. Alt : l’autre. Échap pour arrêter.",
+    mouse: {
+      stroke: "Cliquez une couleur sur le tableau. Alt : le fond à la place. Échap pour arrêter.",
+      background:
+        "Cliquez une couleur sur le tableau. Alt : le trait à la place. Échap pour arrêter.",
+    },
     touch: "Touchez une couleur sur le tableau, puis levez le doigt.",
   },
   cancel: "Annuler",

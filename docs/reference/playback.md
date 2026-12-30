@@ -18,7 +18,7 @@ nothing set. The settings are the three ways to depart from that.
 | Enter: Draw, Fade, Pop, None          | an element | how it comes in. Draw traces it; None is there from the scene's first moment                           |
 | Enter: Build, Drop, Slide, Grow       | an element | it arrives whole, and moves into its place (below)                                                     |
 | Enter: Scratch                        | an element | it is there whole and covered, and a scribble uncovers it (below)                                      |
-| Enter: Cut in, In pieces, Uncover     | an element | it is simply there at its turn; a group's parts one at a beat; uncovered by one hard edge (below)      |
+| Enter: Cut in, Bit by bit, Uncover    | an element | it is simply there at its turn; a group's parts one at a beat; uncovered by one hard edge (below)      |
 | From: Left, Right, Top, Bottom, Round | an element | the side an Uncover comes from                                                                         |
 | Start: After, With                    | an element | whether it waits for the one before it, or starts with it                                              |
 | Speed: Slow, Normal, Fast             | an element | how long its entrance takes                                                                            |
@@ -28,6 +28,9 @@ nothing set. The settings are the three ways to depart from that.
 | Then: Fly, Cut                        | a frame    | how the scene gives way: the presentation's flight, or at once                                         |
 | Rhythm: Smooth, In steps              | a frame    | whether everything in it comes in smoothly, or a step at a time on a beat ("The rhythm")               |
 | Everything here enters as             | a frame    | how its things enter when they do not say: in place of Draw                                            |
+
+And one way to say the order apart from the stack: a scene drawn **in pieces**, one key
+between two of them and pauses where she asks ([`pieces.md`](pieces.md)).
 
 An element nobody has animated stores nothing. A board saved before any of this reads
 exactly as it did.
@@ -254,7 +257,7 @@ A plan is the picture's however its element is sized, turned or mirrored: every 
 it is a fraction of the picture, and a line is as fat in a box pulled out of shape as it
 was in the picture (the mean of the two ways it was pulled).
 
-### Cut in, in pieces, uncovered
+### Cut in, bit by bit, uncovered
 
 **A fresh design, 2026-12-29: no oracle, and beyond the pace below.** Everything above
 draws a thing in or carries it in, which is what a whiteboard video does. A cut-out film
@@ -265,7 +268,7 @@ three entrances are that film, and with a scene's rhythm ("The rhythm") they are
   never a strength of it. It takes no time; what comes next comes one gap later. A group
   cuts in as one, its labels with it. Slow and Fast change nothing: there is nothing to be
   slow about.
-- **In pieces** (`pieces`): **a group's parts one at a beat**, in the order they are in,
+- **Bit by bit** (`pieces`): **a group's parts one at a beat**, in the order they are in,
   each cut in at its own turn — the first at the group's. A beat is the gap between two
   entrances: 90 ms, and in a stepped scene one step. Slow is 1.8 beats (two steps), Fast
   half a beat (one step: never less).
@@ -275,7 +278,7 @@ three entrances are that film, and with a scene's rhythm ("The rhythm") they are
   - **A text on its own comes line by line**, its first line at its turn. A line is whole
     or not there (`partial_lines`); the lines are the text's own, as it is stored. A text
     inside a group is one part like any other.
-  - **One thing that is not a text is one part**: a picture set to In pieces cuts in. In
+  - **One thing that is not a text is one part**: a picture set to Bit by bit cuts in. In
     pieces is for things drawn or brought in separately; for one picture, Uncover.
   - Nothing travels and nothing is traced: a reveal of a part is 0 or it is not in the map.
 - **Uncover** (`wipe`): the whole thing is there from the first moment and covered, as a
