@@ -95,3 +95,28 @@ export function pictureStoredAt(page: Page, slug: string): Promise<string | null
     }
   }, slug);
 }
+
+declare global {
+  interface Window {
+    /** `fillableQuota`'s: every IndexedDB `put` refused as a full quota would be. */
+    __quotaFull?: boolean;
+  }
+}
+
+/**
+ * A browser that can run out of room: from the call of what this returns, every `put` the
+ * page makes is refused as one out of room refuses it. To be called before the page is opened.
+ */
+export async function fillableQuota(page: Page): Promise<() => Promise<void>> {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args) {
+      if (window.__quotaFull) throw new DOMException("the quota is used up", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+  return () =>
+    page.evaluate(() => {
+      window.__quotaFull = true;
+    });
+}

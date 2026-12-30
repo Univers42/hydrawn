@@ -5,6 +5,7 @@ import {
   drawAndSave,
   drawRectangle,
   drawingReady,
+  fillableQuota,
   openApp,
   openMyDrawings,
   saveLine,
@@ -77,13 +78,6 @@ test("an edit not yet saved when My drawings is chosen is in the list it opens",
   await expect(card(page, slug)).toContainText("1 element");
 });
 
-declare global {
-  interface Window {
-    /** Set by the test below: every IndexedDB `put` refused as a full quota would be. */
-    __quotaFull?: boolean;
-  }
-}
-
 /**
  * The hold, wired in `routes/boards/[slug]/+page.svelte`: a navigation away from an edit not
  * yet saved waits for the save, and when the save fails the person stays on the drawing, the
@@ -94,22 +88,14 @@ declare global {
 test("a save that fails on the way to My drawings keeps the person on the drawing, told", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args) {
-      if (window.__quotaFull) throw new DOMException("the quota is used up", "QuotaExceededError");
-      return put.apply(this, args);
-    };
-  });
+  const fillQuota = await fillableQuota(page);
   const slug = "refusededit1";
   await page.goto(`/boards/${slug}`);
   const board = await drawingReady(page);
   await drawRectangle(board);
   await expect(saveLine(page)).toHaveText("Unsaved changes");
 
-  await page.evaluate(() => {
-    window.__quotaFull = true;
-  });
+  await fillQuota();
   await page.getByRole("button", { name: "Open main menu" }).click();
   await page.getByRole("menuitem", { name: "My drawings" }).click();
 

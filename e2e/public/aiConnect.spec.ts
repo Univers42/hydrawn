@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures.ts";
 import { activeTool, sceneElements } from "../board.ts";
 import { aiRelay } from "./aiLink.ts";
 import { openApp } from "./drawing.ts";
+import { webAgent } from "./webAgent.ts";
 
 /**
  * "Connect your AI": a person's own AI, in their terminal, drawing on the board they
@@ -394,29 +395,7 @@ test("the AI has a cursor of its own, with its name on it, where it is working",
 test("a browser with an agent of its own is offered the board's tools, and only when asked", async ({
   page,
 }) => {
-  // A stand-in for WebMCP's `window.toolManager`, as its explainer has it: no browser
-  // these specs run in ships one. Registered once by name, gone when its signal aborts.
-  await page.addInitScript(() => {
-    const tools = new Map<string, { execute(input: unknown): Promise<unknown> }>();
-    Object.assign(window, {
-      __webTools: tools,
-      toolManager: {
-        registerTool(
-          tool: { name: string; execute(input: unknown): Promise<unknown> },
-          options?: { signal?: AbortSignal },
-        ) {
-          if (tools.has(tool.name)) return Promise.reject(new Error("duplicate"));
-          tools.set(tool.name, tool);
-          options?.signal?.addEventListener("abort", () => tools.delete(tool.name));
-          return Promise.resolve();
-        },
-      },
-    });
-  });
-  const registered = (): Promise<string[]> =>
-    page.evaluate(() => [
-      ...(window as unknown as { __webTools: Map<string, unknown> }).__webTools.keys(),
-    ]);
+  const { registered, call } = await webAgent(page);
 
   await openApp(page);
   expect(await registered(), "nothing is offered before the person says so").toEqual([]);
@@ -441,18 +420,10 @@ test("a browser with an agent of its own is offered the board's tools, and only 
   await page.keyboard.press("Escape");
 
   // The agent calls one, and the board is drawn on: the same tool the link runs.
-  const said = await page.evaluate(async (elements) => {
-    const tools = (
-      window as unknown as {
-        __webTools: Map<string, { execute(input: unknown): Promise<{ text: string }> }>;
-      }
-    ).__webTools;
-    const guide = await tools.get("read_guide")!.execute({});
-    const added = await tools.get("add_elements")!.execute({ exact: true, elements });
-    return { guide: guide.text.slice(0, 40), added: added.text };
-  }, TWO_BOXES.elements);
-  expect(said.guide).toContain("Drawing on Hydrawn");
-  expect(said.added).toContain('"ids"');
+  expect(await call("read_guide")).toContain("Drawing on Hydrawn");
+  expect(await call("add_elements", { exact: true, elements: TWO_BOXES.elements })).toContain(
+    '"ids"',
+  );
   expect((await sceneElements(page)).map((element) => element.type).sort()).toEqual([
     "arrow",
     "rectangle",
