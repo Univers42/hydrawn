@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
-import { rectangleElement, sceneElements, type SceneElement, way } from "./board.ts";
+import { rectangleElement, sceneElements, type SceneElement, way, wayRow } from "./board.ts";
 
 /**
  * Pictures for the specs that bring one in: made by the browser, of marks that are known,
@@ -154,24 +154,24 @@ export function plannedPictureScene(): SceneElement[] {
  * the row goes when the picture is not drawn any more.
  */
 export async function setsTheOrderByATap(page: Page, rows: Locator): Promise<void> {
-  const order = rows.getByRole("group", { name: "The order the picture is drawn in" });
-  await expect(order.getByRole("button")).toHaveText([
+  const order = wayRow(rows, "order");
+  await expect(order.getByRole("radio")).toHaveText([
     "As it comes",
     "Left to right",
     "Top to bottom",
     "Outside in",
   ]);
   await expect(rows).toContainText("The picture is drawn along its own lines");
-  await order.getByRole("button", { name: "Top to bottom" }).tap();
-  await expect(order.getByRole("button", { name: "Top to bottom" })).toHaveAttribute(
-    "aria-pressed",
+  await order.getByRole("radio", { name: "Top to bottom" }).tap();
+  await expect(order.getByRole("radio", { name: "Top to bottom" })).toHaveAttribute(
+    "aria-checked",
     "true",
   );
   const picture = async () => (await sceneElements(page)).find((el) => el.id === "picture")!;
   expect((await picture()).enter).toEqual({ order: "down" });
   // No word of it runs past its button, and no button past the rows it is in.
   const within = (await rows.boundingBox())!;
-  for (const button of await order.getByRole("button").all()) {
+  for (const button of await order.getByRole("radio").all()) {
     const box = (await button.boundingBox())!;
     expect(box.x, "a choice runs off the left").toBeGreaterThanOrEqual(within.x);
     expect(box.x + box.width, "a choice runs off the right").toBeLessThanOrEqual(
@@ -182,7 +182,7 @@ export async function setsTheOrderByATap(page: Page, rows: Locator): Promise<voi
       "a word is cut off",
     ).toBe(true);
   }
-  await way(rows, "How it enters", "Fade").tap();
+  await way(rows, "enter", "fade").tap();
   await expect(order, "a picture that fades in is not drawn in any order").toHaveCount(0);
   expect((await picture()).enter, "its order is kept for when it is drawn").toEqual({
     kind: "fade",

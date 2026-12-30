@@ -3,6 +3,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type {
     ActPatch,
+    AnimationDraft,
     DrawOrder,
     EnterFacts,
     EnterKind,
@@ -13,12 +14,14 @@
   } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
+  import ChoiceRow from "./ChoiceRow.svelte";
+  import PreviewLine from "./PreviewLine.svelte";
+  import { ANIMATE_WORDS as WORDS } from "./animateWords.ts";
+  import { VIDEO_WORDS } from "../video/words.ts";
   import {
     ANIMATE_COLUMNS,
-    CUT_OUT_WORDS,
     DRAW_ORDER_COLUMNS,
     DRAW_ORDER_OPTIONS,
-    ENTER_COLUMNS,
     ENTER_FROM_COLUMNS,
     ENTER_FROM_OPTIONS,
     ENTER_KIND_OPTIONS,
@@ -27,7 +30,6 @@
     MOTION_AMOUNT_OPTIONS,
     MOTION_KIND_OPTIONS,
     MOTION_PACE_OPTIONS,
-    PICTURE_WORDS,
     STAYS_OPTIONS,
     STAY_RANGE,
     drawsInOrder,
@@ -43,7 +45,6 @@
   } from "./inspector.ts";
   import {
     ACTS_EVERY_RANGE,
-    ACTS_FULL,
     ACT_AFTER_RANGE,
     ACT_OVER_RANGE,
     ACT_SEEN_OPTIONS,
@@ -52,7 +53,6 @@
     ACT_TURN_SLIDER,
     ALSO_KIND_OPTIONS,
     BENDS_OPTIONS,
-    GOING_NOWHERE,
     OTHER_BEAT,
     TRAIL_OPTIONS,
     actRow,
@@ -87,7 +87,11 @@
     type MotionRow,
     type NumberRange,
   } from "./animateRows.ts";
-  import { applyPreset, presetGroups } from "./animatePresets.ts";
+  import { applyPreset, presetGroups, type AnimatePreset } from "./animatePresets.ts";
+  import { NO_PREVIEW, type Choice, type PreviewGroup } from "./animatePreview.ts";
+  import type { PreviewHost } from "./previewHost.ts";
+  import { PREVIEW_WORDS } from "./previewWords.ts";
+  import { rootOf } from "./shadowRoot.ts";
   import { pickHoldsPose, samePick, type PickRequest, type Picking } from "./canvasPick.ts";
 
   /**
@@ -122,6 +126,7 @@
     onPick = () => {},
     shownAct = null,
     onPreviewAct = () => {},
+    preview = null,
     playingScene = false,
     onPlayScene,
     simple = false,
@@ -133,7 +138,7 @@
     /** Whether more than one thing is selected: what a leg's preset is not meant for. */
     several?: boolean;
     /**
-     * Runs an engine action and reads the panel back. `playOn` for what a Moves row
+     * Runs an engine action and reads the panel back. `playOn` for what a motion's row
      * writes: a scene being played from here goes on playing, with the change in it
      * (`scenePlayer.ts` › `aside`). Anything else ends that show, as it always did.
      */
@@ -149,6 +154,8 @@
      * back. `draft` is shown in place of what the act says and written nowhere.
      */
     onPreviewAct?: (index: number | null, draft?: ActPatch) => void;
+    /** Shows a choice on the drawing, tried or kept. Without one, a pick only writes. */
+    preview?: PreviewHost | null;
     /** Whether the scene is being played from here: the button stops it. */
     playingScene?: boolean;
     /** Plays one scene where it is, from its start. Unset where nothing can play it. */
@@ -177,11 +184,195 @@
   /** What is said under Enter of a picture that is drawn in. */
   const pictureHint = $derived(pictureSays(enter.kind, enter.picture));
 
+  // --- Seen on the drawing ----------------------------------------------------------------
+
+  /** One row of choices that are shown on the drawing before one is kept. */
+  interface Way {
+    /** Which line speaks of it, and which half of the thing it is about. */
+    group: PreviewGroup;
+    id: string;
+    ariaLabel: string;
+    options: ReadonlyArray<{ label: string; value: string | number }>;
+    columns?: number;
+    value: string | number | null;
+    /** What the engine shows for a choice of it. */
+    draft: (value: string | number) => AnimationDraft;
+    write: (engine: DrawEngine, value: string | number) => void;
+  }
+
+  const shown = $derived(preview?.state ?? NO_PREVIEW);
+  let rows: HTMLDivElement | undefined = $state();
+  /** The mouse is on the line over the rows: a still picture waits for its "Show it". */
+  let overLine = false;
+
+  const lessMotion = $derived(preview?.lessMotion() ?? false);
+  const finger = typeof window !== "undefined" && window.matchMedia("(hover: none)").matches;
+
+  function choiceOf(way: Way, value: string | number): Choice {
+    const name = way.options.find((option) => option.value === value)?.label ?? "";
+    const { group, id: row } = way;
+    return { group, row, value, name, draft: way.draft(value), same: way.value === value };
+  }
+
+  /**
+   * A choice of a row, taken. The row can go with it — "+ It also…" is a motion's own row
+   * once it has one — and the focus that was in it goes to the row now in its place.
+   */
+  async function keepWay(way: Way, value: string | number): Promise<void> {
+    const held = (rootOf(rows).activeElement as Element | null)?.closest("[data-row]");
+    keep(choiceOf(way, value), (e) => way.write(e, value), way.group === "move");
+    await tick();
+    if (!held || held.isConnected) return;
+    rows?.querySelector<HTMLElement>(`[data-row="${way.id}"] [tabindex="0"]`)?.focus();
+  }
+
+  /** A pick is one step, and is seen on the drawing (`playOn`: `moves`, below). */
+  function keep(choice: Choice, write: (engine: DrawEngine) => void, playOn: boolean): void {
+    if (preview) preview.onKeep(choice, write, playOn);
+    else run(write, playOn);
+  }
+
+  function keepPreset(preset: AnimatePreset): void {
+    const choice: Choice = {
+      group: "enter",
+      row: "preset",
+      value: preset.id,
+      name: WORDS.presets.choices[preset.id],
+      draft: { move: {}, acts: true },
+      same: false,
+    };
+    keep(choice, (e) => applyPreset(e, preset), false);
+  }
+
+  function leaveTrying(by: "mouse" | "keys"): void {
+    if (by === "keys" || !overLine) preview?.onLeave();
+  }
+
+  function onLineOver(over: boolean): void {
+    overLine = over;
+    if (!over && shown.trying?.by === "mouse") preview?.onLeave();
+  }
+
+  function onLineAway(to: EventTarget | null): void {
+    if (to instanceof Element && to.closest("[data-preview-line], [data-row]")) return;
+    if (shown.trying?.by === "keys") preview?.onLeave();
+  }
+
+  /**
+   * What a button of the line does, and then the focus: a button that was pressed from
+   * the keyboard goes with what it did, and the row it spoke of takes the keys back.
+   */
+  async function fromTheLine(act: () => void): Promise<void> {
+    const spokeOf = shown.trying?.choice ?? shown.kept?.choice;
+    const held = (rootOf(rows).activeElement as Element | null)?.closest("[data-preview-line]");
+    act();
+    await tick();
+    if (!held || !spokeOf) return;
+    const row = rows?.querySelector(`[data-row="${spokeOf.row}"]`);
+    const tried = shown.trying ? row?.querySelector<HTMLElement>(".tried") : null;
+    (tried ?? row?.querySelector<HTMLElement>('[tabindex="0"]'))?.focus();
+  }
+
+  /** Said once the arrow keys have rested: a name at every step would talk over the next. */
+  const SAY_AFTER_MS = 500;
+  let said = $state("");
+  $effect(() => {
+    const trying = shown.trying;
+    if (trying?.by !== "keys") {
+      said = "";
+      return;
+    }
+    const timer = setTimeout(() => (said = PREVIEW_WORDS.said(trying.choice.name)), SAY_AFTER_MS);
+    return () => clearTimeout(timer);
+  });
+
+  const enterWay = $derived<Way>({
+    group: "enter",
+    id: "enter",
+    ariaLabel: WORDS.enter.aria,
+    options: ENTER_KIND_OPTIONS,
+    columns: ANIMATE_COLUMNS,
+    value: enter.kind,
+    draft: (v) => ({ enter: { kind: v as EnterKind } }),
+    write: (e, v) => e.setEntrance({ kind: v as EnterKind }),
+  });
+  const fromWay = $derived<Way>({
+    group: "enter",
+    id: "from",
+    ariaLabel: WORDS.from.aria,
+    options: ENTER_FROM_OPTIONS,
+    columns: ENTER_FROM_COLUMNS,
+    value: enter.from,
+    draft: (v) => ({ enter: { from: v as WipeFrom } }),
+    write: (e, v) => e.setEntrance({ from: v as WipeFrom }),
+  });
+  const orderWay = $derived<Way>({
+    group: "enter",
+    id: "order",
+    ariaLabel: WORDS.order.aria,
+    options: DRAW_ORDER_OPTIONS,
+    columns: DRAW_ORDER_COLUMNS,
+    value: enter.order,
+    draft: (v) => ({ enter: { order: v as DrawOrder } }),
+    write: (e, v) => e.setEntrance({ order: v as DrawOrder }),
+  });
+  const speedWay = $derived<Way>({
+    group: "enter",
+    id: "speed",
+    ariaLabel: WORDS.speed.aria,
+    options: ENTER_SPEED_OPTIONS,
+    value: enter.speed,
+    draft: (v) => ({ enter: { speed: v as EnterSpeed } }),
+    write: (e, v) => e.setEntrance({ speed: v as EnterSpeed }),
+  });
+
+  /** The kinds of motion `index` — or, with none, of everything selected. */
+  function kindsWay(
+    ariaLabel: string,
+    index: number | null,
+    value: MotionChoice | null,
+    options: Way["options"],
+    write: Way["write"],
+  ): Way {
+    return {
+      group: "move",
+      id: `move-${index ?? 0}`,
+      ariaLabel,
+      options,
+      columns: ANIMATE_COLUMNS,
+      value,
+      draft: (v) => ({
+        move: {
+          ...(index !== null && { index }),
+          kind: v === "still" ? null : (v as MotionKind),
+        },
+      }),
+      write,
+    };
+  }
+
+  /** The pace or the amount of motion `index`, which is a `kind`. */
+  function tuningWay(
+    what: "speed" | "amount",
+    ariaLabel: string,
+    index: number,
+    kind: MotionKind,
+    value: EnterSpeed | MotionAmount | null,
+  ): Way {
+    return {
+      group: "move",
+      id: `${what}-${index}`,
+      ariaLabel,
+      options: what === "speed" ? MOTION_PACE_OPTIONS : MOTION_AMOUNT_OPTIONS,
+      value,
+      draft: (v) => ({ move: { index, kind, [what]: v } }),
+      write: (e, v) => writeTuning(e, index, kind, { [what]: v }),
+    };
+  }
+
   // --- Moves ------------------------------------------------------------------------------
 
   const motions = $derived(motionRows(enter.motions));
-  /** The box every Moves row has: it stands still until an act takes the thing somewhere. */
-  const GOING = "Only while it is going somewhere";
   /** "+ It also…" is open: a row of kinds with none pressed, until one is picked. */
   let adding = $state(false);
   const mayAdd = $derived(canAddMotion(motions));
@@ -205,22 +396,24 @@
   }
 
   function tuneAt(index: number, kind: MotionKind, patch: Tuning): void {
-    moves((e) =>
-      e.setMotionAt(
-        index,
-        kind,
-        patch.speed ?? null,
-        patch.amount ?? null,
-        patch.together ?? null,
-        patch.offset ?? null,
-        patch.stiff ?? null,
-        patch.going ?? null,
-      ),
+    moves((e) => writeTuning(e, index, kind, patch));
+  }
+
+  function writeTuning(e: DrawEngine, index: number, kind: MotionKind, patch: Tuning): void {
+    e.setMotionAt(
+      index,
+      kind,
+      patch.speed ?? null,
+      patch.amount ?? null,
+      patch.together ?? null,
+      patch.offset ?? null,
+      patch.stiff ?? null,
+      patch.going ?? null,
     );
   }
 
   /**
-   * What a Moves row writes. A scene being played from here plays on, with the change
+   * What a motion's row writes. A scene being played from here plays on, with the change
    * in it: how a thing keeps moving is only ever seen in a show, and a pick that ended
    * the show left nothing to see the pick by.
    */
@@ -229,9 +422,9 @@
   }
 
   /** The first row's pick. Still is no motion at all: every one of them goes. */
-  function pickFirst(choice: MotionChoice): void {
-    if (choice === "still") moves((e) => e.setMotion(null));
-    else moves((e) => e.setMotionAt(0, choice));
+  function writeFirst(e: DrawEngine, choice: MotionChoice): void {
+    if (choice === "still") e.setMotion(null);
+    else e.setMotionAt(0, choice);
   }
 
   /**
@@ -255,7 +448,7 @@
   let overActs = false;
   let actList = $state<HTMLElement>();
 
-  function preview(index: number): void {
+  function showAct(index: number): void {
     if (shownAct !== index) onPreviewAct(index);
   }
 
@@ -351,7 +544,10 @@
   });
 </script>
 
-<div class="animate">
+<div class="animate" bind:this={rows}>
+  {#if preview}
+    <p class="sr-only" aria-live="polite">{said}</p>
+  {/if}
   {#if note}
     <p class="hint note" role="note">{note}</p>
   {/if}
@@ -360,20 +556,20 @@
     One press, one step, nothing hidden: a preset writes the rows below, which then show
     it and let any of it be changed (`animatePresets.ts`).
   -->
-  <InspectorRow label="Presets">
-    <div class="chips" role="group" aria-label="Presets">
+  <InspectorRow label={WORDS.presets.label}>
+    <div class="chips" role="group" aria-label={WORDS.presets.aria}>
       {#each PRESET_GROUPS as group (group[0]?.id)}
-        <!-- A foot and its other foot wrap as one: no line ends between the two. -->
+        <!-- A leg and its other leg wrap as one: no line ends between the two. -->
         <span class="chip-group">
           {#each group as preset (preset.id)}
             <button
               type="button"
               class="chip"
-              title={preset.says}
+              title={WORDS.presets.says[preset.id]}
               onmousedown={hold}
-              onclick={() => run((e) => applyPreset(e, preset))}
+              onclick={() => keepPreset(preset)}
             >
-              {preset.label}
+              {WORDS.presets.choices[preset.id]}
             </button>
           {/each}
         </span>
@@ -384,28 +580,17 @@
     <p class="hint note" role="note">{limbs}</p>
   {/if}
 
-  <InspectorRow label="Enter">
-    <InspectorSegmented
-      ariaLabel="How it enters"
-      options={ENTER_KIND_OPTIONS}
-      columns={ENTER_COLUMNS}
-      value={enter.kind}
-      onPick={(v) => run((e) => e.setEntrance({ kind: v as EnterKind }))}
-    />
+  {@render line("enter", enter.kind === null)}
+  <InspectorRow label={WORDS.enter.label}>
+    {@render ways(enterWay)}
   </InspectorRow>
   {#if enter.kind === "pieces"}
-    <p class="hint">{CUT_OUT_WORDS.pieces}</p>
+    <p class="hint">{WORDS.enter.pieces}</p>
   {/if}
-  <!-- The side an Uncover comes from: its row, and no other entrance's. -->
+  <!-- The side an Uncovered comes from: its row, and no other entrance's. -->
   {#if entersFrom(enter.kind)}
-    <InspectorRow label={CUT_OUT_WORDS.from.label}>
-      <InspectorSegmented
-        ariaLabel={CUT_OUT_WORDS.from.aria}
-        options={ENTER_FROM_OPTIONS}
-        columns={ENTER_FROM_COLUMNS}
-        value={enter.from}
-        onPick={(v) => run((e) => e.setEntrance({ from: v as WipeFrom }))}
-      />
+    <InspectorRow label={WORDS.from.label}>
+      {@render ways(fromWay)}
     </InspectorRow>
   {/if}
   <!--
@@ -413,45 +598,35 @@
     own lines are taken in, when it has lines, and what happens to it either way.
   -->
   {#if drawsInOrder(enter.kind, enter.picture)}
-    <InspectorRow label={PICTURE_WORDS.order.label}>
-      <InspectorSegmented
-        ariaLabel={PICTURE_WORDS.order.aria}
-        options={DRAW_ORDER_OPTIONS}
-        columns={DRAW_ORDER_COLUMNS}
-        value={enter.order}
-        onPick={(v) => run((e) => e.setEntrance({ order: v as DrawOrder }))}
-      />
+    <InspectorRow label={WORDS.order.label}>
+      {@render ways(orderWay)}
     </InspectorRow>
   {/if}
   {#if pictureHint}
     <p class="hint">{pictureHint}</p>
   {/if}
-  <InspectorRow label="Start">
+  <InspectorRow label={WORDS.start.label}>
     <InspectorSegmented
-      ariaLabel="When it starts"
+      ariaLabel={WORDS.start.aria}
       options={ENTER_START_OPTIONS}
+      columns={1}
       value={enterStart(enter.with)}
       onPick={(v) => run((e) => e.setEntrance({ with: v === "with" }))}
     />
   </InspectorRow>
-  <InspectorRow label="Speed">
-    <InspectorSegmented
-      ariaLabel="How fast it enters"
-      options={ENTER_SPEED_OPTIONS}
-      value={enter.speed}
-      onPick={(v) => run((e) => e.setEntrance({ speed: v as EnterSpeed }))}
-    />
+  <InspectorRow label={WORDS.speed.label}>
+    {@render ways(speedWay)}
   </InspectorRow>
-  <p class="hint">Elements enter in the order they were drawn.</p>
+  <p class="hint">{WORDS.start.hint}</p>
 
   <!--
     Whether it stays (`playback.md` › "Things that leave"): to the end, as everything
     always did, or for a time counted from its arrival, after which it is gone.
   -->
-  <InspectorRow label={CUT_OUT_WORDS.stays.label}>
+  <InspectorRow label={WORDS.stays.label}>
     <div class="stack">
       <InspectorSegmented
-        ariaLabel={CUT_OUT_WORDS.stays.aria}
+        ariaLabel={WORDS.stays.aria}
         options={STAYS_OPTIONS}
         value={staysChoice(enter.stays)}
         onPick={(v) => run((e) => e.setStays(v === "for" ? staysFor(enter.stays) : null))}
@@ -461,19 +636,19 @@
           <input
             type="number"
             {...within(STAY_RANGE)}
-            aria-label={CUT_OUT_WORDS.stays.seconds}
+            aria-label={WORDS.stays.seconds}
             data-shown={staySeconds(enter.stays)}
             value={staySeconds(enter.stays)}
             onchange={(event) =>
               void typed(event, readStay, (stay) => run((e) => e.setStays(stay)))}
           />
-          <span class="unit">{CUT_OUT_WORDS.stays.unit}</span>
+          <span class="unit">{WORDS.stays.unit}</span>
         </label>
       {/if}
     </div>
   </InspectorRow>
   {#if typeof enter.stays === "number"}
-    <p class="hint">{CUT_OUT_WORDS.stays.hint}</p>
+    <p class="hint">{WORDS.stays.hint}</p>
   {/if}
 
   <!--
@@ -481,8 +656,8 @@
     goes is a click on the board, which the engine reads: on an end of a stroke, on a
     line to cut it there, on a body to pin it to.
   -->
-  <InspectorRow label="Joint">
-    <div class="stack" role="group" aria-label="Its joint">
+  <InspectorRow label={WORDS.joint.label}>
+    <div class="stack" role="group" aria-label={WORDS.joint.aria}>
       {#if enter.joint === null}
         <button
           type="button"
@@ -491,11 +666,11 @@
           onmousedown={hold}
           onclick={() => onPick({ kind: "joint" })}
         >
-          Place its joint
+          {WORDS.joint.choose}
         </button>
       {:else}
         <p class="says">
-          {enter.joint === "mixed" ? "These do not share one joint." : jointSays(enter.joint)}
+          {enter.joint === "mixed" ? WORDS.joint.mixed : jointSays(enter.joint)}
         </p>
         <div class="pair lead">
           <button
@@ -505,16 +680,16 @@
             onmousedown={hold}
             onclick={() => onPick({ kind: "joint" })}
           >
-            {enter.joint === "mixed" ? "Place its joint" : "Move the joint"}
+            {enter.joint === "mixed" ? WORDS.joint.choose : WORDS.joint.move}
           </button>
           <button
             type="button"
             class="plain"
-            aria-label="Remove the joint"
+            aria-label={WORDS.joint.removeAria}
             onmousedown={hold}
             onclick={() => run((e) => e.clearJoint())}
           >
-            Remove
+            {WORDS.joint.remove}
           </button>
           <button
             type="button"
@@ -523,7 +698,7 @@
             onmousedown={hold}
             onclick={() => onPick({ kind: "pin" })}
           >
-            Pin it to…
+            {WORDS.joint.attach}
           </button>
           {#if enter.joint === "mixed" || enter.joint.to !== null}
             <button
@@ -532,7 +707,7 @@
               onmousedown={hold}
               onclick={() => run((e) => e.unpin())}
             >
-              Unpin
+              {WORDS.joint.detach}
             </button>
           {/if}
         </div>
@@ -540,7 +715,7 @@
           <!--
             The elbow of an arm that has its shoulder: a click on its line cuts it there,
             and one that misses the line does nothing — it never moves the joint above.
-            Pressed, too, while "Place its joint" has gone on along the stroke.
+            Pressed, too, while "Choose it" has gone on along the stroke.
           -->
           <button
             type="button"
@@ -549,7 +724,7 @@
             onmousedown={hold}
             onclick={() => onPick({ kind: "along" })}
           >
-            Add a joint along it…
+            {WORDS.joint.another}
           </button>
         {/if}
       {/if}
@@ -559,9 +734,9 @@
     <p class="hint">{jointHint(enter.joint !== null, enter.canCut, simple ? "tap" : "click")}</p>
   {/if}
   {#if enter.joint !== null && enter.joint !== "mixed" && enter.joint.to !== null}
-    <InspectorRow label="Trails behind">
+    <InspectorRow label={WORDS.trails.label}>
       <InspectorSegmented
-        ariaLabel="How far it trails behind"
+        ariaLabel={WORDS.trails.aria}
         options={TRAIL_OPTIONS}
         value={trailChoice(enter.joint.loose)}
         onPick={(v) => run((e) => e.setLoose(Number(v)))}
@@ -574,37 +749,27 @@
     its own rows. Still is the absence of every one of them, so it is the first row's
     alone, and pressed when nothing is set.
   -->
+  {@render line("move", enter.motionMixed)}
   {#if motions === null}
-    <div class="motion" role="group" aria-label={motionRowNames(0, 1).group}>
-      <InspectorRow label="Moves">
-        <InspectorSegmented
-          ariaLabel="How it moves"
-          options={MOTION_KIND_OPTIONS}
-          columns={ANIMATE_COLUMNS}
-          value={motionChoice(enter)}
-          onPick={(v) => moves((e) => e.setMotion(v === "still" ? null : (v as MotionKind)))}
-        />
+    {@const names = motionRowNames(0)}
+    <div class="motion" role="group" aria-label={names.group}>
+      <InspectorRow label={names.kinds}>
+        {@render ways(
+          kindsWay(names.kinds, null, motionChoice(enter), MOTION_KIND_OPTIONS, (e, v) =>
+            e.setMotion(v === "still" ? null : (v as MotionKind)),
+          ),
+        )}
       </InspectorRow>
       {#if enter.motion !== null}
-        <InspectorRow label="Pace">
-          <InspectorSegmented
-            ariaLabel="How fast it moves"
-            options={MOTION_PACE_OPTIONS}
-            value={enter.motionSpeed}
-            onPick={(v) => tuneShared({ speed: v as EnterSpeed })}
-          />
+        <InspectorRow label={WORDS.speed.label}>
+          {@render ways(tuningWay("speed", names.pace, 0, enter.motion, enter.motionSpeed))}
         </InspectorRow>
         {#if motionHasAmount(enter.motion)}
-          <InspectorRow label="Amount">
-            <InspectorSegmented
-              ariaLabel="How much it moves"
-              options={MOTION_AMOUNT_OPTIONS}
-              value={enter.motionAmount}
-              onPick={(v) => tuneShared({ amount: v as MotionAmount })}
-            />
+          <InspectorRow label={WORDS.motion.amount}>
+            {@render ways(tuningWay("amount", names.amount, 0, enter.motion, enter.motionAmount))}
           </InspectorRow>
         {/if}
-        {@render bending(0, "How it bends", (stiff) => tuneShared({ stiff }))}
+        {@render bending(0, names.bends, (stiff) => tuneShared({ stiff }))}
         <div class="checks">
           {#if wholeGroup}
             <!-- Neither ticked nor clear when some of the group move as one and some alone. -->
@@ -615,7 +780,7 @@
                 indeterminate={enter.motionTogether === null}
                 onchange={(event) => tuneShared({ together: event.currentTarget.checked })}
               />
-              <span>The whole group moves as one</span>
+              <span>{WORDS.motion.together}</span>
             </label>
           {/if}
           <!-- Neither ticked nor clear when some of them move all the time and some do not. -->
@@ -626,53 +791,49 @@
               indeterminate={enter.motionGoing === null}
               onchange={(event) => tuneShared({ going: event.currentTarget.checked })}
             />
-            <span>{GOING}</span>
+            <span>{WORDS.motion.going}</span>
           </label>
         </div>
         {#if saysGoingNowhere(enter.motionGoing, enter.goingNowhere)}
-          <p class="hint note" role="note">{GOING_NOWHERE}</p>
+          <p class="hint note" role="note">{WORDS.motion.goingNowhere}</p>
         {/if}
       {/if}
-      <p class="hint">These do not all move alike. A pick says what all of them do.</p>
+      <p class="hint">{WORDS.motion.mixed}</p>
     </div>
   {:else}
     {@const first = motions[0]}
-    {@const count = motions.length + (adding && mayAdd ? 1 : 0)}
-    <div class="motion" role="group" aria-label={motionRowNames(0, count).group}>
-      <InspectorRow label={motionRowNames(0, count).label}>
-        <InspectorSegmented
-          ariaLabel={motionRowNames(0, count).kinds}
-          options={MOTION_KIND_OPTIONS}
-          columns={ANIMATE_COLUMNS}
-          value={first?.kind ?? "still"}
-          onPick={(v) => pickFirst(v as MotionChoice)}
-        />
+    {@const names = motionRowNames(0)}
+    <div class="motion" role="group" aria-label={names.group}>
+      <InspectorRow label={names.kinds}>
+        {@render ways(
+          kindsWay(names.kinds, 0, first?.kind ?? "still", MOTION_KIND_OPTIONS, (e, v) =>
+            writeFirst(e, v as MotionChoice),
+          ),
+        )}
       </InspectorRow>
       {#if first}
-        {@render tuning(first, count)}
+        {@render tuning(first)}
       {/if}
     </div>
     {#each simple ? [] : motions.slice(1) as row (row.index)}
-      {@const names = motionRowNames(row.index, count)}
+      {@const names = motionRowNames(row.index)}
       <div class="motion also" role="group" aria-label={names.group}>
-        <InspectorRow label={names.label}>
-          <InspectorSegmented
-            ariaLabel={names.kinds}
-            options={ALSO_KIND_OPTIONS}
-            columns={ANIMATE_COLUMNS}
-            value={row.kind}
-            onPick={(v) => moves((e) => e.setMotionAt(row.index, v as MotionKind))}
-          />
+        <InspectorRow label={names.kinds}>
+          {@render ways(
+            kindsWay(names.kinds, row.index, row.kind, ALSO_KIND_OPTIONS, (e, v) =>
+              e.setMotionAt(row.index, v as MotionKind),
+            ),
+          )}
         </InspectorRow>
-        {@render tuning(row, count)}
+        {@render tuning(row)}
         <button
           type="button"
           class="plain"
-          aria-label={`Remove ${names.label.toLowerCase()}`}
+          aria-label={WORDS.motion.removeNamed(names.kinds)}
           onmousedown={hold}
           onclick={() => moves((e) => e.setMotionAt(row.index, null))}
         >
-          Remove
+          {WORDS.motion.remove}
         </button>
       </div>
     {/each}
@@ -681,31 +842,26 @@
         <p class="hint">{alsoMoves(motions.length - 1)}</p>
       {/if}
     {:else if adding && mayAdd}
-      {@const names = motionRowNames(motions.length, count)}
+      {@const names = motionRowNames(motions.length)}
       <div class="motion also" role="group" aria-label={names.group}>
-        <InspectorRow label={names.label}>
-          <InspectorSegmented
-            ariaLabel={names.kinds}
-            options={ALSO_KIND_OPTIONS}
-            columns={ANIMATE_COLUMNS}
-            value={null}
-            onPick={(v) => {
-              const at = motions.length;
+        <InspectorRow label={names.kinds}>
+          {@render ways(
+            kindsWay(names.kinds, motions.length, null, ALSO_KIND_OPTIONS, (e, v) => {
               adding = false;
-              moves((e) => e.setMotionAt(at, v as MotionKind));
-            }}
-          />
+              e.setMotionAt(motions.length, v as MotionKind);
+            }),
+          )}
         </InspectorRow>
         <button type="button" class="plain" onmousedown={hold} onclick={() => (adding = false)}>
-          Not after all
+          {WORDS.motion.notAfterAll}
         </button>
       </div>
     {:else if mayAdd}
       <button type="button" class="plain wide" onmousedown={hold} onclick={() => (adding = true)}>
-        + It also…
+        {WORDS.motion.also}
       </button>
     {/if}
-    <p class="hint">It moves once it has arrived, while its scene is played.</p>
+    <p class="hint">{WORDS.motion.hint}</p>
   {/if}
 
   <!--
@@ -713,11 +869,11 @@
     a time, and the one the pointer or the focus is on is shown on the board as it is
     when that act is done — so a slider turned turns the arm.
   -->
-  <InspectorRow label="What it does once">
+  <InspectorRow label={WORDS.acts.label}>
     <div
       class="stack"
       role="group"
-      aria-label="What it does once"
+      aria-label={WORDS.acts.aria}
       bind:this={actList}
       onpointerenter={() => (overActs = true)}
       onpointerleave={() => {
@@ -727,19 +883,19 @@
       onfocusout={onActsFocusOut}
     >
       {#if acts === "mixed"}
-        <p class="says">These do not all do the same.</p>
+        <p class="says">{WORDS.acts.mixed}</p>
         <div class="pair">
           <button type="button" class="plain" onmousedown={hold} onclick={addAct}>
-            + Add an act
+            {WORDS.acts.add}
           </button>
           <button
             type="button"
             class="plain"
-            aria-label="Remove all the acts"
+            aria-label={WORDS.acts.removeAllAria}
             onmousedown={hold}
             onclick={() => run((e) => e.clearActs())}
           >
-            Remove all
+            {WORDS.acts.removeAll}
           </button>
         </div>
       {:else}
@@ -753,10 +909,10 @@
                 class:open
                 class:shown={shownAct === index}
                 role="group"
-                aria-label={`Act ${index + 1}`}
+                aria-label={WORDS.acts.named(index + 1)}
                 data-act={index}
-                onpointerenter={() => preview(index)}
-                onfocusin={() => preview(index)}
+                onpointerenter={() => showAct(index)}
+                onfocusin={() => showAct(index)}
               >
                 <button
                   type="button"
@@ -773,11 +929,11 @@
                   <div class="body" id={`animate-act-${index}`}>
                     <div class="fields">
                       <label class="field">
-                        <span>After</span>
+                        <span>{WORDS.acts.after}</span>
                         <input
                           type="number"
                           {...within(ACT_AFTER_RANGE)}
-                          aria-label="After, in seconds"
+                          aria-label={WORDS.acts.afterAria}
                           data-field="at"
                           data-shown={seconds(row.at)}
                           value={seconds(row.at)}
@@ -788,14 +944,14 @@
                               (at, field) => writeAct(index, { at }, field),
                             )}
                         />
-                        <span class="unit">s</span>
+                        <span class="unit">{WORDS.acts.unit}</span>
                       </label>
                       <label class="field">
-                        <span>over</span>
+                        <span>{WORDS.acts.over}</span>
                         <input
                           type="number"
                           {...within(ACT_OVER_RANGE)}
-                          aria-label="Over, in seconds"
+                          aria-label={WORDS.acts.overAria}
                           data-field="over"
                           data-shown={seconds(row.over)}
                           value={seconds(row.over)}
@@ -806,16 +962,16 @@
                               (over) => writeAct(index, { over }),
                             )}
                         />
-                        <span class="unit">s</span>
+                        <span class="unit">{WORDS.acts.unit}</span>
                       </label>
                     </div>
                     <div class="turn">
                       <label class="field">
-                        <span>Turn</span>
+                        <span>{WORDS.acts.turn}</span>
                         <input
                           type="number"
                           {...within(ACT_TURN_RANGE)}
-                          aria-label="Turn, in degrees"
+                          aria-label={WORDS.acts.turnAria}
                           data-field="turn"
                           data-shown={shownTurn(row.turn)}
                           value={shownTurn(row.turn)}
@@ -841,7 +997,7 @@
                       <input
                         type="range"
                         {...within(ACT_TURN_SLIDER)}
-                        aria-label="Turn"
+                        aria-label={WORDS.acts.turn}
                         aria-valuetext={`${shownTurn(row.turn)}°`}
                         value={sliderTurn(row.turn)}
                         oninput={(event) => {
@@ -855,11 +1011,11 @@
                     {#if !simple}
                       <div class="fields">
                         <label class="field">
-                          <span>Move</span>
+                          <span>{WORDS.acts.across}</span>
                           <input
                             type="number"
                             step="1"
-                            aria-label="Move across"
+                            aria-label={WORDS.acts.acrossAria}
                             data-field="dx"
                             data-shown={shownMove(row.dx)}
                             value={shownMove(row.dx)}
@@ -870,11 +1026,11 @@
                           />
                         </label>
                         <label class="field">
-                          <span>down</span>
+                          <span>{WORDS.acts.down}</span>
                           <input
                             type="number"
                             step="1"
-                            aria-label="Move down"
+                            aria-label={WORDS.acts.downAria}
                             data-field="dy"
                             data-shown={shownMove(row.dy)}
                             value={shownMove(row.dy)}
@@ -887,11 +1043,11 @@
                       </div>
                       <div class="fields">
                         <label class="field">
-                          <span>Size</span>
+                          <span>{WORDS.acts.size}</span>
                           <input
                             type="number"
                             {...within(ACT_SIZE_RANGE)}
-                            aria-label="Size, in per cent"
+                            aria-label={WORDS.acts.sizeAria}
                             data-field="scale"
                             data-shown={sizePercent(row.scale)}
                             value={sizePercent(row.scale)}
@@ -906,7 +1062,7 @@
                         </label>
                       </div>
                       <InspectorSegmented
-                        ariaLabel="Whether it is seen"
+                        ariaLabel={WORDS.acts.seen}
                         options={ACT_SEEN_OPTIONS}
                         value={actSeen(row.seen)}
                         onPick={(v) => writeAct(index, { seen: v === "shown" })}
@@ -918,7 +1074,7 @@
                           onchange={(event) =>
                             writeAct(index, { bounce: event.currentTarget.checked })}
                         />
-                        <span>With a bounce</span>
+                        <span>{WORDS.acts.bounce}</span>
                       </label>
                     {/if}
                     <div class="pair">
@@ -929,7 +1085,7 @@
                         onmousedown={hold}
                         onclick={() => onPick({ kind: "aim", act: index })}
                       >
-                        Point it at…
+                        {WORDS.acts.pointAt}
                       </button>
                       <!--
                         Where the act takes it: a click on the board, and the engine
@@ -942,7 +1098,7 @@
                         onmousedown={hold}
                         onclick={() => onPick({ kind: "move", act: index })}
                       >
-                        Move it to…
+                        {WORDS.acts.moveTo}
                       </button>
                       {#if canReach && !simple}
                         <button
@@ -952,17 +1108,17 @@
                           onmousedown={hold}
                           onclick={() => onPick({ kind: "reach", act: index })}
                         >
-                          Reach for…
+                          {WORDS.acts.reachFor}
                         </button>
                       {/if}
                       <button
                         type="button"
                         class="plain"
-                        aria-label={`Remove act ${index + 1}`}
+                        aria-label={WORDS.acts.removeNamed(index + 1)}
                         onmousedown={hold}
                         onclick={() => removeAct(index)}
                       >
-                        Remove
+                        {WORDS.acts.remove}
                       </button>
                     </div>
                   </div>
@@ -979,10 +1135,10 @@
           onmousedown={hold}
           onclick={addAct}
         >
-          + Add an act
+          {WORDS.acts.add}
         </button>
         {#if !canAddAct(acts)}
-          <p class="says" id="animate-acts-full">{ACTS_FULL}</p>
+          <p class="says" id="animate-acts-full">{WORDS.acts.full}</p>
         {/if}
         {#if acts.length > 0 && !simple}
           <!-- Neither ticked nor clear when some start over and some do not. -->
@@ -997,13 +1153,13 @@
                   run((e) => e.setActsEvery(every));
                 }}
               />
-              <span>Again and again, every</span>
+              <span>{WORDS.acts.again}</span>
             </label>
             <label class="field">
               <input
                 type="number"
                 {...within(ACTS_EVERY_RANGE)}
-                aria-label="How often it starts over, in seconds"
+                aria-label={WORDS.acts.againAria}
                 disabled={typeof enter.actsEvery !== "number"}
                 data-shown={typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : ""}
                 value={typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : ""}
@@ -1014,7 +1170,7 @@
                     (every) => run((e) => e.setActsEvery(every)),
                   )}
               />
-              <span class="unit">s</span>
+              <span class="unit">{WORDS.acts.unit}</span>
             </label>
           </div>
         {/if}
@@ -1022,7 +1178,7 @@
     </div>
   </InspectorRow>
   <p class="hint">
-    An act happens once it has arrived, and it stays: an arm that rises, a head that turns.
+    {WORDS.acts.hint}
   </p>
 
   {#if onPlayScene && playable !== null}
@@ -1034,29 +1190,51 @@
       onclick={() => onPlayScene(playable)}
     >
       <span aria-hidden="true">{playingScene ? "■" : "▶"}</span>
-      {playingScene ? "Stop" : "Play this scene"}
+      {playingScene ? VIDEO_WORDS.scene.stop : VIDEO_WORDS.scene.play}
     </button>
   {/if}
 </div>
 
-{#snippet tuning(row: MotionRow, count: number)}
-  {@const names = motionRowNames(row.index, count)}
-  <InspectorRow label="Pace">
-    <InspectorSegmented
-      ariaLabel={names.pace}
-      options={MOTION_PACE_OPTIONS}
-      value={row.speed}
-      onPick={(v) => tune(row, { speed: v as EnterSpeed })}
+{#snippet line(group: PreviewGroup, mixed: boolean)}
+  {#if preview}
+    <PreviewLine
+      {group}
+      state={shown}
+      {mixed}
+      {lessMotion}
+      {finger}
+      {simple}
+      onShowIt={() => void fromTheLine(preview.onShowIt)}
+      onUndo={() => void fromTheLine(preview.onUndo)}
+      onOver={onLineOver}
+      onAway={onLineAway}
     />
+  {/if}
+{/snippet}
+
+{#snippet ways(way: Way)}
+  <ChoiceRow
+    id={way.id}
+    ariaLabel={way.ariaLabel}
+    options={way.options}
+    columns={way.columns}
+    value={way.value}
+    trying={shown.trying?.choice.row === way.id ? shown.trying.choice.value : null}
+    still={shown.still}
+    onTry={(value, by) => preview?.onTry(choiceOf(way, value), by)}
+    onLeave={leaveTrying}
+    onKeep={(value) => void keepWay(way, value)}
+  />
+{/snippet}
+
+{#snippet tuning(row: MotionRow)}
+  {@const names = motionRowNames(row.index)}
+  <InspectorRow label={WORDS.speed.label}>
+    {@render ways(tuningWay("speed", names.pace, row.index, row.kind, row.speed))}
   </InspectorRow>
   {#if motionHasAmount(row.kind)}
-    <InspectorRow label="Amount">
-      <InspectorSegmented
-        ariaLabel={names.amount}
-        options={MOTION_AMOUNT_OPTIONS}
-        value={row.amount}
-        onPick={(v) => tune(row, { amount: v as MotionAmount })}
-      />
+    <InspectorRow label={WORDS.motion.amount}>
+      {@render ways(tuningWay("amount", names.amount, row.index, row.kind, row.amount))}
     </InspectorRow>
   {/if}
   {@render bending(row.index, names.bends, (stiff) => tune(row, { stiff }))}
@@ -1068,7 +1246,7 @@
           checked={row.together}
           onchange={(event) => tune(row, { together: event.currentTarget.checked })}
         />
-        <span>The whole group moves as one</span>
+        <span>{WORDS.motion.together}</span>
       </label>
     {/if}
     {#if !simple}
@@ -1080,7 +1258,7 @@
           indeterminate={row.otherBeat === null}
           onchange={(event) => tune(row, { offset: event.currentTarget.checked ? OTHER_BEAT : 0 })}
         />
-        <span>On the other beat</span>
+        <span>{WORDS.motion.otherBeat}</span>
       </label>
     {/if}
     <label class="check">
@@ -1089,11 +1267,11 @@
         checked={row.going}
         onchange={(event) => tune(row, { going: event.currentTarget.checked })}
       />
-      <span>{GOING}</span>
+      <span>{WORDS.motion.going}</span>
     </label>
   </div>
   {#if saysGoingNowhere(row.going, enter.goingNowhere)}
-    <p class="hint note" role="note">{GOING_NOWHERE}</p>
+    <p class="hint note" role="note">{WORDS.motion.goingNowhere}</p>
   {/if}
 {/snippet}
 
@@ -1104,7 +1282,7 @@
 {#snippet bending(index: number, ariaLabel: string, write: (stiff: boolean) => void)}
   {@const bends = bendsRow(enter.bends, index)}
   {#if bends}
-    <InspectorRow label="Bends">
+    <InspectorRow label={WORDS.motion.bends}>
       <div class="bends">
         <InspectorSegmented
           {ariaLabel}
@@ -1152,13 +1330,13 @@
     gap: 4px;
   }
 
-  /* The seconds a thing stays, under the two choices: the panel is too narrow for both
-     on one line, and "For a while" broke in two. */
+  /* The seconds after which a thing leaves, under the choice that has them. */
   .field.stay {
-    width: 96px;
+    width: calc(50% - 2px);
+    justify-self: end;
   }
 
-  /* "Move the joint" is the longest word a button here has: its column is the wider. */
+  /* The first column holds the longer words, "Attach it to…" among them: it is the wider. */
   .pair.lead {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   }
@@ -1169,8 +1347,10 @@
     gap: 4px;
   }
 
+  /* A pair too long for one line — « Fait un pas », « Fait un pas, autre jambe » — takes two. */
   .chip-group {
     display: flex;
+    flex-wrap: wrap;
     gap: 4px;
   }
 

@@ -107,7 +107,7 @@ A show clears it: a presentation does not begin with a word about drawing on it.
 other. It is said, once, and the hint in the panel says it for as long as it is the last thing
 she made (`PieceFacts` › `outside`).
 
-"Play this scene in steps" sets Rhythm: In steps and Everything here enters as: Cut in, one
+"Play this scene in steps" sets Rhythm: In steps and Everything here appears: At once, one
 step; a rhythm the scene has is kept. One it has not is about a quarter of a second, in whole
 pictures of the video (`PIECES_STEP_MS`): on twos, as the Rhythm row begins, four pieces are
 all there in a fifth of a second. In a smooth scene pieces follow one another by the

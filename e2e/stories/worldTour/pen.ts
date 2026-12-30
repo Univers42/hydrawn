@@ -375,7 +375,7 @@ export class Pen {
    * motion or an act turns it. `to` is what it is **pinned to** there — when that moves,
    * this goes with it, joint and all — and `loose` how many milliseconds it trails behind.
    *
-   * What "Place its joint" and a click write (`docs/reference/rig.md`): the place, in the
+   * What "Choose it" and a click write (`docs/reference/rig.md`): the place, in the
    * element's own coordinates — the space its points are in — and the id of what it is on.
    * Which thing that is, is said here and not found: a script has no pointer to be under.
    * Nothing is written by a pen in no scene, as for a motion.
@@ -394,7 +394,7 @@ export class Pen {
 
   /**
    * What `element` does **once**, in the order it happens; `every`, when given, is after
-   * how many milliseconds it does it all again. What the panel's "What it does once" rows
+   * how many milliseconds it does it all again. What the panel's "At a moment" rows
    * write, with a move said in the scene's units as everything else here is. What an act
    * would say by saying nothing is not written, as the engine never writes it.
    */

@@ -1,6 +1,6 @@
 /**
- * Picking a place on the canvas for the panel: "Place its joint", "Add a joint along
- * it…", "Pin it to…", "Point it at…", "Move it to…", "Reach for…"
+ * Picking a place on the canvas for the panel: "Where it turns: Choose it",
+ * "Add another along it…", "Attach it to…", "Point it at…", "Move it to…", "Reach for…"
  * (`docs/reference/rig.md` › "The panel").
  *
  * A button in the panel starts it, and the next click on the board is not a click of the
@@ -36,6 +36,7 @@
  * No oracle: Excalidraw picks nothing off the canvas for a panel.
  */
 import type { JointPlaced } from "@osionos/draw-engine/types";
+import { ANIMATE_WORDS, type Press } from "./animateWords.ts";
 
 /** What a button of the panel asks the next click for. */
 export type PickRequest =
@@ -49,9 +50,9 @@ export type PickRequest =
 /**
  * What the next click is for.
  *
- * `"joint"` is the first click of "Place its joint" and "Move the joint": the joint goes
+ * `"joint"` is the first click of "Choose it" and "Move it": the joint goes
  * where it lands. `"along"` is every click after a joint is on a stroke, and the click
- * of "Add a joint along it…": it cuts the stroke there, or does nothing. `cuts` is how
+ * of "Add another along it…": it cuts the stroke there, or does nothing. `cuts` is how
  * many joints this run has cut a stroke at, and `onEnd` whether it began with a joint put
  * on the stroke's end.
  */
@@ -280,55 +281,62 @@ export function pickHoldsPose(picking: Picking | null, index: number): boolean {
  * the way out of each and the bar says so; `"tap"` is for a phone or a tablet, which has
  * no Esc — the bar there carries a button, named by `pickLeave`.
  */
-export function pickHint(picking: Picking, by: "click" | "tap" = "click"): string {
-  const press = by === "tap" ? "Tap" : "Click";
-  const leave = (word: string): string => (by === "tap" ? "" : ` — Esc to ${word}`);
+export function pickHint(picking: Picking, by: Press = "click"): string {
+  const words = ANIMATE_WORDS.pick;
+  const leave = by === "tap" ? "" : leavesDone(picking) ? words.escFinishes : words.escCancels;
+  return pickAsks(picking)(by) + leave;
+}
+
+function pickAsks(picking: Picking): (press: Press) => string {
+  const words = ANIMATE_WORDS.pick;
   switch (picking.kind) {
     case "joint":
-      return `${press} where it turns${leave("cancel")}`;
+      return words.joint;
     case "along":
-      if (picking.cuts > 0) return `Cut there. ${press} the next joint along it${leave("finish")}`;
-      return picking.onEnd
-        ? `Its joint is on that end. ${press} the next joint along it${leave("finish")}`
-        : `${press} on its line, where the next joint is${leave("cancel")}`;
+      if (picking.cuts > 0) return words.cut;
+      return picking.onEnd ? words.onEnd : words.along;
     case "pin":
-      return `${press} what it is pinned to${leave("cancel")}`;
+      return words.attach;
     case "aim":
-      return `${press} where it points${leave("cancel")}`;
+      return words.pointAt;
     case "move":
-      return `${press} where it goes${leave("cancel")}`;
+      return words.moveTo;
     case "reach":
-      return `${press} what it reaches for${leave("cancel")}`;
+      return words.reachFor;
   }
 }
 
 /**
- * What the button that leaves a picking says. Once a joint has been placed or a stroke
- * cut, leaving undoes nothing: it is done, not cancelled.
+ * Once a joint has been placed or a stroke cut, leaving undoes nothing: it is done, not
+ * cancelled.
  */
-export function pickLeave(picking: Picking): "Cancel" | "Done" {
-  return picking.kind === "along" && (picking.cuts > 0 || picking.onEnd) ? "Done" : "Cancel";
+function leavesDone(picking: Picking): boolean {
+  return picking.kind === "along" && (picking.cuts > 0 || picking.onEnd);
+}
+
+/** What the button that leaves a picking says. */
+export function pickLeave(picking: Picking): string {
+  return leavesDone(picking) ? ANIMATE_WORDS.pick.done : ANIMATE_WORDS.pick.cancel;
 }
 
 /** What to tell a person whose click the engine could do nothing with; `null` when it did. */
 export function pickRefusal(picking: Picking, answer: PickAnswer): string | null {
   if (answer !== null && answer !== false) return null;
+  const words = ANIMATE_WORDS.pick;
   switch (picking.kind) {
     case "joint":
-      return "A joint cannot be put there.";
+      return words.noJoint;
     case "along":
       // The click that ends a run of joints is a way of being done, and no mistake.
-      return picking.cuts > 0 || picking.onEnd
-        ? null
-        : "That is not on its line, away from both ends: nothing was cut.";
+      return leavesDone(picking) ? null : words.notOnLine;
     case "pin":
-      return "There is nothing there to pin it to.";
+      return words.noAttach;
     case "aim":
-      return "It cannot be pointed there.";
+      return words.noPoint;
     case "move":
-      return "It cannot be moved there.";
+      return words.noMove;
     case "reach":
-      return "It cannot reach: it is not pinned to something with a joint.";
+      return words.noReach;
   }
 }
 
@@ -345,5 +353,5 @@ export function pickWarning(
   outOfScene: boolean,
 ): string | null {
   if (picking.kind !== "move" || answer !== true || !outOfScene) return null;
-  return "It goes outside its scene there, where it is not seen.";
+  return ANIMATE_WORDS.pick.outside;
 }

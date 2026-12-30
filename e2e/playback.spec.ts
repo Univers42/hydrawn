@@ -11,6 +11,7 @@ import {
   pickWay,
   wayChoice,
   wayRow,
+  waitForCameraLanded,
 } from "./board.ts";
 
 /**
@@ -214,22 +215,22 @@ test("the Animate rows set how an element enters, one step each, and read it bac
   const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
   await clickElement(board, 1);
 
-  const enter = wayRow(inspector(page), "How it enters");
-  await expect(wayChoice(enter, "Draw"), "what nothing set means").toHaveAttribute(
-    "aria-pressed",
+  const enter = wayRow(inspector(page), "enter");
+  await expect(wayChoice(enter, "draw"), "what nothing set means").toHaveAttribute(
+    "aria-checked",
     "true",
   );
   expect((await byId(page, "a")).enter, "and nothing is stored for it").toBeUndefined();
 
-  await wayChoice(enter, "Fade").click();
-  await expect(wayChoice(enter, "Fade")).toHaveAttribute("aria-pressed", "true");
+  await wayChoice(enter, "fade").click();
+  await expect(wayChoice(enter, "fade")).toHaveAttribute("aria-checked", "true");
   expect((await byId(page, "a")).enter).toEqual({ kind: "fade" });
 
   await inspector(page)
     .getByRole("group", { name: "When it starts" })
-    .getByRole("button", { name: "With" })
+    .getByRole("button", { name: "Together with the one before" })
     .click();
-  await pickWay(inspector(page), "How fast it enters", "Slow");
+  await pickWay(inspector(page), "speed", "slow");
   expect((await byId(page, "a")).enter).toEqual({ kind: "fade", speed: "slow", with: true });
 
   await focusBoard(board);
@@ -239,6 +240,221 @@ test("the Animate rows set how an element enters, one step each, and read it bac
     .toEqual({ kind: "fade", with: true });
 });
 
+/** The line over the rows of how it enters: what is tried, what was kept, and its Undo. */
+const line = (page: Page) => inspector(page).locator('[data-preview-line="enter"]');
+
+/**
+ * How much of the middle of `id` is ink, in every frame the page paints from now on until
+ * asked: what a hand moved over the panel, or a key, made of the drawing.
+ */
+async function watchInk(page: Page, id: string): Promise<() => Promise<number[]>> {
+  const at = await middleOf(page, id);
+  await page.evaluate((box) => {
+    const seen: number[] = [];
+    const canvas = document.querySelector("canvas")!;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const dpr = canvas.width / canvas.getBoundingClientRect().width;
+    const paper = context
+      .getImageData(2, canvas.height - 2, 1, 1)
+      .data.slice(0, 3)
+      .join();
+    const sample = () => {
+      const width = Math.round((box.right - box.left) * dpr);
+      const height = Math.round((box.bottom - box.top) * dpr);
+      const { data } = context.getImageData(box.left * dpr, box.top * dpr, width, height);
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data.slice(i, i + 3).join() !== paper) ink += 1;
+      }
+      seen.push(ink / (width * height));
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    Object.assign(window, { __inkSeen: seen });
+  }, at);
+  return () => page.evaluate(() => [...(window as unknown as { __inkSeen: number[] }).__inkSeen]);
+}
+
+const boardJson = (page: Page): Promise<string> =>
+  page.evaluate(() => window.__drawEngine!.exportJson());
+
+const least = (seen: readonly number[]): number => Math.min(...seen);
+
+test("a pick is seen on the board", async ({ page }) => {
+  const board = await openBoard(page, "play", {
+    scene: [FRAME, filled("a", 460), filled("b", 780)],
+  });
+  await clickElement(board, 1);
+  await expect(line(page)).toHaveText("Point at one to see it.");
+  const height = (await line(page).boundingBox())!.height;
+
+  const thing = await watchInk(page, "a");
+  const box = await middleOf(page, "b");
+  await pickWay(inspector(page), "enter", "slide");
+  // It is kept, and it is not where it was drawn yet: it comes in from the side.
+  await expect.poll(async () => least(await thing()), "it plays").toBeLessThan(0.2);
+  expect(await regionInk(page, box), "and everything else stands still").toBeGreaterThan(0.9);
+  await expect
+    .poll(async () => (await thing()).at(-1), "and comes to rest where it is")
+    .toBeGreaterThan(0.9);
+  expect((await byId(page, "a")).enter).toEqual({ kind: "slide" });
+
+  // The line says so, as tall as it was, and undoes that and nothing else.
+  await expect(line(page)).toContainText("Slides in: kept.");
+  expect((await line(page).boundingBox())!.height, "nothing under it moved").toBe(height);
+  await line(page).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await byId(page, "a")).enter).toBeUndefined();
+  await expect(line(page)).toHaveText("Point at one to see it.");
+
+  // The Undo is that pick's: an edit made after it takes the offer away.
+  await pickWay(inspector(page), "enter", "pop");
+  await expect(line(page).getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.evaluate(() => window.__drawEngine!.applyStyle({ opacity: 50 }));
+  await expect(line(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
+});
+
+test("pointing shows it and writes nothing", async ({ page }) => {
+  const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
+  await clickElement(board, 1);
+  const before = await boardJson(page);
+  const thing = await watchInk(page, "a");
+
+  const enter = wayRow(inspector(page), "enter");
+  await wayChoice(enter, "slide").hover();
+  await expect.poll(async () => least(await thing()), "it plays").toBeLessThan(0.2);
+  await expect(line(page)).toHaveText("Trying Slides in. Click to keep it.");
+  await expect(wayChoice(enter, "slide"), "a dashed edge").toHaveCSS("border-top-style", "dashed");
+  await expect(wayChoice(enter, "draw"), "what it does is still said").toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // The one beside it at once, and what it does already says so.
+  await wayChoice(enter, "draw").hover();
+  await expect(line(page)).toHaveText("Drawn: what it does now.");
+  await line(page).hover();
+  await page.mouse.move(700, 800);
+  await expect(line(page)).toHaveText("Point at one to see it.");
+  await expect.poll(async () => (await thing()).at(-1), "and it is back").toBeGreaterThan(0.9);
+
+  // Left while it is still coming in, it is put back then and not when it would have ended.
+  const slow = wayChoice(wayRow(inspector(page), "speed"), "slow");
+  await slow.hover();
+  await expect.poll(async () => (await thing()).at(-1), "it is on its way").toBeLessThan(0.2);
+  const leftAt = (await thing()).length;
+  await page.mouse.move(700, 800);
+  await expect(line(page)).toHaveText("Point at one to see it.");
+  await expect.poll(async () => (await thing()).at(-1)).toBeGreaterThan(0.9);
+  const after = (await thing()).slice(leftAt);
+  expect(
+    after.findIndex((ink) => ink > 0.9),
+    "within a few frames",
+  ).toBeLessThan(20);
+  expect(await boardJson(page), "nothing was written").toBe(before);
+});
+
+test("arrows try, Enter keeps", async ({ page }) => {
+  const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
+  await clickElement(board, 1);
+  const before = await boardJson(page);
+  const thing = await watchInk(page, "a");
+
+  const enter = wayRow(inspector(page), "enter");
+  await wayChoice(enter, "draw").focus();
+  await page.keyboard.press("s");
+  await expect(
+    wayChoice(enter, "slide"),
+    "a letter goes to the next that begins with it",
+  ).toBeFocused();
+  await expect(line(page)).toHaveText("Trying Slides in. Enter keeps it.");
+  await expect.poll(async () => least(await thing()), "it plays").toBeLessThan(0.2);
+  await page.keyboard.press("ArrowRight");
+  await expect(wayChoice(enter, "grow")).toBeFocused();
+  // Said once the arrows have rested, for who hears the page.
+  await expect(inspector(page).locator('p[aria-live="polite"]').first()).toHaveText("Trying Grows");
+  expect(await boardJson(page), "nothing is written by an arrow").toBe(before);
+
+  // Escape goes back to the choice in force, and again to the board with what is selected.
+  await page.keyboard.press("Escape");
+  await expect(wayChoice(enter, "draw")).toBeFocused();
+  await expect(line(page)).toHaveText("Point at one to see it.");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("application")).toBeFocused();
+  expect(await page.evaluate(() => window.__drawEngine!.getSelection())).toEqual(["a"]);
+
+  await wayChoice(enter, "draw").focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(line(page)).toContainText("Fades in: kept.");
+  await expect(wayChoice(enter, "fade"), "the focus is still there").toBeFocused();
+  expect((await byId(page, "a")).enter).toEqual({ kind: "fade" });
+  await page.keyboard.press("Space");
+  expect((await byId(page, "a")).enter, "again is the same").toEqual({ kind: "fade" });
+  await focusBoard(board);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await byId(page, "a")).enter, "one step").toBeUndefined();
+});
+
+test("asked for less motion, a pick shows one still moment, and Show it plays it", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
+  await clickElement(board, 1);
+  await expect(line(page)).toHaveText("Choose one: a still picture shows it.");
+  const thing = await watchInk(page, "a");
+
+  const enter = wayRow(inspector(page), "enter");
+  await wayChoice(enter, "wipe").hover();
+  await expect(line(page)).toContainText("Trying Uncovered. Click to keep it.");
+  // Half of it, and it stays half.
+  const middle = (seen: readonly number[]) => seen.at(-1)!;
+  await expect.poll(async () => middle(await thing())).toBeLessThan(0.7);
+  const still = (await thing()).length;
+  await expect.poll(async () => (await thing()).length).toBeGreaterThan(still + 20);
+  const held = (await thing()).slice(still);
+  expect(Math.max(...held) - least(held), "nothing moves").toBe(0);
+  expect(least(held)).toBeGreaterThan(0.3);
+
+  // The mouse can get to the button, and it plays.
+  const show = line(page).getByRole("button", { name: "Show it" });
+  await show.hover();
+  await expect(show, "it waits for the mouse on it").toBeVisible();
+  const from = (await thing()).length;
+  await show.click();
+  await expect
+    .poll(async () => least((await thing()).slice(from)), "from nothing")
+    .toBeLessThan(0.1);
+  await expect.poll(async () => middle(await thing()), "to all of it").toBeGreaterThan(0.9);
+  await expect(show).toHaveCount(0);
+});
+
+test("a preview is let go by a press on the board, and brings what is out of sight", async ({
+  page,
+}) => {
+  // Under the panel, where a play could not be seen.
+  await openBoard(page, "play", {
+    scene: [filled("a", 40, { frameId: null }), FRAME],
+  });
+  await page.evaluate(() => window.__drawEngine!.select(["a"]));
+  const panel = (await inspector(page).boundingBox())!;
+  const leftOf = async () => {
+    const at = await middleOf(page, "a");
+    const canvas = (await page.locator("canvas").first().boundingBox())!;
+    return canvas.x + at.left;
+  };
+  expect(await leftOf(), "it starts under the panel").toBeLessThan(panel.x + panel.width);
+  await pickWay(inspector(page), "moves", "bob");
+  await expect.poll(leftOf, "it was brought out").toBeGreaterThan(panel.x + panel.width);
+
+  const camera = await waitForCameraLanded(page);
+  await pickWay(inspector(page), "moves", "spin");
+  expect(await page.evaluate(() => window.__drawEngine!.camera), "in sight: it stays").toEqual(
+    camera,
+  );
+  await page.mouse.click(900, 760);
+  await expect(inspector(page).getByRole("radiogroup")).toHaveCount(0);
+});
+
 test("a frame is a scene: how long it stays and how it gives way are its own", async ({ page }) => {
   const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
   await clickElement(board, 0);
@@ -246,7 +462,7 @@ test("a frame is a scene: how long it stays and how it gives way are its own", a
   const hold = inspector(page).getByLabel("How long the finished scene stays, in seconds");
   await expect(hold, "the default it is played with").toHaveValue("1.2");
   await expect(
-    wayRow(inspector(page), "How it enters"),
+    wayRow(inspector(page), "enter"),
     "a scene does not enter; its children do",
   ).toHaveCount(0);
 
@@ -255,7 +471,7 @@ test("a frame is a scene: how long it stays and how it gives way are its own", a
   await expect.poll(async () => (await byId(page, "scene")).scene).toEqual({ hold: 3000 });
 
   await inspector(page)
-    .getByRole("group", { name: "How it gives way to the next scene" })
+    .getByRole("group", { name: "To go to the next scene" })
     .getByRole("button", { name: "Cut" })
     .click();
   expect((await byId(page, "scene")).scene).toEqual({ hold: 3000, transition: "cut" });
@@ -266,18 +482,15 @@ test("an uncover has its From row and no other entrance has; Stays writes how lo
 }) => {
   const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
   await clickElement(board, 1);
-  const enter = wayRow(inspector(page), "How it enters");
-  const from = inspector(page).getByRole("group", { name: "Where it is uncovered from" });
+  const enter = wayRow(inspector(page), "enter");
+  const from = wayRow(inspector(page), "from");
   await expect(from, "a thing that is drawn comes from no side").toHaveCount(0);
 
-  await wayChoice(enter, "Uncover").click();
+  await wayChoice(enter, "wipe").click();
   expect((await byId(page, "a")).enter).toEqual({ kind: "wipe" });
-  await expect(from.getByRole("button")).toHaveText(["Left", "Right", "Top", "Bottom", "Round"]);
-  await from.getByRole("button", { name: "Bottom" }).click();
-  await expect(from.getByRole("button", { name: "Bottom" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(from.getByRole("radio")).toHaveText(["Left", "Right", "Top", "Bottom", "Round"]);
+  await from.getByRole("radio", { name: "Bottom" }).click();
+  await expect(from.getByRole("radio", { name: "Bottom" })).toHaveAttribute("aria-checked", "true");
   expect((await byId(page, "a")).enter).toEqual({ kind: "wipe", from: "bottom" });
   await focusBoard(board);
   await page.keyboard.press("Control+z");
@@ -285,18 +498,18 @@ test("an uncover has its From row and no other entrance has; Stays writes how lo
     .poll(async () => (await byId(page, "a")).enter, "the side is one step of undo")
     .toEqual({ kind: "wipe" });
   await clickElement(board, 1);
-  await wayChoice(enter, "Fade").click();
+  await wayChoice(enter, "fade").click();
   await expect(from, "nor does a thing that fades").toHaveCount(0);
 
   // Stays: to the end until told otherwise, and then for a time a person can read.
   const stays = inspector(page).getByRole("group", { name: "How long it stays" });
   const seconds = inspector(page).getByLabel("How long it stays, in seconds");
-  await expect(stays.getByRole("button", { name: "To the end" })).toHaveAttribute(
+  await expect(stays.getByRole("button", { name: "Stays" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(seconds, "no seconds to say for what stays").toHaveCount(0);
-  await stays.getByRole("button", { name: "For a while" }).click();
+  await stays.getByRole("button", { name: "Leaves after" }).click();
   expect((await byId(page, "a")).leave, "the stay nothing said means is not stored").toEqual({
     kind: "cut",
   });
@@ -316,7 +529,7 @@ test("an uncover has its From row and no other entrance has; Stays writes how lo
     .poll(async () => (await byId(page, "a")).leave, "the typed time is one step of undo")
     .toEqual({ kind: "cut" });
   await clickElement(board, 1);
-  await stays.getByRole("button", { name: "To the end" }).click();
+  await stays.getByRole("button", { name: "Stays" }).click();
   expect((await byId(page, "a")).leave).toBeUndefined();
   await expect(seconds).toHaveCount(0);
 });
@@ -328,7 +541,7 @@ test("a scene has a rhythm and says how everything in it enters: smooth or so ma
   await clickElement(board, 0);
   const rhythm = inspector(page).getByRole("group", { name: "The rhythm of the scene" });
   const pictures = inspector(page).getByLabel("How many pictures of the video a step lasts");
-  const all = inspector(page).getByRole("group", { name: "How everything in the scene enters" });
+  const all = inspector(page).getByRole("group", { name: "How everything here appears" });
   await expect(rhythm.getByRole("button", { name: "Smooth" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -361,9 +574,9 @@ test("a scene has a rhythm and says how everything in it enters: smooth or so ma
   await expect(pictures).toHaveCount(0);
 
   // What everything in it enters as: the same twelve, and Draw when nothing is said.
-  await expect(all.getByRole("button", { name: "Draw" })).toHaveAttribute("aria-pressed", "true");
+  await expect(all.getByRole("button", { name: "Drawn" })).toHaveAttribute("aria-pressed", "true");
   await expect(all.getByRole("button")).toHaveCount(12);
-  await all.getByRole("button", { name: "Cut in" }).click();
+  await all.getByRole("button", { name: "At once" }).click();
   expect((await byId(page, "scene")).scene).toEqual({ enter: "cut" });
   await focusBoard(board);
   await page.keyboard.press("Control+z");
@@ -376,17 +589,17 @@ test("a scene has a rhythm and says how everything in it enters: smooth or so ma
   // The box says nothing, so its row shows what its scene says; told to be drawn, it
   // keeps the word, which in a scene that says nothing it never did.
   await clickElement(board, 1);
-  const enter = wayRow(inspector(page), "How it enters");
-  await expect(wayChoice(enter, "Cut in")).toHaveAttribute("aria-pressed", "true");
+  const enter = wayRow(inspector(page), "enter");
+  await expect(wayChoice(enter, "cut")).toHaveAttribute("aria-checked", "true");
   expect((await byId(page, "a")).enter).toBeUndefined();
-  await wayChoice(enter, "Draw").click();
+  await wayChoice(enter, "draw").click();
   expect((await byId(page, "a")).enter).toEqual({ kind: "draw" });
 
   // A scene whose things are all there at once has neither to say.
   await clickElement(board, 0);
   await inspector(page)
-    .getByRole("group", { name: "Whether what it holds is drawn in" })
-    .getByRole("button", { name: "At once" })
+    .getByRole("group", { name: "When it shows what it holds" })
+    .getByRole("button", { name: "Everything from the start" })
     .click();
   await expect(rhythm).toHaveCount(0);
   await expect(all).toHaveCount(0);

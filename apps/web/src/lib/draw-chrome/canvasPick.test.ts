@@ -55,7 +55,7 @@ describe("starting and ending", () => {
     const state = joint(["arm", "hand"]);
     expect(state.picking).toEqual({ kind: "joint" });
     expect(state.ids).toEqual(["arm", "hand"]);
-    // "Add a joint along it…": no joint placed by this run, and none cut yet.
+    // "Add another along it…": no joint placed by this run, and none cut yet.
     expect(along().picking).toEqual({ kind: "along", cuts: 0, onEnd: false });
     expect(startPick(IDLE_PICK, { kind: "aim", act: 2 }, ["arm"]).picking).toEqual({
       kind: "aim",
@@ -346,18 +346,18 @@ describe("what a person is shown", () => {
   it("says what the next click is for, and how to leave", () => {
     expect(pickHint({ kind: "joint" })).toBe("Click where it turns — Esc to cancel");
     expect(pickHint({ kind: "along", cuts: 1, onEnd: false })).toBe(
-      "Cut there. Click the next joint along it — Esc to finish",
+      "Cut there. Click the next place it turns — Esc to finish",
     );
     expect(pickHint({ kind: "along", cuts: 2, onEnd: true }), "a cut is the last news").toBe(
-      "Cut there. Click the next joint along it — Esc to finish",
+      "Cut there. Click the next place it turns — Esc to finish",
     );
     expect(pickHint({ kind: "along", cuts: 0, onEnd: true })).toBe(
-      "Its joint is on that end. Click the next joint along it — Esc to finish",
+      "It turns at that end. Click the next place it turns — Esc to finish",
     );
     expect(pickHint({ kind: "along", cuts: 0, onEnd: false })).toBe(
-      "Click on its line, where the next joint is — Esc to cancel",
+      "Click on its line, where it turns next — Esc to cancel",
     );
-    expect(pickHint({ kind: "pin" })).toBe("Click what it is pinned to — Esc to cancel");
+    expect(pickHint({ kind: "pin" })).toBe("Click what to attach it to — Esc to cancel");
     expect(pickHint({ kind: "aim", act: 0 })).toBe("Click where it points — Esc to cancel");
     expect(pickHint({ kind: "move", act: 0 })).toBe("Click where it goes — Esc to cancel");
     expect(pickHint({ kind: "reach", act: 0 })).toBe("Click what it reaches for — Esc to cancel");
@@ -366,15 +366,15 @@ describe("what a person is shown", () => {
   it("says it for a finger where there is no Esc: a tap, and the way out is a button", () => {
     expect(pickHint({ kind: "joint" }, "tap")).toBe("Tap where it turns");
     expect(pickHint({ kind: "along", cuts: 2, onEnd: false }, "tap")).toBe(
-      "Cut there. Tap the next joint along it",
+      "Cut there. Tap the next place it turns",
     );
     expect(pickHint({ kind: "along", cuts: 0, onEnd: true }, "tap")).toBe(
-      "Its joint is on that end. Tap the next joint along it",
+      "It turns at that end. Tap the next place it turns",
     );
     expect(pickHint({ kind: "along", cuts: 0, onEnd: false }, "tap")).toBe(
-      "Tap on its line, where the next joint is",
+      "Tap on its line, where it turns next",
     );
-    expect(pickHint({ kind: "pin" }, "tap")).toBe("Tap what it is pinned to");
+    expect(pickHint({ kind: "pin" }, "tap")).toBe("Tap what to attach it to");
     expect(pickHint({ kind: "aim", act: 0 }, "tap")).toBe("Tap where it points");
     expect(pickHint({ kind: "move", act: 0 }, "tap")).toBe("Tap where it goes");
     expect(pickHint({ kind: "reach", act: 0 }, "tap")).toBe("Tap what it reaches for");
@@ -443,18 +443,18 @@ describe("what a person is shown", () => {
   });
 
   it("says why a click did nothing, and nothing when it did something", () => {
-    expect(pickRefusal({ kind: "joint" }, null)).toBe("A joint cannot be put there.");
-    expect(pickRefusal({ kind: "pin" }, false)).toBe("There is nothing there to pin it to.");
+    expect(pickRefusal({ kind: "joint" }, null)).toBe("It cannot turn there.");
+    expect(pickRefusal({ kind: "pin" }, false)).toBe("There is nothing there to attach it to.");
     expect(pickRefusal({ kind: "aim", act: 0 }, false)).toBe("It cannot be pointed there.");
     expect(pickRefusal({ kind: "move", act: 0 }, false)).toBe("It cannot be moved there.");
     expect(pickRefusal({ kind: "move", act: 0 }, true)).toBeNull();
     expect(pickRefusal({ kind: "reach", act: 0 }, false)).toBe(
-      "It cannot reach: it is not pinned to something with a joint.",
+      "It cannot reach: it is not attached to something that turns.",
     );
     expect(pickRefusal({ kind: "joint" }, "set")).toBeNull();
     expect(pickRefusal({ kind: "joint" }, "cut")).toBeNull();
     expect(pickRefusal({ kind: "joint" }, "end")).toBeNull();
-    // "Add a joint along it…" and a click that missed the line: said.
+    // "Add another along it…" and a click that missed the line: said.
     expect(pickRefusal({ kind: "along", cuts: 0, onEnd: false }, false)).toBe(
       "That is not on its line, away from both ends: nothing was cut.",
     );

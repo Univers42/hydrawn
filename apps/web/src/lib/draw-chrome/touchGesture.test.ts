@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { createTouchController, type TouchHooks } from "./touchGesture.ts";
+import { createTouchController, isRestingPress, type TouchHooks } from "./touchGesture.ts";
 
 /**
  * Two fingers on the canvas.
@@ -21,12 +21,14 @@ function makeHooks(): TouchHooks & {
   panBy: ReturnType<typeof vi.fn>;
   cancelGesture: ReturnType<typeof vi.fn>;
   openContextMenu: ReturnType<typeof vi.fn>;
+  mayOpenMenu: ReturnType<typeof vi.fn<() => boolean>>;
 } {
   return {
     zoomAt: vi.fn(),
     panBy: vi.fn(),
     cancelGesture: vi.fn(),
     openContextMenu: vi.fn(),
+    mayOpenMenu: vi.fn(() => true),
   };
 }
 
@@ -168,6 +170,43 @@ describe("createTouchController", () => {
     expect(c.consumeClick()).toBe(true);
     // And only that one: the next click is the person's.
     expect(c.consumeClick()).toBe(false);
+  });
+
+  it("a claim nobody used is gone at the next press", () => {
+    const hooks = makeHooks();
+    const c = createTouchController(hooks);
+    down(c, 1, 120, 340);
+    vi.advanceTimersByTime(600);
+    up(c, 1, 120, 340);
+    // The lift made no click: a finger that has moved, or a browser that makes none after a
+    // long press. The next press lands on the menu's backdrop, off the board, and its click
+    // is the tap that shuts the menu.
+    c.pressed();
+    expect(c.consumeClick()).toBe(false);
+  });
+
+  it("a finger that rests with the pencil opens no menu, and then draws", () => {
+    const hooks = makeHooks();
+    hooks.mayOpenMenu.mockReturnValue(false);
+    const c = createTouchController(hooks);
+    expect(down(c, 1, 120, 340).swallow).toBe(false);
+    vi.advanceTimersByTime(700);
+    expect(hooks.openContextMenu).not.toHaveBeenCalled();
+    // The board has the stroke from its first point to its last, and no click is taken.
+    expect(move(c, 1, 160, 380).swallow).toBe(false);
+    expect(up(c, 1, 160, 380).swallow).toBe(false);
+    expect(c.consumeClick()).toBe(false);
+    expect(hooks.cancelGesture).not.toHaveBeenCalled();
+  });
+
+  it("a platform's own menu event is told from a button's by what pressed", () => {
+    const sent = (pointerType: string | undefined, button: number) =>
+      isRestingPress({ pointerType, button } as PointerEvent);
+    expect(sent("touch", 0)).toBe(true);
+    expect(sent("pen", 0)).toBe(true);
+    expect(sent("pen", 2), "the pen's side button").toBe(false);
+    expect(sent("mouse", 2)).toBe(false);
+    expect(sent(undefined, 2), "the board's own event").toBe(false);
   });
 
   it("a plain tap claims no click", () => {

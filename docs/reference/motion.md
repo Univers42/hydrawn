@@ -54,7 +54,7 @@ curve in time.
 
 `engine.setMotion(kind, speed, amount, together)` sets the selection's motion as one step of
 undo. A `null` kind takes it away; a `null` speed, amount or together leaves that one as it
-is. It **replaces** the element's list with one motion, which is what the panel's Still
+is. It **replaces** the element's list with one motion, which is what the panel's Stays still
 and a pick for a selection that does not all move alike mean; every other row of the panel
 goes through `setMotionAt(index, …)`, which sets the one motion it names and leaves the
 other two (`docs/reference/rig.md` › "The rest"). `setMotion` says nothing of the `offset`
@@ -410,26 +410,29 @@ In the Animate section, under the entrance and the joint's rows
 (`docs/reference/playback.md`, `docs/reference/rig.md` › "The panel"), once **for each
 motion** a thing has — up to three:
 
-| row                                | what                                                                                                                                                      |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Moves ("How it moves")             | Still, then the twelve kinds. Still is pressed when nothing is set, and takes every motion away                                                           |
-| Pace ("How fast it moves")         | Slow, Normal, Fast. Only when it moves                                                                                                                    |
-| Amount ("How much it moves")       | Small, Normal, Big. Only when it moves, and not for a blink, which is one size                                                                            |
-| "The whole group moves as one"     | a checkbox. Only when it moves and the selection is one whole group                                                                                       |
-| Bends ("How it bends")             | Along its length, Not at all: `stiff`. Only where the engine says the motion has a line to bend                                                           |
-| "On the other beat"                | a checkbox: `offset` 0.5. Neither ticked nor clear for an offset a script wrote that is neither                                                           |
-| "Only while it is going somewhere" | a checkbox: `going`. On every motion's row. Under it, when nothing ever takes the thing anywhere, a line says it will stand still, and what would move it |
-| "+ It also…"                       | a second and a third motion: a row of kinds, then rows of its own and a Remove                                                                            |
+| row                                     | what                                                                                                                                                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "How it moves"                          | Stays still, then the twelve kinds: Sways, Bobs, Drifts, Ripples (`wave`), Swings, Flaps, Dances, Spins, Pulses, Trembles (`boil`), Talks, Blinks. Stays still is pressed when nothing is set, and takes every motion away |
+| Speed (read aloud "Speed it moves")     | Slow, Normal, Fast. Only when it moves                                                                                                                                                                                     |
+| Amount (read aloud "How much it moves") | Small, Normal, Big. Only when it moves, and not for a blink, which is one size                                                                                                                                             |
+| "The whole group moves as one"          | a checkbox. Only when it moves and the selection is one whole group                                                                                                                                                        |
+| Bends (read aloud "How it bends")       | Along its length, Not at all: `stiff`. Only where the engine says the motion has a line to bend                                                                                                                            |
+| "On the other beat"                     | a checkbox: `offset` 0.5. Neither ticked nor clear for an offset a script wrote that is neither                                                                                                                            |
+| "Only while it is going somewhere"      | a checkbox: `going`. On every motion's row. Under it, when nothing ever takes the thing anywhere, a line says it will stand still, and what would move it                                                                  |
+| "+ It also…"                            | a second and a third motion: a row of kinds, then rows of its own and a Remove                                                                                                                                             |
 
-With one motion the row is "Moves"; with more they are "Moves 1", "Moves 2", "Moves 3". A
-row writes its own motion and no other (`setMotionAt`): the first row's pace set with two
-more under it leaves both. Presets — Step, Walk, Sway, Breathe, Talk, Blink and the rest —
+The three rows are "How it moves", "How it also moves" and "A third way it moves". A
+row writes its own motion and no other (`setMotionAt`): the first row's speed set with two
+more under it leaves both. The ready-made ones — Steps, Walks, Sways, Breathes, Talks, Blinks and the rest —
 are in `rig.md` › "Presets"; what Bends shows and when is in `rig.md` › "The panel".
+The choices stand in two columns, so that no word is cut or broken in two in either
+language at the panel's 216 pixels; every word is in `animateWords.ts` (`playback.md`).
 
 **A pick in these rows while the scene is played from the panel is seen in the show**: it
 is written and the show plays on, the scene held again from the start of its hold
-(`rig.md` › "The panel"). With nothing playing a pick changes nothing on the board —
-a motion is only ever seen in a show.
+(`rig.md` › "The panel"). With nothing playing, a choice of kind, Speed or Amount plays on
+the thing itself for four seconds: pointed at or reached with an arrow key before it is
+kept, and once when it is (`playback.md` › "Seen before it is kept").
 
 A selection that does not all move alike has one row, presses nothing unless the first
 kind is shared, and offers no second row and no "On the other beat": there is no one list
@@ -437,7 +440,8 @@ to show. Bends and the going box are the first motion's there, with nothing pres
 neither ticked nor clear where the things differ. Picking a motion in it sets that one motion on all of them.
 
 `prefers-reduced-motion` does not stop a played scene's motion: the person pressed Play.
-Nothing in the panel itself animates.
+Nothing in the panel itself animates. What a choice shows on the board does not either,
+until "Show it" is pressed.
 
 ## In a story
 
@@ -449,8 +453,8 @@ What carries that hand when the arm above it moves is no longer the stroke: the 
 pinned to the upper arm (`docs/reference/rig.md` › "In a story"). An `offset` in it is
 always the other beat, which is what the panel writes: the legs in Brazil are the same
 swing, one leg half a cycle on, and Pip's eyes blink half a cycle after Mia's. Those legs
-are `stiff`, as the presets Step and Step, other foot write them; and in Japan Mia
-**walks**: Walk and Walk, other foot on her legs, a small bob on her skirt, each `going`,
+are `stiff`, as the ready-made Steps and Steps, other leg write them; and in Japan Mia
+**walks**: Walks and Walks, other leg on hers, a small bob on her skirt, each `going`,
 and one act that moves the skirt they are all pinned to (`stories.md` › "What it took").
 
 ## Known limits
@@ -481,7 +485,7 @@ and one act that moves the skirt they are all pinned to (`stories.md` › "What 
 - **A wheel turns by how long, not by how far.** A spin that goes only while going turns
   at a spin's own speed for as long as the thing is going, whatever the distance and
   whichever way: it does not roll backwards on the way back, and a long slow travel turns
-  it as fast as a short quick one. Its Pace is the one thing that says how fast.
+  it as fast as a short quick one. Its Speed is the one thing that says how fast.
 - **A motion that waits to go and is never taken anywhere stands still.** The panel says
   so under its box (`rig.md` › "The panel"); a document written by something else is not
   told.
@@ -525,9 +529,9 @@ and one act that moves the skirt they are all pinned to (`stories.md` › "What 
   about the middle of the box, so a mouth drawn as a smile flattens rather than drops its
   jaw; given a joint at its hinge, it shuts towards that.
 - **An element in no frame keeps a motion it was given and never plays it.** The panel
-  shows it under a line that says so ("It is in no scene yet…"); nothing moves. The
+  shows it under a line that says so ("Only things in a scene are animated. Put a frame around it."); nothing moves. The
   story's pen writes none there (`pen.ts`).
-- **A phone and a tablet set the first motion only**: Moves, Pace, Amount and "as one".
+- **A phone and a tablet set the first motion only**: "How it moves", Speed, Amount and "as one".
   A second and a third, and "On the other beat", are a desktop's, and are kept untouched
   there (`docs/reference/mobile.md` › "Animate and Scene").
 - **The AI's sketch format does not carry `motion` or `enter`**

@@ -918,7 +918,7 @@ test("in Japan Mia walks to her mark before she speaks: her feet step while she 
   const onBoard = (element: StoryElement) => loaded.find((one) => one.id === element.id)!;
   const [skirt, legs] = [onBoard(who.her.skirt), who.her.legs.map(onBoard)];
 
-  // What the script wrote is what the panel writes: Walk and Walk, other foot on her legs
+  // What the script wrote is what the panel writes: Walks and Walks, other leg on her legs
   // with Amount at Big, "Only while it is going somewhere" on a small bob of her skirt,
   // and one act on the skirt that moves it — the rest of her is pinned.
   const step = { kind: "swing", amount: "big", stiff: true, going: true };

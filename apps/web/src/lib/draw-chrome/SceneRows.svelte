@@ -4,9 +4,9 @@
   import type { EnterKind, SceneFacts, SceneTransition } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
+  import { ANIMATE_WORDS } from "./animateWords.ts";
   import {
-    CUT_OUT_WORDS,
-    ENTER_COLUMNS,
+    ANIMATE_COLUMNS,
     ENTER_KIND_OPTIONS,
     SCENE_HOLD_RANGE,
     SCENE_RHYTHM_OPTIONS,
@@ -45,6 +45,7 @@
     run: (action: (engine: DrawEngine) => void) => void;
   } = $props();
 
+  const words = ANIMATE_WORDS.scene;
   const stepped = $derived(sceneRhythm(scene.step) === "steps");
   const says = $derived(stepSays(scene.step, scene.stepMs));
 
@@ -61,15 +62,15 @@
   }
 </script>
 
-<InspectorRow label="Stays for (seconds)">
+<InspectorRow label={words.hold.label}>
   <input
     type="number"
     class="hold"
     min={SCENE_HOLD_RANGE.min}
     max={SCENE_HOLD_RANGE.max}
     step={SCENE_HOLD_RANGE.step}
-    aria-label="How long the finished scene stays, in seconds"
-    placeholder="mixed"
+    aria-label={words.hold.aria}
+    placeholder={words.hold.mixed}
     value={holdSeconds(scene.hold) ?? ""}
     onchange={(event) => {
       const hold = readHold(event.currentTarget.value);
@@ -77,18 +78,21 @@
     }}
   />
 </InspectorRow>
-<InspectorRow label="Then">
-  <InspectorSegmented
-    ariaLabel="How it gives way to the next scene"
-    options={SCENE_TRANSITION_OPTIONS}
-    value={scene.transition}
-    onPick={(v) => run((e) => e.setSceneTiming({ transition: v as SceneTransition }))}
-  />
+<InspectorRow label={words.next.label}>
+  <div class="next">
+    <InspectorSegmented
+      ariaLabel={words.next.aria}
+      options={SCENE_TRANSITION_OPTIONS}
+      value={scene.transition}
+      onPick={(v) => run((e) => e.setSceneTiming({ transition: v as SceneTransition }))}
+    />
+  </div>
 </InspectorRow>
-<InspectorRow label="Shows what it holds">
+<InspectorRow label={words.shows.label}>
   <InspectorSegmented
-    ariaLabel="Whether what it holds is drawn in"
+    ariaLabel={words.shows.aria}
     options={SCENE_SHOWS_OPTIONS}
+    columns={1}
     value={sceneShows(scene.instant)}
     onPick={(v) => run((e) => e.setSceneTiming({ instant: v === "instant" }))}
   />
@@ -98,9 +102,9 @@
   once — a flipbook's cel — where nothing comes in, on a beat or otherwise.
 -->
 {#if scene.instant !== true}
-  <InspectorRow label={CUT_OUT_WORDS.rhythm.label}>
+  <InspectorRow label={words.rhythm.label}>
     <InspectorSegmented
-      ariaLabel={CUT_OUT_WORDS.rhythm.aria}
+      ariaLabel={words.rhythm.aria}
       options={SCENE_RHYTHM_OPTIONS}
       value={sceneRhythm(scene.step)}
       onPick={(v) =>
@@ -108,14 +112,14 @@
     />
   </InspectorRow>
   {#if stepped}
-    <InspectorRow label={CUT_OUT_WORDS.step.label}>
+    <InspectorRow label={words.step.label}>
       <input
         type="number"
         class="hold"
         min={SCENE_STEP_RANGE.min}
         max={SCENE_STEP_RANGE.max}
         step={SCENE_STEP_RANGE.step}
-        aria-label={CUT_OUT_WORDS.step.aria}
+        aria-label={words.step.aria}
         data-shown={scene.step ?? ""}
         value={scene.step ?? ""}
         onchange={(event) => void typedStep(event)}
@@ -125,16 +129,16 @@
       <p class="hint">{says}</p>
     {/if}
   {/if}
-  <InspectorRow label={CUT_OUT_WORDS.enters.label}>
+  <InspectorRow label={words.enter.label}>
     <InspectorSegmented
-      ariaLabel={CUT_OUT_WORDS.enters.aria}
+      ariaLabel={words.enter.aria}
       options={ENTER_KIND_OPTIONS}
-      columns={ENTER_COLUMNS}
+      columns={ANIMATE_COLUMNS}
       value={scene.enter}
       onPick={(v) => run((e) => e.setSceneTiming({ enter: v as EnterKind }))}
     />
   </InspectorRow>
-  <p class="hint">{CUT_OUT_WORDS.enters.hint}</p>
+  <p class="hint">{words.enter.hint}</p>
 {/if}
 
 <style>
@@ -154,6 +158,11 @@
   .hold:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+  }
+
+  /* « La caméra glisse » is three times « Coupe »: each as wide as its words. */
+  .next :global(.seg button) {
+    flex: 1 1 auto;
   }
 
   .hint {
