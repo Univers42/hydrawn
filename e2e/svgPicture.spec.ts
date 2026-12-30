@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
@@ -8,6 +7,7 @@ import {
   type Board,
   type SceneElement,
 } from "./board.ts";
+import { exportedSceneSvg } from "./exports.ts";
 import { planOf, regionMarks, showAt, type Box } from "./pictures.ts";
 import {
   canvasPicture,
@@ -179,7 +179,7 @@ test("Use its own shapes: an SVG becomes the board's own strokes and shapes, whe
     dialog.getByRole("radio", { name: "Use its own shapes" }),
     "an SVG need not be traced",
   ).toBeChecked();
-  await expect(dialog.getByRole("status")).toHaveText(/^11 lines · 7 filled shapes · \d+ points$/);
+  await expect(dialog.getByRole("status")).toHaveText(/^12 lines · 7 filled shapes · \d+ points$/);
   await expect(
     dialog.getByRole("list", { name: "What is not kept" }),
     "all of it was understood",
@@ -195,7 +195,8 @@ test("Use its own shapes: an SVG becomes the board's own strokes and shapes, whe
     "line", // the hill
     ...Array<string>(3).fill("freedraw"), // the house
     "line", // the lifebelt
-    ...Array<string>(11).fill("freedraw"), // the bird, and the water's dashes
+    // The bird, and the water's dashes: the last is all the line has left, shorter than wide.
+    ...Array<string>(12).fill("freedraw"),
   ]);
   const sun = named("#ffd43b");
   expect(sun.strokeWidth, "three wide, twice its size").toBe(6);
@@ -292,6 +293,74 @@ test("a colour in another colour space is the colour it is seen as, and not blac
   for (const at of [1, 2]) {
     expect(Math.abs((made[at]!.opacity as number) - 50), `shape ${at}`).toBeLessThan(1);
   }
+});
+
+/** What is asked here of a reading (`svgShapes.ts` › `SvgReading`). */
+interface SvgRead {
+  shapes: {
+    shapes: { strokeWidth?: number; dashes?: number[]; dashFrom?: number; pathLength?: number }[];
+  };
+  unread: { clips: number };
+}
+
+/** What reading one SVG with `inside` it comes to, in the page: its shapes, its unread. */
+async function readSvg(page: Page, inside: string, size = { width: 300, height: 200 }) {
+  const { width, height } = size;
+  return page.evaluate(
+    async (url) => {
+      const from = "/src/lib/draw-chrome/svgShapes.ts";
+      const { readSvgShapes } = (await import(from)) as {
+        readSvgShapes(url: string): Promise<SvgRead>;
+      };
+      return readSvgShapes(url);
+    },
+    svgUrl(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${inside}</svg>`,
+    ),
+  );
+}
+
+test("a line's width and its dashes may be shares of the picture, and a path may say its own length", async ({
+  page,
+}) => {
+  await openBoard(page);
+  // A hundredth of 300 by 200 is a hundredth of 255: √((300² + 200²) / 2).
+  const { shapes } = await readSvg(
+    page,
+    `<rect x="20" y="20" width="200" height="100" fill="none" stroke="#000" stroke-width="2%"/>
+     <path d="M20 150H280" stroke="#000" stroke-width="4" stroke-dasharray="4% 10" stroke-dashoffset="-1%"/>
+     <svg x="0" y="0" width="100" height="100" viewBox="0 0 10 10" overflow="visible">
+       <path d="M1 1H9" stroke="#000" stroke-width="10%"/>
+     </svg>
+     <path d="M20 180H280" stroke="#000" stroke-width="8" stroke-dasharray="1 1" pathLength="10"/>`,
+  );
+  const [box, dashed, nested, measured] = shapes.shapes;
+  const hundredth = Math.hypot(300, 200) / Math.SQRT2 / 100;
+  expect(box!.strokeWidth).toBeCloseTo(2 * hundredth, 3);
+  expect(dashed!.dashes![0]).toBeCloseTo(4 * hundredth, 3);
+  expect(dashed!.dashes![1], "a plain number is what it is").toBe(10);
+  expect(dashed!.dashFrom).toBeCloseTo(-hundredth, 3);
+  expect(nested!.strokeWidth, "a share of the picture it is in").toBeCloseTo(1, 3);
+  expect([measured!.pathLength, box!.pathLength]).toEqual([10, undefined]);
+});
+
+test("what a picture inside an SVG cuts off is counted, and what it only holds is not", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const inner = (more: string, bar: string) =>
+    `<svg x="50" y="20" width="100" height="100" viewBox="0 0 10 10" ${more}><rect ${bar} y="2" height="4"/></svg>`;
+  const out = 'x="-5" width="20"';
+  const clips = async (inside: string) => (await readSvg(page, inside)).unread.clips;
+  expect(await clips(inner("", out)), "it sticks out").toBe(1);
+  expect(await clips(inner("", 'x="1" width="8"')), "all of it is in there").toBe(0);
+  expect(await clips(inner('overflow="visible"', out)), "it cuts nothing").toBe(0);
+  expect(
+    await clips(
+      `<symbol id="s" viewBox="0 0 10 10"><rect ${out} y="2" height="4"/></symbol><use href="#s" width="50" height="50"/>`,
+    ),
+    "a symbol is one too",
+  ).toBe(1);
 });
 
 /** SVGs of a few lines that ask for a great deal, and how many shapes are read of each. */
@@ -501,21 +570,6 @@ function onSteps(): SceneElement[] {
   ];
 }
 
-/** Opens Export by its chord, and has the scene written out. */
-async function exportScene(page: Page): Promise<{ name: string; svg: string }> {
-  await page.keyboard.press("Control+Shift+E");
-  const dialog = page.getByRole("dialog", { name: "Export Drawing" });
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    dialog.getByRole("button", { name: /SVG that draws itself/ }).click(),
-  ]);
-  await expect(dialog).toHaveCount(0);
-  return {
-    name: download.suggestedFilename(),
-    svg: readFileSync((await download.path())!, "utf8"),
-  };
-}
-
 /** What a file shows at each of `moments`, shares of the scene's drawing, beside the board. */
 async function fileBesideBoard(
   { page, context }: { page: Page; context: BrowserContext },
@@ -526,7 +580,7 @@ async function fileBesideBoard(
   await load(page, scene);
   if (scene.some(({ type }) => type === "image")) await planOf(page);
   await board.canvas.focus();
-  const { name, svg } = await exportScene(page);
+  const { name, svg } = await exportedSceneSvg(page);
   expect(name).toBe("one.svg");
   expect(svg).not.toContain("<script");
 
@@ -572,14 +626,28 @@ test("SVG that draws itself plays in an <img>, with no script to help it", async
   context,
 }) => {
   const board = await openBoard(page);
-  await load(page, manyWays());
-  await planOf(page);
+  // Sixteen tiles laid one after another, slowly: a machine that takes seconds to look at
+  // the file for the first time still finds it at work.
+  const tiles = Array.from({ length: 16 }, (_, at) => ({
+    ...rectangleElement(
+      `tile-${at}`,
+      FRAME.x + 20 + (at % 4) * 160,
+      FRAME.y + 20 + Math.floor(at / 4) * 100,
+    ),
+    width: 150,
+    height: 90,
+    backgroundColor: "#a5d8ff",
+    fillStyle: "solid",
+    frameId: "scene",
+    enter: { kind: "wipe", speed: "slow" },
+  }));
+  await load(page, [...svgScene(HARBOUR, FRAME, BOX).slice(0, 1), ...tiles] as SceneElement[]);
   await board.canvas.focus();
-  const { svg } = await exportScene(page);
+  const { svg } = await exportedSceneSvg(page);
   const total = await drawMs(page);
+  expect(total, "long enough to be caught at it").toBeGreaterThan(8000);
   const reader = await context.newPage();
   await reader.setContent(`<body style="margin:0;background:#fff">`);
-  const started = Date.now();
   await reader.evaluate(async (url) => {
     const image = document.createElement("img");
     image.src = url;
@@ -591,10 +659,6 @@ test("SVG that draws itself plays in an <img>, with no script to help it", async
     return (await compared(reader, shot, shot)).ink;
   };
   const first = await ink();
-  const seen = Date.now() - started;
-  // On a machine so slow that it had played before it could be looked at there is nothing
-  // to tell; anywhere else its first moments are not its last.
-  test.skip(seen > total * 0.6, "the file had nearly played before it was first seen");
   await expect
     .poll(ink, { message: "it goes on by itself", timeout: total + 20_000 })
     .toBeGreaterThan(first + 0.1);

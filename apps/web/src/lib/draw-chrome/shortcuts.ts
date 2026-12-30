@@ -108,6 +108,15 @@ export function insideDialog(target: EventTarget | null): boolean {
   return inside(target, DIALOG);
 }
 
+/**
+ * Whether a key pressed on `target` belongs to a surface that says it has keys of its own
+ * (`data-own-keys`): the timeline, which is no dialog — the board is still worked beside
+ * it — and whose arrows, S and G must not be the board's while the focus is in it.
+ */
+export function insideOwnKeys(target: EventTarget | null): boolean {
+  return inside(target, "[data-own-keys]");
+}
+
 export type StyleShortcut =
   | "copyStyles"
   | "pasteStyles"
@@ -133,7 +142,8 @@ export interface StyleShortcutKey {
  * Where a key was pressed: on the board, in the text being edited on it, in any other
  * field, or inside an open overlay. A field takes every key as typing; the text editor
  * takes every key but the font size chords; an overlay takes its own, because an open
- * dialog or menu is holding the focus and a menu's keys are the menu's.
+ * dialog or menu is holding the focus and a menu's keys are the menu's. The timeline
+ * answers as an overlay does ({@link insideOwnKeys}).
  */
 export type KeyTarget = "board" | "textEditor" | "field" | "overlay";
 
@@ -268,7 +278,7 @@ export function historyShortcut(
   return key === "y" && !event.shiftKey ? "redo" : null;
 }
 
-export type AppShortcut = "snap" | "grid" | "present" | "palette" | "zen" | "copyAsPng";
+export type AppShortcut = "snap" | "grid" | "present" | "palette" | "zen" | "copyAsPng" | "band";
 
 export interface AppShortcutKey {
   key: string;
@@ -322,6 +332,11 @@ export function appShortcut(
   // is the same as it is for entering presentation twice.
   if (!mod && event.altKey && event.code === "KeyZ" && !presenting) return "zen";
   if (!mod && event.altKey && event.code === "KeyS") return "snap";
+  // Ours: the timeline (`DrawBand.svelte`). The engine passes every Alt+letter on
+  // (`engine/src/host/keys.ts`). Not while presenting, where there is none to show.
+  if (!mod && event.altKey && !event.shiftKey && event.code === "KeyB" && !presenting) {
+    return "band";
+  }
   // `actionCopyAsPng`'s own `keyTest` (`actionClipboard.tsx@1118751f:250`): C with Alt and
   // Shift. **`!mod` is ours and not the oracle's** — its test has no Ctrl/Cmd condition,
   // and neither does copy styles' (`actionStyles.ts@1118751f:78-79`), so on

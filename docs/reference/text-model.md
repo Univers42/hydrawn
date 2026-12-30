@@ -15,14 +15,14 @@ text out, measures, paints and exports it with the fields below: see [Layout](#l
 
 ## The fields
 
-All four are optional and **undefaulted** in the contract, the TS `DrawElement` and the Rust
+All seven are optional and **undefaulted** in the contract, the TS `DrawElement` and the Rust
 `DrawElement` (`skip_serializing_if = "Option::is_none"`). When a field is absent, the engine
 does what it did before the field existed. A scene saved before them loads and exports
 byte-identical (`ci_text_model_compat.rs` › a legacy scene round-trips byte-identical). Nothing
 is added on the way through the server (`boards.test.ts` › adds none). Read them through the
 resolvers in `scene/element.rs`, not directly.
 
-The engine and the contract hold one range for `fontFamily` and `lineHeight`. A value the
+The engine and the contract hold one range for `fontFamily`, `lineHeight` and the last three. A value the
 contract refuses is dropped where it comes into the engine (a file, the server, a peer's patch),
 because the server refuses a whole patch for one such value and the autosave resends an
 unacknowledged element with every later change: the board would never save again. Dropping it
@@ -30,12 +30,15 @@ is what happened to these keys before the engine knew them (`ci_text_model_compa
 the contract refuses is dropped where it comes in; `e2e/textModel.spec.ts` checks the engine's
 export against `patchElementsSchema` at every edge).
 
-| field          | contract                    | absent means                                | resolver               | oracle                                                          |
-| -------------- | --------------------------- | ------------------------------------------- | ---------------------- | --------------------------------------------------------------- |
-| `originalText` | string, ≤ `MAX_TEXT_LENGTH` | `text` is the source, and so when empty     | `source_text`          | `originalText`; restore `\|\| text` (`restore.ts@1118751f:570`) |
-| `fontFamily`   | integer 1..=64              | the system stack (`render::FONT_FAMILY`)    | `resolved_font_family` | `fontFamily`, same numeric ids                                  |
-| `lineHeight`   | finite 0.5..=4              | the family's own, 1.25 for the system stack | `resolved_line_height` | `lineHeight`                                                    |
-| `wrap`         | boolean                     | a label wraps inside its shape              | `layout::wrap_width`   | none, see below                                                 |
+| field           | contract                    | absent means                                | resolver                  | oracle                                                          |
+| --------------- | --------------------------- | ------------------------------------------- | ------------------------- | --------------------------------------------------------------- |
+| `originalText`  | string, ≤ `MAX_TEXT_LENGTH` | `text` is the source, and so when empty     | `source_text`             | `originalText`; restore `\|\| text` (`restore.ts@1118751f:570`) |
+| `fontFamily`    | integer 1..=64              | the system stack (`render::FONT_FAMILY`)    | `resolved_font_family`    | `fontFamily`, same numeric ids                                  |
+| `lineHeight`    | finite 0.5..=4              | the family's own, 1.25 for the system stack | `resolved_line_height`    | `lineHeight`                                                    |
+| `wrap`          | boolean                     | a label wraps inside its shape              | `layout::wrap_width`      | none, see below                                                 |
+| `fontWeight`    | integer 100..=900 by 100    | the face's own                              | `resolved_font_weight`    | none, see `text.md` › Weight, spacing and width                 |
+| `letterSpacing` | finite -0.1..=1, in em      | 0                                           | `resolved_letter_spacing` | none                                                            |
+| `squeeze`       | finite 0.4..=2              | 1                                           | `resolved_squeeze`        | none                                                            |
 
 **INFERRED** (read in the pinned source, not observed on excalidraw.com): the known family
 ids and their line heights are the oracle's (`packages/common/src/constants.ts@1118751f:137-148`,
@@ -51,7 +54,8 @@ are taken from the top of the contract's range so the oracle's next id never mee
 uses the line height its own file asks for, ascender less descender over the units per em:
 League Gothic 1.2 (2,400 / 2,000) and Oswald 1.48 (1,482 / 1,000). At the 1.25 of the
 hand-drawn faces Oswald's accents would stand outside the line box (`vertical_offset`). Oswald's
-files are one variable face, weight 200 to 700; a text has no weight yet, so it is drawn at 400. Where the files come from and what they are licensed under:
+files are one variable face, weight 200 to 700, drawn at 400 unless a text asks for another (`text.md` ›
+Weight, spacing and width). Where the files come from and what they are licensed under:
 `apps/web/static/fonts/LICENSES.md` › "The two condensed faces". Tests: `text/font.rs` › a
 condensed face's line box holds its own ascent and descent; `ci_text_model.rs` › a condensed
 face brings the line height of its own file; `e2e/fontPicker.spec.ts` › the same words are

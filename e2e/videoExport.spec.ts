@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
+import { exportedVideo } from "./exports.ts";
 import {
   boardPanel as inspector,
   downloadFilm,
@@ -43,20 +43,12 @@ function scene(holdMs: number): SceneElement[] {
   return [frame, box];
 }
 
-async function exportAs(page: Page, format: "MP4" | "WebM" | "GIF"): Promise<Buffer> {
-  await openDownload(page);
-  await pickFilm(page, { Format: format });
-  const { bytes, name } = await downloadFilm(page);
-  expect(name.endsWith(`.${format.toLowerCase()}`)).toBe(true);
-  return bytes;
-}
-
 test("a WebM is as long as its scenes say, to the frame, and a player can seek in it", async ({
   page,
 }) => {
   // 0.45 s of drawing and 0.55 s of hold: one second, thirty frames.
   await openBoard(page, "export", { scene: scene(550) });
-  const bytes = await exportAs(page, "WebM");
+  const bytes = await exportedVideo(page, "WebM");
   expect(bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe(true);
 
   const film = await played(page, bytes, "video/webm");
@@ -122,7 +114,7 @@ test("a GIF has a frame for every tenth of a second, and a browser decodes every
   page,
 }) => {
   await openBoard(page, "export", { scene: scene(550) });
-  const bytes = await exportAs(page, "GIF");
+  const bytes = await exportedVideo(page, "GIF");
   expect(bytes.subarray(0, 6).toString("latin1")).toBe("GIF89a");
 
   const decoded = await page.evaluate(async (base64) => {
@@ -211,7 +203,7 @@ test("an exported video has one clock: a cloud of the first scene drifts on thro
       ),
     ],
   });
-  const bytes = await exportAs(page, "GIF");
+  const bytes = await exportedVideo(page, "GIF");
 
   // Every frame, through the browser's own decoder: where the cloud is between the two
   // dots, in board units, read off the picture alone — wherever the camera was.

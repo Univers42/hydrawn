@@ -28,6 +28,7 @@
   let {
     engine,
     darkInk = false,
+    onDark = false,
     slug = "",
     peers = [],
     connectionStatus = "disconnected",
@@ -78,6 +79,8 @@
     engine: DrawEngine | null;
     /** The canvas draws its ink for a dark sheet (`ink.ts`): an export is the dark picture. */
     darkInk?: boolean;
+    /** The sheet is dark and a colour on it is painted as it is stored. */
+    onDark?: boolean;
     slug?: string;
     peers?: PeerCursor[];
     connectionStatus?: ConnectionStatus;
@@ -276,7 +279,7 @@
 {/if}
 
 {#if vectorizeId}
-  <VectorizeDialog {engine} imageId={vectorizeId} onClose={() => (vectorizeId = null)} />
+  <VectorizeDialog {engine} imageId={vectorizeId} {onDark} onClose={() => (vectorizeId = null)} />
 {/if}
 
 {#if menu}

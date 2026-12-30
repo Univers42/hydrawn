@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  appShortcut,
   historyShortcut,
   insideDialog,
   insideOverlay,
+  insideOwnKeys,
   isTextField,
   shortcutLabel,
   styleShortcut,
@@ -239,5 +241,48 @@ describe("an overlay's keys", () => {
     expect(insideDialog(focusedIn("menuitem", "menu"))).toBe(false);
     expect(insideDialog(focusedIn("application"))).toBe(false);
     expect(insideDialog(null)).toBe(false);
+  });
+});
+
+describe("a surface with keys of its own", () => {
+  const within = (attribute: string | null): EventTarget =>
+    ({
+      closest: (selector: string) =>
+        attribute !== null && selector === `[${attribute}]` ? {} : null,
+    }) as unknown as EventTarget;
+
+  it("keeps them off the board: S on a scene of the timeline is no stroke picker", () => {
+    expect(insideOwnKeys(within("data-own-keys"))).toBe(true);
+    expect(insideOwnKeys(within("data-viewport-ui"))).toBe(false);
+    expect(insideOwnKeys(null)).toBe(false);
+  });
+});
+
+describe("the timeline's key", () => {
+  const altB = {
+    key: "∫",
+    code: "KeyB",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+  };
+
+  it("is Alt+B by its place on the keyboard, whatever a Mac types with it", () => {
+    expect(appShortcut(altB, false)).toBe("band");
+    expect(appShortcut({ ...altB, key: "b", code: "KeyN" }, false)).toBeNull();
+    expect(appShortcut({ ...altB, ctrlKey: true }, false)).toBeNull();
+    expect(appShortcut({ ...altB, metaKey: true }, false)).toBeNull();
+    expect(appShortcut({ ...altB, shiftKey: true }, false)).toBeNull();
+  });
+
+  it("closes it from inside it, and is typing in a field", () => {
+    expect(appShortcut(altB, false, "overlay")).toBe("band");
+    expect(appShortcut(altB, false, "field")).toBeNull();
+    expect(appShortcut(altB, false, "textEditor")).toBeNull();
+  });
+
+  it("is not heard while presenting, where there is no timeline", () => {
+    expect(appShortcut(altB, true)).toBeNull();
   });
 });

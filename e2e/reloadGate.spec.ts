@@ -11,6 +11,7 @@ import {
   type Board,
 } from "./board.ts";
 import {
+  aheadNotice,
   BEHIND,
   behindNotice,
   buildAt,
@@ -19,6 +20,7 @@ import {
   NEWER,
   OURS,
   siteServes,
+  stoppedNotice,
 } from "./formats.ts";
 import { needsRecorder } from "./voice.ts";
 
@@ -163,11 +165,8 @@ test("a move under way when the tab learns of it ends there, saved, and nothing 
   expect(await selection(page)).toEqual([]);
 });
 
-test("a save the server refuses as older stops the tab, whatever the site answers", async ({
-  page,
-}) => {
-  const board = await openBoard(page);
-  await siteServes(page, OURS);
+/** A newer build has saved the board: the server refuses this one's saves. How many so far. */
+async function serverRefuses(page: Page): Promise<() => number> {
   let refused = 0;
   await page.route("**/v1/boards/*/elements", async (route) => {
     refused += 1;
@@ -176,11 +175,20 @@ test("a save the server refuses as older stops the tab, whatever the site answer
       json: { error: { code: "older_app", message: "saved by a newer build" } },
     });
   });
+  return () => refused;
+}
+
+test("a save the server refuses as older stops the tab, whatever the site answers", async ({
+  page,
+}) => {
+  const board = await openBoard(page);
+  await siteServes(page, OURS);
+  const refused = await serverRefuses(page);
   await pickTool(page, "Rectangle");
   await drag(board, AT);
   await expect(behindNotice(page)).toBeVisible();
   await pastTheDebounce(page);
-  expect(refused, "asked again after a final answer").toBe(1);
+  expect(refused(), "asked again after a final answer").toBe(1);
   // What she drew last is nowhere but on this screen, and Reload is what loses it.
   await expect(behindNotice(page)).toContainText("Your last changes could not be saved.");
 });
@@ -284,21 +292,75 @@ test("what was open over the board is shut, and the bars look out of reach", asy
   expect(await shown()).toBeLessThan(0.6);
 });
 
+/** Reload, pressed on the bar, and the page that comes back. */
+async function pressReload(page: Page): Promise<void> {
+  await Promise.all([
+    page.waitForEvent("load"),
+    stoppedNotice(page).getByRole("button", { name: "Reload" }).click(),
+  ]);
+  await page.waitForFunction(() => window.__drawEngine !== undefined);
+}
+
+/** What a tab says once Reload has already brought this same build back. */
+const notYetNotice = (page: Page) =>
+  stoppedNotice(page).filter({ hasText: "the new version is not here yet" });
+
 test("Reload that brings the same build back says so, and does not ask the same again", async ({
   page,
 }) => {
   await openBoard(page);
   await siteServes(page, NEWER);
   await comeBack(page);
-  await Promise.all([
-    page.waitForEvent("load"),
-    behindNotice(page).getByRole("button", { name: "Reload" }).click(),
-  ]);
-  await page.waitForFunction(() => window.__drawEngine !== undefined);
+  await pressReload(page);
   await comeBack(page);
-  const again = page.getByRole("alert").filter({ hasText: "the new version is not here yet" });
-  await expect(again).toContainText("Try again in a minute.");
-  await expect(again.getByRole("button", { name: "Reload" })).toBeEnabled();
+  await expect(notYetNotice(page)).toContainText("Try again in a minute.");
+  await expect(notYetNotice(page).getByRole("button", { name: "Reload" })).toBeEnabled();
+});
+
+test("once the site has said this build is current, a later stop asks for Reload afresh", async ({
+  page,
+}) => {
+  await openBoard(page);
+  await siteServes(page, NEWER);
+  await comeBack(page);
+  await pressReload(page);
+  // The release was taken back; the next one comes later.
+  await siteServes(page, OURS);
+  const answered = page.waitForResponse("**/format.json");
+  await comeBack(page);
+  await answered;
+  await expect(stoppedNotice(page)).toHaveCount(0);
+  await siteServes(page, NEWER);
+  // The question under way is joined, not asked again: come back until the new answer is in.
+  await expect(async () => {
+    await comeBack(page);
+    await expect(stoppedNotice(page)).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(behindNotice(page)).toBeVisible();
+});
+
+/**
+ * A build that is not out yet has saved the board. The site serves this one, and says so
+ * when asked; the server refuses its saves all the same, and Reload cannot help.
+ */
+test("a server that refuses again after Reload is not answered with the same Reload", async ({
+  page,
+}) => {
+  const board = await openBoard(page);
+  await siteServes(page, OURS);
+  await serverRefuses(page);
+  await pickTool(page, "Rectangle");
+  await drag(board, AT);
+  await expect(behindNotice(page)).toBeVisible();
+  await pressReload(page);
+
+  const answered = page.waitForResponse("**/format.json");
+  await comeBack(page);
+  await answered;
+  await expect(stoppedNotice(page), "nothing has refused her yet").toHaveCount(0);
+  await pickTool(page, "Rectangle");
+  await drag(board, AT);
+  await expect(notYetNotice(page)).toBeVisible();
 });
 
 /**
@@ -380,37 +442,50 @@ test("a show is not interrupted: the sentence waits for its end", async ({ page 
   await expect(behindNotice(page)).toBeVisible();
 });
 
-test("someone on a newer build joins: this tab stops, and still shows what they draw", async ({
-  page,
-  browser,
-}) => {
-  const live = relay();
-  const board = await openBoard(page, "e2e", { live: live.join });
-  await drawn(board);
-  const saved = await saves(page);
-  await expect(behindNotice(page)).toHaveCount(0);
+for (const released of [true, false]) {
+  test(`someone on a newer build joins, ${released ? "which the site serves: this tab stops" : "which is not out yet: this tab goes on, and says so"}`, async ({
+    page,
+    browser,
+  }) => {
+    const live = relay();
+    const board = await openBoard(page, "e2e", { live: live.join });
+    await drawn(board);
+    const saved = await saves(page);
+    if (released) await siteServes(page, NEWER);
+    await expect(behindNotice(page)).toHaveCount(0);
 
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const theirs = await context.newPage();
-  await buildAt(theirs, NEWER);
-  const newer = await openBoard(theirs, "e2e", {
-    live: live.join,
-    hash: new URL(page.url()).hash,
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const theirs = await context.newPage();
+    await buildAt(theirs, NEWER);
+    const newer = await openBoard(theirs, "e2e", {
+      live: live.join,
+      hash: new URL(page.url()).hash,
+    });
+    await expect(released ? behindNotice(page) : aheadNotice(page)).toBeVisible();
+    await expect(aheadNotice(page)).toHaveCount(released ? 0 : 1);
+    await expect(stoppedNotice(page)).toHaveCount(released ? 1 : 0);
+    await expect(stoppedNotice(theirs), "the newer one goes on").toHaveCount(0);
+
+    const theirTypes = async () => (await sceneElements(theirs)).map(({ type }) => type);
+    const before = (await theirTypes()).length;
+    await pickTool(theirs, "Ellipse");
+    await drag(newer, { x: AT.x + 300, y: AT.y + 200 });
+    await expect.poll(async () => (await theirTypes()).slice(before)).toEqual(["ellipse"]);
+    await pastTheDebounce(page);
+    expect(
+      (await sceneElements(page)).map(({ type }) => type),
+      "theirs, taken by a tab that drops what it does not know",
+    ).toEqual(["rectangle"]);
+    expect(await saves(page)).toBe(saved);
+
+    if (!released) {
+      await pickTool(page, "Diamond");
+      await drag(board, { x: AT.x + 300, y: AT.y + 60 });
+      await expect.poll(async () => (await patchedElements(page)).at(-1)?.type).toBe("diamond");
+    }
+    await context.close();
   });
-  await expect(behindNotice(page)).toBeVisible();
-  await expect(behindNotice(theirs), "the newer one goes on").toHaveCount(0);
-
-  await pickTool(theirs, "Ellipse");
-  await drag(newer, { x: AT.x + 300, y: AT.y + 200 });
-  await expect
-    .poll(async () => (await sceneElements(page)).map((element) => element.type))
-    .toEqual(["rectangle", "ellipse"]);
-  await pastTheDebounce(page);
-  expect(await saves(page), "theirs, saved back by a tab that drops what it does not know").toBe(
-    saved,
-  );
-  await context.close();
-});
+}
 
 test("someone who joins a room of newer builds is the one who stops", async ({ page, browser }) => {
   const live = relay();
@@ -419,6 +494,7 @@ test("someone who joins a room of newer builds is the one who stops", async ({ p
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await context.newPage();
+  await siteServes(theirs, NEWER);
   await openBoard(theirs, "e2e", { live: live.join, hash: new URL(page.url()).hash });
   await expect(behindNotice(theirs)).toBeVisible();
   await expect(behindNotice(page)).toHaveCount(0);

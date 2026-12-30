@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { DrawNotice } from "@osionos/draw-engine/types";
-import { heldNotice, NOTICE_TEXT, NOTICE_WORDS, RELOAD_WORDS, reloadWords } from "./notices.ts";
+import {
+  heldNotice,
+  NOTICE_OFFERS,
+  NOTICE_TEXT,
+  NOTICE_WORDS,
+  RELOAD_WORDS,
+  reloadWords,
+} from "./notices.ts";
 
 /**
  * Every code the motor can emit has words.
@@ -17,6 +24,7 @@ describe("notice text", () => {
     "fill-closed-a-gap",
     "fill-region-open",
     "fill-held",
+    "pen-follows-pressure",
     "piece-taken-back",
     "piece-asked-again",
   ];
@@ -68,6 +76,20 @@ describe("the bucket's words in two languages", () => {
     );
   });
 
+  it("says what a pen changed, and offers to change it back", () => {
+    expect(NOTICE_WORDS.en["pen-follows-pressure"]).toBe(
+      "Pen found: the line now follows pressure.",
+    );
+    expect(NOTICE_WORDS.fr["pen-follows-pressure"]).toBe(
+      "Stylet détecté : le trait suit la pression.",
+    );
+  });
+
+  it("offers the same things in both", () => {
+    expect(NOTICE_OFFERS.en).toEqual({ "pen-follows-pressure": "Change it" });
+    expect(Object.keys(NOTICE_OFFERS.fr)).toEqual(Object.keys(NOTICE_OFFERS.en));
+  });
+
   it("has a French sentence of its own for every code", () => {
     for (const code of Object.keys(NOTICE_WORDS.en) as DrawNotice[]) {
       expect(NOTICE_WORDS.fr[code], code).toBeTruthy();
@@ -94,6 +116,17 @@ describe("the words of a tab older than the site", () => {
     for (const language of ["en-GB", "fy", "frr", "de", "", undefined]) {
       expect(reloadWords(language), String(language)).toEqual(english);
     }
+  });
+});
+
+describe("what is said of someone whose version is ahead of the site", () => {
+  it("is that neither sees what the other draws live, and asks nothing of anyone", () => {
+    expect(RELOAD_WORDS.en.newerPeer).toBe(
+      "Someone here is using a version of the app that is not out yet. What they draw does not reach you live, and what you draw does not reach them live.",
+    );
+    expect(RELOAD_WORDS.fr.newerPeer).toBe(
+      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas en direct, et ce que vous dessinez ne lui parvient pas en direct.",
+    );
   });
 });
 

@@ -16,7 +16,9 @@ import { readsFrench } from "../host/language.ts";
  * `fr-FR.json` at 1118751f (`bucketfill.noRegion`, `bucketfill.tooComplex`), so that
  * someone moving between the two reads the same sentence for the same situation. The rest
  * are ours: its bucket closes no gap wider than 6 units and has nothing to say about one,
- * and nothing there is held by one person at a time (`docs/reference/bucket.md`).
+ * and nothing there is held by one person at a time (`docs/reference/bucket.md`); and it
+ * turns the pen's row by itself and says nothing (`docs/reference/drawing.md` › Constant and
+ * Variable).
  */
 export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
   en: {
@@ -25,6 +27,7 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-closed-a-gap": "Closed a gap to fill here. Undo if that is not what you meant.",
     "fill-region-open": "This area is open. Close the gap.",
     "fill-held": "Someone else is working on this. Fill it once they let go.",
+    "pen-follows-pressure": "Pen found: the line now follows pressure.",
     "piece-taken-back": "Next piece taken back. What you draw joins the piece before.",
     "piece-asked-again": "Next piece again. What you draw begins it.",
   },
@@ -34,17 +37,30 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-closed-a-gap": "Un écart a été fermé pour remplir ici. Annulez si ce n'est pas voulu.",
     "fill-region-open": "Cette zone est ouverte. Fermez l'écart.",
     "fill-held": "Quelqu'un travaille dessus. Remplissez quand la place est libre.",
+    "pen-follows-pressure": "Stylet détecté : le trait suit la pression.",
     "piece-taken-back": "Morceau suivant annulé. Ce que vous dessinez s'ajoute au précédent.",
     "piece-asked-again": "Morceau suivant rétabli. Ce que vous dessinez le commence.",
   },
 };
 
+/**
+ * What the button of a notice says, for the one that has something to offer: it opens the
+ * rows at Pressure. Said in words, "change it in Pressure" sent her to a word that is not on
+ * the screen: on a tablet and a phone that row is behind an icon, and there behind More.
+ */
+export const NOTICE_OFFERS: Record<"en" | "fr", Partial<Record<DrawNotice, string>>> = {
+  en: { "pen-follows-pressure": "Change it" },
+  fr: { "pen-follows-pressure": "Changer" },
+};
+
 /** The words shown: the English, until there is a switch. */
+export const NOTICE_OFFER = NOTICE_OFFERS.en;
 export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
 
 /**
  * What a tab older than the site says once it has stopped editing
- * (`board/ReloadNotice.svelte`), and what a newer one says of an older one in its room.
+ * (`board/ReloadNotice.svelte`), and what a tab that goes on says of someone in its room
+ * whose version is another.
  */
 export interface ReloadWords {
   sentence: string;
@@ -75,6 +91,8 @@ export interface ReloadWords {
   voiceKept: string;
   /** Said to the newer tab, once, when what somebody draws is not taken from their tab. */
   olderPeer: string;
+  /** Said once by a tab the site says is current, of a version that is not out yet. */
+  newerPeer: string;
 }
 
 export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
@@ -97,6 +115,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
       "Your voice is kept in this browser. After you reload, you can put it back on its scene.",
     olderPeer:
       "Someone here has an older tab open, and what they draw does not reach you. Ask them to reload.",
+    newerPeer:
+      "Someone here is using a version of the app that is not out yet. What they draw does not reach you live, and what you draw does not reach them live.",
   },
   fr: {
     sentence: "Cet onglet est plus ancien que l'application. Rechargez la page pour modifier.",
@@ -119,6 +139,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
       "Votre voix est gardée dans ce navigateur. Après avoir rechargé, vous pourrez la remettre sur sa scène.",
     olderPeer:
       "Quelqu'un ici a un onglet plus ancien, et ce qu'il dessine ne vous parvient pas. Demandez-lui de recharger la page.",
+    newerPeer:
+      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas en direct, et ce que vous dessinez ne lui parvient pas en direct.",
   },
 };
 

@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { OPEN_CANVAS, pickTool, type Board } from "../board.ts";
+import { OPEN_CANVAS, pickTool, sceneElements, type Board } from "../board.ts";
 
 /**
  * The public build in a browser: no API and no relay, its drawings in this page's
@@ -55,6 +55,31 @@ export async function drawAndSave(board: Board): Promise<void> {
   await drawRectangle(board);
   await expect(saveLine(board.page)).toHaveText("Unsaved changes");
   await expect(saveLine(board.page)).toHaveText("Saved");
+}
+
+/** A shape, drawn clear of the bars, of `drawAndSave`'s rectangle and of a notice. */
+export async function draw(page: Page, tool: "Ellipse" | "Diamond", down: number): Promise<void> {
+  await pickTool(page, tool);
+  const box = (await page.locator("canvas").first().boundingBox())!;
+  const at = { x: box.x + OPEN_CANVAS.left + 400, y: box.y + OPEN_CANVAS.top + down };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 100, at.y + 60, { steps: 5 });
+  await page.mouse.up();
+}
+
+/** What is on the board, by kind. */
+export const types = async (page: Page): Promise<string[]> =>
+  (await sceneElements(page)).map(({ type }) => type);
+
+/** Shares the drawing from its dialog, waits for its first online copy, and returns its link. */
+export async function shareLive(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "Share & collaborate" }).click();
+  await page.getByRole("button", { name: "Share live" }).click();
+  const link = await page.getByLabel("Share link").inputValue();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy saved");
+  return link;
 }
 
 /** Opens "My drawings" from the board's main menu, and waits for the gallery. */

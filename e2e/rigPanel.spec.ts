@@ -677,7 +677,7 @@ test("the act looked at is shown on the board, a slider dragged shows what it wo
   await expect.poll(async () => (await byId(page, "arm")).acts).toEqual([{ at: 0, turn: -90 }]);
 });
 
-test("an act moved in time is followed to its new place: its rows, and the focus", async ({
+test("an act moved in time is followed to its new place, and the keys are the board's again", async ({
   page,
 }) => {
   await openBoard(page, "rig-panel", {
@@ -711,7 +711,12 @@ test("an act moved in time is followed to its new place: its rows, and the focus
   await expect(open(1)).toHaveAttribute("aria-expanded", "false");
   const after = act(page, 2).getByLabel("After, in seconds");
   await expect(after).toHaveValue("2");
-  await expect(after, "and so did the focus").toBeFocused();
+  // Re-pinned 2026-12-30: Enter in a field gives the keys to the board, as the oracle's
+  // number fields do (`Stats/DragInput.tsx@1118751f:372-380`), and no longer leaves them
+  // with the act's.
+  await expect(after, "Enter left the field").not.toBeFocused();
+  await expect(page.getByRole("application"), "for the board").toBeFocused();
+  await after.focus();
   await expect(act(page, 2), "and the pose on the board is that act's").toHaveClass(/shown/);
   await expect(act(page, 1)).not.toHaveClass(/shown/);
 

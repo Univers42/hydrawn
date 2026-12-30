@@ -30,6 +30,8 @@ export interface RecordingState {
   recordings: RecordingInfo[];
   /** The last thing worth telling her, in words, until the next action clears it. */
   notice: string | null;
+  /** The take just kept, until the list has shown it ({@link RecordingSession.seen}). */
+  fresh: string | null;
   /** A take the browser could not keep. Still in memory: download it or lose it. */
   unsaved: { name: string; bytes: number; ms: number } | null;
 }
@@ -75,6 +77,7 @@ export class RecordingSession {
     elapsedMs: 0,
     recordings: [],
     notice: null,
+    fresh: null,
     unsaved: null,
   };
   private unsavedBlob: Blob | null = null;
@@ -223,21 +226,26 @@ export class RecordingSession {
    * Keeps a finished video — a take, or one made elsewhere, an export — under the
    * drawing's name, and lists it. A file the browser has no room for is not lost: it
    * stays in hand, named, to be downloaded. Its name.
+   *
+   * `saved`: the browser is handed the file as well, and she is told where she pressed
+   * (`PanelDownload.svelte`), so the list has nothing new to bring her to.
    */
-  async keep(blob: Blob, ext: string, ms: number): Promise<string> {
+  async keep(blob: Blob, ext: string, ms: number, { saved = false } = {}): Promise<string> {
     const name = recordingFileName(this.deps.title(), this.deps.today(), ext);
     const info = { name, bytes: blob.size, ms };
+    const id = this.deps.newId();
     try {
       await this.deps.store.add({
         ...info,
         slug: this.deps.slug(),
-        id: this.deps.newId(),
+        id,
         mime: blob.type,
         createdAt: this.deps.now(),
         blob,
       });
       this.set({ status: "idle", elapsedMs: 0 });
       await this.refresh();
+      if (!saved) this.set({ fresh: id });
     } catch (error) {
       // Never lose a take to a full disk: it stays in memory, named, ready to download.
       this.unsavedBlob = blob;
@@ -249,10 +257,16 @@ export class RecordingSession {
         status: "idle",
         elapsedMs: 0,
         unsaved: info,
+        fresh: saved ? null : UNSAVED,
         notice: `${why}. Download it now, or it is lost when this page closes.`,
       });
     }
     return name;
+  }
+
+  /** The panel has brought the take just kept into view: it is new to her no longer. */
+  seen(): void {
+    if (this.state.fresh !== null) this.set({ fresh: null });
   }
 
   /** A recording as a file to hand to the browser's download — `UNSAVED` for the unkept one. */

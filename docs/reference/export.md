@@ -409,6 +409,16 @@ same and reads differently:
   a `font-weight` belongs nowhere: `fonts.css:45-54` declares Nunito at 500 for the app, and
   `toCSS` writes neither weight nor style. A family with a space (`Lilita One`,
   `Comic Shanns`) is written unquoted and unescaped, as the oracle interpolates it.
+- **One descriptor, and only when it is needed.** Beyond the oracle, 2026-12-30: a text drawn
+  at another weight than its face's own (`text.md` › Weight, spacing and width) is written with
+  `font-weight` on its `<text>`, and its face is then declared for the range its files hold,
+  `font-weight: 200 700`. The three browser engines take a variable file's range on their own
+  (run 2026-12-30); it is for a viewer that reads no weight as the normal one and would thicken
+  that by a rule of its own. A weight the face has not got asks nothing of the
+  viewer: it is a `stroke` round the letters, under them (`paint-order`). Letter spacing is a
+  `<tspan x>` for each letter, at the engine's own places, and letter width a `scale` on the
+  `<text>`. A drawing with none of the three is the same file it was
+  (`ci_text_style.rs` › nothing changes for a text that carries none).
 - **The families the exported text uses, once each, in first-appearance order** — the
   oracle's `getUniqueFamilies` is a `Set` filled while walking the elements
   (`fonts/Fonts.ts@1118751f:421-432`). Shapes do not pull a face in, and neither does a
@@ -615,13 +625,17 @@ it**, so it plays in an `<img>`, where an SVG runs none.
 | Draw, a line or an outline          | a path for each stroke of the pen, one dash as long as itself slid into place                                                                     |
 | Draw, a colour                      | clipped to the marker's six sweeps, each growing in its turn; a hatching stroke by stroke                                                         |
 | Draw, a freehand stroke             | its ink, masked by a wider line drawn along its middle — ink of many widths is no line that could be dashed. A dashed line is masked the same way |
-| Draw, a text                        | a `<tspan>` a letter, hidden until its turn                                                                                                       |
+| Draw, a text                        | a `<tspan>` a letter, hidden until its turn; in a spaced text, inside the `<tspan x>` that places it                                              |
 | Draw, a picture                     | masked by its plan's lines and colours, or by the scribble                                                                                        |
 | Fade, Pop, Build, Drop, Slide, Grow | an opacity and a transform, in sixteen straight steps                                                                                             |
-| Scribbled in, Uncovered             | one clip for the group, the player's nine passes or its one edge                                                                                  |
+| Scribbled in, Uncovered             | one clip for the group, one path in it: the player's nine passes or its one edge                                                                  |
 | At once, Bit by bit, Leaves after   | hidden until its turn; hidden again for good once it leaves                                                                                       |
 
 In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
+
+**The hand that draws it is in it** when the film has one ([`hand.md`](hand.md)): its
+strokes once for the marker and once for the rubber, moved and turned by a place written
+every 20 ms and at each corner between, the marker's ink changed by `color`. It is hidden in the file at rest.
 
 **What does not carry**, and stands at rest in the file: what loops
 ([`motion.md`](motion.md)), what a thing does once it has arrived ([`rig.md`](rig.md)), the
@@ -652,6 +666,13 @@ camera, the voice, and every other scene. The dialog says so under the card.
   text's letters are laid out by the reader's text engine one `<tspan>` each, so a
   ligature may come apart. There is no reduced-motion form: SMIL cannot ask, and the page
   that shows the file can.
+
+## Out of the browser, end to end
+
+`e2e/drawItIn.spec.ts` takes both files as a person does, from a picture brought in to the
+downloads, and looks at what is in them (`e2e/exports.ts`: `exportedVideo`,
+`exportedSceneSvg`, and `momentsOf`, which says of each picture how much of the finished one
+is there and how much is there that is not in it — the hand).
 
 ## What is not here yet
 
@@ -811,7 +832,9 @@ voice in it.
 - **What she is told is what is made.** The line over the button — "1920 × 1080, 0:53,
   with your voice" — is `export/filmFile.ts`, which the export then takes its size, its
   rate and its length from. The length has the camera's flights between scenes in it, each
-  as long as the engine's two cameras make it (`engine.filmFit`), to the picture.
+  as long as the engine's two cameras make it (`engine.filmFit`), to the picture. The
+  timeline asks the same file where each scene stands (`filmLayout`), so its total is this
+  line's length (`docs/reference/band.md`).
 - **A GIF is a GIF's own size and rate**, at most 480 wide and ten pictures a second,
   whatever is picked for a video: the line says that size, a sentence says why, and the
   Size and Pictures a second rows are put away while it is picked.

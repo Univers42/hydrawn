@@ -140,7 +140,15 @@ describe("the text model's fields", () => {
     fontSize: 20,
     containerId: "el-box",
   });
-  const TEXT_MODEL_KEYS = ["originalText", "fontFamily", "lineHeight", "wrap"];
+  const TEXT_MODEL_KEYS = [
+    "originalText",
+    "fontFamily",
+    "lineHeight",
+    "wrap",
+    "fontWeight",
+    "letterSpacing",
+    "squeeze",
+  ];
 
   it("survives validation, so the source text and the font come back after a reload", () => {
     const parsed = drawElementSchema.parse({
@@ -149,12 +157,18 @@ describe("the text model's fields", () => {
       fontFamily: 5,
       lineHeight: 1.15,
       wrap: false,
+      fontWeight: 700,
+      letterSpacing: 0.04,
+      squeeze: 0.9,
     });
     expect(parsed).toMatchObject({
       originalText: "hello world",
       fontFamily: 5,
       lineHeight: 1.15,
       wrap: false,
+      fontWeight: 700,
+      letterSpacing: 0.04,
+      squeeze: 0.9,
     });
   });
 
@@ -175,6 +189,12 @@ describe("the text model's fields", () => {
       { originalText: "" },
       { originalText: "a".repeat(MAX_TEXT_LENGTH) },
       { wrap: true },
+      { fontWeight: 100 },
+      { fontWeight: 900 },
+      { letterSpacing: -0.1 },
+      { letterSpacing: 1 },
+      { squeeze: 0.4 },
+      { squeeze: 2 },
     ]) {
       expect(
         drawElementSchema.safeParse({ ...legacyLabel, ...patch }).success,
@@ -197,6 +217,16 @@ describe("the text model's fields", () => {
       { originalText: "a".repeat(MAX_TEXT_LENGTH + 1) },
       { originalText: null },
       { wrap: "false" },
+      { fontWeight: 0 },
+      { fontWeight: 450 },
+      { fontWeight: 1000 },
+      { fontWeight: "700" },
+      { letterSpacing: -0.11 },
+      { letterSpacing: 1.01 },
+      { letterSpacing: Number.NaN },
+      { squeeze: 0.39 },
+      { squeeze: 2.01 },
+      { squeeze: null },
     ]) {
       expect(
         drawElementSchema.safeParse({ ...legacyLabel, ...patch }).success,
@@ -615,6 +645,20 @@ describe("a cut-out film: cut in, in pieces, uncovered, on a beat, and gone agai
     for (const bad of [{ rate: 0 }, { rate: 29.97 }, { paper: "red" }, { paper: "url(x)" }]) {
       const parsed = drawElementSchema.safeParse({ ...frame, scene: bad });
       expect(parsed.success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("carries what a film is seen drawn with, and refuses a hand it does not know", () => {
+    expect([...contract.DRAWS_WITH]).toEqual(["pen", "right", "left"]);
+    for (const pen of contract.DRAWS_WITH) {
+      expect(drawElementSchema.parse({ ...frame, scene: { pen } }).scene).toEqual({ pen });
+    }
+    expect(drawElementSchema.parse({ ...frame, scene: { hold: 1 } }).scene).toEqual({ hold: 1 });
+    for (const pen of ["Right", "nothing", "", null, true, { hand: "right" }]) {
+      expect(
+        drawElementSchema.safeParse({ ...frame, scene: { pen } }).success,
+        JSON.stringify(pen),
+      ).toBe(false);
     }
   });
 
@@ -1159,6 +1203,24 @@ describe("a stroke carries its own width: how hard the pen pressed at each point
       const parsed = drawElementSchema.safeParse({ ...stroke, pressures });
       expect(parsed.success, JSON.stringify(pressures)).toBe(true);
       if (parsed.success) expect(parsed.data.pressures).toEqual(pressures);
+    }
+  });
+
+  it("carries whether a stroke is one width or varies, and nothing else of the option", () => {
+    // Excalidraw's `strokeOptions` (`packages/element/src/types.ts@1118751f:425-436`).
+    // Stripped, an even line would come back from a reload thinned by the hand's speed.
+    for (const variability of ["constant", "variable"]) {
+      const parsed = drawElementSchema.parse({ ...stroke, strokeOptions: { variability } });
+      expect(parsed.strokeOptions).toEqual({ variability });
+    }
+    const theirs = { variability: "constant", streamline: 0.5 };
+    expect(drawElementSchema.parse({ ...stroke, strokeOptions: theirs }).strokeOptions).toEqual({
+      variability: "constant",
+    });
+    // Absent is a stroke drawn as it always was, and stays absent.
+    expect("strokeOptions" in drawElementSchema.parse(stroke)).toBe(false);
+    for (const strokeOptions of [{}, { variability: "wavy" }, "constant", null]) {
+      expect(drawElementSchema.safeParse({ ...stroke, strokeOptions }).success).toBe(false);
     }
   });
 

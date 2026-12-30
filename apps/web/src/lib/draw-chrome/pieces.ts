@@ -6,6 +6,7 @@
  * English until there is a switch.
  */
 import { MAX_WAIT_MS, type NoPiece, type PieceBegun } from "@osionos/draw-engine/types";
+import { readWithin } from "./numberField.ts";
 
 export interface PieceWords {
   /** The row. */
@@ -119,14 +120,13 @@ export function pieceSays(
 
 /** The pause's slider, in seconds: what a pause mostly is. A longer one is typed. */
 export const PAUSE_SLIDER = { min: 0, max: 5, step: 0.1 } as const;
-const PAUSE_TYPED = { min: 0, max: MAX_WAIT_MS / 1000 } as const;
+export const PAUSE_TYPED = { min: 0, max: MAX_WAIT_MS / 1000, step: 0.1 } as const;
 
 /** A pause as seconds, to be shown. */
 export const pauseSeconds = (ms: number | null): number => (ms ?? 0) / 1000;
 
 /** What was typed or dragged as a pause, in milliseconds; null when it is not a time. */
 export function readPause(typed: string): number | null {
-  const seconds = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
-  return Math.round(Math.min(Math.max(seconds, PAUSE_TYPED.min), PAUSE_TYPED.max) * 1000);
+  const seconds = readWithin(typed, PAUSE_TYPED);
+  return seconds === null ? null : Math.round(seconds * 1000);
 }

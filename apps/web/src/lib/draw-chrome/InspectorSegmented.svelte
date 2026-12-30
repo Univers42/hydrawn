@@ -8,7 +8,8 @@
     columns,
     onPick,
   }: {
-    options: Array<{ label: string; value: Option }>;
+    /** `title` is what a choice says under a resting pointer, where its label is short. */
+    options: Array<{ label: string; value: Option; title?: string }>;
     /** `null` for a mixed selection: nothing is pressed, as nothing is true of all of it. */
     value: Option | null;
     ariaLabel: string;
@@ -37,6 +38,7 @@
       type="button"
       class:on={option.value === value}
       aria-pressed={option.value === value}
+      title={option.title}
       onmousedown={holdFocus}
       onclick={() => onPick(option.value)}
     >

@@ -1,5 +1,6 @@
 import {
   DEFAULT_STAY_MS,
+  DRAWS_WITH,
   DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
@@ -11,6 +12,7 @@ import {
   type ArrowType,
   type ColorDomain,
   type DrawOrder,
+  type DrawsWith,
   type EnterFacts,
   type EnterKind,
   type EnterSpeed,
@@ -30,6 +32,7 @@ import { ANIMATE_WORDS, type AnimateWords } from "./animateWords.ts";
 import type { ColorKind } from "./colors.ts";
 import { COLOR_PALETTE } from "./colors.ts";
 import type { IconName } from "./icons.ts";
+import { readNumber } from "./numberField.ts";
 
 export type ThemeMode = "light" | "dark";
 
@@ -369,8 +372,8 @@ export function staySeconds(stays: EnterFacts["stays"]): number | null {
 
 /** What was typed as a stay, in milliseconds — or null when it is not a time. */
 export function readStay(typed: string): number | null {
-  const seconds = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
+  const seconds = readNumber(typed);
+  if (seconds === null) return null;
   const clamped = Math.min(Math.max(seconds, STAY_RANGE.min), STAY_RANGE.max);
   return Math.round(clamped * 1000);
 }
@@ -408,8 +411,8 @@ export function rhythmStep(choice: SceneRhythm, step: number | null): number {
 
 /** What was typed as a step, in whole pictures — or null when it is not a number. */
 export function readStep(typed: string): number | null {
-  const pictures = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(pictures)) return null;
+  const pictures = readNumber(typed);
+  if (pictures === null) return null;
   return Math.min(Math.max(Math.round(pictures), SCENE_STEP_RANGE.min), SCENE_STEP_RANGE.max);
 }
 
@@ -425,6 +428,32 @@ export function stepSays(
 ): string | null {
   if (step === null || step <= 0 || stepMs === null) return null;
   return words.says(step, Math.round(stepMs));
+}
+
+// --- What draws it (`docs/reference/hand.md`) -------------------------------------------
+//
+// A fresh design (2026-12-30): no oracle. One choice for the whole film, so the row shows
+// the film's and not the selected scenes', and never reads as mixed.
+
+/** What the film is seen drawn with, as its row offers it: the engine's word, or nothing. */
+export type DrawsWithChoice = "nothing" | DrawsWith;
+
+export const DRAWS_WITH_OPTIONS = optionsOf<DrawsWithChoice>(
+  ["nothing", ...DRAWS_WITH],
+  ANIMATE_WORDS.scene.pen.choices,
+);
+
+/** Two words to a choice, so two choices to a line. */
+export const DRAWS_WITH_COLUMNS = 2;
+
+/** The row's value: the engine's `null` is the first choice, and is never mixed. */
+export function drawsWithChoice(pen: DrawsWith | null): DrawsWithChoice {
+  return pen ?? "nothing";
+}
+
+/** What a pick tells the engine: the hand, or `null` for nothing. */
+export function drawsWithFor(choice: DrawsWithChoice): DrawsWith | null {
+  return choice === "nothing" ? null : choice;
 }
 
 /**
@@ -486,8 +515,8 @@ export function holdSeconds(ms: number | null): number | null {
 
 /** What was typed as a hold, in milliseconds — or null when it is not a time. */
 export function readHold(typed: string): number | null {
-  const seconds = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
+  const seconds = readNumber(typed);
+  if (seconds === null) return null;
   const clamped = Math.min(Math.max(seconds, SCENE_HOLD_RANGE.min), SCENE_HOLD_RANGE.max);
   return Math.round(clamped * 1000);
 }

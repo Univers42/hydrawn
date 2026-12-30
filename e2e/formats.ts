@@ -56,6 +56,16 @@ export async function comeBack(page: Page): Promise<void> {
 
 export const BEHIND = "This tab is older than the app. Reload to edit.";
 
+/** The bar of a tab that has stopped, whichever sentence it says: it has the one Reload. */
+export const stoppedNotice = (page: Page): Locator =>
+  page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Reload" }) });
+
+/** What a tab that goes on says of someone whose version is not out yet. */
+export const aheadNotice = (page: Page): Locator =>
+  page.getByText("Someone here is using a version of the app that is not out yet.", {
+    exact: false,
+  });
+
 /** The sentence a tab behind the site shows, with its button. */
 export const behindNotice = (page: Page): Locator =>
   page.getByRole("alert").filter({ hasText: BEHIND });

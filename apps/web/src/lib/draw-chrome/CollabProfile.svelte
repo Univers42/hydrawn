@@ -113,7 +113,7 @@
   .collab-profile {
     position: absolute;
     right: 16px;
-    bottom: 16px;
+    bottom: calc(16px + var(--chrome-bottom, 0px));
     z-index: 90;
     font-size: 13px;
     color: var(--ink);

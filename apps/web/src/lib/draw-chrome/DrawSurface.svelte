@@ -20,7 +20,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { DrawPeer, FilmFacts } from "@osionos/draw-engine/types";
   import { cursorForTool } from "./style.ts";
-  import { measureViewportOffsets } from "./viewportOffsets.ts";
+  import { coveredBy, measureViewportOffsets } from "./viewportOffsets.ts";
   import {
     animateCamera,
     boundsOf,
@@ -73,6 +73,9 @@
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import { INK_SHOWN, withOneInk } from "./ink.ts";
+  import { DRAW_WORDS } from "./drawWords.ts";
+  import { CLOSING_PRESS, onceBoardHeard } from "./closingPress.ts";
+  import { bootPen, persistPenPrefs, readPenPrefs, type PenPrefs } from "./penOptions.ts";
   import { BOARD_ASKS, type BoardAsks } from "./boardAsks.ts";
   import EyeDropper from "./EyeDropper.svelte";
   import { eyeDropPatch } from "./eyeDropper.ts";
@@ -113,6 +116,7 @@
     deleteUserPreset,
     persistUserPresets,
     pickStyleFields,
+    presetPatch,
     readUserPresets,
     renameUserPreset,
     saveUserPreset,
@@ -217,7 +221,8 @@
   import { filmCan } from "../export/encoders.ts";
   import type { DownloadHost, FilmPicks } from "../export/filmChoice.ts";
   import { FilmDownload, type FilmReady, type FilmState } from "../export/filmDownload.ts";
-  import { filmFile, type FilmFile } from "../export/filmFile.ts";
+  import { filmFile, filmLayout, type FilmFile } from "../export/filmFile.ts";
+  import { FIRST_PICKS } from "../export/filmChoice.ts";
   import { SOUND_RATE } from "../export/filmSound.ts";
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
@@ -237,7 +242,10 @@
   import { HeldNotes } from "../video/heldNotes.ts";
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
-  import { SceneScrub, type Moment } from "../video/scrub.ts";
+  import { SceneScrub, sameSelection, type Moment } from "../video/scrub.ts";
+  import { BandWrites } from "../video/bandWrites.ts";
+  import { bandBlocks, takesView } from "./band.ts";
+  import DrawBand from "./DrawBand.svelte";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
@@ -281,13 +289,15 @@
     historyShortcut,
     insideDialog,
     insideOverlay,
+    insideOwnKeys,
     isTextField,
     styleShortcut,
     type AppShortcut,
     type KeyTarget,
   } from "./shortcuts.ts";
   import { chromeVisible } from "./zen.ts";
-  import { heldNotice, NOTICE_TEXT, reloadWords } from "./notices.ts";
+  import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
+  import { peerAhead } from "../reloadGate.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -299,6 +309,13 @@
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import {
+    fieldDone,
+    fieldEntered,
+    fieldSpoke,
+    pressedAway,
+    sliderPressed,
+  } from "./focusHandback.ts";
   import { giveKeysBack } from "./textEditor.ts";
   import { EYE_DROP_WORDS, type ColorKind } from "./colors.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
@@ -407,8 +424,11 @@
     stopped?: boolean;
     /** Whether a show is on, for the host to wait for its end. */
     presenting?: boolean;
-    /** Someone in the live room runs a newer build than this one. */
-    onNewerPeer?: () => void;
+    /**
+     * Someone in the live room runs a newer build than this one: whether this tab is current
+     * all the same (`ReloadGate.hear`). Unset, there is no site to ask, and it is.
+     */
+    onNewerPeer?: (() => Promise<boolean>) | undefined;
   } = $props();
 
   let engine = $state.raw<DrawEngine | null>(null);
@@ -672,6 +692,21 @@
     }
     if (act !== "nothing") eraserSaid = ERASER_WORDS.said(eraser.mode, eraserSizeName);
     return true;
+  }
+
+  /** What this browser stored for the Draw tool; read on mount, handed to each engine. */
+  let penPrefs: PenPrefs = { pressure: null, smoothing: null };
+
+  /** Keeps a choice of the Draw tool's for the next visit, the other as it was. */
+  function keepPen(chosen: Partial<PenPrefs>): void {
+    penPrefs = { ...penPrefs, ...chosen };
+    persistPenPrefs(typeof localStorage === "undefined" ? undefined : localStorage, penPrefs);
+  }
+
+  function handleSmoothing(smoothing: number): void {
+    if (!engine) return;
+    keepPen({ smoothing: engine.setPenSmoothing(smoothing) });
+    refreshStyle();
   }
 
   function handleEraserSize(size: number): void {
@@ -1340,6 +1375,7 @@
   /** Style patches from the panel: onto the selection, or the next element without one. */
   function applyStyle(patch: StylePatch): void {
     engine?.applyStyle(patch);
+    if (engine && patch.variability) keepPen({ pressure: patch.variability });
     refreshStyle();
   }
 
@@ -1415,7 +1451,7 @@
    *  same one-undo-step path the panel's own pickers use. */
   function applyStylePresetById(id: string): void {
     const preset = allPresets(userPresets).find((p) => p.id === id);
-    if (preset) applyStyle(preset.style);
+    if (preset) applyStyle(presetPatch(preset.style));
   }
 
   /** Captures the first selected element's look, or the next element's with nothing
@@ -1429,9 +1465,14 @@
     const source = engine.getSelectedElements()[0] ?? engine.getNextStyle();
     const style = pickStyleFields({
       ...source,
+      // What it is on the board, not the width as stored: `presetPatch` gives it back so.
+      strokeWidth: summary.strokeWidthKey ?? undefined,
       fontFamily: summary.fontFamily ?? undefined,
-      fontSize: summary.fontSize ?? undefined,
+      fontSize: summary.fontSizeKey ?? undefined,
       textAlign: summary.textAlign ?? undefined,
+      fontWeight: summary.fontWeight ?? undefined,
+      letterSpacing: summary.letterSpacing ?? undefined,
+      squeeze: summary.squeeze ?? undefined,
     });
     userPresets = saveUserPreset(userPresets, `Preset ${userPresets.length + 1}`, style);
     persistUserPresets(localStorage, userPresets);
@@ -1459,7 +1500,7 @@
     if (typing && (target as Element | null)?.matches?.('textarea[aria-label="Text editor"]')) {
       return "textEditor";
     }
-    if (insideOverlay(target)) return "overlay";
+    if (insideOverlay(target) || insideOwnKeys(target)) return "overlay";
     return isTextField(target) ? "field" : "board";
   }
 
@@ -1555,6 +1596,8 @@
 
   // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
   // picker from the context, so the three inspectors between do not each hand it down.
+  const pressOnlyCloses = (): void => engine?.pressOnlyCloses();
+  setContext(CLOSING_PRESS, pressOnlyCloses);
   const inkShown = (color: string): string =>
     theme.darkInk === true && engine ? engine.inkOnScreen(color) : color;
   setContext(INK_SHOWN, inkShown);
@@ -1683,6 +1726,21 @@
       offerReload({ ...trouble, said: reloadWords(navigator.language).siteAway });
     };
     notify(trouble.said, { label: trouble.reload, run: () => void run() });
+  }
+
+  /** Counts the times the pen's rows were asked for: a small screen opens them at each. */
+  let penRowsAsked = $state(0);
+
+  /** Shows the Pressure row, wherever this screen keeps it. */
+  async function showPenRows(): Promise<void> {
+    imageNotice = null;
+    penRowsAsked += 1;
+    if (formFactor !== "desktop") return;
+    if (collapsedSections.includes("style")) toggleSectionFold("style");
+    await tick();
+    chromeRoot
+      ?.querySelector(`.draw-panel [role="group"][aria-label="${DRAW_WORDS.pressure.label}"]`)
+      ?.scrollIntoView({ block: "center" });
   }
 
   /** A show begins with nothing said over it: what was said was about drawing. */
@@ -2533,6 +2591,8 @@
     refreshEmbedFrames();
     refreshPathStops();
     refreshVoices();
+    // An undo, most often, under a moment that is up: the same moment of what it now is.
+    sceneScrub?.again(sceneLength);
     if (shapeSwitch) placeShapeSwitch();
     // Stopped, nothing goes out: a picture still being read when the tab stopped lands here.
     if (!realtime || stopped) return;
@@ -2600,6 +2660,12 @@
     );
   }
 
+  /** How long the engine says scene `frameId` is; `null` when there is none. */
+  function sceneLength(frameId: string): number | null {
+    const scene = engine?.scenePlan().find((each) => each.frameId === frameId);
+    return scene ? scene.drawMs + scene.holdMs : null;
+  }
+
   /** Whether someone else holds scene `frameId`, saying whose it is when they do. */
   function sayHeld(frameId: string): boolean {
     const holder = holderOf(frameId);
@@ -2627,6 +2693,13 @@
   function measureRoom(): void {
     if (!engine || !canvasHost || !chromeRoot) return;
     engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost));
+  }
+
+  /** Rows have opened over the board: what they are about is moved out from under them. */
+  function showSelectionBeside(rows: Element): void {
+    if (!engine || !canvasHost) return;
+    measureRoom();
+    engine.showSelectionBeside(coveredBy(rows, canvasHost));
   }
 
   function measureRevealRoom(event: KeyboardEvent): void {
@@ -2816,6 +2889,7 @@
     refreshEmbedFrames();
     refreshPathStops();
     refreshVoices();
+    sceneScrub?.again(sceneLength);
   }
 
   /**
@@ -2916,9 +2990,10 @@
     const bounds = boundsOf(entered);
     if (!bounds) return;
     // Where the camera is headed, not where it is: Enter pressed while a reveal still
-    // eases would otherwise come back to a camera halfway there.
-    cameraBeforeFocus = engine.cameraTarget;
-    const target = focusCamera(bounds, viewportSize(), engine.camera, {
+    // eases, or the way back from the last label, would otherwise come back to a camera
+    // halfway there — and leave the board zoomed in a little further after each label.
+    cameraBeforeFocus = focusAnim?.heading() ?? engine.cameraTarget;
+    const target = focusCamera(bounds, viewportSize(), cameraBeforeFocus, {
       natural: naturalZoom(entered),
     });
     focusAnim?.cancel();
@@ -3438,7 +3513,7 @@
   }
 
   async function saveFilm(blob: Blob, ext: FilmFormat, durationMs: number): Promise<string | null> {
-    const name = (await recordingSession?.keep(blob, ext, durationMs)) ?? null;
+    const name = (await recordingSession?.keep(blob, ext, durationMs, { saved: true })) ?? null;
     if (name !== null) downloadBlob(name, blob);
     return name;
   }
@@ -3486,9 +3561,9 @@
     });
   }
 
-  /** The scenes the board tab lists: the frames, in path order. */
+  /** The scenes the board tab and the timeline list: the frames, in path order. */
   function refreshPathStops(): void {
-    if (!showPath || !engine) return;
+    if (!(showPath || bandOpen) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesFromScene(elements).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
@@ -3578,6 +3653,100 @@
     if (formFactor === "phone") showPath = false;
     pathAnim?.cancel();
     pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
+  }
+
+  /**
+   * The timeline along the bottom (`DrawBand.svelte`, `docs/reference/band.md`). Closed
+   * until she opens it, on this board and in this visit; under Present and zen mode it is
+   * out of the way and still open.
+   */
+  let bandOpen = $state(false);
+  let band = $state<ReturnType<typeof DrawBand> | null>(null);
+  const bandOffered = $derived(formFactor !== "phone" && chromeVisible("band", zenMode));
+  const bandShown = $derived(bandOpen && bandOffered && !presenting);
+
+  // Out of the way — presenting, zen mode, a window made as narrow as a phone — while it has
+  // the keys: they are the board's before it is gone, and never nobody's. Its button goes
+  // with it, so they are not that one's.
+  $effect.pre(() => {
+    if (!bandShown) untrack(() => band?.giveKeys(true));
+  });
+
+  /** `byKey`: from the keyboard, so the keys go to it, and it hands them back. */
+  function toggleBand(byKey = false): void {
+    if (presenting || !bandOffered) return;
+    if (bandOpen) {
+      band?.giveKeys();
+      bandOpen = false;
+      return;
+    }
+    bandOpen = true;
+    refreshPathStops();
+    refreshVoices();
+    if (byKey) void tick().then(() => band?.takeKeys());
+  }
+
+  /** The film along time, as the video would be made: the Download line's own length. */
+  const bandLayout = $derived.by(() => {
+    // The rate is read from the board, and `filmFacts` is when it was last looked at.
+    void filmFacts;
+    if (!bandShown || !engine) return null;
+    return filmLayout(engine, filmScenes, filmState?.picks ?? FIRST_PICKS);
+  });
+  const blocksOfBand = $derived.by(() => {
+    const names = new Map(pathStops.map((stop) => [stop.frameId ?? "", stop.name]));
+    return bandBlocks(filmScenes, bandLayout?.places ?? [], names, sceneVoices);
+  });
+  /** The scene that is selected with nothing else. */
+  const sceneAlone = $derived.by(() => {
+    void styleRevision;
+    const ids = bandShown ? (engine?.getSelection() ?? []) : [];
+    const [only] = ids;
+    return ids.length === 1 && filmScenes.some((scene) => scene.frameId === only) ? only! : null;
+  });
+
+  const bandWrites = new BandWrites({
+    run: (action) => {
+      // The scene written to is selected by that, and the view has gone nowhere.
+      const viewed = broughtTo;
+      runOnEngine(action);
+      broughtTo = viewed;
+      refreshPathStops();
+    },
+    held: sayHeld,
+    aside: (write) => {
+      if (sceneScrub) sceneScrub.aside(write, sceneLength);
+      else write();
+    },
+  });
+
+  /** The scene the timeline last brought the view to, since the one selected was picked. */
+  let broughtTo: string | null = null;
+  /** What was selected when the board last said. */
+  let selectedIds: readonly string[] = [];
+
+  function pickFromBand(frameId: string): void {
+    if (!engine) return;
+    stopPlayingHere();
+    // The engine takes a scene somebody else holds out of any selection, which would leave
+    // hers empty: it is shown to her and said to be theirs, and what she has she keeps.
+    const theirs = sayHeld(frameId);
+    if (!theirs) {
+      const ids = engine.getSelection();
+      if (ids.length !== 1 || ids[0] !== frameId) engine.select([frameId]);
+      refreshStyle();
+    }
+    bringIntoSight(frameId);
+    broughtTo = theirs ? frameId : null;
+  }
+
+  function lookFromBand({ frameId, tMs }: Moment): void {
+    const shown = (scrubbed ?? herePlayhead)?.frameId;
+    if (takesView(frameId, { shown, selected: sceneAlone, brought: broughtTo })) {
+      bringIntoSight(frameId);
+      broughtTo = frameId;
+    }
+    scrubSceneHere(frameId, tMs);
   }
 
   function reorderPath(frameIds: string[]): void {
@@ -3805,6 +3974,7 @@
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
     eraserPrefs = readEraserPrefs(localStorage);
+    penPrefs = readPenPrefs(localStorage);
     onionSkin = readOnionSkinPreference(localStorage);
     engine?.setOnionSkin(onionSkin);
     recordingSession = browserRecordingSession({
@@ -3907,10 +4077,11 @@
     });
     sceneScrub = new SceneScrub({
       ready: sceneWhole,
-      show: (frameId, tMs, showMs) => {
+      show: (frameId, tMs, showMs, again) => {
         engine?.setPlayback(frameId, tMs, showMs);
         // A short piece of what is said there, as the picture is a moment of what is drawn.
-        boardVoice?.player.blip(frameId, tMs);
+        // Not again for a moment that was only set aside for a write, and is back.
+        if (!again) boardVoice?.player.blip(frameId, tMs);
       },
       clear: () => engine?.clearPlayback(),
       raf: (run) => requestAnimationFrame(run),
@@ -4118,7 +4289,11 @@
         if (answers) realtime?.sendStored(clientId);
       })();
     });
-    unsubNewer = realtime.onNewerPeer(() => onNewerPeer?.());
+    unsubNewer = realtime.onNewerPeer(
+      peerAhead(onNewerPeer, () =>
+        notify(reloadWords(navigator.language).newerPeer, undefined, 15_000),
+      ),
+    );
     // Said once, and for longer than the others: it asks for something of someone else.
     let toldOfOlder = false;
     unsubOlder = realtime.onOlderPeer(() => {
@@ -4196,6 +4371,9 @@
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
       contentVisible = engine?.contentInView() ?? true;
+      // What a width counts goes by the scene in view until something has been made
+      // (`selectionStyle().widthUnit`), and a pan is no scene change.
+      styleRevision = engine?.styleRevision() ?? 0;
       if (
         (summary.tracing.count > 0 || shapeActions.nextPiece) &&
         engine?.tracingFacts().scene !== summary.tracing.scene
@@ -4420,6 +4598,9 @@
         // chrome and leaves the canvas, the camera and the scene alone.
         toggleZenMode();
         break;
+      case "band":
+        toggleBand(true);
+        break;
       case "copyAsPng":
         // The oracle's own chord, C with Alt and Shift
         // (`actionClipboard.tsx@1118751f:250`), and its chord for the raster only —
@@ -4500,6 +4681,7 @@
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
     openPath,
+    toggleBand: bandOffered ? () => toggleBand(true) : null,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
     applyStylePreset: applyStylePresetById,
     selection: paletteSelection(),
@@ -4531,10 +4713,11 @@
   class:phone={formFactor === "phone"}
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
+  class:band-open={bandShown}
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
-    if (onPickKeydown(e) || onChoiceKeydown(e)) return;
+    if (onPickKeydown(e) || fieldDone(e) || onChoiceKeydown(e)) return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
@@ -4542,6 +4725,14 @@
     }
     measureRevealRoom(e);
   }}
+  onfocusincapture={(e) => fieldEntered(e.target)}
+  oninputcapture={fieldSpoke}
+  onchangecapture={fieldSpoke}
+  onpointerdowncapture={(e) => {
+    if (pressedAway(e, rootOf(chromeRoot))) onceBoardHeard(e, pressOnlyCloses);
+    sliderPressed(e, rootOf(chromeRoot));
+  }}
+  onclickcapture={(e) => pressedAway(e, rootOf(chromeRoot))}
   ondragover={onChromeDragOver}
   ondrop={onChromeDrop}
   onpastecapture={onChromePaste}
@@ -4653,6 +4844,7 @@
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
         eraser = bootEraser(next, eraserPrefs, eraserTrail);
+        bootPen(next, penPrefs);
         next.setOnionSkin(onionSkin);
         planMaker?.stop();
         planMaker = new PlanMaker(next);
@@ -4678,6 +4870,9 @@
       }}
       onSelectionChange={(ids) => {
         selectedCount = ids.length;
+        const same = sameSelection(selectedIds, ids);
+        selectedIds = ids;
+        if (!same) broughtTo = null;
         openPicker = null;
         // Someone else's change of selection ends a picking; the engine's own, as it
         // cuts a stroke at a joint, does not (`canvasPick.ts`). Either way the engine
@@ -4685,7 +4880,9 @@
         pick = selectionPick(pick, ids);
         if (pick.picking === null) pickReturn = null;
         shownAct = null;
-        stopPlayingHere();
+        // An undo says what is selected after it, the same or not. The same, a moment being
+        // looked at stays up, of the scene as it now is (`handleSceneChange`).
+        if (!same || scrubbed === null) stopPlayingHere();
         choicePreview?.forget();
         refreshStyle();
         refreshVoices();
@@ -4694,7 +4891,16 @@
         else closeShapeSwitch();
       }}
       onNotice={(notice) => {
-        notify(NOTICE_TEXT[notice]);
+        const offer = NOTICE_OFFER[notice];
+        notify(
+          NOTICE_TEXT[notice],
+          offer ? { label: offer, run: () => void showPenRows() } : undefined,
+        );
+        // The one notice of a row that changed by itself: shown changed, and kept, so the
+        // next visit is not told again.
+        if (notice === "pen-follows-pressure") {
+          keepPen({ pressure: "variable" });
+        }
         // What it is about may be a row's to show, with nothing changed on the board.
         refreshStyle();
       }}
@@ -4929,7 +5135,7 @@
   {/each}
 
   {#if imageNotice}
-    <p class="image-notice" class:offers={imageNotice.offer} role="status">
+    <p class="image-notice" role="status">
       {imageNotice.text}
       {#if imageNotice.offer}
         <button
@@ -5031,6 +5237,9 @@
           onPreview={previewStyle}
           animate={animateHost}
           run={runOnEngine}
+          onSmoothing={handleSmoothing}
+          {penRowsAsked}
+          onCover={showSelectionBeside}
         />
       {/if}
       <DrawMobileToolbar active={tool} eraser={eraserButton} onSelect={pickFromBar} />
@@ -5072,6 +5281,9 @@
         onPreview={previewStyle}
         animate={animateHost}
         run={runOnEngine}
+        onSmoothing={handleSmoothing}
+        {penRowsAsked}
+        onCover={showSelectionBeside}
       />
     {/if}
     <!--
@@ -5089,6 +5301,7 @@
         tabs={panel.tabs}
         side={formFactor === "desktop" ? "left" : "right"}
         {boardRoll}
+        onSmoothing={handleSmoothing}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}
         onFold={foldSections}
@@ -5127,6 +5340,7 @@
         onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
         onRecordingDownload={(id) => void downloadRecording(id)}
         onRecordingRemove={(id) => void recordingSession?.remove(id)}
+        onRecordingSeen={() => recordingSession?.seen()}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
         onSay={(text) => chatSession?.say(text) ?? false}
@@ -5135,7 +5349,7 @@
         onPinChat={pinChat}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
-        onApplyPreset={(preset) => applyStyle(preset.style)}
+        onApplyPreset={(preset) => applyStyle(presetPatch(preset.style))}
         onSavePreset={saveCurrentAsPreset}
         onRenamePreset={renamePreset}
         onDeletePreset={deletePreset}
@@ -5158,7 +5372,39 @@
   {/if}
 
   {#if !presenting && formFactor !== "phone"}
-    <DrawZoomBar {engine} {zoom} {contentVisible} {zenMode} onFit={zoomToFit} />
+    <DrawZoomBar
+      {engine}
+      {zoom}
+      {contentVisible}
+      {zenMode}
+      onFit={zoomToFit}
+      bandOpen={bandShown}
+      onBand={bandOffered ? () => toggleBand() : undefined}
+    />
+  {/if}
+
+  <!-- After the bar with its button, so that Tab goes from the one to the other. -->
+  {#if bandShown}
+    <DrawBand
+      bind:this={band}
+      blocks={blocksOfBand}
+      totalMs={bandLayout?.lengthMs ?? 0}
+      selectedId={sceneAlone}
+      at={playingHere ? herePlayhead : scrubbed}
+      tablet={formFactor === "tablet"}
+      onPick={pickFromBand}
+      onLook={lookFromBand}
+      onOrder={(from, to) =>
+        bandWrites.order(
+          filmScenes.map((scene) => scene.frameId),
+          from,
+          to,
+        )}
+      onLength={(frameId, askedMs) => bandWrites.length(frameId, askedMs)}
+      onSeam={(frameId, glide) => bandWrites.seam(frameId, glide)}
+      onNewVideo={() => (showVideo = true)}
+      onClose={() => toggleBand()}
+    />
   {/if}
 
   {#if projectHref && !presenting && !zenMode && formFactor !== "phone"}
@@ -5283,6 +5529,7 @@
     <DrawModals
       {engine}
       darkInk={theme.darkInk === true}
+      onDark={themeMode === "dark" && theme.darkInk !== true}
       {slug}
       {peers}
       connectionStatus={liveStatus}

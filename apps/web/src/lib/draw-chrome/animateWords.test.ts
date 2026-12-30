@@ -1,4 +1,5 @@
 import {
+  DRAWS_WITH,
   DRAW_ORDERS,
   ENTER_KINDS,
   ENTER_SPEEDS,
@@ -82,6 +83,7 @@ const sceneRows = (words: AnimateWords): { aria: string; choices: Record<string,
   words.scene.shows,
   words.scene.rhythm,
   { aria: words.scene.step.aria, choices: {} },
+  words.scene.pen,
   { aria: words.scene.enter.aria, choices: words.enter.choices },
 ];
 
@@ -94,6 +96,7 @@ describe("the words of the Animate rows", () => {
       [words.speed.choices, ENTER_SPEEDS],
       [words.motion.choices, ["still", ...MOTION_KINDS]],
       [words.motion.amounts, MOTION_AMOUNTS],
+      [words.scene.pen.choices, ["nothing", ...DRAWS_WITH]],
       [words.presets.choices, ANIMATE_PRESETS.map((preset) => preset.id)],
       [words.presets.says, ANIMATE_PRESETS.map((preset) => preset.id)],
     ];

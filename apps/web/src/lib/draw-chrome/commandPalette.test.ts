@@ -285,6 +285,7 @@ describe("buildCommands", () => {
       openAi: vi.fn(),
       enterPresent: vi.fn(),
       openPath: vi.fn(),
+      toggleBand: vi.fn(),
       presets: [],
       applyStylePreset: vi.fn(),
       selection: null,
@@ -309,7 +310,14 @@ describe("buildCommands", () => {
     });
     return {
       can,
-      element: { locked: false, multi: true, grouped: false, vectorizeId: null, ...element },
+      element: {
+        locked: false,
+        multi: true,
+        grouped: false,
+        vectorizeId: null,
+        wrapFrame: true,
+        ...element,
+      },
       switchable: true,
     };
   }
@@ -428,6 +436,19 @@ describe("buildCommands", () => {
     expect(h.openPath).toHaveBeenCalledOnce();
   });
 
+  it("shows and hides the timeline, and has no such command where there is none", () => {
+    const h = host();
+    const commands = buildCommands(h);
+    for (const query of ["timeline", "montage", "video"]) {
+      expect(filterCommands(commands, query).map((c) => c.id)).toContain("view:band");
+    }
+    commands.find((c) => c.id === "view:band")!.run();
+    expect(h.toggleBand).toHaveBeenCalledOnce();
+    // A phone: the band is not drawn there.
+    const none = buildCommands(host({ toggleBand: null }));
+    expect(none.some((c) => c.id === "view:band")).toBe(false);
+  });
+
   it("wires view actions to the matching host callback", () => {
     const h = host();
     const commands = buildCommands(h);
@@ -484,6 +505,13 @@ describe("buildCommands", () => {
     const group = labels(selected([], { grouped: true, locked: true }));
     expect(group).toEqual(expect.arrayContaining(["Ungroup selection", "Unlock"]));
     expect(group).not.toContain("Group selection");
+  });
+
+  it("wraps the selection in a frame, but not a frame in another", () => {
+    const h = host({ selection: selected() });
+    expect(engineCalls(h, "element:wrapInFrame")).toEqual([["wrapSelectionInFrame"]]);
+    const onFrame = host({ selection: selected([], { wrapFrame: false }) });
+    expect(buildCommands(onFrame).map((c) => c.id)).not.toContain("element:wrapInFrame");
   });
 
   it("offers a style row only where the panel shows it, applied as the panel applies it", () => {

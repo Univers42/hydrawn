@@ -17,6 +17,8 @@ describe("mobileActionBarPlan", () => {
     backgroundColor: true,
     fill: true,
     strokeWidth: true,
+    pressure: true,
+    smoothing: true,
     strokeStyle: true,
     sloppiness: true,
     roundness: true,

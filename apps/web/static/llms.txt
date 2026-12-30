@@ -6,7 +6,7 @@
 
 The person opens **Draw with your AI** in the board's main menu, copies a prompt to you, and pastes your answer back. Answer with one code block: a Mermaid diagram, or a sketch in the format the guide describes.
 
-- [Guide for AI assistants](/ai-guide.md): the two formats, with examples, and what each error means.
+- [Guide for AI assistants](/ai-guide.md): the formats, with examples, and what each error means.
 
 ## If you can run tools (MCP)
 
@@ -21,6 +21,8 @@ Its tools:
 - `add_elements`: shapes, text, lines, arrows and freehand pen strokes, as one undo step; exactly placed and joined to what is already there when asked.
 - `add_mermaid`: a Mermaid diagram, laid out, as editable shapes.
 - `edit_elements`: move, resize, turn, restyle and rewrite elements by id, as one undo step.
+- `add_scenes`: a drawing that is played as a film — frames as its scenes, how each thing comes in, a rhythm, a hand seen drawing it.
+- `animate_elements`: the same for what is already on the board, by id.
 - `screenshot`: a picture of the drawing, to check your work.
 - `delete_elements`: remove elements by id.
 

@@ -135,6 +135,44 @@ describe("OnlineCopy", () => {
     ).toBe(false);
   });
 
+  /**
+   * Someone on a build ahead of the site is in the room (`lib/reloadGate.ts`). This page goes
+   * on saving beside them, so what it writes back of theirs must be what they wrote: a field
+   * this build has never heard of included.
+   */
+  it("leaves a newer build's element as that build wrote it, whatever this page saves", async () => {
+    const net = network();
+    const raw = secret();
+    const copy = new Copy<Shape>({ slug: SLUG, secret: raw, fetch: net.fetch });
+    const { online, edit, peer } = page(copy, [shape("ours")]);
+    await online.writeFirstCopy();
+    const theirs = { ...shape("theirs", 4), fieldOfTheirs: { any: [1, "two"] } };
+    await new Copy<Shape>({ slug: SLUG, secret: raw, fetch: net.fetch }).save({
+      elements: [theirs],
+    });
+    const heldOfTheirs = async () =>
+      (await stored(net, raw)).find((element) => element.id === "theirs");
+
+    // An edit of ours, on a revision theirs has moved: the copy is read again and merged.
+    edit(shape("ours", 2));
+    await online.saveNow();
+    expect(await heldOfTheirs(), "an edit").toEqual(theirs);
+
+    // An undo or a reorder compares the whole board, on which theirs is not.
+    edit(shape("ours", 3));
+    online.noteEverything();
+    await online.saveNow();
+    expect(await heldOfTheirs(), "not on this board: not deleted").toEqual(theirs);
+
+    // And on a board that did read it, it is here without what this build does not know.
+    peer(shape("theirs", 4));
+    edit(shape("ours", 4));
+    online.noteEverything();
+    await online.saveNow();
+    expect(await heldOfTheirs(), "stripped here").toEqual(theirs);
+    expect((await stored(net, raw)).find(({ id }) => id === "ours")?.version).toBe(4);
+  });
+
   it("writes at most once every 20 seconds while the edits keep coming", async () => {
     // A copy that answers at once: the clock is the only thing under test here.
     const writes: ScenePatch<Shape>[] = [];

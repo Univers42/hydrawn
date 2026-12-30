@@ -104,6 +104,20 @@ layer.
 (`removeFromSelectedGroups`, `groups.ts@1118751f:327-330`). Observed:
 `A [g1, g2] → [g1]`, `C [g2] → []`. Inner groups survive an outer ungroup.
 
+## Wrap selection in frame
+
+**VERIFIED** — `actionWrapSelectionInFrame` (`actionFrame.ts@1118751f:125-180`): a frame 16
+round everything selected, what was selected put in it, the group stepped into left, and the
+frame selected (`engine/arrange.rs` › `wrap_selection_in_frame`). It is a row of the
+context menu under Group and a command of the palette, both by the oracle's name
+(`menu.ts` › `WRAP_FRAME_LABEL`), and not offered with a frame selected.
+
+Ours, on two points. The 16 is of what is being looked at, so a board gone deep gets a
+margin and not a page; and what goes in is laid **under** its frame, one run in the stack, as
+it is when a frame is drawn round it. The panel's own button for the same thing keeps the
+thing selected ([`playback.md` › While a scene is played](playback.md#while-a-scene-is-played)).
+`ci_frame.rs`, `animateRows.test.ts`, `menu.test.ts`, `commandPalette.test.ts`.
+
 ## Structure the operations keep
 
 **VERIFIED** — a group is one run of the stack:

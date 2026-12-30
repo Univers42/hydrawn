@@ -75,6 +75,11 @@ describe("the chrome inventory", () => {
     expect(chromeVisible("undoButton", true)).toBe(false);
   });
 
+  it("takes the timeline, which is ours, with the panels", () => {
+    expect(chromeVisible("band", true)).toBe(false);
+    expect(chromeVisible("band", false)).toBe(true);
+  });
+
   it("keeps the tool strip, the zoom controls and the top bar", () => {
     // The toolbar only loses its key hints (`Toolbar.scss@1118751f:5-10`); the zoom
     // controls keep theirs, because the class the oracle puts on them
