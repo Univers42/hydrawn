@@ -23,6 +23,13 @@ export interface BoardHost {
    * whole format, and simply names no link.
    */
   aiGuideHref: string | undefined;
+  /**
+   * Loads the page again once what was done last is saved: for the Reload offered where a
+   * part of the app did not load (`host/feature.ts`). False when the site does not answer:
+   * nothing was stopped, and the page is as it was. Unset in someone else's page: it has
+   * work of its own on it, which the board cannot hold a reload for.
+   */
+  reload: (() => Promise<boolean>) | undefined;
 }
 
 export const [getBoardHost, setBoardHost] = createContext<BoardHost>();

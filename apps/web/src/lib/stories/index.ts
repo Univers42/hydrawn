@@ -1,4 +1,5 @@
 import type { OsidrawFile } from "@drawnosaurus/contract";
+import { feature } from "../host/feature.ts";
 
 /**
  * The gallery's Stories: boards that play — drawn in scene by scene when Play is pressed
@@ -19,12 +20,14 @@ export interface Story {
   load: () => Promise<OsidrawFile>;
 }
 
+const worldTour = feature(() => import("./worldTour.osidraw.json"), "default");
+
 export const STORIES: readonly Story[] = [
   {
     id: "worldTour",
     name: "Mia & Pip go around the world",
     description: "Two friends, five countries, seven scenes — drawn in front of you as it is told.",
     length: "under a minute",
-    load: async () => (await import("./worldTour.osidraw.json")).default as OsidrawFile,
+    load: async () => (await worldTour()).default as OsidrawFile,
   },
 ] as const;

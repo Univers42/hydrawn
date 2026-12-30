@@ -17,7 +17,8 @@ import {
   theTapMovedTheAct,
 } from "./smallRig.ts";
 import { plannedPictureScene, setsTheOrderByATap } from "./pictures.ts";
-import { aPinchLeavesTheTool, aSlowStartIsAStroke, oneTapShutsTheMenu } from "./hands.ts";
+import { aPinchLeavesTheTool, aSlowStartIsAStroke, fingers, oneTapShutsTheMenu } from "./hands.ts";
+import { colourFilm } from "./film.ts";
 
 /**
  * The tablet layout.
@@ -627,6 +628,135 @@ test.describe("tablet 820×1180, two fingers and a finger at rest", () => {
     await oneTapShutsTheMenu(page, board);
   });
 });
+
+for (const viewport of [
+  { width: 768, height: 1024 },
+  { width: 1180, height: 820 },
+]) {
+  test.describe(`tablet ${viewport.width}×${viewport.height}, the timeline`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    const band = (page: Page) => page.getByRole("region", { name: "Timeline" });
+    const scene = (page: Page, number: number) =>
+      band(page).getByRole("button", { name: new RegExp(`^Scene ${number}: `) });
+
+    async function openBand(page: Page): Promise<void> {
+      const film = Array.from({ length: 30 }, () => ({ holdMs: 5000 }));
+      await openBoard(page, "small", { scene: colourFilm(film) });
+      await page.getByRole("button", { name: /^Show the timeline/ }).tap();
+      await expect(scene(page, 1)).toBeVisible();
+    }
+
+    test("a tap picks a scene, its parts are a finger's size and cover nothing", async ({
+      page,
+    }) => {
+      await openBand(page);
+      await scene(page, 2).tap();
+      await expect.poll(() => selection(page)).toEqual(["scene-1"]);
+
+      const region = (await band(page).boundingBox())!;
+      const others = {
+        "the zoom bar": page.getByRole("group", { name: "Zoom and history controls" }),
+        "the style column": page.getByRole("complementary", { name: "Style panel" }),
+      };
+      for (const [name, part] of Object.entries(others)) {
+        await expect(part).toBeVisible();
+        const box = (await part.boundingBox())!;
+        expect(box.y + box.height, `${name} is under the timeline`).toBeLessThanOrEqual(region.y);
+      }
+      expect(region.x + region.width).toBeLessThanOrEqual(viewport.width);
+      expect(region.y + region.height).toBeLessThanOrEqual(viewport.height);
+
+      // Each control answers a finger 20 px from its middle, whatever is drawn there.
+      const small = await band(page).evaluate((root) => {
+        const missed: string[] = [];
+        const shown = (el: Element, box: DOMRect) =>
+          box.left >= root.getBoundingClientRect().left &&
+          box.right <= root.getBoundingClientRect().right &&
+          getComputedStyle(el).visibility !== "hidden";
+        for (const el of root.querySelectorAll("button")) {
+          const box = el.getBoundingClientRect();
+          if (!shown(el, box)) continue;
+          const across = Math.max(
+            box.width,
+            Number.parseFloat(getComputedStyle(el, "::before").width) || 0,
+          );
+          const down = Math.max(
+            box.height,
+            Number.parseFloat(getComputedStyle(el, "::before").height) || 0,
+          );
+          if (across < 40 || down < 40)
+            missed.push(`${el.getAttribute("aria-label")} ${across}×${down}`);
+        }
+        return missed;
+      });
+      expect(small).toEqual([]);
+      const end = (await band(page).locator("[aria-pressed=true] + .end").boundingBox())!;
+      expect(end.width, "the end of the picked scene").toBeGreaterThanOrEqual(40);
+    });
+
+    test("a swipe scrolls it, and only the picked scene is dragged", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "touches are sent through Chromium's devtools session");
+      await openBand(page);
+      const order = async () =>
+        (await sceneElements(page))
+          .filter((element) => element.type === "frame")
+          .map((frame) => (frame as { pathStep?: number }).pathStep);
+      const before = await order();
+      const swipe = async (number: number, by: number, fromEnd?: number): Promise<void> => {
+        const box = (await scene(page, number).boundingBox())!;
+        const x = fromEnd === undefined ? box.x + box.width / 2 : box.x + box.width - fromEnd;
+        const from = { x, y: box.y + box.height / 2 };
+        const hand = await fingers(page);
+        await hand.down(from);
+        for (let step = 1; step <= 10; step += 1) {
+          await hand.move({ x: from.x + (by * step) / 10, y: from.y });
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        }
+        await hand.up();
+      };
+      const scrolled = () =>
+        band(page)
+          .locator(".scroll")
+          .evaluate((el) => el.scrollLeft);
+
+      await swipe(3, -120);
+      await expect.poll(scrolled).toBeGreaterThan(60);
+      expect(await order(), "and moves nothing").toEqual(before);
+      expect(await selection(page)).toEqual([]);
+
+      // Nor is a scene's length changed by a swipe that starts on its end.
+      const holds = async () => (await sceneElements(page)).map((element) => element.scene?.hold);
+      const lasting = await holds();
+      // Put back, which ends what is left of the swipe before: a scroll coasts.
+      await band(page)
+        .locator(".scroll")
+        .evaluate((el) => (el.scrollLeft = 0));
+      await expect(async () => {
+        const was = await scrolled();
+        await page.waitForTimeout(100);
+        expect(await scrolled()).toBe(was);
+      }).toPass();
+      const from = await scrolled();
+      await swipe(4, -120, 20);
+      await expect.poll(scrolled).toBeGreaterThan(from + 60);
+      expect(await holds()).toEqual(lasting);
+      expect(await selection(page)).toEqual([]);
+
+      await band(page)
+        .locator(".scroll")
+        .evaluate((el) => (el.scrollLeft = 0));
+      await scene(page, 1).tap();
+      await expect.poll(() => selection(page)).toEqual(["scene-0"]);
+      const wide = (await scene(page, 1).boundingBox())!.width;
+      await swipe(1, wide * 1.2);
+      await expect.poll(async () => (await order()).slice(0, 2)).toEqual([1, 0]);
+    });
+  });
+}
 
 test.describe("desktop 1280×800", () => {
   test.use({ viewport: { width: 1280, height: 800 } });

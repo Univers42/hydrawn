@@ -71,6 +71,40 @@ Three engine behaviours shape it, and each is a test:
 The `send` callback must **not** swallow the rejection — the autosaver needs it to leave the
 patch unacknowledged and arm the retry.
 
+**A shared drawing's online copy has a saver of its own** (`draw-chrome/onlineCopy.ts`, over
+the same `SceneAutosaver`): this page's own edits, at most once every twenty seconds while
+there are any, and at once when the page is hidden or goes. That last write is made in the
+moment the browser still gives a page that is leaving, and only a body of 64 KB or less is
+sure to outlive it. A reloaded page can be gone before anything answers it from another
+thread, so while it leaves (`StoredCopy.leaving`) a copy that fits those 64 KB as it is goes
+out not compressed (`gzipAsIs`, which every reader of a gzip reads) and sealed by `@noble`:
+the request is made in the microtasks that follow the handler that asked for it, with nothing
+awaited from another thread. Until 2026-12-30 it waited for
+`CompressionStream` and Web Crypto, and on GitHub's machines 34 reloads in 150 lost the last
+edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
+a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
+
+A last write still has to wait for something a leaving page may not live to see, and can
+still be lost:
+
+- when the drawing is over 64 KB of JSON, which has to be compressed;
+- when the edit brought a picture or a sound, which is sent first;
+- when this page has neither read nor written the copy yet, which has to be read first: a
+  shared drawing opened again from this browser's own store is in that state until its first
+  write, so "reload, draw, reload within twenty seconds" is this case;
+- when somebody else has written the copy since this page last did: the write is refused on
+  its rev, and the read and second write that follow need the page;
+- when an ordinary save was already on its way as the page left: the last write waits for
+  that one's answer.
+
+A tab that has stopped (below, "Two builds of the app") writes the copy as it stops and not as
+it goes: either Reload waits for that write, ten seconds at most (`Board.svelte` › `saveLast`).
+
+This browser has those edits. The copy gets them when the same elements are next changed, and
+not before: the page that opens next takes this browser's drawing for what the copy holds,
+and reads "Shared copy saved". Putting a mark down before the write and sending everything
+when one is found on opening is its own change.
+
 ## Server: element-level last-write-wins
 
 Winner per id in `reconcile.ts`: higher `version`, tie broken by `versionNonce`, then
@@ -200,7 +234,13 @@ copy, as before.
 
 An older build strips every field it does not know and saves the element back without it,
 under a newer stamp, which wins the merge. So builds are counted — `FORMAT`, in
-`packages/contract/src/limits.ts` — and where two meet, the older gives way.
+`packages/contract/src/limits.ts` — and where two meet, the older's work does not go over the
+newer's.
+
+**The site says whether a tab is behind; a peer's word only makes the tab ask it.** A build
+that is not out yet joins a public room as easily as any other, and a tab stopped on its word
+could not be reloaded out of it: the site would serve that same tab again, for as long as the
+other stayed (issue 78).
 
 **A release that adds a field to `element.ts`, or a word one may hold, raises `FORMAT` by
 one**, and `packages/contract/tests/format.test.ts` is red until it has. **Never lower it, a
@@ -208,11 +248,17 @@ revert included**: the API refuses every save below a board's number, and no rel
 older build nearer to it. Take back the feature and keep the number. What each number added
 is listed beside it.
 
-| where two builds meet | what happens                                                                                                                                                                                                                                                                                     | in                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| a tab and the site    | the build writes `format.json` beside the app; the tab reads it on focus, when the network is back, and every five minutes it can be seen. No answer, or anything but a number — the public site answers a missing file with its page and a 200 — changes nothing                                | `apps/web/vite.config.ts` › `siteFormat`, `apps/web/src/lib/reloadGate.ts` |
-| two people in a room  | `join`, `presence`, `patch`, `sync`, `preview` and `stored` carry the number, inside the seal: the relay cannot read it and needs no change. A tab does not take the last four from an older peer, and says so once; a higher number on any of the six closes the gate                           | `realtime/realtimeClient.ts` › `NUMBERED`, `NEEDS_OUR_BUILD`               |
-| a save and its board  | `PATCH …/elements` and `PUT` carry `format`; the board keeps the highest, and a lower one is a 422 `older_app` with nothing written. 422 and not 409, because a tab from before the rule reads it as final ("Not saved — refused by the server") where it would retry a 409 every thirty seconds | `apps/api/src/boards/repository.ts` › `formatAfter`                        |
+| where two builds meet | what happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | in                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| a tab and the site    | the build writes `format.json` beside the app; the tab reads it on focus, when the network is back, and every five minutes it can be seen. No answer, or anything but a number — the public site answers a missing file with its page and a 200 — changes nothing                                                                                                                                                                                                                                                                                        | `apps/web/vite.config.ts` › `siteFormat`, `apps/web/src/lib/reloadGate.ts` |
+| two people in a room  | `join`, `presence`, `patch`, `sync`, `preview` and `stored` carry the number, inside the seal: the relay cannot read it and needs no change. The last four, which carry elements or send their hearer to read some, are taken only from a peer of the same number. From an older one: said once (`olderPeer`). A higher number on any of the six makes the tab ask the site, at most every thirty seconds (`ReloadGate.hear`): it stops if the site's number is higher too; if not it goes on, and says so once (`newerPeer`); no answer changes nothing | `realtime/realtimeClient.ts` › `NUMBERED`, `NEEDS_OUR_BUILD`               |
+| a save and its board  | `PATCH …/elements` and `PUT` carry `format`; the board keeps the highest, and a lower one is a 422 `older_app` with nothing written. 422 and not 409, because a tab from before the rule reads it as final ("Not saved — refused by the server") where it would retry a 409 every thirty seconds                                                                                                                                                                                                                                                         | `apps/api/src/boards/repository.ts` › `formatAfter`                        |
+
+`older_app` stops the tab at once, whatever the site answers. And once the site has said that
+a build is the one it serves, the note that Reload was pressed on it (`noteReload`) is
+forgotten, so a real stop later begins with "Reload to edit". Not after a stop the API caused:
+there the site serving this very build is why Reload was in vain, so the note stands until the
+site has a newer one (`weighReload`).
 
 A build that says no number is taken for one at `FORMAT_BEFORE_THE_GATE`, which is 1, in a room
 and on a save alike: the release that brought the number added no field, so such a tab loses
@@ -223,7 +269,12 @@ takes the screen. So a tab that is behind has its board `inert` (`board/Board.sv
 `stopEditing`): one attribute stops the pointer, the keys, the focus and paste, where a flag
 would have had to reach every way of editing. The last save goes out there and is retried until
 it lands or is refused (`SceneAutosaver.finish`), a recording is ended and kept
-(`RecordingSession.finish`), and what a newer peer sends is still shown and never stored.
+(`RecordingSession.finish`), and what a peer of its own number sends is still shown and never
+stored. What the newer tab draws does not come by the live link; a read of the stored copy
+(below) can still bring it to the stopped board, where it is shown and not stored either.
+Reload brings it from the server's board. The public build opens this browser's own drawing
+when it has one (`boards/openBoard.ts` › `fromBrowser`), without reading the online copy, so
+there it comes from the next peer who has it, or the next read of the copy.
 
 A voice being recorded for a scene is ended first and is part of that last save
 (`VoiceSession.finish`): the one change still taken from a tab
@@ -236,6 +287,26 @@ The public build's store (`store/browser.ts`) keeps no number and refuses nothin
 neither does the online copy: the only guard there is the tab's own. The osionos build reads
 its own `format.json`, but its saves go to a bridge that knows of no number, and a board
 mounted by `packages/board` has no gate at all: which version it runs is its host's business.
+With no gate, a newer peer is told of (`newerPeer`) and never stops the board.
+
+A tab the site says is current goes on writing the online copy with a newer build in the
+room. The save merges only what this page changed, and every other element goes back as it was
+read, unknown fields included (`sharing/storedCopy.ts`; held by `onlineCopy.test.ts`). When
+both change the same element, the newer stamp wins whole, as between any two people who were
+apart.
+
+**Known limit: the online copy carries no number.** A tab that reads it takes what a newer
+build wrote there, and if it then changes one of those elements it writes it back without the
+fields it does not know. It happens only while a build ahead of the site has written to a
+public drawing. The copy is read:
+
+- to open a shared drawing this browser has none of (`fromBrowser`);
+- when the live link comes back after a drop (`DrawSurface.svelte` › `catchUp`, as the next two);
+- when a peer of the same number says `stored`: they answer a join, or held big bytes back;
+- once, five seconds after joining, in a room of more than `SMALL_ROOM` others.
+
+The last three read the server's board in the Docker build. There a tab on an older build can
+be shown a newer one's work too, but not save over it: the API refuses.
 
 ## Web app shape
 
@@ -266,8 +337,15 @@ last open in this browser, or to a new one (`lib/boards/lastDrawing.ts`; the gal
 forgets it), and writes nothing: a drawing's row comes with its first save, or with a name
 given in the gallery, so the gallery lists every row there is. Whether a drawing has a live
 link is `liveKeyFor` in `lib/realtime/liveRoom.ts`: every board in the Docker build, none in
-the public build until it is shared — no socket, nothing on the header, and no Share button
-until that build has a Share dialog of its own.
+the public build until it is shared — no socket, and nothing on the header. Two things a
+person asks for by name have a channel of their own, apart from the drawing's: the AI link,
+which an unshared drawing may open, and the phone remote, which shares the drawing first
+(`remote.md`, `REMOTE_NEEDS_SHARING`).
+
+**`/remote` is the phone's page, and has no engine.** The phone that is a presentation's
+remote opens it from a code: `lib/remote/`, both ends of a sealed channel on the relay as it
+is, through `packages/ai-link` › `./transport`. It is told a slide's number and its notes, and
+sends `next`, `prev` or `exit`; it never has the scene, nor the drawing's link. `remote.md`.
 
 **A page before its files.** For a few seconds after a release the host can serve the new page
 before the files it names, and answers a missing one with the page itself, so the app never
@@ -285,29 +363,87 @@ is not reloaded for it; nor is anything reloaded with no network, or for an addr
 no page. Where the root layout's file is the one missing, nothing of the app can be drawn and
 SvelteKit puts `src/error.html` in the page's place: it carries that sentence and a link, and
 no number. Any other error of a page is `routes/+error.svelte`: words, and a button to load
-it again.
+it again. Both are in one language at a time, French in a French browser and English in any
+other (`lib/host/errorWords.ts`). No script of `error.html` runs, so it holds its link in
+both and `app.html` says on `<html>` which is shown.
+
+A stylesheet that `index.html` links is looked for again too. Answered with the page, it is
+refused and nothing is thrown: the app came up working and without its look. WebKit and
+Firefox say `error` of such a link and Chromium says `load`, and in all three the sheet holds
+no rule, so that is what `app.html` reads once the document is parsed. One whose connection
+broke is looked for too: Chromium and WebKit then refuse to have its rules read. The looks
+end as any do, but with the app shown: it works without its look, and a sentence in its place
+would keep a person from their drawings. A stylesheet linked later reloads nothing.
 
 The looks are counted in the tab, and what ends the count is time, not a page that opened:
 `/` has its bar on the page before the drawing it goes on to is asked for, so "something is
 on the page" is no start.
 
-A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had
-fetched ahead: it gets back the page it was handed in the file's place, for as long as the
-tab lives, and used up every look on a file that was there by the second one. So the page's
-scripts are fetched afresh first (`cache: "reload"`) and the reload follows. And a page that
-is up asks the site for itself before it looks again: a network that is not there misses
+A look is not a reload alone. WebKit does not ask again, on a reload, for a file it had fetched
+ahead: it gets back the page it was handed in the file's place, for as long as the tab lives,
+and used up every look on a file that was there by the second one. So the page's scripts and
+stylesheets are fetched afresh first (`cache: "reload"`) and the reload follows. And a page
+that is up asks the site for itself before it looks again: a network that is not there misses
 files too, whatever the browser says of it, and a reload would then leave nothing.
-`error.html`'s link loads the page as it stands — a link to "" would drop what follows the
-`#`, which for a shared drawing is its key.
+`error.html`'s link loads the page as it stands — a link to "" would drop what follows the `#`,
+which for a shared drawing is its key.
 
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
 is a release that is live.
 
-Not covered by any of this: a stylesheet answered with the page, which leaves the app up and
-unstyled until somebody reloads it; and what a board fetches only when asked (the Mermaid
-parser, the AI link), which in a tab left open across a release fails where it is used.
+**A part of the app fetched when it is asked for** — the AI link, the Mermaid parser, a story —
+is gone from the site in a tab left open across a release. The board is up, so nothing reloads
+by itself. `lib/host/feature.ts` carries the rule: a fetch that failed is never kept, so the
+next try asks again; and where it is a missed file and the site answers, the person is told
+where they pressed, with a Reload (`draw-chrome/ReloadOffer.svelte`). That a new version is out
+is said only when the site, asked for the file, has it no more: a network that dropped misses
+files too, and Chromium and WebKit keep that miss after it is back. Any other failure is said
+in its own words. A new `import()` of a feature goes through `feature()`, and what catches it
+through `troubleWith()`.
+
+On a board that Reload is `Board.svelte` › `reloadKept`. It asks the site for itself first, and
+with no answer leaves the board as it was. Then the tab stops as one that is behind the site
+does, and the page is loaded again once the last save is kept: at once, or when a try after a
+failed one lands. A save that is refused for good keeps the page, which says so. The files are
+asked for afresh first, as for a look and for the same reason.
+
+Both Reloads can be due at once: a release that raised `FORMAT` also takes files away. So
+`reloadKept` has the gate ask too (`ReloadGate.check`). A tab found behind says that it is older
+in place of "Editing has stopped", is loaded again by itself all the same, and remembers the
+press (`noteReload`), so the same build coming back reads "not here yet". A tab the gate stops
+first shuts the dialog and takes down the board's notice, and the bar's Reload is the only one.
+A release that left `FORMAT` alone is the feature's to tell of and the gate says nothing: "a new
+version is out" and "this tab is current" are then both true. The answer in "Draw with your AI"
+is kept in the tab as it is written, so either Reload keeps it, and forgotten when she closes the
+dialog (`ai/keptAnswer.ts`).
+
+A board in someone else's page (`mountBoard`) offers no Reload and speaks of no new version:
+the page has work of its own on it, which the board cannot hold a reload for. An AI that asked
+for a Mermaid diagram is told that its definition was not read (`ai/aiTools.ts`), and the
+person is told on the board.
+
+Asking again has a limit that is the browser's. Chromium keeps a miss by its address as long
+as the page lives, and WebKit does for a file fetched ahead, so `feature()` asks once more
+under another address. That gets back a feature with a file of its own name (the AI link, a
+story). It does not get back the built Mermaid parser, whose exports the bundler renamed and
+whose diagrams import it by its first address, nor a feature whose own imports were missed:
+there Reload is the only way, and it is what the sentence says. A copy that came under other
+names is not asked for a second time.
+
+`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet and the
+features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
+The dev server the specs run on links no stylesheet and serves every module under its own
+name, so neither can be seen there.
+
+Not covered by any of this:
+
+- a stylesheet of a page the app goes to, the board's own among them. SvelteKit fetches a page
+  twice over and drops the first failure, and the second does not ask for the stylesheet: the
+  page opens without that part of its look until somebody reloads it;
+- the engine, whose loader keeps a failure: the board says so in its place, with a Reload;
+- the picture tracer's worker, fetched by the engine when a picture is vectorized.
 
 Every toolbar entry in `tools.ts` is typed `DrawTool`, the engine's own union — the sticky
 note included, which the engine owns now — so the toolbar cannot offer a tool `setTool` does

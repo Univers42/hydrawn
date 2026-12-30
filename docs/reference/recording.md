@@ -98,7 +98,8 @@ a voice — a take recorded from the microphone, or any sound file brought in �
 voice is the scene's: it travels with the drawing, it is heard whenever the scene is
 played, and the scene lasts as long as it (`docs/reference/playback.md` › "How long a
 scene lasts"). Reordering scenes, or recording one again, never moves another's sound:
-there is no timeline to fall out of step.
+a voice is stored on its scene and not at a time. The timeline (`docs/reference/band.md`)
+draws it under its scene, and a scene moved there carries it.
 
 It is not the recorder above, which films the board. This records sound only, a scene at
 a time, and stores it in the drawing.

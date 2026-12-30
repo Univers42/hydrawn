@@ -33,6 +33,12 @@ describe("theme mode persistence", () => {
     expect(readThemePreference(undefined)).toBe("light");
   });
 
+  it("gives a page that asks its own answer where nothing was chosen, and only there", () => {
+    expect(readThemePreference(store(null), "system")).toBe("system");
+    expect(readThemePreference(store("light"), "system")).toBe("light");
+    expect(readThemePreference(store("dark"), "system")).toBe("dark");
+  });
+
   it("survives storage that throws — a private window is not a failed toggle", () => {
     const hostile = {
       getItem: (): string => {

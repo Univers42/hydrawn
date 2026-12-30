@@ -14,8 +14,12 @@
 export interface ScrubDeps {
   /** The engine's `sceneReady`: a poll that gets the scene's pictures under way. */
   ready: (frameId: string) => boolean;
-  /** The engine's `setPlayback`. A scrub runs no show: the scene's clock is the show's. */
-  show: (frameId: string, tMs: number, showMs: number) => void;
+  /**
+   * The engine's `setPlayback`. A scrub runs no show: the scene's clock is the show's.
+   * `again` for a moment that was up already and is only put back after a change of the
+   * board: nobody asked for it, so nothing is said of it over again.
+   */
+  show: (frameId: string, tMs: number, showMs: number, again: boolean) => void;
   /** The engine's `clearPlayback`: the board as it is drawn. */
   clear: () => void;
   raf: (run: () => void) => number;
@@ -30,10 +34,25 @@ export interface Moment {
   tMs: number;
 }
 
+/** How long the engine says a scene lasts, in milliseconds; `null` for one that is gone. */
+export type LengthOf = (frameId: string) => number | null;
+
 /** The moment a slider at `value` means: inside the scene, and a whole millisecond. */
 export function momentOf(value: number, lengthMs: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(Math.min(Math.max(value, 0), Math.max(lengthMs, 0)));
+}
+
+/** Whether two moments are the same one. */
+export const sameMoment = (one: Moment | null, other: Moment | null): boolean =>
+  one?.frameId === other?.frameId && one?.tMs === other?.tMs;
+
+/**
+ * Whether what is selected is what was selected: a moment looked at is let go by another
+ * selection, and an undo says which one it leaves even when it is the same.
+ */
+export function sameSelection(before: readonly string[], now: readonly string[]): boolean {
+  return before.length === now.length && now.every((id) => before.includes(id));
 }
 
 export class SceneScrub {
@@ -41,6 +60,8 @@ export class SceneScrub {
   private waiting: number | null = null;
   /** Whether anything of the scene has been put on the board: what `stop` has to undo. */
   private shown = false;
+  /** Whether the moment asked for has been shown since a person asked for it. */
+  private seen = false;
 
   constructor(private readonly deps: ScrubDeps) {}
 
@@ -51,9 +72,50 @@ export class SceneScrub {
 
   /** Looks at scene `frameId`, `tMs` after it began. */
   to(frameId: string, tMs: number): void {
-    this.at = { frameId, tMs: Math.max(0, tMs) };
-    this.deps.onChange(this.at);
+    this.ask({ frameId, tMs: Math.max(0, tMs) }, false);
+  }
+
+  private ask(at: Moment, seen: boolean): void {
+    this.at = at;
+    this.seen = seen;
+    this.deps.onChange(at);
     this.put();
+  }
+
+  /**
+   * Lets the board be **written to while a moment is up**, and puts the moment back: the
+   * engine writes nothing while a scene is shown at a moment, so the moment steps aside for
+   * `write` — the board as it is — and is asked for again, cut to what the scene now lasts
+   * (`lengthOf`, `null` for a scene that is gone, whose moment is let go).
+   *
+   * Remembered before the write and not after: a write that selects its scene fires the
+   * board's selection event, which lets go of what is being looked at.
+   *
+   * With nothing up it is only the write.
+   */
+  aside(write: () => void, lengthOf: LengthOf): void {
+    const [held, seen] = [this.at, this.seen];
+    this.stop();
+    try {
+      write();
+    } finally {
+      const lengthMs = held && lengthOf(held.frameId);
+      if (held && lengthMs !== null) {
+        this.ask({ frameId: held.frameId, tMs: momentOf(held.tMs, lengthMs) }, seen);
+      }
+    }
+  }
+
+  /**
+   * The board was changed from elsewhere — an undo, somebody else's edit — with a moment
+   * up: the same moment is asked for again, of the scene as it is now.
+   */
+  again(lengthOf: LengthOf): void {
+    if (this.at === null) return;
+    const { frameId, tMs } = this.at;
+    const lengthMs = lengthOf(frameId);
+    if (lengthMs === null) this.stop();
+    else this.ask({ frameId, tMs: momentOf(tMs, lengthMs) }, this.seen);
   }
 
   private put(): void {
@@ -67,7 +129,8 @@ export class SceneScrub {
       return;
     }
     this.shown = true;
-    this.deps.show(this.at.frameId, this.at.tMs, this.at.tMs);
+    this.deps.show(this.at.frameId, this.at.tMs, this.at.tMs, this.seen);
+    this.seen = true;
   }
 
   /** Lets the moment go: the board is painted as it is drawn. Nothing to do at rest. */

@@ -27,12 +27,27 @@
         const FORGET = 5 * 60 * 1000;
         // The browsers' sentences for a file that was not there (`lib/host/startAgain.ts`).
         const MISSING = /dynamically imported module|module script|Unable to preload CSS/i;
+        const french = /^fr\b/i.test(navigator.language);
+        // Which of its two languages `error.html` shows: no script of that page runs.
+        document.documentElement.dataset.language = french ? "fr" : "en";
         let asked = false;
         let words = "";
         const empty = () => !document.querySelector("body > div > :not(script)");
-        const again = (anyway) => {
+        // A reload alone is not a look in WebKit: a file it fetched ahead is not asked for
+        // again, and the page it was handed in its place is what it gets back, as long as
+        // the tab lives. So the page's files are asked for afresh first, and the reload
+        // follows whatever they answer, or four seconds.
+        const afresh = () => {
+          const files = performance
+            .getEntriesByType("resource")
+            .map((entry) => entry.name)
+            .filter((name) => name.startsWith(location.origin) && /\.(js|css)(\?|$)/.test(name));
+          const fetched = Promise.allSettled(files.map((file) => fetch(file, { cache: "reload" })));
+          const late = new Promise((done) => setTimeout(done, 4000));
+          Promise.race([fetched, late]).then(() => location.reload());
+        };
+        const again = (anyway, opensWithout) => {
           if (asked || !(anyway || empty())) return;
-          asked = true;
           let tries = 0;
           try {
             const now = Date.now();
@@ -47,7 +62,10 @@
           } catch {
             return;
           }
-          const french = /^fr/i.test(navigator.language);
+          // The last look is over, and what is missing keeps nobody from the app: it is left
+          // to open, and a script missed after this can still say so.
+          if (opensWithout && tries >= MOST) return;
+          asked = true;
           const said = document.createElement("p");
           said.setAttribute("role", "status");
           said.style.cssText =
@@ -66,34 +84,40 @@
           document.body.append(said);
           words = said.textContent;
           if (!wait) return;
-          // A reload alone is not a look in WebKit: a file it fetched ahead is not asked
-          // for again, and the page it was handed in its place is what it gets back, as
-          // long as the tab lives. So the page's scripts are asked for afresh first, and
-          // the reload follows whatever they answer, or four seconds.
-          setTimeout(
-            () => {
-              const files = performance
-                .getEntriesByType("resource")
-                .map((entry) => entry.name)
-                .filter((name) => name.startsWith(location.origin) && /\.js(\?|$)/.test(name));
-              const fetched = Promise.allSettled(
-                files.map((file) => fetch(file, { cache: "reload" })),
-              );
-              const late = new Promise((done) => setTimeout(done, 4000));
-              Promise.race([fetched, late]).then(() => location.reload());
-            },
-            1500 + tries * 1500,
-          );
+          setTimeout(afresh, 1500 + tries * 1500);
         };
         addEventListener("unhandledrejection", (event) => {
           if (!MISSING.test(String(event.reason && event.reason.message))) return;
           if (empty()) event.preventDefault();
           again();
         });
+        // A stylesheet this page links, answered with the page: the browser refuses it, no
+        // error is thrown, and the app comes up without its look. WebKit and Firefox say
+        // `error` of the link and Chromium says `load`; in all three it holds no rule, so
+        // that is what is read. One whose connection broke holds none in Firefox, and in the
+        // other two its rules may not be read. It is settled by now, because the script under
+        // the links waits for them, and what the app links later, for a page or a part of it,
+        // is not here yet: a board in use is not loaded again for that.
+        const holdsNothing = (sheet) => {
+          try {
+            return sheet?.cssRules.length === 0;
+          } catch {
+            return true;
+          }
+        };
+        addEventListener("DOMContentLoaded", () => {
+          const refused = [...document.querySelectorAll('link[rel="stylesheet"]')].some(
+            (link) => link.href.startsWith(`${location.origin}/`) && holdsNothing(link.sheet),
+          );
+          if (refused) again(true, true);
+        });
         // The sentence too: where not even the app's own error page can be loaded, what is
         // shown is `error.html`, with this for its words. The look again is under way. With
         // no `anyway` a page that is up is left alone, and the sentence is empty.
         window.hydrawnStartAgain = (anyway) => (again(anyway), words);
+        // For the Reload offered on a board that is up, where a part of the app was missed
+        // (`lib/host/startAgain.ts` › `reloadAfresh`).
+        window.hydrawnReload = afresh;
         // `error.html`'s way on. A link to "" drops what follows the # of the address, and
         // for a shared drawing that is its key: the page is loaded again as it stands.
         addEventListener("click", (event) => {

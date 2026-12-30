@@ -453,7 +453,7 @@
     width: fit-content;
     padding: 8px;
     border-radius: 12px;
-    max-height: calc(100% - 120px);
+    max-height: calc(100% - 120px - var(--chrome-bottom, 0px));
     overflow-y: auto;
     z-index: 15;
     box-shadow: var(--shadow-md);

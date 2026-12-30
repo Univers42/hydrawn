@@ -485,6 +485,27 @@ describe("add_mermaid", () => {
     expect(board.log).toEqual([]);
   });
 
+  // The definition was never read, and an AI told that it was wrong rewrites it and asks again.
+  it("does not blame the definition when it is the reader that could not be loaded", async () => {
+    const board = new FakeBoard();
+    for (const said of [
+      "Failed to fetch dynamically imported module: https://example.test/_app/immutable/chunks/C.js",
+      "Importing a module script failed.",
+    ]) {
+      board.mermaid = () => {
+        throw new TypeError(said);
+      };
+      const result = await runTool(board, "add_mermaid", { code: "flowchart TD\n A-->B" });
+      const error = result.ok ? "" : result.error;
+      expect(error).toContain("could not be loaded");
+      expect(error).toContain("The definition was not read");
+      expect(error).toContain("add_elements");
+      expect(error).not.toContain("Mermaid could not read");
+      expect(error, "a browser's sentence says nothing to an AI").not.toContain("module");
+    }
+    expect(board.log).toEqual([]);
+  });
+
   it("refuses no definition, and an absurdly long one", async () => {
     const board = new FakeBoard();
     expect((await runTool(board, "add_mermaid", {})).ok).toBe(false);

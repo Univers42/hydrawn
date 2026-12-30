@@ -77,7 +77,22 @@ press Download, and write down the format it gave and what it said.
   recorder, which writes MP4 too, has not been listened to.
 - On an iPhone or iPad: where did the file go, and how many presses is it to post it?
 
-## 6. What only a hand can tell
+## 6. A phone as the remote
+
+On a computer plugged into the projector: main menu › **Present from your phone**
+(`remote.md`). An iPhone and an Android phone, each.
+
+- Does the phone's own camera read the code from where the speaker stands? From how far?
+- Go through ten slides without looking at the phone. Did the thumb ever miss Next? Does it
+  vibrate when the slide changes?
+- Leave it two minutes on one slide. Is the phone's screen still on, and the projector's?
+- Lock the phone, wait a minute, unlock it. How long before Next works again, with no scan?
+- Take a call, or open another app, and come back. The same question.
+- Put the phone in airplane mode, press Next three times, and take it out. Did any slide move
+  that should not have?
+- Scan with a private window. Does reloading the phone's page keep it the remote?
+
+## 7. What only a hand can tell
 
 10. Draw with the pencil or a finger for a minute on the heavy board. Does the line keep
     up?

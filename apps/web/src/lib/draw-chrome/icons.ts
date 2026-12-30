@@ -53,6 +53,9 @@ export type IconName =
   | "textAlignBottom"
   | "distributeX"
   | "distributeY"
+  | "band"
+  | "seamCut"
+  | "seamGlide"
   | "zoomIn"
   | "zoomOut"
   | "fit"
@@ -377,6 +380,21 @@ export const ICONS: Record<IconName, readonly SvgNode[]> = {
     { tag: "rect", x: "8", y: "3", width: "8", height: "4", rx: "1" },
     { tag: "rect", x: "6", y: "10", width: "12", height: "4", rx: "1" },
     { tag: "rect", x: "8", y: "17", width: "8", height: "4", rx: "1" },
+  ],
+  // The timeline: a strip cut into scenes.
+  band: [
+    { tag: "rect", x: "2", y: "5", width: "20", height: "14", rx: "2" },
+    { tag: "line", x1: "9", y1: "5", x2: "9", y2: "19" },
+    { tag: "line", x1: "15", y1: "5", x2: "15", y2: "19" },
+  ],
+  // How one scene gives way to the next: two halves with a cut between, or a way across.
+  seamCut: [
+    { tag: "line", x1: "12", y1: "3", x2: "12", y2: "21" },
+    { tag: "path", d: "M4 7h4v10H4M20 7h-4v10h4" },
+  ],
+  seamGlide: [
+    { tag: "path", d: "M3 17c6 0 5-10 11-10h6" },
+    { tag: "path", d: "m17 4 3 3-3 3" },
   ],
   zoomIn: [
     { tag: "circle", cx: "11", cy: "11", r: "8" },
