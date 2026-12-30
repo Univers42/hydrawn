@@ -426,6 +426,36 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
     (window.__drawEngine as unknown as { clearPlayback(): void }).clearPlayback(),
   );
 
+  // The five names over the stops are told off, one at a beat in the order of the way
+  // round: every count from none to five is seen, each name whole from its first moment,
+  // and never the fourth before the third.
+  const world = frame("The world");
+  const stops = loaded.filter((element) => /^\d\. /.test(element.text ?? ""));
+  expect(stops.map((stop) => stop.text)).toEqual(
+    ["Home", "France", "Egypt", "Japan", "Brazil"].map((stop, index) => `${index + 1}. ${stop}`),
+  );
+  await lookAt(page, world);
+  await waitForCameraStable(page);
+  const { drawMs } = (await page.evaluate(() => window.__drawEngine!.scenePlan())).find(
+    (scene) => scene.frameId === world.id,
+  )!;
+  const inkOf = async (at: number) => {
+    await showMoment(page, world, at);
+    return Promise.all(stops.map((stop) => inkIn(board, stop)));
+  };
+  // From when the way round is drawn, which runs under two of them, to when they are there.
+  const [before, whole] = [await inkOf(drawMs - 720), await inkOf(drawMs)];
+  const counted: number[] = [];
+  for (let at = drawMs - 720; at <= drawMs; at += 40) {
+    const ink = await inkOf(at);
+    counted.push(ink.filter((share, index) => share !== before[index]).length);
+    expect(ink, `at ${at} ms the first ${counted.at(-1)} are whole and the rest not there`).toEqual(
+      stops.map((_, index) => (index < counted.at(-1)! ? whole : before)[index]),
+    );
+  }
+  expect([...new Set(counted)], "one more at each beat").toEqual([0, 1, 2, 3, 4, 5]);
+  await atRest(page);
+
   // Played, the story opens on the whole sheet, and no stop has been drawn on it yet.
   await panel(page).getByRole("button", { name: "▶ Play" }).click();
   await expect(page.getByText("1 / 7")).toBeVisible();
@@ -447,8 +477,10 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
 /**
  * Every scene of the gallery's story as the engine planned it before a scene's length
  * could come from anything but a typed hold — engine `46031c6`, given the story's own file
- * as it is since she walks in Japan: how long it takes to draw and how long it then stays, in milliseconds, to the last
- * digit of a double. 46,052.44762683709 ms in all.
+ * as it was once she walked in Japan: how long it takes to draw and how long it then stays,
+ * in milliseconds, to the last digit of a double. The first scene's was read again when its
+ * five names were cut in on a beat (it was 1979.9999999999998); the other six are as they
+ * were. 46,420.44762683709 ms in all.
  *
  * It is here so that a board made before the length rule
  * (`docs/reference/playback.md` › "How long a scene lasts") **cannot change by a
@@ -456,7 +488,7 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
  * the new file and written here again; a change to the engine never moves them.
  */
 const PLAN_BEFORE_THE_LENGTH_RULE = [
-  { frameId: "world", drawMs: 1979.9999999999998, holdMs: 1200, transition: "fly" },
+  { frameId: "world", drawMs: 2348, holdMs: 1200, transition: "fly" },
   { frameId: "home", drawMs: 3930.0000000000036, holdMs: 2400, transition: "fly" },
   { frameId: "france", drawMs: 4374.061845537547, holdMs: 2400, transition: "fly" },
   { frameId: "egypt", drawMs: 6220.000000000003, holdMs: 2400, transition: "fly" },
@@ -489,7 +521,7 @@ test("the gallery's story lasts to the millisecond what it lasted before a scene
   expect(
     plan.reduce((sum, scene) => sum + scene.drawMs + scene.holdMs, 0),
     "the whole of it",
-  ).toBe(46052.44762683709);
+  ).toBe(46420.44762683709);
 
   // And the engine writes it back character for character: not one new word on a frame
   // that says none, nothing reordered, nothing rounded.

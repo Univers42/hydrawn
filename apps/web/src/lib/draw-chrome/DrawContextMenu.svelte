@@ -4,6 +4,7 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import {
     SCENES_LABEL,
+    WRAP_FRAME_LABEL,
     clampMenuPosition,
     vectorizeAction,
     type MenuElementInfo,
@@ -219,6 +220,15 @@
         onclick={() => onRun((engine) => engine.groupSelection())}
       >
         <span>Group</span><span class="hint">{shortcutLabel("CtrlOrCmd+G")}</span>
+      </button>
+    {/if}
+    {#if element.wrapFrame}
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => onRun((engine) => engine.wrapSelectionInFrame())}
+      >
+        <span>{WRAP_FRAME_LABEL}</span>
       </button>
     {/if}
     <!-- Between Group and Ungroup, as the oracle lists them (`App.tsx@1118751f:13775-13780`). -->

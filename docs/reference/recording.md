@@ -83,6 +83,9 @@ upgrade of the one every open board holds.
 - A take the browser has no room for is **not lost**: it stays in memory, named, with a
   Download button and a notice, until it is downloaded or discarded.
 - Leaving the board mid-take ends the take and keeps it.
+- **A take just kept is brought into sight**, once (`recording/session.ts` › `fresh`,
+  `PanelVideo.svelte`): the panel is longer than a screen, and a finished export otherwise
+  left its Download below the fold with nothing on the screen changed.
 
 ## A voice on each scene
 

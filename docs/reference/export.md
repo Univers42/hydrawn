@@ -612,14 +612,14 @@ it**, so it plays in an `<img>`, where an SVG runs none.
 | Draw, a text                        | a `<tspan>` a letter, hidden until its turn                                                                                                       |
 | Draw, a picture                     | masked by its plan's lines and colours, or by the scribble                                                                                        |
 | Fade, Pop, Build, Drop, Slide, Grow | an opacity and a transform, in sixteen straight steps                                                                                             |
-| Scratch, Uncover                    | one clip for the group, the player's nine passes or its one edge                                                                                  |
+| Scratch, Uncover                    | one clip for the group, one path in it: the player's nine passes or its one edge                                                                  |
 | Cut in, In pieces, Stays            | hidden until its turn; hidden again for good once it leaves                                                                                       |
 
 In a stepped scene every one of them is written a step at a time (`calcMode="discrete"`).
 
 **The hand that draws it is in it** when the film has one ([`hand.md`](hand.md)): its
 strokes once for the marker and once for the rubber, moved and turned by a place written
-every 20 ms, the marker's ink changed by `color`. It is hidden in the file at rest.
+every 20 ms and at each corner between, the marker's ink changed by `color`. It is hidden in the file at rest.
 
 **What does not carry**, and stands at rest in the file: what loops
 ([`motion.md`](motion.md)), what a thing does once it has arrived ([`rig.md`](rig.md)), the
@@ -631,12 +631,32 @@ camera, the voice, and every other scene. The dialog says so under the card.
   pictures, as the video does.
 - **No scene is carried inside**, unlike the other two (`embed_scene`): it is a film of the
   drawing and is made to be put on a page, where the drawing would double its size.
-- **Two files in one page keep apart**: every id begins with the frame's own.
+- **Two files in one page keep apart**: every id begins with a number made of the frame's
+  whole id and of what is in the file (`name_of`), so one scene written out twice with a
+  change between keeps apart from itself too.
+- **A scene made at depth is written as it is at 100%** (`DrawElement::scaled`), from its
+  frame's corner: the size it was when it was drawn, in the same thousandths. So is a scene
+  drawn from far out round ordinary things; those say no scale of their own and are of
+  scale 1. The plain SVG export keeps world units inside its `viewBox`.
+- **In a stepped scene** a thing whose turn falls between two steps is first seen on the
+  next one, as the player shows it (`first_seen`).
+- **No string of the board writes into a file, or sends for anything** — this one and the
+  plain SVG alike. Colours are escaped where they are resolved (`palette.rs` › `written`),
+  one that is an address (`url(…)`) is written `none`; a picture is written only when it is
+  a `data:` URL; and characters XML has no place for are left out of what is written, since
+  with one of them no reader opens the file (`svg.rs` › `escape_xml`).
 - **Approximations.** Where a freehand stroke crosses itself, both passes show as soon as
   the first is drawn. A hatching of more than 48 strokes comes in several at a time. A
   text's letters are laid out by the reader's text engine one `<tspan>` each, so a
   ligature may come apart. There is no reduced-motion form: SMIL cannot ask, and the page
   that shows the file can.
+
+## Out of the browser, end to end
+
+`e2e/drawItIn.spec.ts` takes both files as a person does, from a picture brought in to the
+downloads, and looks at what is in them (`e2e/exports.ts`: `exportedVideo`,
+`exportedSceneSvg`, and `momentsOf`, which says of each picture how much of the finished one
+is there and how much is there that is not in it — the hand).
 
 ## What is not here yet
 

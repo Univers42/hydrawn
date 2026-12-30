@@ -546,6 +546,35 @@ test.describe("tablet 820×1180, Animate and Scene by touch", () => {
     await choice(popover, "How it gives way to the next scene", "Cut").tap();
     expect((await elementById(page, "scene")).scene).toEqual({ hold: 2500, transition: "cut" });
   });
+
+  for (const [name, selected] of [
+    ["Scene", "scene"],
+    ["Animate", "body"],
+  ] as const) {
+    test(`the ${name} popover gives way to the scene it plays, and comes back`, async ({
+      page,
+    }) => {
+      // Something it does late, so that the scene is still playing when it is looked at.
+      const late = { ...BODY, acts: [{ at: 8000, turn: 5 }] } as SceneElement;
+      await openRig(page, [selected], [SCENE_FRAME, late, ARM]);
+      const popover = await openPopover(page, name);
+      const foot = async () => {
+        const { y, height } = (await popover.boundingBox())!;
+        return y + height;
+      };
+      await expect.poll(foot, { message: "placed, its foot on the screen" }).toBeLessThan(1180);
+      const open = (await popover.boundingBox())!;
+      await popover.getByRole("button", { name: "Play this scene" }).tap();
+      const stop = popover.getByRole("button", { name: "Stop", exact: true });
+      await expect(stop).toBeInViewport({ ratio: 1 });
+      const strip = (await popover.boundingBox())!;
+      expect(strip.height, "Play, the slider and no more").toBeLessThan(150);
+      expect(strip.y, "where it was").toBe(open.y);
+      await stop.tap();
+      await expect(popover.getByRole("button", { name: "Play this scene" })).toBeVisible();
+      expect((await popover.boundingBox())!.height, "all of it is back").toBe(open.height);
+    });
+  }
 });
 
 test.describe("desktop 1280×800", () => {

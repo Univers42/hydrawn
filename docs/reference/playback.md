@@ -192,7 +192,8 @@ re-drawn, so what ends on the board is the picture as it was, pixel for pixel
     outlined, its eyes are drawn, and it is coloured round them, and the sky comes last. The
     three other orders keep to this too (`scene/draw_plan.rs` › `in_order`).
   - **a line is drawn only where it is seen**: not behind a shape that hides it, and not
-    where a colour's edge is only the edge of the picture.
+    where the edge of a colour that fills the picture's corner — a sky, a ground — is only
+    the edge of the picture. An outline that merely touches that edge is drawn all round.
 
   Two kinds of SVG are read as pixels are instead. **Line art written as outlines** — each
   line a thin filled shape, as font and logo tools write it — would have a pen go round
@@ -370,10 +371,12 @@ same rate, which is what the test is there to say.
 **Everything here enters as** (`scene.enter`) is the other thing a frame says of all it
 holds: how a thing enters that does not say how itself, in place of Draw. A thing's own
 Enter row shows what its scene says until it says otherwise, and stores nothing for it.
-A thing told to be **drawn**, in a scene that says otherwise, keeps the word
-(`enter.kind: "draw"`) — left out, it would enter as the scene says; in a scene that says
-nothing, Draw is still what nothing said means and is still not stored. Neither row is
-shown for a scene whose things are all there at once.
+A thing told to be **drawn** keeps the word (`enter.kind: "draw"`), in every scene: what
+the scene says later is not what was chosen here
+(`ci_entrances.rs` › `draw_chosen_by_hand_stays_when_the_scene_is_told_something_else_later`).
+What says nothing of its own is not stored: Start after, Speed normal, an order as it comes,
+a side an uncover starts from anyway (`Entrance::without_defaults`). Neither row is shown for
+a scene whose things are all there at once.
 
 ### Things that leave
 
@@ -494,6 +497,14 @@ the pen, read off the canvas).
 - **A frame is a camera, not a drawing.** No frame has a border or a name while a scene is
   played, recorded or exported (`engine/playback.rs` › `set_playback`, `frame.rs` ›
   `frame_chrome`). At rest they are back.
+- **A scene holds what lies wholly inside its frame**, as any frame does. A picture as wide
+  as the screen leaves no room to draw one round it, and a scene that holds nothing plays
+  and exports as a still page. So the panel says it: on a frame with nothing in it,
+  "Nothing is in this scene…" (`selectionStyle().scene.empty`), and under Animate, on a
+  thing that is in no scene, **Put it in a scene of its own**: the engine lays a frame
+  round what is selected, with the oracle's margin, and puts it in
+  (`engine.wrapSelectionInFrame()`, `groups.md` › "Wrap selection in frame"), one step of
+  undo, and the thing stays selected (`animateRows.ts` › `putInScene`, `IN_SCENE_WORDS`).
 - **The scenes after this one are blank paper.** What belongs to a scene later on the path
   is not drawn until the story gets there; what belongs to an earlier one is whole; what is
   in no scene is always there. So a story can open on an overview of a sheet that fills as
@@ -743,13 +754,22 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   each was drawn, so the tracing is not in her original rhythm.
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
   frames with their borders, later scenes drawn. Only a played scene hides them.
-- **A picture's order is geometry, not sense.** As it comes may draw an eye before the
-  head it is in; and a drawing whose every part touches one line — a ground everything
-  stands on — is one thing to it, drawn in one sweep of the pen from its top-left corner
-  rather than figure by figure. Left to right is the row for that.
+- **A picture's order is geometry, not sense.** An outline drawn in one stroke comes before
+  what is in it, a head before its eyes; one the plan has in several strokes may still come
+  after them. A drawing whose every part touches one line — a ground everything stands on —
+  is one thing to it, and is not taken figure by figure. Left to right is the row for that.
+- **A dark colour takes the line round it with it.** A fill darker than half way from the
+  paper to the ink is read as ink, and the outline of it as its edge: the two sides of a
+  dark red pot come in when its colour does, after the lines.
+- **On a dark board a drawing on white paper is drawn as white outlines.** The picture is its
+  own colours, paper and all: what is uncovered beside a black line is the white sheet it is
+  on, the black does not show on the dark board, and the rest of the sheet comes up over the
+  last tenth. Nothing of the picture is changed for the theme, as nothing of any picture is.
 - **A picture's plan is read for a dark or coloured line on a plain ground.** What it
   makes of scans, phone pictures, light on dark and photographs, picture by picture, is in
   [`vectorize.md` › What it was tried on](vectorize.md#what-it-was-tried-on).
+- **A sheet that is not white comes in with the last fade too**: under a scan of a cream or
+  a shaded page the board is white until then, and its paper arrives at the end.
 - **A picture that is all ground comes in with its last fade.** What a picture is drawn
   on — a dark board, a coloured tile — is no part of its plan, and comes up with the rest
   over the last tenth. Chalk on a board reads well that way, each line with a dark edge
@@ -829,6 +849,11 @@ the browser's own decoder (`e2e/videoExport.spec.ts`), which is the one that mat
   given an act; a card cut in and told to stay 0.12 s, gone that many pictures later; an
   uncover's edge hard from the side it was told and its first quarter going round; a
   scene whose things all cut in storing nothing on them, and one told to be drawn drawn.
+- `e2e/drawItIn.spec.ts` — the whole way, by hand and through the interface alone: a line
+  drawing brought in, made drawn lines, put in a scene, drawn by a right hand, played, and
+  taken away as a video and as an SVG that draws itself; the same for an SVG from its own
+  shapes. The canvas and both files begin empty, are seen part drawn with a hand over them,
+  and end whole.
 - `e2e/playback.spec.ts` — the From, Stays, Rhythm, step and "Everything here enters as"
   rows write and read back, a step of undo each. `e2e/mobile.spec.ts`,
   `e2e/tablet.spec.ts` — the same by a tap.

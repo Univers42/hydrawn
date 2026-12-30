@@ -118,6 +118,7 @@
     onRecordMicrophone = () => {},
     onRecordingDownload = () => {},
     onRecordingRemove = () => {},
+    onRecordingSeen = () => {},
     onPlayScenes,
     picking = null,
     onPick = () => {},
@@ -207,6 +208,7 @@
     onRecordMicrophone?: (on: boolean) => void;
     onRecordingDownload?: (id: string) => void;
     onRecordingRemove?: (id: string) => void;
+    onRecordingSeen?: () => void;
     /**
      * Plays the board as a video: from the selected scene (`true`) or from the first.
      * Unset where there is nothing to play it with.
@@ -552,6 +554,7 @@
             onMicrophone={onRecordMicrophone}
             onDownload={onRecordingDownload}
             onRemove={onRecordingRemove}
+            onSeen={onRecordingSeen}
             {onRecordVideo}
             {exportFormats}
             onExport={onExportVideo}

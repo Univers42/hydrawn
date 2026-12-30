@@ -24,6 +24,7 @@ import {
   type MotionAmount,
   type MotionKind,
 } from "@osionos/draw-engine/types";
+import type { DrawEngine } from "@osionos/draw-engine/engine";
 import type { SceneVoiceHost } from "../sound/voiceHost.ts";
 import type { PickRequest, Picking } from "./canvasPick.ts";
 import { MOTION_KIND_OPTIONS } from "./inspector.ts";
@@ -487,6 +488,38 @@ export function sceneNote(scene: EnterFacts["scene"]): string | null {
   }
   if (scene === "mixed") return "These are not all in one scene: each plays with its own.";
   return null;
+}
+
+/** The words for putting a thing in a scene, and for a scene with nothing in it. */
+export interface InSceneWords {
+  /** The button beside the note: a frame round what is selected, holding it. */
+  wrap: string;
+  /** Said of a scene that holds nothing. */
+  empty: string;
+}
+
+export const IN_SCENE_WORDS: InSceneWords = {
+  wrap: "Put it in a scene of its own",
+  empty:
+    "Nothing is in this scene, so there is nothing to play. A frame holds what lies wholly inside it: make it bigger, or select the drawing and press “Put it in a scene of its own” under Animate.",
+};
+
+export const IN_SCENE_WORDS_FR: InSceneWords = {
+  wrap: "Le mettre dans sa propre scène",
+  empty:
+    "Rien n’est dans cette scène, il n’y a donc rien à jouer. Un cadre tient ce qui est entièrement dedans : agrandissez-le, ou sélectionnez le dessin et appuyez sur « Le mettre dans sa propre scène » sous Animer.",
+};
+
+/**
+ * Puts what is selected in a scene of its own — a frame round it, holding it — and leaves
+ * it selected, so the rows it was pressed in are the rows it goes on being set in. The
+ * frame's size is the engine's (`wrapSelectionInFrame`), and it is one step.
+ */
+export function putInScene(
+  engine: Pick<DrawEngine, "getSelection" | "wrapSelectionInFrame" | "select">,
+): void {
+  const selected = engine.getSelection();
+  if (engine.wrapSelectionInFrame() !== null) engine.select(selected);
 }
 
 /** The scene "Play this scene" plays: the one frame all of the selection is in. */

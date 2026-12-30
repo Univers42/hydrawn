@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { BoardRecorder, type RecorderLike } from "./recorder.ts";
 import { RecordingStoreError, type Recording, type RecordingStore } from "./recordingStore.ts";
-import { RecordingSession, type RecordingState } from "./session.ts";
+import { RecordingSession, UNSAVED, type RecordingState } from "./session.ts";
 
 function memoryStore(): RecordingStore & { rows: Recording[]; refuse: RecordingStoreError | null } {
   const store = {
@@ -222,6 +222,21 @@ describe("RecordingSession", () => {
     });
     expect(last().recordings.map((r) => r.name)).toEqual(["My-video-2026-12-28-0905.gif"]);
     expect(last().status).toBe("idle");
+  });
+
+  it("says which take is new until the list has shown it", async () => {
+    const { session, store, last } = setup();
+    await session.load();
+    expect(last().fresh).toBeNull();
+    await session.keep(new Blob(["GIF89a…"], { type: "image/gif" }), "gif", 3_000);
+    expect(last().fresh).toBe(store.rows[0]!.id);
+    expect(last().recordings[0]!.id, "and it is in the list by then").toBe(last().fresh);
+    session.seen();
+    expect(last().fresh).toBeNull();
+    // One the browser had no room for is as new, and is the one row that must be seen.
+    store.refuse = new RecordingStoreError("full", "no room");
+    await session.keep(new Blob(["GIF89a…"], { type: "image/gif" }), "gif", 3_000);
+    expect(last().fresh).toBe(UNSAVED);
   });
 
   it("toggles: one call starts, the next stops", async () => {

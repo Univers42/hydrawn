@@ -150,8 +150,8 @@ two things that trace any other picture take an SVG's paths as they are: **Draw*
 
 - **No dependency.** The browser already parses an SVG, applies its styles and works out
   its transforms; it is asked for each shape's own numbers, `getScreenCTM`, and the
-  computed `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, opacities and rules, and
-  the engine is handed them untouched (`SvgShapes`). The crate that would do it,
+  computed `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, opacities and rules, its
+  `pathLength`, and the engine is handed them untouched (`SvgShapes`). The crate that would do it,
   `usvg`, is 600 KB of WASM (`ROADMAP` W3-12).
 - **The document is somebody else's, so it is opened where it can do nothing**: in a
   sandboxed frame that runs no script (`sandbox="allow-same-origin"`), under a policy that
@@ -164,25 +164,42 @@ two things that trace any other picture take an SVG's paths as they are: **Draw*
 - **What is read**: `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`;
   groups, nested `<svg>`s, `<use>` and `<symbol>` (put in their place first, eight deep at
   most); a style from an attribute, a `style` or the file's own `<style>`; percentages and
-  units, as the browser resolves them; `display`, `visibility` and every opacity.
+  units, as the browser resolves them; `display`, `visibility` and every opacity. A share in
+  a `stroke-width`, a dash or a dash's offset is one a browser's computed style leaves as it
+  was written, so it is asked for as the radius of a circle (`svgShapes.ts` › `long`).
 - **What is not**, and what becomes of it. Each kind is counted (`Unread`) and the dialog
   says how many:
 
-  | not understood                        | what becomes of it                                                                                              |
-  | ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-  | a gradient                            | one flat colour, the mean of its stops, each counting for its strength                                          |
-  | a pattern                             | no colour                                                                                                       |
-  | a clip or a mask                      | the thing is taken whole. A clip that is one rectangle round the whole picture cuts nothing, and is not counted |
-  | a filter — a blur, a shadow           | left out                                                                                                        |
-  | writing                               | left out of the shapes; its box is laid in at its turn when the picture is drawn                                |
-  | a picture inside it, a foreign object | the same                                                                                                        |
-  | a marker on a line's end              | left out                                                                                                        |
+  | not understood                                 | what becomes of it                                                                                                                     |
+  | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+  | a gradient                                     | one flat colour, the mean of its stops, each counting for its strength                                                                 |
+  | a pattern                                      | no colour                                                                                                                              |
+  | a clip or a mask                               | the thing is taken whole. A clip that is one rectangle round the whole picture cuts nothing, and is not counted                        |
+  | what a nested `<svg>` or a `<symbol>` cuts off | taken whole, and counted with the clips: only when something in it does stick out, and it is not told to show it (`overflow: visible`) |
 
-  Also not read, and not counted: `mix-blend-mode`, `paint-order`,
-  `vector-effect`, a path written in CSS (`d: path(…)`), and the picture's own animations,
-  which are read where they begin.
+| a filter — a blur, a shadow | left out |
+| writing | left out of the shapes; its box is laid in at its turn when the picture is drawn |
+| a picture inside it, a foreign object | the same |
+| a marker on a line's end | left out |
 
+Also not read, and not counted: `mix-blend-mode`, `paint-order`,
+`vector-effect`, a path written in CSS (`d: path(…)`), and the picture's own animations,
+which are read where they begin.
+
+- **A colour in another colour space** — `oklch()`, `color()` — is painted on one pixel by
+  the page and read back as `rgb()`. The engine reads hexadecimal and `rgb()` only, and
+  refuses any other (`"malformed"`) rather than take it for black.
 - **More than 5,000 shapes** and it is a picture, not a drawing: it is not read this way.
+- **What reading one may cost is limited**, because a few lines of SVG can ask for a billion
+  of anything. The page stops at a hundred million copies of one shape long before they are
+  made (`svgShapes.ts` › `Cost`: copies, letters of paths, colours of blends; groups five
+  hundred deep). The engine stops at 300,000 points, a million places looked at and two
+  hundred million edges gone past (`svg_shapes.rs` › `MOST_POINTS`, `MOST_PLACES`,
+  `MOST_WORK`); a crowd of four hundred blobs that lie on one another costs a twentieth of
+  that. Every dash that is cut counts as four edges. What lies past the picture's edge is
+  neither looked at nor cut into dashes. Past a
+  limit the SVG is traced as any picture is, and _Use its own shapes_ is not offered.
+  **Not covered: showing it.** An SVG of that kind stops the browser's own `<img>`.
 
 ## Rendering
 

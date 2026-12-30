@@ -83,6 +83,15 @@
   /** The hand-back for the open popover, set once it is up. See `focusHandback.ts`. */
   let handBack: (() => void) | null = null;
 
+  /**
+   * The scene is being played from the popover, which then gives way to it: Play and the
+   * slider are its first row, and the rest would hide the picture being played.
+   */
+  const playingScene = $derived(animate?.play?.playing === true);
+  $effect(() => {
+    if (playingScene) dialog?.scrollTo({ top: 0 });
+  });
+
   const plan = $derived(tabletActionPlan(can, summary.count > 0));
 
   const strokeRow = $derived(colorRow("stroke", summary.strokeDomain, themeMode));
@@ -299,6 +308,7 @@
   <div
     bind:this={dialog}
     class="popover draw-panel"
+    class:aside={playingScene}
     popover="manual"
     role="dialog"
     aria-label={slotLabel[open]}
@@ -421,5 +431,10 @@
     box-shadow: var(--shadow-md);
     outline: none;
     z-index: 40;
+  }
+
+  /* While its scene plays: Play, the slider and no more, as on a phone. */
+  .popover.aside {
+    max-height: 9rem;
   }
 </style>

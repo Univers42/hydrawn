@@ -44,6 +44,8 @@ Do not stop at step 2. A drawing you have not looked at is a guess.
   editable shapes with labelled, attached arrows. This is the fastest way to a large,
   tidy diagram. Other Mermaid types (gantt, pie, mindmap, timeline, …) arrive as one
   picture the user cannot edit: say so, or build them from elements.
+- **Something that moves → add_scenes**, or animate_elements for what is already there. See
+  "Drawings that move".
 - **A layout of your own → add_elements.** Wireframes, annotated sketches, tables, tiers,
   timelines, anything where position carries meaning.
 
@@ -173,13 +175,29 @@ small legend when it is not obvious.
 
 ## Drawings that move
 
-The tools above draw things that stand still: add_elements and edit_elements do not carry
-how a thing enters, moves or acts. A whole **document** does. When your user asks for
-something that moves on its own — a figure that waves, a face that talks — write one and
-give it to them in a single \`\`\`json block: they paste it into the board's **Draw with
-your AI** dialog, and press Play in the Board panel.
+add_elements and edit_elements draw things that stand still. Two tools say how things move:
 
-- The envelope is \`{ "type": "osidraw", "version": 1, "elements": [...] }\`.
+- **animate_elements** — for what is on the board already, the user's own drawing or yours:
+  how each thing enters and how long it stays, a scene's rhythm, and the hand that draws.
+  It wants the ids get_board gives, and takes the words below: \`enter\` with \`stay\` in
+  it (0 or more milliseconds, null for to the end), and on a frame \`scene\`. A thing plays
+  only inside a frame; get_board says which \`frame\` each is in, and add_scenes makes one.
+
+\`\`\`json
+{ "edits": [
+  { "id": "el-3", "scene": { "step": 2, "enter": "cut", "pen": "right" } },
+  { "id": "el-4", "enter": { "kind": "pieces" } },
+  { "id": "el-9", "enter": { "kind": "wipe", "from": "top", "stay": 800 } }
+] }
+\`\`\`
+
+- **add_scenes** — for something new that moves: a figure that waves, a title on a beat. It
+  takes the \`elements\` of a whole **document**, frames included, and that is what the rest
+  of this section is about. Then tell your user to press Play in the Board panel: a
+  screenshot shows the drawing at rest, and nothing of how it moves.
+
+- The document's envelope is \`{ "type": "osidraw", "version": 1, "elements": [...] }\`: the
+  examples below are whole documents, and add_scenes wants what is in \`elements\`.
 - Nothing is worked out for you. There is no \`label\`, and an arrow's ends are not
   named: every element has its own position and size.
 - **Every element spells out all of these**: \`id\`, \`type\`, \`x\`, \`y\`, \`width\`,
@@ -215,6 +233,10 @@ Then any element may carry:
   it as a clock's hand does).
 - \`leave\`: it does not stay to the end. \`"leave": { "kind": "cut", "stay": 800 }\` and it
   is gone, at once, 800 milliseconds after it has arrived. Leave it out and it stays.
+- A picture the person has put on the board is drawn in along its own lines, read off its
+  pixels by the app. \`"enter": { "order": "across" }\` draws them left to right, \`"down"\` top
+  to bottom, \`"inward"\` outside in. What was read is the picture's \`drawPlan\`: never write
+  one, and in a document you were handed leave it exactly as it was.
 - \`motion\`: what it keeps doing, a list of up to three \`{ "kind", "speed", "amount",
   "offset", "stiff", "going" }\`. Kinds: \`sway\`, \`bob\`, \`drift\`, \`wave\`, \`swing\`, \`flap\`, \`dance\`, \`spin\`,
   \`pulse\`, \`boil\`, and two for a face: \`talk\` on a mouth (draw the mouth open; it shuts and
@@ -375,12 +397,94 @@ pinned to it that step only while it is going:
 }
 \`\`\`
 
+A title cut out of paper, on a beat, and then a line drawn by a hand. In the first scene a
+house comes in a piece at a time, its name is uncovered from the left, and a flash is there
+and gone; in the second a brush that swells and thins, then a marker of one width. The hand
+is said on both frames, because it is the whole video's:
+
+\`\`\`json
+{
+  "type": "osidraw",
+  "version": 1,
+  "elements": [
+    { "id": "title", "type": "frame", "name": "1. Home",
+      "x": 0, "y": 0, "width": 560, "height": 320, "angle": 0,
+      "strokeColor": "#bbbbbb", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 21, "version": 1, "versionNonce": 21, "updated": 1,
+      "isDeleted": false,
+      "scene": { "step": 3, "enter": "cut", "transition": "cut", "pen": "right" } },
+    { "id": "wall", "type": "rectangle", "frameId": "title", "groupIds": ["hut"],
+      "x": 80, "y": 150, "width": 120, "height": 90, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "#ffe3e3", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 22, "version": 1, "versionNonce": 22, "updated": 1,
+      "isDeleted": false,
+      "enter": { "kind": "pieces" } },
+    { "id": "roof", "type": "line", "frameId": "title", "groupIds": ["hut"],
+      "x": 65, "y": 90, "width": 150, "height": 60, "angle": 0,
+      "points": [[0, 60], [75, 0], [150, 60], [0, 60]],
+      "strokeColor": "#1e1e1e", "backgroundColor": "#e03131", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 23, "version": 1, "versionNonce": 23, "updated": 1,
+      "isDeleted": false },
+    { "id": "door", "type": "rectangle", "frameId": "title", "groupIds": ["hut"],
+      "x": 125, "y": 185, "width": 30, "height": 55, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "#a34e1d", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 24, "version": 1, "versionNonce": 24, "updated": 1,
+      "isDeleted": false },
+    { "id": "word", "type": "text", "frameId": "title",
+      "x": 270, "y": 120, "width": 230, "height": 70, "angle": 0,
+      "text": "Home", "fontSize": 56,
+      "strokeColor": "#1e1e1e", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 25, "version": 1, "versionNonce": 25, "updated": 1,
+      "isDeleted": false,
+      "enter": { "kind": "wipe", "from": "left" } },
+    { "id": "flash", "type": "ellipse", "frameId": "title",
+      "x": 420, "y": 40, "width": 70, "height": 70, "angle": 0,
+      "strokeColor": "#1e1e1e", "backgroundColor": "#ffd43b", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 26, "version": 1, "versionNonce": 26, "updated": 1,
+      "isDeleted": false,
+      "leave": { "kind": "cut", "stay": 700 } },
+    { "id": "sea", "type": "frame", "name": "2. The sea",
+      "x": 640, "y": 0, "width": 560, "height": 320, "angle": 0,
+      "strokeColor": "#bbbbbb", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 2, "strokeStyle": "solid", "roughness": 0, "opacity": 100,
+      "roundness": null, "seed": 27, "version": 1, "versionNonce": 27, "updated": 1,
+      "isDeleted": false,
+      "scene": { "pen": "right" } },
+    { "id": "wave", "type": "freedraw", "frameId": "sea",
+      "x": 720, "y": 130, "width": 400, "height": 60, "angle": 0,
+      "points": [[0, 0], [40, -22], [80, -30], [120, -22], [160, 0], [200, 22], [240, 30], [280, 22], [320, 0], [360, -22], [400, -30]],
+      "strokeColor": "#1971c2", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 14, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 28, "version": 1, "versionNonce": 28, "updated": 1,
+      "isDeleted": false,
+      "pressures": [0.1, 0.4, 0.8, 1, 0.7, 0.3, 0.6, 1, 0.8, 0.4, 0.1] },
+    { "id": "shore", "type": "freedraw", "frameId": "sea",
+      "x": 720, "y": 240, "width": 400, "height": 4, "angle": 0,
+      "points": [[0, 0], [100, 4], [200, 0], [300, 4], [400, 0]],
+      "strokeColor": "#f08c00", "backgroundColor": "transparent", "fillStyle": "solid",
+      "strokeWidth": 6, "strokeStyle": "solid", "roughness": 1, "opacity": 100,
+      "roundness": null, "seed": 29, "version": 1, "versionNonce": 29, "updated": 1,
+      "isDeleted": false,
+      "pressures": [1, 1, 1, 1, 1] }
+  ]
+}
+\`\`\`
+
 ## What you cannot do yet
 
 - Resize or turn an elbow (right-angled) arrow: it is routed between its shapes, so move
   the shapes. A label is sized and turned with its shape, never on its own.
-- Images and frames, with these tools. A frame, as a scene, is written in a whole document
-  ("Drawings that move").
+- Bring in a picture or an SVG, or turn one into lines: your user does that with Insert
+  image and Vectorize image…, and you can then say how the lines come in.
+- A frame with add_elements: frames are scenes, and add_scenes makes them.
+- Change how a thing already on the board moves or acts (\`motion\`, \`joint\`, \`acts\`):
+  delete it and add it again with add_scenes, or tell your user where the Animate rows are.
 
 ## Manners
 

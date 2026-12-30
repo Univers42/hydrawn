@@ -28,6 +28,7 @@
     type DrawsWithChoice,
     type SceneRhythm,
   } from "./inspector.ts";
+  import { IN_SCENE_WORDS } from "./animateRows.ts";
 
   /**
    * A scene's own timing: how long it stays once it is drawn, how it gives way to the
@@ -69,6 +70,9 @@
   }
 </script>
 
+{#if scene.empty}
+  <p class="hint note" role="note">{IN_SCENE_WORDS.empty}</p>
+{/if}
 <InspectorRow label="Stays for (seconds)">
   <input
     type="number"
@@ -179,5 +183,13 @@
     font-size: 11px;
     line-height: 1.4;
     color: var(--muted);
+  }
+
+  /* What stands in the way of everything below it: said first, and not in grey. */
+  .note {
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--accent-subtle);
+    color: var(--ink);
   }
 </style>

@@ -85,6 +85,9 @@ import {
   SCENE_TRANSITIONS,
   WIPE_FROMS,
 } from "@osionos/draw-engine/types";
+
+/** Two words in the order of the alphabet. */
+const byName = (one: string, other: string) => one.localeCompare(other);
 import { picturesASecond } from "@osionos/draw-engine/playbackMath";
 import { EXPORT_FPS } from "../export/boardExport.ts";
 import { ICONS } from "./icons.ts";
@@ -440,10 +443,10 @@ describe("the playback rows", () => {
       expect(said.trim(), `the French for "${english[index]}"`).not.toBe("");
       expect(said, `"${english[index]}" is left in English`).not.toBe(english[index]);
     }
-    expect(Object.keys(ENTER_KIND_FR).sort()).toEqual(["cut", "pieces", "wipe"]);
-    expect(Object.keys(ENTER_FROM_FR).sort()).toEqual([...WIPE_FROMS].sort());
-    expect(Object.keys(STAYS_FR).sort()).toEqual(["end", "for"]);
-    expect(Object.keys(SCENE_RHYTHM_FR).sort()).toEqual(["smooth", "steps"]);
+    expect(Object.keys(ENTER_KIND_FR).sort(byName)).toEqual(["cut", "pieces", "wipe"]);
+    expect(Object.keys(ENTER_FROM_FR).sort(byName)).toEqual([...WIPE_FROMS].sort(byName));
+    expect(Object.keys(STAYS_FR).sort(byName)).toEqual(["end", "for"]);
+    expect(Object.keys(SCENE_RHYTHM_FR).sort(byName)).toEqual(["smooth", "steps"]);
     for (const map of [ENTER_KIND_FR, ENTER_FROM_FR, STAYS_FR, SCENE_RHYTHM_FR]) {
       for (const said of Object.values(map)) expect(said.trim()).not.toBe("");
     }
@@ -499,7 +502,7 @@ describe("the playback rows", () => {
   });
 
   it("has the picture's words in French too", () => {
-    expect(Object.keys(DRAW_ORDER_FR).sort()).toEqual([...DRAW_ORDERS].sort());
+    expect(Object.keys(DRAW_ORDER_FR).sort(byName)).toEqual([...DRAW_ORDERS].sort(byName));
     for (const said of Object.values(DRAW_ORDER_FR)) expect(said.trim()).not.toBe("");
     const pairs: Array<[string, string]> = [
       [PICTURE_WORDS.order.label, PICTURE_WORDS_FR.order.label],

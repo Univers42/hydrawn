@@ -22,6 +22,9 @@ export interface MenuElementInfo {
   embedId: string | null;
   /** The image that can be vectorized: one, alone and unlocked. */
   vectorizeId: string | null;
+  /** "Wrap selection in frame" is on offer: no frame is among what is selected
+   *  (`actions/actionFrame.ts@1118751f:129-136`). */
+  wrapFrame: boolean;
   /** The text entries on offer — see `textMenu`. */
   text: TextMenu;
 }
@@ -145,6 +148,9 @@ export function clampMenuPosition(
  */
 export const VECTORIZE_LABEL = "Vectorize image…";
 
+/** The oracle's own label (`labels.wrapSelectionInFrame`), in the canvas menu and the palette. */
+export const WRAP_FRAME_LABEL = "Wrap selection in frame";
+
 /**
  * What the Vectorize dialog is opened on: the id of the one unlocked image, or `null` when
  * the selection is not one — which is the same rule the row's own `when` was, so the two
@@ -184,6 +190,7 @@ export function menuElementFromSelection(
     grouped,
     embedId: only?.type === "embed" ? only.id : null,
     vectorizeId: only?.type === "image" ? only.id : null,
+    wrapFrame: !selected.some((element) => element.type === "frame"),
     text: style ? textMenu(style) : NO_TEXT_MENU,
   };
 }

@@ -4250,6 +4250,7 @@
         onRecordMicrophone={(on) => recordingSession?.setMicrophone(on)}
         onRecordingDownload={(id) => void downloadRecording(id)}
         onRecordingRemove={(id) => void recordingSession?.remove(id)}
+        onRecordingSeen={() => recordingSession?.seen()}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
         onSay={(text) => chatSession?.say(text) ?? false}
@@ -4400,6 +4401,7 @@
     <DrawModals
       {engine}
       darkInk={theme.darkInk === true}
+      onDark={themeMode === "dark" && theme.darkInk !== true}
       {slug}
       {peers}
       connectionStatus={liveStatus}

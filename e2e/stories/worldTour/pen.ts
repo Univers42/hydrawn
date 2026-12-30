@@ -24,7 +24,19 @@
 export type Pt = readonly [number, number];
 
 export interface Entrance {
-  kind?: "draw" | "fade" | "pop" | "none" | "build" | "drop" | "slide" | "grow" | "scratch";
+  kind?:
+    | "draw"
+    | "fade"
+    | "pop"
+    | "none"
+    | "build"
+    | "drop"
+    | "slide"
+    | "grow"
+    | "scratch"
+    | "cut"
+    | "pieces"
+    | "wipe";
   speed?: "slow" | "normal" | "fast";
   with?: boolean;
 }

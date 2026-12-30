@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   OPEN_CANVAS,
+  byName,
   clickElement,
   focusBoard,
   listenForPicker,
@@ -201,7 +202,7 @@ test("an image becomes grouped editable shapes, and one undo gives it back", asy
     colours.some((hex) => near(rgb(hex), RED, 8)),
     `a region in the disc's red: ${colours.join(" ")}`,
   ).toBe(true);
-  expect((await selection(page)).sort()).toEqual(after.map((el) => el.id).sort());
+  expect((await selection(page)).sort(byName)).toEqual(after.map((el) => el.id).sort(byName));
   await expectColour(page, inDisc, RED, "the disc is still red where it was, painted by the trace");
   // And saved: the new shapes and the image's tombstone went to the server.
   await expect
@@ -390,7 +391,7 @@ test("a picture becomes drawn lines over its colour, with a count, a preview and
   await dialog.getByRole("button", { name: "Insert" }).click();
   await expect(dialog).toBeHidden();
   const after = (await sceneElements(page)) as Stroke[];
-  expect(after.map((el) => el.type).sort()).toEqual([
+  expect(after.map((el) => el.type).sort(byName)).toEqual([
     "freedraw",
     "freedraw",
     "freedraw",
@@ -400,7 +401,7 @@ test("a picture becomes drawn lines over its colour, with a count, a preview and
   const group = after[0]!.groupIds?.[0];
   expect(group, "one group").toBeTruthy();
   expect(after.every((el) => el.groupIds?.[0] === group)).toBe(true);
-  expect((await selection(page)).sort()).toEqual(after.map((el) => el.id).sort());
+  expect((await selection(page)).sort(byName)).toEqual(after.map((el) => el.id).sort(byName));
   // The colour is a filled shape with no line, directly under the ring drawn round it.
   const colour = after.findIndex((el) => el.type === "line");
   expect(after[colour]!.strokeColor).toBe("transparent");
@@ -425,6 +426,26 @@ test("a picture becomes drawn lines over its colour, with a count, a preview and
   await focusBoard(board);
   await page.keyboard.press("Control+z");
   expect((await sceneElements(page)).map((el) => el.type)).toEqual(["image"]);
+});
+
+test("on a dark board the dialog says that black lines will not show there", async ({ page }) => {
+  const dataUrl = await drawnPicture(page, { width: 480, height: 320 }, [
+    { from: [40, 40], to: [240, 40], width: 6 },
+    { from: [40, 80], to: [40, 280], width: 6 },
+  ]);
+  const box = { x: 520, y: 240, width: 480, height: 320 };
+  const board = await openBoard(page, "lines", { scene: [loosePicture(dataUrl, box)] });
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page
+    .getByRole("radiogroup", { name: "Theme" })
+    .getByRole("radio", { name: "Dark" })
+    .click();
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await clickElement(board, 0);
+  const { dialog } = await drawnLinesDialog(page, { x: box.x + 240, y: box.y + 160 });
+  await expect(
+    dialog.getByRole("list", { name: "What is not kept" }).getByRole("listitem"),
+  ).toHaveText(["This board is dark: black lines keep their colour, and do not show on it."]);
 });
 
 test("white chalk on a dark board comes back as its lines on its board", async ({ page }) => {

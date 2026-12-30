@@ -48,7 +48,10 @@ import {
   readSeconds,
   readSize,
   saysGoingNowhere,
+  putInScene,
   sceneNote,
+  IN_SCENE_WORDS,
+  IN_SCENE_WORDS_FR,
   sceneToPlay,
   seconds,
   shownMove,
@@ -460,5 +463,27 @@ describe("the scene it is in", () => {
       "It is in no scene yet. Put it in a frame: it enters, moves and acts when that scene is played.",
     );
     expect(sceneNote("mixed")).toBe("These are not all in one scene: each plays with its own.");
+  });
+
+  it("can be made for it, and what it was asked for stays selected", () => {
+    const calls: string[] = [];
+    const board = (made: string | null) => ({
+      getSelection: () => ["picture"],
+      wrapSelectionInFrame: () => {
+        calls.push("wrap");
+        return made;
+      },
+      select: (ids: string[]) => calls.push(`select ${ids.join()}`),
+    });
+    putInScene(board("frame-1"));
+    expect(calls).toEqual(["wrap", "select picture"]);
+    calls.length = 0;
+    putInScene(board(null));
+    expect(calls, "nothing was wrapped: nothing is selected again").toEqual(["wrap"]);
+  });
+
+  it("names its own button where it says how a scene comes to hold something", () => {
+    expect(IN_SCENE_WORDS.empty).toContain(IN_SCENE_WORDS.wrap);
+    expect(IN_SCENE_WORDS_FR.empty).toContain(IN_SCENE_WORDS_FR.wrap);
   });
 });

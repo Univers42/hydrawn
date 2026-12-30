@@ -42,6 +42,8 @@ declare global {
       exportJson(): string;
       /** Every frame as a scene, in milliseconds — `docs/reference/playback.md`. */
       scenePlan(): Array<{ frameId: string; drawMs: number; holdMs: number; transition: string }>;
+      /** A scene as an SVG that draws itself — `docs/reference/export.md`. */
+      exportSceneSvg(frameId: string, options: object): string;
       getTool(): string;
       getSelection(): string[];
       getGrid(): { enabled: boolean; size: number; step: number; snap: boolean };
@@ -950,3 +952,6 @@ export function rectangleElement(id: string, x = -400, y = -300): SceneElement {
     isDeleted: false,
   } as SceneElement;
 }
+
+/** Two ids or two words, in the order of the alphabet. */
+export const byName = (one: string, other: string): number => one.localeCompare(other);

@@ -142,17 +142,18 @@ two uses and one reader: [Drawn lines](#drawn-lines) puts it on the board, and
 It is read in the tracer's worker, by `engine/crates/draw-trace/src/plan` — std-only Rust,
 no new dependency — in these steps, each its own file:
 
-| step       | file       | what                                                                                                                                                                                                                                                                                                                                                                      |
-| ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ink        | `ink.rs`   | the paper is the commonest brightness; a dark one is a board and the picture is read turned over; a sheet in uneven light has its light evened out block by block; a mark is ink from **half way** to the darkest ink near it, so a soft edge is cut where the eye puts it; colour is what is off the paper and not dark; specks join the mark they lie in or are counted |
-| line, area | `thin.rs`  | an exact distance map says how wide everything is; what is wider than 2.2 times a typical line and a pixel is an **area**, the rest is **line** and is thinned to its middle (Zhang and Suen)                                                                                                                                                                             |
-| strokes    | `graph.rs` | the thinned lines as a graph: spurs no longer than the line is wide go, the short stub a thick crossing thins to is closed up, and at a meeting the two arms that run straightest on are one stroke through it                                                                                                                                                            |
-| widths     | `mod.rs`   | each point's width is measured **between pixels** on the picture's own soft edge, each end is moved to where a round end just reaches the end of the ink, and the stroke is thinned out keeping its place and its width                                                                                                                                                   |
-| areas      | `areas.rs` | the areas' colours (at most a handful, the picture's own) and their outlines, holes cut in; a patch with no middle — a band of an in-between colour along an area's edge, which is what a soft edge is once a small picture has been enlarged — joins the area beside it                                                                                                  |
-| order      | `order.rs` | marks that touch are one thing; things are taken as a page is read, each finished before the next, its colour before its lines; within a thing the pen goes to the nearest end next                                                                                                                                                                                       |
+| step       | file       | what                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ink        | `ink.rs`   | the paper is the commonest brightness; a dark one is a board and the picture is read turned over; a sheet in uneven light — a grainy one with a shadow across a corner too — has its light evened out block by block; the ripples a JPEG leaves round a strong mark are taken off; a mark is ink from **half way** to the darkest ink near it, so a soft edge is cut where the eye puts it; colour is what is off the paper and not dark; specks join the mark they lie in or are counted |
+| line, area | `thin.rs`  | an exact distance map says how wide everything is; what is wider than 2.2 times a typical line and a pixel is an **area**, the rest is **line** and is thinned to its middle (Zhang and Suen)                                                                                                                                                                                                                                                                                             |
+| strokes    | `graph.rs` | the thinned lines as a graph: spurs no longer than the line is wide go, the short stub a thick crossing thins to is closed up — every one of them, however many a line has — and at a meeting the two arms that run straightest on are one stroke through it                                                                                                                                                                                                                              |
+| widths     | `mod.rs`   | each point's width is measured **between pixels** on the picture's own soft edge, each end is moved to where a round end just reaches the end of the ink, and the stroke is thinned out keeping its place and its width                                                                                                                                                                                                                                                                   |
+| areas      | `areas.rs` | the areas' colours (at most a handful, the picture's own) and their outlines, holes cut in; a patch with no middle — a band of an in-between colour along an area's edge, which is what a soft edge is once a small picture has been enlarged — joins the area beside it                                                                                                                                                                                                                  |
+| order      | `order.rs` | marks that touch are one thing; things are taken as a page is read, each finished before the next, its lines and then its colours; within a thing the pen goes to the nearest end next, and what goes round others is drawn before them, and they before what is beside it                                                                                                                                                                                                                |
 
-- **A photograph is told apart** — no paper, or under 35% of it, or more strokes than a
-  drawing has — and its plan says so (`PlanStats.kind`): Draw scribbles it in, and Drawn
+- **A photograph is told apart** — no paper, or under 35% of it, more strokes than a
+  drawing has, or on white paper things that are shaded all over, as a product on a white
+  sheet is (`mod.rs` › `modelled`) — and its plan says so (`PlanStats.kind`): Draw scribbles it in, and Drawn
   lines says what it would be, a rough stencil of its darks
   (`a_photograph_is_told_apart_and_still_given_something`).
 - **What it is drawn on is kept beside the marks**, when that is not white paper: a dark
@@ -162,6 +163,13 @@ no new dependency — in these steps, each its own file:
   out. On such a ground what is see-through is no mark
   (`chalk_keeps_its_board_and_paper_is_no_ground`,
   `a_mark_on_a_see_through_tile_keeps_the_tile_and_its_clear_corners_are_no_marks`).
+- **The ripples of a JPEG are nobody's marks** (`ink.rs` › `clear_ringing`). A JPEG file
+  leaves faint squares and dots within sixteen pixels of a strong mark. How strong is
+  measured in each picture, on the paper just beside its strong marks, and what is weaker is
+  paper there; a pale wash or a pale line stands further out than that and stays. Fourteen
+  marks saved at any quality from 95 to 30 are fourteen lines; before, up to 236
+  (`plan.rs` › `the_ripples_a_jpeg_leaves_round_a_mark_are_nobodys_marks`,
+  `a_jpegs_pale_wash_and_pale_line_are_still_marks`).
 - **A line at 45 degrees keeps its length.** An even number of pixels wide, it thins to a
   staircase, and Zhang and Suen's rule eats a staircase from one end for as long as
   anything else is still being thinned. The board's own X came back with one arm 14 units
@@ -199,7 +207,11 @@ no new dependency — in these steps, each its own file:
 size the dials want). It shows **the count** (lines, colour areas, points: `4 lines · 1 colour area · …`),
 **the plan's own picture** as the preview, and, under _What is not kept_, what the plan
 could not turn into lines (`vectorize.ts` › `linesNotes`): marks too small to draw and how
-many, that a colour area is one flat colour, that the picture looks like a photograph.
+many — a mark away from any line, not the crumbs of a line's own soft edge, which lie
+within two pixels of its ink and used to be counted: 39 for a clean drawing that lost
+nothing (`draw-trace/src/plan/areas.rs` › `near_ink`) — that a colour area is one flat colour, that the picture looks like a photograph, and — on a
+dark board — that dark lines do not show there, since a stroke is the colour it is under
+both themes.
 The dials are out of reach and say why: the lines are read off the picture as they are.
 No lines at all, or more than the cap, and Insert is off with the reason
 (`linesBlocker`). Every word is in `LINES_WORDS` with `LINES_WORDS_FR` beside it.
@@ -233,7 +245,9 @@ and mirrored as a trace is.
 - **A line is a freehand stroke of one width**: every pressure 1, which is exactly
   `strokeWidth` from end to end (`drawing.md` › "A stroke carries its own width").
   - The board's pen has round ends. A line with flat ones (`stroke-linecap: butt`, what
-    nothing said means) stops half its width short, so its ink ends where it did.
+    nothing said means) stops half its width short, so its ink ends where it did. A dash
+    shorter than its line is wide — the ticks of a gauge — is a line **across**, as wide as
+    the dash is long (`svg_shapes.rs` › `with_flat_ends`).
   - Its corners are held by two points close beside each, and a stroke that carries its
     own width **is as wide going into a corner as along its runs**: its two sides meet as a
     mitre does, no further out than twice the half-width (`freehand.rs` › `sides`). Until
@@ -251,7 +265,8 @@ and mirrored as a trace is.
 - **Its groups are kept**, inside the one new group. A `<g>` that holds a single thing, or
   everything its own group holds, says nothing and is dropped — design programs wrap every
   file in two or three (`kept_groups`).
-- **What sticks out of the picture is cut off** at its edge, as the picture cuts it.
+- **What sticks out of the picture is cut off** at its edge, as the picture cuts it. A hair
+  past it — two thousandths of its width, which is a design program's rounding — is on it.
 - **The dialog** traces nothing for it. It shows the engine's own picture of what would be
   made (`ownShapes`), how many lines and filled shapes, and under _What is not kept_ each
   kind of thing that was not understood and how many (`vectorize.ts` › `ownNotes`). Every
@@ -331,7 +346,7 @@ detail", Line art → "less detail"; the engine has the last word on what only i
 | `not-an-image`    | no live image by that id                                                  |
 | `locked`          | the image is locked                                                       |
 | `held`            | a peer has it selected (`engine.setPeers`)                                |
-| `too-many-shapes` | more than `MAX_TRACE_SHAPES` (5,000) rings                                |
+| `too-many-shapes` | more than `MAX_TRACE_SHAPES` (5,000) things                               |
 | `malformed`       | lengths that do not add up, a non-finite number, a colour over `0xffffff` |
 | `empty`           | nothing left with an inside                                               |
 | `board-full`      | live − the image (unless kept) + new > `MAX_ELEMENTS_PER_BOARD` (20,000)  |
@@ -414,12 +429,19 @@ reported: it can paint before the SVG has decoded.
 | `engine/crates/draw-engine/tests/ci_draw_plan.rs`  | the plan kept on a picture, the uncovering, and `vectorize_to_lines`: strokes with their widths over filled shapes, the ground under them, turned and mirrored, every refusal                                    |
 | `apps/web/.../drawPlans.test.ts`                   | `planSize`, and the maker that reads the plans a scene needs: an SVG's own shapes first, its pixels when the engine says so                                                                                      |
 | `engine/crates/draw-engine/tests/ci_svg_shapes.rs` | path data, the way a pen goes through an SVG's shapes, and what they are on the board                                                                                                                            |
+| `e2e/drawItIn.spec.ts`                             | both ways to lines and on to a film, by hand: brought in, vectorized, drawn by a hand, played, exported twice                                                                                                    |
 | `e2e/svgPicture.spec.ts`                           | an SVG drawn in, read safely, turned into its own shapes; a scene as an SVG that draws itself                                                                                                                    |
 
 ## Known limits
 
+- **Drawn lines: a JPEG worse than quality 30, enlarged to be read**, still has some of its
+  ripples read as marks: fourteen lines came back as nineteen at 30 and twenty-three at 15.
 - **Its own shapes: an outer corner sharper than sixty degrees is cut short**, and every
   corner is a mitre, whatever `stroke-linejoin` said.
+- **Its own shapes: of a see-through picture, what lies on something shows it.** A picture
+  at half strength is faded as one; the things it becomes are each half strength, as every
+  thing on the board is, so where two lie on each other both are seen — the edge of a
+  colour under a line too thin to hold it, three quarters of a unit at most, too.
 - **Its own shapes: sub-paths that cross each other** are taken as standing apart or one
   inside the other. A self-crossing star filled even-odd keeps its middle.
 - **Its own shapes: a line widened unevenly** — a group stretched one way — is of one width,

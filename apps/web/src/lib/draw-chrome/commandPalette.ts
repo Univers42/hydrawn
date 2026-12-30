@@ -19,7 +19,13 @@ import {
   VERTICAL_ALIGNS,
 } from "./inspector.ts";
 import { FONT_CHOICES } from "./fonts.ts";
-import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
+import {
+  AI_LABEL,
+  SCENES_LABEL,
+  WRAP_FRAME_LABEL,
+  vectorizeAction,
+  type MenuElementInfo,
+} from "./menu.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
@@ -167,7 +173,7 @@ export interface PresetSummary {
  *  (`menuElementFromSelection`) already read it — the palette asks nothing of its own. */
 export interface PaletteSelection {
   can: ShapeActions;
-  element: Pick<MenuElementInfo, "locked" | "multi" | "grouped" | "vectorizeId">;
+  element: Pick<MenuElementInfo, "locked" | "multi" | "grouped" | "vectorizeId" | "wrapFrame">;
   /** Tab's shape switch has something to switch. */
   switchable: boolean;
 }
@@ -252,6 +258,13 @@ function elementCommands(host: PaletteHost, { can, element, switchable }: Palett
       shortcut: shortcutFor("editor.ungroup"),
       when: element.grouped,
       run: engineRun(host, (e) => e.ungroupSelection()),
+    },
+    {
+      id: "element:wrapInFrame",
+      label: WRAP_FRAME_LABEL,
+      keywords: ["frame", "scene"],
+      when: element.wrapFrame,
+      run: engineRun(host, (e) => e.wrapSelectionInFrame()),
     },
     {
       id: "element:cut",

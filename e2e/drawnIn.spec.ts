@@ -425,7 +425,9 @@ test("the Order row says which of a picture's lines is drawn first, and is not t
     .getByRole("button", { name: "Draw" })
     .click();
   await order.getByRole("button", { name: "As it comes" }).click();
-  expect(await stored(), "as it comes is what nothing said means").toBeUndefined();
+  expect(await stored(), "as it comes is what nothing said means; Draw was chosen").toEqual({
+    kind: "draw",
+  });
 });
 
 test("a picture told to be drawn after it was brought in has its plan read then, and the panel says so", async ({

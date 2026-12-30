@@ -89,6 +89,11 @@ describe("what the guides say of a drawing that moves", () => {
     '"step"',
     // What a video is seen drawn with.
     '"pen"',
+    '"right"',
+    // The order a picture is drawn in, and the field of its own that is not an AI's.
+    '"order"',
+    '"across"',
+    "drawPlan",
   ];
 
   for (const [name, guide] of [
@@ -109,7 +114,7 @@ describe("what the guides say of a drawing that moves", () => {
 
     it(`${name} shows a two-piece arm as a document the board places with nothing lost`, async () => {
       const shown = documents(guide);
-      expect(shown.length, "two whole documents: an arm, and a walk").toBe(2);
+      expect(shown.length, "three whole documents: an arm, a walk and a cut-out title").toBe(3);
       const reply = readAiReply(shown[0]!);
       expect(reply.kind).toBe("scene");
       const elements = await replyElements(reply, { mermaid: async () => [] });
@@ -188,7 +193,50 @@ describe("what the guides say of a drawing that moves", () => {
     });
   }
 
-  it("is the same two documents in both guides", () => {
+  for (const [name, guide] of [
+    ["static/ai-guide.md", GUIDE],
+    ["packages/ai-link/src/guide.ts", LINK_GUIDE],
+  ] as const) {
+    it(`${name} shows a title on a beat and a hand that draws, with nothing lost`, async () => {
+      const shown = documents(guide)[2]!;
+      const reply = readAiReply(shown);
+      expect(reply.kind).toBe("scene");
+      const elements = await replyElements(reply, { mermaid: async () => [] });
+      const file = JSON.parse(shown) as { elements: unknown[] };
+      expect(osidrawFileSchema.parse(file).elements).toEqual(file.elements);
+      expect(elements).toEqual(file.elements);
+
+      const [beat, drawn] = elements.filter((element) => element.type === "frame");
+      expect(beat!.scene).toMatchObject({ step: 3, enter: "cut" });
+      // One film, one hand: said on every frame, or the panel shows one thing and an
+      // edit of it writes another.
+      expect([beat!.scene!.pen, drawn!.scene!.pen]).toEqual(["right", "right"]);
+      // In pieces is said on the first of a group, and there is a group for it to be of.
+      const first = elements.find((element) => element.enter?.kind === "pieces")!;
+      const hut = elements.filter((el) => el.groupIds?.[0] === first.groupIds![0]);
+      expect(hut[0], "the group's first element").toBe(first);
+      expect(hut.length).toBeGreaterThan(2);
+      expect(elements.some((el) => el.enter?.kind === "wipe")).toBe(true);
+      expect(elements.some((el) => el.leave?.stay !== undefined)).toBe(true);
+      // What the hand draws is drawn in, and as wide as it was pressed.
+      const strokes = elements.filter((element) => element.frameId === drawn!.id);
+      for (const stroke of strokes) {
+        expect(stroke.enter, "drawn, as nothing said means").toBeUndefined();
+        expect(stroke.pressures, stroke.id).toHaveLength(stroke.points!.length);
+      }
+      expect(new Set(strokes[0]!.pressures).size, "a brush").toBeGreaterThan(3);
+      expect(new Set(strokes[1]!.pressures).size, "a marker").toBe(1);
+      // And everything of a scene lies inside its frame, or the frame would not hold it.
+      for (const el of elements.filter((el) => el.type !== "frame")) {
+        const frame = elements.find((candidate) => candidate.id === el.frameId)!;
+        expect(el.x, el.id).toBeGreaterThan(frame.x);
+        expect(el.x + el.width, el.id).toBeLessThan(frame.x + frame.width);
+        expect(el.y + el.height, el.id).toBeLessThan(frame.y + frame.height);
+      }
+    });
+  }
+
+  it("is the same documents in both guides", () => {
     const [ours, theirs] = [documents(GUIDE), documents(LINK_GUIDE)];
     expect(theirs.length).toBe(ours.length);
     for (const [index, document] of ours.entries()) {

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
@@ -8,6 +7,7 @@ import {
   sceneElements,
   type SceneElement,
 } from "./board.ts";
+import { exportedVideo, inspector } from "./exports.ts";
 import { regionMarks, showAt } from "./pictures.ts";
 import { canvasPicture, compared, fileAt, openSvgFile, pngUrl } from "./svgPictures.ts";
 
@@ -60,7 +60,6 @@ async function inkIn(page: Page, region: Box): Promise<number> {
   return all - paper;
 }
 
-const inspector = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
 const drawMs = (page: Page) => page.evaluate(() => window.__drawEngine!.scenePlan()[0]!.drawMs);
 
 /** How far to the right the red ink goes on the canvas, in CSS pixels of the page, in a band. */
@@ -243,13 +242,7 @@ test("an exported video has the hand in it while it draws, and not in its first 
   page,
 }) => {
   await openBoard(page, "hand", { scene: scene("right") });
-  await page.getByRole("button", { name: "Board panel", exact: true }).click();
-  await inspector(page).getByRole("button", { name: "Export as GIF" }).click();
-  const takes = inspector(page).getByRole("list", { name: "Recordings" });
-  await expect(takes.getByRole("listitem")).toHaveCount(1, { timeout: 60_000 });
-  const downloading = page.waitForEvent("download");
-  await takes.getByRole("button", { name: /^Download / }).click();
-  const bytes = readFileSync(await (await downloading).path());
+  const bytes = await exportedVideo(page, "GIF");
   // What is under the line in each picture, through the browser's own decoder: an arm.
   const under = await page.evaluate(async (base64) => {
     const raw = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));

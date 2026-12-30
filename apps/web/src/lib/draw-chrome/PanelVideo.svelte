@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import { formatBytes, formatElapsed, type RecordingFormat } from "../recording/recorder.ts";
@@ -19,6 +20,7 @@
     onMicrophone,
     onDownload,
     onRemove,
+    onSeen = () => {},
     onRecordVideo,
     exportFormats = [],
     onExport = () => {},
@@ -29,6 +31,8 @@
     onMicrophone: (on: boolean) => void;
     onDownload: (id: string) => void;
     onRemove: (id: string) => void;
+    /** The take just kept has been brought into view. */
+    onSeen?: () => void;
     /**
      * Plays the board scene by scene and records it, stopping when the last scene has
      * been held. Unset on a board with no scenes: there is nothing to play.
@@ -48,6 +52,25 @@
     recording.formats.map((format) => ({ label: FORMAT_LABEL[format], value: format })),
   );
   const used = $derived(totalBytes(recording.recordings));
+
+  /**
+   * The video just made, brought into view: an export ends with the panel back at its
+   * top, and its file was in a list a screen further down with nothing to say so.
+   */
+  let unkept = $state<HTMLElement>();
+  let takes = $state<HTMLElement>();
+  $effect(() => {
+    if (recording.fresh === null) return;
+    // Newest first: the one just kept is the first of the list.
+    const made = recording.fresh === UNSAVED ? unkept : takes?.firstElementChild;
+    if (!made) return;
+    // Once the panel is whole: as it opens it takes the focus on its first scene
+    // (`DrawInspector.svelte` › `boardFocus`), and the browser scrolls back up to that.
+    void tick().then(() => {
+      made.scrollIntoView({ block: "nearest" });
+      onSeen();
+    });
+  });
 
   const recordLabel = $derived.by(() => {
     if (recording.status === "starting") return "Starting…";
@@ -140,7 +163,7 @@
 </p>
 
 {#if recording.unsaved}
-  <div class="take unsaved">
+  <div class="take unsaved" bind:this={unkept}>
     <div class="about">
       <span class="name" title={recording.unsaved.name}>{recording.unsaved.name}</span>
       <span class="meta"
@@ -165,7 +188,7 @@
 {/if}
 
 {#if recording.recordings.length > 0}
-  <ul class="takes" aria-label="Recordings">
+  <ul class="takes" aria-label="Recordings" bind:this={takes}>
     {#each recording.recordings as take (take.id)}
       <li class="take">
         <div class="about">

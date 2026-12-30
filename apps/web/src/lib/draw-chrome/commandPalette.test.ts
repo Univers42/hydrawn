@@ -304,7 +304,14 @@ describe("buildCommands", () => {
     });
     return {
       can,
-      element: { locked: false, multi: true, grouped: false, vectorizeId: null, ...element },
+      element: {
+        locked: false,
+        multi: true,
+        grouped: false,
+        vectorizeId: null,
+        wrapFrame: true,
+        ...element,
+      },
       switchable: true,
     };
   }
@@ -458,6 +465,13 @@ describe("buildCommands", () => {
     const group = labels(selected([], { grouped: true, locked: true }));
     expect(group).toEqual(expect.arrayContaining(["Ungroup selection", "Unlock"]));
     expect(group).not.toContain("Group selection");
+  });
+
+  it("wraps the selection in a frame, but not a frame in another", () => {
+    const h = host({ selection: selected() });
+    expect(engineCalls(h, "element:wrapInFrame")).toEqual([["wrapSelectionInFrame"]]);
+    const onFrame = host({ selection: selected([], { wrapFrame: false }) });
+    expect(buildCommands(onFrame).map((c) => c.id)).not.toContain("element:wrapInFrame");
   });
 
   it("offers a style row only where the panel shows it, applied as the panel applies it", () => {

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { isSvg, lengths, pointsAt, svgText } from "./svgShapes.ts";
+import {
+  Cost,
+  isSvg,
+  lengths,
+  plainColour,
+  pointsAt,
+  svgText,
+  TooMuchToRead,
+} from "./svgShapes.ts";
 
 /**
  * The parts of reading an SVG that need no browser: what is one, its text, and the two
@@ -38,5 +46,25 @@ describe("pointsAt", () => {
     expect(pointsAt('url("about:srcdoc#sky")')).toBe("sky");
     expect(pointsAt("rgb(0, 0, 0)")).toBeNull();
     expect(pointsAt("none")).toBeNull();
+  });
+});
+
+describe("plainColour", () => {
+  it("is a colour the engine reads, and not one in another colour space", () => {
+    for (const plain of ["rgb(1, 2, 3)", "rgba(1, 2, 3, 0.5)", "#fff", "#1e1e1e80"]) {
+      expect(plainColour(plain), plain).toBe(true);
+    }
+    for (const other of ["oklch(0.7 0.2 30)", "color(srgb 1 0 0)", "red", ""]) {
+      expect(plainColour(other), other).toBe(false);
+    }
+  });
+});
+
+describe("Cost", () => {
+  it("stops a reading once it has cost too much, and not at the most it may", () => {
+    const cost = new Cost(10);
+    cost.add(4);
+    cost.add(6);
+    expect(() => cost.add(1)).toThrow(TooMuchToRead);
   });
 });

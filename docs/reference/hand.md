@@ -41,8 +41,11 @@ and nothing else, so a seek, a pause and an export show the same hand.
 
 - **The way is read off the lines the painter cuts** (`render/hand.rs`): a stroke's points,
   an outline by the length a part of it is taken by, a picture's plan, the width of the
-  letters so far. On a line drawn in its own time the tip is on the visible end of it —
-  held to a hundredth of a unit on a stroke, a unit round a shape (`ci_hand.rs`).
+  letters so far. On a line drawn in its own time the tip is on the visible end of it:
+  within half a pixel, the scene filling 1920 by 1080, on the largest shapes there are and
+  anywhere along a stroke, a curve or a plan (`ci_hand.rs` ›
+  `it_is_within_half_a_pixel_of_the_line_on_the_largest_shapes_there_are`). The way is cut
+  as finely as each curve bends (`reveal.rs` › `along`), not into so many pieces.
 - **A colour, a scribble, a scratch**: at the end of each row, where a row takes 110 ms or
   more. Quicker than that and an arm would shake: it crosses as often as it can be seen to,
   level with the front of what is laid.
@@ -60,7 +63,10 @@ and nothing else, so a seek, a pause and an export show the same hand.
 - **A drawing of many short strokes** has it hurry: under 120 ms a stroke, its place is
   evened out over up to 60 ms to each side, so it is among the lines and never in two places
   in two pictures. The nib is then near the end of the line and not on it.
-- In a stepped scene it moves a step at a time, with the rest.
+- In a stepped scene it moves a step at a time, with the rest, and is on the end of what
+  the step shows: a step's worth is there at its turn, and the hand with it
+  (`in_a_stepped_scene_the_tip_is_on_the_end_of_the_line_at_every_step`). A thing that a
+  long step has whole at once is seen just drawn, the hand at the end of it.
 
 ## The time it takes
 
@@ -95,7 +101,8 @@ is nobody's in particular; on a dark sheet it is a dark one with light ink.
 - **How large** is a share of the scene as it fills the picture (`hand_scale`): the marker
   is a little under a third of the scene's shorter side. So it is the same size at any zoom
   and at any depth, the same share of a phone and of a film, and on a phone held upright it
-  is a hand for the strip the scene is and not for the screen.
+  is a hand for the strip the scene is and not for the screen. A scene played where it lies
+  on the board, smaller than the screen, has a hand for the size it is seen at.
 - **How it is turned**: about its tip, so that its arm comes from an elbow that stays where
   it is under the picture (`placed_hand`), up to 17 degrees to either side. The arm
   is drawn long enough to run off the picture from any corner of it.
@@ -108,14 +115,21 @@ is nobody's in particular; on a dark sheet it is a dark one with light ink.
   below and to the left. So a left hand writing hides its last few letters until it moves on,
   as a left hand does.
 - **On a busy picture it leaps.** A hundred lines in three seconds are thirty places a
-  second. Slow, or fewer lines, reads better.
+  second, and twenty-five lines already cross half the scene between two of them. Slow, or
+  fewer lines, reads better. How long a picture may take with a hand (3.6 s) is the number
+  that decides it.
+- **Over a picture's colours the marker is black.** A plan holds where the picture's marks
+  are and not what colour they are, so the ink on the nib is the plain one; on drawn lines,
+  shapes and text it is the thing's own.
 - **A letter is not written, it appears**: the pen is under it as it does. Letters with
   strokes of their own are a later thing (roadmap W2-05).
 - **A text that runs right to left** is followed as if it ran left to right.
 - **A line that has begun to bend while it is still being drawn** is followed where it was
   drawn; one carried by what it is pinned to is followed where it is.
 - One hand for the film, one look of it, no skin tones and no second pen.
-- In the SVG file the hand's place is written every 20 ms and is straight between.
+- In the SVG file the hand's place is written every 20 ms, and between two of those
+  wherever a straight line would leave the way by more than half a pixel: a corner is gone
+  right into (`scene_svg.rs` › `hand_moments`).
 
 ## Tests
 
@@ -128,6 +142,8 @@ is nobody's in particular; on a dark sheet it is a dark one with light ink.
 - `e2e/hand.spec.ts` — read off the canvas: the ink's end and the arm under it, nothing at
   rest and nothing after; the same size at 100 times the zoom; the row; the SVG file; a GIF
   exported from the panel, picture by picture.
+- `e2e/drawItIn.spec.ts` — the hand over a picture part drawn, on the board, in the SVG file
+  and in the WebM, everything pressed and nothing called.
 - `e2e/mobile.spec.ts`, `e2e/tablet.spec.ts` — the row by a tap.
 - `packages/contract/tests/element.test.ts`, `apps/web/…/inspector.test.ts` — the field, the
   words and the French beside them.
