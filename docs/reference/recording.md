@@ -82,7 +82,10 @@ upgrade of the one every open board holds.
 - Deleting a drawing in the gallery deletes its recordings.
 - A take the browser has no room for is **not lost**: it stays in memory, named, with a
   Download button and a notice, until it is downloaded or discarded.
-- Leaving the board mid-take ends the take and keeps it.
+- Leaving the board mid-take ends the take and keeps it. So does the tab finding out that it
+  is older than the site (`docs/collaboration.md`), because Stop goes out of reach with the
+  rest of the board: Reload waits until the take is kept, and one the browser has no room for
+  is offered for download beside it. A show is left to end, and its recording with it.
 
 ## Known limits
 

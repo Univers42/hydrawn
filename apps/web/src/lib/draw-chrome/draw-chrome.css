@@ -200,6 +200,19 @@
 }
 
 /*
+  A tab older than the site (`board/Board.svelte` › `stopEditing`): the bars are out of
+  reach with the board, and look it. What is on a panel and not the panel, or the drawing
+  shows through it. The drawing itself, and who else is on it, stay as they are.
+*/
+.draw-chrome.stopped > :is(.draw-header, .github),
+.draw-chrome.stopped > :is(.draw-panel, .mobile-dock, .collab-profile) > *,
+/* `display: contents`, which has no opacity of its own to take. */
+.draw-chrome.stopped > .draw-panel > .zoom-actions > * {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+/*
   A dialog on a phone: it never grows past the screen.
 
   The desktop's dialogs are sized for a desktop's screen and grow with their content —

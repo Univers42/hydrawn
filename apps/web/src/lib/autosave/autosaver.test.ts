@@ -260,6 +260,57 @@ describe("SceneAutosaver", () => {
     await flushed;
   });
 
+  it("finish() goes on trying after a failure, until what was noted has landed", async () => {
+    let scene = [el("a")];
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("the API is restarting"))
+      .mockRejectedValueOnce(new Error("still"))
+      .mockResolvedValue(undefined);
+    const statuses: AutosaveStatus[] = [];
+    const saver = new SceneAutosaver({
+      readScene: () => scene,
+      send,
+      onStatus: (status) => statuses.push(status),
+      now: () => 0,
+      nonce: () => 1,
+    });
+    saver.notify();
+    await saver.finish();
+    expect(send, "at once, and settled by its answer").toHaveBeenCalledTimes(1);
+    expect(statuses.at(-1)).toBe("error");
+
+    // Nothing more is taken: what a page that stopped editing is shown is not its own.
+    scene = [el("a"), el("theirs")];
+    saver.notify();
+    expect(statuses.at(-1)).toBe("error");
+    scene = [el("a")];
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls[2]?.[0].elements.map((e: StampedElement) => e.id)).toEqual(["a"]);
+    expect(statuses.at(-1)).toBe("idle");
+  });
+
+  it("finish() asks once when the answer is final, and dispose() still ends the tries", async () => {
+    const refusing = vi.fn().mockRejectedValue(new Error("no"));
+    const refused = new SceneAutosaver({
+      readScene: () => [el("a")],
+      send: refusing,
+      classify: () => "refused",
+    });
+    await refused.finish();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(refusing).toHaveBeenCalledTimes(1);
+
+    const failing = vi.fn().mockRejectedValue(new Error("down"));
+    const left = new SceneAutosaver({ readScene: () => [el("a")], send: failing });
+    await left.finish();
+    left.dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
   it("sends nothing noted after dispose()", async () => {
     let scene = [el("a")];
     const send = vi.fn().mockResolvedValue(undefined);

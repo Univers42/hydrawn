@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FORMAT } from "@drawnosaurus/contract";
 import {
   authFrame,
   boardLiveTopic,
@@ -251,6 +252,7 @@ describe("realtimeClient", () => {
       type: "patch",
       clientId: "peer_456",
       patch: dummyPatch as never,
+      format: FORMAT,
     });
 
     expect(receivedPatch).toEqual(dummyPatch);
@@ -537,7 +539,12 @@ describe("realtimeClient holds and gestures", () => {
       color: "#e03131",
       claims: { A: 5 },
     });
-    channel.handleMessage({ type: "preview", clientId: "ana", elements: [el("A")] });
+    channel.handleMessage({
+      type: "preview",
+      clientId: "ana",
+      elements: [el("A")],
+      format: FORMAT,
+    });
     channel.handleMessage({ type: "preview-end", clientId: "ana" });
     expect(states).toEqual([
       [{ claims: { A: 5 }, preview: undefined }],
@@ -592,7 +599,12 @@ describe("realtimeClient holds and gestures", () => {
       color: "#e03131",
       claims: { A: 1 },
     });
-    channel.handleMessage({ type: "preview", clientId: "ana", elements: [el("A")] });
+    channel.handleMessage({
+      type: "preview",
+      clientId: "ana",
+      elements: [el("A")],
+      format: FORMAT,
+    });
     expect(peers.map(({ name, x, claims }) => ({ name, x, claims }))).toEqual([
       { name: "Ana", x: 40, claims: { A: 1 } },
     ]);
@@ -947,12 +959,14 @@ describe("realtimeClient keeping everyone up to date", () => {
       clientId: "ana",
       to: "someone else",
       elements: [el("x")],
+      format: FORMAT,
     });
     channel.handleMessage({
       type: "sync",
       clientId: "ana",
       to: channel.profile.clientId,
       elements: [el("b")],
+      format: FORMAT,
     });
     expect(received, "only what was sent to it").toEqual([[el("b")]]);
     channel.disconnect();
@@ -989,6 +1003,7 @@ describe("realtimeClient keeping everyone up to date", () => {
       to: "ana",
       elements: [el("a", 3)],
       have: { a: [3, 3] },
+      format: FORMAT,
     });
     channel.disconnect();
   });
@@ -1008,6 +1023,7 @@ describe("realtimeClient keeping everyone up to date", () => {
       to: channel.profile.clientId,
       elements: [],
       have: {},
+      format: FORMAT,
     });
     await tick();
 
@@ -1048,13 +1064,15 @@ describe("realtimeClient keeping everyone up to date", () => {
 
     channel.sendStored("ana");
     await tick();
-    channel.handleMessage({ type: "stored", clientId: "ben", to: "someone else" });
-    channel.handleMessage({ type: "stored", clientId: "ben", to: channel.profile.clientId });
+    const said = { type: "stored", clientId: "ben", format: FORMAT } as const;
+    channel.handleMessage({ ...said, to: "someone else" });
+    channel.handleMessage({ ...said, to: channel.profile.clientId });
 
     expect(socket.messages().find((msg) => msg.type === "stored")).toEqual({
       type: "stored",
       clientId: channel.profile.clientId,
       to: "ana",
+      format: FORMAT,
     });
     expect(told).toEqual(["ben"]);
     channel.disconnect();

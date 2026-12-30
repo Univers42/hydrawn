@@ -24,6 +24,12 @@ export interface BoardFields {
   ownerId: string;
   /** `.osidraw` envelope version, not the element stamp. */
   schemaVersion: number;
+  /**
+   * The highest `FORMAT` a save of the board has carried; a save below it is refused
+   * (`BoardRepository`). Absent until a build that sends one saves it, reading as
+   * `FORMAT_BEFORE_THE_GATE`.
+   */
+  format?: number;
   elements: StoredElement[];
   bounds: WorldBounds | null;
   elementCount: number;

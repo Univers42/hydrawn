@@ -41,6 +41,20 @@ export const boardTooLarge = (): ApiError =>
     "the board would exceed the 16MB a board can hold; images are stored inside it",
   );
 
+/**
+ * A save from a build of the web app older than the last one that saved the board: it
+ * would write elements back without the fields it does not know (`FORMAT`, the contract).
+ *
+ * 422, not 409: the web app retries a 409, and a tab from before this rule has no other way
+ * to learn that the answer is final. It reads 422 as refused, says "Not saved", and stops.
+ */
+export const olderApp = (): ApiError =>
+  new ApiError(
+    422,
+    "older_app",
+    "this board was saved by a newer version of the app; reload the page to edit it",
+  );
+
 export const preconditionRequired = (message: string): ApiError =>
   new ApiError(428, "precondition_required", message);
 

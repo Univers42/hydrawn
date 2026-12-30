@@ -60,11 +60,20 @@ She is told each time, because the bucket guessed:
 | a gap over 6 units was closed                      | "Closed a gap to fill here. Undo if that is not what you meant." |
 | a gap up to twice as wide is there; nothing paints | "This area is open. Close the gap."                              |
 
+Paint that was laid zoomed out, where wider gaps are closed, is still that paint at 100 %:
+when lines do not close the region under the click, the paint under it is recoloured if
+nothing has parted it since (`engine/bucket.rs` › `paint_still_whole`, 2026-12-30). While
+lines do close the region, they decide, and the paint counts for nothing.
+
 The words, English and French, are in `apps/web/src/lib/draw-chrome/notices.ts`. Until there
 is a language switch the English is shown.
 
 ### What it gets wrong
 
+- **A gap more than twice the widest one closed is not noticed** (over 48 units at 100 %, over
+  128 zoomed far out). The click then reads as one on the paper round the shape: on the board
+  nothing is painted and nothing said; inside a scene that is not full **the whole scene is
+  filled**, without a word. Undo takes it back.
 - Among many loose marks close together (dense grass, hatching), a click on the paper
   between them can close a small pocket nobody meant. The notice says to undo.
 - Where a short mark stands in the gap, the outline may go round by the mark.

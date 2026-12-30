@@ -124,6 +124,39 @@ It also sends plaintext `welcome` / `gone` naming its own sockets, so what someo
 go the moment their page goes. Client ids are per page and never stored — a duplicated tab
 copies `sessionStorage`. Pictures go to each side once (`docs/reference/images.md`).
 
+## Two builds of the app: the reload gate
+
+An older build strips every field it does not know and saves the element back without it,
+under a newer stamp, which wins the merge. So builds are counted — `FORMAT`, in
+`packages/contract/src/limits.ts` — and where two meet, the older gives way.
+
+**A release that adds a field to `element.ts`, or a word one may hold, raises `FORMAT` by
+one**, and `packages/contract/tests/format.test.ts` is red until it has. **Never lower it, a
+revert included**: the API refuses every save below a board's number, and no reload brings an
+older build nearer to it. Take back the feature and keep the number.
+
+| where two builds meet | what happens                                                                                                                                                                                                                                                                                     | in                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| a tab and the site    | the build writes `format.json` beside the app; the tab reads it on focus, when the network is back, and every five minutes it can be seen. No answer, or anything but a number — the public site answers a missing file with its page and a 200 — changes nothing                                | `apps/web/vite.config.ts` › `siteFormat`, `apps/web/src/lib/reloadGate.ts` |
+| two people in a room  | `join`, `presence`, `patch`, `sync`, `preview` and `stored` carry the number, inside the seal: the relay cannot read it and needs no change. A tab does not take the last four from an older peer, and says so once; a higher number on any of the six closes the gate                           | `realtime/realtimeClient.ts` › `NUMBERED`, `NEEDS_OUR_BUILD`               |
+| a save and its board  | `PATCH …/elements` and `PUT` carry `format`; the board keeps the highest, and a lower one is a 422 `older_app` with nothing written. 422 and not 409, because a tab from before the rule reads it as final ("Not saved — refused by the server") where it would retry a 409 every thirty seconds | `apps/api/src/boards/repository.ts` › `formatAfter`                        |
+
+A build that says no number is taken for one at `FORMAT_BEFORE_THE_GATE`, which is 1, in a room
+and on a save alike: the release that brought the number added no field, so such a tab loses
+nothing until `FORMAT` is 2, and is refused from then on.
+
+There was no view-only state to reuse: `readOnly` never writes but still edits, and Present
+takes the screen. So a tab that is behind has its board `inert` (`board/Board.svelte` ›
+`stopEditing`): one attribute stops the pointer, the keys, the focus and paste, where a flag
+would have had to reach every way of editing. The last save goes out there and is retried until
+it lands or is refused (`SceneAutosaver.finish`), a recording is ended and kept
+(`RecordingSession.finish`), and what a newer peer sends is still shown and never stored.
+
+The public build's store (`store/browser.ts`) keeps no number and refuses nothing, and
+neither does the online copy: the only guard there is the tab's own. The osionos build reads
+its own `format.json`, but its saves go to a bridge that knows of no number, and a board
+mounted by `packages/board` has no gate at all: which version it runs is its host's business.
+
 ## Web app shape
 
 `apps/web/src/lib/draw-chrome/` is the editor chrome. `DrawSurface.svelte` is the

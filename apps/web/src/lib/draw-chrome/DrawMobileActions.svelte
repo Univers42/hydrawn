@@ -122,8 +122,14 @@
   const strokeRow = $derived(colorRow("stroke", summary.strokeDomain, themeMode));
   const fillRow = $derived(colorRow("background", summary.backgroundDomain, themeMode));
 
-  /** The next shape's look, when nothing is selected: the engine's own next style. */
-  const nextStyle = $derived(engine?.getNextStyle() ?? null);
+  /**
+   * The next shape's look, when nothing is selected: the engine's own next style. Read again
+   * with every new `summary`: the engine is the same object after a colour is applied.
+   */
+  const nextStyle = $derived.by(() => {
+    void summary;
+    return engine?.getNextStyle() ?? null;
+  });
   const strokeValue = $derived(
     summary.count > 0 ? summary.strokeColor : (nextStyle?.strokeColor ?? null),
   );
@@ -220,9 +226,9 @@
           open={openPicker === "stroke"}
           customColors={customColors("stroke")}
           onToggle={(isOpen) => (openPicker = isOpen ? "stroke" : null)}
-          onPick={(color) => {
+          onPick={(color, typed) => {
             onApply({ strokeColor: color });
-            openPicker = null;
+            if (!typed) openPicker = null;
           }}
           compact
         />
@@ -238,9 +244,9 @@
           open={openPicker === "background"}
           customColors={customColors("background")}
           onToggle={(isOpen) => (openPicker = isOpen ? "background" : null)}
-          onPick={(color) => {
+          onPick={(color, typed) => {
             onApply({ backgroundColor: color });
-            openPicker = null;
+            if (!typed) openPicker = null;
           }}
           compact
         />

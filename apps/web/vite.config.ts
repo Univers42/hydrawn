@@ -2,6 +2,7 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
+import { FORMAT } from "@drawnosaurus/contract";
 import { storeDevMiddleware } from "@drawnosaurus/store/devMiddleware";
 
 /**
@@ -86,11 +87,39 @@ function storeDev(): Plugin {
   };
 }
 
+/**
+ * `format.json`: the number of the build the site serves, beside the app, for a tab opened
+ * from an earlier one to find that it is behind (`src/lib/reloadGate.ts`). Written from the
+ * constant the app itself is built with, so the two cannot disagree. The dev server answers
+ * it too, where there is no built file.
+ */
+function siteFormat(): Plugin {
+  const body = `${JSON.stringify({ format: FORMAT })}\n`;
+  let server = false;
+  return {
+    name: "hydrawn-format",
+    configResolved(config) {
+      server = Boolean(config.build.ssr);
+    },
+    configureServer({ middlewares }) {
+      middlewares.use("/format.json", (_request, response) => {
+        response.setHeader("content-type", "application/json");
+        response.setHeader("cache-control", "no-store");
+        response.end(body);
+      });
+    },
+    generateBundle() {
+      // SvelteKit builds the app twice; only the client's files are served.
+      if (!server) this.emitFile({ type: "asset", fileName: "format.json", source: body });
+    },
+  };
+}
+
 export default defineConfig({
   // Folded in, so `BROWSER_MODE` (lib/mode.ts) is a constant and the minifier drops the
   // branch that does not apply.
   define: { "import.meta.env.VITE_HYDRAWN_MODE": JSON.stringify(mode), ...hostOrigins() },
-  plugins: [sveltekit(), storeDev()],
+  plugins: [sveltekit(), storeDev(), siteFormat()],
   server: {
     fs: { allow: [engineSrc, enginePkg] },
     watch: usePolling ? { usePolling: true, interval: 300 } : undefined,

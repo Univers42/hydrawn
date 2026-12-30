@@ -93,6 +93,10 @@ before its click — no row of any sheet wrote anything on a phone
 (`e2e/mobile.spec.ts` › "the Animate sheet's rows write what they say…", which fails on its
 first tap without it).
 
+**DESIGN** — a colour picked shuts its picker, on a phone and a tablet; one being typed does
+not. `ffc` is a colour on the way to `ffc9c9`, and the picker shut at the third character
+(`InspectorColorPicker.svelte` › `onPick`, its `typed`). A press outside shuts it.
+
 **DESIGN** — one deliberate narrowing: the text rows are coalesced into one popover rather
 than two. The oracle coalesces rows for the same reason (two 32px buttons for one
 selection's typing is a row of near-identical squares), and every text property stays

@@ -3,7 +3,9 @@ import { worldBoundsSchema } from "./bounds.ts";
 import { drawElementSchema } from "./element.ts";
 import {
   DEFAULT_PAGE_SIZE,
+  FORMAT_BEFORE_THE_GATE,
   MAX_ELEMENTS_PER_BOARD,
+  MAX_FORMAT,
   MAX_ID_LENGTH,
   MAX_PAGE_SIZE,
   MAX_TITLE_LENGTH,
@@ -29,9 +31,13 @@ export const createBoardSchema = z.object({
   title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
 });
 
+/** The build a save comes from (`FORMAT`, `limits.ts`); absent, one from before the number. */
+const formatSchema = z.number().int().min(FORMAT_BEFORE_THE_GATE).max(MAX_FORMAT).optional();
+
 /** Full replace. Paired with `If-Match` so it cannot silently clobber. */
 export const replaceBoardSchema = osidrawFileSchema.extend({
   title: z.string().trim().min(1).max(MAX_TITLE_LENGTH).optional(),
+  format: formatSchema,
 });
 
 /**
@@ -43,6 +49,7 @@ export const replaceBoardSchema = osidrawFileSchema.extend({
 export const patchElementsSchema = z.object({
   elements: z.array(drawElementSchema).max(MAX_ELEMENTS_PER_BOARD),
   order: z.array(z.string().max(MAX_ID_LENGTH)).max(MAX_ELEMENTS_PER_BOARD).optional(),
+  format: formatSchema,
 });
 
 export const listQuerySchema = z.object({

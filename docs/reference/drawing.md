@@ -367,6 +367,15 @@ through_ the grid gate and then opted out of.
 away from zero. On a 20-unit grid that is every negative half-cell: a point at x = -10
 belongs on 0.
 
+## A freehand loop ends on the point it began at
+
+**VERIFIED** — a stroke whose end is within 8 pixels of its start, on the screen, has its last
+point put on its first as it ends (`actionFinalize.tsx@1118751f:310-334`, reached from the
+release at `App.tsx@1118751f:11670-11695`; `engine/pointer_end.rs` › `end_freedraw`). The
+colour of a stroke is painted only while its two ends are within 8 board units of each other,
+so a loop drawn 5 units short lost all of it when it was made larger. A stroke drawn before
+2026-12-30 keeps the ends it has. Tests: `ci_freehand_loop.rs`.
+
 ## Dragging a label along its arrow
 
 An arrow's label can be moved along the arrow, and the number that records it is a

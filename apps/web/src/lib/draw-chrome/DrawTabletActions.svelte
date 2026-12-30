@@ -223,9 +223,9 @@
             open={openPicker === "stroke"}
             customColors={customColors("stroke")}
             onToggle={(isOpen) => (openPicker = isOpen ? "stroke" : null)}
-            onPick={(color) => {
+            onPick={(color, typed) => {
               onApply({ strokeColor: color });
-              openPicker = null;
+              if (!typed) openPicker = null;
             }}
             compact
           />
@@ -239,9 +239,9 @@
             open={openPicker === "background"}
             customColors={customColors("background")}
             onToggle={(isOpen) => (openPicker = isOpen ? "background" : null)}
-            onPick={(color) => {
+            onPick={(color, typed) => {
               onApply({ backgroundColor: color });
-              openPicker = null;
+              if (!typed) openPicker = null;
             }}
             compact
           />
