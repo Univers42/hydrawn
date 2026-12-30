@@ -16,6 +16,7 @@ describe("notice text", () => {
     "fill-region-too-complex",
     "fill-closed-a-gap",
     "fill-region-open",
+    "pen-follows-pressure",
   ];
 
   it("says something for every code", () => {
@@ -54,6 +55,15 @@ describe("the bucket's words in two languages", () => {
   it("says an area is open, and what to do about it", () => {
     expect(NOTICE_WORDS.en["fill-region-open"]).toBe("This area is open. Close the gap.");
     expect(NOTICE_WORDS.fr["fill-region-open"]).toBe("Cette zone est ouverte. Fermez l'écart.");
+  });
+
+  it("says what a pen changed, and where to change it back", () => {
+    expect(NOTICE_WORDS.en["pen-follows-pressure"]).toBe(
+      "Pen found: the line now follows pressure. Change it in Pressure.",
+    );
+    expect(NOTICE_WORDS.fr["pen-follows-pressure"]).toBe(
+      "Stylet détecté : le trait suit la pression. À changer dans Pression.",
+    );
   });
 
   it("has a French sentence of its own for every code", () => {

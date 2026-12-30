@@ -1,5 +1,6 @@
 <script lang="ts">
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   import { getContext, tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import { takeFocus } from "./focusHandback.ts";
@@ -64,6 +65,9 @@
      */
     compact?: boolean;
   } = $props();
+
+  /** Tells the board that a press on it also shut this (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   /**
    * What the canvas draws a stored colour in (`ink.ts`): a swatch shows that, while the
@@ -204,6 +208,7 @@
     if (!open) return;
     const target = eventOrigin(event) as Node | null;
     if (target && (dialog?.contains(target) || trigger?.contains(target))) return;
+    pressCloses(open);
     onToggle(false);
   }
 </script>

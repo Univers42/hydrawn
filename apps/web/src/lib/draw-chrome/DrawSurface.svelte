@@ -73,6 +73,8 @@
   import { isLinearType, switchKey, switchPanelAt, switchTypes } from "./shapeSwitch.ts";
   import type { ConversionType } from "@osionos/draw-engine/types";
   import { INK_SHOWN, withOneInk } from "./ink.ts";
+  import { CLOSING_PRESS } from "./closingPress.ts";
+  import { bootPen, persistPenPrefs, readPenPrefs, type PenPrefs } from "./penOptions.ts";
   import {
     chromeForMode,
     DEFAULT_GRID_PREFERENCE,
@@ -582,6 +584,21 @@
   let eraserPrefs: EraserPrefs = { size: null, mode: null };
   /** The eraser's options as the engine has them, or null before there is an engine. */
   let eraser = $state<EraserState | null>(null);
+  /** What this browser stored for the Draw tool; read on mount, handed to each engine. */
+  let penPrefs: PenPrefs = { pressure: null, smoothing: null };
+
+  /** Keeps a choice of the Draw tool's for the next visit, the other as it was. */
+  function keepPen(chosen: Partial<PenPrefs>): void {
+    penPrefs = { ...penPrefs, ...chosen };
+    persistPenPrefs(typeof localStorage === "undefined" ? undefined : localStorage, penPrefs);
+  }
+
+  function handleSmoothing(smoothing: number): void {
+    if (!engine) return;
+    keepPen({ smoothing: engine.setPenSmoothing(smoothing) });
+    refreshStyle();
+  }
+
   /** The eraser's options panel; held still during a gesture, as the style panel is. */
   let eraserOptionsVisible = $state(false);
 
@@ -1145,6 +1162,7 @@
   /** Style patches from the panel: onto the selection, or the next element without one. */
   function applyStyle(patch: StylePatch): void {
     engine?.applyStyle(patch);
+    if (engine && patch.variability) keepPen({ pressure: patch.variability });
     refreshStyle();
   }
 
@@ -1201,6 +1219,8 @@
     const source = engine.getSelectedElements()[0] ?? engine.getNextStyle();
     const style = pickStyleFields({
       ...source,
+      // The number, not the width as stored, which is it times the scale it was made at.
+      strokeWidth: summary.strokeWidth ?? undefined,
       fontFamily: summary.fontFamily ?? undefined,
       fontSize: summary.fontSize ?? undefined,
       textAlign: summary.textAlign ?? undefined,
@@ -1326,6 +1346,7 @@
 
   // What the canvas draws a stored colour in, for a swatch beside it. Read by the colour
   // picker from the context, so the three inspectors between do not each hand it down.
+  setContext(CLOSING_PRESS, (): void => engine?.pressOnlyCloses());
   setContext(INK_SHOWN, (color: string): string =>
     theme.darkInk === true && engine ? engine.inkOnScreen(color) : color,
   );
@@ -3197,6 +3218,7 @@
     focusModeEnabled = readFocusModePreference(localStorage);
     userPresets = readUserPresets(localStorage);
     eraserPrefs = readEraserPrefs(localStorage);
+    penPrefs = readPenPrefs(localStorage);
     onionSkin = readOnionSkinPreference(localStorage);
     engine?.setOnionSkin(onionSkin);
     recordingSession = browserRecordingSession({
@@ -3559,6 +3581,9 @@
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
       contentVisible = engine?.contentInView() ?? true;
+      // What a width counts goes by the scene in view until something has been made
+      // (`selectionStyle().widthUnit`), and a pan is no scene change.
+      styleRevision = engine?.styleRevision() ?? 0;
       // An `<iframe>` is a real element over the canvas; it has to keep up with the
       // rectangle drawn under it or it slides away as soon as anyone pans.
       refreshEmbedFrames();
@@ -3988,6 +4013,7 @@
         next.setObjectsSnap(objectsSnap);
         next.setDynamicSize(dynamicSize);
         eraser = bootEraser(next, eraserPrefs, eraserTrail);
+        bootPen(next, penPrefs);
         next.setOnionSkin(onionSkin);
         planMaker?.stop();
         planMaker = new PlanMaker(next);
@@ -4025,7 +4051,15 @@
         if (shapeSwitch && engine?.canConvertSelection()) placeShapeSwitch();
         else closeShapeSwitch();
       }}
-      onNotice={(notice) => notify(NOTICE_TEXT[notice])}
+      onNotice={(notice) => {
+        notify(NOTICE_TEXT[notice]);
+        // The one notice of a row that changed by itself: shown changed, and kept, so the
+        // next visit is not told again.
+        if (notice === "pen-follows-pressure") {
+          keepPen({ pressure: "variable" });
+          refreshStyle();
+        }
+      }}
       onRequestTextEdit={(request) => {
         endPick();
         textEdit = request;
@@ -4288,6 +4322,7 @@
           onPreview={previewStyle}
           animate={animateHost}
           run={runOnEngine}
+          onSmoothing={handleSmoothing}
         />
       {/if}
       {#if eraserOptionsVisible && eraser}
@@ -4352,6 +4387,7 @@
         onPreview={previewStyle}
         animate={animateHost}
         run={runOnEngine}
+        onSmoothing={handleSmoothing}
       />
     {/if}
     <!--
@@ -4370,6 +4406,7 @@
         side={formFactor === "desktop" ? "left" : "right"}
         eraser={eraserInPanel ? eraser : null}
         onEraserSize={handleEraserSize}
+        onSmoothing={handleSmoothing}
         onEraserMode={handleEraserMode}
         collapsed={collapsedSections}
         onToggleSection={toggleSectionFold}

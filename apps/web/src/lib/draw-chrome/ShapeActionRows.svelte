@@ -24,6 +24,9 @@
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import LetteringRows from "./LetteringRows.svelte";
   import AngleRow from "./AngleRow.svelte";
+  import WidthRow from "./WidthRow.svelte";
+  import PenRows from "./PenRows.svelte";
+  import { DRAW_WORDS } from "./drawWords.ts";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import ScenePlayRow from "./ScenePlayRow.svelte";
@@ -45,7 +48,6 @@
     TEXT_ALIGNS,
     TEXT_WRAPS,
     VERTICAL_ALIGNS,
-    WIDTHS,
     roundnessFor,
     textWrap,
   } from "./inspector.ts";
@@ -56,7 +58,7 @@
 
   /** The group of rows to draw. */
   type ActionSection =
-    "shape" | "arrow" | "text" | "figure" | "opacity" | "actions" | "animate" | "scene";
+    "shape" | "pen" | "arrow" | "text" | "figure" | "opacity" | "actions" | "animate" | "scene";
 
   let {
     section,
@@ -67,6 +69,8 @@
     onPreview,
     run,
     animate,
+    widthSlider = true,
+    onSmoothing,
   }: {
     section: ActionSection;
     summary: SelectionStyle;
@@ -81,7 +85,14 @@
     run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose, for the `animate` group: the board's holder has them. */
     animate?: AnimateHost | undefined;
+    /** Whether the Width row has its slider: a phone's sheet has no room for one. */
+    widthSlider?: boolean;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: (smoothing: number) => void;
   } = $props();
+
+  /** Whether the pen's own rows, folded under one line on a small screen, are open. */
+  let more = $state(false);
 
   const wrap = $derived(textWrap(summary));
 
@@ -134,14 +145,7 @@
     </InspectorRow>
   {/if}
   {#if can.strokeWidth}
-    <InspectorRow label="Width">
-      <InspectorSegmented
-        ariaLabel="Stroke width"
-        options={WIDTHS}
-        value={summary.strokeWidth}
-        onPick={(v) => onApply({ strokeWidth: Number(v) })}
-      />
-    </InspectorRow>
+    <WidthRow {summary} {onApply} {onPreview} slider={widthSlider} />
   {/if}
   {#if can.strokeStyle}
     <InspectorRow label="Stroke style">
@@ -172,6 +176,16 @@
         onPick={(v) => onApply({ roundness: roundnessFor(v === "round" ? "round" : "sharp") })}
       />
     </InspectorRow>
+  {/if}
+{:else if section === "pen"}
+  {#if can.pressure || can.smoothing}
+    <button type="button" class="more" aria-expanded={more} onclick={() => (more = !more)}>
+      {DRAW_WORDS.more}
+      <span class="chevron" class:open={more} aria-hidden="true">›</span>
+    </button>
+    {#if more}
+      <PenRows {summary} {can} {onApply} {onSmoothing} />
+    {/if}
   {/if}
 {:else if section === "arrow"}
   {#if can.arrowType}
@@ -568,5 +582,26 @@
   input[type="range"] {
     width: 100%;
     accent-color: var(--accent);
+  }
+
+  .more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 32px;
+    margin-bottom: 8px;
+    color: var(--fg-strong);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .chevron {
+    color: var(--muted);
+    transition: transform 0.12s;
+  }
+
+  .chevron.open {
+    transform: rotate(90deg);
   }
 </style>

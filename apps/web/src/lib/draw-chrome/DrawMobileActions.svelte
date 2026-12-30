@@ -1,5 +1,6 @@
 <script lang="ts">
   import { eventOrigin } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   /**
    * The phone's compact style strip: what a selection can be made of, in one row.
    *
@@ -41,6 +42,7 @@
     onPreview,
     run,
     animate,
+    onSmoothing,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -52,7 +54,12 @@
     run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose of the Animate sheet, held by whoever holds the board. */
     animate?: AnimateHost | undefined;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: ((smoothing: number) => void) | undefined;
   } = $props();
+
+  /** Tells the board that a press on it also shut something here (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   /** Which popover is open; one at a time. */
   let open = $state<StripItem | null>(null);
@@ -151,6 +158,7 @@
     // row's sibling: unless it is spared too, it shuts under the finger and the control
     // that was pressed is gone before its click.
     if (target && (row?.contains(target) || sheet?.contains(target))) return;
+    pressCloses(open !== null || openPicker !== null || openFont);
     open = null;
     openPicker = null;
     openFont = false;
@@ -329,7 +337,26 @@
 {#if open}
   <div class="sheet draw-panel" role="dialog" aria-label={slotLabel[open]} bind:this={sheet}>
     {#if open === "shape properties"}
-      <ShapeActionRows section="shape" {summary} {can} {engine} {onApply} {onPreview} {run} />
+      <ShapeActionRows
+        section="shape"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        widthSlider={false}
+      />
+      <ShapeActionRows
+        section="pen"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        {onSmoothing}
+      />
     {:else if open === "arrow properties"}
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "text"}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { eventOrigin } from "./shadowRoot.ts";
+  import { pressThatCloses } from "./closingPress.ts";
   /**
    * The tablet's style panel: the oracle's compact column.
    *
@@ -42,6 +43,7 @@
     onPreview,
     run,
     animate,
+    onSmoothing,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -53,7 +55,12 @@
     run: (action: (engine: DrawEngine) => void, playOn?: boolean) => void;
     /** The picking and the pose of the Animate popover, held by whoever holds the board. */
     animate?: AnimateHost | undefined;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: ((smoothing: number) => void) | undefined;
   } = $props();
+
+  /** Tells the board that a press on it also shut something here (`closingPress.ts`). */
+  const pressCloses = pressThatCloses();
 
   /**
    * The Animate popover's buttons that ask for a tap on the board. The popover shuts for
@@ -184,6 +191,7 @@
   function onWindowPointerDown(event: PointerEvent): void {
     const target = eventOrigin(event) as Node | null;
     if (target && (panel?.contains(target) || dialog?.contains(target))) return;
+    pressCloses(open !== null || openPicker !== null || openFont);
     open = null;
     openPicker = null;
     openFont = false;
@@ -314,6 +322,16 @@
     {#if open === "shape properties"}
       <ShapeActionRows section="shape" {summary} {can} {engine} {onApply} {onPreview} {run} />
       <ShapeActionRows section="opacity" {summary} {can} {engine} {onApply} {onPreview} {run} />
+      <ShapeActionRows
+        section="pen"
+        {summary}
+        {can}
+        {engine}
+        {onApply}
+        {onPreview}
+        {run}
+        {onSmoothing}
+      />
     {:else if open === "arrow properties"}
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />
     {:else if open === "text properties"}

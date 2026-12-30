@@ -1,3 +1,5 @@
+import type { StrokeVariability, WidthUnit } from "@osionos/draw-engine/types";
+
 /**
  * Every word of the rows a drawn thing has that Excalidraw's panel has not, in one place,
  * in English and in French, so the translation layer can take them all at once. Nothing
@@ -15,6 +17,33 @@ export interface DrawWords {
     /** A number of degrees, as it is written: "12°". */
     degrees: (degrees: number) => string;
   };
+  /** A number to a tenth, as it is written and as a field shows it: "2.4". */
+  decimal: (value: number) => string;
+  /** What a row says for things that differ. */
+  mixed: string;
+  /** The line that opens the rest of a small screen's rows. */
+  more: string;
+  width: {
+    label: string;
+    /** The three buttons' name, and the field's and the slider's, for a screen reader. */
+    sizes: string;
+    typed: string;
+    slider: string;
+    /** After the number, always: what it counts. */
+    units: Record<WidthUnit, string>;
+  };
+  pressure: {
+    label: string;
+    names: Record<StrokeVariability, string>;
+    /** For a hand that holds a mouse, which presses on nothing. */
+    titles: Record<StrokeVariability, string>;
+  };
+  smoothing: {
+    label: string;
+    hint: string;
+    /** Hundredths, as they are written: "50%". */
+    percent: (hundredths: number) => string;
+  };
 }
 
 export const DRAW_WORDS_EN: DrawWords = {
@@ -23,6 +52,26 @@ export const DRAW_WORDS_EN: DrawWords = {
     typed: "Angle, in degrees",
     degrees: (degrees) => `${degrees}°`,
   },
+  decimal: (value) => String(value),
+  mixed: "mixed",
+  more: "More",
+  width: {
+    label: "Width",
+    sizes: "Stroke width",
+    typed: "Width, as a number",
+    slider: "Width",
+    units: { video: "px in the video", screen: "px on screen", board: "on the board" },
+  },
+  pressure: {
+    label: "Pressure",
+    names: { constant: "Constant", variable: "Variable" },
+    titles: { constant: "Even line", variable: "Line that thins" },
+  },
+  smoothing: {
+    label: "Smoothing",
+    hint: "Lower keeps sharp corners. Higher steadies the hand.",
+    percent: (hundredths) => `${hundredths}%`,
+  },
 };
 
 export const DRAW_WORDS_FR: DrawWords = {
@@ -30,6 +79,28 @@ export const DRAW_WORDS_FR: DrawWords = {
     label: "Angle",
     typed: "Angle, en degrés",
     degrees: (degrees) => `${String(degrees).replace(".", ",")}°`,
+  },
+  decimal: (value) => String(value).replace(".", ","),
+  mixed: "divers",
+  more: "Plus",
+  // Not the oracle's « Largeur du contour », which reads as an outline's width, nor its
+  // "Constant" (`fr-FR.json@1118751f:41`), which does not agree with « Pression ».
+  width: {
+    label: "Épaisseur du trait",
+    sizes: "Épaisseur du trait",
+    typed: "Épaisseur, en chiffres",
+    slider: "Épaisseur du trait",
+    units: { video: "px dans la vidéo", screen: "px à l'écran", board: "sur le tableau" },
+  },
+  pressure: {
+    label: "Pression",
+    names: { constant: "Constante", variable: "Variable" },
+    titles: { constant: "Trait régulier", variable: "Trait qui s'affine" },
+  },
+  smoothing: {
+    label: "Lissage",
+    hint: "Plus bas : les angles restent nets. Plus haut : la main est stabilisée.",
+    percent: (hundredths) => `${hundredths} %`,
   },
 };
 

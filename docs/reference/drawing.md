@@ -477,16 +477,87 @@ is the engine's (`engine/pointer.rs`):
   beside its record and is drawn as a mouse's; at the release a record that never varied is
   dropped, as the oracle drops the pressures of a simulated stroke (`:11686-11688`). The
   oracle reads any press that is not a half.
-- The oracle adds a last point at the release, pressed as the release was
-  (`:11672-11692`). This engine adds no point at the release, so there is nothing to press.
+- The stroke ends where the pen was released, as the oracle's does (below, "Smoothing").
+  The oracle adds a point for it; here the last point is moved there, so the pressures stay
+  one for each and the last is the last move's.
 
-**Not ported.** The oracle has a second kind of stroke, `strokeOptions.variability:
-"constant"`, drawn at one width through its laser-pointer geometry
-(`shape.ts@1118751f:1247-1276`), with a button that switches a stroke between the two
-(`actions/actionProperties.tsx@1118751f:820-900`) and a `streamline` per stroke
-(`types.ts@1118751f:423-428`). None of the three is here: a line of one width is a stroke
-whose pressures are all one number, and nothing in the panel writes one yet. So there is
-no new row, on the desktop, a phone or a tablet.
+### Constant and Variable
+
+Since 2026-12-30 every new stroke says how it is drawn: `strokeOptions: { variability }`, the
+oracle's field (`packages/element/src/types.ts@1118751f:425-436`), less its `streamline`,
+which nothing here would read since points are stored already smoothed.
+
+| the stroke has            | it is drawn as                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| no `strokeOptions`        | exactly what it always was: its pressures if it has them, else the hand's speed |
+| `variability: "constant"` | one width, `strokeWidth`, with round ends, whatever pressures it holds          |
+| `variability: "variable"` | its pressures if it has them, else the hand's speed                             |
+
+- **One choke point**: `freehand.rs` › `Ink::law`, one of three (the speed's, the pressures',
+  even). There is no second painter. An even stroke needs no list of pressures.
+- **An even line is what a round pen leaves**: every place within half a width of the line and
+  no other. Its ends and the outside of its corners are true arcs (`even_arc`), drawn through
+  the corners of the outline that touches them and kept through the zoom's simplification
+  (`Outline::keep`). A corner, or a turn past 120°, is a round join (`round_join`): inside
+  the turn the outline goes by the sample itself, so the two runs lie over each other.
+  `ci_freehand_even.rs` › `it_is_what_a_round_pen_leaves_round_every_corner` checks every
+  place of a grid. A pressed stroke keeps the pinched corners and blunter ends it had, since
+  such strokes are on boards.
+- **The oracle's constant line is 2.8 times `strokeWidth` wide.** Ours is `strokeWidth`,
+  which is what a typed number means.
+- **Constant is the default** (`appState.ts@1118751f:39`). **The first real pen sets the row to
+  Variable**, once, and says so, unless she has set it (`engine/pointer.rs` › `meet_pen`; the
+  oracle does it silently, `App.tsx@1118751f:8667-8676`, and at the first press of any tool
+  where this waits for a stroke). "A real pen" is `pointerType === "pen"`
+  (`setPointerKind`), never a pressure: a finger on most glass presses 1.
+- **The row on a selection** writes the strokes selected. One from an older board reads as
+  Variable, which is how it is drawn, and is left alone when told so.
+
+### Smoothing
+
+A new point goes `0.15 + (1 - s) * 0.85` of the way from the point before it to the pointer
+(`freehand.rs` › `pull_for`): the rule perfect-freehand 1.2.0 applies to the oracle's
+`streamline`. `s` is 0.5 for a mouse and 0.2 for a pen or a finger
+(`App.tsx@1118751f:9929-9932`) until she moves the slider, which is ours (2026-12-30). It
+used to be half way for all, which is a setting of 0.59.
+
+- At 0 the stored points are the pointer's. The setting acts on the strokes to come and
+  is no field of a stroke.
+- The stroke ends on the release, so a loop drawn back onto its start closes.
+- **What it costs a corner**, at a mouse's 0.5: the line passes the corner at a share of a
+  step and curves into the next side, sharp on the way in and rounded on the way out. Lower
+  keeps it.
+
+### A tap is a dot
+
+A press with the Draw tool that never moved is kept as two points 0.0001 apart, as the oracle
+keeps one (`App.tsx@1118751f:11681-11685`). A stroke that never went further than a tenth of
+its width is painted as a disc as wide as the pen (`Ink::dot`), and written to SVG as a
+`<circle>`. Only a stroke that has `strokeOptions`: an older board may hold a click that
+shook, which showed as nothing, and still does.
+
+**A tap that shuts a popover is no dot.** The press still reaches the board, so a stroke begun
+with it is a stroke; but released within ten pixels it leaves nothing. Whatever shuts itself
+on a press outside says so through `closingPress.ts`, which reaches `pressOnlyCloses`.
+
+### The pen's rows
+
+`WidthRow.svelte` and `PenRows.svelte`, one component each for every form; words in
+`drawWords.ts`, ranges and storage in `penOptions.ts`.
+
+| row       | laptop | tablet popover | phone sheet    |
+| --------- | ------ | -------------- | -------------- |
+| Width     | yes    | yes            | without slider |
+| Pressure  | yes    | behind More    | behind More    |
+| Smoothing | yes    | behind More    | behind More    |
+
+- The Width number is what she typed, held to 0.1 to 100 (0.5 to 100 in the field) **before**
+  it is multiplied by the element's scale; the stored width has no ceiling
+  (`selection_style.rs` › `within_widths`).
+- The words after it are the engine's answer (`selectionStyle().widthUnit`): "px in the
+  video", "px on screen", "on the board". `dynamic-size.md` › Inside a scene.
+- Pressure and Smoothing are kept per browser (`drawnosaurus:pen`), and the engine is told
+  only what was chosen.
 
 ### Whatever carries a stroke's points carries its pressures
 
@@ -505,6 +576,9 @@ no new row, on the desktop, a phone or a tablet.
 
 `ci_freehand_pressure.rs` counts the two lists after every one of these.
 
+`strokeOptions` goes with the stroke through every one of these, and is dropped with the
+pressures by the auto-shape tool. An even stroke's pieces are even (`ci_freehand_even.rs`).
+
 ### What an AI can write
 
 `pressures` is a field of a `freedraw` in a pasted sketch, in a whole document and in
@@ -520,7 +594,8 @@ none (`mermaid/skeleton.ts` › `pressed`).
   with one sample a corner is drawn as a wave, at any width. Two or more samples along
   each straight run keep it a zigzag. Not new, and far more visible on a line twelve wide
   than on one two wide.
-- **Round ends are simplified with the rest of the outline**, to a third of a pixel at the
+- **A pressed stroke's round ends are simplified with the rest of the outline** (an even
+  line's are not), to a third of a pixel at the
   zoom it is built for (`render/path_data.rs`): the end of a line two wide seen at 400% is
   four chords, blunter than round. It is round again one zoom level in.
 - **A written SVG is built for 400%** (`export/svg.rs` › `PRESSED_STROKE_DETAIL`): opened
@@ -530,6 +605,7 @@ none (`mermaid/skeleton.ts` › `pressed`).
 - **One sample a frame.** The host hands the engine one move a frame, the last it was
   given; a pen that reports two hundred samples a second has most of them, and their
   pressures, dropped. Not new.
+- **A selected dot's box** is one unit across, from its middle down and to the right.
 
 ### Where it lives
 

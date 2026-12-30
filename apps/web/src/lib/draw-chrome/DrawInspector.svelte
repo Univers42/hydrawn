@@ -43,6 +43,8 @@
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
   import LetteringRows from "./LetteringRows.svelte";
+  import WidthRow from "./WidthRow.svelte";
+  import PenRows from "./PenRows.svelte";
   import AngleRow from "./AngleRow.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
@@ -65,7 +67,6 @@
     textWrap,
     type TextWrap,
     type ThemeMode,
-    WIDTHS,
   } from "./inspector.ts";
   import { loadFontFamily, readFontSize } from "./fonts.ts";
   import { mostUsedCustomColors, type ColorKind } from "./colors.ts";
@@ -105,6 +106,7 @@
     side = "left",
     eraser = null,
     onEraserSize = () => {},
+    onSmoothing,
     onEraserMode = () => {},
     collapsed = [],
     onToggleSection = () => {},
@@ -189,6 +191,8 @@
      */
     eraser?: { size: number; mode: EraserMode } | null;
     onEraserSize?: (size: number) => void;
+    /** Sets how much the strokes to come are smoothed, 0 to 1. */
+    onSmoothing?: (smoothing: number) => void;
     onEraserMode?: (mode: EraserMode) => void;
     /** The sections folded away, and the fold of one. */
     collapsed?: readonly PanelSectionId[];
@@ -709,15 +713,9 @@
           </InspectorRow>
         {/if}
         {#if can.strokeWidth}
-          <InspectorRow label="Width">
-            <InspectorSegmented
-              ariaLabel="Stroke width"
-              options={WIDTHS}
-              value={summary.strokeWidth}
-              onPick={(v) => onApply({ strokeWidth: Number(v) })}
-            />
-          </InspectorRow>
+          <WidthRow {summary} {onApply} {onPreview} />
         {/if}
+        <PenRows {summary} {can} {onApply} {onSmoothing} />
         {#if can.strokeStyle}
           <InspectorRow label="Stroke style">
             <InspectorSegmented

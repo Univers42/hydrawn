@@ -77,6 +77,9 @@ const hasStrokeWidth = (kind: Kind): boolean =>
     asElementKind(kind),
   );
 
+/** What has a hand's pressure to follow, or not to: a freehand stroke and nothing else. */
+const isFreehand = (kind: Kind): boolean => kind === "freedraw";
+
 /** Freehand strokes and text have no dash pattern to choose. */
 const hasStrokeStyle = (kind: Kind): boolean =>
   ["rectangle", "ellipse", "diamond", "arrow", "line", "embed", "figure"].includes(
@@ -132,6 +135,13 @@ export interface ShapeActions {
   backgroundColor: boolean;
   fill: boolean;
   strokeWidth: boolean;
+  /** Whether a freehand stroke is one width or varies: the Draw tool or a selected stroke. */
+  pressure: boolean;
+  /**
+   * How much the next stroke is smoothed: the Draw tool, with nothing selected. A stroke
+   * already drawn is stored smoothed, so there is nothing of one to set.
+   */
+  smoothing: boolean;
   strokeStyle: boolean;
   sloppiness: boolean;
   roundness: boolean;
@@ -280,6 +290,8 @@ export function getShapeActions(
       (hasFillStyle(activeTool) && !isTransparent(nextBackgroundColor)) ||
       selection.filledKinds.some(hasFillStyle),
     strokeWidth: forToolOrSelection(hasStrokeWidth),
+    pressure: forToolOrSelection(isFreehand),
+    smoothing: isFreehand(activeTool) && !hasSelection,
     strokeStyle: forToolOrSelection(hasStrokeStyle),
     sloppiness: forToolOrSelection(hasRoughness),
     roundness: forToolOrSelection(canChangeRoundness),
