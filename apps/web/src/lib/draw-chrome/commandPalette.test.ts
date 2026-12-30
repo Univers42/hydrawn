@@ -285,6 +285,7 @@ describe("buildCommands", () => {
       openAi: vi.fn(),
       enterPresent: vi.fn(),
       openPath: vi.fn(),
+      toggleBand: vi.fn(),
       presets: [],
       applyStylePreset: vi.fn(),
       selection: null,
@@ -426,6 +427,19 @@ describe("buildCommands", () => {
     }
     commands.find((c) => c.id === "view:path")!.run();
     expect(h.openPath).toHaveBeenCalledOnce();
+  });
+
+  it("shows and hides the timeline, and has no such command where there is none", () => {
+    const h = host();
+    const commands = buildCommands(h);
+    for (const query of ["timeline", "montage", "video"]) {
+      expect(filterCommands(commands, query).map((c) => c.id)).toContain("view:band");
+    }
+    commands.find((c) => c.id === "view:band")!.run();
+    expect(h.toggleBand).toHaveBeenCalledOnce();
+    // A phone: the band is not drawn there.
+    const none = buildCommands(host({ toggleBand: null }));
+    expect(none.some((c) => c.id === "view:band")).toBe(false);
   });
 
   it("wires view actions to the matching host callback", () => {

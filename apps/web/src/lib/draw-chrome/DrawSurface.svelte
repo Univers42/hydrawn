@@ -220,7 +220,8 @@
   import { filmCan } from "../export/encoders.ts";
   import type { DownloadHost, FilmPicks } from "../export/filmChoice.ts";
   import { FilmDownload, type FilmReady, type FilmState } from "../export/filmDownload.ts";
-  import { filmFile, type FilmFile } from "../export/filmFile.ts";
+  import { filmFile, filmLayout, type FilmFile } from "../export/filmFile.ts";
+  import { FIRST_PICKS } from "../export/filmChoice.ts";
   import { SOUND_RATE } from "../export/filmSound.ts";
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
@@ -241,6 +242,9 @@
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
   import { SceneScrub, type Moment } from "../video/scrub.ts";
+  import { BandWrites } from "../video/bandWrites.ts";
+  import { bandBlocks } from "./band.ts";
+  import DrawBand from "./DrawBand.svelte";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
@@ -284,6 +288,7 @@
     historyShortcut,
     insideDialog,
     insideOverlay,
+    insideOwnKeys,
     isTextField,
     styleShortcut,
     type AppShortcut,
@@ -1461,7 +1466,7 @@
     if (typing && (target as Element | null)?.matches?.('textarea[aria-label="Text editor"]')) {
       return "textEditor";
     }
-    if (insideOverlay(target)) return "overlay";
+    if (insideOverlay(target) || insideOwnKeys(target)) return "overlay";
     return isTextField(target) ? "field" : "board";
   }
 
@@ -1645,6 +1650,7 @@
    * hidden would be a surprise nobody asked for.
    */
   function toggleZenMode(): void {
+    band?.giveKeys();
     zenMode = !zenMode;
   }
 
@@ -2535,6 +2541,8 @@
     refreshEmbedFrames();
     refreshPathStops();
     refreshVoices();
+    // An undo, most often, under a moment that is up: the same moment of what it now is.
+    sceneScrub?.again(sceneLength);
     if (shapeSwitch) placeShapeSwitch();
     // Stopped, nothing goes out: a picture still being read when the tab stopped lands here.
     if (!realtime || stopped) return;
@@ -2600,6 +2608,12 @@
     return peersTold.find(
       (peer) => peer.holds.includes(id) || peer.preview.some((element) => element.id === id),
     );
+  }
+
+  /** How long the engine says scene `frameId` is; `null` when there is none. */
+  function sceneLength(frameId: string): number | null {
+    const scene = engine?.scenePlan().find((each) => each.frameId === frameId);
+    return scene ? scene.drawMs + scene.holdMs : null;
   }
 
   /** Whether someone else holds scene `frameId`, saying whose it is when they do. */
@@ -2825,6 +2839,7 @@
     refreshEmbedFrames();
     refreshPathStops();
     refreshVoices();
+    sceneScrub?.again(sceneLength);
   }
 
   /**
@@ -3191,6 +3206,8 @@
    */
   let sceneScrub: SceneScrub | null = null;
   let scrubbed = $state<Moment | null>(null);
+  /** The moment a piece of a voice was last heard for. */
+  let blipped: Moment | null = null;
   /** Where the scene played here has got to: what the slider follows. */
   let herePlayhead = $state<Moment | null>(null);
 
@@ -3496,9 +3513,9 @@
     });
   }
 
-  /** The scenes the board tab lists: the frames, in path order. */
+  /** The scenes the board tab and the timeline list: the frames, in path order. */
   function refreshPathStops(): void {
-    if (!showPath || !engine) return;
+    if (!(showPath || bandOpen) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesFromScene(elements).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
@@ -3590,6 +3607,79 @@
     pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN));
   }
 
+  /**
+   * The timeline along the bottom (`DrawBand.svelte`, `docs/reference/band.md`). Closed
+   * until she opens it, on this board and in this visit; under Present and zen mode it is
+   * out of the way and still open.
+   */
+  let bandOpen = $state(false);
+  let band = $state<ReturnType<typeof DrawBand> | null>(null);
+  const bandOffered = $derived(formFactor !== "phone" && chromeVisible("band", zenMode));
+  const bandShown = $derived(bandOpen && bandOffered && !presenting);
+
+  /** `byKey`: from the keyboard, so the keys go to it, and it hands them back. */
+  function toggleBand(byKey = false): void {
+    if (presenting || !bandOffered) return;
+    if (bandOpen) {
+      band?.giveKeys();
+      bandOpen = false;
+      return;
+    }
+    bandOpen = true;
+    refreshPathStops();
+    refreshVoices();
+    if (byKey) void tick().then(() => band?.takeKeys());
+  }
+
+  /** The film along time, as the video would be made: the Download line's own length. */
+  const bandLayout = $derived.by(() => {
+    // The rate is read from the board, and `filmFacts` is when it was last looked at.
+    void filmFacts;
+    if (!bandShown || !engine) return null;
+    return filmLayout(engine, filmScenes, filmState?.picks ?? FIRST_PICKS);
+  });
+  const blocksOfBand = $derived.by(() => {
+    const names = new Map(pathStops.map((stop) => [stop.frameId ?? "", stop.name]));
+    return bandBlocks(filmScenes, bandLayout?.places ?? [], names, sceneVoices);
+  });
+  /** The scene that is selected with nothing else. */
+  const sceneAlone = $derived.by(() => {
+    void styleRevision;
+    const ids = bandShown ? (engine?.getSelection() ?? []) : [];
+    const [only] = ids;
+    return ids.length === 1 && filmScenes.some((scene) => scene.frameId === only) ? only! : null;
+  });
+
+  const bandWrites = new BandWrites({
+    run: (action) => {
+      runOnEngine(action);
+      refreshPathStops();
+    },
+    held: sayHeld,
+    aside: (write) => {
+      if (sceneScrub) sceneScrub.aside(write, sceneLength);
+      else write();
+    },
+  });
+
+  function pickFromBand(frameId: string): void {
+    if (!engine) return;
+    stopPlayingHere();
+    const ids = engine.getSelection();
+    if (ids.length !== 1 || ids[0] !== frameId) engine.select([frameId]);
+    refreshStyle();
+    bringIntoSight(frameId);
+  }
+
+  function lookFromBand({ frameId, tMs }: Moment): void {
+    // Into another scene than the one she is on, it is brought to where it can be seen. The
+    // one she is on is left as she has it: she may be zoomed in on a corner of it.
+    if ((scrubbed ?? herePlayhead)?.frameId !== frameId && sceneAlone !== frameId) {
+      bringIntoSight(frameId);
+    }
+    scrubSceneHere(frameId, tMs);
+  }
+
   function reorderPath(frameIds: string[]): void {
     if (!engine) return;
     engine.setPresentationPath(frameIds);
@@ -3609,6 +3699,8 @@
     endPick();
     eyeDrop = null;
     stopPlayingHere();
+    // The timeline goes, and the keys with it: the show is stepped from the board.
+    band?.giveKeys();
     if (following) {
       following = false;
       followAnim?.cancel();
@@ -3921,7 +4013,11 @@
       show: (frameId, tMs, showMs) => {
         engine?.setPlayback(frameId, tMs, showMs);
         // A short piece of what is said there, as the picture is a moment of what is drawn.
-        boardVoice?.player.blip(frameId, tMs);
+        // Not again for a moment that was only set aside for a write, and is back.
+        if (blipped?.frameId !== frameId || blipped.tMs !== tMs) {
+          boardVoice?.player.blip(frameId, tMs);
+        }
+        blipped = { frameId, tMs };
       },
       clear: () => engine?.clearPlayback(),
       raf: (run) => requestAnimationFrame(run),
@@ -4434,6 +4530,9 @@
         // chrome and leaves the canvas, the camera and the scene alone.
         toggleZenMode();
         break;
+      case "band":
+        toggleBand(true);
+        break;
       case "copyAsPng":
         // The oracle's own chord, C with Alt and Shift
         // (`actionClipboard.tsx@1118751f:250`), and its chord for the raster only —
@@ -4514,6 +4613,7 @@
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
     openPath,
+    toggleBand: bandOffered ? () => toggleBand(true) : null,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
     applyStylePreset: applyStylePresetById,
     selection: paletteSelection(),
@@ -4545,6 +4645,7 @@
   class:phone={formFactor === "phone"}
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
+  class:band-open={bandShown}
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
@@ -5197,7 +5298,39 @@
   {/if}
 
   {#if !presenting && formFactor !== "phone"}
-    <DrawZoomBar {engine} {zoom} {contentVisible} {zenMode} onFit={zoomToFit} />
+    <DrawZoomBar
+      {engine}
+      {zoom}
+      {contentVisible}
+      {zenMode}
+      onFit={zoomToFit}
+      bandOpen={bandShown}
+      onBand={bandOffered ? () => toggleBand() : undefined}
+    />
+  {/if}
+
+  <!-- After the bar with its button, so that Tab goes from the one to the other. -->
+  {#if bandShown}
+    <DrawBand
+      bind:this={band}
+      blocks={blocksOfBand}
+      totalMs={bandLayout?.lengthMs ?? 0}
+      selectedId={sceneAlone}
+      at={playingHere ? herePlayhead : scrubbed}
+      tablet={formFactor === "tablet"}
+      onPick={pickFromBand}
+      onLook={lookFromBand}
+      onOrder={(from, to) =>
+        bandWrites.order(
+          filmScenes.map((scene) => scene.frameId),
+          from,
+          to,
+        )}
+      onLength={(frameId, askedMs) => bandWrites.length(frameId, askedMs)}
+      onSeam={(frameId, glide) => bandWrites.seam(frameId, glide)}
+      onNewVideo={() => (showVideo = true)}
+      onClose={() => toggleBand()}
+    />
   {/if}
 
   {#if projectHref && !presenting && !zenMode && formFactor !== "phone"}
