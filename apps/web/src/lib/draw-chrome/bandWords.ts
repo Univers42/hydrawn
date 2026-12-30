@@ -28,8 +28,16 @@ export interface BandWords {
   block: (scene: number, name: string, length: string, voiced: boolean) => string;
   /** While an end is dragged. The engine may answer another length. */
   asked: (length: string) => string;
-  /** The engine kept the scene longer than was asked. */
-  floor: (length: string) => string;
+  /** What came of a length asked for. Short, all of these: a narrow tablet has room for some
+   *  forty letters. */
+  lasts: (scene: number, length: string) => string;
+  /** The engine kept the scene longer than was asked: for its drawing… */
+  keptDrawing: (length: string) => string;
+  /** … or for something in it that is still moving. */
+  keptMoving: (length: string) => string;
+  /** What a press on a seam has just made of it. */
+  nowGlides: (scene: number) => string;
+  nowCuts: (scene: number) => string;
   /** The button on a seam, by what the camera does there now. */
   glides: (scene: number) => string;
   cuts: (scene: number) => string;
@@ -45,8 +53,8 @@ export const BAND_WORDS_EN: BandWords = {
   shortcut: "Show or hide the timeline",
   empty: "No scenes yet. Each frame you draw (F) becomes a scene.",
   newVideo: "New video…",
-  zoomOut: "Show more of the film",
-  zoomIn: "Show less, larger",
+  zoomOut: "Zoom out on the timeline",
+  zoomIn: "Zoom in on the timeline",
   fit: "Show the whole film",
   clock: bandClock,
   time: (at, total) => `${at} / ${total}`,
@@ -55,7 +63,11 @@ export const BAND_WORDS_EN: BandWords = {
   block: (scene, name, length, voiced) =>
     `Scene ${scene}: ${name}, ${length}${voiced ? ", with a voice" : ""}`,
   asked: (length) => `Asks for ${length}`,
-  floor: (length) => `This scene cannot be shorter than what is drawn in it: ${length}.`,
+  lasts: (scene, length) => `Scene ${scene} now lasts ${length}`,
+  keptDrawing: (length) => `Kept at ${length}: it takes that to draw.`,
+  keptMoving: (length) => `Kept at ${length}: something still moves.`,
+  nowGlides: (scene) => `The camera now glides after scene ${scene}`,
+  nowCuts: (scene) => `It now cuts after scene ${scene}`,
   glides: (scene) => `After scene ${scene} the camera glides. Press to cut.`,
   cuts: (scene) => `After scene ${scene} it cuts. Press to glide.`,
   moved: (scene, scenes) => `Now scene ${scene} of ${scenes}`,
@@ -70,8 +82,8 @@ export const BAND_WORDS_FR: BandWords = {
   shortcut: "Afficher ou masquer le montage",
   empty: "Pas encore de scène. Chaque cadre dessiné (F) devient une scène.",
   newVideo: "Nouvelle vidéo…",
-  zoomOut: "Voir plus du film",
-  zoomIn: "Voir moins, en plus grand",
+  zoomOut: "Zoom arrière sur le montage",
+  zoomIn: "Zoom avant sur le montage",
   fit: "Voir tout le film",
   clock: (ms) => bandClock(ms).replace(".", ","),
   time: (at, total) => `${at} / ${total}`,
@@ -80,7 +92,11 @@ export const BAND_WORDS_FR: BandWords = {
   block: (scene, name, length, voiced) =>
     `Scène ${scene} : ${name}, ${length}${voiced ? ", avec une voix" : ""}`,
   asked: (length) => `Demande ${length}`,
-  floor: (length) => `Cette scène ne peut pas être plus courte que ce qui s'y dessine : ${length}.`,
+  lasts: (scene, length) => `La scène ${scene} dure maintenant ${length}`,
+  keptDrawing: (length) => `Reste à ${length} : le temps du dessin.`,
+  keptMoving: (length) => `Reste à ${length} : ça bouge encore.`,
+  nowGlides: (scene) => `La caméra glisse après la scène ${scene}`,
+  nowCuts: (scene) => `Coupe après la scène ${scene}`,
   glides: (scene) => `Après la scène ${scene}, la caméra glisse. Appuyer pour couper.`,
   cuts: (scene) => `Après la scène ${scene}, coupe. Appuyer pour glisser.`,
   moved: (scene, scenes) => `Maintenant scène ${scene} sur ${scenes}`,

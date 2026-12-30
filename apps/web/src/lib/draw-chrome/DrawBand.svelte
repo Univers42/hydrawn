@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { flushSync, tick } from "svelte";
-  import type { Moment } from "../video/scrub.ts";
+  import { flushSync, onMount, tick } from "svelte";
+  import { sameMoment, type Moment } from "../video/scrub.ts";
   import type { LengthAnswer } from "../video/bandWrites.ts";
   import { clock } from "../video/script.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
@@ -12,14 +12,19 @@
     dropIndex,
     dropLineMs,
     edgePull,
+    endRoom,
+    filmAsIs,
     filmMs,
     fitScale,
+    isAway,
     momentAt,
     msAt,
     nudged,
     openingScale,
+    pulled,
     tickStep,
     wavePath,
+    wheelAlong,
     xOf,
     zoomAbout,
     type BandBlock,
@@ -34,7 +39,7 @@
     type BandGrip,
   } from "./bandGesture.ts";
   import { BAND_WORDS } from "./bandWords.ts";
-  import { takeFocus } from "./focusHandback.ts";
+  import { keepFocus } from "./focusHandback.ts";
   import Icon from "./Icon.svelte";
   import { rootOf } from "./shadowRoot.ts";
   import { giveKeysBack } from "./textEditor.ts";
@@ -73,9 +78,10 @@
     onLook: (moment: Moment) => void;
     /** Moves a scene along the film; whether it did. */
     onOrder: (from: number, to: number) => boolean;
-    /** Asks for a scene of so long; what came of it, `null` when nothing was written. */
+    /** Asks for a scene of so long; what came of it, `null` when it was not to be had. */
     onLength: (frameId: string, askedMs: number) => LengthAnswer | null;
-    onSeam: (frameId: string, glide: boolean) => void;
+    /** Has the camera glide or cut after a scene; whether it was written. */
+    onSeam: (frameId: string, glide: boolean) => boolean;
     onNewVideo: () => void;
     onClose: () => void;
   } = $props();
@@ -92,7 +98,12 @@
   const PAD = 12;
 
   /** What came of the last thing done here, said under a screen reader's voice too. */
-  let said = $state("");
+  let told = $state.raw({ text: "", film: "" });
+  const film = $derived(filmAsIs(blocks));
+  /** Not once the film is another, by an undo or by somebody else: it would be untrue. */
+  const said = $derived(told.film === film ? told.text : "");
+  /** After the write, and so of the film as it has become. */
+  const tell = (text: string): void => void (told = { text, film });
 
   // --- how much of the film is shown --------------------------------------------------
 
@@ -133,9 +144,15 @@
     const whole = band;
     if (!whole) return;
     const onWheel = (event: WheelEvent): void => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      const zooms = event.ctrlKey || event.metaKey;
+      const along = zooms ? 0 : wheelAlong(event, width);
+      if (!zooms && along === 0) return;
       event.preventDefault();
       if (!scroller || gesture.kind !== "idle" || blocks.length === 0) return;
+      if (!zooms) {
+        scroller.scrollLeft += along;
+        return;
+      }
       const x = event.clientX - scroller.getBoundingClientRect().left;
       zoomBy(Math.exp(-event.deltaY * 0.002), x);
     };
@@ -186,39 +203,45 @@
 
   let gesture = $state.raw(AT_REST);
   /** Where the pointer last moved to, for a drag held still over the timeline's edge. */
-  let pointer: { pointerId: number; clientX: number } | null = null;
+  let pointer: PointerAt | null = null;
+  type PointerAt = Pick<PointerEvent, "pointerId" | "clientX" | "clientY">;
   /** The click that follows a press has been answered by the press. */
   let pressed = false;
 
-  function placeOf(event: { pointerId: number; clientX: number }) {
+  function placeOf(event: PointerAt) {
     const x = event.clientX - (track?.getBoundingClientRect().left ?? 0);
-    return { pointerId: event.pointerId, x, ms: msAt(x, view) };
+    const away = band !== null && isAway(event.clientY, band.getBoundingClientRect());
+    return { pointerId: event.pointerId, x, ms: msAt(x, view), away };
   }
 
   function feed(fact: BandFact): void {
     const next = bandGesture(gesture, fact);
     gesture = next.state;
-    if (next.act) perform(next.act);
+    if (next.act) perform(next.act, fact.kind === "move");
   }
 
   function press(event: PointerEvent, grip: BandGrip): void {
     if (event.button !== 0) return;
     pressed = true;
     pointer = null;
-    said = "";
+    tell("");
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
     feed({ kind: "press", touch: event.pointerType === "touch", grip, ...placeOf(event) });
   }
 
   function onPointerMove(event: PointerEvent): void {
     if (gesture.kind === "idle") return;
-    pointer = { pointerId: event.pointerId, clientX: event.clientX };
+    const { pointerId, clientX, clientY } = event;
+    pointer = { pointerId, clientX, clientY };
     feed({ kind: "move", ...placeOf(event) });
   }
 
-  function perform(act: BandAct): void {
+  function perform(act: BandAct, held: boolean): void {
     if (act.act === "look") {
-      look(momentAt(blocks, act.ms));
+      const next = momentAt(blocks, act.ms);
+      // A drag up and down, or through a glide, is at the same moment: it is shown already,
+      // and its voice was heard. A press asks for it again.
+      if (!held || !sameMoment(next, at)) look(next);
       return;
     }
     const from = blocks.findIndex((block) => block.frameId === act.frameId);
@@ -232,27 +255,44 @@
   }
 
   function move(from: number, to: number): void {
-    if (from !== to && onOrder(from, to)) said = words.moved(to + 1, blocks.length);
+    if (from !== to && onOrder(from, to)) tell(words.moved(to + 1, blocks.length));
   }
 
   function stretch(block: BandBlock, askedMs: number): void {
     const answer = onLength(block.frameId, askedMs);
-    said = answer?.longer ? words.floor(seconds(answer.lengthMs)) : "";
+    if (!answer) return tell("");
+    const length = seconds(answer.lengthMs);
+    if (answer.kept === "drawing") tell(words.keptDrawing(length));
+    else if (answer.kept === "moving") tell(words.keptMoving(length));
+    else tell(words.lasts(block.number, length));
+  }
+
+  function turnSeam(block: BandBlock): void {
+    activeId = block.frameId;
+    const glide = !block.glides;
+    if (!onSeam(block.frameId, glide)) tell("");
+    else tell(glide ? words.nowGlides(block.number) : words.nowCuts(block.number));
   }
 
   /** Where the block being dragged would land. */
   const dropMs = $derived.by(() => {
-    if (gesture.kind !== "moving" || gesture.what !== "order") return null;
+    if (gesture.kind !== "moving" || gesture.what !== "order" || gesture.away) return null;
     const id = gesture.frameId;
     const from = blocks.findIndex((block) => block.frameId === id);
     return from < 0 ? null : dropLineMs(blocks, from, dropIndex(blocks, from, gesture.ms));
   });
-  /** Where the end being dragged is, and how long a scene that asks for. */
-  const asked = $derived.by(() => {
+  /** The scene whose end is being dragged, and how far the film may be pulled for it. */
+  const stretched = $derived.by(() => {
     if (gesture.kind !== "moving" || gesture.what !== "length") return null;
     const id = gesture.frameId;
     const block = blocks.find((each) => each.frameId === id);
-    if (!block) return null;
+    return block ? { block, room: endRoom(block, view) } : null;
+  });
+  /** Where that end is, and how long a scene that asks for. */
+  const asked = $derived.by(() => {
+    if (!stretched || gesture.kind !== "moving" || gesture.what !== "length") return null;
+    if (gesture.away) return null;
+    const { block } = stretched;
     const ms = Math.max(block.startMs, gesture.ms);
     return { ms, lengthMs: ms - block.startMs };
   });
@@ -260,16 +300,26 @@
     gesture.kind === "moving" && gesture.what === "order" ? gesture.frameId : null,
   );
 
+  /** What a scene too short to be drawn has beside it: its box, and its end after that. */
+  const SLIVER_PX = $derived(tablet ? 54 : 24);
+  /** How wide the film is laid out: with room to pull it while its last end is dragged. */
+  const filmPx = $derived.by(() => {
+    const wide = Math.max(xOf(endMs, view), last ? xOf(last.startMs, view) + SLIVER_PX : 0);
+    return Math.max(wide + 2 * PAD, stretched ? stretched.room.most + width : 0);
+  });
+
   // A drag held near either edge pulls the film along under it.
   const dragging = $derived(gesture.kind === "moving");
   $effect(() => {
     if (!dragging) return;
     let frame = requestAnimationFrame(function pull() {
       frame = requestAnimationFrame(pull);
-      if (!pointer || !scroller) return;
+      if (!pointer || !scroller || placeOf(pointer).away) return;
       const by = edgePull(pointer.clientX - scroller.getBoundingClientRect().left, width);
       const before = scroller.scrollLeft;
-      if (by !== 0) scroller.scrollLeft = before + by;
+      if (by !== 0) {
+        scroller.scrollLeft = stretched ? pulled(before, by, stretched.room) : before + by;
+      }
       if (scroller.scrollLeft !== before) feed({ kind: "move", ...placeOf(pointer) });
     });
     return () => cancelAnimationFrame(frame);
@@ -361,22 +411,26 @@
 
   // --- the focus ----------------------------------------------------------------------
 
+  /** To where the focus was as this opened: its button, when that was pressed by a key. */
   let handBack: (() => void) | null = null;
+  onMount(() => {
+    handBack = keepFocus(rootOf(band));
+  });
 
   /** Opened by a key: the keys are the timeline's, on the scene she would start from. */
   export function takeKeys(): void {
-    handBack = takeFocus(
-      blockButton(activeBlock?.frameId) ?? band?.querySelector<HTMLElement>(".empty button"),
-    );
+    const into =
+      blockButton(activeBlock?.frameId) ?? band?.querySelector<HTMLElement>(".empty button");
+    into?.focus();
   }
 
-  /** About to go: the keys, if they are here, go back to where they came from. */
-  export function giveKeys(): void {
+  /** About to go: the keys, if they are here, go back to where they came from — or
+   *  `toBoard`, when its button goes with it. */
+  export function giveKeys(toBoard = false): void {
     const root = rootOf(band);
     if (!band?.contains(root.activeElement)) return;
-    if (handBack) handBack();
+    if (handBack && !toBoard) handBack();
     else giveKeysBack(root);
-    handBack = null;
   }
 </script>
 
@@ -403,7 +457,7 @@
     {#if blocks.length > 0}
       <span class="time">{words.time(words.clock(markMs), words.clock(totalMs))}</span>
     {/if}
-    <p class="said" role="status">{said}</p>
+    <p class="said" role="status" title={said || undefined}>{said}</p>
     {#if blocks.length > 0}
       <button
         type="button"
@@ -448,12 +502,7 @@
   {:else}
     <div class="scroll" bind:this={scroller} bind:clientWidth={width}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="film"
-        style:width="{xOf(endMs, view) + 2 * PAD}px"
-        style:--pad="{PAD}px"
-        onmousedown={holdFocus}
-      >
+      <div class="film" style:width="{filmPx}px" style:--pad="{PAD}px" onmousedown={holdFocus}>
         <div
           class="ruler"
           aria-hidden="true"
@@ -491,19 +540,26 @@
               {@const selected = block.frameId === selectedId}
               {@const inHand = selected || block === activeBlock}
               {@const next = blocks[index + 1]}
-              <li style:left="{xOf(block.startMs, view)}px" style:width="{wide}px">
+              {@const says = words.block(
+                block.number,
+                block.name,
+                seconds(block.lengthMs),
+                block.voice !== null,
+              )}
+              <li
+                class:sliver={room.sliver}
+                style:left="{xOf(block.startMs, view)}px"
+                style:width="{wide}px"
+              >
                 <button
                   type="button"
                   class="block"
                   class:lifted={block.frameId === draggedId}
                   data-scene={block.frameId}
                   aria-pressed={selected}
-                  aria-label={words.block(
-                    block.number,
-                    block.name,
-                    seconds(block.lengthMs),
-                    block.voice !== null,
-                  )}
+                  aria-label={says}
+                  aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+ArrowLeft Shift+ArrowRight"
+                  title={says}
                   tabindex={block === activeBlock ? 0 : -1}
                   onfocus={() => (activeId = block.frameId)}
                   onpointerdown={(event) =>
@@ -527,16 +583,23 @@
                     <span class="length">{seconds(block.lengthMs)}</span>
                   {/if}
                 </button>
-                {#if room.handles || selected || (inHand && !tablet)}
+                <!-- For a finger, on the scene that is picked and no other, as a drag of the
+                     block is: a swipe that starts on the end of another is the scroll's. -->
+                {#if selected || (!tablet && (room.handles || inHand))}
                   <span
                     class="end"
                     aria-hidden="true"
                     onpointerdown={(event) =>
-                      press(event, {
-                        on: "end",
-                        frameId: block.frameId,
-                        endMs: block.startMs + block.lengthMs,
-                      })}
+                      press(
+                        event,
+                        selected || event.pointerType !== "touch"
+                          ? {
+                              on: "end",
+                              frameId: block.frameId,
+                              endMs: block.startMs + block.lengthMs,
+                            }
+                          : { on: "block", frameId: block.frameId, drags: false },
+                      )}
                   ></span>
                 {/if}
                 {#if block.voice}
@@ -564,11 +627,8 @@
                       : words.cuts(block.number)}
                     title={block.glides ? words.glides(block.number) : words.cuts(block.number)}
                     tabindex={block === activeBlock ? 0 : -1}
-                    onclick={() => {
-                      activeId = block.frameId;
-                      said = "";
-                      onSeam(block.frameId, !block.glides);
-                    }}><Icon name={block.glides ? "seamGlide" : "seamCut"} size={13} /></button
+                    onclick={() => turnSeam(block)}
+                    ><Icon name={block.glides ? "seamGlide" : "seamCut"} size={13} /></button
                   >
                 {/if}
               </li>
@@ -728,6 +788,8 @@
   .film {
     position: relative;
     min-width: 100%;
+    /* What is asked for past the film's end makes nothing to scroll to. */
+    overflow-x: clip;
     height: calc(var(--ruler) + var(--blocks) + var(--waves));
   }
 
@@ -849,12 +911,30 @@
     width: 10px;
     height: calc(var(--blocks) - 5px);
     cursor: ew-resize;
+    touch-action: pan-x;
+  }
+
+  .block[aria-pressed="true"] + .end {
     touch-action: none;
   }
 
   /* A finger's, and never all there is of a narrow block: what is left is what drags it. */
   .tablet .end {
     width: min(40px, 45%);
+  }
+
+  /* Over the start of the next, and its end after it: neither is on the scene before. */
+  .sliver {
+    z-index: 1;
+  }
+
+  .sliver .end {
+    right: auto;
+    left: 14px;
+  }
+
+  .tablet .sliver .end {
+    width: 40px;
   }
 
   .end::after {

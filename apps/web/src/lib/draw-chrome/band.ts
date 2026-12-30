@@ -38,7 +38,8 @@ export interface BandBlock {
   name: string;
   startMs: number;
   lengthMs: number;
-  /** How much of its length is its drawing, which no dragged end can cut. */
+  /** How much of its length is its drawing, which no dragged end can cut. Not always how
+   *  short it can be: something in it may still be moving. */
   drawMs: number;
   /** The glide into it: 0 for a cut. */
   flyMs: number;
@@ -124,20 +125,32 @@ export function zoomAbout(
   return { view: next, scrollLeft: Math.max(0, xOf(ms, next) - anchorX) };
 }
 
+/** The least a block is drawn: its edges, and what is clear inside them. */
+const LEAST_BLOCK_PX = 14;
+
 /**
  * What there is room for in a block of `px`: its words, and its end and seam to take hold
  * of. For a finger an end is 40 px wide, and it must leave the block something to be tapped
  * by. The scene in hand has them however narrow it is. A number is there whole or not at
  * all: the first figure of 13 is another scene's.
+ *
+ * A `sliver` is a scene too short to be drawn as wide as it lasts — one of no length at all
+ * is one. It lies over the start of the next, and its end stands after it: inside it, the
+ * end would lie on the end of the scene before.
  */
 export function blockRoom(
   px: number,
   number = 1,
   finger = false,
-): { number: boolean; words: boolean; handles: boolean } {
+): { number: boolean; words: boolean; handles: boolean; sliver: boolean } {
   // Its edges and what is clear inside them, then the figures of an 11 px bold.
   const digits = 13 + 7 * String(number).length;
-  return { number: px >= digits, words: px >= 72, handles: px >= (finger ? 100 : 40) };
+  return {
+    number: px >= digits,
+    words: px >= 72,
+    handles: px >= (finger ? 100 : 40),
+    sliver: px < LEAST_BLOCK_PX,
+  };
 }
 
 const TICKS_MS = [200, 500, 1000, 2000, 5000, 10_000, 30_000, 60_000, 300_000, 600_000];
@@ -262,6 +275,77 @@ export function edgePull(x: number, width: number): number {
   if (x < EDGE_PX) return -into(EDGE_PX - x);
   if (x > width - EDGE_PX) return into(x - (width - EDGE_PX));
   return 0;
+}
+
+/**
+ * How far the film may be pulled while the end of `block` is dragged, as a scroll: back to
+ * the scene's start, on until the end it had is about to leave on the left. So the scene is
+ * in sight all along, and one drag makes it no longer than a view more. Without a bound a
+ * pointer held still at the edge asked for a longer scene at every frame, for ever.
+ */
+export function endRoom(
+  block: Pick<BandBlock, "startMs" | "lengthMs">,
+  view: BandView,
+): { least: number; most: number } {
+  const least = xOf(block.startMs, view);
+  return { least, most: Math.max(least, xOf(block.startMs + block.lengthMs, view) - EDGE_PX) };
+}
+
+/** `scrollLeft` pulled by `by`, held to `room` — and never moved the other way by it. */
+export function pulled(
+  scrollLeft: number,
+  by: number,
+  room: { least: number; most: number },
+): number {
+  return by > 0
+    ? Math.min(scrollLeft + by, Math.max(scrollLeft, room.most))
+    : Math.max(scrollLeft + by, Math.min(scrollLeft, room.least));
+}
+
+/** How far over or under the timeline a hand is still on it. */
+const AWAY_PX = 48;
+
+/** Whether a pointer at `y` has left the timeline, from `top` to `bottom`, behind. */
+export const isAway = (y: number, { top, bottom }: { top: number; bottom: number }): boolean =>
+  y < top - AWAY_PX || y > bottom + AWAY_PX;
+
+/** A line of a wheel that counts in lines, in pixels. */
+const LINE_PX = 16;
+
+/**
+ * How far along the film a turn of a wheel goes, `width` pixels of it being shown: a plain
+ * mouse's has only up and down. 0 for one that goes sideways already — a trackpad's, or
+ * with Shift — which the browser scrolls by itself.
+ */
+export function wheelAlong(
+  {
+    deltaX,
+    deltaY,
+    deltaMode,
+    shiftKey,
+  }: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "shiftKey">,
+  width: number,
+): number {
+  if (shiftKey || Math.abs(deltaX) >= Math.abs(deltaY)) return 0;
+  return deltaY * ([1, LINE_PX, width][deltaMode] ?? 1);
+}
+
+/** The film as far as the timeline writes it: which scenes, in what order, how long, and
+ *  how each gives way. What was said of it holds for as long as this is the same. */
+export const filmAsIs = (blocks: readonly BandBlock[]): string =>
+  JSON.stringify(blocks.map(({ frameId, lengthMs, glides }) => [frameId, lengthMs, glides]));
+
+/**
+ * Whether a look into scene `frameId` takes the view to it. Not again while it is the scene
+ * `shown`; and the one `selected` is left as she has it, for she may be close by on a corner
+ * of it — unless a look has `brought` the view to another scene since it was picked.
+ */
+export function takesView(
+  frameId: string,
+  now: { shown: string | undefined; selected: string | null; brought: string | null },
+): boolean {
+  if (frameId === now.shown) return false;
+  return frameId !== now.selected || now.brought !== null;
 }
 
 /** A moment of the film as it is written: `0:07.4`. The words say what the point is. */

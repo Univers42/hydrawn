@@ -5,14 +5,22 @@ import { BandWrites, type BandBoard } from "./bandWrites.ts";
 
 /** A board of three scenes that keeps what it is asked, in order, and answers as told. */
 function harness(
-  options: { selection?: string[]; held?: string[]; unselectable?: string[]; floor?: number } = {},
+  options: {
+    selection?: string[];
+    held?: string[];
+    unselectable?: string[];
+    /** The hold what still moves in a scene keeps it at. */
+    floor?: number;
+    /** The hold every scene has to begin with. */
+    holdMs?: number;
+  } = {},
 ) {
   const log: string[] = [];
   let selection = options.selection ?? [];
   const plan: PlayerScene[] = ["one", "two", "three"].map((frameId) => ({
     frameId,
     drawMs: 1000,
-    holdMs: 1500,
+    holdMs: options.holdMs ?? 1500,
     transition: "cut",
   }));
   const board: BandBoard = {
@@ -30,7 +38,13 @@ function harness(
       }
     },
     setPresentationPath: (ids) => log.push(`path ${ids.join(",")}`),
-    scenePlan: () => plan,
+    // As the engine answers: a scene of another length each time, never the same object.
+    scenePlan: () => plan.map((scene) => ({ ...scene })),
+    selectionStyle: () => {
+      const scene = plan.find((each) => each.frameId === selection[0]);
+      const from = scene && scene.holdMs === options.floor ? "acts" : "hold";
+      return { scene: { from } } as ReturnType<BandBoard["selectionStyle"]>;
+    },
   };
   const writes = new BandWrites({
     run: (action) => {
@@ -44,13 +58,13 @@ function harness(
       log.push("back");
     },
   });
-  return { writes, log, selected: () => selection };
+  return { writes, log, plan, selected: () => selection };
 }
 
 describe("a scene's length, from the timeline", () => {
   it("selects the scene and writes once, with the moment looked at set aside", () => {
     const { writes, log, selected } = harness();
-    expect(writes.length("two", 4000)).toEqual({ lengthMs: 4000, longer: false });
+    expect(writes.length("two", 4000)).toEqual({ lengthMs: 4000, kept: null });
     expect(log).toEqual(["aside", "run", "select two", 'timing two {"hold":3000}', "back"]);
     expect(selected(), "and it is left selected").toEqual(["two"]);
   });
@@ -74,12 +88,32 @@ describe("a scene's length, from the timeline", () => {
     expect(log.filter((line) => line.startsWith("timing"))).toEqual([]);
   });
 
-  it("says a scene is longer than was asked: than its drawing, and than its acts", () => {
+  it("says what kept a scene longer than was asked: its drawing, or what still moves", () => {
     const { writes, log } = harness();
-    expect(writes.length("two", 400)).toEqual({ lengthMs: 1000, longer: true });
+    expect(writes.length("two", 400)).toEqual({ lengthMs: 1000, kept: "drawing" });
     expect(log).toContain('timing two {"hold":0}');
     const acted = harness({ floor: 800 });
-    expect(acted.writes.length("two", 1200)).toEqual({ lengthMs: 1800, longer: true });
+    expect(acted.writes.length("two", 1200)).toEqual({ lengthMs: 1800, kept: "moving" });
+  });
+
+  it("writes no hold on a scene that is as short as it can be already", () => {
+    const timings = (log: string[]) => log.filter((line) => line.startsWith("timing"));
+    // Its voice ends within its drawing: no hold, and none typed.
+    const drawn = harness({ holdMs: 0 });
+    expect(drawn.writes.length("two", 400)).toEqual({ lengthMs: 1000, kept: "drawing" });
+    expect(timings(drawn.log)).toEqual([]);
+    const acted = harness({ floor: 800, holdMs: 800 });
+    expect(acted.writes.length("two", 1200)).toEqual({ lengthMs: 1800, kept: "moving" });
+    expect(timings(acted.log)).toEqual([]);
+    // Longer is another matter.
+    expect(drawn.writes.length("two", 1500)).toEqual({ lengthMs: 1500, kept: null });
+    expect(timings(drawn.log)).toEqual(['timing two {"hold":500}']);
+  });
+
+  it("asked for less than nothing, a scene with nothing drawn in it is kept by nothing", () => {
+    const { writes, plan } = harness();
+    plan[1]!.drawMs = 0;
+    expect(writes.length("two", -300)).toEqual({ lengthMs: 0, kept: null });
   });
 
   it("writes nothing to a scene somebody else holds, nor to one that is gone", () => {

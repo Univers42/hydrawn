@@ -4,8 +4,8 @@
  * the ruler looks at a moment.
  *
  * **The board is written to once, on lift.** While a block or its end is dragged nothing
- * but a line moves, so one drag is one step of undo, and one given up — Escape, or the
- * browser taking the finger for a scroll — is none. Only looking answers every move: it
+ * but a line moves, so one drag is one step of undo, and one given up — Escape, let go far
+ * from the timeline, or the browser taking the finger for a scroll — is none. Only looking answers every move: it
  * writes nothing.
  *
  * Pure: facts in, an act out.
@@ -25,6 +25,8 @@ interface PointerPlace {
   pointerId: number;
   x: number;
   ms: number;
+  /** Whether it has left the timeline behind (`band.ts` › `isAway`). */
+  away: boolean;
 }
 
 export type BandFact =
@@ -63,6 +65,8 @@ export type GestureState =
       offMs: number;
       /** Where the block, or its end, would be let go. */
       ms: number;
+      /** Let go there, nothing is done: the way out of a drag with no key. */
+      away: boolean;
     }
   /** A finger's swipe, which is the scroll's: nothing until it lifts. */
   | { kind: "swiping"; pointerId: number };
@@ -84,10 +88,10 @@ function pressed(fact: Extract<BandFact, { kind: "press" }>): Step {
   return { state: { kind: "pressed", pointerId, grip, fromX: x, fromMs: ms, least }, act: null };
 }
 
-function moved(state: GestureState, { x, ms }: PointerPlace): Step {
+function moved(state: GestureState, { x, ms, away }: PointerPlace): Step {
   if (state.kind === "moving") {
     if (state.what === "mark") return { state, act: { act: "look", ms } };
-    return { state: { ...state, ms: ms + state.offMs }, act: null };
+    return { state: { ...state, ms: ms + state.offMs, away }, act: null };
   }
   if (state.kind !== "pressed" || Math.abs(x - state.fromX) < state.least) {
     return { state, act: null };
@@ -107,6 +111,7 @@ function moved(state: GestureState, { x, ms }: PointerPlace): Step {
       least,
       offMs,
       ms: ms + offMs,
+      away,
     },
     act: null,
   };
@@ -117,6 +122,7 @@ function lifted(state: GestureState, place: PointerPlace): Step {
     return rest({ act: "pick", frameId: state.grip.frameId });
   }
   if (state.kind !== "moving" || state.what === "mark") return rest();
+  if (place.away) return rest();
   const { frameId, what } = state;
   const ms = place.ms + state.offMs;
   if (what === "order") return rest({ act: "order", frameId, ms });

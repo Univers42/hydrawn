@@ -18,22 +18,26 @@ board it was.
 - **Clicks a block**: that scene is selected on the board and brought into sight, and the
   panel shows it. Nothing is written.
 - **Drags the mark**, or presses anywhere on the ruler: the board shows the film at that
-  moment, as the slider beside "Play this scene" does. Escape lets it go.
+  moment, as the slider beside "Play this scene" does. Escape lets it go. In another scene
+  than the one selected, that scene is brought into sight; back in the selected one, it is
+  too, if a look had taken the view away — else the view of it is left as she has it.
 - **Drags a block** past another: the scene changes places. A line says where it will land.
 - **Drags a block's end**: the scene lasts longer or shorter. A line says how long is being
-  asked for. Dragged into what is drawn in it, the scene stops there, and the head of the
-  timeline says so.
+  asked for. The scene stops at its drawing, or where the last thing in it stops moving,
+  and the head of the timeline says which.
 - **Presses the round button between two blocks**: the camera glides from one scene to the
   next, or it cuts.
+- **Changes her mind** in the middle of a drag of either: Escape, or letting go well above
+  the timeline. The line goes as the pointer leaves, so it is seen before it is done.
+- **Goes along the film** with the wheel, whichever way it turns.
 - **Zooms** with the three buttons, or with Ctrl/Cmd and the wheel, about the pointer. It
   opens with the whole film in sight if that leaves the blocks a readable size.
 
 The Scenes list in the panel does what it did; the two are two ways to the same scenes.
 
 **On a tablet** the targets are a finger's, 40 px. A tap selects; a swipe over a scene that
-is not selected scrolls the film; only the selected scene is dragged by a finger. A block
-under 100 px shows its end only while it is selected: narrower, the end would be all there
-is of it. **A phone has none yet**: no button, and Alt+B does nothing there.
+is not selected scrolls the film, from its end as from its middle; only the selected scene
+is dragged by a finger, or by its end, and only it shows one. **A phone has none yet**: no button, and Alt+B does nothing there.
 
 ## The two boundaries
 
@@ -69,18 +73,33 @@ drag is one step of undo and one save, and a drag given up is neither. Escape gi
 and is heard on the window ahead of everything else while a drag is on: a pointer takes no
 focus here, so the keys may be the board's, a field's, or nobody's on a page just opened.
 
+**A scene as short as it can be is not written to** when a shorter one is asked for. The
+hold it would type is a step of undo with nothing to see, and a typed hold outranks a voice:
+one recorded later would be cut to it.
+
+**A drag of an end is bounded.** The film is pulled along under it until the end it had is
+about to leave on the left (`endRoom`), so the scene stays in sight and one drag makes it a
+view longer at most. The line that shows what is asked for makes nothing to scroll to: when
+it did, a pointer held still at the edge asked for a longer scene at every frame.
+
 **What you touch is what is selected.** `setSceneTiming` writes to the scenes selected, all
 of them. So a length or a seam first selects its own scene alone, looks that the engine has
 done so — it drops a scene somebody else holds — and otherwise writes nothing. A reorder
 goes through `setPresentationPath`, which names its scenes and needs no selection, so it
-selects nothing. A scene somebody else holds is not written to at all, and the usual notice
-says whose it is.
+selects nothing.
+
+**A scene somebody else holds** is neither moved nor given a length or a seam, and the usual
+notice says whose it is. Clicked, it is brought into sight and what she had selected stays
+selected. But another scene may be moved past it, and that writes its place in the film: the
+order is one thing, everybody's, and is written on every scene whose number changes.
 
 **A moment looked at stays up through a write.** The engine writes nothing while a moment is
 shown, so it is set aside, the write lands on the board as it is, and the moment is shown
 again: the same one, cut to the scene's new length if it is now shorter, and not at all if
 the scene is gone. Every other write lets the moment go, as before. A change that arrives
-from an undo or from somebody else shows the same moment of what the scene has become.
+from an undo or from somebody else shows the same moment of what the scene has become — but
+an undo that leaves something else selected lets it go, as any other selection does. A moment
+put back is not heard again; one asked for again is.
 
 ## Where it stands
 
@@ -99,7 +118,7 @@ was open.
 They are the band's only while the focus is inside it: its root says `data-own-keys`, and
 `keyTarget` answers `overlay` there (`shortcuts.md`). Pointers never move the focus into it,
 so after a click the board has its keys still. Opened by Alt+B it takes the focus, on the
-scene selected; closed, it hands it back.
+scene selected.
 
 | on       | key                | does                                                |
 | -------- | ------------------ | --------------------------------------------------- |
@@ -114,7 +133,13 @@ scene selected; closed, it hands it back.
 
 Tab stops at the mark, at one scene — the last one touched — and at that scene's seam, not
 at each of thirty. Alt and Shift with an arrow answer one press at a time: held down, each
-repeat would be a step of undo.
+repeat would be a step of undo. What came of each write is said in the head, which is a
+`role="status"`, until the film is no longer as it says; the blocks say their chords
+(`aria-keyshortcuts`).
+
+Closed, it hands the keys to what had them as it opened: its button, when that was pressed by
+a key. Gone because of Present, zen mode or a window as narrow as a phone's, it hands them to
+the board, for its button is gone too.
 
 ## Its states
 
@@ -123,16 +148,23 @@ repeat would be a step of undo.
 - **More than fit**: the film scrolls inside the band; the page never does. A drag held near
   an edge pulls the film along.
 - **A narrow block** drops its name and length, then its ends and its seam, then its number
-  — whole, never the first figure of it. The scene in hand keeps its end and its seam.
+  — whole, never the first figure of it. The scene in hand keeps its end and its seam, and
+  the pointer resting on any block reads its name and length.
+- **A scene too short to be drawn**, of no length at all for one, is a small box over the
+  start of the next, and its end stands after the box: inside it, it would lie on the end of
+  the scene before, and stretching that one would stretch this.
 - **No voice**: nothing under the block. **A voice whose sound is still on its way**: its
   wave, paler. The wave is the loudness stored with the voice (`recording.md`), cut to its
   trim and to the end of the scene, which is what is heard; a voice stored without one has
   no wave.
 - **What is drawn in** at a scene's start is tinted and edged below: the part no dragged end
-  can cut.
+  can cut. It may stop later than that, for an act that is still going on.
 
 ## Known limits
 
+- The engine lets a scene with nothing drawn in it last no time at all, and so does the
+  timeline: how short a scene may be is the engine's rule (`scene/length.rs`).
+- Several scenes of no length in a row lie over one another: the arrow keys reach each.
 - It plays nothing: the mark is moved by hand. Nothing snaps.
 - While an end is dragged the scenes after it stay where they are, until the lift.
 - A fade shows as a cut, and the seam button turns it into a glide: the panel's Scene

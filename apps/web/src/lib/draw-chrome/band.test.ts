@@ -12,15 +12,21 @@ import {
   dropIndex,
   dropLineMs,
   edgePull,
+  endRoom,
+  filmAsIs,
   filmMs,
   fitScale,
   holdAsked,
+  isAway,
   momentAt,
   msAt,
   nudged,
   openingScale,
+  pulled,
+  takesView,
   tickStep,
   wavePath,
+  wheelAlong,
   xOf,
   zoomAbout,
   type BandBlock,
@@ -181,12 +187,12 @@ describe("the timeline's zoom", () => {
   });
 
   it("gives a block its words and its handles only where they fit", () => {
-    const all = { number: true, words: true, handles: true };
+    const all = { number: true, words: true, handles: true, sliver: false };
     expect(blockRoom(72)).toEqual(all);
-    expect(blockRoom(71)).toEqual({ ...all, words: false });
-    expect(blockRoom(39)).toEqual({ ...all, words: false, handles: false });
+    expect(blockRoom(71)).toMatchObject({ ...all, words: false });
+    expect(blockRoom(39)).toMatchObject({ ...all, words: false, handles: false });
     // An end as wide as a finger would be all there is of a narrow block.
-    expect(blockRoom(99, 1, true)).toEqual({ ...all, handles: false });
+    expect(blockRoom(99, 1, true)).toMatchObject({ ...all, handles: false });
     expect(blockRoom(100, 1, true)).toEqual(all);
   });
 
@@ -352,5 +358,91 @@ describe("the timeline's keys", () => {
       }
     }
     expect(bandKey(key("ArrowLeft"), "other")).toBeNull();
+  });
+});
+
+describe("a scene too short to be drawn", () => {
+  it("is a sliver, and one drawn as wide as it lasts is not", () => {
+    expect(blockRoom(0).sliver).toBe(true);
+    expect(blockRoom(13.9).sliver).toBe(true);
+    expect(blockRoom(14).sliver).toBe(false);
+  });
+});
+
+describe("the film pulled along under a dragged end", () => {
+  // From 100 to 300 px of the film.
+  const room = endRoom({ startMs: 1000, lengthMs: 2000 }, { pxPerMs: 0.1 });
+
+  it("stops while the scene is still in sight, at either edge", () => {
+    expect(room).toEqual({ least: 100, most: 268 });
+    let [on, back] = [0, 500];
+    for (let frame = 0; frame < 200; frame += 1) {
+      on = pulled(on, 16, room);
+      back = pulled(back, -16, room);
+    }
+    expect([on, back]).toEqual([268, 100]);
+  });
+
+  it("never moves the film against the pull", () => {
+    expect(pulled(400, 16, room), "past it already").toBe(400);
+    expect(pulled(40, -16, room), "its start in sight already").toBe(40);
+  });
+
+  it("has a place for a scene of no length", () => {
+    expect(endRoom({ startMs: 1000, lengthMs: 0 }, { pxPerMs: 0.1 })).toEqual({
+      least: 100,
+      most: 100,
+    });
+  });
+});
+
+describe("a hand that leaves the timeline", () => {
+  it("has left it well over or under it, and not beside its edge", () => {
+    const strip = { top: 650, bottom: 790 };
+    for (const y of [700, 650, 610, 800]) expect(isAway(y, strip), String(y)).toBe(false);
+    for (const y of [600, 300, 840]) expect(isAway(y, strip), String(y)).toBe(true);
+  });
+});
+
+describe("a wheel over the timeline", () => {
+  const turn = (deltaX: number, deltaY: number, deltaMode = 0, shiftKey = false) =>
+    wheelAlong({ deltaX, deltaY, deltaMode, shiftKey }, 1000);
+
+  it("up and down goes along the film, in what the wheel counts in", () => {
+    expect(turn(0, 120)).toBe(120);
+    expect(turn(0, -3, 1)).toBe(-48);
+    expect(turn(0, 1, 2)).toBe(1000);
+  });
+
+  it("sideways is the browser's own", () => {
+    expect(turn(50, 10)).toBe(0);
+    expect(turn(0, 120, 0, true)).toBe(0);
+  });
+});
+
+describe("what was said of the film", () => {
+  it("holds until a scene moves, lasts otherwise or gives way otherwise", () => {
+    const was = filmAsIs(BLOCKS);
+    expect(filmAsIs(blocksOf(SCENES, [voice("one")])), "a voice arrived").toBe(was);
+    expect(filmAsIs(blocksOf([SCENES[1]!, SCENES[0]!, SCENES[2]!]))).not.toBe(was);
+    expect(filmAsIs(blocksOf([...SCENES.slice(0, 2), scene("three", 0, 3500)]))).not.toBe(was);
+    expect(filmAsIs(blocksOf([SCENES[0]!, scene("two", 400, 600, "fly"), SCENES[2]!]))).not.toBe(
+      was,
+    );
+  });
+});
+
+describe("the view, as the mark goes from scene to scene", () => {
+  const picked = { shown: undefined, selected: "one", brought: null };
+
+  it("goes to another scene once, and leaves the one in hand as it is", () => {
+    expect(takesView("one", picked)).toBe(false);
+    expect(takesView("two", picked)).toBe(true);
+    expect(takesView("two", { ...picked, shown: "two", brought: "two" })).toBe(false);
+  });
+
+  it("comes back to the one in hand when a look had taken it away", () => {
+    expect(takesView("one", { shown: "three", selected: "one", brought: "three" })).toBe(true);
+    expect(takesView("one", { ...picked, brought: "three" }), "and let go between").toBe(true);
   });
 });

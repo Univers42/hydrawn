@@ -241,9 +241,9 @@
   import { HeldNotes } from "../video/heldNotes.ts";
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
-  import { SceneScrub, type Moment } from "../video/scrub.ts";
+  import { SceneScrub, sameSelection, type Moment } from "../video/scrub.ts";
   import { BandWrites } from "../video/bandWrites.ts";
-  import { bandBlocks } from "./band.ts";
+  import { bandBlocks, takesView } from "./band.ts";
   import DrawBand from "./DrawBand.svelte";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
@@ -1650,7 +1650,6 @@
    * hidden would be a surprise nobody asked for.
    */
   function toggleZenMode(): void {
-    band?.giveKeys();
     zenMode = !zenMode;
   }
 
@@ -3206,8 +3205,6 @@
    */
   let sceneScrub: SceneScrub | null = null;
   let scrubbed = $state<Moment | null>(null);
-  /** The moment a piece of a voice was last heard for. */
-  let blipped: Moment | null = null;
   /** Where the scene played here has got to: what the slider follows. */
   let herePlayhead = $state<Moment | null>(null);
 
@@ -3617,6 +3614,13 @@
   const bandOffered = $derived(formFactor !== "phone" && chromeVisible("band", zenMode));
   const bandShown = $derived(bandOpen && bandOffered && !presenting);
 
+  // Out of the way — presenting, zen mode, a window made as narrow as a phone — while it has
+  // the keys: they are the board's before it is gone, and never nobody's. Its button goes
+  // with it, so they are not that one's.
+  $effect.pre(() => {
+    if (!bandShown) untrack(() => band?.giveKeys(true));
+  });
+
   /** `byKey`: from the keyboard, so the keys go to it, and it hands them back. */
   function toggleBand(byKey = false): void {
     if (presenting || !bandOffered) return;
@@ -3652,7 +3656,10 @@
 
   const bandWrites = new BandWrites({
     run: (action) => {
+      // The scene written to is selected by that, and the view has gone nowhere.
+      const viewed = broughtTo;
       runOnEngine(action);
+      broughtTo = viewed;
       refreshPathStops();
     },
     held: sayHeld,
@@ -3662,20 +3669,31 @@
     },
   });
 
+  /** The scene the timeline last brought the view to, since the one selected was picked. */
+  let broughtTo: string | null = null;
+  /** What was selected when the board last said. */
+  let selectedIds: readonly string[] = [];
+
   function pickFromBand(frameId: string): void {
     if (!engine) return;
     stopPlayingHere();
-    const ids = engine.getSelection();
-    if (ids.length !== 1 || ids[0] !== frameId) engine.select([frameId]);
-    refreshStyle();
+    // The engine takes a scene somebody else holds out of any selection, which would leave
+    // hers empty: it is shown to her and said to be theirs, and what she has she keeps.
+    const theirs = sayHeld(frameId);
+    if (!theirs) {
+      const ids = engine.getSelection();
+      if (ids.length !== 1 || ids[0] !== frameId) engine.select([frameId]);
+      refreshStyle();
+    }
     bringIntoSight(frameId);
+    broughtTo = theirs ? frameId : null;
   }
 
   function lookFromBand({ frameId, tMs }: Moment): void {
-    // Into another scene than the one she is on, it is brought to where it can be seen. The
-    // one she is on is left as she has it: she may be zoomed in on a corner of it.
-    if ((scrubbed ?? herePlayhead)?.frameId !== frameId && sceneAlone !== frameId) {
+    const shown = (scrubbed ?? herePlayhead)?.frameId;
+    if (takesView(frameId, { shown, selected: sceneAlone, brought: broughtTo })) {
       bringIntoSight(frameId);
+      broughtTo = frameId;
     }
     scrubSceneHere(frameId, tMs);
   }
@@ -3699,8 +3717,6 @@
     endPick();
     eyeDrop = null;
     stopPlayingHere();
-    // The timeline goes, and the keys with it: the show is stepped from the board.
-    band?.giveKeys();
     if (following) {
       following = false;
       followAnim?.cancel();
@@ -4010,14 +4026,11 @@
     });
     sceneScrub = new SceneScrub({
       ready: sceneWhole,
-      show: (frameId, tMs, showMs) => {
+      show: (frameId, tMs, showMs, again) => {
         engine?.setPlayback(frameId, tMs, showMs);
         // A short piece of what is said there, as the picture is a moment of what is drawn.
         // Not again for a moment that was only set aside for a write, and is back.
-        if (blipped?.frameId !== frameId || blipped.tMs !== tMs) {
-          boardVoice?.player.blip(frameId, tMs);
-        }
-        blipped = { frameId, tMs };
+        if (!again) boardVoice?.player.blip(frameId, tMs);
       },
       clear: () => engine?.clearPlayback(),
       raf: (run) => requestAnimationFrame(run),
@@ -4802,6 +4815,9 @@
       }}
       onSelectionChange={(ids) => {
         selectedCount = ids.length;
+        const same = sameSelection(selectedIds, ids);
+        selectedIds = ids;
+        if (!same) broughtTo = null;
         openPicker = null;
         // Someone else's change of selection ends a picking; the engine's own, as it
         // cuts a stroke at a joint, does not (`canvasPick.ts`). Either way the engine
@@ -4809,7 +4825,9 @@
         pick = selectionPick(pick, ids);
         if (pick.picking === null) pickReturn = null;
         shownAct = null;
-        stopPlayingHere();
+        // An undo says what is selected after it, the same or not. The same, a moment being
+        // looked at stays up, of the scene as it now is (`handleSceneChange`).
+        if (!same || scrubbed === null) stopPlayingHere();
         choicePreview?.forget();
         refreshStyle();
         refreshVoices();

@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   focusBoard,
@@ -11,6 +11,7 @@ import {
   selection,
   type SceneElement,
   type SelectHandle,
+  waitForCameraLanded,
 } from "./board.ts";
 import { colourFilm, openDownload, type FilmScene } from "./film.ts";
 
@@ -393,7 +394,7 @@ test("an end dragged into the drawing stops at it, and says why", async ({ page 
     .poll(async () => Math.abs((await boxOf(block(page, 3))).width - (draws / 1000) * px))
     .toBeLessThan(1);
   await expect(said(page)).toHaveText(
-    `This scene cannot be shorter than what is drawn in it: ${(draws / 1000).toFixed(1)} s.`,
+    `Kept at ${(draws / 1000).toFixed(1)} s: it takes that to draw.`,
   );
 });
 
@@ -444,10 +445,361 @@ test("a length changed with a moment up leaves the moment up", async ({ page }) 
   expect(frame).toBe("scene-1");
   expect(Math.abs(Number(at) - 2000)).toBeLessThan(30);
   await expect(mark(page)).toHaveAttribute("aria-valuetext", /, scene 2: Scene 2$/);
-  // An undo from the board is somebody else's write: the moment is still the same.
+  // An undo is the board's own write, and leaves the same scene selected: the moment is up
+  // still, of the scene as it is now.
+  for (const undone of [
+    async () => (await lengths(page))["scene-1"] === 3000,
+    async () => (await plan(page))[1]!.transition === "cut",
+  ]) {
+    await undo(page);
+    await expect.poll(undone).toBe(true);
+    expect(await moments.settled()).toBe(`${frame} ${at}`);
+  }
+
+  // Past the end of what the undo leaves, it is the scene's last moment.
+  await block(page, 2).focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(async () => (await lengths(page))["scene-1"]).toBe(3500);
+  await page.mouse.click(x + 3.3 * px, y);
+  expect(await moments.settled()).toMatch(/^scene-1 3[23]\d\d$/);
+  await undo(page);
+  await expect.poll(moments.last).toBe("scene-1 3000");
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+});
+
+test("an undo that selects something else lets the moment go", async ({ page }) => {
+  await openBand(page);
+  const px = await scale(page);
+  await block(page, 2).click();
+  const end = await endOf(page, 2);
+  await drag(page, end, { x: end.x + px });
+  await select(page, ["sheet-0"]);
+  await page.mouse.click((await boxOf(block(page, 2))).x + px, (await middle(ruler(page))).y);
+  await expect(band(page).locator(".mark.up")).toBeVisible();
   await undo(page);
   await expect.poll(async () => (await lengths(page))["scene-1"]).toBe(3000);
-  await expect(mark(page)).toHaveAttribute("aria-valuetext", /, scene 2: Scene 2$/);
+  await expect(band(page).locator(".mark.up")).toHaveCount(0);
+});
+
+/** Where scene `id` is on the screen, across. */
+async function across(page: Page, id: string): Promise<{ left: number; right: number }> {
+  const { x, scale: zoom } = await waitForCameraLanded(page);
+  const frame = (await sceneElements(page)).find((element) => element.id === id)!;
+  return { left: frame.x * zoom + x, right: (frame.x + frame.width) * zoom + x };
+}
+
+test("the mark dragged out of the scene in hand and back brings the board back with it", async ({
+  page,
+}) => {
+  await openBand(page);
+  await block(page, 1).click();
+  const [first, third] = [await boxOf(block(page, 1)), await boxOf(block(page, 3))];
+  const { y } = await middle(ruler(page));
+  await waitForCameraLanded(page);
+  await page.mouse.move(first.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(third.x + 40, y, { steps: 6 });
+  const away = await across(page, "scene-2");
+  expect(away.left, "the third scene is in sight").toBeGreaterThanOrEqual(0);
+  expect(away.right).toBeLessThanOrEqual(1280);
+  await page.mouse.move(first.x + 60, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(mark(page)).toHaveAttribute("aria-valuetext", /, scene 1: Scene 1$/);
+  const back = await across(page, "scene-0");
+  expect(back.left, "and the first again").toBeGreaterThanOrEqual(0);
+  expect(back.right).toBeLessThanOrEqual(1280);
+
+  // Picked, and looked at from close by: it is hers to look at a corner of.
+  await block(page, 1).click();
+  await waitForCameraLanded(page);
+  await page.evaluate(() => window.__drawEngine!.zoomAt(700, 300, 4));
+  const close = await waitForCameraLanded(page);
+  await drag(page, { x: first.x + 20, y }, { x: first.x + 90 });
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  expect(await waitForCameraLanded(page)).toEqual(close);
+});
+
+/** Counts every sound the page starts from here on. */
+async function countSounds(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const count = { started: 0 };
+    Object.assign(window, { __sounds: count });
+    const { prototype } = AudioBufferSourceNode;
+    const real = Object.getOwnPropertyDescriptor(prototype, "start")!.value as (
+      ...args: number[]
+    ) => void;
+    prototype.start = function (this: AudioBufferSourceNode, ...args: number[]) {
+      count.started += 1;
+      real.apply(this, args);
+    };
+  });
+}
+const sounds = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as { __sounds: { started: number } }).__sounds.started);
+
+test("the same moment asked for twice is heard twice, and a write is not heard", async ({
+  page,
+}) => {
+  await countSounds(page);
+  await openBoard(page, "film", { scene: filmed(FILM) });
+  await select(page, ["scene-0"]);
+  await page.getByRole("tab", { name: "Frame" }).click();
+  const slider = inspector(page).getByRole("slider", { name: "A moment of the scene" });
+  // The timeline has not been opened: this is the panel's own slider.
+  await slider.fill("1000");
+  await expect.poll(() => sounds(page)).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(slider).toHaveValue("4000");
+  await slider.fill("1000");
+  await expect.poll(() => sounds(page), "the same moment again").toBe(2);
+
+  await button(page).click();
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  await seam(page, 1).click();
+  await expect(seam(page, 1)).toHaveAccessibleName(/ it cuts\./);
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  expect(await sounds(page), "a write says nothing over again").toBe(2);
+  const px = await scale(page);
+  const at = { x: (await boxOf(block(page, 1))).x + px, y: (await middle(ruler(page))).y };
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => sounds(page)).toBe(3);
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(() => sounds(page), "nor is a press on the same place silent").toBe(4);
+});
+
+/** Something there at once that turns for three seconds: the scene waits for it. */
+const TURNING = {
+  ...rectangleElement("turning", 300, 300),
+  enter: { kind: "none" },
+  acts: [{ at: 0, over: 3000, turn: 90 }],
+} as unknown as SceneElement;
+
+test("a scene kept long by what still moves in it says that, and is written to once", async ({
+  page,
+}) => {
+  await openBand(page, [{ holdMs: 5000, holds: [TURNING] }]);
+  expect((await plan(page))[0]!.drawMs, "nothing is drawn in").toBe(0);
+  await drag(page, await endOf(page, 1), { x: (await boxOf(block(page, 1))).x + 40 });
+  const kept = await lengths(page).then((all) => all["scene-0"]!);
+  expect(kept).toBeGreaterThan(3000);
+  await expect(said(page)).toHaveText(
+    `Kept at ${(kept / 1000).toFixed(1)} s: something still moves.`,
+  );
+  // At its floor, a shorter length would change what is stored and nothing that is seen.
+  const before = await drawing(page);
+  await drag(page, await endOf(page, 1), { x: (await boxOf(block(page, 1))).x + 40 });
+  await expect(said(page)).toHaveText(/^Kept at /);
+  expect(await drawing(page)).toBe(before);
+});
+
+test("an end held at the timeline's edge stops, with its scene still in sight", async ({
+  page,
+}) => {
+  await openBand(page);
+  const strip = await boxOf(scroller(page));
+  await drag(page, await endOf(page, 3), { x: strip.right + 7 }, { lift: false });
+  const left = () => scroller(page).evaluate((el) => el.scrollLeft);
+  let before = -1;
+  await expect
+    .poll(
+      async () => {
+        const [was, now] = [before, await left()];
+        before = now;
+        return now > 0 && now === was;
+      },
+      { timeout: 8000, intervals: [500] },
+    )
+    .toBe(true);
+  const held = await boxOf(block(page, 3));
+  expect(held.right, "the scene is still there to be seen").toBeGreaterThan(strip.x);
+  await expect(band(page).locator(".asked")).toBeVisible();
+  await page.mouse.up();
+  const px = (await boxOf(block(page, 3))).width / ((await lengths(page))["scene-2"]! / 1000);
+  expect(
+    ((await lengths(page))["scene-2"]! / 1000) * px,
+    "no longer than what it was and one view more",
+  ).toBeLessThan(held.width + strip.width + 20);
+});
+
+test("a scene of no length is still clicked and still stretched, and its neighbour too", async ({
+  page,
+}) => {
+  await openBand(page);
+  await drag(page, await endOf(page, 2), { x: (await boxOf(block(page, 2))).x - 30 });
+  await expect.poll(async () => (await lengths(page))["scene-1"]).toBe(0);
+  await expect(said(page), "nothing is drawn in it to keep it").not.toContainText(/Kept|shorter/);
+
+  await block(page, 1).click();
+  await block(page, 2).click();
+  await expect.poll(() => selection(page)).toEqual(["scene-1"]);
+  // The end of the scene before it is that scene's own. A cut between them: they touch.
+  await seam(page, 1).click();
+  const px = (await boxOf(block(page, 1))).width / 4;
+  await block(page, 2).click();
+  const first = await endOf(page, 1);
+  await drag(page, first, { x: first.x + px });
+  await expect.poll(async () => (await lengths(page))["scene-0"]).toBeGreaterThan(4500);
+  expect((await lengths(page))["scene-1"]).toBe(0);
+
+  await block(page, 2).click();
+  const its = await middle(band(page).locator("[aria-pressed=true] + .end"));
+  await drag(page, its, { x: its.x + 2 * px });
+  await expect.poll(async () => (await lengths(page))["scene-1"]).toBeGreaterThan(1500);
+});
+
+for (const lang of ["en", "fr"]) {
+  test(`what it says fits a narrow tablet, in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 620, height: 800 });
+    await page.addInitScript((which) => Object.assign(window, { __words: which }), lang);
+    const film = [LINE, TURNING].map((thing) => ({ holdMs: 5000, holds: [thing] }));
+    await openBoard(page, "film", { scene: filmed(film) });
+    await page.locator(".timeline").click();
+    const strip = page.locator("#timeline");
+    for (const at of [1, 0]) {
+      const scene = strip.locator(".block").nth(at);
+      await scene.scrollIntoViewIfNeeded();
+      await scene.click();
+      const box = await boxOf(scene);
+      await drag(page, await middle(strip.locator("[aria-pressed=true] + .end")), { x: box.x + 5 });
+      const line = strip.getByRole("status");
+      await expect(line).toHaveText(/^(Kept|Reste) .*\d[.,]\d s/);
+      const [needs, has] = await line.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+      expect(needs!, `"${await line.textContent()}"`).toBeLessThanOrEqual(has!);
+    }
+  });
+}
+
+test("a wheel turned over it goes along the film", async ({ page }) => {
+  await openBand(
+    page,
+    Array.from({ length: 24 }, () => ({ holdMs: 3000 })),
+  );
+  const { x, y } = await middle(block(page, 2));
+  const camera = await waitForCameraLanded(page);
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 300);
+  const left = () => scroller(page).evaluate((el) => el.scrollLeft);
+  await expect.poll(left).toBeGreaterThan(200);
+  await page.mouse.wheel(0, -600);
+  await expect.poll(left).toBe(0);
+  expect(await waitForCameraLanded(page), "and the board stays").toEqual(camera);
+});
+
+test("a drag let go far from the timeline is given up", async ({ page }) => {
+  await openBand(page);
+  const before = await drawing(page);
+  const line = band(page).locator(".drop");
+  const third = await boxOf(block(page, 3));
+  for (const from of [await middle(block(page, 1)), await endOf(page, 1)]) {
+    await drag(page, from, { x: third.x + 100 }, { lift: false });
+    await expect(line).toBeVisible();
+    await page.mouse.move(third.x + 100, 300, { steps: 4 });
+    await expect(line, "it says so before it is let go").toHaveCount(0);
+    await page.mouse.up();
+    expect(await drawing(page)).toBe(before);
+  }
+  // A hand that wanders a little above it has not left it.
+  const [first, top] = [await middle(block(page, 1)), (await boxOf(band(page))).y];
+  await drag(page, first, { x: third.x + third.width * 0.8, y: top - 20 });
+  await expect.poll(() => order(page)).toEqual(["scene-1", "scene-2", "scene-0"]);
+});
+
+test("what was done is said, and not once it is no longer so", async ({ page }) => {
+  await openBand(page);
+  await expect(block(page, 1)).toHaveAttribute("title", "Scene 1: Scene 1, 4.0 s, with a voice");
+  await expect(block(page, 1)).toHaveAttribute(
+    "aria-keyshortcuts",
+    "Alt+ArrowLeft Alt+ArrowRight Shift+ArrowLeft Shift+ArrowRight",
+  );
+  await block(page, 2).focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(said(page)).toHaveText("Scene 2 now lasts 3.5 s");
+  await undo(page);
+  await expect(said(page)).toHaveText("");
+  await seam(page, 2).click();
+  await expect(said(page)).toHaveText("The camera now glides after scene 2");
+  await seam(page, 2).click();
+  await expect(said(page)).toHaveText("It now cuts after scene 2");
+  await block(page, 2).focus();
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(said(page)).toHaveText("Now scene 3 of 3");
+  await undo(page);
+  await expect(said(page)).toHaveText("");
+});
+
+test("the keys go back to what opened it, and are never nobody's", async ({ page }) => {
+  await openBoard(page, "film", { scene: filmed(FILM) });
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(band(page)).toBeVisible();
+  await band(page).getByRole("button", { name: "Close the timeline" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(band(page)).toHaveCount(0);
+  await expect(button(page)).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await mark(page).focus();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(band(page)).toHaveCount(0);
+  await expect(page.getByRole("application"), "a phone has no timeline").toBeFocused();
+});
+
+/** The film open by two people, the second of whom has taken scene 2. */
+async function together(page: Page, browser: Browser) {
+  const live = relay();
+  const scene = filmed(FILM);
+  await openBoard(page, "film", { scene, live: live.join });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const other = await context.newPage();
+  await openBoard(other, "film", { scene, live: live.join, hash: new URL(page.url()).hash });
+  await button(page).click();
+  await expect(blocks(page)).toHaveCount(3);
+  await select(page, ["sheet-0"]);
+  await select(other, ["scene-1"]);
+  return { other, close: () => context.close() };
+}
+
+test("a scene somebody else has is shown and said to be theirs, and not taken", async ({
+  page,
+  browser,
+}) => {
+  const { other, close } = await together(page, browser);
+  const notice = page.getByText(/ is working on this/);
+  await expect(async () => {
+    await seam(page, 2).click();
+    await expect(notice).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await select(page, ["sheet-0"]);
+  const before = await drawing(page);
+  const third = await boxOf(block(page, 3));
+  await block(page, 2).click();
+  expect(await selection(page), "what she had is hers still").toEqual(["sheet-0"]);
+  await expect(notice).toBeVisible();
+  const shown = await across(page, "scene-1");
+  expect(shown.left, "it can be looked at").toBeGreaterThanOrEqual(0);
+  expect(shown.right).toBeLessThanOrEqual(1280);
+  await drag(page, await middle(block(page, 2)), { x: third.x + third.width * 0.8 });
+  expect(await drawing(page)).toBe(before);
+
+  // Another scene is moved past it: the film's order is everybody's, and both see it.
+  await drag(page, await middle(block(page, 1)), { x: third.x + 5 });
+  await expect.poll(() => order(page)).toEqual(["scene-1", "scene-0", "scene-2"]);
+  await expect.poll(() => order(other)).toEqual(["scene-1", "scene-0", "scene-2"]);
+  expect(await selection(other), "who holds it holds it still").toEqual(["scene-1"]);
+
+  // Made shorter by who holds it while it is looked at, it is looked at still, cut to that.
+  const moments = await watchMoments(page);
+  const theirs = await boxOf(block(page, 1));
+  await page.mouse.click(theirs.x + theirs.width * 0.8, (await middle(ruler(page))).y);
+  expect(await moments.settled()).toMatch(/^scene-1 2[34]\d\d$/);
+  await other.evaluate(() =>
+    (window.__drawEngine as unknown as { setSceneTiming(patch: object): void }).setSceneTiming({
+      hold: 1000,
+    }),
+  );
+  await expect.poll(moments.last).toBe("scene-1 1000");
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  await close();
 });
 
 // The keys are nobody's here: the board has just been opened and only the timeline touched.
@@ -499,9 +851,9 @@ test("thirty scenes scroll inside it, the page does not, and a drag to its edge 
     .poll(() => scroller(page).evaluate((el) => el.scrollWidth - el.clientWidth))
     .toBeLessThanOrEqual(1);
   const narrow = (await boxOf(block(page, 1))).width;
-  await band(page).getByRole("button", { name: "Show less, larger" }).click();
+  await band(page).getByRole("button", { name: "Zoom in on the timeline" }).click();
   await expect.poll(async () => (await boxOf(block(page, 1))).width / narrow).toBeCloseTo(1.5, 1);
-  await band(page).getByRole("button", { name: "Show more of the film" }).click();
+  await band(page).getByRole("button", { name: "Zoom out on the timeline" }).click();
   await expect.poll(async () => (await boxOf(block(page, 1))).width / narrow).toBeCloseTo(1, 1);
 });
 

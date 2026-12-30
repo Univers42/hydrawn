@@ -21,15 +21,15 @@ function played(facts: BandFact[], from: GestureState = AT_REST) {
 }
 
 // Fifty pixels a second.
-const at = (x: number) => ({ pointerId: 1, x, ms: x * 20 });
+const at = (x: number, away = false) => ({ pointerId: 1, x, ms: x * 20, away });
 const press = (x: number, grip: BandGrip, touch = false): BandFact => ({
   kind: "press",
   ...at(x),
   touch,
   grip,
 });
-const move = (x: number): BandFact => ({ kind: "move", ...at(x) });
-const lift = (x: number): BandFact => ({ kind: "lift", ...at(x) });
+const move = (x: number, away = false): BandFact => ({ kind: "move", ...at(x, away) });
+const lift = (x: number, away = false): BandFact => ({ kind: "lift", ...at(x, away) });
 
 const BLOCK: BandGrip = { on: "block", frameId: "one", drags: true };
 const END: BandGrip = { on: "end", frameId: "one", endMs: 2000 };
@@ -96,8 +96,20 @@ describe("a drag given up", () => {
     }
   });
 
+  it("does nothing let go far from the timeline, and is on again when it comes back", () => {
+    for (const grip of [BLOCK, END]) {
+      const gone = played([press(97, grip), move(200), move(300, true)]);
+      expect(gone.state).toMatchObject({ kind: "moving", away: true });
+      expect(played([lift(300, true)], gone.state)).toEqual({ acts: [], state: AT_REST });
+      expect(played([move(300), lift(300)], gone.state).acts).toHaveLength(1);
+    }
+    // The mark writes nothing: it is followed wherever the hand goes.
+    const looked = played([press(40, { on: "ruler" }), move(80, true), lift(80, true)]).acts;
+    expect(looked.at(-1)).toEqual({ act: "look", ms: 1600 });
+  });
+
   it("is not ended by another finger", () => {
-    const other: BandFact = { kind: "lift", pointerId: 2, x: 300, ms: 6000 };
+    const other: BandFact = { kind: "lift", ...at(300), pointerId: 2 };
     const { acts, state } = played([press(40, BLOCK), move(200), other]);
     expect(acts).toEqual([]);
     expect(state).toMatchObject({ kind: "moving", what: "order" });

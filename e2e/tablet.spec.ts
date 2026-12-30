@@ -671,9 +671,10 @@ for (const viewport of [
           .filter((element) => element.type === "frame")
           .map((frame) => (frame as { pathStep?: number }).pathStep);
       const before = await order();
-      const swipe = async (number: number, by: number): Promise<void> => {
+      const swipe = async (number: number, by: number, fromEnd?: number): Promise<void> => {
         const box = (await scene(page, number).boundingBox())!;
-        const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        const x = fromEnd === undefined ? box.x + box.width / 2 : box.x + box.width - fromEnd;
+        const from = { x, y: box.y + box.height / 2 };
         const hand = await fingers(page);
         await hand.down(from);
         for (let step = 1; step <= 10; step += 1) {
@@ -690,6 +691,24 @@ for (const viewport of [
       await swipe(3, -120);
       await expect.poll(scrolled).toBeGreaterThan(60);
       expect(await order(), "and moves nothing").toEqual(before);
+      expect(await selection(page)).toEqual([]);
+
+      // Nor is a scene's length changed by a swipe that starts on its end.
+      const holds = async () => (await sceneElements(page)).map((element) => element.scene?.hold);
+      const lasting = await holds();
+      // Put back, which ends what is left of the swipe before: a scroll coasts.
+      await band(page)
+        .locator(".scroll")
+        .evaluate((el) => (el.scrollLeft = 0));
+      await expect(async () => {
+        const was = await scrolled();
+        await page.waitForTimeout(100);
+        expect(await scrolled()).toBe(was);
+      }).toPass();
+      const from = await scrolled();
+      await swipe(4, -120, 20);
+      await expect.poll(scrolled).toBeGreaterThan(from + 60);
+      expect(await holds()).toEqual(lasting);
       expect(await selection(page)).toEqual([]);
 
       await band(page)

@@ -13,12 +13,18 @@
  */
 
 import type { DrawEngine } from "@osionos/draw-engine/engine";
+import type { ScenePlan } from "@osionos/draw-engine/types";
 import { holdAsked } from "../draw-chrome/band.ts";
 import { moveStop } from "../draw-chrome/presentation.ts";
 
 export type BandBoard = Pick<
   DrawEngine,
-  "getSelection" | "select" | "setSceneTiming" | "setPresentationPath" | "scenePlan"
+  | "getSelection"
+  | "select"
+  | "setSceneTiming"
+  | "setPresentationPath"
+  | "scenePlan"
+  | "selectionStyle"
 >;
 
 export interface BandDeps {
@@ -30,11 +36,12 @@ export interface BandDeps {
   aside: (write: () => void) => void;
 }
 
-/** What the engine made of a length: how long the scene now is, and whether that is longer
- *  than was asked. */
+/** What the engine made of a length: how long the scene now is, and what kept it longer
+ *  than was asked, if anything did. */
 export interface LengthAnswer {
   lengthMs: number;
-  longer: boolean;
+  /** Its drawing, or something in it that is still moving (`SceneFacts.from`, `"acts"`). */
+  kept: "drawing" | "moving" | null;
 }
 
 /** Under this a scene is as long as was asked: a hold is a whole millisecond. */
@@ -45,18 +52,26 @@ export class BandWrites {
 
   /**
    * Asks for a scene of `askedMs` and says what the engine answered; `null` when nothing
-   * was written. How short a scene can be — its drawing, what still moves in it — is the
-   * engine's rule and nobody else's, so it is asked and then read back.
+   * was to be written to. How short a scene can be — its drawing, what still moves in it —
+   * is the engine's rule and nobody else's, so it is asked and then read back.
+   *
+   * A scene already as short as it can be is not written to when a shorter one is asked for:
+   * a hold typed there would be a step of undo with nothing to see, and would outrank a
+   * voice recorded later.
    */
   length(frameId: string, askedMs: number): LengthAnswer | null {
     let answer: LengthAnswer | null = null;
     this.write(frameId, (board) => {
       const scene = planned(board, frameId);
       if (!scene || !only(board, frameId)) return;
-      board.setSceneTiming({ hold: holdAsked(scene.drawMs, askedMs) });
+      const least = Math.max(0, askedMs);
+      const moving = (): boolean => board.selectionStyle().scene?.from === "acts";
+      const longer = (each: ScenePlan): boolean => lasts(each) - least > SAME_MS;
+      const atFloor = longer(scene) && (scene.holdMs < SAME_MS || moving());
+      if (!atFloor) board.setSceneTiming({ hold: holdAsked(scene.drawMs, least) });
       const now = planned(board, frameId) ?? scene;
-      const lengthMs = now.drawMs + now.holdMs;
-      answer = { lengthMs, longer: lengthMs - askedMs > SAME_MS };
+      const kept = moving() ? "moving" : "drawing";
+      answer = { lengthMs: lasts(now), kept: longer(now) ? kept : null };
     });
     return answer;
   }
@@ -90,6 +105,8 @@ export class BandWrites {
     return true;
   }
 }
+
+const lasts = (scene: ScenePlan): number => scene.drawMs + scene.holdMs;
 
 const planned = (board: BandBoard, frameId: string) =>
   board.scenePlan().find((scene) => scene.frameId === frameId);
