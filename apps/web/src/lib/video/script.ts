@@ -82,7 +82,8 @@ export function browserSegments(locale?: string): Segments {
   const Segmenter = typeof Intl === "undefined" ? undefined : Intl.Segmenter;
   if (!Segmenter) {
     return {
-      sentences: (text) => text.split(/(?<=[.!?…]["»”)\]]*)\s+/u),
+      // Each with the space after it, as the browser's own pieces have.
+      sentences: (text) => text.split(/(?<=[.!?…]["»”)\]]*\s+)(?=\S)/u),
       words: (text) => text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length,
     };
   }
@@ -98,17 +99,41 @@ export function browserSegments(locale?: string): Segments {
   };
 }
 
-/** One line of the script as its sentences: abbreviations joined back to what follows. */
+/**
+ * A quotation's closing mark at the head of a piece, with the space it is set off by.
+ *
+ * French writes « Elle va tomber. » with a space inside each mark, and to the browser's
+ * rules a full stop and a space end a sentence whatever comes next: the mark was cut from
+ * the words it closes and began the next scene. A `»` that closes stands apart from what
+ * follows it; one with a word right after it opens a German quotation, and is left.
+ */
+const CLOSING = /^\s*»(?=[\s\p{P}]|$)/u;
+/** What goes on with the sentence before it: a small letter, or a comma and its like. */
+const GOES_ON = /^\s*[\p{Ll},;:)]/u;
+
+/**
+ * One line of the script as its sentences: an abbreviation joined back to what follows it,
+ * and a closing mark to what it closes — with the rest of the sentence, when « Fuyez ! »
+ * is not the end of it.
+ */
 function sentencesOf(line: string, segments: Segments): string[] {
   const out: string[] = [];
-  let carried = "";
+  let open = false;
   for (const piece of segments.sentences(line)) {
-    carried += piece;
-    if (endsOnAbbreviation(carried)) continue;
-    out.push(carried);
-    carried = "";
+    const mark = out.length > 0 ? CLOSING.exec(piece)?.[0] : undefined;
+    let rest = piece;
+    if (mark !== undefined) {
+      out.push(out.pop()! + mark);
+      rest = piece.slice(mark.length);
+      open = GOES_ON.test(rest);
+    }
+    if (rest.trim() !== "") {
+      if (open) out.push(out.pop()! + rest);
+      else out.push(rest);
+      open = false;
+    }
+    open ||= endsOnAbbreviation(out.at(-1) ?? "");
   }
-  if (carried) out.push(carried);
   return out;
 }
 

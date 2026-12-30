@@ -135,6 +135,15 @@ describe("PictureLedger and a scene's sound", () => {
     expect(ledger.strip([scene("s", "t1", { sound: SOUND })])).toEqual([scene("s", "t1")]);
   });
 
+  it("sends the same file brought in twice with its bytes: the other side keeps one take's", () => {
+    // The second time it is another take, and a copy that names a take the other side has
+    // no sound of is left with none (`blobKept`) — the same bytes or not.
+    const ledger = new PictureLedger();
+    ledger.reset([scene("s", "t1", { sound: SOUND })]);
+    const again = [scene("s", "t2", { sound: SOUND })];
+    expect(ledger.strip(again)).toEqual(again);
+  });
+
   it("knows a picture and a sound apart on the same board", () => {
     const ledger = new PictureLedger();
     ledger.reset([image("a", { dataUrl: PNG }), scene("s", "t1", { sound: SOUND })]);

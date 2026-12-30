@@ -1,16 +1,16 @@
+import type { FilmCan } from "../export/encoders.ts";
 import { BENCH_WORDS } from "./words.ts";
 
 /**
  * What this browser has for recording and exporting a video, asked of the browser itself.
  *
- * Every answer comes from a probe the platform defines for the purpose
- * (`VideoEncoder.isConfigSupported`, `MediaRecorder.isTypeSupported`,
- * `navigator.storage.persisted`), never from the browser's name: which browser has what
- * changes with every release, and a table that guesses is wrong on the device that matters.
+ * Never from its name: which browser has what changes with every release, and a table that
+ * guesses is wrong on the device that matters. **The encoders are not even asked, but
+ * tried** (`export/encoders.ts` › `filmCan`, which Download goes by too): a browser's
+ * `isConfigSupported` has said yes to VP9 and then refused the first picture, and this page
+ * said yes to what Download, on the same browser, said it could not do.
  *
- * Caveat: "yes" is the browser's word. `isConfigSupported` has been seen to say yes for a
- * configuration that then fails on the first frame (hardware encoders, at sizes they do
- * not really take); only an export tells. The speed half of the page runs one.
+ * Caveat: for the rest — the recorder's formats — "yes" is the browser's word.
  */
 
 export interface Capability {
@@ -22,14 +22,8 @@ export interface Capability {
   detail?: string;
 }
 
-interface Supported {
-  supported?: boolean;
-}
-
 /** The globals the probes read, so a test can hand in a browser of its own. */
 export interface BenchHost {
-  VideoEncoder?: { isConfigSupported: (config: Record<string, unknown>) => Promise<Supported> };
-  AudioEncoder?: { isConfigSupported: (config: Record<string, unknown>) => Promise<Supported> };
   MediaRecorder?: { isTypeSupported: (type: string) => boolean };
   requestIdleCallback?: unknown;
   navigator: {
@@ -37,27 +31,11 @@ export interface BenchHost {
     hardwareConcurrency?: number;
     deviceMemory?: number;
     wakeLock?: unknown;
+    mediaDevices?: unknown;
     storage?: { persisted?: () => Promise<boolean> };
   };
   screen: { width: number; height: number };
   devicePixelRatio: number;
-}
-
-/** The size and rate a video is asked at: what an export of a 16:9 scene is made at. */
-const VIDEO = { width: 1920, height: 1080, framerate: 30, bitrate: 6_000_000 };
-const SOUND = { sampleRate: 48_000, numberOfChannels: 1, bitrate: 64_000 };
-
-async function encodes(
-  encoder: BenchHost["VideoEncoder"],
-  config: Record<string, unknown>,
-): Promise<boolean | null> {
-  if (!encoder) return false;
-  try {
-    return (await encoder.isConfigSupported(config)).supported === true;
-  } catch {
-    // A codec string this browser does not know.
-    return false;
-  }
 }
 
 function records(host: BenchHost, type: string): boolean {
@@ -78,17 +56,26 @@ async function persisted(host: BenchHost): Promise<boolean | null> {
   }
 }
 
-export async function capabilities(host: BenchHost): Promise<Capability[]> {
+/** Whether the browser records a video as it plays, and a voice. */
+export function recorders(host: BenchHost): { video: boolean; voice: boolean } {
+  return {
+    video: ["video/mp4", "video/webm"].some((type) => records(host, type)),
+    // And a microphone to be asked for: a page not served over https has none.
+    voice:
+      host.navigator.mediaDevices !== undefined &&
+      ["audio/webm;codecs=opus", "audio/mp4"].some((type) => records(host, type)),
+  };
+}
+
+/** The table's rows, `can` being what the browser was seen to encode. */
+export async function capabilities(host: BenchHost, can: FilmCan): Promise<Capability[]> {
   const rows = BENCH_WORDS.rows;
-  const video = (codec: string) => encodes(host.VideoEncoder, { ...VIDEO, codec });
-  const sound = (codec: string) => encodes(host.AudioEncoder, { ...SOUND, codec });
   const memory = host.navigator.deviceMemory;
   return [
-    { name: rows.videoH264, has: await video("avc1.640028") },
-    { name: rows.audioAac, has: await sound("mp4a.40.2") },
-    { name: rows.videoVp9, has: await video("vp09.00.10.08") },
-    { name: rows.videoVp8, has: await video("vp8") },
-    { name: rows.audioOpus, has: await sound("opus") },
+    { name: rows.videoH264, has: can.mp4.pictures },
+    { name: rows.audioAac, has: can.mp4.sound },
+    { name: rows.videoWebm, has: can.webm.pictures },
+    { name: rows.audioOpus, has: can.webm.sound },
     { name: rows.recordMp4, has: records(host, "video/mp4") },
     { name: rows.recordWebm, has: records(host, "video/webm") },
     { name: rows.recordVoiceOpus, has: records(host, "audio/webm;codecs=opus") },

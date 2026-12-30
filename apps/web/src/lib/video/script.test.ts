@@ -70,6 +70,53 @@ describe("a script cut into scenes", () => {
     expect(notes("Je vous présente le Dr.")).toEqual(["Je vous présente le Dr."]);
   });
 
+  it("keeps a quotation's closing mark with the words it closes, however it is spaced", () => {
+    const notes = (text: string) => splitScript(text, "sentence", fr).map((scene) => scene.note);
+    // French typography puts a space inside its marks: an ordinary one, a no-break one, a
+    // narrow no-break one. The browser's rules end the sentence before it.
+    for (const space of [" ", "\u00a0", "\u202f"]) {
+      const quoted = `«${space}C'est une honte${space}!${space}» écrivaient les artistes de l'époque. Fin.`;
+      expect(notes(quoted), JSON.stringify(space)).toEqual([
+        "« C'est une honte ! » écrivaient les artistes de l'époque.",
+        "Fin.",
+      ]);
+    }
+    // The sentence is over with its quotation when another one begins after it.
+    expect(notes("Les gens disaient : « Elle va tomber. » Elle est toujours là. Fin.")).toEqual([
+      "Les gens disaient : « Elle va tomber. »",
+      "Elle est toujours là.",
+      "Fin.",
+    ]);
+    // Two sentences in one quotation are two scenes, and the mark goes with the second.
+    expect(notes("« Elle tombe. Fuyez ! » cria-t-il.")).toEqual([
+      "« Elle tombe.",
+      "Fuyez ! » cria-t-il.",
+    ]);
+    expect(notes("Il a dit « Non. », puis rien.")).toEqual(["Il a dit « Non. », puis rien."]);
+    expect(notes("« Bonjour. »")).toEqual(["« Bonjour. »"]);
+    // Marks with no space inside them were always right, German ones the other way round.
+    expect(notes("“It will fall.” It never did.")).toEqual(["“It will fall.”", "It never did."]);
+    expect(notes("Er ging. »Nein!« Sie blieb.")).toEqual(["Er ging.", "»Nein!«", "Sie blieb."]);
+  });
+
+  it("cuts a quotation the same without the browser's rules", () => {
+    const { Segmenter } = Intl;
+    Reflect.set(Intl, "Segmenter", undefined);
+    try {
+      const notes = splitScript(
+        "« C'est une honte ! » écrivait-on. Fin.",
+        "sentence",
+        browserSegments(),
+      );
+      expect(notes.map((scene) => scene.note)).toEqual([
+        "« C'est une honte ! » écrivait-on.",
+        "Fin.",
+      ]);
+    } finally {
+      Reflect.set(Intl, "Segmenter", Segmenter);
+    }
+  });
+
   it("names a scene by its sentence, cut at a word", () => {
     expect(sceneName("C'est long !")).toBe("C'est long !");
     const long = sceneName("Des géomètres parcourent le pays avec leurs instruments.");

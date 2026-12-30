@@ -343,6 +343,11 @@ test("a file that is no sound says so, a voice can be taken away, and a take can
   expect(await voices(page)).toHaveLength(1);
   await row(page, 1).getByRole("button", { name: "Remove the voice" }).click();
   await expect.poll(() => voices(page)).toEqual([]);
+  // The undo key gives it back, and again takes it away, with nothing on the board pressed.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => voices(page), "the undo key reached nothing").toHaveLength(1);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => voices(page)).toEqual([]);
   const frames = (await sceneElements(page)).filter((el) => el.type === "frame");
   for (const each of frames) {
     expect(each).not.toHaveProperty("sound");
@@ -397,6 +402,139 @@ test("a microphone refused says how to go on without it", async ({ page }) => {
   await expect(row(page, 1).getByRole("button", { name: "Bring in a sound…" })).toBeEnabled();
 });
 
+/** Whether `target` is whole on the screen, with nothing over its middle. */
+const inView = (target: Locator): Promise<boolean> =>
+  target.evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    const over = document.elementFromPoint(x + width / 2, y + height / 2);
+    return y >= 0 && y + height <= innerHeight && over !== null && node.contains(over);
+  });
+
+/** A page whose microphone always fails as the browser fails with `name`. */
+async function failingMicrophone(page: Page, name: string): Promise<void> {
+  await page.addInitScript((why) => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", why));
+  }, name);
+}
+
+const manyScenes = (page: Page, count: number): Promise<void> =>
+  page.evaluate(
+    (elements) => {
+      window.__drawEngine!.loadScene(
+        JSON.stringify({ type: "osidraw", version: 1, source: "e2e", elements }),
+      );
+    },
+    Array.from({ length: count }, (_, at) =>
+      frame(`s${at + 1}`, at * 1100, `Part ${at + 1}`, SENTENCES[at % 2]!),
+    ),
+  );
+
+for (const { on, viewport, tap } of [
+  { on: "a desktop", viewport: { width: 1280, height: 800 }, tap: false },
+  { on: "a phone", viewport: { width: 390, height: 844 }, tap: true },
+]) {
+  test.describe(`what went wrong, on ${on}`, () => {
+    test.use({ viewport, hasTouch: tap });
+
+    test("is said on the scene she pressed, however far down the list, and on a scene's own row", async ({
+      page,
+    }) => {
+      test.skip(NO_RECORDER, WHY);
+      await failingMicrophone(page, "NotFoundError");
+      await openBoard(page, "voice");
+      await manyScenes(page, 6);
+      await openVoices(page, tap);
+      const record = row(page, 6).getByRole("button", { name: "Record" });
+      // The worst place it can be pressed from: at the very foot of the panel.
+      await record.evaluate((node) => node.scrollIntoView({ block: "end" }));
+      await (tap ? record.tap() : record.click());
+      // There is no microphone, so there is nothing to allow.
+      const said = row(page, 6).getByRole("alert");
+      await expect(said).toContainText("No microphone was found.");
+      expect(await inView(said), "it is said where she is looking").toBe(true);
+      await expect(boardTab(page).getByRole("alert"), "once").toHaveCount(1);
+      const bad = { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.from("no sound") };
+      await row(page, 3).locator('input[type="file"]').setInputFiles(bad);
+      await expect(row(page, 3).getByRole("alert")).toContainText("cannot read that file");
+      await expect(row(page, 6).getByRole("alert")).toHaveCount(0);
+
+      // The same row, among the scene's own.
+      if (tap) await page.getByRole("button", { name: "Board panel", exact: true }).tap();
+      await page.evaluate(() => window.__drawEngine!.select(["s2"]));
+      if (tap) {
+        await page
+          .getByRole("toolbar", { name: "Shape actions" })
+          .getByRole("button", { name: "Scene", exact: true })
+          .tap();
+      } else {
+        await page.locator("#panel-tab-selection").click();
+      }
+      const own = page.getByRole("group", { name: "Voice", exact: true });
+      await expect(own.getByRole("alert"), "another scene's news is not this one's").toHaveCount(0);
+      const again = own.getByRole("button", { name: "Record" });
+      await (tap ? again.tap() : again.click());
+      await expect(own.getByRole("alert")).toContainText("No microphone was found.");
+      expect(await inView(own.getByRole("alert"))).toBe(true);
+      const ok = own.getByRole("alert").getByRole("button", { name: "OK" });
+      await (tap ? ok.tap() : ok.click());
+      await expect(own.getByRole("alert")).toHaveCount(0);
+      await own.locator('input[type="file"]').setInputFiles(bad);
+      await expect(own.getByRole("alert")).toContainText("cannot read that file");
+    });
+  });
+}
+
+test("a take whose scene is undone while she records is kept, and she is told how to have it back", async ({
+  page,
+}) => {
+  test.skip(NO_RECORDER, WHY);
+  await openBoard(page, "voice");
+  await page.evaluate(() =>
+    (
+      window.__drawEngine as unknown as {
+        addScenes(shape: string, script: { note: string; words: number }[]): string[];
+      }
+    ).addScenes("landscape", [{ note: "Bonjour.", words: 1 }]),
+  );
+  await openVoices(page);
+  await row(page, 1).getByRole("button", { name: "Record" }).click();
+  await expect(prompter(page).getByText("Recording 0:01")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+  await prompter(page).getByRole("button", { name: "Stop and keep" }).click();
+  await expect(prompter(page)).toBeHidden({ timeout: 15_000 });
+  await expect(boardTab(page).getByRole("alert")).toContainText(
+    "The scene this was for is gone. The recording is kept",
+  );
+  await page.getByRole("button", { name: /^Redo/ }).click();
+  await row(page, 1).getByRole("button", { name: "Put back the last recording" }).click();
+  await expect.poll(async () => (await voices(page))[0]?.hasSound).toBe(true);
+});
+
+test("a narrated scene deleted is saved as deleted, and its voice is not sent again", async ({
+  page,
+}) => {
+  await twoScenes(page);
+  await openVoices(page);
+  await row(page, 1)
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "clicks.wav", mimeType: "audio/wav", buffer: clickTrackWav() });
+  await expect(row(page, 1).getByRole("button", { name: "Listen" })).toBeVisible({
+    timeout: 15_000,
+  });
+  const sent = async () => (await patchedElements(page)).filter((element) => element.id === "one");
+  await expect.poll(async () => (await sent()).filter((each) => each.sound).length).toBe(1);
+  await page.evaluate(() => {
+    window.__drawEngine!.select(["one"]);
+    (window.__drawEngine as unknown as { deleteSelection(): void }).deleteSelection();
+  });
+  await expect.poll(async () => (await sent()).at(-1)?.isDeleted).toBe(true);
+  expect(
+    (await sent()).filter((each) => each.sound),
+    "the voice was sent once",
+  ).toHaveLength(1);
+});
+
 test("a browser that cannot record says so, offers no button that would do nothing, and still takes a file", async ({
   page,
 }) => {
@@ -446,6 +584,8 @@ test.describe("phone 390×844", () => {
       timeout: 15_000,
     });
     expectTheTrack(await tonesOfSound(page, (await soundOf(page, "one"))!));
+    const badge = boardTab(page).getByRole("button", { name: /^Show scene 1/ });
+    expect((await badge.boundingBox())!.height).toBeGreaterThanOrEqual(36);
     // No row of the list is wider than the panel.
     expect(
       await boardTab(page).evaluate((node) => node.scrollWidth <= node.clientWidth),
@@ -471,6 +611,11 @@ test.describe("phone 390×844", () => {
       expect(at.x).toBeGreaterThanOrEqual(box.x);
       expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
       expect(at.height, "a finger tall").toBeGreaterThanOrEqual(36);
+    }
+    for (const slider of await voice.getByRole("slider").all()) {
+      expect((await slider.boundingBox())!.height, "and so are its ends").toBeGreaterThanOrEqual(
+        36,
+      );
     }
   });
 });

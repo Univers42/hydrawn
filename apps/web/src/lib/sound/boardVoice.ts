@@ -40,6 +40,8 @@ export interface BoardVoiceOptions {
   onChange: (state: VoiceState) => void;
   /** The engine was written to: the panel reads the voices again. */
   onWritten: () => void;
+  /** This browser keeps another take: what can be offered back is looked at again. */
+  onKept: () => void;
 }
 
 export interface BoardVoice {
@@ -62,7 +64,8 @@ export interface BoardVoice {
   /**
    * Looks at what this browser keeps against what the scenes have: a sound a scene names
    * and has lost is put back at once, and the scenes with no voice left for which a take
-   * is kept are handed back, to be offered (`takeStore.ts` › `takesToPutBack`).
+   * is kept are handed back, to be offered (`takeStore.ts` › `takesToPutBack`) — those
+   * that are not on the board now among them.
    */
   lookForLost(): Promise<string[]>;
   dispose(): void;
@@ -103,6 +106,11 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
       if (written) options.onWritten();
       return written;
     },
+    here: (frameId) =>
+      options
+        .engine()
+        ?.scenePlan()
+        .some((scene) => scene.frameId === frameId) ?? false,
     keep: async (frameId, sound, measured) => {
       // The first take is when a browser is asked to keep this site's data for good.
       if (!asked) {
@@ -117,6 +125,7 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
         voice: measured,
         createdAt: Date.now(),
       });
+      options.onKept();
     },
     prompt: (frameId) => {
       // A take must not hear the take before it out of the loudspeaker.
@@ -158,8 +167,7 @@ export function browserBoardVoice(options: BoardVoiceOptions): BoardVoice {
       if (!engine) return [];
       const takes = await store.all(options.slug()).catch(() => []);
       if (takes.length === 0) return [];
-      const frames = new Set(engine.scenePlan().map((scene) => scene.frameId));
-      const back = takesToPutBack(takes, engine.sceneVoices(), frames);
+      const back = takesToPutBack(takes, engine.sceneVoices());
       let written = false;
       for (const lost of back.sounds) {
         if (restored.has(lost.id)) continue;

@@ -4,6 +4,7 @@
   import { SOUND_WORDS } from "../sound/words.ts";
   import type { ScriptRow } from "../video/script.ts";
   import SceneVoiceRow from "./SceneVoiceRow.svelte";
+  import VoiceNotice from "./VoiceNotice.svelte";
 
   /**
    * The board tab's Voice section: every scene in the order it is played, with what is
@@ -36,9 +37,20 @@
 
   const words = SOUND_WORDS;
   const voiced = $derived(rows.filter((row) => voiceFor(host.voices, row.frameId) !== null).length);
+  /**
+   * What went wrong is said on the row of the scene it is about (`SceneVoiceRow.svelte`),
+   * where she pressed. Of a scene that is not in the list any more — undone while she was
+   * recording it — it is said here, over the list.
+   */
+  const astray = $derived(
+    rows.some((row) => row.frameId === host.state.about) ? null : host.state.notice,
+  );
   const weight = $derived(voicesWeight(host.voices));
 </script>
 
+{#if astray}
+  <VoiceNotice notice={astray} onDismiss={host.onDismiss} />
+{/if}
 {#if rows.length === 0}
   <p class="lead">{words.noScenes}</p>
 {:else}
@@ -48,14 +60,6 @@
   {#if !host.canRecord}
     <!-- Nothing is offered that cannot be done, and what can be done instead is said. -->
     <p class="lead">{words.cannotRecord}</p>
-  {/if}
-  {#if host.state.notice}
-    <p class="notice" role="alert">
-      {host.state.notice}
-      <button type="button" onmousedown={(event) => event.preventDefault()} onclick={host.onDismiss}
-        >{words.dismiss}</button
-      >
-    </p>
   {/if}
   <ol>
     {#each rows as row, index (row.frameId)}
@@ -100,9 +104,6 @@
   }
 
   .notice {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
     margin: 0 0 8px;
     padding: 6px 8px;
     border: 1px solid var(--danger);
@@ -110,19 +111,6 @@
     font-size: 11px;
     line-height: 1.4;
     color: var(--fg-strong);
-  }
-
-  .notice button {
-    flex: none;
-    margin-left: auto;
-    padding: 2px 8px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    background: var(--surface);
-    color: var(--fg-strong);
-    font: inherit;
-    font-size: 11px;
-    cursor: pointer;
   }
 
   ol {
@@ -191,8 +179,16 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .step:focus-visible,
-  .notice button:focus-visible {
+  /* A finger's size, on the screens that are touched. */
+  @media (pointer: coarse) {
+    .step {
+      width: 36px;
+      height: 36px;
+      font-size: 13px;
+    }
+  }
+
+  .step:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }

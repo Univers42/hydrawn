@@ -134,6 +134,13 @@
     color: var(--muted);
   }
 
+  /* A finger's size, on the screens that are touched. */
+  @media (pointer: coarse) {
+    button {
+      min-height: 40px;
+    }
+  }
+
   /* Reduced motion: nothing of this row eases, as nothing of the panel's does. */
   @media (prefers-reduced-motion: reduce) {
     button {

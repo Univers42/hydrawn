@@ -137,7 +137,8 @@ every edit of the element.
 side has: a picture never changes once an image has one, so a live image without its
 picture keeps the one here; a voice can be recorded again or taken away, so a scene
 without its sound keeps the one here **only when it names the same take**
-(`scene.voice.id`). A tombstone keeps none.
+(`scene.voice.id`). A tombstone keeps none, and is sent with none (`sceneDiff.ts` ›
+`tombstoneOf`).
 
 | where                                    | what it does with the list                                                                                                                                                                        |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

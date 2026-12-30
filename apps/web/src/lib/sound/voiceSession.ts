@@ -32,6 +32,8 @@ export interface VoiceState {
   level: number;
   /** One sentence about what just went wrong, until the next thing she does. */
   notice: string | null;
+  /** The scene that sentence is about: it is said on that scene's row, where she pressed. */
+  about: string | null;
 }
 
 /** As much of `VoiceRecorder` as the session drives. */
@@ -54,6 +56,8 @@ export interface VoiceSessionDeps {
   measure: (file: SoundFile) => Promise<Measured>;
   /** The engine's `setSceneVoice`: whether it was written. */
   write: (frameId: string, sound: string, voice: SceneVoice) => boolean;
+  /** Whether scene `frameId` is still on the board: it can be undone while she records. */
+  here: (frameId: string) => boolean;
   /** Keeps the take in this browser as well (`takeStore.ts`). Rejects when it cannot. */
   keep: (frameId: string, sound: string, voice: SceneVoice) => Promise<void>;
   /** Plays the scene from its start, silent, as the prompter's picture; and lets it go. */
@@ -67,10 +71,28 @@ export interface VoiceSessionDeps {
   maxMs: number;
 }
 
-const REST: VoiceState = { status: "idle", frameId: null, ms: 0, level: 0, notice: null };
+const REST: VoiceState = {
+  status: "idle",
+  frameId: null,
+  ms: 0,
+  level: 0,
+  notice: null,
+  about: null,
+};
 
 /** How often the clock and the level are read while a take runs. */
 export const TAKE_TICK_MS = 100;
+
+/**
+ * Why `getUserMedia` gave nothing, by the name of its error. There is nothing to allow on a
+ * device with no microphone, nor where another program has it: only a refusal is a refusal.
+ */
+function microphoneSaid(error: unknown, words: SoundWords): string {
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === "NotFoundError" || name === "OverconstrainedError") return words.noMicrophone;
+  if (name === "NotReadableError" || name === "AbortError") return words.microphoneBusy;
+  return words.microphoneRefused;
+}
 
 export class VoiceSession {
   private state: VoiceState = REST;
@@ -95,7 +117,8 @@ export class VoiceSession {
     this.ticking = null;
     this.meter?.close();
     this.meter = null;
-    this.state = { ...REST, notice };
+    const about = notice === null ? null : this.state.frameId;
+    this.state = { ...REST, notice, about };
     this.deps.onChange(this.state);
   }
 
@@ -103,17 +126,17 @@ export class VoiceSession {
   async record(frameId: string): Promise<void> {
     if (this.state.status !== "idle") return;
     const type = this.deps.type();
+    const turn = ++this.turn;
+    this.set({ status: "asking", frameId, ms: 0, level: 0, notice: null, about: null });
     if (type === null) {
       this.rest(this.deps.words.cannotRecord);
       return;
     }
-    const turn = ++this.turn;
-    this.set({ status: "asking", frameId, ms: 0, level: 0, notice: null });
     let stream: MediaStream;
     try {
       stream = await this.deps.microphone();
-    } catch {
-      if (turn === this.turn) this.rest(this.deps.words.microphoneRefused);
+    } catch (error) {
+      if (turn === this.turn) this.rest(microphoneSaid(error, this.deps.words));
       return;
     }
     if (turn !== this.turn) {
@@ -175,7 +198,7 @@ export class VoiceSession {
   async bringIn(frameId: string, file: SoundFile): Promise<void> {
     if (this.state.status !== "idle") return;
     const turn = ++this.turn;
-    this.set({ status: "reading", frameId, ms: 0, level: 0, notice: null });
+    this.set({ status: "reading", frameId, ms: 0, level: 0, notice: null, about: null });
     await this.take(frameId, file, turn);
   }
 
@@ -191,22 +214,26 @@ export class VoiceSession {
       this.rest(this.deps.words.refused[measured.why]);
       return;
     }
-    if (!this.deps.write(frameId, measured.sound, measured.voice)) {
-      // The engine took nothing: the scene is gone, or the file is not what it claims.
-      this.rest(this.deps.words.refused.unreadable);
+    const { words } = this.deps;
+    const written = this.deps.write(frameId, measured.sound, measured.voice);
+    if (!written && this.deps.here(frameId)) {
+      // The engine took nothing: the file is not what it claims.
+      this.rest(words.refused.unreadable);
       return;
     }
+    // A take whose scene went meanwhile — she pressed Undo while she spoke — is kept in
+    // this browser as every take is, and offered back to the scene if it returns.
+    let notice = written ? null : words.sceneGone;
     try {
       await this.deps.keep(frameId, measured.sound, measured.voice);
     } catch {
-      if (turn === this.turn) this.rest(this.deps.words.notKeptHere);
-      return;
+      notice = written ? words.notKeptHere : words.sceneGoneLost;
     }
-    if (turn === this.turn) this.rest();
+    if (turn === this.turn) this.rest(notice);
   }
 
   /** The sentence about what went wrong has been read. */
   dismiss(): void {
-    if (this.state.notice !== null) this.set({ notice: null });
+    if (this.state.notice !== null) this.set({ notice: null, about: null });
   }
 }

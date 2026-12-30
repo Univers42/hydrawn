@@ -1,30 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { FilmCan } from "./encoders.ts";
-import {
-  FIRST_PICKS,
-  filmOffer,
-  gifSide,
-  keepPicks,
-  readPicks,
-  type FilmBoard,
-} from "./filmChoice.ts";
+import { FIRST_PICKS, filmOffer, keepPicks, readPicks, type FilmBoard } from "./filmChoice.ts";
 import { FILM_WORDS_EN, FILM_WORDS_FR } from "./words.ts";
 
 const both = { pictures: true, sound: true };
 const mute = { pictures: true, sound: false };
 const none = { pictures: false, sound: false };
 
-/** Chrome on a Mac or a PC; Chrome on Linux; Firefox; Safari before 26; one with nothing. */
+/**
+ * Chrome on a Mac or a PC; Chrome on Linux, and Firefox on a Mac; Firefox on Linux, with
+ * sound for a WebM and pictures for an MP4 and never both; Safari before 26; one with
+ * nothing.
+ */
 const CHROME: FilmCan = { mp4: both, webm: both };
 const LINUX: FilmCan = { mp4: mute, webm: both };
-const FIREFOX: FilmCan = { mp4: mute, webm: both };
+const FIREFOX: FilmCan = { mp4: mute, webm: { pictures: false, sound: true } };
 const OLD_SAFARI: FilmCan = { mp4: mute, webm: mute };
 const NOTHING: FilmCan = { mp4: none, webm: none };
 
 const board = (more: Partial<FilmBoard> = {}): FilmBoard => ({
   voices: 3,
   onTheWay: [],
-  barred: 0,
+  barred: () => 0,
   ...more,
 });
 const silentBoard = board({ voices: 0 });
@@ -51,11 +48,9 @@ describe("filmOffer", () => {
   });
 
   it("is a WebM with her voice where an MP4 would have none, and says which and why", () => {
-    for (const can of [LINUX, FIREFOX]) {
-      const made = offer(can, null);
-      expect(made).toMatchObject({ format: "webm", voiced: true, silent: false });
-      expect(made.says).toEqual([FILM_WORDS_EN.webmWhy]);
-    }
+    const made = offer(LINUX, null);
+    expect(made).toMatchObject({ format: "webm", voiced: true, silent: false });
+    expect(made.says).toEqual([FILM_WORDS_EN.webmWhy]);
     // With nothing said on the board there is nothing to lose: an MP4.
     expect(offer(LINUX, null, silentBoard)).toMatchObject({
       format: "mp4",
@@ -82,9 +77,11 @@ describe("filmOffer", () => {
   });
 
   it("sends her to the live recorder where no file made here can speak", () => {
-    const made = offer(OLD_SAFARI, null);
-    expect(made).toMatchObject({ silent: true, record: true });
-    expect(made.says).toEqual([FILM_WORDS_EN.noSound, FILM_WORDS_EN.recordInstead]);
+    for (const can of [OLD_SAFARI, FIREFOX]) {
+      const made = offer(can, null);
+      expect(made).toMatchObject({ silent: true, record: true });
+      expect(made.says).toEqual([FILM_WORDS_EN.noSound, FILM_WORDS_EN.recordInstead]);
+    }
     // And elsewhere, when this browser cannot record either.
     const stuck = offer(OLD_SAFARI, null, board(), false);
     expect(stuck.record).toBe(false);
@@ -92,15 +89,40 @@ describe("filmOffer", () => {
     expect(offer(OLD_SAFARI, null, silentBoard)).toMatchObject({ silent: false, says: [] });
   });
 
-  it("is a GIF where there is no encoder at all, and offers only what can be made", () => {
-    const made = offer(NOTHING, "mp4", silentBoard);
+  it("sends her to the recorder where there is no encoder at all, with her voice or without", () => {
+    // The recorder writes an MP4 or a WebM where these encoders write nothing: she was
+    // told "only a GIF" a few rows above the button that made her video.
+    const voiced = offer(NOTHING, null);
+    expect(voiced).toMatchObject({ formats: ["gif"], format: "gif", record: true });
+    expect(voiced.says).toEqual([
+      FILM_WORDS_EN.noPictures,
+      FILM_WORDS_EN.recordInstead,
+      FILM_WORDS_EN.gifMade(480, 10),
+      FILM_WORDS_EN.gifSilent,
+    ]);
+    const quiet = offer(NOTHING, null, silentBoard);
+    expect(quiet.record).toBe(true);
+    expect(quiet.says.slice(0, 2)).toEqual([FILM_WORDS_EN.noPictures, FILM_WORDS_EN.recordQuiet]);
+  });
+
+  it("is a GIF where nothing here makes a video, and offers only what can be made", () => {
+    const made = offer(NOTHING, "mp4", silentBoard, false);
     expect(made.formats).toEqual(["gif"]);
-    expect(made.format).toBe("gif");
-    expect(made.says).toEqual([FILM_WORDS_EN.noVideo]);
+    expect(made).toMatchObject({ format: "gif", record: false });
+    expect(made.says).toEqual([FILM_WORDS_EN.noVideo, FILM_WORDS_EN.gifMade(480, 10)]);
+  });
+
+  it("says what a GIF is, and counts the bars of the file that will be made", () => {
+    const barred = (format: string) => (format === "gif" ? 1 : 0);
+    expect(offer(CHROME, "gif", board({ voices: 0, barred })).says).toEqual([
+      "A GIF is at most 480 wide and shows 10 pictures a second, whatever a video is made at.",
+      FILM_WORDS_EN.barred(1),
+    ]);
+    expect(offer(CHROME, "mp4", board({ voices: 0, barred })).says).toEqual([]);
   });
 
   it("says how many scenes get bars, and whose voice is not here yet", () => {
-    const made = offer(CHROME, null, board({ barred: 2, onTheWay: [3, 5] }));
+    const made = offer(CHROME, null, board({ barred: () => 2, onTheWay: [3, 5] }));
     expect(made.says).toEqual([
       "2 scenes are of another shape. They are shown whole, with paper on either side.",
       "The voice of scenes 3 and 5 has not reached this device yet. Wait for it, or the video will not have it.",
@@ -125,12 +147,6 @@ describe("what she picked", () => {
     expect(readPicks(storage)).toEqual(FIRST_PICKS);
     expect(readPicks(undefined)).toEqual(FIRST_PICKS);
   });
-
-  it("asks for a GIF no wider than a chat wants", () => {
-    expect(gifSide({ width: 1920, height: 1080 })).toBe(270);
-    expect(gifSide({ width: 1080, height: 1920 })).toBe(480);
-    expect(gifSide({ width: 400, height: 300 })).toBe(300);
-  });
 });
 
 describe("the words", () => {
@@ -146,6 +162,8 @@ describe("the words", () => {
       failed: ["x"],
       making: ["MP4"],
       barred: [2],
+      done: ["film.mp4", "0:42", "3 MB"],
+      gifMade: [480, 10],
     };
     return Object.entries(words).flatMap(([key, value]) => {
       if (typeof value === "string") return [value];

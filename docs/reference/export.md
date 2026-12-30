@@ -731,28 +731,53 @@ voice in it.
 - **The paper makes two machines agree.** Without one, a film is on whatever background
   each browser has, dark ones included. With one, it is on that paper in the colours things
   were drawn in, whatever theme the board is looked at in — played and exported alike.
+- **What she is told is what is made.** The line over the button — "1920 × 1080, 0:53,
+  with your voice" — is `export/filmFile.ts`, which the export then takes its size, its
+  rate and its length from. The length has the camera's flights between scenes in it, each
+  as long as the engine's two cameras make it (`engine.filmFit`), to the picture.
+- **A GIF is a GIF's own size and rate**, at most 480 wide and ten pictures a second,
+  whatever is picked for a video: the line says that size, a sentence says why, and the
+  Size and Pictures a second rows are put away while it is picked.
 - The file is handed to the browser to be downloaded and also kept with the recordings.
+  **"It is done"**, with its name, its length and what it weighs, is then said under the
+  button: the list it is kept in is off a phone's screen.
 
 ### What each browser makes
 
 Found by doing a little of it (`encoders.ts` › `filmCan`): a browser's
 `isConfigSupported` has said yes to an encoder that then refused the first picture.
 
-| browser                                        | with her voice                                  | without a voice |
-| ---------------------------------------------- | ----------------------------------------------- | --------------- |
-| Chrome and Edge on a Mac or a PC, Safari 26 on | MP4 (H.264, AAC); WebM on request               | MP4             |
-| Chrome on Linux, Firefox                       | WebM (VP9, Opus), and a sentence that says why  | MP4 or WebM     |
-| Safari before 26                               | the live recorder (`recording.md`), and says so | MP4             |
+| browser                                        | with her voice                                  | without a voice             |
+| ---------------------------------------------- | ----------------------------------------------- | --------------------------- |
+| Chrome and Edge on a Mac or a PC, Safari 26 on | MP4 (H.264, AAC); WebM on request               | MP4                         |
+| Chrome on Linux, Firefox on a Mac              | WebM (VP9, Opus), and a sentence that says why  | MP4 or WebM                 |
+| Firefox on Linux, Safari before 26             | the live recorder (`recording.md`), and says so | MP4                         |
+| one with no video encoder at all               | the live recorder, and says so; a GIF beside it | the live recorder, or a GIF |
 
-**Measured** on 2026-12-30 in Chrome on a Mac: an MP4 with the voice in it, offered first,
-at all four rates. In the Playwright image: Chromium 153 has H.264, VP9 and Opus and no
-AAC; WebKit 26.6 has all four; Firefox 155 has H.264 and Opus, no AAC, and says yes to VP8
-and VP9 and then refuses. The rest of the table is what the browsers' makers document.
+**Measured** on 2026-12-30, by making a file and reading it back. On a Mac: Chrome's MP4 at
+all four rates; Playwright's WebKit 26 (Safari's engine, with Apple's own encoders) an MP4;
+Playwright's Firefox 155 a WebM. In the Playwright image, on Linux: Chromium 153 has H.264,
+VP9 and Opus and no AAC; WebKit 26.6 has all four; Firefox 155 says yes to VP8 and VP9 and
+then refuses the first picture, so it has sound for a WebM and no pictures for one, and
+pictures for an MP4 and no sound. Windows, phones, and Safari and Firefox as people have
+them are what the browsers' makers document, and nobody's measurement here.
 
-Every file of the twenty-eight made that way (container, rate, shape, with and without a
-voice) was read with ffmpeg's errors fatal, and every MP4 to its last picture and sample by
-AVFoundation, which is what an iPhone and a Mac play with. The image's files were played in
-its three browsers.
+**The same engine is not the same encoder on another system.** Everything WebKit made in the
+image was right, and on a Mac, by the same steps, no MP4 came at all and then one with no
+sound in it:
+
+- Apple's H.264, told nothing, holds back more pictures than the export lets wait, and each
+  waited for the other for ever, Escape too (`encoderQueue.ts`). Told to give each back as
+  it comes (`latencyMode: "realtime"`) it does. So an encoder is tried with a dozen
+  pictures handed over as the film's are, that way if its own way stalls, and a film whose
+  encoder stops part way says so.
+- Its AAC describes itself inside a whole MPEG-4 descriptor where an MP4 wants the two bytes
+  in the middle of it (`codecs.ts` › `aacConfig`). Every player refused the sound.
+
+Every file of the twenty-eight made in the first round (container, rate, shape, with and
+without a voice) was read with ffmpeg's errors fatal, and every MP4 to its last picture and
+sample by AVFoundation, which is what an iPhone and a Mac play with; so was the Mac
+WebKit's. The image's files were played in its three browsers.
 
 **Nothing is silent by accident.** Where the file she chose would lack a voice the board
 has, the button reads "Download without your voice". A voice that cannot be read, or has
@@ -789,7 +814,8 @@ begins on the sample its scene's first picture does. Over twenty scenes, in both
 containers at all four rates, it was within 0.4 ms of it with nothing building up.
 
 An encoder puts samples of its own before the first. Opus says how many in its header, and
-a WebM carries it as `CodecDelay`. AAC does not say: a burst at a known sample goes through
+a WebM carries it as `CodecDelay`. AAC does not say, and they differ — measured, 1,600
+samples in the image's WebKit, 2,112 in Apple's own encoder (Chrome and WebKit on a Mac): a burst at a known sample goes through
 the encoder and back before the film is begun, and where it comes out is the start of the
 MP4's edit list (`codecs.ts` › `leadHeard`). A packet's time is counted and never read:
 WebKit stamps every packet of sound with the same one.
@@ -820,16 +846,24 @@ twice; ffmpeg with errors fatal refused the file. `tidyAvcC` writes it as the st
   button yet.
 - **A frame pasted from another board keeps that board's rate** until one is picked again.
 - **A GIF has 256 colours** and is at most 480 wide.
+- **A scene is cut by up to a pixel at an edge.** A picture's sides are even, so a scene of
+  most shapes is a fraction of a pixel off them; the fraction goes over the edge, and no
+  line of paper is left beside the scene (`scene/film.rs` › `fills`).
 
 ### Tests
 
 - `engine/…/tests/ci_film.rs` — the size, the fit to the last pixel, the bars, a line's
-  share of its scene, the rate and the paper as one step on every frame, the board given back.
+  share of its scene, the rate and the paper as one step on every frame, the board given
+  back; and some 4,500 shapes of frame in three sizes, none with a line of paper beside it.
 - `export/*.test.ts` — 36 scenes off the picture grid on one clock at four rates; the sound
-  laid to the sample; both containers read back by readers written from their formats;
+  laid to the sample; both containers read back by readers written from their formats, the
+  sound beside the pictures it is heard with; a file as long and as large as she is told;
   what is offered and said in five kinds of browser; every way from the button to a file.
 - `e2e/filmFiles.spec.ts` — read off the file and off the pictures handed to the encoder:
-  every cut, every corner, a line's width in two shapes, each voice against its scene.
-  **`E2E_BROWSER=webkit` is the run that makes an MP4 with a voice.**
+  every cut, every corner, a line's width in two shapes, each voice against its scene; the
+  length she was told against the file's; a GIF to its last column; a recording's silences;
+  the screen held on, and no picture before its texts' faces are here.
+  **`E2E_BROWSER=webkit` is the run that makes an MP4 with a voice** — and on a Mac, outside
+  the image, the one that makes it with Apple's encoders (`browser-tests.md` › "WebKit").
 - `e2e/videoExport.spec.ts`, `e2e/exportBudget.spec.ts` — lengths, a loop through a flight,
   a picture's plan waited for, and how long a minute takes.

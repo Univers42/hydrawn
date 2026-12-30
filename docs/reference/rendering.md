@@ -256,9 +256,18 @@ that is not whole:
 **`picturePlaceholders`** in `debugSnapshot().rendering` counts every faint box painted in
 place of a picture, by a frame or by an export, since the page loaded. The editor at rest
 still paints them — a board that opens, a picture scrolled into view, the board after a
-show has let its pictures go — which is the placeholder doing its job. A played scene, an
-exported one and the gallery's picture never should, and the budgets read it either side
-of each.
+show has let its pictures go — which is the placeholder doing its job. A played scene, a
+slide presented by hand, an exported one and the gallery's picture never should, and the
+budgets read it either side of each.
+
+**Presenting by hand** (`draw-chrome/wholeStep.ts`). An arrow used to fly to a slide whose
+pictures nobody had asked for: 193 faint boxes over five moves on the 50 MB board, presented
+as it opened. Now a step waits for its slide's pictures with the slide before still up
+(`sceneReady`, a tenth of a second there) and is then simply there; meanwhile the rest of
+the board is got ready a few pictures a frame (`picturesReady`), and once it is, steps fly
+as they always did — at once on a board without pictures. They are kept for as long as the
+presentation lasts. Following someone else's presentation still flies to what may not be
+decoded yet.
 
 After, on the same boards (`e2e/filmBudget.spec.ts`, Playwright image, a developer's
 machine, 2026-12-29):
