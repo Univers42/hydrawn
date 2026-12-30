@@ -105,6 +105,20 @@ heavily.
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.
 
+## Presenting from your phone
+
+On the public site, on a computer or a tablet: main menu › **Present from your phone**. Scan
+the code with the phone's camera, type the two digits it shows, and the phone has **Next**,
+**Previous**, the slide's number, your notes and the time. The notes are each scene's
+sentence.
+
+- A drawing that was never shared is shared live first, and the card says so before it does.
+- The phone is not one of the people on the board, and is never given the drawing's link:
+  who holds it can move the slides and nothing else.
+- What passes between the two is sealed, like everything live here.
+- If the phone loses its network, go on with the keyboard: the phone comes back by itself.
+  If the computer's page was reloaded, press **Present from your phone** again and scan again.
+
 ## Being invited, and your name and cursor
 
 Someone who opens a shared link is greeted before they join: a dialog says they were

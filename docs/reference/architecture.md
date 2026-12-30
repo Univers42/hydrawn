@@ -334,8 +334,15 @@ last open in this browser, or to a new one (`lib/boards/lastDrawing.ts`; the gal
 forgets it), and writes nothing: a drawing's row comes with its first save, or with a name
 given in the gallery, so the gallery lists every row there is. Whether a drawing has a live
 link is `liveKeyFor` in `lib/realtime/liveRoom.ts`: every board in the Docker build, none in
-the public build until it is shared — no socket, nothing on the header, and no Share button
-until that build has a Share dialog of its own.
+the public build until it is shared — no socket, and nothing on the header. Two things a
+person asks for by name have a channel of their own, apart from the drawing's: the AI link,
+which an unshared drawing may open, and the phone remote, which shares the drawing first
+(`remote.md`, `REMOTE_NEEDS_SHARING`).
+
+**`/remote` is the phone's page, and has no engine.** The phone that is a presentation's
+remote opens it from a code: `lib/remote/`, both ends of a sealed channel on the relay as it
+is, through `packages/ai-link` › `./transport`. It is told a slide's number and its notes, and
+sends `next`, `prev` or `exit`; it never has the scene, nor the drawing's link. `remote.md`.
 
 **A page before its files.** For a few seconds after a release the host can serve the new page
 before the files it names, and answers a missing one with the page itself, so the app never

@@ -18,6 +18,7 @@
   import { pressThatCloses } from "./closingPress.ts";
   import { TRACE_WORDS } from "./traceWords.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
+  import { REMOTE_WORDS } from "../remote/remoteSays.ts";
 
   /**
    * The main menu, rebuilt to Excalidraw's shape.
@@ -61,6 +62,8 @@
     onOpenAiConnect,
     onOpenShortcuts,
     onOpenPresent,
+    onOpenRemote,
+    phoneConnected = false,
     onOpenPath,
     onOpenClear,
     onClose,
@@ -98,6 +101,10 @@
     onOpenAiConnect?: (() => void) | undefined;
     onOpenShortcuts: () => void;
     onOpenPresent: () => void;
+    /** "Present from your phone". Without it there is no such item (`remoteOffered`). */
+    onOpenRemote?: (() => void) | undefined;
+    /** A phone is still the remote, for the two minutes after a show: the row says so. */
+    phoneConnected?: boolean;
     onOpenPath: () => void;
     /** "Reset the canvas": asks first, in the board's own dialog (`ConfirmDialog.svelte`). */
     onOpenClear: () => void;
@@ -380,6 +387,21 @@
         <span class="dropdown-menu-item__shortcut">{shortcuts.present}</span>
       {/if}
     </button>
+
+    {#if onOpenRemote}
+      {@const openRemote = onOpenRemote}
+      <button
+        type="button"
+        role="menuitem"
+        class="dropdown-menu-item"
+        onclick={() => pick(openRemote)}
+      >
+        <MainMenuIcon name="phone" />
+        <span class="dropdown-menu-item__text">
+          {phoneConnected ? REMOTE_WORDS.still : REMOTE_WORDS.open}
+        </span>
+      </button>
+    {/if}
 
     <button
       type="button"

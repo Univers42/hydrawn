@@ -13,11 +13,14 @@ import { OPEN_CANVAS, pickTool, sceneElements, type Board } from "../board.ts";
 /** A drawing's address as `/` mints it: 26 base32 characters, and no `#room=` key. */
 export const DRAWING_URL = /\/boards\/([a-z2-7]{26})$/;
 
-/** Waits for the drawing's engine, as `openBoard` does, and returns where to aim. */
+/**
+ * Waits for the drawing's engine, as `openBoard` does, and returns where to aim. The engine
+ * before anything is expected of the page: how long the app takes to load is the machine's.
+ */
 export async function drawingReady(page: Page): Promise<Board> {
+  await page.waitForFunction(() => window.__drawEngine !== undefined);
   const canvas = page.locator("canvas").first();
   await expect(canvas).toBeVisible();
-  await page.waitForFunction(() => window.__drawEngine !== undefined);
   // The page is still opening its drawing when the engine appears; see `openBoard`.
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
@@ -29,6 +32,8 @@ export async function drawingReady(page: Page): Promise<Board> {
 /** Opens the app at `/`, and the drawing it lands in. */
 export async function openApp(page: Page): Promise<{ board: Board; slug: string }> {
   await page.goto("/");
+  // `/` has no engine: its handle says the app has loaded and the drawing it goes to is open.
+  await page.waitForFunction(() => window.__drawEngine !== undefined);
   await expect(page).toHaveURL(DRAWING_URL);
   const slug = DRAWING_URL.exec(page.url())?.[1] ?? "";
   return { board: await drawingReady(page), slug };
@@ -106,15 +111,42 @@ export function pictureStoredAt(page: Page, slug: string): Promise<string | null
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name);
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      request.onerror = () => reject(request.error ?? new Error("the database did not answer"));
     });
     try {
       const row = await new Promise<{ thumbnailAt?: string } | undefined>((resolve, reject) => {
         const request = database.transaction("drawings").objectStore("drawings").get(wanted);
         request.onsuccess = () => resolve(request.result as { thumbnailAt?: string } | undefined);
-        request.onerror = () => reject(request.error);
+        request.onerror = () => reject(request.error ?? new Error("the database did not answer"));
       });
       return row?.thumbnailAt ?? null;
+    } finally {
+      database.close();
+    }
+  }, slug);
+}
+
+/** The drawing as this browser's database holds it, by element. */
+export function stored(page: Page, slug: string): Promise<Record<string, Record<string, unknown>>> {
+  return page.evaluate(async (wanted) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("drawnosaurus-drafts");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error("the database did not answer"));
+    });
+    try {
+      const rows = await new Promise<{ id: string; element: Record<string, unknown> }[]>(
+        (resolve, reject) => {
+          const request = database
+            .transaction("elements")
+            .objectStore("elements")
+            .index("slug")
+            .getAll(wanted);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error ?? new Error("the database did not answer"));
+        },
+      );
+      return Object.fromEntries(rows.map(({ id, element }) => [id, element]));
     } finally {
       database.close();
     }

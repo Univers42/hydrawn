@@ -46,7 +46,8 @@ picks no tool and an arrow nudges nothing on the board. Undo still works from it
 **DESIGN, ours.** `Alt+B`, on `code` like `Alt+Z`, shows and hides the timeline
 (`docs/reference/band.md`): `band.toggle` in the registry's Timeline section, `"band"` from
 `appShortcut`. It is refused in a field, while presenting and in zen mode, and does nothing
-on a phone. Opened by the key the timeline takes the focus, and closed it hands it back.
+on a phone; a show does not take it for the `B` that blanks the screen. Opened by the key
+the timeline takes the focus, and closed it hands it back.
 
 With the focus on one of its scenes, `Alt+←` and `Alt+→` move the scene (`band.move`) and
 `Shift+←` and `Shift+→` make it shorter or longer (`band.length`). They are `band.ts` ›
@@ -290,26 +291,27 @@ is the oracle's own pair — `document.activeElement` captured on mount and `.fo
 `onClose` (`Dialog.tsx@1118751f:52`, `:99-104`), matching its take
 (`Dialog.tsx@1118751f:63-68`, `Popover.tsx@1118751f:44-50`).
 
-Seventeen overlays in this app. Fifteen focus themselves on open and hand it back:
+Nineteen overlays in this app. Seventeen focus themselves on open and hand it back:
 
-| overlay                | takes the focus on | the hand-back lands on                                                          |
-| ---------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `DrawMainMenu`         | the menu root      | the trigger button that opened it — see Known limits                            |
-| `DrawContextMenu`      | the menu root      | the board                                                                       |
-| `DrawCommandPalette`   | the combobox       | the board, unless a command opened a dialog                                     |
-| `DrawExportModal`      | the card           | where it came from — the board, opened from the board                           |
-| `DrawShortcutsDialog`  | the card           | the board                                                                       |
-| `DrawTemplatesModal`   | the card           | the board or the menu's trigger — see below                                     |
-| `DrawShareModal`       | the card           | the board                                                                       |
-| `DrawAiConnectModal`   | its first button   | the board or the menu's trigger — see below                                     |
-| `DrawMermaidModal`     | the textarea       | the board                                                                       |
-| `VectorizeDialog`      | the card           | the board — whatever opened it (the canvas menu or the palette) is gone by then |
-| the panel's board tab  | the first scene    | the board or the menu's trigger — see below                                     |
-| `DrawVideoModal`       | the script field   | the board or the menu's trigger — see below                                     |
-| `InspectorColorPicker` | the picker         | the text being typed, else the board                                            |
-| `InspectorFontPicker`  | the search field   | the text being typed, else the board                                            |
-| `CollabInvite`         | the name field     | the board — and it keeps the focus inside itself until it is answered           |
-| `ConfirmDialog`        | Cancel             | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
+| overlay                | takes the focus on                   | the hand-back lands on                                                          |
+| ---------------------- | ------------------------------------ | ------------------------------------------------------------------------------- |
+| `DrawMainMenu`         | the menu root                        | the trigger button that opened it — see Known limits                            |
+| `DrawContextMenu`      | the menu root                        | the board                                                                       |
+| `DrawCommandPalette`   | the combobox                         | the board, unless a command opened a dialog                                     |
+| `DrawExportModal`      | the card                             | where it came from — the board, opened from the board                           |
+| `DrawShortcutsDialog`  | the card                             | the board                                                                       |
+| `DrawTemplatesModal`   | the card                             | the board or the menu's trigger — see below                                     |
+| `DrawShareModal`       | the card                             | the board                                                                       |
+| `DrawAiConnectModal`   | its first button                     | the board or the menu's trigger — see below                                     |
+| `DrawMermaidModal`     | the textarea                         | the board                                                                       |
+| `VectorizeDialog`      | the card                             | the board — whatever opened it (the canvas menu or the palette) is gone by then |
+| the panel's board tab  | the first scene                      | the board or the menu's trigger — see below                                     |
+| `DrawVideoModal`       | the script field                     | the board or the menu's trigger — see below                                     |
+| `InspectorColorPicker` | the picker                           | the text being typed, else the board                                            |
+| `InspectorFontPicker`  | the search field                     | the text being typed, else the board                                            |
+| `CollabInvite`         | the name field                       | the board — and it keeps the focus inside itself until it is answered           |
+| `DrawRemoteCard`       | the digits' box, or its first button | the presenting bar — see "The phone remote's card"                              |
+| `ConfirmDialog`        | Cancel                               | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
 
 Either Share dialog puts the focus in its name field instead, for someone who has never
 chosen a name (`OwnProfileRow.svelte`). The board tab lands on its first scene that is on
@@ -340,6 +342,26 @@ Two take no focus on open, on purpose or as a known gap:
 Asserted in `e2e/shortcuts.spec.ts` (the export dialog, the shortcuts dialog and the
 canvas menu: the board has the focus, the overlay takes it, Escape gives it back, the next
 key is the board's) and in `e2e/share.spec.ts` and `e2e/templates.spec.ts` for the take.
+
+### The phone remote's card
+
+`DrawRemoteCard` is up during a show, when every key but Tab is the show's. Whose a key is
+while it is there is `presentRun.ts` › `remoteKey`:
+
+| the focus is on                                  | key                                          | it                              |
+| ------------------------------------------------ | -------------------------------------------- | ------------------------------- |
+| anywhere, the slide included                     | Escape                                       | closes the card, not the show   |
+| anywhere, while a number is asked for            | a digit, Backspace, Delete                   | goes to the box, with the focus |
+| the box, or the card just after the right number | Enter, Space                                 | does nothing                    |
+| a button of the card, or the bar's phone button  | Enter, Space                                 | presses it                      |
+| anywhere                                         | every other: Page Down, the arrows, `B`, `W` | is the show's, as a clicker's   |
+
+Tab goes round the card and the bar (`nextStop`), and never to the board behind them.
+
+It hands the focus to the bar and not to the phone button that opened it: Space there would
+open it again instead of moving to the next slide. In fullscreen the browser keeps Escape for
+itself, and the show ends, card or not. The remote has no chord of its own; the command
+palette has it by name.
 
 ### After a field of the panel
 
