@@ -229,6 +229,7 @@
     class="picker draw-panel"
     popover="manual"
     role="dialog"
+    data-own-keys
     aria-label="Font picker"
     tabindex="-1"
     style:left={`${place.left}px`}

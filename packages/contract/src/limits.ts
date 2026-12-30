@@ -31,6 +31,16 @@ export const MAX_FONT_FAMILY = 64;
  */
 export const MIN_LINE_HEIGHT = 0.5;
 export const MAX_LINE_HEIGHT = 4;
+/** How heavy a text's letters may be: a CSS weight, by the hundred. */
+export const MIN_FONT_WEIGHT = 100;
+export const MAX_FONT_WEIGHT = 900;
+export const FONT_WEIGHT_STEP = 100;
+/** The space after each letter, in em. Closer than this, letters lie on one another. */
+export const MIN_LETTER_SPACING = -0.1;
+export const MAX_LETTER_SPACING = 1;
+/** How wide the letters are drawn, 1 as the face has them. */
+export const MIN_SQUEEZE = 0.4;
+export const MAX_SQUEEZE = 2;
 export const MAX_COLOR_LENGTH = 64;
 export const MAX_TITLE_LENGTH = 200;
 /** An embed's address. Long enough for any real link, signed ones included. */

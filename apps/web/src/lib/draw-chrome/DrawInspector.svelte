@@ -42,6 +42,8 @@
   import InspectorIconRow from "./InspectorIconRow.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
+  import LetteringRows from "./LetteringRows.svelte";
+  import AngleRow from "./AngleRow.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import type { PickRequest, Picking } from "./canvasPick.ts";
@@ -476,6 +478,7 @@
       id="panel-board"
       class="board"
       role="dialog"
+      data-own-keys
       aria-modal="false"
       aria-label="Board"
       tabindex="-1"
@@ -870,6 +873,10 @@
             </div>
           </InspectorRow>
         {/if}
+        <!-- Ours: how heavy the letters are, how far apart and how wide. -->
+        {#if can.text}
+          <LetteringRows {summary} {onApply} {onPreview} />
+        {/if}
         {#if can.text && can.textAlign}
           <InspectorRow label="Text align">
             <InspectorIconChoice
@@ -1072,6 +1079,9 @@
           collapsed={collapsed.includes("arrange")}
           onToggle={onToggleSection}
         >
+          {#if summary.angle !== null && engine}
+            <AngleRow angle={summary.angle} {run} />
+          {/if}
           {#if can.layers && engine}
             <InspectorRow label="Layers">
               <InspectorIconRow

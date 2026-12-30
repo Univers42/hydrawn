@@ -22,6 +22,8 @@
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorIconRow from "./InspectorIconRow.svelte";
+  import LetteringRows from "./LetteringRows.svelte";
+  import AngleRow from "./AngleRow.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
   import ScenePlayRow from "./ScenePlayRow.svelte";
@@ -234,6 +236,7 @@
         />
       </div>
     </InspectorRow>
+    <LetteringRows {summary} {onApply} {onPreview} />
   {/if}
   {#if can.textAlign}
     <InspectorRow label="Text align">
@@ -331,6 +334,9 @@
     />
   </InspectorRow>
 {:else if section === "actions"}
+  {#if summary.angle !== null}
+    <AngleRow angle={summary.angle} {run} />
+  {/if}
   {#if can.layers}
     <InspectorRow label="Layers">
       <InspectorIconRow

@@ -253,6 +253,7 @@
     class="picker draw-panel"
     popover="manual"
     role="dialog"
+    data-own-keys
     aria-label={`${label} colour picker`}
     tabindex="-1"
     style:left={`${place.left}px`}

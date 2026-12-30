@@ -79,6 +79,8 @@ the shared style to every target:
   `:157`), so a shape's default style pasted on a new text changes nothing. The
   text is laid out again with its shape, which grows when the label no longer fits
   (`redrawTextBoundingBox(newTextElement, container)`, `:174`);
+- a text's weight, letter spacing and letter width, which the oracle has not
+  (`text.md` › Weight, spacing and width): from a text as they are, from a shape none;
 - except what a style may not change, which keeps its own: a loose locked element, what a
   peer holds, and the label of either (see Select All below);
 - arrowheads only from an arrow to an arrow;

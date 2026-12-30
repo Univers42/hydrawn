@@ -442,6 +442,9 @@ test("the opacity slider restyles the text being typed, which stays open", async
   // A slider takes no typing, so the oracle keeps the edit open for it
   // (`isWritableElement`, `packages/common/src/utils.ts@1118751f:99-118`).
   const slider = page.getByRole("slider", { name: "Opacity" });
+  // The last of the text's rows, below the fold of a laptop's panel since its letters have
+  // rows of their own.
+  await slider.scrollIntoViewIfNeeded();
   const track = (await slider.boundingBox())!;
   await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
 

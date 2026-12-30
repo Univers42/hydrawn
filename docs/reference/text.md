@@ -153,6 +153,85 @@ resolves before any face is asked for (`apps/web/src/lib/draw-chrome/fonts.ts`,
 `text-model.md` › Divergences); it clears the whole cache and re-lays every text in a
 family, unstamped (`text-model.md` › Layout).
 
+## Weight, spacing and width
+
+**Beyond Excalidraw, 2026-12-30.** The oracle has none of the three: its text is a family, a
+size, a line height and an alignment. Three optional fields on a text, undefaulted like the
+rest (`docs/reference/text-model.md` › The fields):
+
+| field           | what                                                           | absent means          |
+| --------------- | -------------------------------------------------------------- | --------------------- |
+| `fontWeight`    | how heavy the letters are, 100 to 900 by the hundred           | the face's own weight |
+| `letterSpacing` | the space after each letter, in em of the size, from -0.1 to 1 | none                  |
+| `squeeze`       | how wide the letters are drawn, from 0.4 to 2                  | 1, as the face has it |
+
+In em, so a corner resize, which scales the size, scales the spacing with it. A value that says
+nothing — the face's own weight, 0, 1 — is not written at all.
+
+**None of the three is a setting handed to a browser to interpret.** A canvas has had letter
+spacing in Safari only since 18.4, and each browser makes a bold of its own for a face that has
+none. One rule in the engine gives one result everywhere and is tested without a browser:
+
+- **Letter spacing** is one gap after every letter (`text/measure.rs` › `styled_width`), and
+  every width a layout reads goes through it, so the wrap, the box and the paint are one number.
+  A letter is what the wrapper never breaks inside: an emoji sequence is one, and a mark is part
+  of the letter it is on (`text/wrap.rs` › `letters`). A spaced line is painted a letter at a
+  time, each where what comes before it, measured whole, ends — so a kerned pair stays kerned —
+  and the places are remembered, so a frame measures nothing (`SpacedLine`). The last letter
+  has its gap too, as in CSS: a centred line sits half a gap to the left of its middle.
+  A line holding a script whose letters join, stack or run right to left is drawn whole and
+  takes no gap (`drawn_whole`).
+- **Letter width** is geometry: a line is shaped and measured as its face has it, wrapped at its
+  room divided by the width, and drawn under a scale across (`text/layout.rs` › `Setting`). It is
+  in no cache's key.
+- **Weight** is `text/font.rs` › `weight_plan`. A face that has the weight is asked for it:
+  Oswald, whose files hold 200 to 700. One that has not is **thickened** — a stroke round the
+  letters in their own colour, 0.015 em for each hundred past the heaviest it has. The constant
+  is read off Oswald, which has both: its own 700 has 1.50 times the ink of its 400, and its 400
+  with a stroke of 0.04 or 0.05 em has 1.43 or 1.54 times. A thickened letter keeps its advance,
+  where a real bold is a little wider; letter spacing is the knob for that. Nothing can be
+  lighter than a face's lightest: the panel's slider starts there.
+
+The font a text is measured in is made in one place, `text/layout.rs` › `font_of`, and taken to
+another size with `FontKey::at_size`. Built again from a family and a size it would lose the
+weight and the spacing, and the box would be another font's.
+
+**One plan, three pictures.** `render/lettering.rs` › `text_plan` says which font, how wide, how
+thick, and where each line or letter goes. The canvas carries it out (`wasm/paint.rs` ›
+`paint_text`), and the PNG and the video are that same paint; the SVG writes it down
+(`export.md` › Fonts). The editor is a browser's own field and is handed the numbers
+(`textEditLayout()`: `fontWeight`, `thickening`, `letterSpacing`, `squeeze`; `textEditor.ts` ›
+`letterStyle`, `editorBox`).
+
+A thickened text that something shows through — an opacity under 100, a fade, the eraser's mark,
+a colour with an alpha — is put together on a canvas of its own and laid down in one go: the
+stroke lies over the fill along every edge, and painted straight on the board each letter had a
+darker rim.
+
+The panel's rows are `LetteringRows.svelte`, under the size, on every form. Each is a slider over
+the values that read well and a field that goes as far as the contract; a drag previews and
+writes once on its release. They are style patches (`applyStyle`), so a preset, the next text and
+a pasted style carry them with no second path (`engine/style.rs` › `preview_lettering`,
+`engine/selection_style.rs` › `apply_style`).
+
+Tests: `ci_text_style.rs`; `text/font.rs`; `lettering.test.ts`; `e2e/textStyle.spec.ts`, which
+measures the board, the editor, the SVG opened alone and the PNG on a font of solid squares
+(`e2e/squareFont.ts`); `e2e/textAsItWas.spec.ts`, which pins the canvas calls of a board that
+carries none of the three to those of the engine from before them.
+
+## Turning
+
+A selected text has the rotation handle every element has, and turns by it; Shift holds it to
+fifteens. The panel's Arrange section has the same turn as a number, **Angle**
+(`AngleRow.svelte`, `setSelectionAngle`), the oracle's own field
+(`Stats/Angle.tsx@1118751f:29-103`): degrees clockwise from upright, shown to a hundredth; the
+arrow keys step it by one and, with Shift, to the next fifteen; a shape's label turns with it and
+bound arrows follow. It is there for one thing that turns: not for a frame, an elbow arrow, a
+label on its own, a locked element or several things (`engine/style.rs` › `turnable`). On a phone
+and a tablet it is at the top of the selection's actions.
+
+Tests: `ci_selection_angle.rs`, `e2e/textAngle.spec.ts`.
+
 ## Unicode version
 
 **VERIFIED**: the character classes in `text/unicode.rs` are evaluated by the regex

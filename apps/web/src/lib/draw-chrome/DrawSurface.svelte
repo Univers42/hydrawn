@@ -267,7 +267,8 @@
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
-  import { eventOrigin } from "./shadowRoot.ts";
+  import { eventOrigin, rootOf } from "./shadowRoot.ts";
+  import { fieldDone, fieldEntered, fieldSpoke, pressedAway } from "./focusHandback.ts";
   import { formFactorFor, type FormFactor } from "./formFactor.ts";
   import { TITLE_MAX, type TopBarPlan } from "./topBar.ts";
   import { createTouchController } from "./touchGesture.ts";
@@ -1203,6 +1204,9 @@
       fontFamily: summary.fontFamily ?? undefined,
       fontSize: summary.fontSize ?? undefined,
       textAlign: summary.textAlign ?? undefined,
+      fontWeight: summary.fontWeight ?? undefined,
+      letterSpacing: summary.letterSpacing ?? undefined,
+      squeeze: summary.squeeze ?? undefined,
     });
     userPresets = saveUserPreset(userPresets, `Preset ${userPresets.length + 1}`, style);
     persistUserPresets(localStorage, userPresets);
@@ -3861,6 +3865,7 @@
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   onkeydowncapture={(e) => {
     if (onPickKeydown(e)) return;
+    if (fieldDone(e)) return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e)) {
       onStyleShortcut(e);
@@ -3868,6 +3873,11 @@
     }
     measureRevealRoom(e);
   }}
+  onfocusincapture={(e) => fieldEntered(e.target)}
+  oninputcapture={fieldSpoke}
+  onchangecapture={fieldSpoke}
+  onpointerdowncapture={(e) => pressedAway(e, rootOf(chromeRoot))}
+  onclickcapture={(e) => pressedAway(e, rootOf(chromeRoot))}
   ondragover={onChromeDragOver}
   ondrop={onChromeDrop}
   onpastecapture={onChromePaste}

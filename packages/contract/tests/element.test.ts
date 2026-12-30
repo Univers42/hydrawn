@@ -140,7 +140,15 @@ describe("the text model's fields", () => {
     fontSize: 20,
     containerId: "el-box",
   });
-  const TEXT_MODEL_KEYS = ["originalText", "fontFamily", "lineHeight", "wrap"];
+  const TEXT_MODEL_KEYS = [
+    "originalText",
+    "fontFamily",
+    "lineHeight",
+    "wrap",
+    "fontWeight",
+    "letterSpacing",
+    "squeeze",
+  ];
 
   it("survives validation, so the source text and the font come back after a reload", () => {
     const parsed = drawElementSchema.parse({
@@ -149,12 +157,18 @@ describe("the text model's fields", () => {
       fontFamily: 5,
       lineHeight: 1.15,
       wrap: false,
+      fontWeight: 700,
+      letterSpacing: 0.04,
+      squeeze: 0.9,
     });
     expect(parsed).toMatchObject({
       originalText: "hello world",
       fontFamily: 5,
       lineHeight: 1.15,
       wrap: false,
+      fontWeight: 700,
+      letterSpacing: 0.04,
+      squeeze: 0.9,
     });
   });
 
@@ -175,6 +189,12 @@ describe("the text model's fields", () => {
       { originalText: "" },
       { originalText: "a".repeat(MAX_TEXT_LENGTH) },
       { wrap: true },
+      { fontWeight: 100 },
+      { fontWeight: 900 },
+      { letterSpacing: -0.1 },
+      { letterSpacing: 1 },
+      { squeeze: 0.4 },
+      { squeeze: 2 },
     ]) {
       expect(
         drawElementSchema.safeParse({ ...legacyLabel, ...patch }).success,
@@ -197,6 +217,16 @@ describe("the text model's fields", () => {
       { originalText: "a".repeat(MAX_TEXT_LENGTH + 1) },
       { originalText: null },
       { wrap: "false" },
+      { fontWeight: 0 },
+      { fontWeight: 450 },
+      { fontWeight: 1000 },
+      { fontWeight: "700" },
+      { letterSpacing: -0.11 },
+      { letterSpacing: 1.01 },
+      { letterSpacing: Number.NaN },
+      { squeeze: 0.39 },
+      { squeeze: 2.01 },
+      { squeeze: null },
     ]) {
       expect(
         drawElementSchema.safeParse({ ...legacyLabel, ...patch }).success,

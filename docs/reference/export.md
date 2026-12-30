@@ -403,6 +403,16 @@ same and reads differently:
   a `font-weight` belongs nowhere: `fonts.css:45-54` declares Nunito at 500 for the app, and
   `toCSS` writes neither weight nor style. A family with a space (`Lilita One`,
   `Comic Shanns`) is written unquoted and unescaped, as the oracle interpolates it.
+- **One descriptor, and only when it is needed.** Beyond the oracle, 2026-12-30: a text drawn
+  at another weight than its face's own (`text.md` › Weight, spacing and width) is written with
+  `font-weight` on its `<text>`, and its face is then declared for the range its files hold,
+  `font-weight: 200 700`. The three browser engines take a variable file's range on their own
+  (run 2026-12-30); it is for a viewer that reads no weight as the normal one and would thicken
+  that by a rule of its own. A weight the face has not got asks nothing of the
+  viewer: it is a `stroke` round the letters, under them (`paint-order`). Letter spacing is a
+  `<tspan x>` for each letter, at the engine's own places, and letter width a `scale` on the
+  `<text>`. A drawing with none of the three is the same file it was
+  (`ci_text_style.rs` › nothing changes for a text that carries none).
 - **The families the exported text uses, once each, in first-appearance order** — the
   oracle's `getUniqueFamilies` is a `Set` filled while walking the elements
   (`fonts/Fonts.ts@1118751f:421-432`). Shapes do not pull a face in, and neither does a

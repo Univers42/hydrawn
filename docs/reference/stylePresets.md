@@ -9,7 +9,7 @@ command palette are both thin UI over it.
 
 The 8 fields `DrawElementStylePatch` always had — stroke colour, background colour, fill
 style, stroke width, stroke style, roughness, opacity, roundness — plus a font: family,
-size, horizontal alignment. Applying a preset reuses the engine's existing
+size, horizontal alignment, and how its letters are drawn (weight, spacing, width). Applying a preset reuses the engine's existing
 `apply_style`/`engine.applyStyle` path rather than adding a second one. That function
 already does exactly what a preset needs: with a selection, it restyles it (and the
 labels it carries) as **one step of undo** and sets the _next_ element's style too; with
