@@ -287,6 +287,7 @@
   } from "./shortcuts.ts";
   import { chromeVisible } from "./zen.ts";
   import { heldNotice, NOTICE_TEXT, reloadWords } from "./notices.ts";
+  import { peerAhead } from "../reloadGate.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -406,8 +407,11 @@
     stopped?: boolean;
     /** Whether a show is on, for the host to wait for its end. */
     presenting?: boolean;
-    /** Someone in the live room runs a newer build than this one. */
-    onNewerPeer?: () => void;
+    /**
+     * Someone in the live room runs a newer build than this one: whether this tab is current
+     * all the same (`ReloadGate.hear`). Unset, there is no site to ask, and it is.
+     */
+    onNewerPeer?: (() => Promise<boolean>) | undefined;
   } = $props();
 
   let engine = $state.raw<DrawEngine | null>(null);
@@ -4071,7 +4075,11 @@
         if (answers) realtime?.sendStored(clientId);
       })();
     });
-    unsubNewer = realtime.onNewerPeer(() => onNewerPeer?.());
+    unsubNewer = realtime.onNewerPeer(
+      peerAhead(onNewerPeer, () =>
+        notify(reloadWords(navigator.language).newerPeer, undefined, 15_000),
+      ),
+    );
     // Said once, and for longer than the others: it asks for something of someone else.
     let toldOfOlder = false;
     unsubOlder = realtime.onOlderPeer(() => {

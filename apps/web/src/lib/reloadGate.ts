@@ -10,13 +10,21 @@ import { FORMAT } from "@drawnosaurus/contract";
  * when the person comes back to it and every five minutes it is in front of them.
  *
  * A tab that is behind stays so until it is reloaded: nothing it learns later makes its
- * code newer. It is told by any of three, whichever comes first — the site, someone in the
- * live room on a newer build (`realtimeClient.ts`), or the API refusing its save. What
+ * code newer. Two can say that it is — the site, and the API refusing its save. What
  * stopping means is the board's (`board/Board.svelte`).
+ *
+ * Someone in the live room on a newer build (`realtimeClient.ts`) cannot. Theirs may be a
+ * build that is not out yet, and Reload would bring this very one back for as long as they
+ * stay. So their word only makes the tab ask the site, and a tab the site says is current
+ * goes on. It is safe beside them because elements cross a room only between tabs of the
+ * same number, and because the person is told so (`peerAhead`).
  */
 
 /** How often a tab in front of someone asks, when nothing else makes it ask. */
 export const ASK_EVERY_MS = 5 * 60_000;
+
+/** How often a newer build in the room makes it ask: they say who they are twice as often. */
+export const HEAR_EVERY_MS = 30_000;
 
 /** An answer slower than this is none: a request hung on a dead network holds nothing up. */
 const ANSWER_WITHIN_MS = 10_000;
@@ -79,11 +87,22 @@ export function reloadedInVain(storage: Storage | null = tabStorage(), own = FOR
   }
 }
 
+/** The site serves this build: whatever Reload brought back before, it was not in vain. */
+function forgetReload(storage: Storage | null): void {
+  try {
+    storage?.removeItem(RELOADED_KEY);
+  } catch {
+    // Blocked: nothing was remembered.
+  }
+}
+
 export interface ReloadGateOptions {
   /** Asks the site: `siteFormat`, bound to where the file is served. */
   ask: () => Promise<number | null>;
   /** This build's number. */
   own?: number;
+  /** Where `noteReload` left its note; the tab's own, or a test's. */
+  storage?: Storage | null;
 }
 
 /** The events and the timer the gate asks on; the browser's, or a test's. */
@@ -95,13 +114,17 @@ export interface GatePage {
 export class ReloadGate {
   private readonly ask: () => Promise<number | null>;
   private readonly own: number;
+  private readonly storage: Storage | null;
   private stopped = false;
-  private asking: Promise<void> | null = null;
+  private asking: Promise<boolean> | null = null;
+  /** The last question a peer's word made it ask, and when. */
+  private heard: { at: number; current: Promise<boolean> } | null = null;
   private listeners: (() => void)[] = [];
 
-  constructor({ ask, own = FORMAT }: ReloadGateOptions) {
+  constructor({ ask, own = FORMAT, storage = tabStorage() }: ReloadGateOptions) {
     this.ask = ask;
     this.own = own;
+    this.storage = storage;
   }
 
   /** Whether this tab is known to be behind. Never goes back to false. */
@@ -109,24 +132,45 @@ export class ReloadGate {
     return this.stopped;
   }
 
-  /** Someone with a right to know says this tab is behind: a newer peer, or the API. */
+  /** Someone with a right to know says this tab is behind: the site, or the API. */
   close(): void {
     if (this.stopped) return;
     this.stopped = true;
     for (const listener of this.listeners) listener();
   }
 
-  /** Asks the site now, or joins the question already asked. */
-  check(): Promise<void> {
-    if (this.stopped) return Promise.resolve();
+  /**
+   * Asks the site now, or joins the question already asked. Whether the site said this tab
+   * is current: no answer is not that, and changes nothing.
+   */
+  check(): Promise<boolean> {
+    if (this.stopped) return Promise.resolve(false);
     this.asking ??= this.ask()
       .then((site) => {
-        if (site !== null && site > this.own) this.close();
+        if (site === null) return false;
+        if (site > this.own) this.close();
+        else forgetReload(this.storage);
+        // The API may have closed it while the site was asked.
+        return !this.stopped;
       })
       .finally(() => {
         this.asking = null;
       });
     return this.asking;
+  }
+
+  /**
+   * Someone in the room is on a newer build: asks the site, unless their word already made
+   * it ask within `HEAR_EVERY_MS` — then that answer stands. Whether this tab is current,
+   * as in `check`.
+   */
+  hear(): Promise<boolean> {
+    if (this.stopped) return Promise.resolve(false);
+    const now = performance.now();
+    if (this.heard === null || now - this.heard.at >= HEAR_EVERY_MS) {
+      this.heard = { at: now, current: this.check() };
+    }
+    return this.heard.current;
   }
 
   /** Called once, when the tab is found to be behind — at once if it already is. */
@@ -158,4 +202,25 @@ export class ReloadGate {
       document.removeEventListener("visibilitychange", look);
     };
   }
+}
+
+/**
+ * What a board does at each word of a newer build in its room: `hear` it — the gate's, or
+ * undefined for a board with no gate, mounted in a host's page — and once, unless this tab
+ * is the one behind, `tell` the person that the two do not see what the other draws.
+ */
+export function peerAhead(
+  hear: (() => Promise<boolean>) | undefined,
+  tell: () => void,
+): () => void {
+  let told = false;
+  const say = (current: boolean): void => {
+    if (!current || told) return;
+    told = true;
+    tell();
+  };
+  return () => {
+    if (hear) void hear().then(say);
+    else say(true);
+  };
 }

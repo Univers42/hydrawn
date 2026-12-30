@@ -43,7 +43,8 @@ export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
 
 /**
  * What a tab older than the site says once it has stopped editing
- * (`board/ReloadNotice.svelte`), and what a newer one says of an older one in its room.
+ * (`board/ReloadNotice.svelte`), and what a tab that goes on says of someone in its room
+ * whose version is another.
  */
 export interface ReloadWords {
   sentence: string;
@@ -63,6 +64,8 @@ export interface ReloadWords {
   voiceKept: string;
   /** Said to the newer tab, once, when what somebody draws is not taken from their tab. */
   olderPeer: string;
+  /** Said once by a tab the site says is current, of a version that is not out yet. */
+  newerPeer: string;
 }
 
 export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
@@ -80,6 +83,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
       "Your voice is kept in this browser. After you reload, you can put it back on its scene.",
     olderPeer:
       "Someone here has an older tab open, and what they draw does not reach you. Ask them to reload.",
+    newerPeer:
+      "Someone here is using a version of the app that is not out yet. What they draw does not reach you, and what you draw does not reach them.",
   },
   fr: {
     sentence: "Cet onglet est plus ancien que l'application. Rechargez la page pour modifier.",
@@ -96,6 +101,8 @@ export const RELOAD_WORDS: Record<"en" | "fr", ReloadWords> = {
       "Votre voix est gardée dans ce navigateur. Après avoir rechargé, vous pourrez la remettre sur sa scène.",
     olderPeer:
       "Quelqu'un ici a un onglet plus ancien, et ce qu'il dessine ne vous parvient pas. Demandez-lui de recharger la page.",
+    newerPeer:
+      "Quelqu'un ici utilise une version de l'application qui n'est pas encore sortie. Ce qu'il dessine ne vous parvient pas, et ce que vous dessinez ne lui parvient pas.",
   },
 };
 
