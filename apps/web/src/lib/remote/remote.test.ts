@@ -392,6 +392,10 @@ describe("one end gone", () => {
     const before = world.seen.length;
     await world.pass(15_000);
     expect(world.seen.length).toBeGreaterThan(before);
+    // Its screen is let sleep after two minutes of that, and not before.
+    expect(phone.now()).toMatchObject({ awake: true });
+    await world.pass(100_000, 5_000);
+    expect(phone.now()).toMatchObject({ awake: false });
     await world.pass(31 * 60_000, 30_000);
     expect(phone.now()).toEqual({ at: "over", why: "silent" });
   });

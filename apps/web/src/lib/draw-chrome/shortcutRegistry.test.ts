@@ -769,6 +769,7 @@ describe("the command palette prints this registry's own text", () => {
     openMermaid: () => {},
     openAi: () => {},
     enterPresent: () => {},
+    openRemote: null,
     openPath: () => {},
     presets: [],
     applyStylePreset: () => {},

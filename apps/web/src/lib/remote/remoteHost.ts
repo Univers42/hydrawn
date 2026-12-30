@@ -509,11 +509,7 @@ export class RemoteHost {
   }
 
   private tell(): void {
-    const phone = this.paired
-      ? this.paired.silence() < PHONE_QUIET_MS
-        ? "here"
-        : "quiet"
-      : null;
+    const phone = this.paired ? (this.paired.silence() < PHONE_QUIET_MS ? "here" : "quiet") : null;
     const state: HostState = { code: this.codeState(), phone };
     const said = JSON.stringify(state);
     if (said === this.said) return;

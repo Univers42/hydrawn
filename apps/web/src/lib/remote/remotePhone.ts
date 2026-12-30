@@ -25,6 +25,7 @@ import {
 } from "@hydrawn/ai-link/transport";
 import { channelId, newKeys, pairKey, pairing } from "./remoteCode.ts";
 import {
+  AWAKE_MS,
   BUTTONS_OFF_MS,
   HELLO_GAPS_MS,
   HELLO_SLOW_AFTER_MS,
@@ -68,6 +69,8 @@ export type PhoneState =
       link: "on" | "lost" | "gone";
       /** The buttons may be pressed. */
       ready: boolean;
+      /** The screen is worth keeping on: there was a show, and somebody answers. */
+      awake: boolean;
       /** The last press came too late; or every one of the last few did. */
       late: "late" | "slow" | null;
     }
@@ -159,6 +162,8 @@ export class RemotePhone {
   private fresh = false;
   private note = "";
   private lates = 0;
+  /** A show has been on since this phone was chosen. */
+  private showed = false;
   private tick: unknown = null;
   private said = "";
 
@@ -360,6 +365,7 @@ export class RemotePhone {
     const before = this.seen?.at;
     this.seen = { at: message, when: this.timers.now() };
     this.fresh = true;
+    this.showed ||= message.show === "on";
     if (pressed) this.lates = message.late ? this.lates + 1 : 0;
     this.buzz(before, message, pressed);
     if (this.place && !this.place.chosen) {
@@ -441,6 +447,9 @@ export class RemotePhone {
         until: seen.when + leftMs,
         link: this.link,
         ready: this.ready,
+        awake:
+          this.showed &&
+          (this.silentFrom === null || this.timers.now() - this.silentFrom < AWAKE_MS),
         late: this.lates === 0 ? null : this.lates === 1 ? "late" : "slow",
       };
     }

@@ -34,6 +34,7 @@ import { VIDEO_WORDS } from "../video/words.ts";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
 import { PIECE_WORDS } from "./pieces.ts";
+import { REMOTE_WORDS } from "../remote/remoteSays.ts";
 
 export interface Command {
   id: string;
@@ -217,6 +218,8 @@ export interface PaletteHost {
   openMermaid: () => void;
   openAi: () => void;
   enterPresent: () => void;
+  /** `null` where the phone remote is not offered (`remoteRules.ts` › `remoteOffered`). */
+  openRemote: (() => void) | null;
   openPath: () => void;
   presets: readonly PresetSummary[];
   applyStylePreset: (id: string) => void;
@@ -720,6 +723,17 @@ export function buildCommands(host: PaletteHost): Command[] {
       shortcut: shortcutFor("presentation.enter"),
       run: host.enterPresent,
     },
+    ...(host.openRemote
+      ? [
+          {
+            id: "view:remote",
+            label: REMOTE_WORDS.open,
+            category: "View",
+            keywords: ["remote", "phone", "clicker", "presentation", "slides", "qr", "téléphone"],
+            run: host.openRemote,
+          },
+        ]
+      : []),
     {
       id: "view:path",
       label: SCENES_LABEL,

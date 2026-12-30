@@ -10,6 +10,7 @@
     live = null,
     shared = null,
     ai = null,
+    phoneRemote = null,
     onToggleMenu,
     onOpenShare,
     onOpenBoard,
@@ -36,6 +37,8 @@
     shared?: SharedLine | null;
     /** What to say about the link to the person's own AI, or null while it is off. */
     ai?: string | null;
+    /** Said while a phone is still the remote of a show that has ended, or null. */
+    phoneRemote?: string | null;
     onToggleMenu: () => void;
     /** Opens the Share dialog. Without it there is no Share button: see `DrawSurface`. */
     onOpenShare?: (() => void) | undefined;
@@ -176,6 +179,7 @@
     void live;
     void shared;
     void ai;
+    void phoneRemote;
     void toolbarWidth;
     void phone;
     measure();
@@ -183,7 +187,7 @@
 
   /** Every status, in one line: what the folded chip says and what it is named. */
   const foldedLabel = $derived(
-    [statusText, live, shared ? SHARED_LABELS[shared] : null, ai]
+    [statusText, live, shared ? SHARED_LABELS[shared] : null, ai, phoneRemote]
       .filter((part): part is string => !!part)
       .join(" · "),
   );
@@ -287,6 +291,9 @@
       {/if}
       {#if ai}
         <span class="save-status ai-status" aria-live="polite" aria-label="AI link">{ai}</span>
+      {/if}
+      {#if phoneRemote}
+        <span class="save-status phone-status" aria-live="polite">{phoneRemote}</span>
       {/if}
     </div>
 

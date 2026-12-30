@@ -10,7 +10,10 @@
   import "../app.css";
 
   let { children } = $props();
-  const onBoard = $derived(page.url.pathname.includes("/boards/"));
+  // A board and the phone remote take the whole screen: no header of the site's.
+  const wholeScreen = $derived(
+    page.url.pathname.includes("/boards/") || page.route.id === "/remote",
+  );
   let dark = $state(false);
 
   onMount(() => {
@@ -36,7 +39,7 @@
 </script>
 
 <div class="shell">
-  {#if !onBoard}
+  {#if !wholeScreen}
     <header>
       <div class="brand-row">
         <a class="brand" href={resolve("/")}>Hydrawn</a>

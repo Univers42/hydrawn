@@ -38,12 +38,20 @@
   import {
     PRESENT_MARGIN,
     presentKey,
+    slideNotes,
     slidesFromScene,
     stepSlideIndex,
     type Blank,
+    type PresentAction,
     type Slide,
     type SlideElement,
   } from "./presentation.ts";
+  import { presentRun, remoteFocus, remoteKey } from "./presentRun.ts";
+  import { remoteOffered, remoteShow } from "../remote/remoteRules.ts";
+  import { REMOTE_WORDS } from "../remote/remoteSays.ts";
+  import type { DeskState, RemoteDesk } from "../remote/remoteDesk.ts";
+  import type { ShowView } from "../remote/remoteHost.ts";
+  import DrawRemoteCard from "./DrawRemoteCard.svelte";
   import DrawPresentBar from "./DrawPresentBar.svelte";
   import DrawFollowNotice from "./DrawFollowNotice.svelte";
   import PickHint from "./PickHint.svelte";
@@ -909,6 +917,91 @@
     });
     aiCode = aiLink.code;
   }
+
+  /**
+   * "Present from your phone" (`docs/reference/remote.md`): the card over the show, and the
+   * phone that drives it. Loaded on the first press; until then there is no socket, and none
+   * of its code. The phone asks for what a key asks for, and `runPresent` answers both.
+   */
+  let remote = $state.raw<DeskState>({ card: null, phone: null });
+  let remoteDesk: RemoteDesk | null = null;
+  let remoteGone = false;
+  let presentBar = $state<DrawPresentBar | undefined>();
+  const remoteIsOffered = $derived(
+    remoteOffered({
+      browser,
+      collaboration,
+      canSeal: typeof crypto !== "undefined" && crypto.subtle !== undefined,
+      phone: formFactor === "phone",
+    }),
+  );
+
+  /** Where the show is, for the phone. */
+  function remoteView(): ShowView {
+    const show = remoteShow({
+      presenting,
+      quietly: presentQuietly,
+      filming: (filmState?.making ?? null) !== null,
+      recordingThePlay,
+    });
+    return {
+      show,
+      id: presentId,
+      index: slideIndex,
+      count: slides.length,
+      blank,
+      sinceMs: presenting ? Date.now() - presentedAt : 0,
+      note: presentNotes[slideIndex] ?? "",
+    };
+  }
+
+  /**
+   * The menu's row, the palette's command and the bar's button. The show comes first in
+   * every case: a browser gives full screen only inside the press that asks for it.
+   */
+  async function presentFromPhone(): Promise<void> {
+    if (!presenting && remote.phone === null) void enterPresent();
+    const { RemoteDesk } = await import("../remote/remoteDesk.ts");
+    // The board or the show was left meanwhile: a code is for a show that is on.
+    if (remoteGone || (!presenting && remote.phone === null)) return;
+    remoteDesk ??= new RemoteDesk({
+      origin: window.location.origin,
+      relay: liveSocketUrl(relayWsUrl(), window.location.href),
+      shared: () => roomSecret !== null,
+      shareLive: () => onShareLive?.() ?? Promise.reject(new Error("nothing to share with")),
+      view: remoteView,
+      run: runPresent,
+      onState: (state) => {
+        remote = state;
+        // What the code on the card holds, for a browser test to open in a second page.
+        if (import.meta.env.DEV) {
+          const link = state.card?.at === "open" ? state.card.link : undefined;
+          (window as { __remoteLink?: string | undefined }).__remoteLink = link;
+        }
+      },
+    });
+    remoteDesk.open();
+  }
+
+  // Whatever moved the show, the phone is told: a key, the player, the phone itself.
+  $effect(() => {
+    void remoteView();
+    untrack(() => remoteDesk?.changed());
+  });
+
+  // The card has gone, by any way out: the keys go to the bar, and never back to its phone
+  // button, where Space would open the card again and not step. With no show, to the board.
+  let remoteCardWasUp = false;
+  $effect(() => {
+    const up = remote.card !== null;
+    if (remoteCardWasUp && !up) {
+      void tick().then(() => {
+        if (presenting) presentBar?.focus();
+        else giveKeysBack(rootOf(chromeRoot));
+      });
+    }
+    remoteCardWasUp = up;
+  });
 
   let showShortcuts = $state(false);
   /** The "Reset the canvas" question is open. */
@@ -2370,6 +2463,7 @@
     vectorizeId = null;
     openPicker = null;
     menu = null;
+    remoteDesk?.close();
     closeShapeSwitch();
   }
 
@@ -3135,7 +3229,7 @@
   /** The scenes being played, so a scene's index is turned back into its slide. */
   let playing: { frameId: string }[] = [];
   /** A recording that was started to capture this play, and ends when it does. */
-  let recordingThePlay = false;
+  let recordingThePlay = $state(false);
 
   /**
    * One scene played where it is, from the Animate section's "Play this scene": no
@@ -3613,7 +3707,12 @@
       following = false;
       followAnim?.cancel();
     }
-    slides = slidesFromScene(currentSlideElements());
+    const elements = currentSlideElements();
+    slides = slidesFromScene(elements);
+    presentNotes = slideNotes(elements, slides);
+    presentQuietly = quietly;
+    presentId += 1;
+    presentedAt = Date.now();
     presentRestore = {
       camera: engine.camera,
       tool,
@@ -3628,6 +3727,8 @@
     // `showSlide` reads that box, so it has to wait for Svelte to apply the change first.
     await tick();
     if (quietly) return;
+    // A talk may stay minutes on one slide with nobody touching the computer.
+    letScreenGo ??= holdScreenOn(browserScreen());
     presentShared = true;
     showSlide(0, { instant: false });
     try {
@@ -3637,6 +3738,14 @@
       // Refused, or unavailable in this browser — presenting still works without it.
     }
   }
+
+  /** This show: which one it is, when it began, and what each slide's scene says. */
+  let presentId = 0;
+  let presentedAt = 0;
+  let presentNotes: string[] = [];
+  /** Presenting for a film, which nobody watches. */
+  let presentQuietly = $state(false);
+  let letScreenGo: (() => Promise<void>) | null = null;
 
   /** Whether the others in the room were told of this presentation, and so of its end. */
   let presentShared = false;
@@ -3660,6 +3769,9 @@
     wholeStep?.stop();
     presentAnim?.cancel();
     presenting = false;
+    presentQuietly = false;
+    void letScreenGo?.();
+    letScreenGo = null;
     slides = [];
     blank = null;
     typedSlide = "";
@@ -3752,6 +3864,21 @@
     return true;
   }
 
+  /** What a key asks for, and what the presenter's phone does. */
+  function runPresent(action: PresentAction | null): void {
+    const run = presentRun(action, blank);
+    if (run?.do === "exit") void exitPresent();
+    else if (run?.do === "blank") blank = run.to;
+    else if (run?.do === "step") stepPresent(run.step);
+    else if (run?.do === "goto") {
+      // A slide asked for by its number is a step by hand, like the arrows: it takes the
+      // show back from the player, which would otherwise wait for a flight that this
+      // one has just cancelled.
+      scenePlayer?.stop();
+      showSlide(run.index);
+    }
+  }
+
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") return false;
@@ -3767,21 +3894,16 @@
       return true;
     }
     if (presenting) {
+      event.stopPropagation();
+      const whose = remoteKey(event.key, remoteFocus(event.target as Element | null));
+      // Left to the browser: a digit in the remote's box, a press on its button.
+      if (whose === "type" || whose === "press") return true;
+      event.preventDefault();
+      if (whose === "close") remoteDesk?.close();
+      if (whose !== "show") return true;
       const { action, typed } = presentKey(event.key, typedSlide);
       typedSlide = typed;
-      event.preventDefault();
-      event.stopPropagation();
-      if (action === "exit") void exitPresent();
-      else if (action === "black" || action === "white") blank = blank === action ? null : action;
-      // The first key after a blank brings the slide back, as it was.
-      else if (action && blank) blank = null;
-      else if (typeof action === "object" && action) {
-        // A slide asked for by its number is a step by hand, like the arrows: it takes the
-        // show back from the player, which would otherwise wait for a flight that this
-        // one has just cancelled.
-        scenePlayer?.stop();
-        showSlide(action.goto);
-      } else if (action) stepPresent(action);
+      runPresent(action);
       return true;
     }
     // Following, not presenting: only Esc is presentation's to take, so a peer's own
@@ -4149,6 +4271,9 @@
     ];
     chatSession?.setAvailable(true);
     realtime.connect();
+    // Shared from inside its show ("Present from your phone"): the room is told of the slide
+    // that is on, which nobody was there to hear of.
+    if (presenting && presentShared) realtime.sendPresent(currentSlide?.frameId ?? null);
   }
 
   /**
@@ -4188,6 +4313,9 @@
     aiPointer?.leave();
     webToolsGone = true;
     webToolsSwitch?.stop();
+    remoteGone = true;
+    remoteDesk?.dispose();
+    void letScreenGo?.();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -4513,6 +4641,7 @@
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
+    openRemote: remoteIsOffered ? () => void presentFromPhone() : null,
     openPath,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
     applyStylePreset: applyStylePresetById,
@@ -4575,6 +4704,7 @@
       live={liveText}
       {shared}
       ai={aiChip(aiState)}
+      phoneRemote={remote.phone === null ? null : REMOTE_WORDS.chip}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
@@ -4613,6 +4743,8 @@
             onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
+            onOpenRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
+            phoneConnected={remote.phone !== null}
             onOpenPath={openPath}
             onOpenClear={() => (showClear = true)}
             onClose={() => (showMainMenu = false)}
@@ -5265,6 +5397,7 @@
 
   {#if presenting && !filmState?.making}
     <DrawPresentBar
+      bind:this={presentBar}
       index={slideIndex}
       count={slides.length}
       onPrev={() => stepPresent("prev")}
@@ -5276,9 +5409,27 @@
         : undefined}
       playing={play.status}
       onTogglePlay={slides.some((slide) => slide.frameId) ? togglePlay : undefined}
+      onRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
+      phone={remote.phone}
     />
   {:else if presentingPeer}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
+  {/if}
+
+  {#if remote.card && !filmState?.making}
+    <DrawRemoteCard
+      card={remote.card}
+      quiet={remote.phone === "quiet"}
+      onShare={() => void remoteDesk?.share()}
+      onDigits={(digits) => remoteDesk?.choose(digits)}
+      onNewCode={() => remoteDesk?.newCode()}
+      onDisconnect={() => remoteDesk?.disconnect()}
+      onPresent={() => {
+        remoteDesk?.close();
+        void enterPresent();
+      }}
+      onClose={() => remoteDesk?.close()}
+    />
   {/if}
 
   {#if textEdit && engine}

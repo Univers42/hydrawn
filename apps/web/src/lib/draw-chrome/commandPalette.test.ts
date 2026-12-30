@@ -284,6 +284,7 @@ describe("buildCommands", () => {
       openMermaid: vi.fn(),
       openAi: vi.fn(),
       enterPresent: vi.fn(),
+      openRemote: null,
       openPath: vi.fn(),
       presets: [],
       applyStylePreset: vi.fn(),
@@ -441,6 +442,15 @@ describe("buildCommands", () => {
     expect(h.zoomToFitSelectionInViewport).toHaveBeenCalledOnce();
     expect(h.zoomToFitSelection).toHaveBeenCalledOnce();
     expect(h.enterPresent).toHaveBeenCalledOnce();
+  });
+
+  it("offers the phone remote where there is one, and nowhere else", () => {
+    expect(buildCommands(host()).some((c) => c.id === "view:remote")).toBe(false);
+    const openRemote = vi.fn();
+    const found = filterCommands(buildCommands({ ...host(), openRemote }), "clicker")[0]!;
+    expect(found.id).toBe("view:remote");
+    found.run();
+    expect(openRemote).toHaveBeenCalledOnce();
   });
 
   it("picks a theme by name", () => {

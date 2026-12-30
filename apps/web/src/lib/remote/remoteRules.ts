@@ -88,6 +88,8 @@ export const NEW_SESSION_MS = 4_000;
 export const NOBODY_MS = 8_000;
 export const NOT_ANSWERING_MS = 10_000;
 export const REDIAL_MS = 12_000;
+/** The phone's screen is let sleep after this long without an answer. */
+export const AWAKE_MS = 2 * 60_000;
 
 /** Between one unanswered hello and the next; the last is repeated, then the slow one. */
 export const HELLO_GAPS_MS: readonly number[] = [2_000, 2_000, 3_000, 5_000];
