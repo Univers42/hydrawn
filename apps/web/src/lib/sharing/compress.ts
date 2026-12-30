@@ -9,8 +9,9 @@
 
 async function pipe(bytes: Uint8Array, through: CompressionStream | DecompressionStream) {
   // Not `new Blob([bytes]).stream()`: WebKit loads that from a `blob:` URL, which it refuses
-  // once the page is leaving, and that is when a shared drawing's last edit is written
-  // (`e2e/public/lastEdit.spec.ts`).
+  // once the page is leaving, and that is when a shared drawing's last edit is written.
+  // Held by `compress.test.ts` ("reads nothing out of a Blob, either way"): a small drawing's
+  // last write no longer comes through here, so `e2e/public/lastEdit.spec.ts` cannot see it.
   const source = new ReadableStream<Uint8Array<ArrayBuffer>>({
     start(controller) {
       // A copy, on an ArrayBuffer of its own whatever view it was handed.

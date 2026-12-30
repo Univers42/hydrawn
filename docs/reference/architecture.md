@@ -78,15 +78,29 @@ moment the browser still gives a page that is leaving, and only a body of 64 KB 
 sure to outlive it. A reloaded page can be gone before anything answers it from another
 thread, so while it leaves (`StoredCopy.leaving`) a copy that fits those 64 KB as it is goes
 out not compressed (`gzipAsIs`, which every reader of a gzip reads) and sealed by `@noble`:
-the request is made before the handler that asked for it returns. Until 2026-12-30 it waited for
+the request is made in the microtasks that follow the handler that asked for it, with nothing
+awaited from another thread. Until 2026-12-30 it waited for
 `CompressionStream` and Web Crypto, and on GitHub's machines 34 reloads in 150 lost the last
 edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
 a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
 
-A last write still has to wait, and can still be lost, when the drawing is over 64 KB of
-JSON, which has to be compressed; when the edit brought a picture or a sound, which is sent
-first; and when this page has neither read nor written the copy yet, which has to be read
-first. This browser has those edits; the copy gets them when they are next changed.
+A last write still has to wait for something a leaving page may not live to see, and can
+still be lost:
+
+- when the drawing is over 64 KB of JSON, which has to be compressed;
+- when the edit brought a picture or a sound, which is sent first;
+- when this page has neither read nor written the copy yet, which has to be read first: a
+  shared drawing opened again from this browser's own store is in that state until its first
+  write, so "reload, draw, reload within twenty seconds" is this case;
+- when somebody else has written the copy since this page last did: the write is refused on
+  its rev, and the read and second write that follow need the page;
+- when an ordinary save was already on its way as the page left: the last write waits for
+  that one's answer.
+
+This browser has those edits. The copy gets them when the same elements are next changed, and
+not before: the page that opens next takes this browser's drawing for what the copy holds,
+and reads "Shared copy saved". Putting a mark down before the write and sending everything
+when one is found on opening is its own change.
 
 ## Server: element-level last-write-wins
 

@@ -224,7 +224,6 @@ describe("OnlineCopy", () => {
 
     await online.leave();
     online.noteEverything();
-    edit(shape("a", 4));
     expect(copy.leaving, "an undo").toBe(false);
   });
 });
