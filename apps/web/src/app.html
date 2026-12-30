@@ -46,9 +46,8 @@
           const late = new Promise((done) => setTimeout(done, 4000));
           Promise.race([fetched, late]).then(() => location.reload());
         };
-        const again = (anyway) => {
+        const again = (anyway, opensWithout) => {
           if (asked || !(anyway || empty())) return;
-          asked = true;
           let tries = 0;
           try {
             const now = Date.now();
@@ -63,6 +62,10 @@
           } catch {
             return;
           }
+          // The last look is over, and what is missing keeps nobody from the app: it is left
+          // to open, and a script missed after this can still say so.
+          if (opensWithout && tries >= MOST) return;
+          asked = true;
           const said = document.createElement("p");
           said.setAttribute("role", "status");
           said.style.cssText =
@@ -91,15 +94,22 @@
         // A stylesheet this page links, answered with the page: the browser refuses it, no
         // error is thrown, and the app comes up without its look. WebKit and Firefox say
         // `error` of the link and Chromium says `load`; in all three it holds no rule, so
-        // that is what is read. It is settled by now, because the script under the links
-        // waits for them, and what the app links later, for a page or a part of it, is not
-        // here yet: a board in use is not loaded again for that.
+        // that is what is read. One whose connection broke holds none in Firefox, and in the
+        // other two its rules may not be read. It is settled by now, because the script under
+        // the links waits for them, and what the app links later, for a page or a part of it,
+        // is not here yet: a board in use is not loaded again for that.
+        const holdsNothing = (sheet) => {
+          try {
+            return sheet?.cssRules.length === 0;
+          } catch {
+            return true;
+          }
+        };
         addEventListener("DOMContentLoaded", () => {
           const refused = [...document.querySelectorAll('link[rel="stylesheet"]')].some(
-            (link) =>
-              link.href.startsWith(`${location.origin}/`) && link.sheet?.cssRules.length === 0,
+            (link) => link.href.startsWith(`${location.origin}/`) && holdsNothing(link.sheet),
           );
-          if (refused) again(true);
+          if (refused) again(true, true);
         });
         // The sentence too: where not even the app's own error page can be loaded, what is
         // shown is `error.html`, with this for its words. The look again is under way. With
