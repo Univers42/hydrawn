@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { EnterKind, SceneFacts, SceneTransition } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
+  import { numberField } from "./numberField.ts";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import {
     CUT_OUT_WORDS,
@@ -48,26 +48,17 @@
   const stepped = $derived(sceneRhythm(scene.step) === "steps");
   const says = $derived(stepSays(scene.step, scene.stepMs));
 
-  /**
-   * What was typed as a step: written when it reads as one, and the field then shows what
-   * the engine holds — which, held in range, may be what it showed before.
-   */
-  async function typedStep(event: Event): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
-    const step = readStep(field.value);
+  function typedStep(event: Event & { currentTarget: HTMLInputElement }): void {
+    const step = readStep(event.currentTarget.value);
     if (step !== null) run((e) => e.setSceneTiming({ step }));
-    await tick();
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
   }
 </script>
 
 <InspectorRow label="Stays for (seconds)">
   <input
-    type="number"
+    type="text"
     class="hold"
-    min={SCENE_HOLD_RANGE.min}
-    max={SCENE_HOLD_RANGE.max}
-    step={SCENE_HOLD_RANGE.step}
+    use:numberField={{ ...SCENE_HOLD_RANGE, shown: holdSeconds(scene.hold) ?? "" }}
     aria-label="How long the finished scene stays, in seconds"
     placeholder="mixed"
     value={holdSeconds(scene.hold) ?? ""}
@@ -110,15 +101,12 @@
   {#if stepped}
     <InspectorRow label={CUT_OUT_WORDS.step.label}>
       <input
-        type="number"
+        type="text"
         class="hold"
-        min={SCENE_STEP_RANGE.min}
-        max={SCENE_STEP_RANGE.max}
-        step={SCENE_STEP_RANGE.step}
+        use:numberField={{ ...SCENE_STEP_RANGE, shown: scene.step ?? "" }}
         aria-label={CUT_OUT_WORDS.step.aria}
-        data-shown={scene.step ?? ""}
         value={scene.step ?? ""}
-        onchange={(event) => void typedStep(event)}
+        onchange={typedStep}
       />
     </InspectorRow>
     {#if says}

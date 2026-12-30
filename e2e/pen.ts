@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   inkArea,
   openBoard,
@@ -60,15 +60,29 @@ export async function draw(page: Page, scene: SceneElement[] = []): Promise<Boar
   return board;
 }
 
+/** Longer than the page leaves between two pictures of a drawing (`thumbnailUploader.ts`). */
+const QUIET_MS = 12_000;
+
 /**
  * The page again, as she left it, with the Draw tool in hand. The drawing and its picture
  * are let go up first: a page that is left sends what is still to send, and Safari's
- * engine reports a request cut off by the reload as an error of the page's.
+ * engine reports a request cut off by the reload as an error of the page's. The picture
+ * may come long after the drawing, so what is waited for is a while with nothing sent.
  */
 export async function comeBack(page: Page): Promise<void> {
+  test.slow();
   await expect
     .poll(() => uploadedThumbnails(page).length, { message: "saved", timeout: 15_000 })
     .toBeGreaterThan(0);
+  let last = Date.now();
+  const heard = () => (last = Date.now());
+  page.on("request", heard);
+  page.on("requestfinished", heard);
+  await expect
+    .poll(() => Date.now() - last, { message: "nothing more to send", timeout: 40_000 })
+    .toBeGreaterThan(QUIET_MS);
+  page.off("request", heard);
+  page.off("requestfinished", heard);
   await page.reload();
   await page.waitForFunction(() => window.__drawEngine !== undefined);
   await takePen(page);

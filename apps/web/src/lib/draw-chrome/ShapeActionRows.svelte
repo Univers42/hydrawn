@@ -16,12 +16,15 @@
    * are the desktop panel's own components (`AnimateRows.svelte` in its `simple` form,
    * `SceneRows.svelte`), mounted here and not written again.
    */
+  import { untrack } from "svelte";
   import type { DrawElementStyle, SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import InspectorRow from "./InspectorRow.svelte";
+  import { numberField, readNumber } from "./numberField.ts";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import InspectorIconChoice from "./InspectorIconChoice.svelte";
   import InspectorIconRow from "./InspectorIconRow.svelte";
+  import FontSizeRow from "./FontSizeRow.svelte";
   import LetteringRows from "./LetteringRows.svelte";
   import AngleRow from "./AngleRow.svelte";
   import WidthRow from "./WidthRow.svelte";
@@ -42,7 +45,6 @@
     FIGURE_RATIO_RANGE,
     FIGURE_SIDES_RANGE,
     FILL_STYLES,
-    FONT_SIZES,
     SLOPPINESS,
     STROKE_STYLES,
     TEXT_ALIGNS,
@@ -51,7 +53,6 @@
     roundnessFor,
     textWrap,
   } from "./inspector.ts";
-  import { readFontSize } from "./fonts.ts";
   import type { ShapeActions } from "./shapeActions.ts";
   import { zOrderShortcut } from "./shortcuts.ts";
   import { ARROWHEAD_KINDS, ARROWHEAD_GLYPH, ARROWHEAD_LABEL } from "./menu.ts";
@@ -70,6 +71,7 @@
     run,
     animate,
     widthSlider = true,
+    penOpen = false,
     onSmoothing,
   }: {
     section: ActionSection;
@@ -87,12 +89,14 @@
     animate?: AnimateHost | undefined;
     /** Whether the Width row has its slider: a phone's sheet has no room for one. */
     widthSlider?: boolean;
+    /** Whether the pen's own rows are open from the start, for someone sent to them. */
+    penOpen?: boolean;
     /** Sets how much the strokes to come are smoothed, 0 to 1. */
     onSmoothing?: (smoothing: number) => void;
   } = $props();
 
   /** Whether the pen's own rows, folded under one line on a small screen, are open. */
-  let more = $state(false);
+  let more = $state(untrack(() => penOpen));
 
   const wrap = $derived(textWrap(summary));
 
@@ -227,29 +231,7 @@
   {/if}
 {:else if section === "text"}
   {#if can.text}
-    <InspectorRow label="Font size">
-      <div class="font-size">
-        <InspectorSegmented
-          ariaLabel="Font size"
-          options={FONT_SIZES}
-          value={summary.fontSize}
-          onPick={(v) => run((e) => e.setFontSize(Number(v)))}
-        />
-        <input
-          type="number"
-          min={1}
-          max={1000}
-          step={1}
-          aria-label="Font size in pixels"
-          placeholder="mixed"
-          value={summary.fontSize ?? ""}
-          onchange={(event) => {
-            const size = readFontSize(event.currentTarget.value);
-            if (size !== null) run((e) => e.setFontSize(size));
-          }}
-        />
-      </div>
-    </InspectorRow>
+    <FontSizeRow {summary} {run} />
     <LetteringRows {summary} {onApply} {onPreview} />
   {/if}
   {#if can.textAlign}
@@ -296,16 +278,14 @@
   {#if can.figureSides}
     <InspectorRow label="Sides">
       <input
-        type="number"
-        min={FIGURE_SIDES_RANGE.min}
-        max={FIGURE_SIDES_RANGE.max}
-        step={1}
+        type="text"
+        use:numberField={{ ...FIGURE_SIDES_RANGE, step: 1, shown: summary.figureSides ?? "" }}
         aria-label="Sides"
         placeholder="mixed"
         value={summary.figureSides ?? ""}
         onchange={(event) => {
-          const sides = Number(event.currentTarget.value);
-          if (Number.isFinite(sides)) onApply({ figureSides: sides });
+          const sides = readNumber(event.currentTarget.value);
+          if (sides !== null) onApply({ figureSides: sides });
         }}
       />
     </InspectorRow>
@@ -561,22 +541,6 @@
   .flip {
     display: inline-block;
     transform: scaleX(-1);
-  }
-
-  .font-size {
-    display: grid;
-    gap: 4px;
-  }
-
-  .font-size input {
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--fg-strong);
-    font: inherit;
-    font-size: 12px;
   }
 
   input[type="range"] {

@@ -120,6 +120,24 @@ test("in a scene the number is pixels of the video, at any zoom, and the words s
   expect((await strokesOf(page)).at(-1)!.strokeWidth).toBe(8);
 });
 
+test("S, M and L are three times as wide in a scene, and are pressed by name", async ({ page }) => {
+  const board = await draw(page, [sceneFrame(500, 220, 480, 270)]);
+  const sizes = page.getByRole("group", { name: "Stroke width" });
+  const pressed = (name: string) => sizes.getByRole("button", { name, exact: true });
+  await drawThrough(board, level(560, 300, 160));
+  await expect(page.getByText("Width — 6 px in the video", { exact: true })).toBeVisible();
+  await expect(pressed("M")).toHaveAttribute("aria-pressed", "true");
+  await pressed("L").click();
+  await expect(page.getByText("Width — 12 px in the video", { exact: true })).toBeVisible();
+  await drawThrough(board, level(560, 400, 160));
+  // Beside it, the same button is the board's own.
+  await drawThrough(board, level(560, 560, 160));
+  await expect(page.getByText("Width — 4 px on screen", { exact: true })).toBeVisible();
+  await expect(pressed("L")).toHaveAttribute("aria-pressed", "true");
+  // A quarter of the video's picture: 6 and 12 of its pixels are 1.5 and 3 here.
+  expect((await strokesOf(page)).map((stroke) => stroke.strokeWidth)).toEqual([1.5, 3, 4]);
+});
+
 test("with dynamic size off, the words are the board's", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("drawnosaurus:dynamic-size", "false"));
   await draw(page);

@@ -263,7 +263,16 @@ first thing after the picking in the chrome root's capture-phase `onkeydown`):
   beside it — and not as the press lands, because a value taken then can add a row above the
   button, and the click is lost.
 
-It is for the panel's `number` and `text` inputs on every form of the panel. What answers its own
+**A slider gives the keys back when it is let go** (`sliderPressed`): it kept the focus the
+press gave it, and there Ctrl+Z, Delete and the arrows did nothing to the drawing just changed.
+One come to by Tab keeps it, for its own arrow keys. A click on the board that only leaves a
+field or a slider leaves no dot with the pen in hand (`drawing.md` › A tap is a dot).
+
+**A comma is a decimal point.** The panel's number fields are text fields with the role of a
+number field (`numberField.ts`): a browser's own drops a comma it was not told of, so 12,5
+became 125. The arrow keys step them as before; what is no number is put back.
+
+The hand-back is for the panel's `number` and `text` inputs on every form of the panel. What answers its own
 Enter and Escape is marked `data-own-keys` and left alone: the colour picker, the font picker and
 the board tab. Not "anything in a `role="dialog"`": a tablet's popover and a phone's sheet are
 dialogs, and hold every row there is. A `<textarea>` keeps its Enter.
@@ -272,7 +281,8 @@ Until 2026-12-30 Enter kept the focus in the field, on purpose for an act that m
 and every chord after a typed value was typing. **UNKNOWN**: whether a tablet's on-screen
 keyboard closes when the field is left; no device was tried.
 
-Tests: `focusHandback.test.ts`, `e2e/keysAfterPanelField.spec.ts`, `e2e/rigPanel.spec.ts` ›
+Tests: `focusHandback.test.ts`, `numberField.test.ts`, `e2e/numberFields.spec.ts`,
+`e2e/keysAfterPanelField.spec.ts`, `e2e/rigPanel.spec.ts` ›
 an act moved in time.
 
 ### The hand-back when there is nowhere to go

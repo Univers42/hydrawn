@@ -9,9 +9,8 @@ import {
   pressureOptions,
   readPenPrefs,
   readWidth,
+  sizeSays,
   smoothingSays,
-  steppedWidth,
-  widthSays,
   widthShown,
 } from "./penOptions.ts";
 
@@ -26,25 +25,26 @@ describe("the Width row", () => {
     for (const nothing of ["", "  ", "wide", "2.4.1"]) expect(readWidth(nothing)).toBeNull();
   });
 
-  it("always says what the number counts, in both languages", () => {
-    expect(widthSays(2.4, "video", DRAW_WORDS_EN)).toBe("2.4 px in the video");
-    expect(widthSays(2, "screen", DRAW_WORDS_EN)).toBe("2 px on screen");
-    expect(widthSays(2, "board", DRAW_WORDS_EN)).toBe("2 on the board");
-    expect(widthSays(2.4, "video", DRAW_WORDS_FR)).toBe("2,4 px dans la vidéo");
-    expect(widthSays(2, "screen", DRAW_WORDS_FR)).toBe("2 px à l'écran");
-    expect(widthSays(2, "board", DRAW_WORDS_FR)).toBe("2 sur le tableau");
+  it("always says what the number counts, in both languages, on one line of the panel", () => {
+    expect(sizeSays(2.4, "video", DRAW_WORDS_EN)).toBe("2.4 px in the video");
+    expect(sizeSays(2, "screen", DRAW_WORDS_EN)).toBe("2 px on screen");
+    expect(sizeSays(2, "board", DRAW_WORDS_EN)).toBe("2 on the board");
+    expect(sizeSays(2.4, "video", DRAW_WORDS_FR)).toBe("2,4 px dans la vidéo");
+    expect(sizeSays(2, "screen", DRAW_WORDS_FR)).toBe("2 px à l'écran");
+    expect(sizeSays(2, "board", DRAW_WORDS_FR)).toBe("2 sur le tableau");
     // One width that counts different things says the number alone; several widths, nothing.
-    expect(widthSays(2, null, DRAW_WORDS_EN)).toBe("2");
-    expect(widthSays(null, "video", DRAW_WORDS_EN)).toBe("mixed");
+    expect(sizeSays(2, null, DRAW_WORDS_EN)).toBe("2");
+    expect(sizeSays(null, "video", DRAW_WORDS_EN)).toBe("mixed");
     expect(widthShown(null)).toBe("");
     expect(widthShown(2.4, DRAW_WORDS_FR)).toBe("2,4");
-  });
-
-  it("steps by a half with the arrow keys, and stops at its ends", () => {
-    expect(steppedWidth(2.4, true)).toBe(2.9);
-    expect(steppedWidth(2, false)).toBe(1.5);
-    expect(steppedWidth(0.5, false)).toBe(0.5);
-    expect(steppedWidth(100, true)).toBe(100);
+    // At 12.5 in either language the title is what fits the row: a second line moved every
+    // row under it as she went from the board into a scene.
+    for (const words of [DRAW_WORDS_EN, DRAW_WORDS_FR]) {
+      for (const label of [words.width.label, words.fontSize.label]) {
+        const title = `${label} — ${sizeSays(12.5, "video", words)}`;
+        expect(title.length, title).toBeLessThanOrEqual(33);
+      }
+    }
   });
 });
 

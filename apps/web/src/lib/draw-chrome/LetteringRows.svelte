@@ -10,7 +10,6 @@
    * its release, so it is one step of undo; every value goes through the engine's one
    * style patch, as a preset's does.
    */
-  import { tick } from "svelte";
   import type { SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import { FONT_WORDS } from "./fontWords.ts";
@@ -21,11 +20,11 @@
     WIDTH_RANGE,
     WIDTH_SLIDER,
     hundredths,
-    readWithin,
     shareSays,
     weightSays,
-    type NumberRange,
   } from "./lettering.ts";
+  import { DRAW_WORDS } from "./drawWords.ts";
+  import { numberField, readNumber, readWithin, type NumberRange } from "./numberField.ts";
 
   let {
     summary,
@@ -54,19 +53,33 @@
     note?: string;
   }
 
+  /**
+   * The lightest weight of the font, once a lighter one was typed: the field then shows that
+   * one, and without a word it looks as if nothing had been typed at all.
+   */
+  let refused = $state<number | null>(null);
+  // Said of that font. With another, or once something else is chosen, there is nothing to say.
+  $effect(() => {
+    if (refused !== null && refused !== summary.fontWeightMin) refused = null;
+  });
+
   const rows = $derived<Row[]>([
     {
       key: "fontWeight",
       label: FONT_WORDS.weight.label,
-      typed: FONT_WORDS.weight.typed,
+      typed: FONT_WORDS.weight.typed(summary.fontWeightMin),
       says: weightSays(summary.fontWeight),
       // A face with one weight cannot be drawn lighter than it: the slider starts there.
       slider: { ...WEIGHT_RANGE, min: summary.fontWeightMin },
-      field: WEIGHT_RANGE,
+      field: { ...WEIGHT_RANGE, min: summary.fontWeightMin },
       shown: summary.fontWeight === null ? "" : String(summary.fontWeight),
       at: summary.fontWeight ?? summary.fontWeightMin,
       patch: (value) => ({ fontWeight: value }),
-      ...(summary.fontWeightThickened ? { note: FONT_WORDS.weight.thickened } : {}),
+      ...(refused !== null
+        ? { note: FONT_WORDS.weight.lightest(refused) }
+        : summary.fontWeightThickened
+          ? { note: FONT_WORDS.weight.thickened }
+          : {}),
     },
     {
       key: "letterSpacing",
@@ -75,7 +88,8 @@
       says: shareSays(summary.letterSpacing),
       slider: SPACING_SLIDER,
       field: SPACING_RANGE,
-      shown: summary.letterSpacing === null ? "" : String(hundredths(summary.letterSpacing)),
+      shown:
+        summary.letterSpacing === null ? "" : DRAW_WORDS.decimal(hundredths(summary.letterSpacing)),
       at: hundredths(summary.letterSpacing ?? 0),
       patch: (value) => ({ letterSpacing: value / 100 }),
     },
@@ -86,7 +100,7 @@
       says: shareSays(summary.squeeze),
       slider: WIDTH_SLIDER,
       field: WIDTH_RANGE,
-      shown: summary.squeeze === null ? "" : String(hundredths(summary.squeeze)),
+      shown: summary.squeeze === null ? "" : DRAW_WORDS.decimal(hundredths(summary.squeeze)),
       at: hundredths(summary.squeeze ?? 1),
       patch: (value) => ({ squeeze: value / 100 }),
     },
@@ -101,6 +115,7 @@
 
   function slide(row: Row, value: string): void {
     sliding = row.key;
+    if (row.key === "fontWeight") refused = null;
     onPreview(row.patch(Number(value)));
   }
 
@@ -110,16 +125,13 @@
     onApply(row.patch(Number(value)));
   }
 
-  /**
-   * What was typed: written when it reads as a number, and the field then shows what the
-   * engine holds — which, brought into range, may be what it showed before.
-   */
-  async function typed(row: Row, event: Event): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
-    const value = readWithin(field.value, row.field);
-    if (value !== null) onApply(row.patch(value));
-    await tick();
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
+  function typed(row: Row, text: string): void {
+    const value = readWithin(text, row.field);
+    if (value === null) return;
+    if (row.key === "fontWeight") {
+      refused = (readNumber(text) ?? value) < row.field.min ? row.field.min : null;
+    }
+    onApply(row.patch(value));
   }
 </script>
 
@@ -139,19 +151,15 @@
         onpointerup={(event) => release(row, event.currentTarget.value)}
       />
       <input
-        type="number"
-        min={row.field.min}
-        max={row.field.max}
-        step={row.field.step}
+        type="text"
+        use:numberField={{ ...row.field, shown: row.shown }}
         aria-label={row.typed}
-        placeholder={FONT_WORDS.mixed}
-        data-shown={row.shown}
         value={row.shown}
-        onchange={(event) => void typed(row, event)}
+        onchange={(event) => typed(row, event.currentTarget.value)}
       />
     </div>
     {#if row.note}
-      <p class="note" role="note">{row.note}</p>
+      <p class="note" role="status">{row.note}</p>
     {/if}
   </InspectorRow>
 {/each}
@@ -171,10 +179,10 @@
     accent-color: var(--accent);
   }
 
-  input[type="number"] {
+  input[type="text"] {
     width: 100%;
     height: 28px;
-    padding: 0 4px 0 8px;
+    padding: 0 8px;
     border: 1px solid var(--line);
     border-radius: 6px;
     background: var(--surface);

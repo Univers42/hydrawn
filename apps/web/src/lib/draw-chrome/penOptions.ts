@@ -15,13 +15,15 @@ import type {
   WidthUnit,
 } from "@osionos/draw-engine/types";
 import { DRAW_WORDS, type DrawWords } from "./drawWords.ts";
-import { readWithin, type NumberRange } from "./lettering.ts";
+import { readWithin, type NumberRange } from "./numberField.ts";
 
 const STORAGE_KEY = "drawnosaurus:pen";
 
 /** What the slider offers, and what may be typed beside it. */
 export const WIDTH_SLIDER: NumberRange = { min: 0.5, max: 24, step: 0.5 };
 export const WIDTH_FIELD: NumberRange = { min: 0.5, max: 100, step: 0.5 };
+/** What may be typed as a size of text: what the board stores. */
+export const FONT_SIZE_FIELD: NumberRange = { min: 1, max: 1000, step: 1 };
 
 /** The Smoothing slider, in hundredths. */
 export const SMOOTHING_SLIDER: NumberRange = { min: 0, max: 100, step: 5 };
@@ -33,7 +35,7 @@ function tenths(width: number): number {
 
 /** What was typed as a width, a comma as good as a point; `null` when it is no number. */
 export function readWidth(typed: string): number | null {
-  const width = readWithin(typed.replace(",", "."), WIDTH_FIELD);
+  const width = readWithin(typed, WIDTH_FIELD);
   return width === null ? null : tenths(width);
 }
 
@@ -42,21 +44,18 @@ export function widthShown(width: number | null, words: DrawWords = DRAW_WORDS):
   return width === null ? "" : words.decimal(tenths(width));
 }
 
-/** The width an arrow key goes to from what is in the field: a half more or less. */
-export function steppedWidth(width: number, up: boolean): number {
-  const next = width + (up ? WIDTH_FIELD.step : -WIDTH_FIELD.step);
-  return tenths(Math.min(WIDTH_FIELD.max, Math.max(WIDTH_FIELD.min, next)));
-}
-
-/** A width as it is said: the number, and always what it counts — unless they disagree. */
-export function widthSays(
-  width: number | null,
+/**
+ * A width or a size of text as it is said: the number, and always what it counts — unless
+ * they disagree.
+ */
+export function sizeSays(
+  size: number | null,
   unit: WidthUnit | null,
   words: DrawWords = DRAW_WORDS,
 ): string {
-  if (width === null) return words.mixed;
-  const number = words.decimal(tenths(width));
-  return unit === null ? number : `${number} ${words.width.units[unit]}`;
+  if (size === null) return words.mixed;
+  const number = words.decimal(tenths(size));
+  return unit === null ? number : `${number} ${words.units[unit]}`;
 }
 
 /** A smoothing as it is said, in hundredths. */

@@ -5,19 +5,21 @@
    * 2026-12-30.
    *
    * The number is what she typed and never what is stored, and the words after it say what
-   * it counts: pixels of the video for what is made in a scene, of the screen, or units of
-   * the board. Which of them it is, is the engine's to say (`summary.widthUnit`).
+   * it counts: pixels of the video for what is in a scene, of the screen, or units of the
+   * board. Which of them it is, is the engine's to say (`summary.widthUnit`). The three are
+   * names and not numbers: M is M wherever she draws, and what it comes to in a scene is the
+   * engine's to say too (`StylePatch.strokeWidthKey`).
    *
    * One component for the desktop's panel, a tablet's popover and a phone's sheet, which
    * has no slider. A drag shows on the board and writes once, on its release.
    */
-  import { tick } from "svelte";
   import type { SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import { DRAW_WORDS } from "./drawWords.ts";
   import { WIDTHS } from "./inspector.ts";
-  import { WIDTH_SLIDER, readWidth, steppedWidth, widthSays, widthShown } from "./penOptions.ts";
+  import { numberField } from "./numberField.ts";
+  import { WIDTH_FIELD, WIDTH_SLIDER, readWidth, sizeSays, widthShown } from "./penOptions.ts";
 
   let {
     summary,
@@ -33,7 +35,7 @@
     slider?: boolean;
   } = $props();
 
-  const says = $derived(widthSays(summary.strokeWidth, summary.widthUnit));
+  const says = $derived(sizeSays(summary.strokeWidth, summary.widthUnit));
   const shown = $derived(widthShown(summary.strokeWidth));
 
   /** Whether the slider has moved since it last wrote: its release writes once. */
@@ -48,23 +50,9 @@
     onApply({ strokeWidth: Number(value) });
   }
 
-  async function typed(event: Event): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
-    const width = readWidth(field.value);
+  function typed(event: Event & { currentTarget: HTMLInputElement }): void {
+    const width = readWidth(event.currentTarget.value);
     if (width !== null) onApply({ strokeWidth: width });
-    await tick();
-    // Brought into range it may be what was there before, and nothing was drawn again.
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
-  }
-
-  /** The arrow keys, which a field that takes a comma does not have of its own. */
-  function onKeydown(event: KeyboardEvent & { currentTarget: HTMLInputElement }): void {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    const from = readWidth(event.currentTarget.value);
-    if (from === null) return;
-    event.preventDefault();
-    event.currentTarget.value = widthShown(steppedWidth(from, event.key === "ArrowUp"));
-    event.currentTarget.dispatchEvent(new Event("change", { bubbles: true }));
   }
 </script>
 
@@ -73,19 +61,15 @@
     <InspectorSegmented
       ariaLabel={DRAW_WORDS.width.sizes}
       options={WIDTHS}
-      value={summary.strokeWidth}
-      onPick={(value) => onApply({ strokeWidth: Number(value) })}
+      value={summary.strokeWidthKey}
+      onPick={(value) => onApply({ strokeWidthKey: Number(value) })}
     />
     <input
       type="text"
-      inputmode="decimal"
-      autocomplete="off"
+      use:numberField={{ ...WIDTH_FIELD, shown }}
       aria-label={DRAW_WORDS.width.typed}
-      placeholder={DRAW_WORDS.mixed}
-      data-shown={shown}
       value={shown}
-      onkeydown={onKeydown}
-      onchange={(event) => void typed(event)}
+      onchange={typed}
     />
   </div>
   {#if slider}

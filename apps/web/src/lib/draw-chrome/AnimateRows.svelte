@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type {
     ActPatch,
@@ -12,6 +12,7 @@
     WipeFrom,
   } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
+  import { numberField } from "./numberField.ts";
   import InspectorSegmented from "./InspectorSegmented.svelte";
   import {
     ANIMATE_COLUMNS,
@@ -302,16 +303,14 @@
    * What was typed into a number field: written when it reads as one, and the field then
    * shows what the engine holds — which, held in range, may be what it showed before.
    */
-  async function typed(
-    event: Event,
+  function typed(
+    event: Event & { currentTarget: HTMLInputElement },
     read: (typed: string) => number | null,
     write: (value: number, field: HTMLInputElement) => void,
-  ): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
+  ): void {
+    const field = event.currentTarget;
     const value = read(field.value);
     if (value !== null) write(value, field);
-    await tick();
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
   }
 
   /** A value being tried: shown on the board, written nowhere. */
@@ -459,13 +458,11 @@
       {#if typeof enter.stays === "number"}
         <label class="field stay">
           <input
-            type="number"
-            {...within(STAY_RANGE)}
+            type="text"
+            use:numberField={{ ...STAY_RANGE, shown: staySeconds(enter.stays) ?? "" }}
             aria-label={CUT_OUT_WORDS.stays.seconds}
-            data-shown={staySeconds(enter.stays)}
             value={staySeconds(enter.stays)}
-            onchange={(event) =>
-              void typed(event, readStay, (stay) => run((e) => e.setStays(stay)))}
+            onchange={(event) => typed(event, readStay, (stay) => run((e) => e.setStays(stay)))}
           />
           <span class="unit">{CUT_OUT_WORDS.stays.unit}</span>
         </label>
@@ -775,14 +772,13 @@
                       <label class="field">
                         <span>After</span>
                         <input
-                          type="number"
-                          {...within(ACT_AFTER_RANGE)}
+                          type="text"
+                          use:numberField={{ ...ACT_AFTER_RANGE, shown: seconds(row.at) }}
                           aria-label="After, in seconds"
                           data-field="at"
-                          data-shown={seconds(row.at)}
                           value={seconds(row.at)}
                           onchange={(event) =>
-                            void typed(
+                            typed(
                               event,
                               (text) => readSeconds(text, ACT_AFTER_RANGE),
                               (at, field) => writeAct(index, { at }, field),
@@ -793,14 +789,13 @@
                       <label class="field">
                         <span>over</span>
                         <input
-                          type="number"
-                          {...within(ACT_OVER_RANGE)}
+                          type="text"
+                          use:numberField={{ ...ACT_OVER_RANGE, shown: seconds(row.over) }}
                           aria-label="Over, in seconds"
                           data-field="over"
-                          data-shown={seconds(row.over)}
                           value={seconds(row.over)}
                           onchange={(event) =>
-                            void typed(
+                            typed(
                               event,
                               (text) => readSeconds(text, ACT_OVER_RANGE),
                               (over) => writeAct(index, { over }),
@@ -813,11 +808,10 @@
                       <label class="field">
                         <span>Turn</span>
                         <input
-                          type="number"
-                          {...within(ACT_TURN_RANGE)}
+                          type="text"
+                          use:numberField={{ ...ACT_TURN_RANGE, shown: shownTurn(row.turn) }}
                           aria-label="Turn, in degrees"
                           data-field="turn"
-                          data-shown={shownTurn(row.turn)}
                           value={shownTurn(row.turn)}
                           oninput={(event) =>
                             draft(
@@ -826,7 +820,7 @@
                               (turn) => ({ turn }),
                             )}
                           onchange={(event) =>
-                            void typed(
+                            typed(
                               event,
                               (text) => readNumber(text, ACT_TURN_RANGE),
                               (turn) => writeAct(index, { turn }),
@@ -857,31 +851,29 @@
                         <label class="field">
                           <span>Move</span>
                           <input
-                            type="number"
-                            step="1"
+                            type="text"
+                            use:numberField={{ shown: shownMove(row.dx) }}
                             aria-label="Move across"
                             data-field="dx"
-                            data-shown={shownMove(row.dx)}
                             value={shownMove(row.dx)}
                             oninput={(event) =>
                               draft(index, readMove(event.currentTarget.value), (dx) => ({ dx }))}
                             onchange={(event) =>
-                              void typed(event, readMove, (dx) => writeAct(index, { dx }))}
+                              typed(event, readMove, (dx) => writeAct(index, { dx }))}
                           />
                         </label>
                         <label class="field">
                           <span>down</span>
                           <input
-                            type="number"
-                            step="1"
+                            type="text"
+                            use:numberField={{ shown: shownMove(row.dy) }}
                             aria-label="Move down"
                             data-field="dy"
-                            data-shown={shownMove(row.dy)}
                             value={shownMove(row.dy)}
                             oninput={(event) =>
                               draft(index, readMove(event.currentTarget.value), (dy) => ({ dy }))}
                             onchange={(event) =>
-                              void typed(event, readMove, (dy) => writeAct(index, { dy }))}
+                              typed(event, readMove, (dy) => writeAct(index, { dy }))}
                           />
                         </label>
                       </div>
@@ -889,18 +881,17 @@
                         <label class="field">
                           <span>Size</span>
                           <input
-                            type="number"
-                            {...within(ACT_SIZE_RANGE)}
+                            type="text"
+                            use:numberField={{ ...ACT_SIZE_RANGE, shown: sizePercent(row.scale) }}
                             aria-label="Size, in per cent"
                             data-field="scale"
-                            data-shown={sizePercent(row.scale)}
                             value={sizePercent(row.scale)}
                             oninput={(event) =>
                               draft(index, readSize(event.currentTarget.value), (scale) => ({
                                 scale,
                               }))}
                             onchange={(event) =>
-                              void typed(event, readSize, (scale) => writeAct(index, { scale }))}
+                              typed(event, readSize, (scale) => writeAct(index, { scale }))}
                           />
                           <span class="unit">%</span>
                         </label>
@@ -1001,14 +992,16 @@
             </label>
             <label class="field">
               <input
-                type="number"
-                {...within(ACTS_EVERY_RANGE)}
+                type="text"
+                use:numberField={{
+                  ...ACTS_EVERY_RANGE,
+                  shown: typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : "",
+                }}
                 aria-label="How often it starts over, in seconds"
                 disabled={typeof enter.actsEvery !== "number"}
-                data-shown={typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : ""}
                 value={typeof enter.actsEvery === "number" ? seconds(enter.actsEvery) : ""}
                 onchange={(event) =>
-                  void typed(
+                  typed(
                     event,
                     (text) => readSeconds(text, ACTS_EVERY_RANGE),
                     (every) => run((e) => e.setActsEvery(every)),
@@ -1382,21 +1375,6 @@
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;
-  }
-
-  /*
-    No stepper arrows: a field here is forty pixels wide, and they would take half of it.
-    The arrow keys still step it.
-  */
-  .field input[type="number"] {
-    appearance: textfield;
-    -moz-appearance: textfield;
-  }
-
-  .field input[type="number"]::-webkit-inner-spin-button,
-  .field input[type="number"]::-webkit-outer-spin-button {
-    margin: 0;
-    -webkit-appearance: none;
   }
 
   .field input:disabled {

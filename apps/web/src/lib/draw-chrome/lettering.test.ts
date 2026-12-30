@@ -5,11 +5,11 @@ import {
   WIDTH_RANGE,
   hundredths,
   readAngle,
-  readWithin,
   shareSays,
   steppedAngle,
   weightSays,
 } from "./lettering.ts";
+import { readWithin } from "./numberField.ts";
 import { DRAW_WORDS_EN, DRAW_WORDS_FR } from "./drawWords.ts";
 import { FONT_WORDS_EN, FONT_WORDS_FR } from "./fontWords.ts";
 import { drawElementSchema } from "@drawnosaurus/contract";
@@ -21,7 +21,7 @@ describe("what a value is called", () => {
       "Normal",
       "600",
       "Bold",
-      "Black",
+      "Extra bold",
     ]);
     expect(weightSays(700, FONT_WORDS_FR)).toBe("Gras");
     expect(weightSays(null, FONT_WORDS_EN)).toBe("mixed");

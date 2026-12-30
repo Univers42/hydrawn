@@ -24,18 +24,29 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-region-too-complex": "This region is too complex to fill.",
     "fill-closed-a-gap": "Closed a gap to fill here. Undo if that is not what you meant.",
     "fill-region-open": "This area is open. Close the gap.",
-    "pen-follows-pressure": "Pen found: the line now follows pressure. Change it in Pressure.",
+    "pen-follows-pressure": "Pen found: the line now follows pressure.",
   },
   fr: {
     "fill-region-not-closed": "Impossible de trouver une région à remplir ici.",
     "fill-region-too-complex": "Cette région est trop complexe à remplir.",
     "fill-closed-a-gap": "Un écart a été fermé pour remplir ici. Annulez si ce n'est pas voulu.",
     "fill-region-open": "Cette zone est ouverte. Fermez l'écart.",
-    "pen-follows-pressure": "Stylet détecté : le trait suit la pression. À changer dans Pression.",
+    "pen-follows-pressure": "Stylet détecté : le trait suit la pression.",
   },
 };
 
+/**
+ * What the button of a notice says, for the one that has something to offer: it opens the
+ * rows at Pressure. Said in words, "change it in Pressure" sent her to a word that is not on
+ * the screen: on a tablet and a phone that row is behind an icon, and there behind More.
+ */
+export const NOTICE_OFFERS: Record<"en" | "fr", Partial<Record<DrawNotice, string>>> = {
+  en: { "pen-follows-pressure": "Change it" },
+  fr: { "pen-follows-pressure": "Changer" },
+};
+
 /** The words shown: the English, until there is a switch. */
+export const NOTICE_OFFER = NOTICE_OFFERS.en;
 export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
 
 /**

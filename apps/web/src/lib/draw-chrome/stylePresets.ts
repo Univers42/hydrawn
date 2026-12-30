@@ -52,6 +52,19 @@ export function pickStyleFields(source: Partial<StylePatch>): StylePatch {
 }
 
 /**
+ * What a preset asks the engine for: its width and its size of text as what they are on the
+ * board, whatever is selected. In a scene a preset's M is the scene's M, as the M button's
+ * is, and one saved before scenes counted in pixels of the video says the same as it did.
+ */
+export function presetPatch({ strokeWidth, fontSize, ...style }: StylePatch): StylePatch {
+  return {
+    ...style,
+    ...(strokeWidth === undefined ? {} : { strokeWidthKey: strokeWidth }),
+    ...(fontSize === undefined ? {} : { fontSizeKey: fontSize }),
+  };
+}
+
+/**
  * Five built-in looks, distinct enough to tell apart at a glance. Not a port — the oracle
  * ships no equivalent presets at `@1118751f` — this project's own picks.
  */

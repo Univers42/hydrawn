@@ -52,6 +52,17 @@ export function viewportOffsets(
   return offsets;
 }
 
+/** The part of `canvas` that `node` is over, in the canvas's own pixels. */
+export function coveredBy(node: Element, canvas: Element): ViewportOffsets {
+  const [over, under] = [node.getBoundingClientRect(), canvas.getBoundingClientRect()];
+  return {
+    left: over.left - under.left,
+    top: over.top - under.top,
+    right: over.right - under.left,
+    bottom: over.bottom - under.top,
+  };
+}
+
 /** Measures every `[data-viewport-ui]` surface under `root` against `canvas`'s box. */
 export function measureViewportOffsets(root: ParentNode, canvas: Element): ViewportOffsets {
   const surfaces = Array.from(root.querySelectorAll<HTMLElement>("[data-viewport-ui]"), (node) => ({

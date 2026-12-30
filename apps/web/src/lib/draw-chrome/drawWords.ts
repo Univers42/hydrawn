@@ -19,7 +19,7 @@ export interface DrawWords {
   };
   /** A number to a tenth, as it is written and as a field shows it: "2.4". */
   decimal: (value: number) => string;
-  /** What a row says for things that differ. */
+  /** What a row says for things that differ. In French it has to go with every row's name. */
   mixed: string;
   /** The line that opens the rest of a small screen's rows. */
   more: string;
@@ -29,9 +29,15 @@ export interface DrawWords {
     sizes: string;
     typed: string;
     slider: string;
-    /** After the number, always: what it counts. */
-    units: Record<WidthUnit, string>;
   };
+  fontSize: {
+    label: string;
+    /** The buttons' name, and the field's, for a screen reader. */
+    sizes: string;
+    typed: string;
+  };
+  /** After a width or a size of text, always: what the number counts. */
+  units: Record<WidthUnit, string>;
   pressure: {
     label: string;
     names: Record<StrokeVariability, string>;
@@ -60,8 +66,9 @@ export const DRAW_WORDS_EN: DrawWords = {
     sizes: "Stroke width",
     typed: "Width, as a number",
     slider: "Width",
-    units: { video: "px in the video", screen: "px on screen", board: "on the board" },
   },
+  fontSize: { label: "Font size", sizes: "Font size", typed: "Font size, as a number" },
+  units: { video: "px in the video", screen: "px on screen", board: "on the board" },
   pressure: {
     label: "Pressure",
     names: { constant: "Constant", variable: "Variable" },
@@ -81,17 +88,23 @@ export const DRAW_WORDS_FR: DrawWords = {
     degrees: (degrees) => `${String(degrees).replace(".", ",")}°`,
   },
   decimal: (value) => String(value).replace(".", ","),
-  mixed: "divers",
+  mixed: "mixte",
   more: "Plus",
   // Not the oracle's « Largeur du contour », which reads as an outline's width, nor its
-  // "Constant" (`fr-FR.json@1118751f:41`), which does not agree with « Pression ».
+  // "Constant" (`fr-FR.json@1118751f:41`), which does not agree with « Pression ». The
+  // title is one word: with the number and what it counts, more takes a second line.
   width: {
-    label: "Épaisseur du trait",
+    label: "Trait",
     sizes: "Épaisseur du trait",
     typed: "Épaisseur, en chiffres",
     slider: "Épaisseur du trait",
-    units: { video: "px dans la vidéo", screen: "px à l'écran", board: "sur le tableau" },
   },
+  fontSize: {
+    label: "Taille",
+    sizes: "Taille du texte",
+    typed: "Taille du texte, en chiffres",
+  },
+  units: { video: "px dans la vidéo", screen: "px à l'écran", board: "sur le tableau" },
   pressure: {
     label: "Pression",
     names: { constant: "Constante", variable: "Variable" },

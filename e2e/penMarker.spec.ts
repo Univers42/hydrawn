@@ -24,13 +24,20 @@ import {
  */
 
 const pressure = (page: Page) => page.getByRole("group", { name: "Pressure" });
-const NOTICE = "Pen found: the line now follows pressure. Change it in Pressure.";
+const NOTICE = "Pen found: the line now follows pressure.";
 
 /** A pen or a finger drawn along a level line, as the browser reports one. */
-async function drag(page: Page, kind: "pen" | "touch", y: number, press = 0.3): Promise<void> {
+async function drag(
+  page: Page,
+  kind: "pen" | "touch",
+  y: number,
+  { x: from = 500, press = 0.3 } = {},
+): Promise<void> {
+  const browser = page.context().browser()?.browserType().name();
+  test.skip(browser !== "chromium", "only Chromium's protocol can press a pen or a finger");
   const board = (await page.locator("canvas").first().boundingBox())!;
   const cdp = await page.context().newCDPSession(page);
-  const places = level(500, y, 160);
+  const places = level(from, y, 160);
   for (const [index, [x, at]] of [...places, places.at(-1)!].entries()) {
     const [first, last] = [index === 0, index === places.length];
     const place = { x: board.x + x, y: board.y + at };
@@ -145,6 +152,17 @@ test("the first real pen turns the row to Variable, says so once, and is remembe
   await expect(page.getByText(NOTICE)).toHaveCount(0);
 });
 
+test("the notice of a pen opens the row it is about, folded away or not", async ({ page }) => {
+  await draw(page);
+  const panel = page.getByRole("complementary", { name: "Style inspector" });
+  await panel.getByRole("button", { name: "Style", exact: true }).click();
+  await expect(pressure(page)).toHaveCount(0);
+  await drag(page, "pen", 300);
+  await page.getByRole("button", { name: "Change it", exact: true }).click();
+  await expect(pressure(page).getByRole("button", { name: "Variable" })).toBeInViewport();
+  await expect(page.getByText(NOTICE)).toHaveCount(0);
+});
+
 test("the Draw entrance draws an even line as wide as it will be", async ({ page }) => {
   const line = {
     ...rectangleElement("line", 520, 300),
@@ -173,6 +191,21 @@ test("the Draw entrance draws an even line as wide as it will be", async ({ page
 for (const form of SMALL_SCREENS) {
   test.describe(form.name, () => {
     test.use(form.use);
+
+    test("the notice of a pen opens the rows at Pressure, which are behind two taps", async ({
+      page,
+    }) => {
+      await draw(page);
+      await drag(page, "pen", 300, { x: 80 });
+      await page.getByRole("button", { name: "Change it", exact: true }).tap();
+      const choice = shapeRows(page).getByRole("group", { name: "Pressure" });
+      await expect(choice.getByRole("button", { name: "Variable" })).toBeInViewport();
+      await choice.getByRole("button", { name: "Constant" }).tap();
+      await expect(choice.getByRole("button", { name: "Constant" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
 
     test("has Pressure and Smoothing behind More", async ({ page }) => {
       await draw(page);

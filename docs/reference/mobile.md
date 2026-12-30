@@ -387,6 +387,12 @@ be. The oracle's answer for a tablet is the column, and it is the same answer he
 | `deleteSelectedElements`  | one button        | —                                          |
 | `CombinedExtraActions`    | one button        | angle, layers, mirror, grouping, alignment |
 
+**Rows that change what is selected open beside it, not over it.** As a sheet or a popover
+opens, and again if it grows, the board is moved by as much as brings the selection out from
+under it, at the same zoom, and by nothing when it is clear of it. One too large for the room
+left has its near edge there (`showSelectionBeside`, `engine/style.rs`; `viewportOffsets.ts` › `coveredBy`). Not for the
+Animate and Scene rows, which are watched by playing them. `e2e/sceneText.spec.ts`.
+
 The plan is `tabletActions.ts`, and the rows the popovers open are the phone's own
 (`ShapeActionRows.svelte`), so a property cannot behave one way on a phone and another
 on a tablet.

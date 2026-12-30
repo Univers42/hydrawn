@@ -14,27 +14,31 @@
 export interface FontWords {
   weight: {
     label: string;
-    /** The typed field beside the slider. */
-    typed: string;
+    /** The typed field beside the slider, by the lightest the font can be drawn. */
+    typed: (lightest: number) => string;
     /** The stops that have a name; the others show their number. */
     names: Readonly<Record<number, string>>;
     /** Under the slider, while the face has no weight so heavy and the letters are thickened. */
     thickened: string;
+    /** Under it, when a lighter weight was typed than the font has. */
+    lightest: (lightest: number) => string;
   };
   spacing: { label: string; typed: string };
   width: { label: string; typed: string };
   /** A number of hundredths, as it is written: "4%". */
   percent: (percent: number) => string;
-  /** The texts selected do not agree. */
+  /** The texts selected do not agree. The word of `drawWords.ts`, for every row alike. */
   mixed: string;
 }
 
 export const FONT_WORDS_EN: FontWords = {
   weight: {
     label: "Weight",
-    typed: "Weight, from 100 to 900",
-    names: { 300: "Light", 400: "Normal", 700: "Bold", 900: "Black" },
+    typed: (lightest) => `Weight, from ${lightest} to 900`,
+    // Not "Black", the trade's word: under the colours it reads as one.
+    names: { 300: "Light", 400: "Normal", 700: "Bold", 900: "Extra bold" },
     thickened: "Drawn thicker: this font has one weight.",
+    lightest: (lightest) => `This font goes no lighter than ${lightest}.`,
   },
   spacing: { label: "Letter spacing", typed: "Letter spacing, in percent of the size" },
   width: { label: "Letter width", typed: "Letter width, in percent" },
@@ -45,9 +49,10 @@ export const FONT_WORDS_EN: FontWords = {
 export const FONT_WORDS_FR: FontWords = {
   weight: {
     label: "Épaisseur",
-    typed: "Épaisseur, de 100 à 900",
+    typed: (lightest) => `Épaisseur, de ${lightest} à 900`,
     names: { 300: "Fin", 400: "Normal", 700: "Gras", 900: "Très gras" },
     thickened: "Épaissie : cette police n'a qu'une épaisseur.",
+    lightest: (lightest) => `Cette police ne descend pas sous ${lightest}.`,
   },
   spacing: {
     label: "Espacement des lettres",
@@ -55,7 +60,7 @@ export const FONT_WORDS_FR: FontWords = {
   },
   width: { label: "Largeur des lettres", typed: "Largeur des lettres, en pourcentage" },
   percent: (percent) => `${String(percent).replace(".", ",")} %`,
-  mixed: "différents",
+  mixed: "mixte",
 };
 
 /** The words the components show: English, until the language switch is built. */

@@ -5,12 +5,7 @@
  * it kept (`engine/selection_style.rs`); nothing here works out a width or a place.
  */
 import { FONT_WORDS, type FontWords } from "./fontWords.ts";
-
-export interface NumberRange {
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-}
+import { readNumber, type NumberRange } from "./numberField.ts";
 
 /**
  * What the sliders offer, and what may be typed beside them: a slider is for the values
@@ -38,17 +33,8 @@ export function shareSays(share: number | null, words: FontWords = FONT_WORDS): 
   return share === null ? words.mixed : words.percent(hundredths(share));
 }
 
-/** What was typed into one of the fields, brought into `range`; `null` when it is no number. */
-export function readWithin(typed: string, range: NumberRange): number | null {
-  const value = typed.trim() === "" ? Number.NaN : Number(typed);
-  return Number.isFinite(value) ? Math.min(range.max, Math.max(range.min, value)) : null;
-}
-
 /** What was typed into the angle's field, in degrees; `null` when it is no number. */
-export function readAngle(typed: string): number | null {
-  const value = typed.trim() === "" ? Number.NaN : Number(typed);
-  return Number.isFinite(value) ? value : null;
-}
+export const readAngle = readNumber;
 
 /** How far a turn goes with Shift held (`STEP_SIZE`, `Stats/Angle.tsx@1118751f:29`). */
 export const ANGLE_STEP = 15;

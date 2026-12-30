@@ -24,6 +24,7 @@ import {
 import type { ColorKind } from "./colors.ts";
 import { COLOR_PALETTE } from "./colors.ts";
 import type { IconName } from "./icons.ts";
+import { readNumber } from "./numberField.ts";
 
 export type ThemeMode = "light" | "dark";
 
@@ -523,8 +524,8 @@ export function staySeconds(stays: EnterFacts["stays"]): number | null {
 
 /** What was typed as a stay, in milliseconds — or null when it is not a time. */
 export function readStay(typed: string): number | null {
-  const seconds = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
+  const seconds = readNumber(typed);
+  if (seconds === null) return null;
   const clamped = Math.min(Math.max(seconds, STAY_RANGE.min), STAY_RANGE.max);
   return Math.round(clamped * 1000);
 }
@@ -567,8 +568,8 @@ export function rhythmStep(choice: SceneRhythm, step: number | null): number {
 
 /** What was typed as a step, in whole pictures — or null when it is not a number. */
 export function readStep(typed: string): number | null {
-  const pictures = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(pictures)) return null;
+  const pictures = readNumber(typed);
+  if (pictures === null) return null;
   return Math.min(Math.max(Math.round(pictures), SCENE_STEP_RANGE.min), SCENE_STEP_RANGE.max);
 }
 
@@ -661,8 +662,8 @@ export function holdSeconds(ms: number | null): number | null {
 
 /** What was typed as a hold, in milliseconds — or null when it is not a time. */
 export function readHold(typed: string): number | null {
-  const seconds = Number(typed.replace(",", "."));
-  if (typed.trim() === "" || !Number.isFinite(seconds)) return null;
+  const seconds = readNumber(typed);
+  if (seconds === null) return null;
   const clamped = Math.min(Math.max(seconds, SCENE_HOLD_RANGE.min), SCENE_HOLD_RANGE.max);
   return Math.round(clamped * 1000);
 }

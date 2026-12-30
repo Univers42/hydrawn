@@ -326,15 +326,24 @@ test("the three rows set, show and undo, and a drag of a slider is one step", as
   await width.press("Enter");
   expect((await read()).squeeze).toBe(2);
   await expect(width).toHaveValue("200");
-  const weight = rows.getByLabel("Weight, from 100 to 900");
+  const weight = rows.getByLabel("Weight, from 400 to 900");
   await weight.fill("700");
   await weight.press("Enter");
   await expect(rows.getByText("Weight — Bold", { exact: true })).toBeVisible();
   await expect(note).toBeVisible();
-  // Lighter than the face goes is the lightest it goes, and nothing to say.
+  // Lighter than the face goes is the lightest it goes, and the row says so: a field that
+  // only went back to its number looked as if nothing had been typed.
   await weight.fill("100");
   await weight.press("Enter");
   await expect(weight).toHaveValue("400");
+  await expect(note).toHaveCount(0);
+  const refused = rows.getByText("This font goes no lighter than 400.", { exact: true });
+  await expect(refused).toBeVisible();
+  await weight.fill("500");
+  await weight.press("Enter");
+  await expect(refused, "until something is typed that it can be").toHaveCount(0);
+  await weight.fill("400");
+  await weight.press("Enter");
   expect(await read()).toEqual({ squeeze: 2 });
   await expect
     .poll(async () => (await patchedElements(page)).at(-1), "and it is saved")
@@ -376,7 +385,7 @@ for (const form of [
         await field.fill(value);
         await field.press("Enter");
       };
-      await typed("Weight, from 100 to 900", "700");
+      await typed("Weight, from 400 to 900", "700");
       await typed("Letter spacing, in percent of the size", "4");
       await typed("Letter width, in percent", "90");
       expect((await sceneElements(page))[0]).toMatchObject({

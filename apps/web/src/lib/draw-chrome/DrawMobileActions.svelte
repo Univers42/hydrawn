@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
   import { eventOrigin } from "./shadowRoot.ts";
+  import { DRAW_WORDS } from "./drawWords.ts";
   import { pressThatCloses } from "./closingPress.ts";
   /**
    * The phone's compact style strip: what a selection can be made of, in one row.
@@ -43,6 +45,8 @@
     run,
     animate,
     onSmoothing,
+    penRowsAsked = 0,
+    onCover,
   }: {
     summary: SelectionStyle;
     /** Which properties apply, as the panel reads them. */
@@ -56,6 +60,10 @@
     animate?: AnimateHost | undefined;
     /** Sets how much the strokes to come are smoothed, 0 to 1. */
     onSmoothing?: ((smoothing: number) => void) | undefined;
+    /** Counts the times someone was sent to the pen's rows: each opens them. */
+    penRowsAsked?: number;
+    /** Rows that change what is selected have opened over the board, or grown. */
+    onCover?: (rows: HTMLElement) => void;
   } = $props();
 
   /** Tells the board that a press on it also shut something here (`closingPress.ts`). */
@@ -145,8 +153,43 @@
       );
   }
 
+  /** Whether the pen's rows are open as the rows around them open: she was sent to them. */
+  let penOpen = $state(false);
+  let answered = untrack(() => penRowsAsked);
+  $effect(() => {
+    if (penRowsAsked === answered) return;
+    answered = penRowsAsked;
+    untrack(() => void openPenRows());
+  });
+
+  async function openPenRows(): Promise<void> {
+    if (!plan.left.includes("shape properties")) return;
+    open = null;
+    await tick();
+    toggleSheet("shape properties");
+    penOpen = true;
+    await tick();
+    sheet
+      ?.querySelector(`[aria-label="${DRAW_WORDS.pressure.label}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }
+
+  /**
+   * A sheet covers the lower half of a phone, and what it changes with it: the board is
+   * moved as the sheet opens, and again if it grows. Not for how a thing enters, or for a
+   * scene, which are watched by playing them.
+   */
+  $effect(() => {
+    if (!sheet || !open || open === "animate" || open === "scene") return;
+    const rows = sheet;
+    const watch = new ResizeObserver(() => onCover?.(rows));
+    watch.observe(rows);
+    return () => watch.disconnect();
+  });
+
   /** Opens a popover, closing the others: one sheet at a time. */
   function toggleSheet(item: StripItem): void {
+    penOpen = false;
     open = open === item ? null : item;
     openPicker = null;
     openFont = false;
@@ -356,6 +399,7 @@
         {onPreview}
         {run}
         {onSmoothing}
+        {penOpen}
       />
     {:else if open === "arrow properties"}
       <ShapeActionRows section="arrow" {summary} {can} {engine} {onApply} {onPreview} {run} />

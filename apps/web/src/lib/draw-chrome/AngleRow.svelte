@@ -5,15 +5,15 @@
    * in its Stats panel (`Stats/Angle.tsx@1118751f:29-103`), and its Shift step of fifteen;
    * this app has one panel, and it is here.
    *
-   * One component, for the desktop's Arrange section and the phone's and the tablet's
+   * One component, for the desktop's Style section, by the rows of a text, and the phone's and the tablet's
    * selection actions. Whether there is an angle to show is the engine's to say
    * (`selectionStyle().angle`): not for a frame, nor for several things.
    */
-  import { tick } from "svelte";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import InspectorRow from "./InspectorRow.svelte";
   import { DRAW_WORDS } from "./drawWords.ts";
   import { readAngle, steppedAngle } from "./lettering.ts";
+  import { numberField } from "./numberField.ts";
 
   let {
     angle,
@@ -25,34 +25,22 @@
     run: (action: (engine: DrawEngine) => void) => void;
   } = $props();
 
-  async function typed(event: Event): Promise<void> {
-    const field = event.currentTarget as HTMLInputElement;
-    const degrees = readAngle(field.value);
-    if (degrees !== null) run((e) => e.setSelectionAngle(degrees));
-    await tick();
-    // A whole turn more is the same angle, and nothing was written: say what it is.
-    if (field.isConnected) field.value = field.dataset.shown ?? "";
-  }
+  const shown = $derived(DRAW_WORDS.decimal(angle));
 
-  /** Shift with an arrow: the next fifteen. Alone, the field's own step of one. */
-  function onKeydown(event: KeyboardEvent & { currentTarget: HTMLInputElement }): void {
-    if (!event.shiftKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
-    event.preventDefault();
-    const from = readAngle(event.currentTarget.value) ?? angle;
-    const degrees = steppedAngle(from, event.key === "ArrowUp");
-    run((e) => e.setSelectionAngle(degrees));
+  // A whole turn more is the same angle: nothing is written, and the field says what it is.
+  function typed(event: Event & { currentTarget: HTMLInputElement }): void {
+    const degrees = readAngle(event.currentTarget.value);
+    if (degrees !== null) run((e) => e.setSelectionAngle(degrees));
   }
 </script>
 
 <InspectorRow label={`${DRAW_WORDS.angle.label} — ${DRAW_WORDS.angle.degrees(angle)}`}>
   <input
-    type="number"
-    step={1}
+    type="text"
+    use:numberField={{ shown, shifted: steppedAngle }}
     aria-label={DRAW_WORDS.angle.typed}
-    data-shown={angle}
-    value={angle}
-    onkeydown={onKeydown}
-    onchange={(event) => void typed(event)}
+    value={shown}
+    onchange={typed}
   />
 </InspectorRow>
 

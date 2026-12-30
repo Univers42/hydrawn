@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measureViewportOffsets, viewportOffsets } from "./viewportOffsets.ts";
+import { coveredBy, measureViewportOffsets, viewportOffsets } from "./viewportOffsets.ts";
 
 // A 1000×600 canvas placed 50px down the page, under a header.
 const canvas = { top: 50, right: 1000, bottom: 650, left: 0, width: 1000, height: 600 };
@@ -63,5 +63,18 @@ describe("measureViewportOffsets", () => {
     } as unknown as ParentNode;
     const host = { getBoundingClientRect: () => canvas } as unknown as Element;
     expect(measureViewportOffsets(root, host)).toEqual({ top: 60, right: 0, bottom: 0, left: 232 });
+  });
+});
+
+describe("coveredBy", () => {
+  it("is where one box lies over another, in the lower one's own pixels", () => {
+    const at = (rect: ReturnType<typeof box>) =>
+      ({ getBoundingClientRect: () => rect }) as unknown as Element;
+    expect(coveredBy(at(box(10, 400, 380, 200)), at(canvas))).toEqual({
+      left: 10,
+      top: 350,
+      right: 390,
+      bottom: 550,
+    });
   });
 });

@@ -206,6 +206,34 @@ test.describe("what a field does besides", () => {
     expect(angles["left"]).toBe(0);
   });
 
+  // A slider kept the focus the press gave it, and there Ctrl+Z and Delete did nothing to
+  // the box she had just changed.
+  test("a slider let go gives the keys to the board; one come to by Tab keeps them", async ({
+    page,
+  }) => {
+    await openFrames(page, [FRAMES[0]!, rectangleElement("box", 40, -60)]);
+    await page.evaluate(() => window.__drawEngine!.select(["box"]));
+    const opacity = async () =>
+      (await sceneElements(page)).find((element) => element.id === "box")?.opacity;
+    const slider = panel(page).getByRole("slider", { name: "Opacity" });
+    await slider.scrollIntoViewIfNeeded();
+    const track = (await slider.boundingBox())!;
+    await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(track.x + track.width / 4, track.y + track.height / 2, { steps: 4 });
+    await page.mouse.up();
+    const dragged = await opacity();
+    expect(dragged).toBeLessThan(60);
+    await expect(slider).not.toBeFocused();
+    await page.keyboard.press("Control+z");
+    await expect.poll(opacity, "the board's undo").toBe(100);
+
+    await slider.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(slider, "worked by its keys").toBeFocused();
+    await expect.poll(opacity).toBeLessThan(100);
+  });
+
   // The colour picker answers its own Enter and Escape.
   test("a picker's own field keeps its keys", async ({ page }) => {
     await openFrames(page, [FRAMES[0]!, rectangleElement("box", 40, -60)]);

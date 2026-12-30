@@ -1,6 +1,6 @@
 /**
  * The press on the board that also shuts something: a popover, the phone's sheet, a colour
- * or font list, a menu.
+ * or font list, a menu — or that only leaves a field or a slider of the panel.
  *
  * It reaches the board like any other, on purpose: a stroke begun with it is a stroke, and
  * shutting a popover costs nobody a second press. But a **tap** with the pen is a dot
@@ -11,6 +11,20 @@
  * Said after the board has heard the press: these listen on the window, which hears it last.
  */
 import { getContext } from "svelte";
+
+/**
+ * Runs `told` once the board has heard `press`, which is being heard on its way to it: at
+ * the window, on its way back.
+ */
+export function onceBoardHeard(press: Event, told: () => void): void {
+  window.addEventListener(
+    press.type,
+    (heard) => {
+      if (heard === press) told();
+    },
+    { once: true },
+  );
+}
 
 /** The context the board's holder answers under: "the press just made also shut something". */
 export const CLOSING_PRESS = Symbol("closing-press");

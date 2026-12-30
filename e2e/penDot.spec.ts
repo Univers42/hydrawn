@@ -79,6 +79,43 @@ test("a click that shuts the tool menu leaves nothing", async ({ page }) => {
   expect(await strokesOf(page)).toHaveLength(0);
 });
 
+test("a click that only leaves a field or a slider leaves nothing; the next leaves a dot", async ({
+  page,
+}) => {
+  const board = await draw(page);
+  const field = page.getByLabel("Width, as a number");
+  await field.fill("9");
+  await click(board, 760, 300);
+  await expect(field).not.toBeFocused();
+  expect(await strokesOf(page), "done with the field").toHaveLength(0);
+  await click(board, 760, 300);
+  expect(
+    (await strokesOf(page)).map((dot) => dot.strokeWidth),
+    "what was typed",
+  ).toEqual([9]);
+
+  await page.getByRole("slider", { name: "Smoothing" }).click();
+  await click(board, 860, 300);
+  expect(await strokesOf(page), "done with the slider").toHaveLength(1);
+  await click(board, 860, 300);
+  expect(await strokesOf(page)).toHaveLength(2);
+});
+
+test("a press the system takes away is no dot", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium's protocol can cancel a touch");
+  const board = await draw(page);
+  const cdp = await page.context().newCDPSession(page);
+  const at = { x: board.box.x + 760, y: board.box.y + 300 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  await nextFrame(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await nextFrame(page);
+  expect(await strokesOf(page)).toHaveLength(0);
+  expect(await activeTool(page), "and the pen is still in hand").toBe("freedraw");
+  await click(board, 760, 300);
+  expect(await strokesOf(page)).toHaveLength(1);
+});
+
 for (const form of SMALL_SCREENS) {
   test.describe(form.name, () => {
     test.use(form.use);
