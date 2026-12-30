@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
-import { filmFlights, planFilm, renderFilm, type RenderDeps, type Shot } from "./videoExport.ts";
+import {
+  filmFlights,
+  filmLengthMs,
+  filmPlaces,
+  planFilm,
+  renderFilm,
+  type RenderDeps,
+  type Shot,
+} from "./videoExport.ts";
 
 const scene = (
   frameId: string,
@@ -24,6 +32,29 @@ function planned(scenes: readonly PlayerScene[], flightMs: number): number[] {
     return began;
   });
 }
+
+describe("filmPlaces", () => {
+  it("places each scene after the glide into it", () => {
+    expect(filmPlaces(SCENES, () => 400)).toEqual([
+      { frameId: "one", flyMs: 0, startMs: 0, lengthMs: 300 },
+      { frameId: "two", flyMs: 400, startMs: 700, lengthMs: 200 },
+      { frameId: "three", flyMs: 0, startMs: 900, lengthMs: 100 },
+    ]);
+    expect(filmPlaces([], () => 400)).toEqual([]);
+  });
+
+  it("ends the last scene where the film's length and its pictures end", () => {
+    const long = Array.from({ length: 40 }, (_, index) =>
+      scene(`s${index}`, 400 + ((index * 517) % 900), index % 3 === 0 ? "fly" : "cut"),
+    );
+    const flightMs = (_from: number, to: number): number => 730 + to;
+    const last = filmPlaces(long, flightMs).at(-1)!;
+    const end = last.startMs + last.lengthMs;
+    // At a picture a millisecond nothing is rounded away.
+    expect(filmLengthMs(long, 1000, flightMs)).toBe(end);
+    expect(planFilm(long, 1000, flightMs).shots.length).toBe(end);
+  });
+});
 
 describe("planFilm", () => {
   // 10 pictures a second: one every 100 ms.

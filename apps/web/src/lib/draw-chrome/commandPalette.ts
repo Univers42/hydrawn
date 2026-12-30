@@ -39,6 +39,7 @@ import type { ThemePreference } from "./theme.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
+import { BAND_WORDS } from "./bandWords.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 
 export interface Command {
@@ -224,6 +225,8 @@ export interface PaletteHost {
   openAi: () => void;
   enterPresent: () => void;
   openPath: () => void;
+  /** Shows or hides the timeline; `null` on a phone, which has none. */
+  toggleBand: (() => void) | null;
   presets: readonly PresetSummary[];
   applyStylePreset: (id: string) => void;
   /** `null` with nothing selected, which leaves the Elements and Style commands out, as
@@ -740,6 +743,18 @@ export function buildCommands(host: PaletteHost): Command[] {
       keywords: ["presentation", "path", "order", "slides", "frames", "prezi", "stops", "board"],
       run: host.openPath,
     },
+    ...(host.toggleBand
+      ? [
+          {
+            id: "view:band",
+            label: BAND_WORDS.shortcut,
+            category: "View" as const,
+            keywords: ["timeline", "montage", "video", "film", "scenes", "length", "order"],
+            shortcut: shortcutFor("band.toggle"),
+            run: host.toggleBand,
+          },
+        ]
+      : []),
   );
 
   commands.push(
