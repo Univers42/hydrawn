@@ -147,6 +147,54 @@ test.describe("clipboard", () => {
     expect(await selection(page)).toHaveLength(2);
   });
 
+  // The engine keeps its own copy, so with nothing on the computer's clipboard Ctrl+V finds
+  // it whatever the item wrote. With something already there — a line copied from a page —
+  // it is that which comes back, so each case starts with a line on the clipboard.
+  for (const way of [
+    {
+      name: "the menu's Copy",
+      left: 1,
+      take: async (page: Page) => {
+        await page.getByRole("menuitem", { name: /^Copy( Ctrl\+C| ⌘C|Ctrl\+C)?$/ }).click();
+      },
+    },
+    {
+      name: "the palette's Cut",
+      left: 0,
+      take: async (page: Page) => {
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Control+/");
+        await page.getByRole("dialog").getByRole("combobox").fill("Cut");
+        await page.keyboard.press("Enter");
+      },
+    },
+  ]) {
+    test(`${way.name} puts the shape on the clipboard, over what was there`, async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const board = await openBoard(page);
+      await drawRectangle(page, board, { x: 500, y: 220 }, { x: 580, y: 300 });
+      await focusBoard(board);
+      await page.evaluate(() => navigator.clipboard.writeText("copied before"));
+      await page.keyboard.press("Control+a");
+
+      // On its outline: an empty shape is not picked up by its middle.
+      await page.mouse.click(board.box.x + 540, board.box.y + 220, { button: "right" });
+      await way.take(page);
+      await expect.poll(async () => (await sceneElements(page)).length).toBe(way.left);
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .not.toBe("copied before");
+
+      await page.mouse.move(board.box.x + 700, board.box.y + 400);
+      await page.keyboard.press("Control+v");
+      await expect.poll(async () => (await sceneElements(page)).length).toBe(way.left + 1);
+      expect((await sceneElements(page)).map(({ type }) => type)).not.toContain("text");
+    });
+  }
+
   test("Ctrl+D still offsets from the source, unaffected by the pointer", async ({ page }) => {
     const board = await openBoard(page);
     await drawRectangle(page, board, { x: 500, y: 220 }, { x: 580, y: 300 });

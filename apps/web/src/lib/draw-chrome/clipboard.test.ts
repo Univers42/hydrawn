@@ -4,6 +4,7 @@ import {
   copyAsClipboard,
   clipboardSupport,
   outcomeWords,
+  shapesToClipboard,
   type ClipboardOutcome,
 } from "./clipboard.ts";
 import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -191,5 +192,24 @@ describe("copying to the clipboard", () => {
     const outcome: ClipboardOutcome = await copyAsClipboard(engine, "svg", clipboard);
 
     expect(outcome.kind).not.toBe("copied");
+  });
+});
+
+describe("the selected shapes", () => {
+  const stub = (json: string | null) =>
+    ({ copySelection: () => json, cutSelection: () => json && `cut ${json}` }) as DrawEngine;
+
+  it("are written as the engine gives them, copied or cut", () => {
+    const clipboard = fakeClipboard();
+    shapesToClipboard(stub("shapes"), "copy", clipboard);
+    shapesToClipboard(stub("shapes"), "cut", clipboard);
+    expect(vi.mocked(clipboard.writeText).mock.calls).toEqual([["shapes"], ["cut shapes"]]);
+  });
+
+  it("leave the clipboard alone with nothing selected, and need none to be there", () => {
+    const clipboard = fakeClipboard();
+    shapesToClipboard(stub(null), "copy", clipboard);
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(() => shapesToClipboard(stub("shapes"), "copy", undefined)).not.toThrow();
   });
 });
