@@ -76,6 +76,12 @@ twenty of the window read is a full repaint of all 5,000 — inside a frame on t
 and held to four on CI, whose runner is three to four times slower. The 2026-09-23 figures above are of the renderer before
 that; what they show about the caches still holds.
 
+**What sticks out of a frame is cut off at its edge, wherever that edge is**
+(`engine/frame.rs` › `clips_of`, `e2e/frameClip.spec.ts`). The clips are asked of the elements
+that survived the cull, one parent looked up for each, as the oracle does it
+(`renderer/staticScene.ts@1118751f:330-391`): asked of the frames in view, a sign sticking out
+of a frame scrolled out of sight was painted whole.
+
 ## Kept layers round what is live
 
 **VERIFIED**, `wasm/paint.rs` › `paint_live`, `render/scroll.rs` › `kept_key`,

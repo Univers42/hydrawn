@@ -199,7 +199,8 @@ strength, into 5 × 5 pixels; the first with ink within a pixel of the point ans
 
 - a shape, a line or a text gives the nearest of its own colours, **word for word as
   stored** — off the soft edge of a line, and through a see-through mark, where a pixel would
-  be a mixture;
+  be a mixture. Whatever way it is written: a word, `hsl()`, `oklch()`
+  (`export/css_color.rs`, which names the few it does not read);
 - a picture gives the mean of the 5 × 5. A tracing picture is read at full strength, so she
   gets its colour and not the one washed with paper;
 - bare paper gives the paper, and the swatch says that it is the paper's: a stroke of it is
