@@ -198,7 +198,6 @@
   .template-row:hover:not(:disabled),
   .template-row:focus-visible {
     border-color: var(--accent);
-    outline: none;
   }
 
   .template-row:disabled {

@@ -173,7 +173,7 @@
     height: 30px;
     border: none;
     border-radius: 6px;
-    background: var(--accent);
+    background: var(--fill);
     color: #fff;
     font: inherit;
     font-size: 12px;
@@ -203,8 +203,8 @@
   }
 
   .pin:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .messages {
@@ -304,7 +304,7 @@
   textarea:focus-visible,
   .share:focus-visible,
   .composer button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 </style>

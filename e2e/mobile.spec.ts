@@ -437,6 +437,43 @@ test.describe("phone portrait 390×844", () => {
     await oneTapShutsTheMenu(page, await openBoard(page));
   });
 
+  test("the menu a long press opens prints no key, and all of it is within a finger's reach", async ({
+    page,
+  }) => {
+    const board = await openBoard(page, "small", { scene: [{ ...BODY, frameId: null }] });
+    await page.evaluate(() => window.__drawEngine!.zoomToFit());
+    await waitForCameraLanded(page);
+    const box = await shapeScreenBox(page, 0);
+    await page.evaluate(() => window.__drawEngine!.select(["body"]));
+    expect(board).toBeTruthy();
+    await longPress(page, { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 });
+    const menu = page.getByRole("menu", { name: "Canvas menu" });
+    await expect(menu).toBeVisible();
+    await expect(menu, "there is no key to press").not.toContainText(/Ctrl|Alt|Shift|⇧|⌫/);
+    const dock = (await page.locator(".mobile-dock").boundingBox())!;
+    const lies = (await menu.boundingBox())!;
+    expect(lies.y + lies.height, "it ends over the bars").toBeLessThanOrEqual(dock.y);
+    await menu.getByRole("menuitem", { name: "Delete" }).tap();
+    expect((await sceneElements(page)).filter((element) => !element.isDeleted)).toEqual([]);
+  });
+
+  test("with less motion asked for, Show it and Undo are side by side, a finger's size each", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openRig(page, ["arm"]);
+    const sheet = await openSheet(page, "Animate");
+    const line = sheet.locator('[data-preview-line="enter"]');
+    const before = (await line.boundingBox())!.height;
+    await way(sheet, "enter", "slide").tap();
+    const show = (await line.getByRole("button", { name: "Show it" }).boundingBox())!;
+    const undo = (await line.getByRole("button", { name: "Undo" }).boundingBox())!;
+    for (const button of [show, undo]) expect(button.height).toBeGreaterThanOrEqual(40);
+    expect(Math.abs(show.y - undo.y), "on one line").toBeLessThan(1);
+    expect(undo.x - (show.x + show.width), "and apart").toBeGreaterThanOrEqual(8);
+    expect((await line.boundingBox())!.height, "nothing under it moved").toBe(before);
+  });
+
   test("a wrong erase is taken back without changing tool", async ({ page }) => {
     await openBoard(page, "a-wrong-erase", { scene: [rectangleElement("box", 60, 200)] });
     const box = await shapeScreenBox(page, 0);

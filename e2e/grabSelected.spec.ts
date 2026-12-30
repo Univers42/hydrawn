@@ -166,9 +166,9 @@ test.describe("a shape with a background", () => {
     const board = await openBoard(page);
     await pickTool(page, "Rectangle");
     // A background, chosen before drawing, so the shape is solid from the start. The
-    // swatch's accessible name is the colour itself; this one appears only in the
+    // swatch is named by its colour; this one appears only in the
     // background row, so it needs no further scoping.
-    await page.getByRole("button", { name: "#ffc9c9", exact: true }).click();
+    await page.getByRole("button", { name: "Red, shade 2", exact: true }).click();
     const from = at(board, RECT.left, RECT.top);
     const to = at(board, RECT.right, RECT.bottom);
     await page.mouse.move(from.x, from.y);

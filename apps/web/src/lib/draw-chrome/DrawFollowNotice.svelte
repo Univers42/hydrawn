@@ -48,13 +48,13 @@
   .follow-notice button {
     padding: 4px 10px;
     border-radius: 6px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 12px;
     font-weight: 600;
   }
 
   .follow-notice button:hover {
-    filter: brightness(1.08);
+    filter: brightness(0.92);
   }
 </style>

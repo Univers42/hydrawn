@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cleanName, type ChosenProfile, type CursorShape } from "../realtime/collabProfile.ts";
   import CursorBadge from "./CursorBadge.svelte";
+  import { takeFocus } from "./focusHandback.ts";
   import ProfileFields from "./ProfileFields.svelte";
 
   /**
@@ -46,7 +47,19 @@
     open = false;
     onDone(chosen);
     // Back to where it was opened from, so the next key is not lost on `<body>`.
-    queueMicrotask(() => chip?.focus());
+    queueMicrotask(() => {
+      if (handBack) handBack();
+      else chip?.focus();
+      handBack = null;
+    });
+  }
+
+  let handBack: (() => void) | null = null;
+
+  /** The chip has the focus of its own press, and goes while the card is open. */
+  function openCard(): void {
+    handBack = takeFocus(chip);
+    open = true;
   }
 
   function done(): void {
@@ -68,6 +81,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <form
       class="card"
+      data-own-keys
       aria-label="Your name and cursor"
       onkeydown={onKeydown}
       onsubmit={(event) => {
@@ -102,7 +116,7 @@
     hidden={open}
     aria-label="Your name and cursor: {profile.name}"
     title="Change your name and cursor"
-    onclick={() => (open = true)}
+    onclick={openCard}
   >
     <CursorBadge color={profile.color} shape={profile.shape} size={14} />
     <span class="chip-name">{profile.name}</span>
@@ -185,7 +199,7 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
@@ -214,11 +228,11 @@
 
   .actions .primary {
     border-color: transparent;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
   }
 
   .actions .primary:hover {
-    filter: brightness(1.06);
+    filter: brightness(0.92);
   }
 </style>

@@ -1,4 +1,5 @@
 import type { FormFactor } from "./formFactor.ts";
+import { wordsFor } from "./wordsFor.ts";
 
 /**
  * The one panel: which tabs it has, which one is showing, and which of its sections are
@@ -16,6 +17,9 @@ import type { FormFactor } from "./formFactor.ts";
  * Pure on purpose. `DrawSurface.svelte` holds the two booleans and the component draws the
  * plan; nothing here measures, and nothing here knows what a section contains.
  */
+
+/** What the selection's tab is called over something drawn by hand. */
+export const DRAWING = wordsFor("Drawing", "Dessin");
 
 export type PanelTab = "selection" | "board";
 

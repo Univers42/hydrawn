@@ -4,6 +4,7 @@
   import { bars, decodeEnv } from "../sound/envelope.ts";
   import { SOUND_FILE_TYPES, trimEnds, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import { SOUND_WORDS } from "../sound/words.ts";
+  import { rootOf } from "./shadowRoot.ts";
 
   /**
    * One scene's voice: a microphone, a sound brought in, a thin waveform with its two
@@ -47,6 +48,47 @@
 
   let picker = $state<HTMLInputElement | null>(null);
 
+  /**
+   * A take started from the keyboard is ended and heard from it: the focus goes with the
+   * take — to the row itself while there is no button to press, to "Stop and keep", then to
+   * "Listen". Started with the mouse, the row never had the focus, and takes none.
+   */
+  let row = $state<HTMLElement>();
+  let followed = false;
+  /** The take was ended to be kept: it is being read, and is there next. */
+  let kept = false;
+
+  function record(event: MouseEvent): void {
+    // A click with no press under it is Enter's, or Space's.
+    followed = event.detail === 0;
+    host.onRecord(frameId);
+  }
+
+  $effect(() => {
+    const now = mine;
+    if (!followed || !row) return;
+    const has = rootOf(row).activeElement;
+    // She has gone on to something else: the focus is hers.
+    if (has !== null && has !== document.body && !row.contains(has)) {
+      followed = false;
+      return;
+    }
+    const find = (name: string): HTMLElement | null =>
+      row?.querySelector<HTMLElement>(`[data-take="${name}"]`) ?? null;
+    if (now === "recording") find("stop")?.focus();
+    else if (now === "idle") {
+      // Thrown away, there is nothing new to hear.
+      ((kept ? find("listen") : null) ?? find("record"))?.focus();
+      followed = false;
+    } else row.focus();
+    kept = now === "reading" || now === "waiting";
+  });
+
+  /** Held down, the Enter that started a take would end it, and start the next. */
+  function onceEach(event: KeyboardEvent): void {
+    if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+  }
+
   function trim(start: number, end: number): void {
     if (!voice) return;
     const ends = trimEnds(start, end, voice.ms);
@@ -61,7 +103,16 @@
   }
 </script>
 
-<div class="voice" role="group" aria-label={number === null ? words.title : words.ofScene(number)}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="voice"
+  role="group"
+  aria-label={number === null ? words.title : words.ofScene(number)}
+  tabindex="-1"
+  data-scene={frameId}
+  bind:this={row}
+  onkeydown={onceEach}
+>
   {#if mine === "recording" || mine === "asking"}
     <p class="status" role="status">
       {mine === "asking" ? words.asking : words.recording(formatElapsed(host.state.ms))}
@@ -83,6 +134,7 @@
         <button
           type="button"
           class="primary"
+          data-take="stop"
           onmousedown={(event) => event.preventDefault()}
           onclick={host.onStop}>{words.stopKeep}</button
         >
@@ -159,9 +211,10 @@
         <button
           type="button"
           class:primary={!voice}
+          data-take="record"
           disabled={busy}
           onmousedown={(event) => event.preventDefault()}
-          onclick={() => host.onRecord(frameId)}
+          onclick={record}
         >
           <span class="dot" aria-hidden="true"></span>
           {voice ? words.recordAgain : words.record}
@@ -169,6 +222,7 @@
       {/if}
       <button
         type="button"
+        data-take="bring"
         disabled={busy}
         onmousedown={(event) => event.preventDefault()}
         onclick={() => {
@@ -180,6 +234,7 @@
         <button
           type="button"
           class:on={host.listening === frameId}
+          data-take="listen"
           aria-pressed={host.listening === frameId}
           disabled={busy}
           onmousedown={(event) => event.preventDefault()}
@@ -334,20 +389,20 @@
   }
 
   button.primary {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--fill);
+    background: var(--fill);
     color: #fff;
   }
 
   /* Still the one filled button under the pointer: darker, not emptied. */
   button.primary:hover:not(:disabled) {
-    background: var(--accent);
+    background: var(--fill);
     filter: brightness(0.92);
   }
 
   button.on {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .dot {
@@ -368,8 +423,8 @@
 
   button:focus-visible,
   input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* A finger needs more than a pointer does. */

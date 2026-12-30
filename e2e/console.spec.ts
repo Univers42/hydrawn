@@ -62,7 +62,7 @@ test("a mixed selection marks nothing, and a choice applies to all of it", async
   await option(page, "Stroke width", "L").click();
   await drawBox(board, AT.x + 250);
   await option(page, "Stroke width", "S").click();
-  await swatch(page, "#e03131").click();
+  await swatch(page, "Red, shade 5").click();
   expect(await field(page, "strokeWidth")).toEqual([4, 1]);
 
   await focusBoard(board);
@@ -228,8 +228,8 @@ test("a shape's stroke colour and opacity reach its label, and nothing else does
   // The label counts: its size is on the panel for the shape.
   await expect(panel(page).getByRole("group", { name: "Font size" })).toBeVisible();
 
-  await swatch(page, "#e03131").click();
-  await swatch(page, "#ffc9c9").click();
+  await swatch(page, "Red, shade 5").click();
+  await swatch(page, "Red, shade 2").click();
   await option(page, "Stroke width", "L").click();
   await panel(page).getByRole("slider", { name: "Opacity" }).fill("50");
 
@@ -253,10 +253,10 @@ test.describe("copy and paste styles", () => {
     const { page } = board;
     await drawBox(board);
     await option(page, "Stroke width", "L").click();
-    await swatch(page, "#e03131").click();
+    await swatch(page, "Red, shade 5").click();
     await drawBox(board, AT.x + 250);
     await option(page, "Stroke width", "S").click();
-    await swatch(page, "#1971c2").click();
+    await swatch(page, "Blue, shade 5").click();
     expect(await field(page, "strokeColor")).toEqual(["#e03131", "#1971c2"]);
   }
 

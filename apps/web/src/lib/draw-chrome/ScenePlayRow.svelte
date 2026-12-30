@@ -100,7 +100,7 @@
 
   button.on {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   input {
@@ -119,8 +119,8 @@
 
   button:focus-visible,
   input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* Reduced motion: nothing of this row eases, as nothing of the panel's does. */

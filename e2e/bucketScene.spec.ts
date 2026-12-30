@@ -154,7 +154,7 @@ async function pond(page: Page, board: Board, gap: number): Promise<void> {
 async function bucketAt(page: Page, board: Board, at: Place): Promise<void> {
   await pickTool(page, "Bucket fill");
   const panel = page.getByRole("complementary", { name: "Style inspector" });
-  await panel.getByRole("button", { name: "#ffc9c9" }).click();
+  await panel.getByRole("button", { name: "Red, shade 2" }).click();
   await page.mouse.click(board.box.x + at.x, board.box.y + at.y);
 }
 

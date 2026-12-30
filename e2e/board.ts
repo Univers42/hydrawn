@@ -145,6 +145,11 @@ declare global {
       clearSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
       canConvertSelection(): boolean;
+      setReducedMotion(on: boolean): void;
+      /** Brings a scene, or for null the selection, to where no chrome covers it. */
+      showInRoom(id: string | null): number;
+      /** The scene that fills the view, by its frame's id. */
+      sceneInView(): string | null;
     };
     /** The Mermaid dialog's converter, set beside `__drawEngine`. */
     __mermaidToElements?: (definition: string) => Promise<Record<string, unknown>[]>;

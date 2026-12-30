@@ -43,7 +43,8 @@ what would be made, and hands the sentences and the answers to the surface
 - The script being written is kept in this browser as it is typed
   (`drawnosaurus:videoScript`) and let go once the scenes are made; the last answers are
   kept too (`drawnosaurus:videoAnswers`). A slip of the finger loses nothing.
-- Ctrl/Cmd+Enter makes the scenes; Escape closes.
+- Ctrl/Cmd+Enter makes the scenes; Escape closes. The scenes are fitted beside the panel,
+  which is opened first to be measured.
 - On a phone the two halves stack and the dialog scrolls inside the screen.
 
 ## Cutting a script

@@ -16,6 +16,7 @@
  * every row of the menu can be reached on a phone.
  */
 import type { FormFactor } from "./formFactor.ts";
+import { chordsHere } from "./layoutKeys.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
 /** The chord each of the menu's rows carries, in `shortcutLabel`'s syntax. */
@@ -25,6 +26,7 @@ const MENU_CHORDS = {
   export: "CtrlOrCmd+Shift+E",
   present: "CtrlOrCmd+Alt+P",
   help: "?",
+  find: "CtrlOrCmd+/",
   snap: "Alt+S",
 } as const;
 
@@ -34,7 +36,9 @@ export type MenuShortcut = keyof typeof MENU_CHORDS;
 function labels(mac: boolean): Record<MenuShortcut, string> {
   const out = {} as Record<MenuShortcut, string>;
   for (const row of Object.keys(MENU_CHORDS) as MenuShortcut[]) {
-    out[row] = shortcutLabel(MENU_CHORDS[row], mac);
+    // The chord a French keyboard writes otherwise (`layoutKeys.ts`).
+    const [chord = MENU_CHORDS[row]] = chordsHere([MENU_CHORDS[row]]);
+    out[row] = shortcutLabel(chord, mac);
   }
   return out;
 }
@@ -55,7 +59,8 @@ export function menuShortcuts(
   mac: boolean = IS_MAC,
 ): Partial<Record<MenuShortcut, string>> {
   if (formFactor === "phone") return {};
-  return mac ? labels(true) : MENU_SHORTCUTS;
+  // Asked again as the menu opens: the keyboard is known by then, and not at load.
+  return labels(mac);
 }
 
 /**

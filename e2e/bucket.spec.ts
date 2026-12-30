@@ -256,10 +256,10 @@ test.describe("bucket fill", () => {
     await expect(panel, "the panel has to be there before a colour can be chosen").toBeVisible();
     // Exactly the controls paint has a use for. A stroke width for something with no
     // stroke would be a control that changes nothing.
-    await expect(panel.getByRole("button", { name: "#ffc9c9" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Red, shade 2" })).toBeVisible();
     await expect(panel.getByText("Width", { exact: true })).toHaveCount(0);
 
-    await panel.getByRole("button", { name: "#ffc9c9" }).click();
+    await panel.getByRole("button", { name: "Red, shade 2" }).click();
     await page.mouse.click(board.box.x + INSIDE.x, board.box.y + INSIDE.y);
 
     const shape = (await sceneElements(page)).find((el) => el.type === "rectangle");
@@ -276,7 +276,7 @@ test.describe("bucket fill", () => {
     const first = (await sceneElements(page)).find((el) => el.type === "rectangle")!;
 
     const panel = page.getByRole("complementary", { name: "Style inspector" });
-    await panel.getByRole("button", { name: "#ffec99" }).click();
+    await panel.getByRole("button", { name: "Yellow, shade 2" }).click();
     await page.mouse.click(board.box.x + INSIDE.x - 10, board.box.y + INSIDE.y + 10);
 
     const after = await sceneElements(page);

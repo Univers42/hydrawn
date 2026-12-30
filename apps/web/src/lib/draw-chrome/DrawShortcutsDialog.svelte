@@ -1,7 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { groupedShortcuts, shortcutCaps, shortcutMatches } from "./shortcutRegistry.ts";
+  import {
+    groupedShortcuts,
+    sectionTitle,
+    shortcutCaps,
+    shortcutMatches,
+  } from "./shortcutRegistry.ts";
   import { IS_MAC } from "./shortcuts.ts";
+  import { KEY_WORDS } from "./keyWords.ts";
   import { takeFocus } from "./focusHandback.ts";
 
   let { onClose }: { onClose: () => void } = $props();
@@ -14,7 +20,7 @@
    * its spaces are the first thing the compiler trims, and the line then reads
    * `DeleteorBackspace` to anything that reads it rather than looks at it.
    */
-  const OR = " or ";
+  const OR = ` ${KEY_WORDS.or} `;
 
   // Static: the registry does not change at runtime, so only the filter is reactive.
   const ALL = groupedShortcuts();
@@ -62,8 +68,8 @@
 
     <div class="shortcuts-grid">
       {#each groups as group (group.section)}
-        <section class="shortcut-section" aria-label={group.section}>
-          <h4>{group.section}</h4>
+        <section class="shortcut-section" aria-label={sectionTitle(group.section)}>
+          <h4>{sectionTitle(group.section)}</h4>
           <ul>
             {#each group.entries as entry (entry.id)}
               <li>
@@ -153,8 +159,8 @@
   }
 
   .filter:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
     background: var(--surface);
   }
 

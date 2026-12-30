@@ -43,7 +43,7 @@ async function drawFilledBoxes(board: Board, count: number): Promise<void> {
     // A background makes the whole interior a hit target. A transparent shape is hit on
     // its outline only — correct, tested elsewhere, and it would make every case here
     // about the fill rule instead of about groups.
-    await page.getByRole("button", { name: "#ffc9c9", exact: true }).click();
+    await page.getByRole("button", { name: "Red, shade 2", exact: true }).click();
     const from = at(board, FIRST_X + GAP * i, ROW_Y);
     const to = at(board, FIRST_X + GAP * i + BOX.w, ROW_Y + BOX.h);
     await page.mouse.move(from.x, from.y);

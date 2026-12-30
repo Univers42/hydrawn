@@ -119,12 +119,15 @@ export const ARROWHEAD_LABEL: Record<Arrowhead, string> = {
   cardinality_zero_or_many: "Cardinality (zero or many)",
 };
 
+/** How far a menu stays from the edges. */
+export const MENU_PADDING = 4;
+
 export function clampMenuPosition(
   x: number,
   y: number,
   menu: Size,
   host: Size,
-  padding = 4,
+  padding = MENU_PADDING,
 ): MenuPoint {
   return {
     left: Math.max(padding, Math.min(x, host.width - menu.width - padding)),

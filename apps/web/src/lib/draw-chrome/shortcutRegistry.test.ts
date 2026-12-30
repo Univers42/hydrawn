@@ -26,8 +26,9 @@ import {
 import { appShortcut, eraserKey, styleShortcut } from "./shortcuts.ts";
 import { presentKeyAction } from "./presentation.ts";
 import { switchKey } from "./shapeSwitch.ts";
-import { buildCommands, type PaletteHost } from "./commandPalette.ts";
-import type { ShapeActions } from "./shapeActions.ts";
+import { buildCommands } from "./commandPalette.ts";
+import { animateKey } from "./filmKeys.ts";
+import { everythingSelected, paletteHost, wholeBoard } from "./paletteGhost.ts";
 
 function entry(id: string): ShortcutEntry {
   const found = SHORTCUT_REGISTRY.find((candidate) => candidate.id === id);
@@ -646,6 +647,70 @@ describe("app chords (owned by the chrome)", () => {
   });
 });
 
+describe("the keys for a film", () => {
+  const PRESSED: readonly (readonly [string, string])[] = [
+    ["video.playScene", "playScene"],
+    ["video.playVideo", "playVideo"],
+    ["video.sceneBefore", "sceneBefore"],
+    ["video.sceneNext", "sceneNext"],
+  ];
+
+  for (const [id, verdict] of PRESSED) {
+    it(`${id} is the app's, and nobody else's`, () => {
+      const chord = entry(id).chords[0]!;
+      expect(appShortcut(parseChord(chord), false)).toBe(verdict);
+      // The engine leaves it alone: Page Up by itself is the engine's, and moves the view.
+      const { engine, calls } = recording(["a"]);
+      expect(dispatchKeyDown(session(engine), keyEvent(chord))).toBe("pass");
+      expect(calls).toEqual([]);
+      // While something is presented every key is the presentation's.
+      expect(appShortcut(parseChord(chord), true)).toBeNull();
+      expect(appShortcut(parseChord(chord), false, "field"), "typed into a text").toBeNull();
+    });
+  }
+
+  it("reads P by its place, since a Mac's Option types a sign", () => {
+    const mac = { ...parseChord("Alt+P"), key: "π" };
+    expect(appShortcut(mac, false)).toBe("playScene");
+    expect(appShortcut({ ...mac, key: "∏", shiftKey: true }, false)).toBe("playVideo");
+    // Present keeps its own chord.
+    expect(appShortcut({ ...mac, ctrlKey: true }, false)).toBe("present");
+  });
+
+  it("M goes to how a thing appears, then to how it moves, and is no tool's key", () => {
+    const m = parseChord(entry("video.animate").chords[0]!);
+    expect(animateKey(m, { onBoard: true, row: null })).toBe("appears");
+    expect(animateKey(m, { onBoard: false, row: "enter" })).toBe("moves");
+    const { engine, calls } = recording([]);
+    expect(dispatchKeyDown(session(engine), keyEvent("M"))).toBe("pass");
+    expect(calls).toEqual([]);
+  });
+
+  it("has a section of its own in the list", () => {
+    const sections = groupedShortcuts().map((group) => group.section);
+    expect(sections).toContain("Video");
+    expect(shortcutFor("video.playScene", true)).toBe("⌥P");
+    expect(shortcutFor("video.sceneNext", false)).toBe("Alt+Page Down");
+  });
+});
+
+describe("Space while a film is on", () => {
+  it("pauses it and goes on, and is Next where there is none", () => {
+    const [space] = entry("video.pause").chords;
+    const { key } = parseChord(space!);
+    for (const film of ["playing", "paused"] as const) {
+      expect(presentKeyAction(key, film)).toBe("pause");
+    }
+    const byHand = entry("presentation.nextSpace");
+    expect(byHand.chords).toEqual([space]);
+    expect(presentKeyAction(key)).toBe("next");
+    // The row of Next does not promise it of Space too.
+    expect(entry("presentation.next").chords).not.toContain(space);
+    const found = SHORTCUT_REGISTRY.filter((each) => shortcutMatches(each, "pause"));
+    expect(found.map((each) => each.id)).toEqual(["video.pause"]);
+  });
+});
+
 describe("presentation stepping chords", () => {
   it("every 'next' chord steps forward", () => {
     for (const chord of entry("presentation.next").chords) {
@@ -680,45 +745,8 @@ describe("presentation stepping chords", () => {
 });
 
 describe("the command palette prints this registry's own text", () => {
-  const host: PaletteHost = {
-    setTool: () => {},
-    takeEraser: () => {},
-    insertShape: () => {},
-    insertFigure: () => {},
-    zoomIn: () => {},
-    zoomOut: () => {},
-    zoomReset: () => {},
-    zoomToFit: () => {},
-    zoomToFitSelectionInViewport: () => {},
-    zoomToFitSelection: () => {},
-    pickTheme: () => {},
-    toggleGrid: () => {},
-    toggleObjectsSnap: () => {},
-    toggleFocusMode: () => {},
-    toggleZenMode: () => {},
-    openExport: () => {},
-    openTemplates: () => {},
-    openVideo: () => {},
-    openMermaid: () => {},
-    openAi: () => {},
-    enterPresent: () => {},
-    openPath: () => {},
-    presets: [],
-    applyStylePreset: () => {},
-    // Everything selected and every panel row shown, so every element command is printed.
-    selection: {
-      can: new Proxy({} as ShapeActions, { get: () => true }),
-      element: { locked: false, multi: true, grouped: false, vectorizeId: null },
-      switchable: true,
-    },
-    run: () => {},
-    applyStyle: () => {},
-    openPicker: () => {},
-    openShapeSwitch: () => {},
-    copyStyles: () => {},
-    stepFontSize: () => {},
-    vectorize: () => {},
-  };
+  // Everything selected and every panel row shown, so every element command is printed.
+  const host = paletteHost({ selection: everythingSelected, more: wholeBoard() });
   const commands = buildCommands(host);
 
   it("every element and editor command with a registry entry prints that entry's text", () => {
@@ -759,6 +787,10 @@ describe("the command palette prints this registry's own text", () => {
     "view:snap": "view.snap",
     "view:zenMode": "view.zenMode",
     "view:present": "presentation.enter",
+    "film:playScene": "video.playScene",
+    "film:playVideo": "video.playVideo",
+    "film:before": "video.sceneBefore",
+    "film:next": "video.sceneNext",
   };
 
   for (const [commandId, registryId] of Object.entries(VIEW_AND_PRESENT_IDS)) {

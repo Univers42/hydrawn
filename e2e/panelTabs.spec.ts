@@ -76,10 +76,20 @@ test("the top bar's Board panel button and the canvas menu both open the board t
   await page.getByRole("menuitem", { name: "Scenes…" }).click();
   await expect(boardTab(page)).toBeVisible();
   await expect(
-    boardTab(page).getByRole("button", { name: "Scene 1: Intro" }),
-    "it takes the focus as the sidebar did",
+    page.getByRole("application"),
+    "opened with the mouse, it leaves the keys on the board",
   ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(inspector(page)).toHaveCount(0);
 
+  // From the keyboard it takes the focus, on its first scene: the next key is the tab's.
+  await scenes.focus();
+  await page.keyboard.press("Enter");
+  await expect(boardTab(page).getByRole("button", { name: "Scene 1: Intro" })).toBeFocused();
+  // One step a press: to the board, and then the panel is shut.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("application")).toBeFocused();
+  await expect(boardTab(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(inspector(page)).toHaveCount(0);
 });
@@ -241,10 +251,75 @@ test.describe("phone 390×844", () => {
     await tools.getByRole("button", { name: "Draw", exact: true }).tap();
     await expect(boardTab(page), "it was over the drawing").toHaveCount(0);
 
+    // The eraser too, which has no look of its own: what it rubs out was under the panel.
+    await button.tap();
+    await tools.getByRole("button", { name: /^Eraser/ }).tap();
+    await expect(boardTab(page)).toHaveCount(0);
+
     await button.tap();
     await boardTab(page).getByRole("button", { name: "Scene 1: Intro" }).tap();
     await expect(boardTab(page), "and over the scene she asked to see").toHaveCount(0);
     await button.tap();
     await expect(boardTab(page)).toBeVisible();
   });
+
+  test("over the board panel there is one undo and one redo, the panel's own", async ({ page }) => {
+    await openBoard(page, "panel", { scene: SCENE });
+    await page.evaluate(() => window.__drawEngine!.select(["box"]));
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    await expect(strip).toBeVisible();
+    await page.getByRole("button", { name: "Board panel", exact: true }).tap();
+    await expect(boardTab(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
+    await expect(strip, "it lay over the panel's foot").toHaveCount(0);
+  });
+
+  test("rolled down, nothing of the panel shows round the row that stays", async ({ page }) => {
+    await openBoard(page, "panel", { scene: SCENE });
+    await page.getByRole("button", { name: "Board panel", exact: true }).tap();
+    await expect(boardTab(page)).toBeVisible();
+    const over = await inspector(page).evaluate((panel) => {
+      panel.scrollTop = 150;
+      const [box, row] = [panel, panel.querySelector(".tabs")!].map((each) =>
+        each!.getBoundingClientRect(),
+      );
+      const [left, right] = [box!.left + 6, box!.right - 6];
+      const middle = (row!.top + row!.bottom) / 2;
+      const at = [
+        [box!.left + 60, box!.top + 4],
+        [box!.left + 60, row!.bottom - 4],
+        [left, middle],
+        [right, middle],
+      ];
+      return {
+        rolled: panel.scrollTop > 60,
+        stays: row!.top - box!.top,
+        by: at.map(([x, y]) => document.elementFromPoint(x!, y!)?.closest(".tabs") !== null),
+        clear: getComputedStyle(panel.querySelector(".tabs")!).backgroundColor,
+      };
+    });
+    expect(over.rolled).toBe(true);
+    expect(over.stays, "to the panel's very edge").toBeLessThanOrEqual(1);
+    expect(over.by, "above it, under it and on both sides").toEqual([true, true, true, true]);
+    expect(over.clear, "and nothing shows through").toMatch(/^rgb\(/);
+  });
+});
+
+test("over something drawn by hand the tab says Drawing", async ({ page }) => {
+  await openBoard(page, "panel", {
+    scene: [
+      {
+        ...SCENE.at(-1)!,
+        id: "ink",
+        type: "freedraw",
+        frameId: null,
+        points: [
+          [0, 0],
+          [90, 60],
+        ],
+      },
+    ],
+  });
+  await page.evaluate(() => window.__drawEngine!.select(["ink"]));
+  await expect(inspector(page).getByRole("tab").first()).toHaveText("Drawing");
 });

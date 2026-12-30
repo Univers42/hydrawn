@@ -8,7 +8,9 @@ import {
   hotkeyLabel,
   isExtraTool,
   toolDef,
+  toolKeys,
 } from "./tools.ts";
+import { KEY_WORDS_EN, KEY_WORDS_FR } from "./keyWords.ts";
 
 describe("DRAW_TOOLS", () => {
   it("keeps the bar to the tools reached by reflex", () => {
@@ -68,8 +70,8 @@ describe("DRAW_TOOLS", () => {
     }
   });
 
-  it("gives every tool a unique hotkey", () => {
-    const hotkeys = ALL_TOOL_DEFS.map((entry) => entry.hotkey);
+  it("gives every tool keys of its own", () => {
+    const hotkeys = ALL_TOOL_DEFS.flatMap(toolKeys);
     expect(new Set(hotkeys).size).toBe(hotkeys.length);
   });
 
@@ -83,7 +85,24 @@ describe("DRAW_TOOLS", () => {
         toolForChord(entry.hotkey, entry.shift ?? false),
         `${entry.label} (${hotkeyLabel(entry)})`,
       ).toBe(entry.tool);
+      if (entry.letter) expect(toolForChord(entry.letter, false), entry.letter).toBe(entry.tool);
     }
+  });
+
+  it("prints letters on the bar, which every keyboard types", () => {
+    // The digits above them need Shift on a French keyboard. They work by their place, and
+    // the tip still names them.
+    expect(DRAW_TOOLS.map(hotkeyLabel)).toEqual("V H R D O A L P T E".split(" "));
+    const extra = Object.fromEntries(EXTRA_TOOLS.map((entry) => [entry.tool, hotkeyLabel(entry)]));
+    expect(extra).toMatchObject({ bucketfill: "B", frame: "F", image: "9" });
+  });
+
+  it("names both keys in the tip, in both languages", () => {
+    const rectangle = toolKeys(toolDef("rectangle")!);
+    expect(rectangle).toEqual(["R", "2"]);
+    expect(KEY_WORDS_EN.tip("Rectangle", rectangle)).toBe("Rectangle: R or 2");
+    expect(KEY_WORDS_FR.tip("Rectangle", rectangle)).toBe("Rectangle : R ou 2");
+    expect(KEY_WORDS_EN.tip("Pan", toolKeys(toolDef("hand")!))).toBe("Pan: H");
   });
 
   it("prints the modifier in the badge and keeps it out of the key", () => {
@@ -94,7 +113,7 @@ describe("DRAW_TOOLS", () => {
     expect(autoshape?.hotkey).toBe("X");
     expect(autoshape?.shift).toBe(true);
     expect(hotkeyLabel(autoshape!)).toBe("⇧X");
-    expect(hotkeyLabel(toolDef("rectangle")!)).toBe("2");
+    expect(hotkeyLabel(toolDef("frame")!)).toBe("F");
   });
 
   it("gives autoshape the shifted freedraw key, not an invented one", () => {

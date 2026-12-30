@@ -12,6 +12,7 @@
   import { clock } from "../video/script.ts";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
+  import { colorSaid } from "./colorWords.ts";
   import { CANVAS_BACKGROUNDS } from "./inspector.ts";
 
   /**
@@ -60,6 +61,7 @@
       type="button"
       class="go"
       class:quiet={offer.silent}
+      data-film="download"
       disabled={disabled || film.making !== null}
       onmousedown={hold}
       onclick={() => onMake(offer.format, offer.voiced, false)}
@@ -127,7 +129,7 @@
           class:own={paper === null}
           class:on={facts.paper === paper}
           aria-pressed={facts.paper === paper}
-          aria-label={paper === null ? words.paperOwn : words.paperNamed(index, paper)}
+          aria-label={paper === null ? words.paperOwn : words.paperNamed(index, colorSaid(paper))}
           title={paper === null ? words.paperOwn : paper}
           style:background={paper}
           onmousedown={hold}
@@ -174,6 +176,17 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
 
+  .paper:not(.own) {
+    forced-color-adjust: none;
+  }
+
+  @media (forced-colors: active) {
+    .paper.on {
+      outline: 3px solid Highlight;
+      outline-offset: 2px;
+    }
+  }
+
   .facts,
   .says,
   .hint {
@@ -202,9 +215,9 @@
     min-height: 34px;
     margin-bottom: 8px;
     padding: 4px 8px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--fill);
     border-radius: 6px;
-    background: var(--accent);
+    background: var(--fill);
     color: #fff;
     font: inherit;
     font-size: 12px;
@@ -241,7 +254,7 @@
 
   .go:focus-visible,
   .paper:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 </style>

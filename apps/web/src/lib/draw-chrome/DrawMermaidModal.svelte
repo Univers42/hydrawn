@@ -282,7 +282,7 @@
 
   .btn-primary {
     padding: 8px 16px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     border: none;
     border-radius: 8px;

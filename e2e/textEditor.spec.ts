@@ -481,7 +481,7 @@ test("a colour picked in the panel restyles the text being typed, which stays op
   await drawShape(board);
   const node = await openLabel(board);
   await page.keyboard.type("Red");
-  await page.getByRole("button", { name: "#e03131", exact: true }).first().click();
+  await page.getByRole("button", { name: "Red, shade 5", exact: true }).first().click();
 
   await expect(node).toBeFocused();
   await expect(node).toHaveCSS("color", "rgb(224, 49, 49)");

@@ -6,7 +6,6 @@
   import { INK_SHOWN } from "./ink.ts";
   import {
     COLOR_HOTKEYS,
-    COLOR_LABELS,
     ELEMENT_PALETTE,
     colorNameAndShade,
     defaultShade,
@@ -18,6 +17,8 @@
     type ColorKind,
     type PickerSection,
   } from "./colors.ts";
+  import { readableOn } from "../board/contrast.ts";
+  import { COLOR_WORDS, colorSaid } from "./colorWords.ts";
 
   /**
    * A colour row: five top picks, a divider, and the current colour, which opens
@@ -219,7 +220,8 @@
           class="dot"
           class:transparent={isTransparent(color)}
           class:on={value === color}
-          aria-label={color}
+          aria-label={colorSaid(color)}
+          title={isTransparent(color) ? colorSaid(color) : color}
           aria-pressed={value === color}
           style:background={isTransparent(color) ? undefined : shown(color)}
           onmousedown={holdFocus}
@@ -270,6 +272,7 @@
             aria-label={`${color} — ${index + 1}`}
             title={color}
             style:background={shown(color)}
+            style:color={readableOn(shown(color))}
             onmousedown={holdFocus}
             onclick={() => pick(color, "custom")}><span class="hotkey">{index + 1}</span></button
           >
@@ -287,9 +290,10 @@
           hidden={hideTransparent && isTransparent(color)}
           class:transparent={isTransparent(color)}
           class:active={current?.name === name}
-          aria-label={`${COLOR_LABELS[name]} — ${COLOR_HOTKEYS[index]}`}
-          title={`${COLOR_LABELS[name]}${color.startsWith("#") ? ` ${color}` : ""} — ${COLOR_HOTKEYS[index]}`}
+          aria-label={`${COLOR_WORDS.names[name]} — ${COLOR_HOTKEYS[index]}`}
+          title={`${COLOR_WORDS.names[name]}${color.startsWith("#") ? ` ${color}` : ""} — ${COLOR_HOTKEYS[index]}`}
           style:background={isTransparent(color) ? undefined : shown(color)}
+          style:color={readableOn(shown(color))}
           onmousedown={holdFocus}
           onclick={() => pick(color, "baseColors")}
           ><span class="hotkey">{COLOR_HOTKEYS[index]}</span></button
@@ -306,9 +310,10 @@
             type="button"
             class="cell"
             class:active={index === current.shade}
-            aria-label="Shade"
+            aria-label={colorSaid(color)}
             title={`${current.name} - ${index + 1}`}
             style:background={shown(color)}
+            style:color={readableOn(shown(color))}
             onmousedown={holdFocus}
             onclick={() => pick(color, "shades")}><span class="hotkey">⇧{index + 1}</span></button
           >
@@ -392,6 +397,31 @@
       0 0 0 3px var(--accent);
   }
 
+  /* Outside the purple of the chosen one: which it is, and where the keys are, are two rings. */
+  .dot.on:focus-visible,
+  .cell.active:focus-visible {
+    outline-offset: 4px;
+  }
+
+  .dot,
+  .cell {
+    forced-color-adjust: none;
+  }
+
+  /* A forced palette takes every shadow away, and the ring of the chosen one with it. */
+  @media (forced-colors: active) {
+    .dot.on,
+    .cell.active {
+      outline: 3px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .dot:focus-visible,
+    .cell:focus-visible {
+      outline: 3px double CanvasText;
+    }
+  }
+
   .transparent {
     background: repeating-conic-gradient(#c0c0c0 0% 25%, #fff 0% 50%) 50% / 8px 8px;
   }
@@ -470,10 +500,9 @@
     position: absolute;
     right: 2px;
     bottom: 1px;
-    font-size: 9px;
+    font-size: 11px;
     line-height: 1;
-    color: #1e1e1e;
-    opacity: 0.6;
+    color: inherit;
   }
 
   .none {
@@ -492,8 +521,13 @@
     background: var(--surface);
   }
 
+  .hex:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
   .hex.error {
-    border-color: #e03131;
+    border-color: var(--danger);
   }
 
   .hex span {
@@ -531,6 +565,6 @@
   .message {
     margin-top: 4px;
     font-size: 11px;
-    color: #e03131;
+    color: var(--danger);
   }
 </style>

@@ -154,3 +154,36 @@ export class Pointing {
     this.showing = false;
   }
 }
+
+/** The row whose choice was just taken with the mouse: what goes on in it. */
+let picked: ((event: KeyboardEvent) => void) | null = null;
+
+const bareArrow = (event: KeyboardEvent): boolean =>
+  event.key.startsWith("Arrow") &&
+  !(event.ctrlKey || event.metaKey || event.altKey || event.shiftKey);
+
+function forgetPick(event: Event): void {
+  if (event instanceof KeyboardEvent && bareArrow(event)) return;
+  picked = null;
+  window.removeEventListener("pointerdown", forgetPick, true);
+  window.removeEventListener("keydown", forgetPick, true);
+}
+
+/**
+ * A choice was taken with the mouse: **the arrows that follow go on in its row**, as they
+ * do in every radio group, though the keys are the board's again. They moved the drawing,
+ * which nobody comparing two choices meant. Until the next press of the mouse or of any
+ * other key: then an arrow moves the drawing.
+ */
+export function pickedByMouse(goOn: (event: KeyboardEvent) => void): void {
+  picked = goOn;
+  window.addEventListener("pointerdown", forgetPick, true);
+  window.addEventListener("keydown", forgetPick, true);
+}
+
+/** Whether an arrow pressed on the board went on in the row just picked in. */
+export function arrowGoesOn(event: KeyboardEvent): boolean {
+  if (picked === null || !bareArrow(event)) return false;
+  picked(event);
+  return event.defaultPrevented;
+}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { paletteGroups, type Command } from "./commandPalette.ts";
+  import { whyNothing } from "./paletteGhost.ts";
   import { takeFocus } from "./focusHandback.ts";
   import { rootOf } from "./shadowRoot.ts";
 
@@ -30,6 +31,8 @@
   const groups = $derived(paletteGroups(commands, query, recentId));
   const flat = $derived(groups.flatMap((group) => group.commands));
   const active = $derived(flat[activeIndex]);
+  /** What to do first for the command that is not there, or that there is none. */
+  const why = $derived(whyNothing(commands, query));
 
   onMount(() => {
     // A real widget, not a click target: whatever had focus — the board, most often —
@@ -48,12 +51,26 @@
     const command = flat[activeIndex];
     if (!command) return;
     command.run();
-    // Running a command is what makes it recent. Hovering one (`onmouseenter`, below) and
+    // Running a command is what makes it recent. Hovering one (`pointAt`, below) and
     // arrowing onto one move the highlight and nothing else, which is the oracle's own
     // split: `executeCommand` fills the memory after `perform`
     // (`CommandPalette.tsx@1118751f:665`), while the highlight never reaches it (`:933`).
     onRun?.(command.id);
     onClose();
+  }
+
+  /** Where the mouse was last seen over the list. */
+  let mouse: { x: number; y: number } | null = null;
+
+  /**
+   * The mouse points at a command by moving, and not by being there: the list is drawn
+   * anew under it at every letter, and the browser then says it has come upon whatever row
+   * is there. Enter took that row, in place of the first.
+   */
+  function pointAt(event: PointerEvent, index: number): void {
+    const moved = mouse !== null && (mouse.x !== event.clientX || mouse.y !== event.clientY);
+    mouse = { x: event.clientX, y: event.clientY };
+    if (moved) activeIndex = index;
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -114,7 +131,7 @@
               aria-selected={index === activeIndex}
               class="palette-item"
               class:active={index === activeIndex}
-              onmouseenter={() => (activeIndex = index)}
+              onpointermove={(event) => pointAt(event, index)}
               onclick={() => {
                 activeIndex = index;
                 runActive();
@@ -128,10 +145,9 @@
           {/each}
         </div>
       {/each}
-      {#if flat.length === 0}
-        <div class="palette-empty">No matching commands</div>
-      {/if}
     </div>
+    <!-- Outside the list, which may have commands in it all the same; said as it changes. -->
+    <div class="palette-why" class:below={flat.length > 0} role="status">{why ?? ""}</div>
   </div>
 </div>
 
@@ -181,7 +197,7 @@
     padding: 0.5rem 0.625rem 0.25rem;
     font-size: 0.6875rem;
     font-weight: 700;
-    color: var(--accent);
+    color: var(--accent-text);
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
@@ -217,16 +233,26 @@
 
   .palette-item__shortcut {
     margin-inline-start: auto;
-    opacity: 0.5;
+    color: var(--muted);
     font-size: 0.75rem;
     white-space: nowrap;
     font-family: inherit;
   }
 
-  .palette-empty {
+  .palette-why {
     padding: 0.75rem;
     font-size: 0.8125rem;
     color: var(--muted);
     text-align: center;
+  }
+
+  .palette-why.below {
+    border-top: 1px solid var(--line);
+  }
+
+  /* Always on the page, so that what comes into it is said. */
+  .palette-why:empty {
+    padding: 0;
+    border: none;
   }
 </style>

@@ -155,13 +155,13 @@
   }
 
   input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
     background: var(--surface);
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
@@ -186,6 +186,7 @@
     border: none;
     border-radius: 50%;
     background: var(--swatch);
+    forced-color-adjust: none;
     transition: transform var(--transition);
   }
 

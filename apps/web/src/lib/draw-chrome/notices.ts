@@ -1,4 +1,6 @@
 import type { DrawNotice } from "@osionos/draw-engine/types";
+import { ERASER_WORDS_EN, ERASER_WORDS_FR } from "./eraserWords.ts";
+import { wordsFor } from "./wordsFor.ts";
 
 /**
  * The words for the things the motor reports.
@@ -15,7 +17,8 @@ import type { DrawNotice } from "@osionos/draw-engine/types";
  * `fr-FR.json` at 1118751f (`bucketfill.noRegion`, `bucketfill.tooComplex`), so that
  * someone moving between the two reads the same sentence for the same situation. The rest
  * are ours: its bucket closes no gap wider than 6 units and has nothing to say about one,
- * and nothing there is held by one person at a time (`docs/reference/bucket.md`).
+ * and nothing there is held by one person at a time (`docs/reference/bucket.md`), and its
+ * eraser takes everything whole (`docs/reference/eraser.md`).
  */
 export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
   en: {
@@ -24,6 +27,7 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-closed-a-gap": "Closed a gap to fill here. Undo if that is not what you meant.",
     "fill-region-open": "This area is open. Close the gap.",
     "fill-held": "Someone else is working on this. Fill it once they let go.",
+    "erase-takes-no-part": `This cannot be rubbed out in part. Choose “${ERASER_WORDS_EN.kinds.object.name}” in the eraser's menu.`,
   },
   fr: {
     "fill-region-not-closed": "Impossible de trouver une région à remplir ici.",
@@ -31,11 +35,12 @@ export const NOTICE_WORDS: Record<"en" | "fr", Record<DrawNotice, string>> = {
     "fill-closed-a-gap": "Un écart a été fermé pour remplir ici. Annulez si ce n'est pas voulu.",
     "fill-region-open": "Cette zone est ouverte. Fermez l'écart.",
     "fill-held": "Quelqu'un travaille dessus. Remplissez quand la place est libre.",
+    "erase-takes-no-part": `Cela ne s'efface pas par bouts. Choisissez « ${ERASER_WORDS_FR.kinds.object.name} » dans le menu de la gomme.`,
   },
 };
 
-/** The words shown: the English, until there is a switch. */
-export const NOTICE_TEXT: Record<DrawNotice, string> = NOTICE_WORDS.en;
+/** The words shown. */
+export const NOTICE_TEXT: Record<DrawNotice, string> = wordsFor(NOTICE_WORDS.en, NOTICE_WORDS.fr);
 
 /**
  * What a click on something another person holds says, instead of doing nothing: whose

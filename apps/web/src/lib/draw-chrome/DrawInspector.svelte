@@ -30,7 +30,13 @@
   import type { RecordingFormat } from "../recording/recorder.ts";
   import type { RecordingState } from "../recording/session.ts";
   import type { DownloadHost } from "../export/filmChoice.ts";
-  import { nextTab, type BoardRoll, type PanelSectionId, type PanelTab } from "./panelTabs.ts";
+  import {
+    DRAWING,
+    nextTab,
+    type BoardRoll,
+    type PanelSectionId,
+    type PanelTab,
+  } from "./panelTabs.ts";
   import type { Slide } from "./presentation.ts";
   import { takeFocus } from "./focusHandback.ts";
   import { rootOf } from "./shadowRoot.ts";
@@ -332,10 +338,15 @@
     return handBack;
   }
 
+  /**
+   * Escape in a text of the board tab — the chat, the name of a look: the keys go back to
+   * the board, and the tab stays. Anywhere else in it the surface has read the key first
+   * (`escapeOrder.ts`), and that is what shuts it, last of all.
+   */
   function onBoardKeydown(event: KeyboardEvent): void {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    onCloseBoard();
+    giveKeysBack(rootOf(tabRow));
   }
 
   const steps = $derived(stepsOnOffer(stepSections));
@@ -375,6 +386,8 @@
     if (summary.count > 1) return `${summary.count} selected`;
     const kind = summary.count === 1 ? summary.kinds[0] : undefined;
     if (!kind) return "Style";
+    // What the pencil makes is "freedraw" in the file, and nowhere a person looks.
+    if (kind === "freedraw") return DRAWING;
     return kind.charAt(0).toUpperCase() + kind.slice(1);
   });
 
@@ -542,6 +555,7 @@
           onNote={onSceneNote}
           onVisit={onVisitStop}
           {onNewVideo}
+          onHistory={(step) => run((e) => (step === "undo" ? e.undo() : e.redo()))}
         />
       </PanelSection>
       <PanelSection
@@ -1250,7 +1264,7 @@
 
   /* What is brought into sight stops under the row that stays. */
   .panel:has(> .tabs.finger) {
-    scroll-padding-top: 48px;
+    scroll-padding-top: 66px;
   }
 
   .tabs {
@@ -1305,12 +1319,28 @@
     height: 36px;
   }
 
-  /* And there however far the panel is rolled: the strip that has them is under it. */
+  /*
+    And there however far the panel is rolled: the strip that has them is under it. Out to
+    the panel's edges, over its padding, with the panel's own colour behind the row: what is
+    rolled away goes by neither above it nor beside it.
+  */
   .tabs.finger {
     position: sticky;
-    /* To the panel's edge, over its padding: nothing goes by above it. */
     top: -14px;
     z-index: 1;
+    margin: -14px -14px 0;
+    padding: 16px 16px 14px;
+    border-radius: 0;
+    background: var(--surface);
+  }
+
+  .tabs.finger::before {
+    content: "";
+    position: absolute;
+    inset: 14px 14px 12px;
+    z-index: -1;
+    border-radius: 8px;
+    background: var(--bg);
   }
 
   .tabs.finger .close {
@@ -1326,8 +1356,8 @@
 
   .tabs button:focus-visible,
   .board:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .board {
@@ -1396,13 +1426,13 @@
 
   .cels button:focus-visible,
   .check input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .play-here:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .arrowheads {
@@ -1454,7 +1484,7 @@
   }
 
   .heads button.on {
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
   }
 
@@ -1471,8 +1501,9 @@
   }
 
   .polygon-toggle.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   /* The start head points the other way, so the same glyph is mirrored rather than
@@ -1540,7 +1571,7 @@
 
   .preset-chip--add {
     font-weight: 700;
-    color: var(--accent);
+    color: var(--accent-text);
     justify-content: center;
     width: 26px;
     padding: 0;

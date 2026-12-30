@@ -677,8 +677,8 @@
   }
 
   .btn-primary {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--fill);
+    border-color: var(--fill);
     color: #fff;
   }
 

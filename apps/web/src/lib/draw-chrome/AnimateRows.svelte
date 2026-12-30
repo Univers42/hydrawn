@@ -178,6 +178,9 @@
 
   const PRESET_GROUPS = presetGroups();
 
+  /** M goes to the two rows (`filmKeys.ts`). Not printed where there is a finger. */
+  const keyHint = $derived(simple ? undefined : "M");
+
   const note = $derived(sceneNote(enter.scene));
   const limbs = $derived(limbNote(enter.motions, several));
   const playable = $derived(sceneToPlay(enter.scene));
@@ -521,20 +524,57 @@
     writeAct(index, { turn: Number(value) });
   }
 
-  function addAct(): void {
-    run((e) => {
-      const index = e.addAct();
-      if (index !== null) openAct = index;
-    });
+  /**
+   * Runs `act`, a button's, and then says where the focus goes — when the button had it.
+   * Nothing goes away under the focus: from the keyboard, the next key is pressed where
+   * the last one was. Pressed with the mouse, these buttons never take it.
+   */
+  async function fromTheKeys(act: () => void, next: () => HTMLElement | null): Promise<void> {
+    const held = rows?.contains(rootOf(rows).activeElement) === true;
+    act();
+    await tick();
+    if (held) next()?.focus();
   }
 
+  const inRows = (selector: string): HTMLElement | null =>
+    rows?.querySelector<HTMLElement>(selector) ?? null;
+
+  /** To the first field of the act that was added. */
+  function addAct(): void {
+    void fromTheKeys(
+      () =>
+        run((e) => {
+          const index = e.addAct();
+          if (index !== null) openAct = index;
+        }),
+      () => inRows(`[data-act="${openAct}"] [data-field="at"]`),
+    );
+  }
+
+  /** To the act that is now where it was, the last one when it was the last, or "+ Add". */
   function removeAct(index: number): void {
-    run((e) => {
-      e.removeAct(index);
-      onPreviewAct(null);
-    });
-    if (openAct === index) openAct = null;
-    else if (openAct !== null && openAct > index) openAct -= 1;
+    void fromTheKeys(
+      () => {
+        run((e) => {
+          e.removeAct(index);
+          onPreviewAct(null);
+        });
+        if (openAct === index) openAct = null;
+        else if (openAct !== null && openAct > index) openAct -= 1;
+      },
+      () =>
+        inRows(`[data-act="${index}"] .head`) ??
+        inRows(`[data-act="${index - 1}"] .head`) ??
+        inRows('[data-keys="add-act"]'),
+    );
+  }
+
+  /** What the joint's buttons lead to is the one that is always there. */
+  function unjoin(action: (engine: DrawEngine) => void): void {
+    void fromTheKeys(
+      () => run(action),
+      () => inRows('[data-keys="joint"]'),
+    );
   }
 
   const within = (range: Readonly<NumberRange>) => ({
@@ -581,7 +621,7 @@
   {/if}
 
   {@render line("enter", enter.kind === null)}
-  <InspectorRow label={WORDS.enter.label}>
+  <InspectorRow label={WORDS.enter.label} {keyHint}>
     {@render ways(enterWay)}
   </InspectorRow>
   {#if enter.kind === "pieces"}
@@ -662,6 +702,7 @@
         <button
           type="button"
           class="plain"
+          data-keys="joint"
           aria-pressed={samePick(picking, { kind: "joint" })}
           onmousedown={hold}
           onclick={() => onPick({ kind: "joint" })}
@@ -676,6 +717,7 @@
           <button
             type="button"
             class="plain"
+            data-keys="joint"
             aria-pressed={samePick(picking, { kind: "joint" })}
             onmousedown={hold}
             onclick={() => onPick({ kind: "joint" })}
@@ -687,7 +729,7 @@
             class="plain"
             aria-label={WORDS.joint.removeAria}
             onmousedown={hold}
-            onclick={() => run((e) => e.clearJoint())}
+            onclick={() => unjoin((e) => e.clearJoint())}
           >
             {WORDS.joint.remove}
           </button>
@@ -705,7 +747,7 @@
               type="button"
               class="plain"
               onmousedown={hold}
-              onclick={() => run((e) => e.unpin())}
+              onclick={() => unjoin((e) => e.unpin())}
             >
               {WORDS.joint.detach}
             </button>
@@ -753,7 +795,7 @@
   {#if motions === null}
     {@const names = motionRowNames(0)}
     <div class="motion" role="group" aria-label={names.group}>
-      <InspectorRow label={names.kinds}>
+      <InspectorRow label={names.kinds} {keyHint}>
         {@render ways(
           kindsWay(names.kinds, null, motionChoice(enter), MOTION_KIND_OPTIONS, (e, v) =>
             e.setMotion(v === "still" ? null : (v as MotionKind)),
@@ -804,7 +846,7 @@
     {@const first = motions[0]}
     {@const names = motionRowNames(0)}
     <div class="motion" role="group" aria-label={names.group}>
-      <InspectorRow label={names.kinds}>
+      <InspectorRow label={names.kinds} {keyHint}>
         {@render ways(
           kindsWay(names.kinds, 0, first?.kind ?? "still", MOTION_KIND_OPTIONS, (e, v) =>
             writeFirst(e, v as MotionChoice),
@@ -831,7 +873,11 @@
           class="plain"
           aria-label={WORDS.motion.removeNamed(names.kinds)}
           onmousedown={hold}
-          onclick={() => moves((e) => e.setMotionAt(row.index, null))}
+          onclick={() =>
+            void fromTheKeys(
+              () => moves((e) => e.setMotionAt(row.index, null)),
+              () => inRows(`[data-row="move-${row.index - 1}"] [tabindex="0"]`),
+            )}
         >
           {WORDS.motion.remove}
         </button>
@@ -852,12 +898,31 @@
             }),
           )}
         </InspectorRow>
-        <button type="button" class="plain" onmousedown={hold} onclick={() => (adding = false)}>
+        <button
+          type="button"
+          class="plain"
+          onmousedown={hold}
+          onclick={() =>
+            void fromTheKeys(
+              () => (adding = false),
+              () => inRows('[data-keys="also"]'),
+            )}
+        >
           {WORDS.motion.notAfterAll}
         </button>
       </div>
     {:else if mayAdd}
-      <button type="button" class="plain wide" onmousedown={hold} onclick={() => (adding = true)}>
+      <button
+        type="button"
+        class="plain wide"
+        onmousedown={hold}
+        data-keys="also"
+        onclick={() =>
+          void fromTheKeys(
+            () => (adding = true),
+            () => inRows(`[data-row="move-${motions?.length ?? 0}"] [tabindex="0"]`),
+          )}
+      >
         {WORDS.motion.also}
       </button>
     {/if}
@@ -885,7 +950,13 @@
       {#if acts === "mixed"}
         <p class="says">{WORDS.acts.mixed}</p>
         <div class="pair">
-          <button type="button" class="plain" onmousedown={hold} onclick={addAct}>
+          <button
+            type="button"
+            class="plain"
+            onmousedown={hold}
+            data-keys="add-act"
+            onclick={addAct}
+          >
             {WORDS.acts.add}
           </button>
           <button
@@ -893,7 +964,11 @@
             class="plain"
             aria-label={WORDS.acts.removeAllAria}
             onmousedown={hold}
-            onclick={() => run((e) => e.clearActs())}
+            onclick={() =>
+              void fromTheKeys(
+                () => run((e) => e.clearActs()),
+                () => inRows('[data-keys="add-act"]'),
+              )}
           >
             {WORDS.acts.removeAll}
           </button>
@@ -1133,6 +1208,7 @@
           disabled={!canAddAct(acts)}
           aria-describedby={canAddAct(acts) ? undefined : "animate-acts-full"}
           onmousedown={hold}
+          data-keys="add-act"
           onclick={addAct}
         >
           {WORDS.acts.add}
@@ -1406,7 +1482,7 @@
   .plain[aria-pressed="true"] {
     border-color: var(--accent);
     background: var(--accent-subtle);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .play {
@@ -1611,8 +1687,8 @@
   .check input:focus-visible,
   .field input:focus-visible,
   input[type="range"]:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* The panel itself moves nothing for someone who asked for less of it. */

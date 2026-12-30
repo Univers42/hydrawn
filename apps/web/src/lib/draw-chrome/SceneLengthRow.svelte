@@ -78,8 +78,8 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* Reduced motion: nothing of this row eases, as nothing of the panel's does. */

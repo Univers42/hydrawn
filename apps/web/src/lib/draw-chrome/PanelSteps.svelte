@@ -98,13 +98,13 @@
   }
 
   button.on {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--fill);
+    background: var(--fill);
     color: #fff;
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 

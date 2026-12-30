@@ -311,7 +311,7 @@ test("in a shadow root, the eraser's menu takes the press, the hold and the keys
   await page.waitForFunction(() => "__fixtureReady" in window);
   await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
   await expect(page.getByRole("application")).toBeVisible();
-  const eraser = page.getByRole("button", { name: "Eraser (0)" });
+  const eraser = page.getByRole("button", { name: "Eraser (E)" });
   const menu = page.getByRole("menu", { name: "Eraser" });
 
   await eraser.click();

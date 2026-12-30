@@ -176,6 +176,27 @@ test.describe("tool shortcuts", () => {
     expect(await activeTool(page)).toBe("rectangle");
   });
 
+  test("a digit is a tool by its place, whatever the keyboard types there", async ({ page }) => {
+    // What a browser says of a French keyboard, made by hand: Playwright's is American.
+    await focusBoard(await openBoard(page));
+    const press = (key: string, code: string) =>
+      page.evaluate(
+        (said) =>
+          document
+            .querySelector('[role="application"]')!
+            .dispatchEvent(
+              new KeyboardEvent("keydown", { ...said, bubbles: true, cancelable: true }),
+            ),
+        { key, code },
+      );
+    await press("é", "Digit2");
+    expect(await activeTool(page)).toBe("rectangle");
+    await press("(", "Digit5");
+    expect(await activeTool(page)).toBe("arrow");
+    await press("à", "Digit0");
+    expect(await activeTool(page)).toBe("eraser");
+  });
+
   test("the toolbar badge prints the key that actually works", async ({ page }) => {
     // A badge advertising a key the engine ignores is worse than no badge: it is where
     // someone goes to *learn* the shortcut. Autoshape printed `G` for exactly as long as

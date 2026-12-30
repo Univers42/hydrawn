@@ -286,7 +286,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--fill);
     color: #fff;
     font-size: 12px;
   }
@@ -301,7 +301,7 @@
   .link,
   .agents a {
     font-size: 13px;
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .said {
@@ -438,7 +438,7 @@
 
   .btn-primary {
     padding: 8px 16px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     border: none;
     border-radius: 8px;
@@ -457,7 +457,7 @@
   summary:focus-visible,
   a:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 </style>

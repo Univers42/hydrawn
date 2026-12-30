@@ -89,7 +89,7 @@
     margin: 0;
     padding: 0 2px;
     border: 0;
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     background: var(--surface);
     border-radius: 2px;
     font-family: inherit;

@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { escapeStep, type EscapeState } from "./escapeOrder.ts";
+
+const NOTHING: EscapeState = {
+  overlay: false,
+  show: false,
+  message: false,
+  home: false,
+  selection: false,
+  panel: false,
+};
+
+describe("escapeStep", () => {
+  it("leaves one thing a press, the nearest first, until nothing is left", () => {
+    const state: EscapeState = {
+      overlay: true,
+      show: true,
+      message: true,
+      home: true,
+      selection: true,
+      panel: true,
+    };
+    const left: string[] = [];
+    for (let step = escapeStep(state); step !== null; step = escapeStep(state)) {
+      left.push(step);
+      state[step] = false;
+    }
+    expect(left).toEqual(["overlay", "show", "message", "home", "selection", "panel"]);
+  });
+
+  it("goes to the board before it lets the selection go", () => {
+    expect(escapeStep({ ...NOTHING, home: true, selection: true })).toBe("home");
+  });
+
+  it("shuts the panel only when nothing is selected", () => {
+    expect(escapeStep({ ...NOTHING, selection: true, panel: true })).toBe("selection");
+    expect(escapeStep({ ...NOTHING, panel: true })).toBe("panel");
+    expect(escapeStep(NOTHING)).toBeNull();
+  });
+});

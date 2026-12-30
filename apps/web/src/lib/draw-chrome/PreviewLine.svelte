@@ -6,7 +6,8 @@
   /**
    * The line over the Animate choices: how to see one, what is being tried, or what was
    * kept with its Undo. **Two lines high whatever it says**, so that the choices under the
-   * pointer never move while they are being compared. What it says is `previewLine.ts`'s.
+   * pointer never move while they are being compared — three where a finger may have two
+   * buttons to choose from, side by side under the words. What it says is `previewLine.ts`'s.
    */
   let {
     group,
@@ -50,6 +51,7 @@
 <div
   class="line"
   class:simple
+  class:tall={simple && lessMotion}
   data-preview-line={group}
   onpointerenter={(event) => {
     if (event.pointerType === "mouse") onOver(true);
@@ -112,7 +114,7 @@
     height: 16px;
     padding: 0 2px;
     border-radius: 4px;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: inherit;
     font-weight: 600;
     line-height: inherit;
@@ -121,14 +123,29 @@
     text-underline-offset: 2px;
   }
 
-  .simple button {
-    height: 20px;
+  /* What a finger has to hit, and never the one beside it. */
+  .simple .acts {
+    flex-direction: row;
+    gap: 8px;
   }
 
-  /* Alone, a button is as tall as the line: what a finger has to hit. */
-  .simple button:only-child {
+  .simple button {
     height: 40px;
     padding: 0 8px;
+  }
+
+  /* With less motion asked for there may be both: they have a line of their own. */
+  .line.tall {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 4px;
+    height: 84px;
+  }
+
+  .tall .acts {
+    align-items: center;
+    margin-left: -8px;
   }
 
   button:hover {
@@ -136,7 +153,7 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 </style>

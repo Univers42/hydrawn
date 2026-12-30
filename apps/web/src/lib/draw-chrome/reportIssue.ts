@@ -7,7 +7,7 @@
  * It is given nothing about the page on purpose: a live board's address carries its key
  * after `#room=`, and an issue is public.
  */
-import { describeBuild, type BuildStamp } from "../build.ts";
+import { BUILD, describeBuild, type BuildStamp } from "../build.ts";
 
 const NEW_ISSUE = "https://github.com/Univers42/hydrawn/issues/new";
 
@@ -27,4 +27,18 @@ export function reportIssueUrl({ build, userAgent, screen }: ReportContext): str
     ].join("\n"),
   });
   return `${NEW_ISSUE}?${params.toString()}`;
+}
+
+/** The same for this page, as it is when it is asked: the window may have been resized. */
+export function reportFromHere(): string {
+  const page = typeof window !== "undefined";
+  return reportIssueUrl({
+    build: BUILD,
+    userAgent: page ? navigator.userAgent : "",
+    screen: {
+      width: page ? window.innerWidth : 0,
+      height: page ? window.innerHeight : 0,
+      pixelRatio: page ? window.devicePixelRatio : 1,
+    },
+  });
 }

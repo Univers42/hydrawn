@@ -168,7 +168,7 @@
   }
 
   input[aria-invalid="true"] {
-    border-color: #e03131;
+    border-color: var(--danger);
   }
 
   .hint,
@@ -181,7 +181,7 @@
   }
 
   .error-msg {
-    color: #e03131;
+    color: var(--danger);
   }
 
   /* The resolved URL is often long, and wrapping it is better than a scrollbar in a
@@ -208,8 +208,8 @@
   }
 
   .btn-primary {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--fill);
+    border-color: var(--fill);
     color: #fff;
   }
 

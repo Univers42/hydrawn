@@ -26,6 +26,7 @@ describe("menuShortcuts", () => {
       export: "⌘⇧E",
       present: "⌘⌥P",
       help: "?",
+      find: "⌘/",
       snap: "⌥S",
     });
     expect(menuShortcuts("phone", true)).toEqual({});
@@ -37,6 +38,7 @@ describe("menuShortcuts", () => {
     expect(MENU_SHORTCUTS.export).toBe("Ctrl+Shift+E");
     expect(MENU_SHORTCUTS.present).toBe("Ctrl+Alt+P");
     expect(MENU_SHORTCUTS.help).toBe("?");
+    expect(MENU_SHORTCUTS.find).toBe("Ctrl+/");
     expect(MENU_SHORTCUTS.snap).toBe("Alt+S");
   });
 });

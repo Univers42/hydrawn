@@ -25,8 +25,10 @@ import {
   VERTICAL_ALIGNS,
 } from "./inspector.ts";
 import { ERASER_KEYWORDS, ERASER_TOOL_KEYWORDS, ERASER_WORDS } from "./eraserWords.ts";
+import { ALSO } from "./findWords.ts";
 import { FONT_CHOICES } from "./fonts.ts";
 import { AI_LABEL, SCENES_LABEL, vectorizeAction, type MenuElementInfo } from "./menu.ts";
+import { moreCommands, type PaletteMore } from "./paletteMore.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
@@ -42,19 +44,29 @@ export interface Command {
   run: () => void;
 }
 
+/** `Télécharger` and `telecharger` are one word. */
+const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** The longest word whose letters may be scattered through a name: "zin" for "Zoom in". */
+const SCATTERED = 3;
+
 /**
  * How well `query` matches `text`, or `null` for no match at all. A substring always beats
  * a mere subsequence, and an earlier substring beats a later one — the two properties an
  * incremental filter needs to keep the obvious answer on top without pulling in a fuzzy-
  * matching dependency for what a few lines do.
+ *
+ * Letters scattered through a name are a match for a word of three or fewer only: "film"
+ * is in "Zoom to **fi**t a**l**l ele**m**ents", and that is nobody's film.
  */
 export function matchScore(query: string, text: string): number | null {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (q === "") return 0;
-  const t = text.toLowerCase();
+  const t = fold(text);
 
   const index = t.indexOf(q);
   if (index !== -1) return 10_000 - index;
+  if (q.length > SCATTERED) return null;
 
   // Subsequence fallback: every character of `q` appears in `t`, in order, not
   // necessarily touching. Consecutive runs score higher than scattered ones.
@@ -71,15 +83,49 @@ export function matchScore(query: string, text: string): number | null {
   return score;
 }
 
-/** The best score `query` gets across a command's label, category and keywords. */
+/**
+ * How a command was found, the best first: its name or one of its words typed whole, the
+ * beginning of a word of either, somewhere inside its name, every word typed but not in a
+ * row, its group's heading, scattered letters. Inside a word nobody sees is no match:
+ * "enter" is in "présenter".
+ */
+const FOUND = { whole: 7, begins: 5, inside: 3, everyWord: 2, group: 1, scattered: 0 } as const;
+const STEP = 100_000;
+
+/** The best score `query` gets in a command's name, its words and its group's. */
 function bestScore(command: Command, query: string): number | null {
-  const haystacks = [command.label, command.category, ...(command.keywords ?? [])];
+  const q = fold(query.trim());
+  const also = command.keywords ?? [];
   let best: number | null = null;
-  for (const text of haystacks) {
+  const found = (how: number, score = 0): void => {
+    const total = how * STEP + score;
+    if (best === null || total > best) best = total;
+  };
+  for (const [at, text] of [command.label, ...also].entries()) {
     const score = matchScore(query, text);
-    if (score !== null && (best === null || score > best)) best = score;
+    if (score === null) continue;
+    const t = fold(text);
+    // The name before the words nobody sees, found alike.
+    const shown = at === 0 ? 1 : 0;
+    if (t.replace(/…$/, "") === q) found(FOUND.whole + shown, score);
+    else if (` ${t.replace(/[^\p{L}\p{N}]/gu, " ")}`.includes(` ${q}`)) {
+      found(FOUND.begins + shown, score);
+    } else if (at === 0) found(t.includes(q) ? FOUND.inside : FOUND.scattered, score);
   }
+  const everything = fold([command.label, ...also].join(" "));
+  const words = q.split(/\s+/);
+  if (words.length > 1 && words.every((word) => everything.includes(word))) found(FOUND.everyWord);
+  if (fold(command.category).includes(q)) found(FOUND.group);
   return best;
+}
+
+/** The query is the command's name or one of its words, typed whole. */
+export const matchedWhole = (command: Command, query: string): boolean =>
+  (bestScore(command, query) ?? 0) >= FOUND.whole * STEP;
+
+/** The list for a phone, which prints no keys: there are none to press (`menuShortcuts`). */
+export function withoutKeys(commands: readonly Command[]): Command[] {
+  return commands.map(({ shortcut: _, ...command }) => command);
 }
 
 /** Every command the query matches, best match first. Everything, in order, for `""`. */
@@ -221,6 +267,8 @@ export interface PaletteHost {
   /** Opens the Vectorize dialog on the image the context menu names — the same row, the
    *  same id (`menu.ts` › `vectorizeAction`). */
   vectorize: (id: string) => void;
+  /** The film, the ways to animate, the panel's rows and the rest of the main menu. */
+  more: PaletteMore;
 }
 
 type Offer = Omit<Command, "category"> & { when?: boolean };
@@ -769,5 +817,9 @@ export function buildCommands(host: PaletteHost): Command[] {
     });
   }
 
-  return commands;
+  commands.push(...moreCommands(host.more));
+  return commands.map((command) => {
+    const also = ALSO[command.id];
+    return also ? { ...command, keywords: [...(command.keywords ?? []), ...also] } : command;
+  });
 }

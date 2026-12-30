@@ -169,7 +169,7 @@ test("one board gives a landscape and a vertical file, a line as wide against it
   const scene = colourFilm([{ holdMs: 200, holds: [line] }]).filter(({ id }) => id !== "sheet-0");
   await openBoard(page, "film", { scene });
   await openDownload(page);
-  await boardPanel(page).getByRole("button", { name: "Paper 4, #fffce8" }).click();
+  await boardPanel(page).getByRole("button", { name: "Paper 4, Pale yellow" }).click();
   await page.evaluate(() => {
     // The width of the red in the middle row of the last picture, as it is encoded.
     const Real = window.VideoFrame;
