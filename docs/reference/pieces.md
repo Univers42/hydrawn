@@ -42,11 +42,13 @@ the next thing made in the scene begins a piece, and whether it waits. Asked for
 anything is made it is one new piece, the last asking's; asked for and forgotten it is none.
 
 **What the scene held before the first press** is piece 1, together, with nothing written on it,
-when it is only drawn. When anything in it says how it comes in, when it goes or what it does,
-that would lose the order and the entrances she gave it. Then each of its entrances becomes a
-piece of its own, 1, 2, 3 …, in the order they come, and it plays as it did; what she draws is
-the piece after. Those keys are written with her first stroke, in its step of undo
-(`Pieces::kept`). What somebody else holds is not written on, and is of the first piece.
+when it is only drawn and all of it was drawn since the board was opened. What was there when it
+was opened (`opened_with`) is a film she has seen, and what says how it comes in, when it goes or
+what it does was arranged: either would lose its order. Then each of those entrances becomes a
+piece of its own, 1, 2, 3 …, in the order they come, and it plays as it did; what she has only
+drawn since is one piece after them, and what she draws next the piece after that. Those keys are
+written with her first stroke, in its step of undo (`Pieces::kept`). What somebody else holds is
+not written on, and is of the first piece.
 
 The scene is the one she draws in (`drawing_scene`, as the tracing picture's is). With none
 it answers `no-scene`; in a scene whose things are all there at once, a flipbook's cel,
