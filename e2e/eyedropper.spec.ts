@@ -264,7 +264,8 @@ test("a colour written as a word is picked off its own line, as it is written", 
 });
 
 test("a picture from another site does not stop the next pick", async ({ page }) => {
-  // One pixel, from a site that lets nobody read it: a canvas it is painted on is closed.
+  // One pixel, from a site that lets nobody read it: a canvas it is painted on is closed, and
+  // the engine lets go of it (`wasm/export.rs` › `sample_colour`).
   await page.route("http://elsewhere.test/dot.png", (route) =>
     route.fulfill({
       contentType: "image/png",
