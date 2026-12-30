@@ -24,6 +24,7 @@
     | "route"
     | "spark"
     | "film"
+    | "trace"
     | "gallery";
 
   let { name }: { name: MenuIconName } = $props();
@@ -123,6 +124,15 @@
       paths: [
         "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
         "M10 9v6l5 -3z",
+      ],
+    },
+    // Ours, for "Trace over a picture…": a picture, and the sheet laid over it.
+    trace: {
+      width: 1.5,
+      paths: [
+        "M3 7a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z",
+        "M3 14l4 -4l5 5",
+        "M20 9v9a2 2 0 0 1 -2 2h-9",
       ],
     },
     // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.

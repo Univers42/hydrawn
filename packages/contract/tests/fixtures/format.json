@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "fields": [
     "acts",
     "acts.at",
@@ -57,6 +57,7 @@
     "endFixedPoint",
     "endIsSpecial",
     "enter",
+    "enter.at",
     "enter.from",
     "enter.from=bottom",
     "enter.from=left",
@@ -85,6 +86,7 @@
     "enter.speed=fast",
     "enter.speed=normal",
     "enter.speed=slow",
+    "enter.wait",
     "enter.with",
     "figure",
     "figure.kind",
@@ -251,6 +253,7 @@
     "type=rectangle",
     "type=stickynote",
     "type=text",
+    "underlay",
     "updated",
     "version",
     "versionNonce",

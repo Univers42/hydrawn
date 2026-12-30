@@ -44,6 +44,8 @@
   import InspectorFontPicker from "./InspectorFontPicker.svelte";
   import AnimateRows from "./AnimateRows.svelte";
   import SceneRows from "./SceneRows.svelte";
+  import TracingRows from "./TracingRows.svelte";
+  import PieceRows from "./PieceRows.svelte";
   import type { PickRequest, Picking } from "./canvasPick.ts";
   import {
     ARROW_TYPES,
@@ -537,6 +539,7 @@
           {onPresent}
           onPlay={onPlayScenes ? () => onPlayScenes(false) : undefined}
         />
+        <TracingRows place="board" tracing={summary.tracing} {run} />
       </PanelSection>
       {#if voice}
         <!-- Ours: what is said over each scene (`PanelVoice.svelte`). The oracle has no sound. -->
@@ -951,6 +954,14 @@
             />
           </InspectorRow>
         {/if}
+        <!-- Ours: the picture under the pen, while the scene she draws in has one. -->
+        {#if can.tracing}
+          <TracingRows place="draw" tracing={summary.tracing} {run} />
+        {/if}
+        <!-- Ours: what she draws next begins a piece of the scene, and the pause before it. -->
+        {#if can.nextPiece}
+          <PieceRows place="draw" pieces={summary.pieces} {run} />
+        {/if}
       </PanelSection>
       <!--
         Ours: how the selection enters when its scene is played, its joint, how it keeps
@@ -979,6 +990,10 @@
               onPlay={scenePlay.onPlay}
               onScrub={scenePlay.onScrub}
             />
+          {/if}
+          <!-- Which piece of its scene it is in, and the pause before it: when it comes. -->
+          {#if can.pieceOf}
+            <PieceRows place="selection" pieces={summary.pieces} {run} />
           {/if}
           <AnimateRows
             enter={summary.enter}
@@ -1023,6 +1038,10 @@
           {/if}
           <!-- Its timing: the rows a phone and a tablet show too (`SceneRows.svelte`). -->
           <SceneRows scene={summary.scene} {run} />
+          {#if summary.scene.frameId}
+            <PieceRows place="scene" pieces={summary.pieces} {run} />
+            <TracingRows place="scene" tracing={summary.tracing} {run} />
+          {/if}
           <!--
             The flipbook: the next frame beside this one, empty or a copy of it, and the
             frame before ghosted under each to draw over (`docs/reference/playback.md` ›

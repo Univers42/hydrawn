@@ -39,6 +39,12 @@ export interface RecordingDeps {
   recorder: BoardRecorder;
   /** `MediaRecorder.isTypeSupported`. */
   probe: TypeProbe;
+  /**
+   * Called once a take is asked for and before its first picture, which is copied off the
+   * canvas as the canvas stands: whatever is on the board and must not be in the file is
+   * off it when this resolves (`docs/reference/tracing.md`).
+   */
+  clearBoard?: () => Promise<void>;
   /** The board's canvas as a stream, or null when there is no canvas yet. May throw. */
   boardStream: () => MediaStream | null;
   microphone: () => Promise<MediaStream>;
@@ -134,6 +140,7 @@ export class RecordingSession {
     }
     this.set({ status: "starting", notice: null, elapsedMs: 0 });
 
+    await this.deps.clearBoard?.();
     let stream: MediaStream | null;
     try {
       stream = this.deps.boardStream();

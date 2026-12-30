@@ -347,7 +347,7 @@ happens once every 80), what is still theirs and not ours:
 - **Line, then colour.** Theirs arrive together; here a member's line is traced and its
   colour laid in after it, inside the same half second. That is this story's choice now
   and no longer the app's limit: a thing cut in, or brought in in pieces, arrives whole,
-  line and colour at once (`docs/reference/playback.md` › "Cut in, in pieces, uncovered").
+  line and colour at once (`docs/reference/playback.md` › "Cut in, bit by bit, uncovered").
   The story is still told drawn in, as the series it is modelled on is.
 - **A scene is built from about ten drawings, theirs from three or four**, so ours still
   takes three times as long to build: four to six seconds against one or two. The pyramid

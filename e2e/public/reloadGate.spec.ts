@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { acceptInvite, OPEN_CANVAS, pickTool, relay, sceneElements, type Board } from "../board.ts";
-import { behindNotice, buildAt, comeBack, siteServes } from "../formats.ts";
+import { behindNotice, buildAt, comeBack, NEWER, siteServes } from "../formats.ts";
 import { drawAndSave, drawingReady, openApp, saveLine } from "./drawing.ts";
 
 /**
@@ -60,7 +60,7 @@ test("two tabs of one browser: the older one writes nothing over the newer one's
 
   // The site moves on, and the drawing is opened again beside the tab left open.
   const second = await context.newPage();
-  await buildAt(second, 2);
+  await buildAt(second, NEWER);
   await second.goto(`/boards/${slug}`);
   const newer = await drawingReady(second);
   await moveIt(newer);
@@ -70,7 +70,7 @@ test("two tabs of one browser: the older one writes nothing over the newer one's
   const theirs = await stored(second, slug);
 
   // Back in the first tab: it asks, stops, and the drawing stays as the newer one left it.
-  await siteServes(page, 2);
+  await siteServes(page, NEWER);
   await page.bringToFront();
   await comeBack(page);
   await expect(behindNotice(page)).toBeVisible();
@@ -94,7 +94,7 @@ test("a shared drawing: a newer build in the room stops this tab", async ({ page
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await context.newPage();
   await theirs.routeWebSocket(/\/ws$/, live.join);
-  await buildAt(theirs, 2);
+  await buildAt(theirs, NEWER);
   await theirs.goto(link);
   await drawingReady(theirs);
   // Until they join they are nobody in the room (`CollabInvite.svelte`).
