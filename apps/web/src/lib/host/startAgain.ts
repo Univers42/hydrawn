@@ -28,6 +28,8 @@ interface World {
    */
   hydrawnStartAgain?: (anyway: boolean) => string;
   navigator?: { onLine?: boolean };
+  location?: { href: string };
+  fetch?: (address: string, how: { method: string; cache: "no-store" }) => Promise<unknown>;
 }
 
 /** What a page threw while it loaded, as SvelteKit hands it to `handleError`. */
@@ -50,15 +52,24 @@ export const COULD_NOT_OPEN = "This page could not open.";
  * look with, or when looking again would lose more than it finds:
  *
  * - an address that is no page is a 404 whatever its words;
- * - with no network a reload swaps the page for the browser's own "you are offline";
+ * - with no network a reload swaps the page for the browser's own "you are offline". The
+ *   browser's word for it is not enough — a Wi-Fi with nothing behind it is "online" — so a
+ *   page that is up asks the site for itself first, and stays when that fails too;
  * - a page that is up and was not asked to go anywhere stays.
  */
-export function startAgainIfMissing(
+export async function startAgainIfMissing(
   { error, status, going }: Thrown,
   world: World | undefined = typeof window === "undefined" ? undefined : window,
-): string | null {
+): Promise<string | null> {
   if (status === 404 || !isMissingFile(error)) return null;
   if (world?.navigator?.onLine === false) return null;
+  if (going && world?.fetch && world.location) {
+    try {
+      await world.fetch(world.location.href, { method: "HEAD", cache: "no-store" });
+    } catch {
+      return null;
+    }
+  }
   return world?.hydrawnStartAgain?.(going) || null;
 }
 
@@ -67,12 +78,12 @@ export function startAgainIfMissing(
  * looks again, or that it could not open — and then the error is logged, as SvelteKit's own
  * hook would have.
  */
-export function saidOf(
+export async function saidOf(
   thrown: Thrown,
   world?: World,
   log: (error: unknown) => void = console.error,
-): { message: string } {
-  const arriving = startAgainIfMissing(thrown, world);
+): Promise<{ message: string }> {
+  const arriving = await startAgainIfMissing(thrown, world);
   if (arriving === null) log(thrown.error);
   return { message: arriving ?? COULD_NOT_OPEN };
 }

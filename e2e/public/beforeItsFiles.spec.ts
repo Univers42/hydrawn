@@ -193,6 +193,40 @@ test("a page whose own file never comes stops looking too, and says what to do",
   expect(loads()).toBe(1);
 });
 
+// What follows the # is a shared drawing's key, and a link to "" loads the page without it.
+test("its way on loads the page as it stands, the key of a shared drawing with it", async ({
+  page,
+}) => {
+  await notYet(page, Number.POSITIVE_INFINITY, A_PAGE);
+  await page.addInitScript((count) => sessionStorage.setItem(count, "6"), COUNT);
+  const loads = loadsOf(page);
+  await page.goto("/#room=k3y,s3cret");
+  await page.getByRole("link", { name: "Load it again" }).click();
+  await expect.poll(loads).toBe(2);
+  await expect(page.getByRole("status")).toHaveText(STOPPED);
+  expect(new URL(page.url()).hash).toBe("#room=k3y,s3cret");
+});
+
+// A reload alone is not a look in WebKit: it keeps the page it was handed for a file it had
+// fetched ahead, and Safari waited out every look on a file that was there by the second one.
+test("before it looks again it asks for its files afresh", async ({ page }) => {
+  const afresh: string[] = [];
+  page.on("request", (request) => {
+    if (request.resourceType() === "fetch" && /\.js(\?|$)/.test(request.url())) {
+      afresh.push(request.url());
+    }
+  });
+  const loaded = await notYet(page, 1, A_PAGE);
+  await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText(ARRIVING);
+  await expect(page.locator("canvas").first()).toBeVisible({ timeout: 20_000 });
+  expect(loaded()).toBe(2);
+  expect(
+    afresh.some((file) => A_PAGE.test(file)),
+    "the file that was missed among them",
+  ).toBe(true);
+});
+
 // Looking again is counted across the loads: a page that keeps failing is not loaded for ever.
 test("each look is counted, so one that keeps failing ends", async ({ page }) => {
   await notYet(page, Number.POSITIVE_INFINITY, A_PAGE);
