@@ -18,7 +18,8 @@ Excalidraw+ has a phone remote and no source to read, so this is a design of our
    phone is the remote. Until then the card says how many phones are waiting.
 
 A press on the phone does what that key does on the computer, by the same function
-(`presentRun.ts` › `presentRun`): a step ends a play, and the first Next after a blank only
+(`presentRun.ts` › `presentRun`): while a film is on, a step goes to that scene and the film
+stays what it was, playing or paused (`playback.md`), and the first Next after a blank only
 brings the slide back. The keyboard, a clicker and the bar go on working; whoever acts last
 wins, and the phone shows the result.
 
