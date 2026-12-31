@@ -6,6 +6,7 @@
   import { ROOM, type ChatState } from "../chat/session.ts";
   import type { NoticeSwitch } from "../chat/away.ts";
   import { SMALL_ROOM } from "../realtime/roomPacing.ts";
+  import { rollDownTo } from "./keepInView.ts";
   import ChatPrivacy from "./ChatPrivacy.svelte";
   import ChatReceipt from "./ChatReceipt.svelte";
   import ChatSwitches from "./ChatSwitches.svelte";
@@ -66,6 +67,8 @@
   let list = $state<HTMLOListElement>();
   let composer = $state<HTMLFormElement>();
   let box = $state<HTMLTextAreaElement>();
+  /** What is said under the box: the last thing to keep in sight with it. */
+  let foot = $state<HTMLParagraphElement>();
   let onScreen = $state(false);
   const facts = $derived(draftFacts(draft));
 
@@ -95,9 +98,18 @@
       { threshold: 0.5 },
     );
     observer.observe(composer);
+    // What is said grows the list above the box, and would push the box out of the panel in
+    // the middle of a conversation. A resize is told before what is on screen is: `within`
+    // is still how it was, so a box she has rolled away from is left where it is.
+    const growth = new ResizeObserver(() => {
+      if (within && foot) rollDownTo(foot);
+    });
+    for (let at = composer.parentElement, up = 0; at && up < 2; at = at.parentElement, up += 1)
+      growth.observe(at);
     document.addEventListener("visibilitychange", look);
     return () => {
       observer.disconnect();
+      growth.disconnect();
       document.removeEventListener("visibilitychange", look);
       onScreen = false;
     };
@@ -263,7 +275,7 @@
     {#if facts.over > 0}
       <p class="too-long" role="status">{CHAT_WORDS.tooLong(facts.over)}</p>
     {/if}
-    <p class="status" role="status">
+    <p class="status" role="status" bind:this={foot}>
       {talk ? CHAT_WORDS.presence[talk.presence](talk.name) : CHAT_WORDS.link[chat.link]}
     </p>
     <p class="hint small">{CHAT_WORDS.keptNowhere}</p>

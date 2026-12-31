@@ -209,3 +209,34 @@ for (const [name, size] of [
     await bea.close();
   });
 }
+
+test("as they talk the box stays in the panel, and what comes is read", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(page);
+  await openChat(bea.page);
+  // What it does by itself: `say` would roll the box back into sight before each message.
+  for (let at = 0; at < 6; at += 1) {
+    await say(bea.page, `Number ${at}, long enough to take two lines of the panel`);
+    await expect(chatLog(page)).toContainText(`Number ${at},`);
+  }
+  await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type("Heard");
+  await page.keyboard.press("Enter");
+  await expect(chatLog(page)).toContainText("Heard");
+  await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+  await expect(chatButton(page)).toHaveAccessibleName("Chat");
+
+  // Rolled away to look at something else, it is not brought back under her.
+  const script = inspector(page).getByRole("button", { name: "Script", exact: true }).last();
+  await script.scrollIntoViewIfNeeded();
+  await expect(chatBox(page)).not.toBeInViewport();
+  await say(bea.page, "One more, while she is elsewhere in the panel");
+  await expect(chatButton(page)).toHaveAccessibleName("Chat, 1 unread message");
+  await expect(chatBox(page)).not.toBeInViewport();
+  await bea.close();
+});

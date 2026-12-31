@@ -32,6 +32,10 @@ Nothing is connected to offer it (`e2e/public/chat.spec.ts`).
 **Read** is what was on the screen: the box she types in was in view, in a tab in front. An
 unfolded section rolled below the others is not being read, nor is one in a tab behind.
 
+As messages come, the panel rolls so that the box stays where she can write in it
+(`draw-chrome/keepInView.ts`) — unless she had rolled away from it: then nothing moves
+under her, and what comes is counted as unread.
+
 ## The conversations
 
 **Everyone** is the room's. Beside it there is one tab for each person written to, each with

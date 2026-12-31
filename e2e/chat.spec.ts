@@ -88,7 +88,8 @@ test("who comes later, or reloads, is told what was said by those there; alone, 
   // Reloaded alone: there is nobody to say it, and nothing here that kept it.
   await expect(
     inspector(page).getByText("You are the only one here", { exact: false }),
-  ).toBeVisible();
+    "said once the room has had its four seconds to answer (`SETTLE_MS`)",
+  ).toBeVisible({ timeout: 10_000 });
   expect(await everythingStored(page)).not.toMatch(/logo goes|three scenes/);
   await page.reload();
   await openChat(page);
