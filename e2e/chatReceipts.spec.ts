@@ -41,6 +41,10 @@ test("received by one of two, by both, and then seen", async ({ page, browser })
   await receipt(page).focus();
   await expect(receipt(page).locator(".detail")).toHaveCSS("opacity", "1");
   await expect(receipt(page)).toContainText("Received by Bea and Cam.");
+  await expect(receipt(page), "nothing of the line shows round it").toHaveCSS(
+    "color",
+    "rgba(0, 0, 0, 0)",
+  );
 
   await openChat(bea.page);
   await expect(receipt(page)).toContainText("Seen by Bea");

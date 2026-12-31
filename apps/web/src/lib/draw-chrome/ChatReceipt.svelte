@@ -52,9 +52,18 @@
     color: var(--muted);
   }
 
+  /* Who is said over the line, so the line gives way to it, and the ring goes round that. */
+  .receipt:has(.detail):is(:hover, :focus) {
+    color: transparent;
+  }
+
   .receipt:focus-visible {
+    outline: none;
+  }
+
+  .receipt:focus-visible .detail {
     outline: 2px solid var(--focus);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 
   /*
