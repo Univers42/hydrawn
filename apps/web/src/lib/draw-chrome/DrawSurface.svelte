@@ -1019,7 +1019,7 @@
     const show = remoteShow({
       presenting,
       quietly: presentQuietly,
-      filming: (filmState?.making ?? null) !== null,
+      filming,
       recordingThePlay,
     });
     return {
@@ -2332,6 +2332,8 @@
   const seenEmbeds = new Set<string>();
 
   function refreshEmbedFrames(): void {
+    // The film's camera is not the board's: the pages stay where they are until it is over.
+    if (filming) return;
     embedFrames = engine
       ? framesToMount(parseEmbedFrames(engine.embedFramesJson()), seenEmbeds)
       : [];
@@ -2406,9 +2408,11 @@
   // A scene the page hands in is not reported back — the page already has it — so it is
   // read here. In the next frame: the canvas has taken the scene by then, and has not yet
   // when the engine arrives (`oncePerFrame`), so a read in `onReady` is of an empty board.
+  // Nor does the engine report that it has given the board back after a film, in the size
+  // the window has by then.
   $effect(() => {
     void scene;
-    if (engine) scheduleView();
+    if (engine && !filming) scheduleView();
   });
 
   function insertEmbed(url: string): void {
@@ -3582,7 +3586,7 @@
         presenting,
         // A moment looked at from the slider is a show too: the board is not as drawn.
         playingHere: playingHere || scrubbed !== null,
-        exporting: (filmState?.making ?? null) !== null,
+        exporting: filming,
         recording: recording?.status ?? null,
       }),
     );
@@ -3616,6 +3620,8 @@
    */
   let filmDownload: FilmDownload | null = null;
   let filmState = $state<FilmState | null>(null);
+  /** While its pictures are taken the engine has the film's size and camera. */
+  const filming = $derived((filmState?.making ?? null) !== null);
   /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */
   let filmFacts = $state<FilmFacts>({ rate: 30, paper: null });
   /** The scenes in the order they are played, as of the same reading. */
@@ -5254,7 +5260,7 @@
   <div
     bind:this={canvasHost}
     class="canvas-host"
-    class:filming={(filmState?.making ?? null) !== null}
+    class:filming
     onpointermove={onCanvasPointerMove}
     onmouseleave={onCanvasPointerLeave}
     onpointerdowncapture={(e) => {
