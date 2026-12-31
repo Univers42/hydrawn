@@ -124,11 +124,15 @@ One step a press, the nearest thing first, in one list (`escapeOrder.ts` › `es
 | message   | what the board has said                                                       |
 | choice    | items of the library that are chosen, with the keys or the pointer over it    |
 | home      | the keys come back to the board from a button of the panel; nothing else goes |
+| card      | a scene turned over: the selected one, or the last turned (`flip.md`)         |
 | selection | the engine's own Escape: a stroke, the tool, the selection                    |
 | panel     | the board tab                                                                 |
 
 A colour being picked from the board (`EyeDropper.svelte`) goes before all of them: its sheet
 lies over the rest. A tracing picture being adjusted is a selection here, and the engine's.
+
+The words on the back of a scene keep their own Escape too: it leaves them, kept, and the next
+one turns the card back.
 
 A text keeps its own Escape, but for one thing: a place being picked, or a scene played or
 looked at, is let go from there too, and the cursor stays. The timeline's mark takes no focus
@@ -155,6 +159,7 @@ the bar over the board says for itself ("— Esc to cancel").
 | Alt+P                       | plays the scene that is meant and stops it, wherever the focus is but in a text |
 | Alt+Shift+P                 | plays the whole film from its first scene                                       |
 | Alt+Page Up, Alt+Page Down  | the scene before and after                                                      |
+| Alt+R                       | turns the scene that is meant over to what is said, and back (`flip.md`)        |
 | Space, while the film plays | pauses it, and goes on (`presentation.md`)                                      |
 
 - **The scene that is meant** is one answer for every key and command (`filmKeys.ts` ›
@@ -184,7 +189,8 @@ A chord is read **by what it types or by where it is**, and each says which:
 - the digits of the tools, Ctrl+0, Ctrl+[ and Ctrl+] **by their place** (`event.code`): on a
   French keyboard the digits are shifted and the brackets are behind AltGr. A digit typed
   with Shift on such a keyboard is still that digit;
-- Alt+Z by either.
+- Alt+Z by either;
+- Alt+R by its place: Alt and a letter type a sign of their own on a Mac.
 
 `engine/src/host/layouts.fixture.ts` holds what each place types on the American, the French
 and the French Mac keyboard, and `layouts.test.ts` and `layoutKeys.test.ts` press every chord

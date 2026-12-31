@@ -77,6 +77,9 @@ export interface ScenePlayHost {
   onPlay: (frameId: string) => void;
   /** Looks at a moment of it; `null` lets the moment go. */
   onScrub: (frameId: string, tMs: number | null) => void;
+  /** Whether that scene is turned over to what is said, and what turns it (`flip.md`). */
+  turned: boolean;
+  onTurn: (frameId: string) => void;
 }
 
 // --- Motions ----------------------------------------------------------------------------

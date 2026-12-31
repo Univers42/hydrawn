@@ -1533,4 +1533,13 @@ describe("rig: a joint, what it is pinned to, and what it does once", () => {
       );
     }
   });
+
+  it("carries a frame's text, which is what its scene shows (`engine.setSceneAbout`)", () => {
+    const text = "The girl points at the waves.\nDraw the boat small.";
+    const scene = { note: "Why is the sea blue?" };
+    expect(drawElementSchema.parse(element({ type: "frame", text, scene }))).toMatchObject({
+      text,
+      scene,
+    });
+  });
 });

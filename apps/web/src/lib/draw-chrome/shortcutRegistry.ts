@@ -20,6 +20,7 @@ import type { DrawTool } from "@osionos/draw-engine/types";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { toolDef, toolKeys } from "./tools.ts";
 import { ERASER_WORDS } from "./eraserWords.ts";
+import { BACK_WORDS } from "./backWords.ts";
 import { FIND_WORDS } from "./findWords.ts";
 import { KEY_WORDS } from "./keyWords.ts";
 import { chordsHere } from "./layoutKeys.ts";
@@ -363,6 +364,7 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     label: FIND_WORDS.keys.next,
     chords: ["Alt+PageDown"],
   },
+  { id: "video.turnScene", section: "Video", label: BACK_WORDS.key, chords: ["Alt+R"] },
 
   // --- Timeline (ours: the oracle makes no film) --------------------------------------
   { id: "band.toggle", section: "Timeline", label: BAND_WORDS.shortcut, chords: ["Alt+B"] },
