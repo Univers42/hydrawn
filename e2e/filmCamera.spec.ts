@@ -253,6 +253,37 @@ test("a video begun while the camera flies to a scene ends the flight: the page 
   await expectBoardsCamera(page);
 });
 
+test("a flight stops as the video is asked for, not when its first picture is taken", async ({
+  page,
+}) => {
+  const words = {
+    ...rectangleElement("words", 420, 200),
+    type: "text",
+    text: "Hello",
+    fontSize: 20,
+  } as SceneElement;
+  await openBoard(page, "e2e", { scene: [sceneOf(LONG), FAR, words] });
+  await openDownload(page);
+  // The face of its text is slow to come, which the video waits for before it begins.
+  await page.evaluate(() => {
+    document.fonts.check = () => false;
+    document.fonts.load = () =>
+      new Promise((come) => window.addEventListener("face", () => come([]), { once: true }));
+  });
+  await pressOnBoard(page, "Alt+PageDown");
+  const asked = await download(page).evaluate((make: HTMLButtonElement) => {
+    make.click();
+    const { x, y, scale } = window.__drawEngine!.camera;
+    return { x, y, scale };
+  });
+  expect(await waitForCameraStable(page), "the flight went on").toEqual(asked);
+  await expect(filmProgress(page), "not waited for").toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("face")));
+  await expect(filmProgress(page)).toBeVisible();
+  await cancelFilm(page);
+  await expectBoardsCamera(page);
+});
+
 test("a flight a video cut short is over: the next key goes on from the scene in view", async ({
   page,
 }) => {

@@ -916,7 +916,8 @@ Nor is anything offered that would move it: a window resized meanwhile fits no s
 (`onWindowResize`), someone else's presentation is offered once the film is over, and a
 connected AI is told to wait (`ai/aiBoard.ts` › `busy`). When the film is asked for
 (`readyToFilm`), a text being typed ends, with the camera back where it was before the
-label; a flight to a scene ends where it is.
+label; a flight to a scene ends where it is. **Known limit:** that is part way, at neither
+scene, and it is where the board is left.
 
 ### The sound
 
