@@ -4,7 +4,7 @@
 
   /**
    * How far one of her messages got. Under the newest it is a line, and who is a second one
-   * under it, to the pointer and to the keyboard; under an older one it is a small mark. A
+   * over it, to the pointer and to the keyboard; under an older one it is a small mark. A
    * screen reader has the words of both, and is not interrupted when they change.
    */
   let {
@@ -57,12 +57,15 @@
     outline-offset: 2px;
   }
 
-  /* Out of sight and still read out; in its own row, so that nothing moves when it shows. */
+  /*
+    Out of sight and still read out. Over the line and upwards: below it, it would make the
+    list longer than its messages, and nothing is to move when it shows.
+  */
   .detail {
     position: absolute;
     z-index: 1;
-    top: 100%;
     right: 0;
+    bottom: 0;
     width: max-content;
     max-width: 200px;
     padding: 4px 6px;
