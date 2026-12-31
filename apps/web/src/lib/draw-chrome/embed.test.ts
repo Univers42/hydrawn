@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ALLOWED_EMBED_HOSTS,
   EMBED_ALLOW,
@@ -266,6 +266,21 @@ describe("oncePerFrame", () => {
     nextFrame(() => order.push("move"));
     await paint();
     expect(order).toEqual(["move", "read"]);
+  });
+
+  it("waits for the browser's own next frame when it is given no other", async () => {
+    const { nextFrame, paint } = frames();
+    vi.stubGlobal("requestAnimationFrame", nextFrame);
+    try {
+      let reads = 0;
+      oncePerFrame(() => (reads += 1))();
+      await new Promise((done) => setTimeout(done));
+      expect(reads, "read before the frame").toBe(0);
+      await paint();
+      expect(reads).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
