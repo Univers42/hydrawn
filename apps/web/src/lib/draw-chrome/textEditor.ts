@@ -291,12 +291,6 @@ const KEEPS_EDITOR_OPEN = '[aria-label="Style inspector"], .zoom-actions';
 const PANEL_POPUP = '[aria-label="Style inspector"] [role="dialog"]';
 
 /**
- * A button of the panel that takes the drawing as it stands, or puts something on it: the
- * library's tiles. What is being typed is done first, as for a press anywhere else.
- */
-const ENDS_EDIT = "[data-ends-edit]";
-
-/**
  * Whether a press leaves the editor open (`onPointerDown`, `textWysiwyg.tsx@1118751f:947-998`):
  * a middle-button pan anywhere, a press in one of the style panel's popups, or a press on
  * the style panel or the zoom buttons that is not on a field taking typing of its own. Any
@@ -308,7 +302,6 @@ export function pressKeepsEditor(
 ): boolean {
   if (button === 1) return true;
   if (!target?.closest) return false;
-  if (target.closest(ENDS_EDIT)) return false;
   if (target.closest(PANEL_POPUP)) return true;
   return Boolean(target.closest(KEEPS_EDITOR_OPEN)) && !isWritable(target);
 }

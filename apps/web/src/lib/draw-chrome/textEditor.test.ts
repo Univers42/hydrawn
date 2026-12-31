@@ -321,11 +321,6 @@ describe("pressKeepsEditor", () => {
     expect(pressKeepsEditor(pressed([PANEL, '[role="dialog"]'], "INPUT"), 0)).toBe(true);
   });
 
-  it("ends it for a button of the panel that takes the drawing as it stands", () => {
-    expect(pressKeepsEditor(pressed([PANEL, "[data-ends-edit]"]), 0)).toBe(false);
-    expect(pressKeepsEditor(pressed([PANEL, "[data-ends-edit]"]), 1)).toBe(true);
-  });
-
   it("ends it for undo and redo, which sit beside the zoom buttons, not among them", () => {
     expect(pressKeepsEditor(pressed([BAR]), 0)).toBe(false);
   });

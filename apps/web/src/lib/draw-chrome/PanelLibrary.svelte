@@ -54,7 +54,6 @@
   {#if library.state.status === "ready" && items.length === 0 && !library.canAdd}
     <p class="hint"><strong>{words.empty}</strong><br />{words.emptyHint}</p>
   {/if}
-  <!-- `data-ends-edit`: what is being typed is done before a tile acts (`textEditor.ts`). -->
   <ul class="tiles" aria-label={words.title} aria-busy={library.state.status === "loading"}>
     {#if library.canAdd}
       <li>
@@ -63,7 +62,6 @@
           class="tile add"
           aria-label={words.addTile}
           title={words.addTile}
-          data-ends-edit
           onmousedown={(event) => event.preventDefault()}
           onclick={library.onAdd}
         >
@@ -87,7 +85,6 @@
           class:unreadable={item.unreadable}
           aria-label={name}
           title={name}
-          data-ends-edit
           onmousedown={(event) => event.preventDefault()}
           onclick={() => library.onInsert(item.id)}
         >

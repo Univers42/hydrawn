@@ -1297,12 +1297,15 @@
   );
 
   async function addToLibrary(how: { letGo?: boolean } = {}): Promise<void> {
+    // A label begun and not ended is in it all the same.
+    textEditor?.end(true);
     const added = await librarySession?.add(how);
     // The tile with a plus goes with the selection, and the keys would go with it.
     if (added && how.letGo && chromeRoot) giveKeysBack(chromeRoot);
   }
 
   async function insertFromLibrary(id: string): Promise<void> {
+    textEditor?.end();
     if (!(await librarySession?.insert(id))) return;
     // A phone's panel lies over the drawing: what was inserted is under it.
     if (formFactor === "phone") showPath = false;

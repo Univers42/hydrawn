@@ -81,9 +81,9 @@ a tile that says so and inserts nothing; the others are not touched by it.
 The store is passed in: the route `/boards/[slug]` gives it to `Board.svelte`, which gives it to
 `DrawSurface.svelte`. With none, there is no section, no menu row and no command.
 
-A tile carries `data-ends-edit`: the panel's other buttons leave a text being typed open, and
-these take the drawing as it stands or put something on it, so the text is done first
-(`textEditor.ts` › `pressKeepsEditor`).
+The panel's other buttons leave a text being typed open. A tile takes the drawing as it stands or
+puts something on it, so the text is done first (`DrawTextEditor.svelte` › `end`), and with the
+plus what it was written in stays selected, to be taken with it.
 
 ## Where we differ, and why
 
@@ -94,7 +94,7 @@ these take the drawing as it stands or put something on it, so the text is done 
   is in no scene, and is not in the film. It is one rule for paste, duplicate and library, and
   changing it is the owner's decision.
 - **Pictures are kept.** The oracle refuses an item with one ("Support for adding images to the
-  library coming soon!", `locales/en.json:317`), because its items have no place for the bytes.
+  library coming soon!", `locales/en.json:316`), because its items have no place for the bytes.
   Ours are in the element.
 - **Embeds are refused**, in the oracle's words (`actionAddToLibrary.ts@1118751f:20-30`).
 - **The drawn look stays.** The oracle gives an inserted item new seeds, so its hand-drawn lines
