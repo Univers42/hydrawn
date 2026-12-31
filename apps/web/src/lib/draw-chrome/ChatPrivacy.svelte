@@ -60,6 +60,8 @@
   }
 
   .code {
+    /* Three groups to a line, and one line of them under the other: to be read out. */
+    max-width: 16ch;
     margin: 6px 0;
     font-size: 15px;
     font-weight: 700;

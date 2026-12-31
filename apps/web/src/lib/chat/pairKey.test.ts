@@ -262,10 +262,10 @@ describe("what a peer sends", () => {
 });
 
 describe("the code two people compare", () => {
-  it("is the same on both sides, four groups of four digits, and another for another key", async () => {
+  it("is the same on both sides, six groups of four digits, and another for another key", async () => {
     const [ann, bea, eve] = [await page("a"), await page("b"), await page("c")];
     const code = await pairCode(ann.keys, bea.keys.publicKey);
-    expect(code).toMatch(/^\d{4} \d{4} \d{4} \d{4}$/);
+    expect(code).toMatch(/^\d{4}( \d{4}){5}$/);
     expect(await pairCode(bea.keys, ann.keys.publicKey)).toBe(code);
     // Eve in the middle has a key with each of them: neither reads the code of the other.
     expect(await pairCode(ann.keys, eve.keys.publicKey)).not.toBe(code);
@@ -276,6 +276,6 @@ describe("the code two people compare", () => {
 
   it("does not change from one build to the next, or two people would read two codes", async () => {
     // Worked out by Node's pbkdf2Sync over the same two keys.
-    expect(await pairCode(await vectorPage(), V)).toBe("9884 1477 2628 6878");
+    expect(await pairCode(await vectorPage(), V)).toBe("9884 1477 2628 6878 4966 9134");
   });
 });

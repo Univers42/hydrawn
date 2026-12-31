@@ -204,9 +204,16 @@ export async function pairKeyWith(
 
 /** Slow on purpose: about 50 ms once a conversation, and that for every guess of a forger. */
 const CODE_ROUNDS = 200_000;
+/**
+ * In groups of four. Somebody between two people shows each a key of their own, and needs
+ * two of them that give the same digits: they are found by trying the square root of all
+ * the codes there are, not half of them. Sixteen digits would be 2^27 tries, an hour or so
+ * for a good graphics card; twenty-four are 2^40, and the keys live as long as a page does.
+ */
+const CODE_GROUPS = 6;
 
 /**
- * What two people read out to each other to know that nobody is between them: sixteen
+ * What two people read out to each other to know that nobody is between them: twenty-four
  * digits of both public keys, the same on both sides.
  */
 export async function pairCode(mine: PageKeys, theirs: string): Promise<string> {
@@ -221,9 +228,10 @@ export async function pairCode(mine: PageKeys, theirs: string): Promise<string> 
       iterations: CODE_ROUNDS,
     },
     base,
-    128,
+    CODE_GROUPS * 32,
   );
   const view = new DataView(bits);
-  const four = (at: number): string => String(view.getUint32(at) % 10_000).padStart(4, "0");
-  return [0, 4, 8, 12].map(four).join(" ");
+  const four = (_: unknown, i: number): string =>
+    String(view.getUint32(i * 4) % 10_000).padStart(4, "0");
+  return Array.from({ length: CODE_GROUPS }, four).join(" ");
 }

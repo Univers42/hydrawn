@@ -62,7 +62,7 @@ test("two of three write privately: the third is shown nothing, and the two see 
   await expect(chatLog(page).getByRole("listitem").nth(1)).toContainText("Bea");
 
   // The same code on both sides, and one a person can read out.
-  await expect(code(page)).toHaveText(/^\d{4} \d{4} \d{4} \d{4}$/);
+  await expect(code(page)).toHaveText(/^\d{4}( \d{4}){5}$/);
   expect(await code(page).textContent()).toBe(await code(bea.page).textContent());
 
   // Cam holds the room's key, and has nothing of it: no message, no conversation, no count.
