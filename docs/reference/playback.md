@@ -829,7 +829,8 @@ no moment of a play and in no picture of a film.
 - **A stroke is traced at an even speed.** A freehand element stores its points and not when
   each was drawn, so the tracing is not in her original rhythm.
 - **Stepping by hand shows everything.** Presenting without Play is the board as it is:
-  frames with their borders, later scenes drawn. Only a played scene hides them.
+  frames with their borders, though not their names, later scenes drawn. Only a played scene
+  hides them.
 - **A picture's order is geometry, not sense.** An outline drawn in one stroke comes before
   what is in it, a head before its eyes; one the plan has in several strokes may still come
   after them. A drawing whose every part touches one line — a ground everything stands on —

@@ -112,6 +112,7 @@
     readObjectsSnapPreference,
     readOnionSkinPreference,
     persistOnionSkinPreference,
+    paintedTheme,
     readThemePreference,
     resolveThemeMode,
     themeFromCss,
@@ -1676,7 +1677,7 @@
     );
     theme = chrome.theme;
     ink = chrome.ink;
-    engine?.setTheme(theme);
+    engine?.setTheme(paintedTheme(theme, presenting));
     const cur = engine?.getNextStyle();
     const followsTheme =
       cur?.strokeColor === DEFAULT_INK.light ||
@@ -2046,6 +2047,9 @@
     engine?.setUnderlaysHushed(tracingHushed);
     untrack(refreshStyle);
   });
+
+  /** What the canvas is painted in, which it is given again whenever this changes. */
+  const canvasTheme = $derived(paintedTheme(theme, presenting));
 
   /** Off the board, and the board painted without them: a take's first picture is a copy of
    *  the canvas as it stands. A page nobody is looking at paints nothing, so not for ever. */
@@ -4994,7 +4998,7 @@
   >
     <DrawCanvas
       {scene}
-      {theme}
+      theme={canvasTheme}
       defaultStroke={ink}
       {ariaLabel}
       onSceneChange={handleSceneChange}
@@ -5083,6 +5087,8 @@
         if (realtime) startPreviews();
       }}
       onRequestFrameRename={(request) => {
+        // A show paints no names, and changes nothing on the board.
+        if (presenting) return;
         frameRename = request;
       }}
       onContextMenu={(point, kind) => {

@@ -4,6 +4,7 @@ import {
   activeTool,
   camera,
   openBoard,
+  pixelColor,
   regionInk,
   relay,
   sceneElements,
@@ -128,6 +129,47 @@ test.describe("presentation", () => {
     await expect(page.getByRole("group", { name: "Presentation controls" })).toBeVisible();
     await expect(page.getByText("1 / 3")).toBeVisible();
     await expectCameraFits(board, frameBounds(THREE_FRAMES[0]!));
+  });
+
+  /**
+   * The name is the engine's, painted above the frame's top left; a show's fit leaves it room
+   * in the margin, where the audience read it.
+   */
+  test("a frame's name is off the board during a show, and back after it", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("drawnosaurus:theme", "system"));
+    const { box } = await openThreeFrameBoard(page);
+    // Clear of the canvas's edge, so the name has room at rest too.
+    await page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      engine.panBy(500 - engine.camera.x, 300 - engine.camera.y);
+    });
+    /** Over the first frame's left end, down to where its border begins. */
+    const nameInk = async () => {
+      const { x, y, scale } = await camera(page);
+      const bottom = y - scale - 2;
+      return regionInk(page, { left: x, top: Math.max(0, bottom - 20), right: x + 80, bottom });
+    };
+    await expect.poll(nameInk, "at rest").toBeGreaterThan(0.01);
+
+    await page.keyboard.press("Control+Alt+p");
+    await expect(page.getByText("1 / 3")).toBeVisible();
+    await expectCameraFits({ page, box } as Board, frameBounds(THREE_FRAMES[0]!));
+    await expect.poll(nameInk, "presenting").toBe(0);
+
+    // The computer goes dark in the middle of the show, and the board with it.
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await expect.poll(async () => (await pixelColor(page, 1, 1))[0]).toBeLessThan(60);
+    expect(await nameInk(), "after a change of theme").toBe(0);
+
+    // What is not there is not there to be renamed.
+    const { x, y } = await camera(page);
+    await page.mouse.dblclick(box.x + x + 20, box.y + y - 14);
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    await expect(page.getByRole("textbox", { name: "Frame name" })).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[aria-label="Canvas header"]')).toBeVisible();
+    await expect.poll(nameInk, "after the show").toBeGreaterThan(0.01);
   });
 
   test("the Present menu item opens the same mode", async ({ page }) => {
