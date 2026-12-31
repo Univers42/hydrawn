@@ -209,6 +209,26 @@ describe("a private message on its way", () => {
   });
 });
 
+it("cannot be read out of the page, once made", async () => {
+  const ann = await page("a");
+  const made: CryptoKey[] = [];
+  const subtle = new Proxy(ann.keys.subtle, {
+    get: (real, name) => {
+      const own = (real[name as keyof SubtleCrypto] as (...args: unknown[]) => unknown).bind(real);
+      if (name !== "deriveKey") return own;
+      return async (...args: unknown[]) => {
+        const key = (await own(...args)) as CryptoKey;
+        made.push(key);
+        return key;
+      };
+    },
+  });
+  await pair({ ...ann, keys: { ...ann.keys, subtle } }, await page("b"));
+  expect(made).toHaveLength(1);
+  expect(made[0]!.extractable).toBe(false);
+  await expect(crypto.subtle.exportKey("raw", made[0]!)).rejects.toThrow();
+});
+
 describe("a page's own keys", () => {
   it("cannot be read out of the page, and are new for each", async () => {
     const [one, two] = [await page("a"), await page("b")];

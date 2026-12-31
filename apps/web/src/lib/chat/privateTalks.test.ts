@@ -10,7 +10,7 @@ async function self(id: string, keys?: PageKeys | null): Promise<PrivateSelf> {
   return { id, keys: keys === undefined ? await makePageKeys() : keys, slug: "b", secret };
 }
 
-function talksOf(me: PrivateSelf, name: string) {
+function talksOf(me: PrivateSelf, name: string, hearing: (text: string) => void = () => undefined) {
   const sent: { from: string; body: PrivateBody }[] = [];
   const heard: string[] = [];
   const alarms: string[] = [];
@@ -24,7 +24,10 @@ function talksOf(me: PrivateSelf, name: string) {
     onChange: () => undefined,
     onSaid: () => undefined,
     onReceipt: () => undefined,
-    onHeard: (id, message) => heard.push(`${id}: ${message.text}`),
+    onHeard: (id, message) => {
+      hearing(message.text);
+      heard.push(`${id}: ${message.text}`);
+    },
     onKeyAlarm: (who, alarm) => alarms.push(`${who}: ${alarm}`),
   });
   talks.begin(me);
@@ -210,6 +213,63 @@ describe("writing to one person", () => {
   });
 });
 
+describe("what is held to", () => {
+  it("one key for each person, made once: made again, its count would start again", async () => {
+    const keys = (await makePageKeys())!;
+    let derived = 0;
+    const subtle = new Proxy(keys.subtle, {
+      get: (real, name) => {
+        if (name === "deriveKey") derived += 1;
+        return (real[name as keyof SubtleCrypto] as unknown as () => unknown).bind(real);
+      },
+    });
+    const ann = talksOf(await self("user_ann"), "Ann");
+    const bea = talksOf(await self("user_bea", { ...keys, subtle }), "Bea");
+    ann.talks.setPeople([person(bea.me, "Bea")]);
+    bea.talks.setPeople([person(ann.me, "Ann")]);
+    ann.talks.start("user_bea");
+    await ready(ann.talks, "user_bea");
+    for (const word of ["one", "two"]) ann.talks.say("user_bea", word);
+    await vi.waitFor(() => expect(ann.sent).toHaveLength(2));
+    // Heard, written to, heard again, and the first said again by somebody.
+    await bea.talks.hear("user_ann", ann.sent[0]!.body);
+    await ready(bea.talks, "user_ann");
+    bea.talks.say("user_ann", "back");
+    await bea.talks.hear("user_ann", ann.sent[1]!.body);
+    await bea.talks.hear("user_ann", ann.sent[0]!.body);
+    expect(bea.heard).toEqual(["user_ann: one", "user_ann: two"]);
+    expect(derived).toBe(1);
+  });
+
+  it("the last 32 of what comes from somebody not met yet, and no more", async () => {
+    const { ann, bea } = await annAndBea();
+    const late = talksOf(bea.me, "Bea");
+    ann.talks.start("user_bea");
+    await ready(ann.talks, "user_bea");
+    for (let i = 0; i < 40; i += 1) ann.talks.say("user_bea", `word ${i}`);
+    await vi.waitFor(() => expect(ann.sent).toHaveLength(40));
+    for (const { from, body } of ann.sent) await late.talks.hear(from, body);
+    late.talks.setPeople([person(ann.me, "Ann")]);
+    await vi.waitFor(() => expect(late.heard.at(-1)).toBe("user_ann: word 39"));
+    expect(late.heard).toHaveLength(32);
+    expect(late.heard[0]).toBe("user_ann: word 8");
+  });
+
+  it("the conversation, though something failed over one of its messages", async () => {
+    const { ann, bea } = await annAndBea();
+    const failing = talksOf(bea.me, "Bea", (text) => {
+      if (text === "one") throw new Error("the page could not show it");
+    });
+    failing.talks.setPeople([person(ann.me, "Ann")]);
+    ann.talks.start("user_bea");
+    await ready(ann.talks, "user_bea");
+    for (const word of ["one", "two"]) ann.talks.say("user_bea", word);
+    await vi.waitFor(() => expect(ann.sent).toHaveLength(2));
+    for (const { from, body } of ann.sent) await failing.talks.hear(from, body);
+    expect(failing.heard).toEqual(["user_ann: two"]);
+  });
+});
+
 describe("who can be written to", () => {
   it("is whoever announced a key, and says why the others cannot be", async () => {
     const ann = talksOf(await self("user_ann"), "Ann");
@@ -319,6 +379,16 @@ describe("a key that changes", () => {
     expect(ann.alarms).toEqual(["Dan: none", "Cam: none"]);
     expect(ann.talks.start("user_dan")).toBe(false);
     expect(ann.talks.start("user_cam")).toBe(false);
+  });
+
+  it("is worse when after another key there is none: said again, and nothing more is written", async () => {
+    const { ann, bea } = await annAndBea();
+    const eve = await self("user_eve");
+    ann.talks.setPeople([{ ...person(bea.me, "Bea"), chatKey: eve.keys!.publicKey }]);
+    expect(ann.talks.people()[0]!.privately).toBe("yes");
+    ann.talks.setPeople([{ ...person(bea.me, "Bea"), chatKey: null }]);
+    expect(ann.alarms).toEqual(["Bea: another", "Bea: none"]);
+    expect(ann.talks.people()[0]).toMatchObject({ privately: "no", alarm: "none" });
   });
 
   it("is said under the name she was known by, and not the forger's word for her", async () => {

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, relay } from "./board.ts";
 import {
+  chatBox,
   chatButton,
   chatLog,
   chatPreview,
@@ -148,6 +149,7 @@ test("a notification only once she asks for it, and without the words of a priva
   const live = relay();
   await page.addInitScript(() => {
     const shown: { title: string; body: string }[] = [];
+    let last: { onclick: (() => void) | null } | null = null;
     let permission = "default";
     let asked = 0;
     class FakeNotification {
@@ -162,11 +164,14 @@ test("a notification only once she asks for it, and without the words of a priva
       onclick: (() => void) | null = null;
       constructor(title: string, options: { body: string }) {
         shown.push({ title, body: options.body });
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- pressed by the spec
+        last = this;
       }
       close() {}
     }
     Object.assign(window, { Notification: FakeNotification });
     Object.assign(window, { __notices: () => ({ shown, asked }) });
+    Object.assign(window, { __pressNotice: () => last?.onclick?.() });
   });
   const notices = () =>
     page.evaluate(() =>
@@ -205,5 +210,12 @@ test("a notification only once she asks for it, and without the words of a priva
   await expect
     .poll(async () => (await notices()).shown.at(-1))
     .toEqual({ title: "Private message from Bea", body: "" });
+
+  // Pressed, it is that conversation, and she is back in the tab.
+  await goAway(page, false);
+  await expect(chatLog(page), "it turned no page by itself").not.toContainText("The budget is 300");
+  await page.evaluate(() => (window as unknown as { __pressNotice: () => void }).__pressNotice());
+  await expect(chatLog(page)).toContainText("The budget is 300");
+  await expect(chatBox(page)).toBeFocused();
   await bea.close();
 });

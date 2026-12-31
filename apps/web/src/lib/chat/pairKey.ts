@@ -207,8 +207,8 @@ const CODE_ROUNDS = 200_000;
 /**
  * In groups of four. Somebody between two people shows each a key of their own, and needs
  * two of them that give the same digits: they are found by trying the square root of all
- * the codes there are, not half of them. Sixteen digits would be 2^27 tries, an hour or so
- * for a good graphics card; twenty-four are 2^40, and the keys live as long as a page does.
+ * the codes there are, not half of them. Sixteen digits would be 2^27 tries, which a few
+ * graphics cards may do while a page is open; twenty-four are 2^40.
  */
 const CODE_GROUPS = 6;
 
