@@ -138,6 +138,18 @@ const ALL: readonly Template[] = [
     words: ["uml", "class", "object", "classe"],
     load: scene(() => import("./uml-class.osidraw.json")),
   },
+  {
+    id: "wireframe-tablet",
+    name: "Screen for a tablet",
+    description: "A bus stop's screen: when the next buses come, and where they are on the way.",
+    group: "Wireframes",
+    useCase: "wireframe",
+    board:
+      "One screen: the minutes to the next bus, very large, the line with its seven stops and the bus on it, and four later buses, one of them cancelled. Three numbered remarks under it say why it is made so.",
+    shows: ["frame", "curves", "text sizes", "numbered remarks", "grouped parts"],
+    words: ["wireframe", "mockup", "website", "tablet", "screen", "ui", "maquette"],
+    load: scene(() => import("./wireframe-tablet.osidraw.json")),
+  },
 ];
 
 /** Category by category, and in each the order written above. */
