@@ -13,17 +13,20 @@ import { MOVERS_A_SCENE, longFilm, sceneId } from "./longFilm.ts";
  *
  * What is held is a **count**, which is the same on every machine: how many things a picture
  * works out, of how many scenes, and how many times. The time beside it is a tripwire for
- * what no count sees, and is loose: the last scene against the first on this machine.
+ * what no count sees, and is loose: the last scene against the first in the same page.
  */
 
 const SCENES = 34;
 const LAST = SCENES - 1;
 /** How many moments of a scene are shown. */
 const MOMENTS = 40;
-/** What a picture of the last scene may take to put together, in ones of the first. */
-const DEARER = 3;
-/** A clock's grain and a passing hiccup, in milliseconds: under it two times are the same. */
-const GRAIN_MS = 2;
+/** How many runs of `MOMENTS` moments are timed, one after the other: the median counts. */
+const RUNS = 9;
+/**
+ * What telling a moment of the last scene may take, in ones of the first. Measured in Chrome
+ * on 2026-12-31: 1.7 to 2.1 with every scene told worked out, 0.4 to 0.6 since.
+ */
+const DEARER = 1.4;
 
 interface Engine {
   loadScene(json: string): boolean;
@@ -34,7 +37,7 @@ interface Engine {
   cameraTarget: { x: number; y: number; scale: number };
   debugSnapshot(): {
     show: { thingsWorkedOut: number; scenesWorkedOut: number; timesWorkedOut: number };
-    rendering: { frames: number; lastBuildMs: number; dirty: boolean };
+    rendering: { frames: number; dirty: boolean };
   };
 }
 
@@ -74,41 +77,56 @@ interface Played {
   scenes: number;
   /** Times anything was worked out, for each picture painted. */
   timesAPicture: number;
-  /** The median of what putting a picture together took, playback told included. */
-  medianMs: number;
 }
 
-/** Shows `MOMENTS` moments of a scene, a frame each, and says what they cost. */
+/** Shows `MOMENTS` moments of a scene, a frame each, and says what each worked out. */
 const play = (page: Page, index: number): Promise<Played> =>
   page.evaluate(
     async ([id, moments, from]) => {
       const engine = window.__drawEngine as unknown as Engine;
       const frame = () => new Promise((done) => requestAnimationFrame(done));
-      const took: number[] = [];
       engine.setPlayback(id, 500, from);
       await frame();
       await frame();
       const before = engine.debugSnapshot();
       for (let moment = 1; moment <= moments; moment += 1) {
-        const begun = performance.now();
         engine.setPlayback(id, 500 + moment * 16, from + moment * 16);
-        const told = performance.now() - begun;
         await frame();
         await frame();
-        took.push(told + engine.debugSnapshot().rendering.lastBuildMs);
       }
       const after = engine.debugSnapshot();
-      took.sort((a, b) => a - b);
       return {
         things: after.show.thingsWorkedOut,
         scenes: after.show.scenesWorkedOut,
         timesAPicture:
           (after.show.timesWorkedOut - before.show.timesWorkedOut) /
           (after.rendering.frames - before.rendering.frames),
-        medianMs: took[Math.floor(took.length / 2)]!,
       };
     },
     [sceneId(index), MOMENTS, 500 + index * 2000] as [string, number, number],
+  );
+
+/**
+ * How long `MOMENTS` moments of a scene take to tell, in milliseconds: the median of `RUNS`.
+ * One moment is less than the clock's grain, and a frame between two would be most of it.
+ */
+const tellMs = (page: Page, index: number): Promise<number> =>
+  page.evaluate(
+    ([id, moments, runs, from]) => {
+      const engine = window.__drawEngine as unknown as Engine;
+      const took: number[] = [];
+      for (let run = 0; run < runs; run += 1) {
+        const begun = performance.now();
+        for (let moment = 0; moment < moments; moment += 1) {
+          const on = (run * moments + moment) * 8;
+          engine.setPlayback(id, 500 + on, from + on);
+        }
+        took.push(performance.now() - begun);
+      }
+      took.sort((a, b) => a - b);
+      return took[Math.floor(took.length / 2)]!;
+    },
+    [sceneId(index), MOMENTS, RUNS, 500 + index * 2000] as [string, number, number, number],
   );
 
 test("a picture of the last scene of a long film works out what one of the first does", async ({
@@ -119,13 +137,23 @@ test("a picture of the last scene of a long film works out what one of the first
   const first = await play(page, 0);
   await lookAt(page, LAST);
   const last = await play(page, LAST);
-  console.log(`long film: first ${JSON.stringify(first)}, last ${JSON.stringify(last)}`);
 
   expect(first.things, "what moves in the first scene").toBe(MOVERS_A_SCENE);
   expect(last.things, `things worked out at scene ${SCENES}`).toBe(first.things);
   expect(last.scenes, "of the one scene on screen").toBe(1);
   expect(last.timesAPicture, "worked out once a picture").toBe(1);
-  expect(last.medianMs, "and in about the time").toBeLessThan(first.medianMs * DEARER + GRAIN_MS);
+});
+
+test("a moment of the last scene of a long film is told in the time one of the first takes", async ({
+  page,
+}) => {
+  await openFilm(page);
+  await lookAt(page, 0);
+  const first = await tellMs(page, 0);
+  await lookAt(page, LAST);
+  const last = await tellMs(page, LAST);
+  console.log(`long film: ${MOMENTS} moments of scene 1 in ${first} ms, of ${SCENES} in ${last}`);
+  expect(last).toBeLessThan(first * DEARER);
 });
 
 /** The board's pixels, as one string. */
