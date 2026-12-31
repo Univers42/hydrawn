@@ -2,11 +2,11 @@ import { randomBytes } from "node:crypto";
 import { applyOrder, liveElements, reconcileElements } from "@drawnosaurus/contract";
 import { handle } from "@drawnosaurus/store/handlers";
 import { memoryStore } from "@drawnosaurus/store/memory";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { SceneAutosaver } from "../autosave/autosaver.ts";
 import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
 import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
-import { ONLINE_COPY_THROTTLE_MS, OnlineCopy } from "../draw-chrome/onlineCopy.ts";
+import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
 import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
 import { StoredCopy } from "../sharing/storedCopy.ts";
 import { noteChange } from "./noteChange.ts";
@@ -288,11 +288,19 @@ describe("the online copy's order", () => {
 });
 
 /**
- * A page that compares everything writes the peer's unsaved shapes with its own. Their page does
- * not hear of that, and has nothing to say of a shape it never saved: whoever put it in the copy
- * takes it out.
+ * Their deletion is theirs to write, though her page wrote the shape for them. Written by her as
+ * well, it took from the copy what everybody still saw: she cannot say it below an undo of
+ * theirs, nor be sure that a page is left to say the undo. A deleted shape that stays is the
+ * lesser evil (`docs/reference/architecture.md`, the known limits).
  */
-describe("a shape a peer drew and her page wrote", () => {
+describe("a shape a peer deletes and brings back", () => {
+  const gone: MirrorDelta<StampedElement> = { updated: [], removed: ["x"] };
+  /** The engine stamps what an undo brings back one above the deletion. */
+  const back = (versionNonce = 30): MirrorDelta<StampedElement> => ({
+    updated: [{ ...shape("x", 3), versionNonce }],
+    removed: [],
+  });
+
   /** She sends a to the front, and saves, before the peer's first save of x. */
   async function carried() {
     const drawing = shared();
@@ -302,131 +310,87 @@ describe("a shape a peer drew and her page wrote", () => {
     const front = moved("b", "c", "x", "a");
     her.does(front);
     peer.does(front, "remote");
+    await her.online.saveNow();
+    expect(await drawing.found()).toEqual(["b", "c", "x", "a"]);
     return { ...drawing, her, peer };
   }
 
-  it("is gone from the copy once the peer deletes it", async () => {
+  /** Her link was down: her move of x is saved, and the peer, who has not heard, deletes x. */
+  it.each([
+    ["the lowest", 0],
+    ["the highest", 0x7fffffff],
+  ])("is in the copy, the undo's nonce %s there is", async (_, versionNonce) => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "x");
+    her.does({ updated: [{ ...shape("x", 2), versionNonce: 0 }], removed: [] });
+    await her.online.saveNow();
+    peer.does(gone);
+    her.does(gone, "remote");
+    await her.online.saveNow();
+
+    peer.does(back(versionNonce));
+    her.does(back(versionNonce), "remote");
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["a", "x"]);
+  });
+
+  it("is in the copy when the peer's page goes before it saves the undo", async () => {
     const { her, peer, found } = await carried();
+    peer.does(gone);
+    her.does(gone, "remote");
+    await her.online.saveNow();
+    peer.does(back());
+    her.does(back(), "remote");
+    peer.online.dispose();
     await her.online.saveNow();
     expect(await found()).toEqual(["b", "c", "x", "a"]);
-
-    peer.does({ updated: [], removed: ["x"] });
-    her.does({ updated: [], removed: ["x"] }, "remote");
-    await peer.online.saveNow();
-    await her.online.saveNow();
-    expect(await found()).toEqual(["b", "c", "a"]);
   });
 
-  it("is gone from it too when the peer deletes it while hers is on its way", async () => {
+  it("is in the copy when her page has gone too, and a third still sees it", async () => {
+    const { person, her, peer, found } = await carried();
+    const third = person();
+    await third.open();
+    for (const page of [her, third]) page.does(gone, "remote");
+    peer.does(gone);
+    await her.online.leave();
+    her.online.dispose();
+    peer.does(back());
+    third.does(back(), "remote");
+    peer.online.dispose();
+    await third.online.saveNow();
+    expect(ids(third.live.elements)).toContain("x");
+    expect(await found()).toContain("x");
+  });
+
+  it("is in the copy at its place when their page saves the undo", async () => {
     const { her, peer, found } = await carried();
-    const saving = her.online.saveNow();
-    peer.does({ updated: [], removed: ["x"] });
-    her.does({ updated: [], removed: ["x"] }, "remote");
-    await saving;
+    peer.does(gone);
+    her.does(gone, "remote");
     await her.online.saveNow();
-    expect(await found()).toEqual(["b", "c", "a"]);
-  });
-
-  it("is gone from it too when they moved something with that: a whole scene to her", async () => {
-    const { her, peer, found } = await carried();
-    await her.online.saveNow();
-
-    peer.does({ updated: [], removed: ["x"] });
-    peer.does(moved("c", "b", "a"));
-    her.hears([shape("c"), shape("b"), shape("a")]);
-    await peer.online.saveNow();
-    await her.online.saveNow();
-    expect(await found()).toEqual(["c", "b", "a"]);
-  });
-
-  it("is written by her without waiting for a change of her own", async () => {
-    vi.useFakeTimers();
-    try {
-      const { her, peer, found } = await carried();
-      await her.online.saveNow();
-      peer.does({ updated: [], removed: ["x"] });
-      her.does({ updated: [], removed: ["x"] }, "remote");
-      await vi.advanceTimersByTimeAsync(ONLINE_COPY_THROTTLE_MS);
-      await vi.waitFor(async () => expect(await found()).toEqual(["b", "c", "a"]));
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("is back in it when the peer brings it back", async () => {
-    const { her, peer, found } = await carried();
-    await her.online.saveNow();
-    peer.does({ updated: [], removed: ["x"] });
-    her.does({ updated: [], removed: ["x"] }, "remote");
-    await her.online.saveNow();
-
-    // The engine stamps what it brings back above the deletion.
     peer.undoes([shape("b"), shape("c"), shape("x", 3), shape("a")]);
-    her.does({ updated: [shape("x", 3)], removed: [] }, "remote");
+    her.does(back(), "remote");
     await peer.online.saveNow();
     await her.online.saveNow();
     expect(await found()).toEqual(["b", "c", "x", "a"]);
   });
+});
 
-  it("is gone from it too when it is one she had deleted, and they brought back", async () => {
+describe("what is missing from a scene a peer moved", () => {
+  /** Her page's record has x, of a newer build, and her engine cannot read it: never on screen. */
+  it("is not taken for deleted: her page writes nothing", async () => {
     const { two, found } = shared();
-    const { her, peer } = await two("a", "b", "x");
-    her.does({ updated: [], removed: ["x"] });
-    peer.does({ updated: [], removed: ["x"] }, "remote");
-    await her.online.saveNow();
-    const back = { updated: [shape("x", 3)], removed: [] };
-    peer.does(back);
-    her.does(back, "remote");
-    her.does(moved("b", "x", "a"));
-    await her.online.saveNow();
-    expect(await found()).toEqual(["b", "x", "a"]);
-
-    peer.does({ updated: [], removed: ["x"] });
-    her.does({ updated: [], removed: ["x"] }, "remote");
-    await her.online.saveNow();
-    expect(await found()).toEqual(["b", "a"]);
-  });
-
-  /** The peer's page stamps its deletion above what it last saved, which is below hers. */
-  it("is gone from it too when it was there, and she wrote an edit they had not saved", async () => {
-    const { two, found } = shared();
-    const { her, peer } = await two("a", "b", "x");
-    const edited = { updated: [shape("x", 4)], removed: [] };
-    peer.does(edited);
-    her.does(edited, "remote");
-    her.does(moved("b", "x", "a"));
-    await her.online.saveNow();
-
-    peer.does({ updated: [], removed: ["x"] });
-    her.does({ updated: [], removed: ["x"] }, "remote");
-    await peer.online.saveNow();
-    await her.online.saveNow();
-    expect(await found()).toEqual(["b", "a"]);
-  });
-
-  it("is theirs to write again when they bring it back before she says it is gone", async () => {
-    const { her, peer, found } = await carried();
-    await her.online.saveNow();
-    her.does({ updated: [], removed: ["x"] }, "remote");
-    her.does({ updated: [shape("x", 3)], removed: [] }, "remote");
-    const before = her.line.writes;
-    await her.online.saveNow();
-    expect(her.line.writes).toBe(before);
-    peer.does({ updated: [shape("x", 3)], removed: [] });
-    await peer.online.saveNow();
-    expect(await found()).toEqual(["b", "c", "x", "a"]);
-  });
-
-  it("is the peer's to take out when the peer wrote it, as is what was there before", async () => {
-    const { two } = shared();
     const { her, peer } = await two("a", "b");
     peer.does(drawn("x"));
     her.does(drawn("x"), "remote");
-    await peer.online.saveNow();
+    her.does(moved("b", "x", "a"));
+    await her.online.saveNow();
     const before = her.line.writes;
-    her.does({ updated: [], removed: ["x", "a"] }, "remote");
+
+    her.hears([shape("a"), shape("b")]);
     await her.online.saveNow();
     expect(her.line.writes).toBe(before);
+    expect(await found()).toEqual(["b", "x", "a"]);
   });
 });
 

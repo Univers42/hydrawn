@@ -100,10 +100,6 @@ export class SceneDiffTracker<T extends StampedElement> {
    * its place from when it was heard of. Not kept for a room.
    */
   private slots = new Set<string>();
-  /** The ids this side has sent. */
-  private readonly sent = new Set<string>();
-  /** Of those, the ids somebody else has taken away: see `noteTaken`. */
-  private readonly taken = new Set<string>();
   /**
    * The ids changed since the last acknowledged diff, each with the note it came in, or
    * `null` when something happened that only comparing everything can see.
@@ -156,8 +152,6 @@ export class SceneDiffTracker<T extends StampedElement> {
     this.known = new Map(elements.map((element) => [element.id, element]));
     this.order = elements.filter((element) => !element.isDeleted).map((element) => element.id);
     this.slots = new Set(this.known.keys());
-    this.sent.clear();
-    this.taken.clear();
     this.touched = new Map();
     this.lastDiff = null;
     this.settledDoubts = this.doubts;
@@ -197,18 +191,6 @@ export class SceneDiffTracker<T extends StampedElement> {
     const drawn = ids && [...ids];
     if (drawn === null || drawn.some((id) => this.isNew(id))) this.doubts += 1;
     for (const id of drawn ?? []) this.slots.add(id);
-  }
-
-  /**
-   * Somebody else took these away, and writes that themselves: but for one this side has sent. A
-   * full comparison sends what they drew or edited with the rest, maybe before they ever saved
-   * it. The store then has what they do not know of, and their deletion is never sent, or is
-   * stamped below it. Answers whether there is something to send.
-   */
-  noteTaken(ids: Iterable<string>): boolean {
-    const mine = [...ids].filter((id) => this.sent.has(id));
-    for (const id of mine) this.taken.add(id);
-    return mine.length > 0;
   }
 
   /**
@@ -265,8 +247,6 @@ export class SceneDiffTracker<T extends StampedElement> {
           doubts: this.doubts,
         }
       : null;
-    // From when it is sent: one taken away before the answer comes is in the store all the same.
-    for (const { id } of patch?.elements ?? []) this.sent.add(id);
     if (!patch) this.settle(this.notes, this.touched === null);
     return patch;
   }
@@ -279,9 +259,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     nonce: () => number,
   ): ScenePatch<T> | null {
     const changed: T[] = [];
-    // One that is here again is for whoever brought it back to write.
-    const taken = [...this.taken].filter((id) => !lookup(id));
-    for (const id of new Set([...touched.keys(), ...taken])) {
+    for (const id of touched.keys()) {
       const element = lookup(id);
       if (element && !element.isDeleted) {
         const next = this.changeOf(element, now, nonce);
