@@ -2002,6 +2002,8 @@
   interface NoticeOffer {
     label: string;
     run: () => void;
+    /** Whether it still has something to do: the notice goes as soon as it has not. */
+    stands?: () => boolean;
   }
 
   function notify(text: string, offer?: NoticeOffer, forMs = offer ? 12_000 : 5_000): void {
@@ -2048,6 +2050,9 @@
     clearTimeout(imageNoticeTimer);
     imageNotice = null;
   }
+  $effect(() => {
+    if (imageNotice?.offer?.stands?.() === false) clearNotice();
+  });
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
 
@@ -2538,14 +2543,12 @@
 
   /** Under the dark theme, that a template has black ink, with the light theme a press away. */
   function sayHardToRead(template: Template): void {
-    if (!hardToRead(template, { mode: themeMode, paper: canvasBackground, oneInk })) return;
-    const run = (): void => {
-      clearNotice();
-      pickTheme("light");
-      // The button goes with the notice, and the keys would go with it.
-      giveKeysBack(rootOf(chromeRoot));
-    };
-    notify(TEMPLATE_WORDS.hardToRead, { label: TEMPLATE_WORDS.lightTheme, run });
+    const stands = (): boolean =>
+      hardToRead(template, { mode: themeMode, paper: canvasBackground, oneInk });
+    if (!stands()) return;
+    // The notice goes with the dark sheet, whoever changes it: this button, the menu, the system.
+    const run = (): void => pickTheme("light");
+    notify(TEMPLATE_WORDS.hardToRead, { label: TEMPLATE_WORDS.lightTheme, run, stands });
   }
 
   // A scene the page hands in is not reported back — the page already has it — so it is

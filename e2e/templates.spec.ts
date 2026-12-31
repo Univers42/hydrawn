@@ -387,7 +387,7 @@ test.describe("a template's black ink on the dark sheet", () => {
       await notice(page).getByRole("button", { name: "Switch to the light theme" }).click();
       await expect(notice(page)).toHaveCount(0);
       expect(await theme(page)).toEqual({ dark: false, kept: "light" });
-      // The keys are the board's.
+      // The button took the focus with it, and the board has the keys again (`keysHome.ts`).
       await page.keyboard.press("r");
       await expect.poll(() => activeTool(page)).toBe("rectangle");
     });
@@ -404,6 +404,20 @@ test.describe("a template's black ink on the dark sheet", () => {
       await expect(notice(page)).toHaveCount(0);
     });
   }
+
+  test("goes when the light theme is chosen in the menu while it is up", async ({ page }) => {
+    await inTheme(page, "dark");
+    await openBoard(page, "e2e");
+    await openTemplates(page);
+    await card(page).click();
+    await add(page).click();
+    await expect(notice(page)).toHaveText(SAID);
+    await page.getByRole("button", { name: "Open main menu" }).click();
+    await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio").first().click();
+    await expect.poll(async () => (await theme(page)).dark).toBe(false);
+    // Well before its own twelve seconds are over.
+    await expect(notice(page), "the sheet is light now").toHaveCount(0, { timeout: 2_000 });
+  });
 
   test("waits for the window to shut when a guest had it added, and Escape puts it away", async ({
     page,
