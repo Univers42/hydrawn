@@ -46,13 +46,26 @@ function shared() {
     handle(new Request(new URL(input, "https://hydrawn.test"), init), db);
 
   function person() {
-    /** `losesAnswer`: the next write lands and its answer does not come back. */
-    const line = { losesAnswer: false, writes: 0 };
+    const line = {
+      /** The next write lands and its answer does not come back. */
+      losesAnswer: false,
+      writes: 0,
+      /** What happens while a picture is on its way. */
+      sending: async (): Promise<void> => {},
+      /** What happens as her next write of the scene leaves, before the store has it. */
+      writing: async (): Promise<void> => {},
+    };
     const live = new SceneMirror<StampedElement>();
     const copy = new StoredCopy<StampedElement>({
       slug: SLUG,
       secret,
       fetch: async (input, init) => {
+        if (input.includes("/pictures/")) await line.sending();
+        else if (init?.method === "PUT") {
+          const { writing } = line;
+          line.writing = async () => {};
+          await writing();
+        }
         const answer = await network(input, init);
         if (init?.method === "PUT") line.writes += 1;
         if (init?.method !== "PUT" || !line.losesAnswer) return answer;
@@ -299,6 +312,222 @@ describe("the online copy's order", () => {
     her.does(moved("b", "c", "a"));
     await her.online.saveNow();
     expect(await found()).toEqual(["b", "c", "a"]);
+  });
+});
+
+/**
+ * Two people draw within one interval, and each page writes what is its own when its own timer
+ * says: what one drew under the other's may reach the copy after it.
+ */
+describe("a shape she drew under or over a peer's", () => {
+  /** She has a and c, and theirs is b, between the two. */
+  async function interleaved() {
+    const drawing = shared();
+    const { her, peer } = await drawing.two("low");
+    for (const [id, by] of [
+      ["a", her],
+      ["b", peer],
+      ["c", her],
+    ] as const) {
+      by.does(drawn(id));
+      (by === her ? peer : her).does(drawn(id), "remote");
+    }
+    return { ...drawing, her, peer };
+  }
+
+  it("is under it when the peer saved first", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    for (const id of ["mine", "mine too"]) {
+      her.does(drawn(id));
+      peer.does(drawn(id), "remote");
+    }
+    peer.does(drawn("over"));
+    her.does(drawn("over"), "remote");
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["low", "over"]);
+
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "mine", "mine too", "over"]);
+  });
+
+  it("is over it, and her change to theirs saved with hers, before they saved", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    peer.does(drawn("theirs"));
+    her.does(drawn("theirs"), "remote");
+    her.does(drawn("mine"));
+    her.does({ updated: [shape("theirs", 2)], removed: [] });
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "theirs", "mine"]);
+  });
+
+  it("is under it when she saved first", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    her.does(drawn("mine"));
+    peer.does(drawn("mine"), "remote");
+    peer.does(drawn("over"));
+    her.does(drawn("over"), "remote");
+    await her.online.saveNow();
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["low", "mine", "over"]);
+  });
+
+  it("is under it, and her next one over it, when the peer saved first", async () => {
+    const { her, peer, found } = await interleaved();
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "a", "b", "c"]);
+  });
+
+  it("is under it, and her next one over it, when she saved first", async () => {
+    const { her, peer, found } = await interleaved();
+    await her.online.saveNow();
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["low", "a", "b", "c"]);
+  });
+
+  it("is under it when the peer drew it and saved while her picture was being sent", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    const photo = { ...shape("photo"), dataUrl: "data:image/png;base64,AAAA" };
+    her.does({ updated: [photo], removed: [] });
+    peer.does({ updated: [photo], removed: [] }, "remote");
+    her.line.sending = async () => {
+      peer.does(drawn("over"));
+      her.does(drawn("over"), "remote");
+      await peer.online.saveNow();
+    };
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "photo", "over"]);
+  });
+
+  /** Her write is refused on its rev, and the stack she had when it left is not hers now. */
+  it("is under it when the peer drew it and saved as her own write was on its way", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    her.does(drawn("mine"));
+    peer.does(drawn("mine"), "remote");
+    her.line.writing = async () => {
+      peer.does(drawn("over"));
+      her.does(drawn("over"), "remote");
+      await peer.online.saveNow();
+      expect(await found()).toEqual(["low", "over"]);
+    };
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "mine", "over"]);
+  });
+
+  it("is under it, and a restack of the peer's she never heard stays", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b", "c");
+    her.does(drawn("mine"));
+    peer.does(moved("c", "a", "b"));
+    peer.does(drawn("over"));
+    her.does(drawn("over"), "remote");
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["c", "a", "b", "over"]);
+
+    await her.online.saveNow();
+    expect(await found()).toEqual(["c", "a", "b", "mine", "over"]);
+  });
+
+  /** Heard as an element alone, it is on top of her screen until the peer's order is. */
+  it.each(["a", "b"])(
+    "is on top of %s, in the copy before, that the peer brought back",
+    async (id) => {
+      const { two, found } = shared();
+      const { her, peer } = await two("a", "b");
+      peer.does({ updated: [], removed: [id] });
+      her.does({ updated: [], removed: [id] }, "remote");
+      await peer.online.saveNow();
+      her.does(drawn("mine"));
+      peer.undoes(["a", "b"].map((each) => shape(each, each === id ? 5 : 1)));
+      her.does({ updated: [shape(id, 5)], removed: [] }, "remote");
+      await peer.online.saveNow();
+      await her.online.saveNow();
+      expect(await found()).toEqual(["a", "b", "mine"]);
+    },
+  );
+
+  /**
+   * Her link was down, and the copy read again says what the peer drew and not where: it is on
+   * top of her screen, over what she drew meanwhile, wherever the peer put it.
+   */
+  describe("when she reads theirs from the copy, its place not heard", () => {
+    /** The peer draws a backdrop and saves it at the back; she has drawn `mine` by then. */
+    async function backdrop() {
+      const drawing = shared();
+      const { her, peer } = await drawing.two("low", "top");
+      peer.does(drawn("backdrop"));
+      peer.does(moved("backdrop", "low", "top"));
+      await peer.online.saveNow();
+      her.does(drawn("mine"));
+      her.does(drawn("backdrop"), "remote");
+      peer.does(drawn("mine"), "remote");
+      return { ...drawing, her, peer };
+    }
+
+    it("is not under what the peer put at the back", async () => {
+      const { her, found } = await backdrop();
+      await her.online.saveNow();
+      expect(await found()).toEqual(["backdrop", "low", "top", "mine"]);
+    });
+
+    it("is under the next one the peer drew over it", async () => {
+      const { her, peer, found } = await backdrop();
+      peer.does(drawn("over"));
+      her.does(drawn("over"), "remote");
+      await peer.online.saveNow();
+      await her.online.saveNow();
+      expect(await found()).toEqual(["backdrop", "low", "top", "mine", "over"]);
+    });
+
+    it("is not under one of her own that she drew before it", async () => {
+      const { two, found } = shared();
+      const { her, peer } = await two("low");
+      peer.does(drawn("theirs"));
+      await peer.online.saveNow();
+      her.does(drawn("first"));
+      await her.online.saveNow();
+      her.does(drawn("second"));
+      her.does(drawn("theirs"), "remote");
+      await her.online.saveNow();
+      expect(await found()).toEqual(["low", "theirs", "first", "second"]);
+    });
+  });
+});
+
+/**
+ * Somebody opens the link while the copy lacks a shape on everybody's screen: joining, they hear
+ * it without its place, on top, and their page takes the copy to have it there.
+ */
+describe("a shape the copy lacks when somebody opens the link", () => {
+  it("is where every screen has it, once an undo of theirs has sent the room their stack", async () => {
+    const { person, two, found } = shared();
+    const { her, peer } = await two("low");
+    peer.does(drawn("theirs"));
+    her.does(drawn("theirs"), "remote");
+    her.does(drawn("mine"));
+    peer.does(drawn("mine"), "remote");
+    await her.online.saveNow();
+    const third = person();
+    await third.open();
+    await her.online.saveForNewcomer();
+    await peer.online.saveForNewcomer();
+    third.does(drawn("theirs"), "remote");
+    expect(ids(third.live.elements)).toEqual(["low", "mine", "theirs"]);
+
+    third.does({ updated: [], removed: ["low"] });
+    const undone = [shape("low", 5), shape("mine"), shape("theirs")];
+    third.undoes(undone);
+    // The room is sent the order with it, and takes it.
+    for (const page of [her, peer]) page.hears(undone);
+    for (const page of [third, her, peer]) await page.online.saveNow();
+    for (const page of [third, her, peer]) {
+      expect(ids(page.live.elements)).toEqual(await found());
+    }
   });
 });
 

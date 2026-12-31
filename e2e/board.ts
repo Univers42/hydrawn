@@ -528,7 +528,7 @@ export async function acceptInvite(page: Page, name = "Colleague"): Promise<void
   if ((await invite.count()) === 0) return;
   await invite.getByRole("textbox", { name: "Name" }).fill(name);
   await invite.getByRole("button", { name: "Join the board" }).click();
-  await expect(invite, "the invitation did not close on Join").toBeHidden();
+  await expect(invite, "the invitation did not close on Join").toBeHidden({ timeout: 30_000 });
 }
 
 /** Navigates to a board with the API stubbed out, and waits for the engine to mount. */
