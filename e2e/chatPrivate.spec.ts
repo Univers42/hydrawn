@@ -230,6 +230,9 @@ test("from the people in the Share dialog, and from a name in the chat", async (
   const bea = await colleagueOf(page, browser, live, { name: "Bea" });
   await openChat(bea.page);
   await say(bea.page, "Hello all");
+  await page.route("**/v1/share", (route) =>
+    route.fulfill({ json: { lan: [], public: null, tunnel: { state: "off" }, canManage: true } }),
+  );
   await page
     .locator(".draw-header")
     .getByRole("button", { name: /^Share/ })
