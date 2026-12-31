@@ -40,8 +40,12 @@
   import { escapeStep } from "./escapeOrder.ts";
   import {
     NONE_TURNED,
+    WRITES_FROM,
+    cardAt,
+    cardTakes,
     cardToTurnBack,
     cardsOf,
+    isCardClick,
     isTurned,
     turnOne,
     turners,
@@ -2491,6 +2495,7 @@
     // A click the panel asked for is the panel's: claimed, the engine never hears of it.
     const picked = pressPick(pick, { button: event?.button ?? 0 });
     pick = picked.state;
+    cardPress = null;
     if (picked.claim) {
       activeEmbed = null;
       embedPress = null;
@@ -2506,6 +2511,14 @@
     // Any press on the board takes the pointer back from a page: a press inside the
     // page's own frame never reaches the canvas at all.
     activeEmbed = null;
+    // On the back of a scene the press is the card's, whatever is drawn under it: a click
+    // writes, and a drag does nothing.
+    const card = cardUnder(point);
+    if (card !== null) {
+      embedPress = null;
+      cardPress = { id: card, ...point };
+      return true;
+    }
     const plain =
       !event ||
       (event.button === 0 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey);
@@ -2552,6 +2565,12 @@
       // can the engine say that it shows the selection where its scene does not.
       const warned = pickWarning(released.click.picking, answer, engine.posedOutOfScene());
       if (warned) notify(warned);
+      return;
+    }
+    if (cardPress) {
+      const press = cardPress;
+      cardPress = null;
+      if (event?.type !== "pointercancel" && isCardClick(press, point)) void writeOn(press.id);
       return;
     }
     // The engine's host ends a gesture whose release never reached the canvas, on the
@@ -2693,6 +2712,8 @@
   function openCanvasMenuAt(x: number, y: number): void {
     const canvas = canvasHost?.querySelector("canvas");
     if (!canvas || !engine) return;
+    // A finger held down is no click: its lift writes nothing.
+    cardPress = null;
     const selected = engine.getSelectedElements().map((element) => element.id);
     pick = holdPick(pick);
     engine.cancelPointer();
@@ -2867,11 +2888,15 @@
     peersTold = resolved;
     engine.setPeers(resolved as unknown as DrawPeer[]);
     editorRevision += 1;
+    sceneHolders = new Map(
+      resolved.flatMap((peer) => peer.holds.map((id) => [id, peer.name] as const)),
+    );
     // Where a peer is taking a scene is in no scene change: it is a preview.
     if (sceneBoxes.length > 0) scheduleEmbedRefresh();
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
     }
+    waitingLooks += 1;
     // A sound that could not be put back on a scene somebody held (`onNotYet`).
     if (voicesRead === "") refreshVoices();
     // A picture somebody held is given no plan, and letting go of it changes nothing on the
@@ -3671,9 +3696,12 @@
   const scenesInSight = $derived(cardsUp ? sceneBoxes.filter((box) => box.visible) : []);
   const sceneCards = $derived(
     new Map(
-      cardsOf(scenesInSight, turned, scriptRows, (id) => voiceFor(sceneVoices, id) !== null).map(
-        (card) => [card.box.id, card],
-      ),
+      cardsOf(scenesInSight, turned, {
+        rows: scriptRows,
+        waiting: (id) => (void waitingLooks, heldNotes.waitingFor(id)),
+        voiced: (id) => voiceFor(sceneVoices, id) !== null,
+        holder: (id) => sceneHolders.get(id) ?? null,
+      }).map((card) => [card.box.id, card]),
     ),
   );
   const turnButtons = $derived(
@@ -3683,6 +3711,57 @@
         : turners(scenesInSight, formFactor === "desktop" ? "mouse" : "touch").map((box) => box.id),
     ),
   );
+
+  /** Who else has which scene, and that words wait for one: neither is a change of the board. */
+  let sceneHolders = $state.raw<ReadonlyMap<string, string>>(new Map());
+  let waitingLooks = $state(0);
+
+  /** The scene whose words are being written on its back, and the press that may begin it. */
+  let writingOn = $state<string | null>(null);
+  let cardPress: { id: string; x: number; y: number } | null = null;
+
+  /**
+   * Begins to write on the back of scene `id`, which is then selected: that is what tells the
+   * others it is taken, as it does for anything else here. A card too small to write on is
+   * gone to first, and written on as it grows.
+   */
+  async function writeOn(id: string): Promise<void> {
+    const box = sceneBoxes.find((each) => each.id === id);
+    if (!engine || !box) return;
+    if (tool !== "select") handleToolSelect("select");
+    if (holderOf(id) === undefined) engine.select([id]);
+    writingOn = id;
+    await tick();
+    const field = chromeRoot?.querySelector<HTMLTextAreaElement>(
+      `[data-back="${CSS.escape(id)}"] textarea`,
+    );
+    // Reached with Tab, the field has the keys already and its cursor where it was.
+    if (field && rootOf(field).activeElement !== field) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
+    if (box.width < WRITES_FROM.width || box.height < WRITES_FROM.height) void flyToScene(id);
+  }
+
+  /** The card under a point of the canvas, when a press there is the card's. */
+  function cardUnder(point: { x: number; y: number }): string | null {
+    if (sceneCards.size === 0 || !engine) return null;
+    const card = cardAt(sceneCards.values(), point.x, point.y);
+    if (card === null || !cardTakes(tool, engine.hoverCursor(point.x, point.y))) return null;
+    return card.box.id;
+  }
+
+  /** Enter on the board, with one scene selected and turned over: her next words are on it. */
+  function onCardKey(event: KeyboardEvent): boolean {
+    if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return false;
+    if ((eventOrigin(event) as Element | null)?.matches?.(BOARD) !== true) return false;
+    const [only, ...others] = engine?.getSelection() ?? [];
+    if (only === undefined || others.length > 0 || !sceneCards.has(only)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    void writeOn(only);
+    return true;
+  }
 
   /** Turns scene `id` over to what is said, or back to its drawing. */
   function turnScene(id: string): void {
@@ -3914,9 +3993,11 @@
     if (!engine) return;
     if (sayHeld(frameId)) {
       heldNotes.keep(frameId, note, noteOf(frameId) ?? "");
+      waitingLooks += 1;
       return;
     }
     heldNotes.drop(frameId);
+    waitingLooks += 1;
     stopPlayingHere();
     const was: Reworded = frameOf(frameId) ?? {};
     const after = engine.setSceneNote(frameId, note, wordsIn(note), followingName(was, note));
@@ -4940,9 +5021,12 @@
       const at = hoverPending;
       hoverPending = null;
       if (at && engine) {
-        hoverCursor = engine.hoverCursor(at.x, at.y);
+        const card = cardUnder(at);
+        hoverCursor = card === null ? engine.hoverCursor(at.x, at.y) : "text";
         const over =
-          !hoverButtons && tool === "select" && embedFrames.length > 0 ? embedAt(at.x, at.y) : null;
+          card === null && !hoverButtons && tool === "select" && embedFrames.length > 0
+            ? embedAt(at.x, at.y)
+            : null;
         hoverEmbed = over && over.id !== activeEmbed ? over.id : null;
         if (hoverEmbed) hoverCursor = "pointer";
       }
@@ -5289,7 +5373,8 @@
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   use:keysHome={() => presenting}
   onkeydowncapture={(e) => {
-    if (onEscape(e) || fieldDone(e) || onAnimateKey(e) || onChoiceKeydown(e)) return;
+    if (onEscape(e) || onCardKey(e) || fieldDone(e) || onAnimateKey(e) || onChoiceKeydown(e))
+      return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
@@ -5391,6 +5476,9 @@
       // Two quick picked clicks are a double-click, which the board would answer by
       // opening a text or a line's points: it is stopped before the canvas hears it.
       if (swallowsDoubleClick(pick, performance.now())) e.stopPropagation();
+      // Nor is one on the back of a scene for what is drawn under it.
+      const box = e.currentTarget.getBoundingClientRect();
+      if (cardUnder({ x: e.clientX - box.left, y: e.clientY - box.top })) e.stopPropagation();
     }}
     oncontextmenucapture={(e) => {
       // A right-click ends a picking with nothing done: no menu, and nothing selected.
@@ -5503,8 +5591,12 @@
         if (presenting) return;
         frameRename = request;
       }}
-      onContextMenu={(point, kind) => {
+      onContextMenu={(point, hit) => {
         if (!engine) return;
+        // On the back of a scene the menu is the scene's, not that of what is drawn under it.
+        const card = cardUnder(point);
+        if (card !== null) engine.select([card]);
+        const kind = card !== null && engine.getSelection().includes(card) ? "element" : hit;
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
@@ -5726,7 +5818,14 @@
       buttons={turnButtons}
       cards={sceneCards}
       quiet={dragging || isDrawingTool(tool)}
+      writing={writingOn}
       onTurn={turnScene}
+      onWriting={(id, on) => {
+        if (on && writingOn !== id) void writeOn(id);
+        else if (!on && writingOn === id) writingOn = null;
+      }}
+      onNote={setSceneNote}
+      onHistory={(step) => runOnEngine((board) => board[step]())}
     />
   {/if}
 

@@ -17,6 +17,11 @@ export class HeldNotes {
     else this.waiting.set(frameId, { note, over: first });
   }
 
+  /** What waits to be written on `frameId`, if anything does. */
+  waitingFor(frameId: string): string | undefined {
+    return this.waiting.get(frameId)?.note;
+  }
+
   /** A sentence was written on `frameId`: nothing older is to be. */
   drop(frameId: string): void {
     this.waiting.delete(frameId);

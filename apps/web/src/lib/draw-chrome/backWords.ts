@@ -19,6 +19,8 @@ export interface BackWords {
   empty: string;
   voice: string;
   noVoice: string;
+  /** Somebody else has the scene: words typed here are written once they let go. */
+  held: (name: string) => string;
   /** Said as a card turns: which of its sides is up. */
   saidBack: (name: string) => string;
   saidFront: (name: string) => string;
@@ -36,6 +38,7 @@ export const BACK_WORDS_EN: BackWords = {
   empty: "What is said here?",
   voice: "Voice recorded",
   noVoice: "No voice yet",
+  held: (name) => `${name} has this scene. What you write waits until they let go.`,
   saidBack: (name) => `${name}: what is said`,
   saidFront: (name) => `${name}: the drawing`,
   key: "Turn this scene over, or back",
@@ -51,6 +54,7 @@ export const BACK_WORDS_FR: BackWords = {
   empty: "Que dit-on ici ?",
   voice: "Voix enregistrée",
   noVoice: "Pas encore de voix",
+  held: (name) => `${name} tient cette scène. Vos mots attendent qu'elle soit libre.`,
   saidBack: (name) => `${name} : ce qui est dit`,
   saidFront: (name) => `${name} : le dessin`,
   key: "Retourner cette scène, dans un sens ou dans l'autre",

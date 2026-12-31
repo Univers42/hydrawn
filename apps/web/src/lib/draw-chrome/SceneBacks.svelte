@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SceneBox } from "@osionos/draw-engine/types";
   import { VIDEO_WORDS } from "../video/words.ts";
+  import BackWords from "./BackWords.svelte";
   import { BACK_WORDS } from "./backWords.ts";
   import type { Card } from "./sceneBacks.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
@@ -19,7 +20,11 @@
     buttons,
     cards,
     quiet,
+    writing,
     onTurn,
+    onWriting,
+    onNote,
+    onHistory,
   }: {
     /** The scenes in sight, in the film's order. */
     scenes: readonly SceneBox[];
@@ -29,7 +34,13 @@
     cards: ReadonlyMap<string, Card>;
     /** Something is being dragged or drawn: the buttons are not in its way. */
     quiet: boolean;
+    /** The scene whose words are being written on its back. */
+    writing: string | null;
     onTurn: (id: string) => void;
+    onWriting: (id: string, on: boolean) => void;
+    onNote: (id: string, note: string) => void;
+    /** The board's own undo and redo, for words with nothing typed since they were kept. */
+    onHistory: (step: "undo" | "redo") => void;
   } = $props();
 
   const tip = (label: string): string => `${label} (${shortcutFor("video.turnScene")})`;
@@ -85,12 +96,21 @@
               <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
             </span>
           </header>
-          <textarea
-            readonly
-            aria-label={VIDEO_WORDS.script.sentence(scene.step)}
+          <BackWords
+            id={scene.id}
+            note={card.note}
+            label={VIDEO_WORDS.script.sentence(scene.step)}
             placeholder={BACK_WORDS.empty}
-            value={card.note}
-          ></textarea>
+            describedBy={card.holder === null ? undefined : `held-${scene.id}`}
+            writing={writing === scene.id}
+            onWriting={(on) => onWriting(scene.id, on)}
+            {onNote}
+            onTurn={() => onTurn(scene.id)}
+            {onHistory}
+          />
+          {#if card.holder !== null}
+            <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
+          {/if}
         </div>
       {/if}
     </div>
@@ -219,24 +239,18 @@
     font-variant-numeric: tabular-nums;
   }
 
-  textarea {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
+  .held {
+    flex: none;
     margin: 0;
-    padding: 0;
-    border: none;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 20px;
-    line-height: 1.4;
-    resize: none;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--paper-muted);
   }
 
-  textarea::placeholder {
-    color: var(--paper-muted);
-    opacity: 1;
+  /* Written on: the ring is the card's, whose whole face is the field. */
+  .back:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
 
   .turn:focus-visible {

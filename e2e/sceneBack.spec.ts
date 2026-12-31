@@ -1,11 +1,13 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   focusBoard,
   openBoard,
   patchedElements,
+  relay,
   sceneElements,
   wheelAt,
+  type Board,
   type SceneElement,
 } from "./board.ts";
 
@@ -79,6 +81,18 @@ const back = (page: Page, name: string): Locator =>
   page.getByRole("group", { name: `The back of ${name}` });
 const words = (page: Page, name: string): Locator => back(page, name).getByRole("textbox");
 
+/** Presses the middle of scene `id`, where the engine has it now. */
+async function pressMiddle(page: Page, id: string, options = {}): Promise<void> {
+  const { x, y, width, height, left, top } = await placeOf(page, id);
+  await page.mouse.click(left + x + width / 2, top + y + height / 2, options);
+}
+
+/** The panel's board tab, where the scenes are listed. */
+async function openScenes(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: "Scenes…" }).click();
+}
+
 /** Where the engine paints scene `id`, and where the canvas is in the page. */
 function placeOf(page: Page, id: string) {
   return page.evaluate((id) => {
@@ -103,6 +117,9 @@ function astray(page: Page, id: string): Promise<number> {
     );
   }, id);
 }
+
+const noteOf = async (page: Page, id: string) =>
+  (await sceneElements(page)).find((element) => element.id === id)?.scene?.note ?? "";
 
 const selection = (page: Page) => page.evaluate(() => window.__drawEngine!.getSelection());
 
@@ -141,7 +158,9 @@ test.describe("one card", () => {
     await expect(back(page, "Intro")).toHaveCount(0);
   });
 
-  test("Alt+R turns the selected scene, and the palette has it too", async ({ page }) => {
+  test("Alt+R turns the selected scene, and the palette and its menu have it too", async ({
+    page,
+  }) => {
     const opened = await openBoard(page, "e2e", { scene: board() });
     await page.evaluate(() => window.__drawEngine!.select(["two"]));
     await focusBoard(opened);
@@ -155,6 +174,12 @@ test.describe("one card", () => {
     await page.keyboard.type("turn this scene");
     await page.keyboard.press("Enter");
     await expect(back(page, "Beach")).toBeVisible();
+
+    // The menu of the card itself: a right-click on it is on the scene, not on its drawing.
+    await pressMiddle(page, "two", { button: "right" });
+    await page.getByRole("menuitem", { name: "Turn back to the drawing" }).click();
+    await expect(back(page, "Beach")).toHaveCount(0);
+    expect(await selection(page)).toEqual(["two"]);
   });
 
   test("what is said is text, whatever is written in it", async ({ page }) => {
@@ -165,6 +190,59 @@ test.describe("one card", () => {
     await expect(words(page, "Intro")).toHaveValue(nasty);
     await expect(back(page, "Intro").locator("img, b")).toHaveCount(0);
     expect(await page.evaluate(() => (window as { __ran?: boolean }).__ran)).toBeUndefined();
+  });
+});
+
+test.describe("writing on it", () => {
+  test("a click in the middle writes, and the Script section says the same", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Beach").click();
+    const field = words(page, "Beach");
+    await expect(field).toHaveAttribute("placeholder", "What is said here?");
+    await pressMiddle(page, "two");
+    await expect(field).toBeFocused();
+    await page.keyboard.type("Look at the waves!");
+    await page.keyboard.press("Enter");
+    // Kept, and still in it: a sentence has no line breaks.
+    await expect(field).toBeFocused();
+    expect(await noteOf(page, "two")).toBe("Look at the waves!");
+    await expect(field).toHaveValue("Look at the waves!");
+
+    await page.keyboard.press("Escape");
+    await expect(field).not.toBeFocused();
+    await expect(back(page, "Beach")).toBeVisible();
+    await openScenes(page);
+    const script = page.getByRole("dialog", { name: "Board" }).getByRole("textbox", { name: /2/ });
+    await expect(script).toHaveValue("Look at the waves!");
+
+    // The other way: a sentence of the Script section is on the back.
+    await script.fill("Two waves.");
+    await script.press("Enter");
+    await expect(field).toHaveValue("Two waves.");
+  });
+
+  test("one undo takes the words back, and no card turns for it", async ({ page }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    await words(page, "Intro").fill("Why is the sea blue?");
+    await page.keyboard.press("Escape");
+    expect(await noteOf(page, "one")).toBe("Why is the sea blue?");
+    await focusBoard(opened);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(words(page, "Intro")).toHaveValue(SAID);
+    expect(await noteOf(page, "one")).toBe(SAID);
+    await expect(back(page, "Intro")).toBeVisible();
+  });
+
+  test("words left unfinished are kept when the card is turned", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    await words(page, "Intro").fill("Half a tho");
+    await turner(page, "Intro").click();
+    await expect(back(page, "Intro")).toHaveCount(0);
+    expect(await noteOf(page, "one")).toBe("Half a tho");
   });
 });
 
@@ -184,6 +262,30 @@ test.describe("hers alone", () => {
     // Longer than an autosave waits.
     await page.waitForTimeout(1500);
     expect(await patchedElements(page)).toEqual([]);
+  });
+
+  test("a colleague sees the drawing, and has the scene she writes on", async ({
+    page,
+    browser,
+  }) => {
+    const { host, colleague, close } = await together(page, browser);
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    await expect(turner(colleague.page, "Intro")).toHaveAttribute("aria-pressed", "false");
+    await expect(back(colleague.page, "Intro")).toHaveCount(0);
+
+    // Theirs waits, as in the Script section, until she lets the scene go.
+    await turner(colleague.page, "Intro").click();
+    await expect(back(colleague.page, "Intro")).toContainText("Ana has this scene");
+    await words(colleague.page, "Intro").fill("From the colleague");
+    await words(colleague.page, "Intro").press("Enter");
+    expect(await noteOf(colleague.page, "one")).toBe(SAID);
+    await page.keyboard.press("Escape");
+    await focusBoard(host);
+    await page.evaluate(() => window.__drawEngine!.clearSelection());
+    await expect(words(page, "Intro")).toHaveValue("From the colleague");
+    await close();
   });
 });
 
@@ -221,4 +323,39 @@ test.describe("it stays on its frame", () => {
     await expect.poll(() => astray(page, "one")).toBeLessThan(1);
     await page.mouse.up();
   });
+
+  test("a press on the card is on nothing that is under it", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    const before = JSON.stringify(await sceneElements(page));
+    const place = await placeOf(page, "one");
+    const x = place.left + place.x + 40;
+    const y = place.top + place.y + 120;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 90, y + 30, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.dblclick(x, y);
+    await page.keyboard.press("Escape");
+    expect(JSON.stringify(await sceneElements(page))).toBe(before);
+    expect(await selection(page)).toEqual(["one"]);
+  });
 });
+
+const HOST = { name: "Ana", color: "#e03131" };
+
+async function together(page: Page, browser: Browser) {
+  const live = relay();
+  await page.addInitScript((profile) => {
+    localStorage.setItem("drawnosaurus:collabProfile", JSON.stringify(profile));
+  }, HOST);
+  const host: Board = await openBoard(page, "e2e", { live: live.join, scene: board() });
+  const hash = new URL(page.url()).hash;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const colleague: Board = await openBoard(await context.newPage(), "e2e", {
+    live: live.join,
+    hash,
+    scene: board(),
+  });
+  return { host, colleague, close: () => context.close() };
+}

@@ -46,24 +46,67 @@ export interface Card {
   lengthMs: number | null;
   /** Whether it has a recorded voice. */
   voiced: boolean;
+  /** Who else in the room has the scene, by name. */
+  holder: string | null;
+}
+
+/** On a card smaller than this on the screen there is no room to write. */
+export const WRITES_FROM = { width: 240, height: 130 } as const;
+
+/** What a card says beside its place, by the scene's id. */
+export interface CardFacts {
+  rows: readonly { frameId: string; note: string; lengthMs: number }[];
+  /** Words typed for a scene somebody else has, which wait to be written. */
+  waiting: (id: string) => string | undefined;
+  voiced: (id: string) => boolean;
+  holder: (id: string) => string | null;
 }
 
 /** The cards to draw: every turned scene with some of it on the screen. */
 export function cardsOf(
   boxes: readonly SceneBox[],
   turned: Turned,
-  rows: readonly { frameId: string; note: string; lengthMs: number }[],
-  voiced: (id: string) => boolean,
+  { rows, waiting, voiced, holder }: CardFacts,
 ): Card[] {
   const said = new Map(rows.map((row) => [row.frameId, row]));
   return boxes
     .filter((box) => box.visible && isTurned(turned, box.id))
     .map((box) => ({
       box,
-      note: said.get(box.id)?.note ?? "",
+      note: waiting(box.id) ?? said.get(box.id)?.note ?? "",
       lengthMs: said.get(box.id)?.lengthMs ?? null,
       voiced: voiced(box.id),
+      holder: holder(box.id),
     }));
+}
+
+/**
+ * The card at a point of the screen, the one on top where two lie over each other. The back
+ * covers its whole frame, so a press there is on the card and on nothing drawn under it.
+ */
+export function cardAt(cards: Iterable<Card>, x: number, y: number): Card | null {
+  let top: Card | null = null;
+  for (const card of cards) {
+    const { box } = card;
+    const inside = x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+    if (inside && (top === null || box.layer > top.box.layer)) top = card;
+  }
+  return top;
+}
+
+/**
+ * Whether a press on a card is the card's. The hand moves the board and the laser points at
+ * it from anywhere; and where the engine offers to resize, the scene is resized.
+ */
+export function cardTakes(tool: string, cursor: string): boolean {
+  return tool !== "hand" && tool !== "laser" && !cursor.endsWith("-resize");
+}
+
+/** A press on a card that ends this near to where it began was a click: it writes. */
+const CLICK_PX = 6;
+
+export function isCardClick(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) <= CLICK_PX;
 }
 
 /**

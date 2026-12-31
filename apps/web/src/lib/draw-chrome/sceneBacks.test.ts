@@ -1,6 +1,18 @@
 import type { SceneBox } from "@osionos/draw-engine/types";
 import { describe, expect, it } from "vitest";
-import { NONE_TURNED, cardToTurnBack, isTurned, turnOne, turners } from "./sceneBacks.ts";
+import {
+  NONE_TURNED,
+  cardAt,
+  cardTakes,
+  cardToTurnBack,
+  cardsOf,
+  isCardClick,
+  isTurned,
+  turnOne,
+  turners,
+  type Card,
+  type CardFacts,
+} from "./sceneBacks.ts";
 
 const box = (id: string, more: Partial<SceneBox> = {}): SceneBox => ({
   id,
@@ -24,6 +36,69 @@ describe("one card", () => {
     expect(isTurned(over, "b")).toBe(false);
     expect(isTurned(turnOne(over, "a"), "a")).toBe(false);
     expect(isTurned(NONE_TURNED, "a"), "what was handed in is left alone").toBe(false);
+  });
+});
+
+const facts = (more: Partial<CardFacts> = {}): CardFacts => ({
+  rows: [{ frameId: "a", note: "Said.", lengthMs: 2400 }],
+  waiting: () => undefined,
+  voiced: () => false,
+  holder: () => null,
+  ...more,
+});
+
+describe("what a card says", () => {
+  const turned = turnOne(NONE_TURNED, "a");
+
+  it("is the scene's sentence, its length, its voice and who has it", () => {
+    const boxes = [box("a"), box("b")];
+    const [only, ...more] = cardsOf(boxes, turned, facts({ holder: () => "Ana" }));
+    expect(more).toEqual([]);
+    expect(only).toMatchObject({ note: "Said.", lengthMs: 2400, voiced: false, holder: "Ana" });
+  });
+
+  it("is what waits to be written, while somebody else has the scene", () => {
+    const [only] = cardsOf([box("a")], turned, facts({ waiting: () => "Mine." }));
+    expect(only?.note).toBe("Mine.");
+  });
+
+  it("is nothing for a scene off the screen, and empty for one nobody read yet", () => {
+    expect(cardsOf([box("a", { visible: false })], turned, facts())).toEqual([]);
+    const [unread] = cardsOf([box("a")], turned, facts({ rows: [] }));
+    expect(unread).toMatchObject({ note: "", lengthMs: null });
+  });
+});
+
+describe("a press on a card", () => {
+  const card = (id: string, more: Partial<SceneBox>): Card => ({
+    box: box(id, more),
+    note: "",
+    lengthMs: null,
+    voiced: false,
+    holder: null,
+  });
+  const under = card("under", { layer: 1 });
+  const over = card("over", { x: 200, layer: 5 });
+
+  it("is on the one on top, over the whole of its frame and nowhere else", () => {
+    expect(cardAt([over, under], 250, 100)?.box.id).toBe("over");
+    expect(cardAt([under, over], 250, 100)?.box.id).toBe("over");
+    expect(cardAt([under, over], 0, 200)?.box.id).toBe("under");
+    expect(cardAt([under, over], -1, 100)).toBeNull();
+    expect(cardAt([under, over], 100, 201)).toBeNull();
+  });
+
+  it("is not the card's with the hand or the laser, nor where the scene is resized", () => {
+    expect(cardTakes("select", "move")).toBe(true);
+    expect(cardTakes("freedraw", "crosshair"), "nothing is drawn under a card").toBe(true);
+    expect(cardTakes("hand", "grab")).toBe(false);
+    expect(cardTakes("laser", "default")).toBe(false);
+    expect(cardTakes("select", "nwse-resize")).toBe(false);
+  });
+
+  it("writes when it ends where it began, however long it took", () => {
+    expect(isCardClick({ x: 10, y: 10 }, { x: 13, y: 12 })).toBe(true);
+    expect(isCardClick({ x: 10, y: 10 }, { x: 40, y: 10 })).toBe(false);
   });
 });
 
