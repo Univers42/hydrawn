@@ -34,6 +34,7 @@ export function placeNew<T extends { id: string }>(
   const under = new Map<string, T[]>(unknown.map((id) => [id, []]));
   /** The highest place in the copy of what `stack` has up to here; -1 with nothing it has. */
   let floor = -1;
+  /** Where the search in `unknown` goes on, not back at 0 for each shape: for speed alone. */
   let nearest = 0;
   for (const { id } of stack) {
     floor = Math.max(floor, placeOf(id));

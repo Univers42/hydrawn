@@ -118,11 +118,17 @@ under the nearest one above it there that a peer drew, that the copy has, and th
 over everything this shape lies on (`sharing/placeNew.ts`). So a new shape is never put under what
 its writer drew it over: a peer's shape read back after a link drop comes without its place, on top
 of her screen, and may be at the very bottom of the copy. It is decided where the copy is merged,
-again if the write is refused on its rev, and nothing the copy has changes places: an `order` here
-would put her whole stack over a restack she has not heard. Nothing goes under what the copy was
-known to have: brought back by a peer, that is on top of her screen until its order is heard, and
-was not drawn over hers. The Docker build needs none of this: there each page saves everybody's
-shapes, in the order it heard them.
+with the stack as it is then, again if the write is refused on its rev, and nothing the copy has
+changes places: an `order` here would put her whole stack over a restack she has not heard. Nothing
+goes under what the copy was known to have: brought back by a peer, that is on top of her screen
+until its order is heard, and was not drawn over hers. The Docker build needs none of this: there
+each page saves everybody's shapes, in the order it heard them.
+
+A save made because somebody joined places nothing: what it adds goes on top
+(`OnlineCopy.saveForNewcomer`). They opened the copy without it, and hear it now without its place,
+on top of their screen. Their page takes the copy to have it there too, so an undo of a deletion of
+theirs can send the room their stack and the copy no order: with the shape put under what they had
+read, every screen would then have one stack and the copy another.
 
 A shape a peer takes away is theirs to write as deleted, though this page has written it for them.
 Written here as well, it took out of the copy shapes everybody still saw: stamped above what this
@@ -156,12 +162,24 @@ Known limit: a new shape can still be out of place in the copy until the next or
 
 - A peer draws one, she draws over it, and hers is saved; she then edits theirs, and her page saves
   that before theirs has. It goes on top, since hers is by then one the copy was known to have.
-- A peer brings back a shape of their own that her page never wrote, and she saves a new one while
-  it is on top of her screen. Hers goes under it, though no screen shows that once the order is
-  heard.
-- The same after her link dropped: a peer's shape read from the copy is on top of her screen, over
-  what she drew meanwhile, and the peer has hers on top. Where the copy has theirs over all that
-  hers lies on, hers goes under it, as on her screen and not on theirs.
+- A peer brings back a shape of their own that her page never wrote, and she saves a new one after
+  hearing the shape and before hearing its order. Hers goes under it, though no screen shows that
+  once the order is heard. An undo sends the two in one frame, so this takes a frame that brought
+  the shape alone; it was only ever made by splitting one by hand.
+- Two people draw at the same moment, neither having heard the other: each has the other's on top,
+  and the screens differ until the next order. The one saved second goes under the first, as on its
+  own drawer's screen; on top, it would be as on the other's. The same after a link drop: a peer's
+  shape read from the copy is on top of her screen, over what she drew meanwhile, and the peer has
+  hers on top. Where the copy has theirs over all that hers lies on, hers goes under it.
+- One person has drawn under or over another's and not both are saved as somebody joins: what that
+  save adds is on top, though the two who drew have it lower.
+- Somebody opens the link, and before they join (the invitation is open) a page saves on its own
+  timer a shape that goes under one they have read; or the save made as they join fails, and is
+  tried again. Joined, they have it on top; if they then undo a deletion, every screen can take
+  their stack while the copy keeps the other. No page knows of somebody who has not joined.
+- A page that compares everything writes a peer's new shape for them, at its place; the peer then
+  moves it to the top before their own first save. Their page takes it to be on top already, and
+  sends no order.
 - She draws one, a peer draws over it, saves, deletes theirs and saves again; she saves, and the
   peer undoes the deletion. Hers went on top, there being nothing over it then, and theirs comes
   back in the slot its tombstone kept, under hers.
