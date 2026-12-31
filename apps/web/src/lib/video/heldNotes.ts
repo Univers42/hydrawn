@@ -17,6 +17,11 @@ export class HeldNotes {
     else this.waiting.set(frameId, { note, over: first });
   }
 
+  /** What waits to be written on `frameId`, if anything does. */
+  waitingFor(frameId: string): string | undefined {
+    return this.waiting.get(frameId)?.note;
+  }
+
   /** A sentence was written on `frameId`: nothing older is to be. */
   drop(frameId: string): void {
     this.waiting.delete(frameId);
@@ -27,6 +32,16 @@ export class HeldNotes {
     const any = this.waiting.size > 0;
     this.waiting.clear();
     return any;
+  }
+
+  /**
+   * The words that waited for a scene that is no more, taken out: nothing will ever write
+   * them, and whoever wrote them is to be told. `noteOf` as for {@link due}.
+   */
+  lost(noteOf: (frameId: string) => string | undefined): string[] {
+    const gone = [...this.waiting].filter(([frameId]) => noteOf(frameId) === undefined);
+    for (const [frameId] of gone) this.waiting.delete(frameId);
+    return gone.map(([, { note }]) => note);
   }
 
   /**

@@ -31,6 +31,8 @@ export interface MenuElementInfo {
   /** "Wrap selection in frame" is on offer: no frame is among what is selected
    *  (`actions/actionFrame.ts@1118751f:129-136`). */
   wrapFrame: boolean;
+  /** The scene that can be turned over: one frame, alone, locked or not. */
+  sceneId: string | null;
   /** The text entries on offer — see `textMenu`. */
   text: TextMenu;
 }
@@ -203,6 +205,7 @@ export function menuElementFromSelection(
     embedId: only?.type === "embed" ? only.id : null,
     vectorizeId: only?.type === "image" ? only.id : null,
     traceId: selected.length === 1 && selected[0]?.type === "image" ? selected[0].id : null,
+    sceneId: selected.length === 1 && selected[0]?.type === "frame" ? selected[0].id : null,
     wrapFrame: !selected.some((element) => element.type === "frame"),
     text: style ? textMenu(style) : NO_TEXT_MENU,
   };

@@ -520,6 +520,8 @@
         at={animate.play.at}
         onPlay={animate.play.onPlay}
         onScrub={animate.play.onScrub}
+        turned={animate.play.turned}
+        onTurn={animate.play.onTurn}
       />
     {/if}
     <SceneLengthRow scene={summary.scene} {run} />

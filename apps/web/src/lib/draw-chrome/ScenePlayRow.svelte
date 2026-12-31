@@ -1,5 +1,6 @@
 <script lang="ts">
   import { momentOf } from "../video/scrub.ts";
+  import { BACK_WORDS } from "./backWords.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
 
   /**
@@ -19,6 +20,8 @@
     at,
     onPlay,
     onScrub,
+    turned = false,
+    onTurn,
   }: {
     frameId: string;
     /** How long the scene lasts: its drawing and its hold. */
@@ -31,6 +34,10 @@
     onPlay: (frameId: string) => void;
     /** Looks at a moment; `null` lets it go. */
     onScrub: (frameId: string, tMs: number | null) => void;
+    /** The scene is turned over to what is said. */
+    turned?: boolean;
+    /** Turns it over, or back. Unset — the rows of something in it — there is no such button. */
+    onTurn?: (frameId: string) => void;
   } = $props();
 
   const words = VIDEO_WORDS.scene;
@@ -68,6 +75,15 @@
     oninput={(event) => scrub(event.currentTarget.value)}
   />
   <span class="at">{words.at(seconds(shown), seconds(length))}</span>
+  {#if onTurn}
+    <button
+      type="button"
+      onmousedown={(event) => event.preventDefault()}
+      onclick={() => onTurn(frameId)}
+    >
+      {turned ? BACK_WORDS.back : BACK_WORDS.over}
+    </button>
+  {/if}
 </div>
 
 <style>
