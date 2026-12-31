@@ -3687,6 +3687,10 @@
     wholeStep?.cancel();
     choicePreview?.forget();
     presentAnim?.cancel();
+    // A flight to a scene still going when the film has the engine's camera moves that, and
+    // reports it as the board's.
+    pathAnim?.cancel();
+    visiting = null;
     // A picture still waiting for its plan would be scribbled in on this machine and
     // drawn along its lines on the next, and a text whose face has not come would be in
     // another: the video waits for both, and only then asks how long each scene is.

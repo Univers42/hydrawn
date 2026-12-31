@@ -6,6 +6,7 @@ import {
   rectangleElement,
   relay,
   shownZoomPercent,
+  waitForCameraStable,
   wheelAt,
   type Board,
   type SceneElement,
@@ -60,13 +61,17 @@ const ON_THE_FRAME = [{ x: FRAME.x + 6, y: FRAME.y + 6 }];
 const download = (page: Page) =>
   boardPanel(page).getByRole("button", { name: "Download the video", exact: true });
 
-/** Starts the video, and is back once its pictures are being taken. */
-async function startFilm(page: Page): Promise<void> {
-  await openDownload(page);
+/** Presses the button, and is back once the video's pictures are being taken. */
+async function filmed(page: Page): Promise<void> {
   await download(page).click();
   const bar = filmProgress(page).getByRole("progressbar");
   await expect(bar).toBeVisible();
   await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+}
+
+async function startFilm(page: Page): Promise<void> {
+  await openDownload(page);
+  await filmed(page);
 }
 
 /** The window has another size, and whatever that asked for has been done. */
@@ -207,4 +212,65 @@ test("a window resized before the first picture leaves the board where it is, an
   await expect(other.page.locator(".cursor-wrapper")).toHaveCount(1);
   await expect(other.page.getByText("is presenting")).toHaveCount(0);
   await close();
+});
+
+/** The scene a flight goes to, far enough for the flight to last well into the film. */
+const FAR = { ...sceneOf(LONG), id: "far", x: 4000, y: 3000, name: "Two" } as SceneElement;
+
+/** Presses a key with the board holding the keys. */
+async function pressOnBoard(page: Page, key: string): Promise<void> {
+  await page.locator('.draw-chrome [role="application"]').focus();
+  await page.keyboard.press(key);
+}
+
+/** The zoom that is shown and the scenes' numbers are where the board's camera has them. */
+async function expectBoardsCamera(page: Page): Promise<void> {
+  const { x, y, scale } = await camera(page);
+  await expect
+    .poll(() => badges(page))
+    .toEqual(
+      [FRAME, FAR].map((at) => ({
+        x: Math.round(at.x * scale + x + 6),
+        y: Math.round(at.y * scale + y + 6),
+      })),
+    );
+  expect(await shownZoomPercent(page)).toBe(Math.round(scale * 100));
+}
+
+test("a video begun while the camera flies to a scene ends the flight: the page goes by the board's camera after it", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { scene: [sceneOf(LONG), FAR] });
+  await openDownload(page);
+  await pressOnBoard(page, "Alt+PageDown");
+  await filmed(page);
+  await cancelFilm(page);
+  await expectBoardsCamera(page);
+});
+
+test("a flight a video cut short is over: the next key goes on from the scene in view", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { scene: [sceneOf(LONG), FAR] });
+  await openDownload(page);
+  // The key and the press in one go, so that the flight has yet to leave the first scene.
+  await page.locator('.draw-chrome [role="application"]').focus();
+  await download(page).evaluate((make: HTMLButtonElement) => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "PageDown",
+        code: "PageDown",
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+    make.click();
+  });
+  await expect(filmProgress(page)).toBeVisible();
+  await cancelFilm(page);
+  expect((await waitForCameraStable(page)).x, "the flight went on").toBeGreaterThan(-1000);
+  await pressOnBoard(page, "Alt+PageDown");
+  await expect
+    .poll(async () => (await camera(page)).x, "the key did not go to the second scene")
+    .toBeLessThan(-10_000);
 });
