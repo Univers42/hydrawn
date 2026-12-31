@@ -398,3 +398,52 @@ test("a shape drawn while the link is down is not under a backdrop put at the ba
 
   expect(await stackInCopy(browser, link)).toEqual([backdrop, "low", "top", mine]);
 });
+
+/**
+ * Somebody opens the link while the copy lacks a shape both others see. Joining, they hear it
+ * without its place, on top of their screen, and undoing a deletion sends the room their stack.
+ */
+test("a shape not saved yet as somebody joins, who deletes another and undoes it", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  const { board, slug } = await openApp(page);
+  await load(page, [rectangleElement("low", 0, 0)]);
+  const link = await shareLive(page);
+  const peer = await joins(browser, link, live);
+
+  await draw(peer.theirBoard, 200, 100);
+  const [theirs] = await selection(peer.theirs);
+  await expect.poll(() => stack(page)).toEqual(["low", theirs]);
+  await draw(board, 240, 140);
+  const [mine] = await selection(page);
+  await expect.poll(() => stack(peer.theirs)).toEqual(["low", theirs, mine]);
+  // She looks at another tab, and her page saves at once.
+  const writes = copyWrites(page, slug);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+  await expect.poll(() => writes).toEqual([204]);
+  await expect(copyLine(peer.theirs)).toHaveText("Shared copy: unsaved changes");
+
+  const third = await joins(browser, link, live);
+  await expect.poll(() => stack(third.theirs)).toEqual(["low", mine, theirs]);
+  await expect(copyLine(peer.theirs)).toHaveText("Shared copy saved");
+  await restack(third.theirBoard, "low", "Delete");
+  await expect.poll(() => stack(page)).toEqual([theirs, mine]);
+  await third.theirs.keyboard.press("Control+z");
+  const everybodys = ["low", mine, theirs];
+  for (const each of [page, peer.theirs]) await expect.poll(() => stack(each)).toEqual(everybodys);
+  await expect(copyLine(third.theirs)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(third.theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await third.context.close();
+  await peer.context.close();
+  await page.close();
+
+  expect(await stackInCopy(browser, link)).toEqual(everybodys);
+});

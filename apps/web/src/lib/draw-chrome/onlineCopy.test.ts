@@ -273,6 +273,58 @@ describe("OnlineCopy", () => {
     expect(writes.at(-1)?.keepalive, "a leaving request must ride keepalive").toBe(true);
   });
 
+  describe("the stack that places a save's new shapes", () => {
+    /** A copy that is not there yet: each save waits to be answered, its stack then read. */
+    function slow() {
+      const saves: { land: () => void; fail: () => void; stack: () => string[] }[] = [];
+      const save: OnlineCopyStore<Shape>["save"] = (_, { stack } = {}) =>
+        new Promise((resolve, reject) => {
+          saves.push({
+            land: resolve,
+            fail: () => reject(new TypeError("the link is down")),
+            stack: () => stack!().map(({ id }) => id),
+          });
+        });
+      return { saves, ...page({ leaving: false, save }) };
+    }
+
+    it("is this page's, but for somebody who joins", async () => {
+      const { saves, online, edit } = slow();
+      edit(shape("a"));
+      const joined = online.saveForNewcomer();
+      expect(saves[0]!.stack()).toEqual([]);
+      saves[0]!.land();
+      await joined;
+
+      edit(shape("b"));
+      void online.saveNow();
+      expect(saves[1]!.stack()).toEqual(["a", "b"]);
+    });
+
+    it("is this page's again after the save for somebody who joined has failed", async () => {
+      const { saves, online, edit } = slow();
+      edit(shape("a"));
+      const joined = online.saveForNewcomer();
+      saves[0]!.fail();
+      await joined;
+      await vi.advanceTimersByTimeAsync(ONLINE_COPY_THROTTLE_MS);
+      expect(saves).toHaveLength(2);
+      expect(saves[1]!.stack()).toEqual(["a"]);
+    });
+
+    it("is none for the second who joins while the save for the first is under way", async () => {
+      const { saves, online, edit } = slow();
+      edit(shape("a"));
+      const first = online.saveForNewcomer();
+      edit(shape("b"));
+      void online.saveForNewcomer();
+      saves[0]!.land();
+      await first;
+      expect(saves).toHaveLength(2);
+      expect(saves[1]!.stack()).toEqual([]);
+    });
+  });
+
   it("is leaving no more once the page is drawn on again: it was only hidden", async () => {
     const net = network();
     const copy = new Copy<Shape>({ slug: SLUG, secret: secret(), fetch: net.fetch });

@@ -477,6 +477,38 @@ describe("a shape she drew under or over a peer's", () => {
 });
 
 /**
+ * Somebody opens the link while the copy lacks a shape on everybody's screen: joining, they hear
+ * it without its place, on top, and their page takes the copy to have it there.
+ */
+describe("a shape the copy lacks when somebody opens the link", () => {
+  it("is where every screen has it, once an undo of theirs has sent the room their stack", async () => {
+    const { person, two, found } = shared();
+    const { her, peer } = await two("low");
+    peer.does(drawn("theirs"));
+    her.does(drawn("theirs"), "remote");
+    her.does(drawn("mine"));
+    peer.does(drawn("mine"), "remote");
+    await her.online.saveNow();
+    const third = person();
+    await third.open();
+    await her.online.saveForNewcomer();
+    await peer.online.saveForNewcomer();
+    third.does(drawn("theirs"), "remote");
+    expect(ids(third.live.elements)).toEqual(["low", "mine", "theirs"]);
+
+    third.does({ updated: [], removed: ["low"] });
+    const undone = [shape("low", 5), shape("mine"), shape("theirs")];
+    third.undoes(undone);
+    // The room is sent the order with it, and takes it.
+    for (const page of [her, peer]) page.hears(undone);
+    for (const page of [third, her, peer]) await page.online.saveNow();
+    for (const page of [third, her, peer]) {
+      expect(ids(page.live.elements)).toEqual(await found());
+    }
+  });
+});
+
+/**
  * Their deletion is theirs to write, though her page wrote the shape for them. Written by her as
  * well, it took from the copy what everybody still saw: she cannot say it below an undo of
  * theirs, nor be sure that a page is left to say the undo. A deleted shape that stays is the

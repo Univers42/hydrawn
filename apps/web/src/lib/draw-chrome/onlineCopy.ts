@@ -73,6 +73,8 @@ export class OnlineCopy<T extends StampedElement> {
   private readonly storage: Storage | null;
   /** Whether the last write had something to write: the mark is about that. */
   private wrote = false;
+  /** The saves under way for somebody who joined (`saveForNewcomer`). */
+  private newcomers = 0;
 
   constructor(options: OnlineCopyOptions<T>) {
     this.copy = options.copy;
@@ -95,10 +97,11 @@ export class OnlineCopy<T extends StampedElement> {
   }
 
   /**
-   * What goes with a save to place its new shapes. `known` because what the copy had can be on
+   * What places a save's new shapes; nothing, and they go on top, while somebody joins. `known` because what the copy had can be on
    * top here for a moment, brought back or edited by a peer, and is not drawn over hers.
    */
   private stack(): Stacked[] {
+    if (this.newcomers > 0) return [];
     return this.readScene().map(({ id }) => ({ id, known: !this.saver.tracker.isNew(id) }));
   }
 
@@ -149,9 +152,24 @@ export class OnlineCopy<T extends StampedElement> {
     this.saver.tracker.noteTheirs(ids);
   }
 
-  /** The pending edits, written at once: a peer joined, and the copy must have them. */
+  /** The pending edits, written at once. */
   async saveNow(): Promise<void> {
     await this.saver.flush();
+  }
+
+  /**
+   * The same, for somebody who joined. What this writes is on top in the copy, because it is on
+   * top of their screen: they opened the copy without it, and hear it now without its place.
+   * Under what they read there, the copy would differ from the stack their page takes it to
+   * have, and an undo of theirs sends the room that stack, and the copy no order.
+   */
+  async saveForNewcomer(): Promise<void> {
+    this.newcomers += 1;
+    try {
+      await this.saver.flush();
+    } finally {
+      this.newcomers -= 1;
+    }
   }
 
   /** The page is gone: the timer and the retries stop with it. */
