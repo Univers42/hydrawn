@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { invitation, rectangleElement, relay, type SceneElement } from "../board.ts";
 import { SCENE_ID, sceneFrame, trace, tracing } from "../traceCard.ts";
-import { drawingReady, openApp, saveLine, shareLive } from "./drawing.ts";
+import { drawingReady, openApp, savedWith, shareLive } from "./drawing.ts";
 
 /**
  * What the page says of a drawing that has just opened, in the public build: from this
@@ -26,8 +26,7 @@ async function putAndSave(page: Page, element: SceneElement): Promise<void> {
     engine.applyStyle({ strokeColor: "#1971c2" });
     engine.clearSelection();
   }, element.id);
-  await expect(saveLine(page)).toHaveText("Unsaved changes");
-  await expect(saveLine(page)).toHaveText("Saved");
+  await savedWith(page, element.id);
 }
 
 const back = (page: Page) => page.locator('button[aria-label="Scroll back to content"]');
@@ -62,9 +61,7 @@ test("a drawing opened again away from what is on it offers the way back", async
 test("the tracing picture of a drawing opened again is hidden by its key", async ({ page }) => {
   await openApp(page);
   await putAndSave(page, sceneFrame(SCENE_ID));
-  await trace(page);
-  await expect(saveLine(page)).toHaveText("Unsaved changes");
-  await expect(saveLine(page)).toHaveText("Saved");
+  await savedWith(page, await trace(page));
 
   await page.reload();
   await drawingReady(page);
