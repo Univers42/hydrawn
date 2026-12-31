@@ -154,6 +154,49 @@ test("an item pictured meanwhile leaves the board the pictures it has ready", as
   expect(seen).toEqual({ before: PICTURES, after: PICTURES });
 });
 
+test("an item's picture is its own work: not in what the board's frames did, nor its paths kept", async ({
+  page,
+}) => {
+  // Of another size than the item's two, so it has none of their paths.
+  const alone = { ...rectangleElement("alone", 560, 260), width: 333, height: 111 };
+  await openBoard(page, "one", { scene: [alone] });
+  const { before, after } = await page.evaluate(async (json) => {
+    interface Rendering {
+      redraws: number;
+      wholeRepaints: number;
+      mostElementsPainted: number;
+      pathsMade: number;
+      pathCacheLen: number;
+    }
+    const engine = window.__drawEngine as unknown as {
+      itemThumbnail: Pictures["itemThumbnail"];
+      setGrid(grid: { enabled: boolean }): void;
+      resetDebugCounters(): void;
+      debugSnapshot(): { rendering: Rendering };
+    };
+    const rendering = () => engine.debugSnapshot().rendering;
+    const repaint = async (enabled: boolean) => {
+      const { redraws } = rendering();
+      engine.setGrid({ enabled });
+      while (rendering().redraws === redraws)
+        await new Promise((done) => requestAnimationFrame(done));
+    };
+    await repaint(true);
+    engine.resetDebugCounters();
+    const before = rendering();
+    await engine.itemThumbnail(json);
+    await repaint(false);
+    return { before, after: rendering() };
+  }, item(puppet()));
+  expect(before.pathCacheLen, "setup: the board's one").toBe(1);
+  expect(after).toMatchObject({
+    wholeRepaints: 1,
+    mostElementsPainted: 1,
+    pathsMade: 0,
+    pathCacheLen: 1,
+  });
+});
+
 test("a browser that gives no canvas has no picture of an item, and the item is sound", async ({
   page,
 }) => {
