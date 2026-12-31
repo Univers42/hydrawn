@@ -61,7 +61,7 @@ async function roomOf(...names: string[]) {
       sendSync: (to, messages) => page.synced.push({ to, messages }),
       onChange: () => undefined,
       onUnread: () => undefined,
-      onKeyChanged: (who) => page.alarms.push(who),
+      onKeyAlarm: (who, alarm) => page.alarms.push(`${who}: ${alarm}`),
       later: (ms, run) => {
         timers.set(++timer, run);
         lengths.set(timer, ms);
@@ -179,12 +179,13 @@ describe("the conversations of one page", () => {
     const [heard] = ann.state().messages;
     expect(ann.state().senders.get(heard!.id)).toBe(bea.id);
     expect(ann.state().people).toEqual([
-      { id: bea.id, name: "Bea", color: "#1971c2", privately: "yes", tells: true },
+      { id: bea.id, name: "Bea", color: "#1971c2", privately: "yes", tells: true, alarm: null },
     ]);
     bea.keys = null;
     ann.session.setPeople([]);
     meet();
-    expect(ann.state().people[0]!.privately, "the first key is kept").toBe("yes");
+    expect(ann.state().people[0]!.privately, "a key, and then none: one is a lie").toBe("no");
+    expect(ann.alarms).toEqual(["Bea: none"]);
   });
 
   it("open on the newest of what is unread, and where she was when nothing is", async () => {
@@ -223,8 +224,8 @@ describe("the conversations of one page", () => {
     await talkWith(ann, bea.id);
     const eve = await makePageKeys();
     ann.session.setPeople([{ id: bea.id, name: "Bea", color: "#1971c2", chatKey: eve!.publicKey }]);
-    expect(ann.alarms).toEqual(["Bea"]);
-    expect(ann.state().talks[0]!.keyChanged).toBe(true);
+    expect(ann.alarms).toEqual(["Bea: another"]);
+    expect(ann.state().talks[0]!.alarm).toBe("another");
   });
 });
 

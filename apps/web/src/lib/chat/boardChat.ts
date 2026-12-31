@@ -1,6 +1,7 @@
 import { randomId } from "../randomId.ts";
 import type { ChatMessage } from "./chat.ts";
 import type { PrivateBody } from "./pairKey.ts";
+import type { KeyAlarm } from "./privateTalks.ts";
 import type { Receipt } from "./receipts.ts";
 import { chatAuthor, forgetKeptChats } from "./leftovers.ts";
 import { ChatSession, type ChatState } from "./session.ts";
@@ -32,7 +33,7 @@ export function browserChatSession(options: {
   sendSync: (to: string, messages: ChatMessage[]) => void;
   onChange: (state: ChatState) => void;
   onUnread: (talk: string, message: ChatMessage) => void;
-  onKeyChanged: (name: string) => void;
+  onKeyAlarm: (name: string, alarm: KeyAlarm) => void;
 }): ChatSession {
   const session = new ChatSession({
     author: chatAuthor(storage("sessionStorage"), randomId),

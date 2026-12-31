@@ -4473,8 +4473,8 @@
       },
       // Not over a show: its audience is not to read whom she writes to. The conversation
       // itself goes on saying it.
-      onKeyChanged: (name) => {
-        if (!presenting) notify(CHAT_WORDS.keyChangedNotice(name), undefined, 15_000);
+      onKeyAlarm: (name, alarm) => {
+        if (!presenting) notify(CHAT_WORDS.keyNotice[alarm](name), undefined, 15_000);
       },
     });
     chat = chatSession.current;

@@ -25,7 +25,7 @@ function talksOf(me: PrivateSelf, name: string) {
     onSaid: () => undefined,
     onReceipt: () => undefined,
     onHeard: (id, message) => heard.push(`${id}: ${message.text}`),
-    onKeyChanged: (who) => alarms.push(who),
+    onKeyAlarm: (who, alarm) => alarms.push(`${who}: ${alarm}`),
   });
   talks.begin(me);
   talks.setRoom("up");
@@ -259,8 +259,8 @@ describe("a key that changes", () => {
     ann.talks.setPeople([forged]);
     ann.talks.setPeople([person(bea.me, "Bea")]);
     ann.talks.setPeople([forged]);
-    expect(ann.alarms).toEqual(["Bea"]);
-    expect(ann.talks.rows()[0]!.keyChanged).toBe(true);
+    expect(ann.alarms).toEqual(["Bea: another"]);
+    expect(ann.talks.rows()[0]!.alarm).toBe("another");
     ann.talks.say("user_bea", "Sealed for the first key");
     await deliver();
     expect(bea.heard).toEqual(["user_ann: Sealed for the first key"]);
@@ -277,13 +277,55 @@ describe("a key that changes", () => {
     expect(bea.heard).toEqual(["user_ann: For the first"]);
   });
 
-  it("is not a change when a presence merely says none, or she comes back with the same", async () => {
+  it("is not a change when she comes back with the same, or is known from a cursor alone", async () => {
     const { ann, bea } = await annAndBea();
-    ann.talks.setPeople([{ ...person(bea.me, "Bea"), chatKey: null }]);
+    ann.talks.setPeople([{ ...person(bea.me, "Bea"), chatKey: undefined }]);
     expect(ann.talks.people()[0]!.privately).toBe("yes");
     ann.talks.setPeople([]);
     ann.talks.setPeople([person(bea.me, "Bea")]);
     expect(ann.alarms).toEqual([]);
+  });
+
+  it("is one when a page with a key is said to have none: nothing more is written to it", async () => {
+    // Eve spoke for Dan before Dan, whose page has no key, could say so.
+    const ann = talksOf(await self("user_ann"), "Ann");
+    const eve = await self("user_eve");
+    const forged = { ...person(eve, "Dan"), id: "user_dan" };
+    ann.talks.setPeople([forged]);
+    ann.talks.start("user_dan");
+    await ready(ann.talks, "user_dan");
+    ann.talks.setPeople([{ ...forged, chatKey: null }]);
+    expect(ann.alarms).toEqual(["Dan: none"]);
+    expect(ann.talks.people()[0]).toMatchObject({ privately: "no", alarm: "none" });
+    expect(ann.talks.rows()[0]).toMatchObject({ presence: "cannot", alarm: "none" });
+    expect(ann.talks.say("user_dan", "For Dan only")).toBe(false);
+    // Saying the first again takes nothing back, and is not said again.
+    ann.talks.setPeople([forged]);
+    expect(ann.talks.say("user_dan", "For Dan only")).toBe(false);
+    expect(ann.alarms).toHaveLength(1);
+    expect(ann.sent).toEqual([]);
+  });
+
+  it("is one when a page said to have none is given a key, or is handed her own", async () => {
+    const ann = talksOf(await self("user_ann"), "Ann");
+    const eve = await self("user_eve");
+    const dan: Person = { id: "user_dan", name: "Dan", color: "#000000", chatKey: null };
+    const cam: Person = { ...person(await self("user_cam"), "Cam") };
+    ann.talks.setPeople([dan, cam]);
+    ann.talks.setPeople([
+      { ...dan, chatKey: eve.keys!.publicKey },
+      { ...cam, chatKey: ann.me.keys!.publicKey },
+    ]);
+    expect(ann.alarms).toEqual(["Dan: none", "Cam: none"]);
+    expect(ann.talks.start("user_dan")).toBe(false);
+    expect(ann.talks.start("user_cam")).toBe(false);
+  });
+
+  it("is said under the name she was known by, and not the forger's word for her", async () => {
+    const { ann, bea } = await annAndBea();
+    const eve = await self("user_eve");
+    ann.talks.setPeople([{ ...person(bea.me, "Mum"), chatKey: eve.keys!.publicKey }]);
+    expect(ann.alarms).toEqual(["Bea: another"]);
   });
 });
 

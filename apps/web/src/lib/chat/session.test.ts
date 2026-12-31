@@ -28,7 +28,7 @@ function setup(options: { available?: boolean; up?: boolean } = {}) {
     sendSync,
     onChange: (state) => states.push(state),
     onUnread: () => undefined,
-    onKeyChanged: () => undefined,
+    onKeyAlarm: () => undefined,
     later: (_ms, run) => {
       timers.set(++timer, run);
       return timer;

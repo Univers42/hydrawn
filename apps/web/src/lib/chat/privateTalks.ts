@@ -35,6 +35,13 @@ export interface Person {
   tells?: boolean | undefined;
 }
 
+/**
+ * What was said of somebody's key that cannot all be true. "another": a second one, and the
+ * first is still used. "none": a key, and also that their page has none — whoever it was that
+ * announced it could be anybody, so nothing more is written to them privately.
+ */
+export type KeyAlarm = "another" | "none";
+
 /** Someone here, and whether they can be written to privately. "asking": not known yet. */
 export interface PersonRow {
   id: string;
@@ -42,6 +49,7 @@ export interface PersonRow {
   color: string;
   privately: "yes" | "asking" | "no";
   tells: boolean | undefined;
+  alarm: KeyAlarm | null;
 }
 
 /** This page in the room. Without keys it writes to nobody privately. */
@@ -54,7 +62,7 @@ export interface PrivateSelf {
 
 /**
  * The other end of a conversation. "looking": the link is only just back, and who is here is
- * not known yet. "cannot": here, with a key that turned out not to be one.
+ * not known yet. "cannot": here, with a key that turned out not to be one, or that is disputed.
  */
 export type Presence = "here" | "looking" | "link-down" | "left" | "cannot";
 
@@ -67,8 +75,7 @@ export interface TalkRow {
   presence: Presence;
   /** The digits the two compare (`pairCode`); null until they are worked out. */
   code: string | null;
-  /** Another key was announced for them since the first, which is the one still used. */
-  keyChanged: boolean;
+  alarm: KeyAlarm | null;
   /** An earlier page of the same name has left: this conversation is another one. */
   renewed: boolean;
 }
@@ -90,8 +97,8 @@ export interface PrivateDeps {
   onReceipt: (id: string, receipt: Receipt) => void;
   /** Something new was said to her by `id`. */
   onHeard: (id: string, message: ChatMessage) => void;
-  /** Someone's key is not the one first heard: said once for each of them. */
-  onKeyChanged: (name: string) => void;
+  /** What is said of someone's key is not what was first said: once for each alarm of theirs. */
+  onKeyAlarm: (name: string, alarm: KeyAlarm) => void;
 }
 
 interface Talk {
@@ -112,11 +119,12 @@ export class PrivateTalks {
   /** Everyone met, as they were last called: a conversation outlives its person's leaving. */
   private readonly known = new Map<string, Person>();
   /**
-   * The first key heard for each id, for the life of this page: one heard later is not
-   * believed. Whoever could forge it would have had to be first.
+   * The first thing heard of each id's key, for the life of this page: the key, or null for
+   * none. A page never changes what it announces, so anything else heard later is a lie, or
+   * shows that the first was; it is not believed, and it is said (`alarms`).
    */
-  private readonly firstKeys = new Map<string, string>();
-  private readonly keyChanged = new Set<string>();
+  private readonly first = new Map<string, string | null>();
+  private readonly alarms = new Map<string, KeyAlarm>();
   /** One key for each person, made once: made again, its count would start again. */
   private readonly pairs = new Map<string, Promise<PairKey | null>>();
   private readonly talks = new Map<string, Talk>();
@@ -144,24 +152,28 @@ export class PrivateTalks {
   setPeople(people: readonly Person[]): void {
     this.here = new Map(people.map((person) => [person.id, person]));
     for (const person of people) {
-      this.known.set(person.id, person);
       this.pin(person);
+      this.known.set(person.id, person);
     }
-    const ready = this.held.filter(({ from }) => this.firstKeys.has(from));
+    const ready = this.held.filter(({ from }) => this.first.has(from));
     if (ready.length === 0) return;
-    this.held = this.held.filter(({ from }) => !this.firstKeys.has(from));
+    this.held = this.held.filter(({ from }) => !this.first.has(from));
     for (const { from, body } of ready) void this.take(from, body);
   }
 
   private pin({ id, name, chatKey }: Person): void {
-    // Our own key under another's id is somebody repeating what they heard.
-    if (!chatKey || chatKey === this.self?.keys?.publicKey) return;
-    const first = this.firstKeys.get(id);
-    if (first === undefined) this.firstKeys.set(id, chatKey);
-    else if (first !== chatKey && !this.keyChanged.has(id)) {
-      this.keyChanged.add(id);
-      this.deps.onKeyChanged(name);
-    }
+    if (chatKey === undefined) return;
+    // Our own key under another's id is somebody repeating what they heard: no key of theirs.
+    const said = chatKey === this.self?.keys?.publicKey ? null : chatKey;
+    const first = this.first.get(id);
+    if (first === undefined) this.first.set(id, said);
+    if (first === undefined || first === said) return;
+    const alarm: KeyAlarm = first === null || said === null ? "none" : "another";
+    const before = this.alarms.get(id);
+    if (before === alarm || before === "none") return;
+    this.alarms.set(id, alarm);
+    // As she knew them until now: the name comes with the lie.
+    this.deps.onKeyAlarm(this.known.get(id)?.name ?? name, alarm);
   }
 
   people(): PersonRow[] {
@@ -171,18 +183,24 @@ export class PrivateTalks {
       color,
       privately: this.reach(id, chatKey),
       tells,
+      alarm: this.alarms.get(id) ?? null,
     }));
   }
 
   private reach(id: string, chatKey: string | null | undefined): PersonRow["privately"] {
-    if (!this.able || this.talks.get(id)?.pair === "cannot") return "no";
-    if (this.firstKeys.has(id)) return "yes";
-    return chatKey === undefined ? "asking" : "no";
+    if (!this.able || this.barred(id)) return "no";
+    if (this.first.get(id)) return "yes";
+    return chatKey === undefined && !this.first.has(id) ? "asking" : "no";
   }
 
-  private presence(id: string, talk: Talk): Presence {
+  /** Whether nothing can be sealed for `id`, or nobody knows for whom it would be. */
+  private barred(id: string): boolean {
+    return this.talks.get(id)?.pair === "cannot" || this.alarms.get(id) === "none";
+  }
+
+  private presence(id: string): Presence {
     if (this.room === "down") return "link-down";
-    if (this.here.has(id)) return talk.pair === "cannot" ? "cannot" : "here";
+    if (this.here.has(id)) return this.barred(id) ? "cannot" : "here";
     return this.room === "settling" ? "looking" : "left";
   }
 
@@ -191,12 +209,12 @@ export class PrivateTalks {
     const gone = new Set<string>();
     return [...this.talks].map(([id, talk]) => {
       const { name, color } = this.known.get(id)!;
-      const presence = this.presence(id, talk);
+      const presence = this.presence(id);
       const renewed = gone.has(name);
       if (presence === "left") gone.add(name);
       const { messages, unread, code } = talk;
-      const keyChanged = this.keyChanged.has(id);
-      return { id, name, color, messages, unread, presence, code, keyChanged, renewed };
+      const alarm = this.alarms.get(id) ?? null;
+      return { id, name, color, messages, unread, presence, code, alarm, renewed };
     });
   }
 
@@ -224,7 +242,7 @@ export class PrivateTalks {
     this.deps.onChange();
     if (talk.pair === "cannot") return;
     try {
-      talk.code = await pairCode(this.self!.keys!, this.firstKeys.get(id)!);
+      talk.code = await pairCode(this.self!.keys!, this.first.get(id)!);
     } catch {
       // No code to compare; the messages are sealed all the same.
       return;
@@ -236,8 +254,8 @@ export class PrivateTalks {
     const made = this.pairs.get(id);
     if (made) return made;
     const { self } = this;
-    const publicKey = this.firstKeys.get(id);
-    if (!self?.keys || publicKey === undefined) return Promise.resolve(null);
+    const publicKey = this.first.get(id);
+    if (!self?.keys || !publicKey) return Promise.resolve(null);
     const pair = pairKeyWith({ id: self.id, keys: self.keys }, { id, publicKey }, self);
     this.pairs.set(id, pair);
     return pair;
@@ -257,7 +275,7 @@ export class PrivateTalks {
   say(id: string, typed: string): boolean {
     const talk = this.talks.get(id);
     if (!talk || !talk.pair || talk.pair === "cannot") return false;
-    if (this.presence(id, talk) !== "here" || !draftFacts(typed).sendable) return false;
+    if (this.presence(id) !== "here" || !draftFacts(typed).sendable) return false;
     const { author, who, now, newId } = this.deps;
     const message = composeChatMessage(typed, { author, ...who() }, now(), newId());
     if (!message) return false;
@@ -282,7 +300,7 @@ export class PrivateTalks {
    */
   tell(id: string, receipt: Receipt): void {
     const talk = this.talks.get(id);
-    if (!talk?.pair || talk.pair === "cannot" || this.presence(id, talk) !== "here") return;
+    if (!talk?.pair || talk.pair === "cannot" || this.presence(id) !== "here") return;
     this.sealed(talk.pair, receipt);
   }
 
@@ -290,7 +308,7 @@ export class PrivateTalks {
   hear(from: string, raw: unknown): Promise<void> {
     const body = cleanPrivateBody(raw);
     if (!body || !this.able || body.to !== this.self?.id) return Promise.resolve();
-    if (this.firstKeys.has(from)) return this.take(from, body);
+    if (this.first.has(from)) return this.take(from, body);
     // Said before she was met: her presence is on its way (`presenceReplyDelay`).
     this.held = [...this.held, { from, body }].slice(-MAX_HELD);
     return Promise.resolve();

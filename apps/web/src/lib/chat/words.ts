@@ -1,5 +1,10 @@
 import { wordsFor } from "../draw-chrome/wordsFor.ts";
 
+const disputed = (name: string): string =>
+  `The room was told that ${name} has a key, and that ${name} has none. Somebody may be speaking for ${name}, so nothing private can be written there.`;
+const disputee = (name: string): string =>
+  `La salle a entendu que ${name} a une clé, et que ${name} n’en a pas. Quelqu’un parle peut-être à sa place : on ne peut rien y écrire en privé.`;
+
 /** What the chat says, in the interface's two languages (`wordsFor.ts`). */
 export const CHAT_WORDS = wordsFor(
   {
@@ -17,9 +22,10 @@ export const CHAT_WORDS = wordsFor(
     keptNowhere: "Nothing here is kept. It is gone when everyone has left.",
     conversations: "Conversations",
     everyone: "Everyone",
-    tab: (name: string, unread: number, left: boolean): string =>
+    tab: (name: string, unread: number, left: boolean, alarm: boolean): string =>
       name +
       (left ? ", has left" : "") +
+      (alarm ? ", doubt about the key" : "") +
       (unread === 0 ? "" : `, ${unread} unread ${unread === 1 ? "message" : "messages"}`),
     privately: "privately",
     privateFrom: (name: string): string => `Private message from ${name}`,
@@ -37,10 +43,16 @@ export const CHAT_WORDS = wordsFor(
     check: (name: string): string => `Is it really ${name}?`,
     compare: (name: string): string =>
       `Read these digits to each other. If ${name} has the same ones, nobody is between you.`,
-    keyChanged: (name: string): string =>
-      `Somebody announced another key for ${name}. This conversation keeps the first one. Compare the digits with ${name} before you write more.`,
-    keyChangedNotice: (name: string): string =>
-      `Somebody announced another key for ${name}. Compare the digits with ${name} before you write privately.`,
+    keyAlarm: {
+      another: (name: string): string =>
+        `Somebody announced another key for ${name}. This conversation keeps the first one. Compare the digits with ${name} before you write more.`,
+      none: disputed,
+    },
+    keyNotice: {
+      another: (name: string): string =>
+        `Somebody announced another key for ${name}. Compare the digits with ${name} before you write privately.`,
+      none: disputed,
+    },
     renewed: (name: string): string =>
       `The ${name} from before has left. This is a new conversation, with a new key.`,
     firstPrivate: (name: string): string => `Nothing said to ${name} yet.`,
@@ -100,9 +112,10 @@ export const CHAT_WORDS = wordsFor(
     keptNowhere: "Rien n’est gardé ici. Tout disparaît quand tout le monde est parti.",
     conversations: "Conversations",
     everyone: "Tout le monde",
-    tab: (name: string, unread: number, left: boolean): string =>
+    tab: (name: string, unread: number, left: boolean, alarm: boolean): string =>
       name +
       (left ? ", n’est plus là" : "") +
+      (alarm ? ", doute sur la clé" : "") +
       (unread === 0 ? "" : `, ${unread} ${unread === 1 ? "message non lu" : "messages non lus"}`),
     privately: "en privé",
     privateFrom: (name: string): string => `Message privé de ${name}`,
@@ -121,10 +134,16 @@ export const CHAT_WORDS = wordsFor(
     check: (name: string): string => `Est-ce bien ${name} ?`,
     compare: (name: string): string =>
       `Lisez-vous ces chiffres. Si ${name} a les mêmes, personne n’est entre vous.`,
-    keyChanged: (name: string): string =>
-      `Quelqu’un a annoncé une autre clé pour ${name}. Cette conversation garde la première. Comparez les chiffres avec ${name} avant d’écrire encore.`,
-    keyChangedNotice: (name: string): string =>
-      `Quelqu’un a annoncé une autre clé pour ${name}. Comparez les chiffres avec ${name} avant d’écrire en privé.`,
+    keyAlarm: {
+      another: (name: string): string =>
+        `Quelqu’un a annoncé une autre clé pour ${name}. Cette conversation garde la première. Comparez les chiffres avec ${name} avant d’écrire encore.`,
+      none: disputee,
+    },
+    keyNotice: {
+      another: (name: string): string =>
+        `Quelqu’un a annoncé une autre clé pour ${name}. Comparez les chiffres avec ${name} avant d’écrire en privé.`,
+      none: disputee,
+    },
     renewed: (name: string): string =>
       `Le ${name} d’avant est parti. C’est une nouvelle conversation, avec une nouvelle clé.`,
     firstPrivate: (name: string): string => `Rien n’a encore été dit à ${name}.`,

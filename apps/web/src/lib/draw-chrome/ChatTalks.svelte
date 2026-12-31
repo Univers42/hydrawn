@@ -26,12 +26,13 @@
   let row = $state<HTMLElement>();
 
   const tabs = $derived([
-    { id: ROOM, name: CHAT_WORDS.everyone, unread: chat.roomUnread, left: false },
-    ...chat.talks.map(({ id, name, unread, presence }) => ({
+    { id: ROOM, name: CHAT_WORDS.everyone, unread: chat.roomUnread, left: false, alarm: false },
+    ...chat.talks.map(({ id, name, unread, presence, alarm }) => ({
       id,
       name,
       unread,
       left: presence === "left",
+      alarm: alarm !== null,
     })),
   ]);
   /** Those who have a tab already are reached by it. */
@@ -39,7 +40,14 @@
     chat.people.filter(({ id }) => !chat.talks.some((talk) => talk.id === id)),
   );
   /** Why some cannot be: a page from before, or one the browser gives no keys to. */
-  const cannot = $derived(others.filter(({ privately }) => privately === "no"));
+  const cannot = $derived(
+    others.filter(({ privately, alarm }) => privately === "no" && alarm === null),
+  );
+  /**
+   * Of whom two things were said that cannot both be true. It stays said here: the notice of
+   * it goes by, and over a show there is none.
+   */
+  const alarmed = $derived(others.filter(({ alarm }) => alarm !== null));
   const names = (tells: boolean): string =>
     cannot
       .filter((person) => (person.tells === true) === tells)
@@ -59,7 +67,7 @@
 
 {#if chat.talks.length > 0}
   <div class="talks" role="tablist" aria-label={CHAT_WORDS.conversations} bind:this={row}>
-    {#each tabs as { id, name, unread, left } (id)}
+    {#each tabs as { id, name, unread, left, alarm } (id)}
       <button
         type="button"
         role="tab"
@@ -67,12 +75,13 @@
         class:left
         aria-selected={chat.open === id}
         aria-controls={panel}
-        aria-label={CHAT_WORDS.tab(name, unread, left)}
+        aria-label={CHAT_WORDS.tab(name, unread, left, alarm)}
         title={name}
         tabindex={chat.open === id ? 0 : -1}
         onclick={() => onOpen(id)}
         onkeydown={(event) => void onKeydown(event)}
       >
+        {#if alarm}<span class="mark" aria-hidden="true">!</span>{/if}
         <span class="name" dir="auto">{name}</span>
         {#if unread > 0}<span class="count">{unreadBadge(unread)}</span>{/if}
       </button>
@@ -81,6 +90,9 @@
 {/if}
 
 {#if chat.open === ROOM && others.length > 0}
+  {#each alarmed as { id, name, alarm } (id)}
+    <p class="alarm" role="alert">{CHAT_WORDS.keyNotice[alarm!](name)}</p>
+  {/each}
   {#if chat.able}
     <div class="people" role="group" aria-label={CHAT_WORDS.writePrivately}>
       <span class="label" aria-hidden="true">{CHAT_WORDS.writePrivately}</span>
@@ -192,6 +204,22 @@
 
   .hint {
     margin: 0 0 8px;
+  }
+
+  .mark {
+    font-weight: 700;
+    color: var(--danger);
+  }
+
+  .alarm {
+    margin: 0 0 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--danger);
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--danger);
+    overflow-wrap: anywhere;
   }
 
   /* A finger's size, not a pointer's. */

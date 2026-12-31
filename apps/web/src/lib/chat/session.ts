@@ -11,6 +11,7 @@ import { receiptPace } from "../realtime/roomPacing.ts";
 import { Deliveries, ReceiptsOwed, cleanReceipt, type Delivery, type Receipt } from "./receipts.ts";
 import {
   PrivateTalks,
+  type KeyAlarm,
   type Person,
   type PersonRow,
   type PrivateSelf,
@@ -100,8 +101,8 @@ export interface ChatDeps {
   onChange: (state: ChatState) => void;
   /** `message` is new in `talk`, and she is not looking at it. */
   onUnread: (talk: string, message: ChatMessage) => void;
-  /** Somebody announces another key than the one they first had. */
-  onKeyChanged: (name: string) => void;
+  /** What is said of somebody's key is not what was first said of it. */
+  onKeyAlarm: (name: string, alarm: KeyAlarm) => void;
   /** A timer, and letting it go: handed in so a test does not wait. */
   later: (ms: number, run: () => void) => unknown;
   cancel: (timer: unknown) => void;
@@ -149,7 +150,7 @@ export class ChatSession {
       now: deps.now,
       newId: deps.newId,
       send: deps.send,
-      onKeyChanged: deps.onKeyChanged,
+      onKeyAlarm: deps.onKeyAlarm,
       onChange: () => this.set({}),
       onHeard: (id, message) => this.arrived(id, message, id),
       onSaid: (id, message) => {

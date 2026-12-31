@@ -6,15 +6,15 @@
   let { talk }: { talk: TalkRow } = $props();
 </script>
 
-{#if talk.keyChanged}
-  <p class="alarm" role="alert">{CHAT_WORDS.keyChanged(talk.name)}</p>
+{#if talk.alarm}
+  <p class="alarm" role="alert">{CHAT_WORDS.keyAlarm[talk.alarm](talk.name)}</p>
 {/if}
 {#if talk.renewed}
   <p class="note">{CHAT_WORDS.renewed(talk.name)}</p>
 {/if}
 <p class="note">{CHAT_WORDS.onlyThem(talk.name)}</p>
 {#if talk.code !== null}
-  <details open={talk.keyChanged}>
+  <details open={talk.alarm !== null}>
     <summary>{CHAT_WORDS.check(talk.name)}</summary>
     <p class="code" data-chat-code>{talk.code}</p>
     <p class="note">{CHAT_WORDS.compare(talk.name)}</p>

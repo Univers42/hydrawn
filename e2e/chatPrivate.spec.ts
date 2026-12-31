@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, relay } from "./board.ts";
+import { makePageKeys } from "../apps/web/src/lib/chat/pairKey.ts";
 import {
   chatBox,
   chatButton,
@@ -10,6 +11,7 @@ import {
   colleagueOf,
   everythingStored,
   inspector,
+  memberOf,
   openChat,
   say,
 } from "./chatRoom.ts";
@@ -249,4 +251,56 @@ test("from the people in the Share dialog, and from a name in the chat", async (
   await expect(talk(page, "Bea")).toHaveAttribute("aria-selected", "true");
   await expect(chatBox(page)).toBeFocused();
   await bea.close();
+});
+
+test("a key announced for somebody whose page has none is said, and nothing can be written to it", async ({
+  page,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
+  const dan = { id: "user_dan", name: "Dan" };
+  await eve.announce(eve.publicKey, dan);
+  await openChat(page);
+  await expect(messagePrivately(page, "Dan")).toBeEnabled();
+  // And Dan's own page, which has no key, says so.
+  await eve.announce(null, dan);
+  await expect(messagePrivately(page, "Dan")).toBeDisabled();
+  await expect(
+    chatSection(page).getByText("Somebody may be speaking for Dan", { exact: false }),
+  ).toBeVisible();
+  await expect(messagePrivately(page, "Eve"), "it is about Dan alone").toBeEnabled();
+});
+
+test("another key announced during a show is still said after it", async ({ page }) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
+  const bea = { id: "user_bea", name: "Bea" };
+  const cam = { id: "user_cam", name: "Cam" };
+  const [first, second, third] = await Promise.all(
+    [0, 1, 2].map(async () => (await makePageKeys())!.publicKey),
+  );
+  await eve.announce(first!, bea);
+  await eve.announce(second!, cam);
+  await openChat(page);
+  await messagePrivately(page, "Bea").click();
+  await say(page, "Between us");
+  await talk(page, "Everyone").click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Alt+KeyP");
+  await expect(page.locator(".draw-header")).toHaveCount(0);
+  await eve.announce(third!, bea);
+  await eve.announce(third!, cam);
+  await page.waitForTimeout(500);
+  await expect(page.getByText("another key", { exact: false }), "over the show").toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".draw-header")).toHaveCount(1);
+  if ((await chatSection(page).count()) === 0) await openChat(page);
+  // Bea has a tab, which says it; Cam has none yet, and it is said by the names.
+  await expect(talk(page, "Bea")).toHaveAccessibleName("Bea, doubt about the key");
+  await expect(
+    chatSection(page).getByText("another key for Cam", { exact: false }),
+  ).toBeVisible();
 });
