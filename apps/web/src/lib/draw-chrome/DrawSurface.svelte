@@ -1307,6 +1307,14 @@
   /** What is to leave the library, while she is asked whether it is. */
   let leavingLibrary = $state.raw<readonly string[] | "all" | null>(null);
 
+  function removeFromLibrary(): void {
+    const which = leavingLibrary;
+    leavingLibrary = null;
+    if (which !== null) void librarySession?.remove(which);
+    // The button that asked goes with what it was about.
+    void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
+  }
+
   /** Escape lets go of the chosen items from anywhere in the panel, and with the pointer over
    *  it from the board too (`LibraryMenu.tsx@1118751f:274-317`). */
   const libraryHears = (target: Element | null): boolean =>
@@ -5725,12 +5733,7 @@
       title={which === "all" ? LIBRARY_WORDS.resetTitle : LIBRARY_WORDS.removeTitle}
       message={which === "all" ? LIBRARY_WORDS.resetAsk : LIBRARY_WORDS.removeAsk(which.length)}
       onCancel={() => (leavingLibrary = null)}
-      onConfirm={() => {
-        leavingLibrary = null;
-        void librarySession?.remove(which);
-        // The button that asked goes with what it was about.
-        void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
-      }}
+      onConfirm={removeFromLibrary}
     />
   {/if}
 
