@@ -280,7 +280,7 @@ test("a flight a video cut short is over: the next key goes on from the scene in
     .toBeLessThan(-10_000);
 });
 
-test("a video begun while a label is typed ends the text first: it is kept, and the page goes by the board's camera after", async ({
+test("a video begun while a label is typed ends the text first: it is kept, and the board is back where it was before the label", async ({
   page,
 }) => {
   const note = {
@@ -293,14 +293,18 @@ test("a video begun while a label is typed ends the text first: it is kept, and 
   await openBoard(page, "e2e", { scene: [sceneOf(LONG), FAR, note] });
   await page.evaluate(() => window.__drawEngine!.select(["note"]));
   await openDownload(page);
+  const held = await camera(page);
   await pressOnBoard(page, "Enter");
   const editor = page.getByRole("textbox", { name: "Text editor" });
   await expect(editor).toBeFocused();
-  await waitForCameraStable(page);
+  expect((await waitForCameraStable(page)).scale, "not brought to the label").toBeCloseTo(2);
   await page.keyboard.type("kept");
   await filmed(page);
   await expect(editor, "a text open over the film").toHaveCount(0);
   await cancelFilm(page);
+  const { x, y, scale } = await waitForCameraStable(page);
+  const left = [x, y, scale].map((value) => Math.round(value * 1000) / 1000 + 0);
+  expect(left, "left where the label was typed").toEqual([held.x, held.y, held.scale]);
   await expectBoardsCamera(page);
   const texts = (await sceneElements(page)).filter((element) => element.type === "text");
   expect(texts, "the label is not as it was typed").toMatchObject([{ text: "kept" }]);

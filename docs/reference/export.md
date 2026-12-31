@@ -915,7 +915,8 @@ after it. A stored one kept them where the film had them until the next pan
 Nor is anything offered that would move it: a window resized meanwhile fits no slide
 (`onWindowResize`), someone else's presentation is offered once the film is over, and a
 connected AI is told to wait (`ai/aiBoard.ts` › `busy`). When the film is asked for
-(`readyToFilm`), a text being typed ends, and a flight to a scene ends where it is.
+(`readyToFilm`), a text being typed ends, with the camera back where it was before the
+label; a flight to a scene ends where it is.
 
 ### The sound
 
