@@ -11,6 +11,7 @@ import {
   type LayoutName,
 } from "@osionos/draw-engine/host/layouts.fixture";
 import { chordsHere, printedChord, readLayout } from "./layoutKeys.ts";
+import { keyForRemote } from "./presentRun.ts";
 import { appShortcut, styleShortcut } from "./shortcuts.ts";
 import { shortcutCaps, shortcutFor } from "./shortcutRegistry.ts";
 import { editorKey } from "./textEditor.ts";
@@ -23,6 +24,22 @@ describe("the chrome's chords on three keyboards", () => {
   it.each(NAMES)("%s: zen mode is on the key that types Z, and still on its old place", (name) => {
     expect(appShortcut(pressFor(name, "z", { altKey: true }), false)).toBe("zen");
     expect(appShortcut(pressAt(name, "KeyZ", { altKey: true }), false)).toBe("zen");
+  });
+
+  it.each(NAMES)("%s: Alt and each of the film's keys and the timeline's is one thing", (name) => {
+    const alt = (code: string, shiftKey = false) =>
+      appShortcut(pressAt(name, code, { altKey: true, shiftKey }), false);
+    expect(alt("KeyB")).toBe("band");
+    expect(alt("KeyB", true), "with Shift it is nobody's").toBeNull();
+    expect([alt("KeyP"), alt("KeyP", true)]).toEqual(["playScene", "playVideo"]);
+    expect(appShortcut(pressFor(name, "b", { altKey: true }), false)).toBe("band");
+  });
+
+  it.each(NAMES)("%s: the number a phone shows is typed with the row above the letters", (name) => {
+    const typed = Array.from({ length: 10 }, (_, digit) => pressAt(name, `Digit${digit}`, {}));
+    expect(typed.map(keyForRemote)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    // Its letters stay a clicker's and the show's.
+    expect(keyForRemote(pressFor(name, "b", {}))).toBe("b");
   });
 
   it.each(NAMES)("%s: Ctrl and the slash it types opens Find a command", (name) => {

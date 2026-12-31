@@ -61,6 +61,7 @@
   } from "./presentation.ts";
   import {
     REMOTE_CARD,
+    keyForRemote,
     nextStop,
     presentRun,
     remoteFocus,
@@ -4269,12 +4270,14 @@
     if (presenting) {
       event.stopPropagation();
       const focus = remoteFocus(event.target as Element | null);
-      const whose = remoteKey(event.key, focus, remoteCardUp);
-      // Left to the browser: a digit in the remote's box, a press on its button.
-      if (whose === "type" || whose === "press") return true;
+      const key = keyForRemote(event);
+      const whose = remoteKey(key, focus, remoteCardUp);
+      // Left to the browser: a digit in the remote's box, a press on its button. Not the
+      // digit of a key that types another sign, which the box is given like one from outside.
+      if ((whose === "type" && key === event.key) || whose === "press") return true;
       event.preventDefault();
       if (whose === "close") remoteDesk?.close();
-      if (whose === "box") remoteCard?.type(event.key);
+      if (whose === "box" || whose === "type") remoteCard?.type(key);
       // The timeline's Alt+B, which there is none of here, is not the B that blanks the screen.
       if (whose !== "show" || appShortcut(event, false) === "band") return true;
       const { action, typed } = presentKey(event, typedSlide, play.status);

@@ -519,6 +519,41 @@ test("the number is typed wherever the focus is, and moves no slide", async ({ p
   await expectCameraOn(page, 0);
 });
 
+/** A press of the key `code`, on a French keyboard, where the row above types `& é " ' (`. */
+async function pressFrench(page: Page, digits: string): Promise<void> {
+  const ROW = `à&é"'(-è_ç`;
+  for (const digit of digits) {
+    await page.evaluate(
+      ([key, code]) =>
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true }),
+        ),
+      [ROW[Number(digit)]!, `Digit${digit}`] as const,
+    );
+  }
+}
+
+test("on a French keyboard the number is typed without Shift, in the box and out of it", async ({
+  page,
+  browser,
+}) => {
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await presentFromPhone(page);
+  const phone = await scan(browser, relay, await codeOn(page));
+  const own = await digitsOn(phone);
+  const wrong = own === "42" ? "43" : "42";
+  await expect(box(page)).toBeFocused();
+  await pressFrench(page, wrong);
+  await expect(card(page).getByText(WORDS.card.wrong(wrong))).toBeVisible();
+  await page.mouse.click(40, 400);
+  await expect(box(page)).not.toBeFocused();
+  await pressFrench(page, own);
+  await expect(next(phone)).toBeEnabled();
+  await expect(bar(page).getByText("1 / 3")).toBeVisible();
+});
+
 test("Tab stays in the card and the bar, and Escape closes the card before the show", async ({
   page,
 }) => {

@@ -423,6 +423,9 @@ while it is there is `presentRun.ts` › `remoteKey`:
 | a button of the card, or the bar's phone button  | Enter, Space                                 | presses it                      |
 | anywhere                                         | every other: Page Down, the arrows, `B`, `W` | is the show's, as a clicker's   |
 
+A digit is one by its place too (`keyForRemote`): the row above the letters types `& é " '` on
+a French keyboard, and the phone's number is typed there without Shift.
+
 Tab goes round the card and the bar (`nextStop`), and never to the board behind them.
 
 It hands the focus to the bar and not to the phone button that opened it: Space there would
