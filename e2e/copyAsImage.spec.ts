@@ -1,5 +1,14 @@
 import { expect, test } from "./fixtures.ts";
-import { focusBoard, openBoard, sceneElements, selection, type Board } from "./board.ts";
+import {
+  focusBoard,
+  openBoard,
+  pixelColor,
+  rectangleElement,
+  sceneElements,
+  selection,
+  type Board,
+  type SceneElement,
+} from "./board.ts";
 
 /**
  * Copy as PNG / as SVG, through the menu a person actually opens.
@@ -344,5 +353,64 @@ test.describe("copy as PNG / as SVG", () => {
     const readBack = await page.evaluate(() => navigator.clipboard.readText());
     expect(readBack).toContain("<svg");
     expect(readBack).toContain('width="220"');
+  });
+
+  /**
+   * The chord is heard with the button down, so a picture can be made in the middle of a drag:
+   * it is of the board as it is stored, and the box is the frame's until it is let go of. On the
+   * screen it is already whole, on its way out (`ci_frame.rs`,
+   * `a_picture_made_during_a_drag_is_cut_as_the_board_is_stored`).
+   */
+  test("copied in the middle of a drag, a box is cut off by the frame it is still in", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await recordClipboardWrites(page);
+    const frame = {
+      ...rectangleElement("scene", 480, 220),
+      type: "frame",
+      name: "One",
+      width: 480,
+      height: 340,
+    } as unknown as SceneElement;
+    // The frame ends at x = 960: 100 of the box's 200 are past it.
+    const box: SceneElement = {
+      ...rectangleElement("box", 860, 300),
+      width: 200,
+      height: 100,
+      backgroundColor: "#c2410c",
+      frameId: "scene",
+    };
+    const board = await openBoard(page, "copy-mid-drag", { scene: [box, frame] });
+    await focusBoard(board);
+
+    // Thirty to the right, and out of the frame: the box is 890 to 1090 across now.
+    await page.mouse.move(board.box.x + 940, board.box.y + 350);
+    await page.mouse.down();
+    await page.mouse.move(board.box.x + 970, board.box.y + 350, { steps: 6 });
+    const fill = [0xc2, 0x41, 0x0c];
+    await expect.poll(() => pixelColor(page, 1040, 330), { message: "whole here" }).toEqual(fill);
+
+    await page.keyboard.press("Alt+Shift+KeyC");
+    await expect
+      .poll(async () => await page.evaluate(() => window.__clipboardWrites ?? []))
+      .toHaveLength(1);
+    // A fifth and four fifths of the way across the picture, either side of the frame's edge.
+    const colours = await page.evaluate(async () => {
+      const png = await (
+        await fetch(`data:image/png;base64,${window.__clipboardWrites![0]!.payload}`)
+      ).blob();
+      const picture = await createImageBitmap(png);
+      const canvas = new OffscreenCanvas(picture.width, picture.height);
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(picture, 0, 0);
+      return [0.2, 0.8].map((across) => [
+        ...ctx.getImageData(picture.width * across, picture.height / 2, 1, 1).data.slice(0, 3),
+      ]);
+    });
+    await page.mouse.up();
+    expect(colours[0], "inside the frame").toEqual(fill);
+    expect(colours[1], "past its edge").not.toEqual(fill);
   });
 });
