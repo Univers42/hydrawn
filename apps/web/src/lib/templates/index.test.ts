@@ -34,7 +34,10 @@ function lostInTheDark({ elements }: Pick<OsidrawFile, "elements">): string[] {
     ground.y + ground.height >= one.y + one.height;
   return elements.flatMap((one, at) => {
     if (!["text", "arrow", "line", "freedraw"].includes(one.type) || filled(one)) return [];
-    const ground = elements.slice(0, at).findLast((other) => filled(other) && under(one, other));
+    const ground = elements
+      .slice(0, at)
+      .filter((other) => filled(other) && under(one, other))
+      .at(-1);
     const sheet = ground ? over(parseColor(ground.backgroundColor!), DARK_SHEET) : DARK_SHEET;
     if (ground && contrast(sheet, DARK_SHEET) >= 3) return [];
     return contrast(over(parseColor(one.strokeColor ?? "#1e1e1e"), sheet), sheet) < 3
