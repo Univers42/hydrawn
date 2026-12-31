@@ -85,7 +85,7 @@ export const CHAT_WORDS = wordsFor(
         count === 1
           ? `${names} has a page from an earlier version, which does not say.`
           : `${names} have pages from an earlier version, which do not say.`,
-      nobody: "Nobody else was here.",
+      nobody: "Nobody else was connected then. Whoever comes while you are here is told it.",
       crowded: "In a room this full it is only counted.",
     },
     tellSeen: "Tell others when I have seen their messages",
@@ -179,7 +179,7 @@ export const CHAT_WORDS = wordsFor(
         count === 1
           ? `La page de ${names} est d’une version précédente et ne le dit pas.`
           : `Les pages de ${names} sont d’une version précédente et ne le disent pas.`,
-      nobody: "Personne d’autre n’était là.",
+      nobody: "Personne d’autre n’était connecté. Qui vient tant que vous êtes là l’apprend.",
       crowded: "Dans une salle aussi pleine, on ne fait que compter.",
     },
     tellSeen: "Dire aux autres quand j’ai vu leurs messages",

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "./chat.ts";
-import { ChatSession, ROOM, type ChatState } from "./session.ts";
+import { ChatSession, ROOM, type ChatDeps, type ChatState } from "./session.ts";
 
 const peerMessage = (id: string, at: number, text = `from a peer ${id}`): ChatMessage => ({
   id,
@@ -11,7 +11,9 @@ const peerMessage = (id: string, at: number, text = `from a peer ${id}`): ChatMe
   at,
 });
 
-function setup(options: { available?: boolean; up?: boolean } = {}) {
+function setup(
+  options: { available?: boolean; up?: boolean; onUnread?: ChatDeps["onUnread"] } = {},
+) {
   const states: ChatState[] = [];
   const send = vi.fn();
   const sendSync = vi.fn();
@@ -27,7 +29,7 @@ function setup(options: { available?: boolean; up?: boolean } = {}) {
     send,
     sendSync,
     onChange: (state) => states.push(state),
-    onUnread: () => undefined,
+    onUnread: options.onUnread ?? (() => undefined),
     onKeyAlarm: () => undefined,
     later: (_ms, run) => {
       timers.set(++timer, run);
@@ -181,6 +183,58 @@ describe("ChatSession", () => {
 
     session.hearSync("not a list");
     expect(last().messages).toHaveLength(3);
+  });
+
+  describe("back after her link was lost", () => {
+    /** Here since 1,000, with "p1" heard; the link drops at 2,000 and is back at 5,000. */
+    const back = (told: ReturnType<typeof vi.fn> = vi.fn()) => {
+      const at = setup({ up: true, onUnread: told });
+      at.session.hear(peerMessage("p1", 1_000), "user_grace");
+      at.session.setReading(true);
+      at.session.setReading(false);
+      at.advance(1_000);
+      at.session.setLink(false);
+      at.advance(3_000);
+      at.session.setLink(true);
+      told.mockClear();
+      return { ...at, told };
+    };
+
+    it("counts what the room said meanwhile, and says the last of it by the button", () => {
+      const { session, last, told, send } = back();
+      const history = [
+        peerMessage("p0", 500, "Before she came"),
+        peerMessage("p1", 1_000),
+        peerMessage("gap1", 2_500, "One"),
+        { ...peerMessage("mine", 2_600, "From her other tab"), author: "me" },
+        peerMessage("gap2", 3_000, "Two"),
+      ];
+      session.hearSync(history);
+      expect(last()).toMatchObject({ unread: 2, roomUnread: 2 });
+      expect(last().preview).toMatchObject({ id: "gap2", talk: ROOM, words: "Two" });
+      expect(told).toHaveBeenCalledOnce();
+      expect(told).toHaveBeenCalledWith(ROOM, expect.objectContaining({ id: "gap2" }));
+      // Everybody there tells her the same.
+      session.hearSync(history);
+      expect(last().unread).toBe(2);
+      expect(send, "it was not sent to her: no receipt of it").not.toHaveBeenCalled();
+      session.setReading(true);
+      expect(last()).toMatchObject({ unread: 0, preview: null });
+    });
+
+    it("counts what was said while the link was dead and not known to be", () => {
+      const { session, last } = back();
+      session.hearSync([peerMessage("silent", 1_500)]);
+      expect(last().unread).toBe(1);
+    });
+
+    it("counts nothing she is looking at", () => {
+      const { session, last, told } = back();
+      session.setReading(true);
+      session.hearSync([peerMessage("gap1", 2_500)]);
+      expect(last()).toMatchObject({ unread: 0, preview: null });
+      expect(told).not.toHaveBeenCalled();
+    });
   });
 
   it("brings a newcomer up to date when it is one of those who answer, and only then", () => {

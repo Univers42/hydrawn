@@ -61,7 +61,9 @@ describe("the line under her newest message", () => {
     expect(
       detail({ stage: "seen", seen: ["Bea"], got: ["Cam"], missing: ["Dan", "Eve"], total: 4 }),
     ).toBe("Seen by Bea. Received by Cam. No word from Dan and Eve yet.");
-    expect(detail({})).toBe("Nobody else was here.");
+    expect(detail({})).toBe(
+      "Nobody else was connected then. Whoever comes while you are here is told it.",
+    );
     expect(detail({ stage: "waiting" })).toBe("");
   });
 

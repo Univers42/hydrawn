@@ -140,6 +140,10 @@ export class ChatSession {
   /** The room is still answering: who is missing from it is not known yet. */
   private settling: unknown = null;
   private previewTimer: unknown = null;
+  /** When this page first came into the room: what was said before is the past to her. */
+  private cameAt: number | null = null;
+  /** Its link was lost since, and is back: what the others tell her now, she missed. */
+  private back = false;
   /** Whether the chat is on screen: what is heard while it is, is read. */
   private reading = false;
 
@@ -221,6 +225,10 @@ export class ChatSession {
       });
     }
     const lost = this.state.link === "opening" ? "opening" : "down";
+    if (up) {
+      this.cameAt ??= this.deps.now();
+      if (this.state.link === "down") this.back = true;
+    }
     this.state = { ...this.state, link: up ? "up" : lost };
     if (up) {
       const waiting = this.waiting;
@@ -343,6 +351,11 @@ export class ChatSession {
       this.owe(talk, message.id, false);
       this.unseen.set(talk, [...(this.unseen.get(talk) ?? []), message.id]);
     }
+    this.tellNew(talk, message);
+  }
+
+  /** `message` is the newest of what is new in `talk`: seen at once, or said by the button. */
+  private tellNew(talk: string, message: ChatMessage): void {
     if (this.reading && this.state.open === talk) {
       this.seen();
       return;
@@ -425,7 +438,8 @@ export class ChatSession {
 
   /**
    * What was said before she came, from someone already there. It fills the history in and
-   * is not counted as unread: it is the past, not something that just happened.
+   * is not counted as unread: it is the past, not something that just happened. But what was
+   * said since she came, and never reached her, is news: her link was down, or dead already.
    */
   hearSync(raw: unknown): void {
     if (!Array.isArray(raw)) return;
@@ -434,7 +448,14 @@ export class ChatSession {
       const message = cleanChatMessage(entry, now);
       return message ? [message] : [];
     });
-    if (this.take(messages).length > 0) this.set({});
+    const fresh = this.take(messages);
+    if (fresh.length === 0) return;
+    const missed = fresh.filter(
+      (message) => this.back && message.at >= this.cameAt! && !this.isOwn(message),
+    );
+    const newest = missed.at(-1);
+    this.set({ roomUnread: this.state.roomUnread + missed.length });
+    if (newest) this.tellNew(ROOM, newest);
   }
 
   /**

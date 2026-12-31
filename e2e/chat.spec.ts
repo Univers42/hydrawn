@@ -1,9 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Page, WebSocketRoute } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { activeTool, openBoard, relay, sceneElements } from "./board.ts";
 import {
   chatButton,
   chatLog as log,
+  chatPreview,
+  chatSection,
   colleagueOf,
   everythingStored,
   inspector,
@@ -209,3 +211,44 @@ for (const id of ["toString", "constructor", "__proto__"]) {
     expect(thrown).toEqual([]);
   });
 }
+
+test("what the room said while her link was down is counted and said when it is back", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  let link: WebSocketRoute | undefined;
+  let up = true;
+  await openBoard(page, "e2e", {
+    live: (socket) => {
+      if (!up) return void socket.close();
+      link = socket;
+      live.join(socket);
+    },
+  });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(bea.page);
+  await openChat(page);
+  await say(page, "Before");
+  await chatButton(page).click();
+  await expect(chatSection(page)).toHaveCount(0);
+
+  up = false;
+  live.gone(link!);
+  await link!.close();
+  await say(bea.page, "Said in the gap");
+  const line = log(bea.page).locator(".receipt").last();
+  await expect(line, "it is not known that nobody will read it").not.toContainText(
+    "Nobody else was here",
+  );
+  await expect(line).toContainText("Nobody else was connected");
+  up = true;
+  await expect(chatButton(page)).toHaveAccessibleName("Chat, 1 unread message", {
+    timeout: 25_000,
+  });
+  await expect(chatPreview(page)).toContainText("Said in the gap");
+  await openChat(page);
+  await expect(log(page).getByRole("listitem")).toHaveCount(2);
+  await expect(chatButton(page)).toHaveAccessibleName("Chat");
+  await bea.close();
+});
