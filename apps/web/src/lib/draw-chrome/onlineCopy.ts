@@ -1,5 +1,6 @@
 import { SceneAutosaver, type AutosaveStatus } from "../autosave/autosaver.ts";
 import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
+import type { Stacked } from "../sharing/placeNew.ts";
 import { classifyShared } from "../sharing/storedCopy.ts";
 import { forgetUnsent, markUnsent } from "../sharing/status.ts";
 
@@ -39,12 +40,11 @@ export interface OnlineCopyStore<T extends StampedElement> {
   leaving: boolean;
   /**
    * Merges the patch into the copy and writes it; `first` when it is what makes the copy.
-   * `stack`: what this page does not know the copy to have, bottom first as it is here: the
-   * patch's new shapes, and those peers drew. It places the ones the copy lacks.
+   * `stack` is this page's, bottom first. It places the shapes the copy lacks.
    */
   save(
     patch: ScenePatch<T>,
-    options?: { first?: boolean; stack?: readonly string[] },
+    options?: { first?: boolean; stack?: readonly Stacked[] },
   ): Promise<void>;
 }
 
@@ -86,7 +86,7 @@ export class OnlineCopy<T extends StampedElement> {
       classify: classifyShared,
       send: async (patch) => {
         this.wrote = true;
-        await this.copy.save(patch, { stack: this.unknown() });
+        await this.copy.save(patch, { stack: this.stack() });
         // The copy has it now: the doubt about the last seconds is over.
         forgetUnsent(this.storage, this.slug);
       },
@@ -95,12 +95,11 @@ export class OnlineCopy<T extends StampedElement> {
   }
 
   /**
-   * What goes with a save to place its new shapes. Not what the copy was known to have: brought
-   * back or edited by a peer, that can be on top here for a moment, and is not drawn over hers.
+   * What goes with a save to place its new shapes. `known` because what the copy had can be on
+   * top here for a moment, brought back or edited by a peer, and is not drawn over hers.
    */
-  private unknown(): string[] {
-    const ids = this.readScene().map(({ id }) => id);
-    return ids.filter((id) => this.saver.tracker.isNew(id));
+  private stack(): Stacked[] {
+    return this.readScene().map(({ id }) => ({ id, known: !this.saver.tracker.isNew(id) }));
   }
 
   /** What the copy is known to hold, so the same is not sent again. */

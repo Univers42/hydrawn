@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import {
   acceptInvite,
@@ -348,4 +348,53 @@ test("a shape one person draws stays under one another drew over it and saved fi
   await page.close();
 
   expect(await stackInCopy(browser, link)).toEqual(["low", first, mine, over]);
+});
+
+/**
+ * What the copy says of a shape drawn while a link was down is not where it is: she reads it on
+ * top of her screen, over what she drew meanwhile, though the newcomer has it at the very back.
+ */
+test("a shape drawn while the link is down is not under a backdrop put at the back since", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const live = relay();
+  const sockets: WebSocketRoute[] = [];
+  let down = false;
+  await page.routeWebSocket(/\/ws$/, (socket) => {
+    if (down) return void socket.close();
+    sockets.push(socket);
+    live.join(socket);
+  });
+  const { board } = await openApp(page);
+  await load(page, [rectangleElement("low", 0, 0), rectangleElement("top", 30, 20)]);
+  const link = await shareLive(page);
+  const { context, theirs, theirBoard } = await joins(browser, link, live);
+
+  down = true;
+  for (const socket of sockets) await socket.close();
+  await draw(theirBoard, 200, 100);
+  const [backdrop] = await selection(theirs);
+  await restack(theirBoard, backdrop!, TO_BACK);
+  await expect.poll(() => stack(theirs)).toEqual([backdrop, "low", "top"]);
+  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  expect(await stack(page), "her link is down").toEqual(["low", "top"]);
+
+  await draw(board, 240, 140);
+  const [mine] = await selection(page);
+  down = false;
+  // The browser says its network is back, and the page need not wait out its next try.
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => stack(page)).toEqual(["low", "top", mine, backdrop]);
+  await expect.poll(() => stack(theirs)).toEqual([backdrop, "low", "top", mine]);
+  await expect(copyLine(page), "hers is not written yet").toHaveText(
+    "Shared copy: unsaved changes",
+  );
+  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await context.close();
+  await page.close();
+
+  expect(await stackInCopy(browser, link)).toEqual([backdrop, "low", "top", mine]);
 });

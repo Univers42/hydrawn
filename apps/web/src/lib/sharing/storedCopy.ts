@@ -13,7 +13,7 @@ import {
   type RoomKey,
 } from "../realtime/roomCrypto.ts";
 import { compress, decompress, gzipAsIs } from "./compress.ts";
-import { placeNew } from "./placeNew.ts";
+import { placeNew, type Stacked } from "./placeNew.ts";
 
 /**
  * A shared drawing's online copy: what someone opening the link finds after the sharer has
@@ -345,7 +345,7 @@ export class StoredCopy<T extends StampedElement> {
    */
   async save(
     patch: ScenePatch<T>,
-    { first = false, stack = [] }: { first?: boolean; stack?: readonly string[] } = {},
+    { first = false, stack = [] }: { first?: boolean; stack?: readonly Stacked[] } = {},
   ): Promise<void> {
     const incoming: T[] = [];
     const sent = noRefs();

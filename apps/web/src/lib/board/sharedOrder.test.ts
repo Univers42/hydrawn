@@ -390,18 +390,68 @@ describe("a shape she drew under or over a peer's", () => {
   });
 
   /** Heard as an element alone, it is on top of her screen until the peer's order is. */
-  it("is on top of one that was in the copy before, and that the peer brought back", async () => {
-    const { two, found } = shared();
-    const { her, peer } = await two("a", "b");
-    peer.does({ updated: [], removed: ["a"] });
-    her.does({ updated: [], removed: ["a"] }, "remote");
-    await peer.online.saveNow();
-    her.does(drawn("mine"));
-    peer.undoes([shape("a", 5), shape("b")]);
-    her.does({ updated: [shape("a", 5)], removed: [] }, "remote");
-    await peer.online.saveNow();
-    await her.online.saveNow();
-    expect(await found()).toEqual(["a", "b", "mine"]);
+  it.each(["a", "b"])(
+    "is on top of %s, in the copy before, that the peer brought back",
+    async (id) => {
+      const { two, found } = shared();
+      const { her, peer } = await two("a", "b");
+      peer.does({ updated: [], removed: [id] });
+      her.does({ updated: [], removed: [id] }, "remote");
+      await peer.online.saveNow();
+      her.does(drawn("mine"));
+      peer.undoes(["a", "b"].map((each) => shape(each, each === id ? 5 : 1)));
+      her.does({ updated: [shape(id, 5)], removed: [] }, "remote");
+      await peer.online.saveNow();
+      await her.online.saveNow();
+      expect(await found()).toEqual(["a", "b", "mine"]);
+    },
+  );
+
+  /**
+   * Her link was down, and the copy read again says what the peer drew and not where: it is on
+   * top of her screen, over what she drew meanwhile, wherever the peer put it.
+   */
+  describe("when she reads theirs from the copy, its place not heard", () => {
+    /** The peer draws a backdrop and saves it at the back; she has drawn `mine` by then. */
+    async function backdrop() {
+      const drawing = shared();
+      const { her, peer } = await drawing.two("low", "top");
+      peer.does(drawn("backdrop"));
+      peer.does(moved("backdrop", "low", "top"));
+      await peer.online.saveNow();
+      her.does(drawn("mine"));
+      her.does(drawn("backdrop"), "remote");
+      peer.does(drawn("mine"), "remote");
+      return { ...drawing, her, peer };
+    }
+
+    it("is not under what the peer put at the back", async () => {
+      const { her, found } = await backdrop();
+      await her.online.saveNow();
+      expect(await found()).toEqual(["backdrop", "low", "top", "mine"]);
+    });
+
+    it("is under the next one the peer drew over it", async () => {
+      const { her, peer, found } = await backdrop();
+      peer.does(drawn("over"));
+      her.does(drawn("over"), "remote");
+      await peer.online.saveNow();
+      await her.online.saveNow();
+      expect(await found()).toEqual(["backdrop", "low", "top", "mine", "over"]);
+    });
+
+    it("is not under one of her own that she drew before it", async () => {
+      const { two, found } = shared();
+      const { her, peer } = await two("low");
+      peer.does(drawn("theirs"));
+      await peer.online.saveNow();
+      her.does(drawn("first"));
+      await her.online.saveNow();
+      her.does(drawn("second"));
+      her.does(drawn("theirs"), "remote");
+      await her.online.saveNow();
+      expect(await found()).toEqual(["low", "theirs", "first", "second"]);
+    });
   });
 });
 
