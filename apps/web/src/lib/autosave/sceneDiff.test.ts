@@ -271,6 +271,30 @@ describe("SceneDiffTracker told that somebody else moved the stack", () => {
     expect(send(tracker, scene)).toBeNull();
   });
 
+  it("still says an order put back while the save of another was on its way", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    const turned = [el("b"), el("a")];
+    // They moved it, and she moved it back to what is being saved.
+    const during = () => {
+      tracker.noteTheirs(null);
+      tracker.noteEverything();
+    };
+    expect(send(tracker, turned, during)?.order).toEqual(["b", "a"]);
+    tracker.noteEverything(false);
+    expect(tracker.diff(turned, 1, nonce)).toEqual({ elements: [], order: ["b", "a"] });
+  });
+
+  it("has nothing to say of a restack from before it was given the scene again", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteEverything();
+    tracker.reset(known);
+    tracker.noteTheirs(null);
+    tracker.noteEverything(false);
+    expect(tracker.diff(known, 1, nonce)).toBeNull();
+  });
+
   it("does not take a save already on its way for an answer to theirs", () => {
     const tracker = new SceneDiffTracker();
     tracker.reset(known);

@@ -112,6 +112,11 @@ describe("noteChange, her own change", () => {
 });
 
 describe("noteChange, a peer's change", () => {
+  it("their whole scene that moves nothing here is no order of hers", async () => {
+    const sent = await page().whole([shape("a"), shape("b"), shape("c")], "remote");
+    expect(sent).toEqual({ own: [], online: [] });
+  });
+
   it("is kept in this browser, and left to the peer in the copy", async () => {
     const sent = await page().delta({ updated: [shape("a", 2)], removed: [] }, "remote");
     expect(sent).toEqual({ own: [{ elements: [shape("a", 2)] }], online: [] });
