@@ -379,6 +379,7 @@
     overflow: hidden;
     font-size: var(--words);
     line-height: 1.3;
+    overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--lines);
     line-clamp: var(--lines);

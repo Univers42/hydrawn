@@ -1300,7 +1300,8 @@
     const camera = currentCamera;
     if (!showPath || presenting || !camera) return [];
     return pathStops.flatMap((stop, index) => {
-      if (!stop.bounds) return [];
+      // The back of a scene has its number on it.
+      if (!stop.bounds || (cardsUp && isTurned(turned, stop.frameId ?? ""))) return [];
       const at = worldToScreen(camera, stop.bounds.minX, stop.bounds.minY);
       return [{ id: stop.frameId, step: index + 1, x: at.x, y: at.y }];
     });

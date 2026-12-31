@@ -405,6 +405,57 @@ test.describe("it stays on its frame", () => {
   });
 });
 
+test.describe("nothing gets lost", () => {
+  test("a very long word is broken and not cut, however small the card", async ({ page }) => {
+    const [first, ...rest] = board();
+    const note = "Antidisestablishmentarianism-supercalifragilisticexpialidocious!";
+    await openBoard(page, "e2e", { scene: [{ ...first!, scene: { note } }, ...rest] });
+    await turner(page, "Intro").click();
+    const past = (inside: string) =>
+      page
+        .locator(`[data-back="one"] ${inside}`)
+        .evaluate((node) => node.scrollWidth - node.clientWidth);
+    expect(await past("textarea")).toBeLessThanOrEqual(0);
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.5));
+    await expect(page.locator('[data-back="one"]')).toHaveAttribute("data-detail", "words");
+    expect(await past(".first")).toBeLessThanOrEqual(0);
+  });
+
+  test("the wheel moves the board under the words being written", async ({ page }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    const from = await placeOf(page, "one");
+    await wheelAt(
+      opened,
+      { x: from.x + from.width / 2, y: from.y + from.height / 2 },
+      { x: 30, y: 20 },
+    );
+    await expect.poll(async () => (await placeOf(page, "one")).x - from.x).toBeLessThan(-10);
+    await expect.poll(() => astray(page, "one")).toBeLessThan(1);
+    await expect(words(page, "Intro")).toBeFocused();
+  });
+
+  test("a scene deleted and brought back is as she left it, with one number on it", async ({
+    page,
+  }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await openScenes(page);
+    await expect(page.locator(".path-badge")).toHaveCount(2);
+    await turner(page, "Intro").click();
+    // Its back says its number: the badge at its corner is the front's.
+    await expect(page.locator(".path-badge")).toHaveCount(1);
+    await focusBoard(opened);
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Delete");
+    await expect(turner(page, "Intro")).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(back(page, "Intro")).toBeVisible();
+    await expect(back(page, "Beach")).toHaveCount(0);
+  });
+});
+
 test.describe("the turn", () => {
   test("goes about its upright, and is a fade for who wants less motion", async ({ page }) => {
     await openBoard(page, "e2e", { scene: board() });
