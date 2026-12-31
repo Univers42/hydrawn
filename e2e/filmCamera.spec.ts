@@ -331,3 +331,31 @@ test("whatever moves the camera while a video is made, the page goes by the boar
   expect(await placeOf(page, ".cursor-wrapper"), "their cursor after").toEqual([theirs]);
   await close();
 });
+
+test("a presentation begun by someone else is offered after the video, not over it", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join, scene: [sceneOf(LONG), FAR] });
+  const { board: other, close } = await joinedBy(page, browser, live.join);
+  const held = await camera(page);
+  await startFilm(page);
+  await pressOnBoard(other.page, "Control+Alt+p");
+  // Said after it on the same wire: once their cursor is here, their show is known of.
+  await pointAt(other, { x: 500, y: 420 });
+  await expect(page.locator(".cursor-wrapper")).toHaveCount(1);
+  const follow = page.getByRole("button", { name: "Follow", exact: true });
+  await expect(follow, "offered over the film").toHaveCount(0);
+  await cancelFilm(page);
+  expect(await camera(page), "the board moved").toEqual(held);
+  await expectBoardsCamera(page);
+
+  await follow.click();
+  await expect
+    .poll(async () => (await camera(page)).scale, "not taken to their slide")
+    .toBeGreaterThan(2);
+  await waitForCameraStable(page);
+  await expectBoardsCamera(page);
+  await close();
+});

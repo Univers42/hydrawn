@@ -5991,7 +5991,7 @@
       onRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
       phone={remote.phone}
     />
-  {:else if presentingPeer}
+  {:else if presentingPeer && !presenting}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
   {/if}
 

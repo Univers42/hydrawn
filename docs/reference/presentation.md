@@ -162,7 +162,8 @@ exactly, which is what `setCameraExact` in `camera.ts` composes them into.
 ## Follow
 
 While someone presents, everyone else on the board sees "_name_ is presenting" with a
-**Follow** button (`DrawFollowNotice.svelte`). Following tracks their slide with the same
+**Follow** button (`DrawFollowNotice.svelte`) — once their own show is over, or the video
+they are making is. Following tracks their slide with the same
 fit and easing, until `Esc` or a pan of the follower's own — either lets go without
 fighting the gesture that caused it (`following` is cleared in `onCameraChange` unless the
 camera move was the follow's own, tracked by a `followDriving` flag around it).
