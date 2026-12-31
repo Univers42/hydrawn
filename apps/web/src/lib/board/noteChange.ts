@@ -8,6 +8,11 @@ export interface Notes {
   noteEverything(): void;
 }
 
+/** The online copy's saver, which is also told what a peer did to the order. */
+export interface CopyNotes extends Notes {
+  noteTheirOrder(): void;
+}
+
 function tell(notes: Notes, change: Change | null): void {
   // The stack moved: only comparing everything finds the order to save.
   if (change === null || change.order) notes.noteEverything();
@@ -20,14 +25,20 @@ function tell(notes: Notes, change: Change | null): void {
  *
  * `own` is this browser's store, or the server's board: it keeps everybody's changes.
  * `online` is the shared drawing's online copy, which each person writes their own changes
- * to, so a peer's (`remote`) is left to them.
+ * to, so a peer's (`remote`) is left to them. Elements say by their stamps which is newer; an
+ * order has none, so the copy's saver must hear that a peer's has gone there: it would take a
+ * command that restores the order it last wrote for nothing to write.
  */
 export function noteChange(
   change: Change | null,
   origin: "local" | "remote",
   own: Notes,
-  online: Notes | null,
+  online: CopyNotes | null,
 ): void {
   tell(own, change);
-  if (online && origin === "local") tell(online, change);
+  if (origin === "local") {
+    if (online) tell(online, change);
+  } else if (change === null || change.order) {
+    online?.noteTheirOrder();
+  }
 }

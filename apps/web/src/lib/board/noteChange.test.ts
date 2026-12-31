@@ -128,4 +128,25 @@ describe("noteChange, a peer's change", () => {
       online: [],
     });
   });
+
+  /**
+   * c went to the back in a peer's hands, and their page wrote that to the copy. Hers brings
+   * it back to where it was when she came in: to the copy that is a new order all the same.
+   */
+  it("their order undone by hers is hers to write, though it is the one she came in on", async () => {
+    const hers = page();
+    await hers.whole([shape("c"), shape("a"), shape("b")], "remote");
+    const order = ["a", "b", "c"];
+    const sent = await hers.delta({ updated: [], removed: [], order });
+    expect(sent.online).toEqual([{ elements: [], order }]);
+    expect(sent.own.at(-1)).toEqual({ elements: [], order });
+  });
+
+  it("and once hers is written, what she changes next takes no order with it", async () => {
+    const hers = page();
+    await hers.whole([shape("c"), shape("a"), shape("b")], "remote");
+    await hers.delta({ updated: [], removed: [], order: ["a", "b", "c"] });
+    const sent = await hers.whole([shape("a", 2), shape("b"), shape("c")]);
+    expect(sent.online.at(-1)).toEqual({ elements: [shape("a", 2)] });
+  });
 });

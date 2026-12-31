@@ -94,6 +94,19 @@ the first alone. Until 2026-12-31 the copy's was told only of the changed elemen
 z-order command alone nothing was written, and twenty seconds later the header read "Shared
 copy saved" (`e2e/public/orderCopy.spec.ts`).
 
+Whose order wins, when two people move the stack: the write that lands last, whole. An order
+has no stamp, so nothing compares two of them. Each write carries the stack as that page has
+it as it writes, and in the room that already holds what the other did, so the two agree;
+apart, the one written later replaces the other's, and what it does not name (a shape its page
+never saw) goes on top, in the order the copy had. A write refused on its rev is merged again
+and puts its own order on the newer copy. A save with no `order` leaves the copy's as it is and
+adds new shapes on top. A page sends an order when its stack is not the one it last knew the
+copy to hold, and, once a peer has moved the stack, at its own next reorder or undo whatever the
+order is (`SceneDiffTracker.noteTheirOrder`): bringing back the order it came in on is a change
+to a copy that has the peer's. Known limit: a page that reads the copy again after its link
+dropped takes the elements and not their order (`DrawSurface.svelte` › `catchUp`), so an order
+moved meanwhile is on its screen only after the next one is sent to the room.
+
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
 after all — a first write whose answer was lost, tried again — it is refused with a 409, then

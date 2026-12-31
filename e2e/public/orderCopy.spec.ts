@@ -1,6 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import {
+  acceptInvite,
   camera,
   focusBoard,
   OPEN_CANVAS,
@@ -27,6 +28,7 @@ import { drawingReady, openApp, shareLive } from "./drawing.ts";
 const WRITTEN = { timeout: 30_000 };
 
 const TO_BACK = "Control+Shift+BracketLeft";
+const TO_FRONT = "Control+Shift+BracketRight";
 
 const copyLine = (page: Page) => page.getByLabel("Shared copy", { exact: true });
 
@@ -137,4 +139,51 @@ test("a shape drawn into a frame is under the frame's top for whoever opens it l
   await page.close();
 
   expect(await stackInCopy(browser, link)).toEqual([drawn, "frame", "beside"]);
+});
+
+/**
+ * The stack ends as it was when the newcomer opened the link, so to a page that remembers only
+ * the order it came in on there is nothing to write. The copy has the sharer's by then.
+ */
+test("a shape one person sends to the back and another brings back to the front", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  const { board } = await openApp(page);
+  await load(page, OVERLAPPING);
+  const link = await shareLive(page);
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const theirs = await context.newPage();
+  await theirs.routeWebSocket(/\/ws$/, live.join);
+  await theirs.goto(link);
+  const theirBoard = await drawingReady(theirs);
+  await acceptInvite(theirs, "Newcomer");
+
+  await restack(board, "top", TO_BACK);
+  await expect.poll(() => stack(theirs)).toEqual(["top", "low", "middle"]);
+  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await expect(copyLine(theirs), "a peer's order is not hers to write").toHaveText(
+    "Shared copy saved",
+  );
+
+  // Let go of here, or it is held and not theirs to move; the command waits for that.
+  await focusBoard(board);
+  await expect
+    .poll(async () => {
+      await restack(theirBoard, "top", TO_FRONT);
+      return stack(theirs);
+    })
+    .toEqual(["low", "middle", "top"]);
+  await expect.poll(() => stack(page)).toEqual(["low", "middle", "top"]);
+  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await context.close();
+  await page.close();
+
+  expect(await stackInCopy(browser, link)).toEqual(["low", "middle", "top"]);
 });

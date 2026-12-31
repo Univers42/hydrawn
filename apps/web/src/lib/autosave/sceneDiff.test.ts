@@ -220,6 +220,53 @@ function mirror(elements: StampedElement[]) {
   };
 }
 
+describe("SceneDiffTracker told that somebody else moved the stack", () => {
+  const known = [el("a"), el("b")];
+  /** What it sends for `scene`, compared whole and acknowledged once `during` has happened. */
+  const send = (
+    tracker: SceneDiffTracker<StampedElement>,
+    scene: StampedElement[],
+    during = () => {},
+  ) => {
+    tracker.noteEverything();
+    const patch = tracker.diff(scene, 1, nonce);
+    during();
+    if (patch) tracker.acknowledge(patch);
+    return patch;
+  };
+
+  it("sends the order it last knew when it is put back, and only once", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirOrder();
+
+    expect(send(tracker, known)).toEqual({ elements: [], order: ["a", "b"] });
+    expect(send(tracker, known)).toBeNull();
+  });
+
+  it("sends nothing for their order itself, nor an order with an element of hers", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirOrder();
+    const scene = [el("b"), el("a", 2)];
+    const lookup = (id: string) => scene.find((element) => element.id === id);
+
+    expect(tracker.diff(scene, 1, nonce, lookup)).toBeNull();
+    tracker.noteChanged(["a"]);
+    expect(tracker.diff(scene, 1, nonce, lookup)).toEqual({ elements: [el("a", 2)] });
+  });
+
+  it("does not take a save already on its way for an answer to theirs", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    const turned = [el("b"), el("a")];
+
+    expect(send(tracker, turned, () => tracker.noteTheirOrder())?.order).toEqual(["b", "a"]);
+    expect(send(tracker, turned)?.order).toEqual(["b", "a"]);
+    expect(send(tracker, turned)).toBeNull();
+  });
+});
+
 describe("SceneDiffTracker told what changed", () => {
   it("looks at what it was told changed, and at nothing else", () => {
     // The point: on 9,000 shapes, comparing all of them was a millisecond and a half

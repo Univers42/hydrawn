@@ -101,7 +101,18 @@ export class SceneDiffTracker<T extends StampedElement> {
   /** Counts notes, so an acknowledgement can tell which ones its diff covered. */
   private notes = 0;
   /** The patch last returned by `diff`, and the note it was built at. */
-  private lastDiff: { patch: ScenePatch<T>; at: number; full: boolean } | null = null;
+  private lastDiff: {
+    patch: ScenePatch<T>;
+    at: number;
+    full: boolean;
+    theirOrders: number;
+  } | null = null;
+  /**
+   * How many times somebody else moved the stack, and how many of those an order of ours was
+   * written over: while they differ, `order` is not what the other side is known to hold.
+   */
+  private theirOrders = 0;
+  private answeredOrders = 0;
 
   /** Adopt the server's truth: initial load, or a reload after a conflict. */
   reset(elements: readonly T[]): void {
@@ -109,6 +120,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     this.order = elements.filter((element) => !element.isDeleted).map((element) => element.id);
     this.touched = new Map();
     this.lastDiff = null;
+    this.answeredOrders = this.theirOrders;
   }
 
   /**
@@ -130,6 +142,15 @@ export class SceneDiffTracker<T extends StampedElement> {
   }
 
   /**
+   * Somebody else moved the stack, and writes that order themselves. Nothing to send for it;
+   * but the next full comparison says the order it finds, even the one this side last knew,
+   * which is no longer what the other side holds.
+   */
+  noteTheirOrder(): void {
+    this.theirOrders += 1;
+  }
+
+  /**
    * The patch that brings the server to `current`, or null when already in sync.
    *
    * `now` and `nonce` are injected rather than read from the ambient clock so a
@@ -145,7 +166,14 @@ export class SceneDiffTracker<T extends StampedElement> {
       this.touched !== null && lookup
         ? this.diffTouched(this.touched, lookup, now, nonce)
         : this.diffAll(current, now, nonce);
-    this.lastDiff = patch ? { patch, at: this.notes, full: this.touched === null } : null;
+    this.lastDiff = patch
+      ? {
+          patch,
+          at: this.notes,
+          full: this.touched === null,
+          theirOrders: this.theirOrders,
+        }
+      : null;
     if (!patch) this.settle(this.notes, this.touched === null);
     return patch;
   }
@@ -216,7 +244,7 @@ export class SceneDiffTracker<T extends StampedElement> {
 
     const predicted = predictOrder(this.order, changed);
     const actual = live.map((element) => element.id);
-    const reordered = !sameSequence(predicted, actual);
+    const reordered = this.theirOrders !== this.answeredOrders || !sameSequence(predicted, actual);
 
     if (changed.length === 0 && !reordered) return null;
 
@@ -235,6 +263,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     // A patch that did not come from a diff (a peer's, adopted) settles nothing.
     if (this.lastDiff?.patch === patch) {
       this.settle(this.lastDiff.at, this.lastDiff.full);
+      if (patch.order) this.answeredOrders = this.lastDiff.theirOrders;
       this.lastDiff = null;
     }
   }
