@@ -45,10 +45,13 @@ describe("a page from before private messages", () => {
       (channel as unknown as { pendingOutbound: RealtimeMessage<StampedElement>[] })
         .pendingOutbound;
     channel.setClaims({});
+    // What is held is said once the caller is done (`RealtimeChannel.setClaims`).
+    await Promise.resolve();
     expect(queued()[0]).not.toHaveProperty("chat");
     const keys = (await makePageKeys())!;
     channel.announceChat(keys.publicKey);
     channel.setClaims({});
+    await Promise.resolve();
     expect(queued()).toMatchObject([{ type: "presence", chat: { key: keys.publicKey } }]);
   });
 });
