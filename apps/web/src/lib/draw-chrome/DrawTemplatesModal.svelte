@@ -156,10 +156,11 @@
     .modal-card.large {
       width: 100%;
       height: 100%;
-      max-height: none;
+      min-height: 100%;
       padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
         max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       border: none;
+      /* The least as well: a dialog on a phone has a most (`draw-chrome.css`), and gives way. */
       border-radius: 0;
     }
 

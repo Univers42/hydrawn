@@ -488,6 +488,10 @@ test("a note has no date in a new drawing, and today's when it is added to one",
 
   await openTemplates(page);
   await card(page).click();
+          if (width < 600 || height <= 500) {
+            const whole = { x: 0, y: 0, width, height };
+            expect(await page.locator(".modal-card").boundingBox()).toEqual(whole);
+          }
   await add(page).click();
   await expect.poll(note).toBeDefined();
   const { created } = (await note())!;
@@ -506,6 +510,36 @@ test("what is on the board is where it was when nothing was chosen", async ({ pa
   const { box } = await openBoard(page);
   await pickTool(page, "Rectangle");
   await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
+test.describe("on a small phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("a template is looked at from its top, wherever the cards or the last one were", async ({
+    page,
+  }) => {
+    await openBoard(page);
+    await openTemplates(page);
+    const gallery = page.locator(".gallery");
+    const scrolled = () => gallery.evaluate((box) => box.scrollTop);
+    // Each of them: where the view opened depended on how far down its card was.
+    for (const name of await dialog(page).locator(".card .name").allTextContents()) {
+      await card(page, name).tap();
+      const back = page.getByRole("button", { name: "All templates" });
+      await expect(back).toBeVisible();
+      expect.soft(await scrolled(), name).toBe(0);
+      await back.click();
+      await expect(card(page, name), "back on its card").toBeInViewport();
+    }
+    await card(page).tap();
+
+    await gallery.evaluate((box) => box.scrollTo(0, box.scrollHeight));
+    expect(await scrolled()).toBeGreaterThan(0);
+    const before = await page.locator("#template-name").textContent();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#template-name")).not.toHaveText(before!);
+    await expect.poll(scrolled, "the next one too").toBe(0);
+  });
+});
+
   await page.mouse.down();
   await page.mouse.move(box.x + OPEN_CANVAS.left + 200, box.y + OPEN_CANVAS.top + 160);
   await page.mouse.up();

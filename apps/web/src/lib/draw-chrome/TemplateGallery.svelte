@@ -38,6 +38,7 @@
   let root: HTMLElement | undefined;
   let view = $state<HTMLElement>();
   let box = $state<HTMLElement>();
+  let about = $state<HTMLElement>();
 
   let asked = $state("");
   let group = $state<Group | null>(null);
@@ -76,16 +77,19 @@
   );
   const atFullSize = $derived(full && large !== undefined && come[large] === true);
 
-  function go(to: Look): void {
+  async function go(to: Look): Promise<void> {
     looking = to;
     full = false;
     drop();
+    await tick();
+    // One box scrolls the cards and what is looked at: each is looked at from its top, and not
+    // from as far down as the cards, or the last one, were.
+    for (const each of [root, about]) each?.scrollTo(0, 0);
   }
 
   async function open(template: Template): Promise<void> {
-    go({ id: template.id, step: 0 });
-    await tick();
-    view?.focus();
+    await go({ id: template.id, step: 0 });
+    view?.focus({ preventScroll: true });
   }
 
   // Back to the cards, whoever cleared `looking`: the focus goes to the card it was on.
@@ -109,7 +113,7 @@
   });
 
   function turn(by: 1 | -1): void {
-    if (looking) go(look(round, looking, by));
+    if (looking) void go(look(round, looking, by));
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -236,7 +240,7 @@
         </div>
       {/if}
 
-      <div class="about">
+      <div class="about" bind:this={about}>
         <h4 id="template-name">{shown.name}</h4>
         <p class="category">{words.groups[shown.group]}</p>
         <p>{shown.description}</p>
