@@ -119,7 +119,9 @@ One step a press, the nearest thing first, in one list (`escapeOrder.ts` › `es
 A colour being picked from the board (`EyeDropper.svelte`) goes before all of them: its sheet
 lies over the rest. A tracing picture being adjusted is a selection here, and the engine's.
 
-The phone remote's card
+A text keeps its own Escape, but for one thing: a place being picked, or a scene played or
+looked at, is let go from there too, and the cursor stays. The timeline's mark takes no focus
+as it is dragged, so a cursor can be left in a sentence behind it. The phone remote's card
 with no show on (`remote.md`) is closed from the board and the panel as well, as it is during
 a show: it is a dialog that hears a key only with the focus inside it.
 

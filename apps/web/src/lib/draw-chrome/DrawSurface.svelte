@@ -4199,9 +4199,12 @@
     if (presenting || following) return false;
     const target = eventOrigin(event) as Element | null;
     // A choice being tried is let go by its own row's keys (`onChoiceKeydown`).
-    if (isTyping(target) || previewing.trying !== null) return false;
+    if (previewing.trying !== null) return false;
     const speaking = voiceState.status === "asking" || voiceState.status === "recording";
     const playing = playingHere || scrubbed !== null;
+    // A cursor left in a text stays there while the timeline's mark is dragged: what is shown
+    // is let go from there too. All the rest of the text's Escape is its own.
+    if (isTyping(target) && (speaking || !(playing || pick.picking !== null))) return false;
     if (
       remote.card !== null &&
       chromeRoot !== undefined &&

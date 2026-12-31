@@ -1135,6 +1135,30 @@ test("a scene left by Alt+Page Down or Up is brought back by a look here, and is
   await expect.poll(moments.last).toMatch(/^scene-1 /);
 });
 
+test("Escape lets a moment go from a sentence the cursor was left in, which keeps it", async ({
+  page,
+}) => {
+  const said = filmed(FILM).map((element) =>
+    element.id === "scene-0"
+      ? ({ ...element, scene: { holdMs: 4000, note: "Once there was a map." } } as SceneElement)
+      : element,
+  );
+  await openBoard(page, "film", { scene: said });
+  await button(page).click();
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  const sentence = inspector(page).getByRole("textbox", { name: "What is said in scene 1" });
+  await sentence.click();
+  await expect(sentence).toBeFocused();
+  const moments = await watchMoments(page);
+  const { x } = await boxOf(block(page, 1));
+  await page.mouse.click(x + 40, (await middle(ruler(page))).y);
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  await expect(sentence, "the timeline takes no focus").toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect.poll(moments.last).toBe("as drawn");
+  await expect(sentence, "one step a press").toBeFocused();
+});
+
 test("Tab passes through it: the mark, one scene, its seam, and out", async ({ page }) => {
   await openBand(page);
   await mark(page).focus();
