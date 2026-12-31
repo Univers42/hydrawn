@@ -109,6 +109,10 @@ In Rust the two-argument `set_playback(frame_id, t_ms)` stands, and
   long been there and moves in full.
 - **Only what is in a scene.** An element in no frame never moves. What belongs to the scene
   being played or to an earlier one does; a later scene is blank paper.
+- **Only a scene that can be seen is worked out.** One told long ago is left alone until
+  its frame is on screen, or something on screen is pinned to a thing in it: what it moves
+  is cut at its own frame, so it shows nowhere else. What is on screen has the same matrix
+  either way (`playback.md` › "What a picture works out").
 - **The phase runs from the show's clock, not from the arrival**, all through taking it
   up too, so two things with the same motion move together — and the two dancers land on
   the same beat. (The scene's own clock, when the host gives no other: "Two clocks".)
@@ -504,9 +508,10 @@ and one act that moves the skirt they are all pinned to (`stories.md` › "What 
 - **Under a moving camera a show is a full repaint a frame.** No layer is kept through a
   flight between two scenes, a pan or a zoom: each frame paints what is on screen, as it
   did before anything was kept, until the camera lands.
-- **A frame of a show costs the whole board to work out, whatever it paints.** Who moves
-  and where, the frame clips and the cull are worked out afresh for every frame
-  (`paint_view`): 0.8 to 1.0 ms for 2,000 elements, which is now most of the frame.
+- **A scene costs what it holds, whatever of it is on screen.** Who moves and where is
+  worked out for the scenes that can be seen and no other (`playback.md` › "What a picture
+  works out"), but for the whole of each: one zoomed into still answers for everything in
+  it. The frame clips and the cull go over the whole board at every frame.
 - **A built piece passes in front of the one below it** on its way up: that is z-order.
 - **An entrance is culled by the box at rest.** What a motion or an act moves is on screen
   where it is **shown** (`render/bounds.rs` › `intersects_viewport_shown`,
