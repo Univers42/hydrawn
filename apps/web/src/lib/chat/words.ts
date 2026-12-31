@@ -15,6 +15,39 @@ export const CHAT_WORDS = wordsFor(
       down: "The connection is lost. What you write is sent when it is back.",
     },
     keptNowhere: "Nothing here is kept. It is gone when everyone has left.",
+    conversations: "Conversations",
+    everyone: "Everyone",
+    tab: (name: string, unread: number, left: boolean): string =>
+      name +
+      (left ? ", has left" : "") +
+      (unread === 0 ? "" : `, ${unread} unread ${unread === 1 ? "message" : "messages"}`),
+    privately: "privately",
+    writePrivately: "Write privately to",
+    message: "Message privately",
+    messagePrivately: (name: string): string => `Message ${name} privately`,
+    nameToMessage: (name: string): string => `${name}: message privately`,
+    cannot: (names: string): string =>
+      `${names} cannot take private messages: a page from an earlier version, or not opened over https.`,
+    unable: "This page cannot write privately: browsers allow it only over https.",
+    onlyThem: (name: string): string =>
+      `Only ${name} can read this. The others here can see that you two write, and when.`,
+    check: (name: string): string => `Is it really ${name}?`,
+    compare: (name: string): string =>
+      `Read these digits to each other. If ${name} has the same ones, nobody is between you.`,
+    keyChanged: (name: string): string =>
+      `Somebody announced another key for ${name}. This conversation keeps the first one. Compare the digits with ${name} before you write more.`,
+    keyChangedNotice: (name: string): string =>
+      `Somebody announced another key for ${name}. Compare the digits with ${name} before you write privately.`,
+    renewed: (name: string): string =>
+      `The ${name} from before has left. This is a new conversation, with a new key.`,
+    firstPrivate: (name: string): string => `Nothing said to ${name} yet.`,
+    presence: {
+      here: () => "",
+      left: (name: string) => `${name} has left. You can read this until you close the page.`,
+      looking: (name: string) => `Looking for ${name}…`,
+      "link-down": () => "The connection is lost. You can write when it is back.",
+      cannot: (name: string) => `${name} cannot take private messages.`,
+    },
     tooLong: (over: number): string =>
       `${over} ${over === 1 ? "character" : "characters"} too many: a message holds 2,000.`,
   },
@@ -33,6 +66,41 @@ export const CHAT_WORDS = wordsFor(
       down: "La connexion est perdue. Ce que vous écrivez partira quand elle reviendra.",
     },
     keptNowhere: "Rien n’est gardé ici. Tout disparaît quand tout le monde est parti.",
+    conversations: "Conversations",
+    everyone: "Tout le monde",
+    tab: (name: string, unread: number, left: boolean): string =>
+      name +
+      (left ? ", n’est plus là" : "") +
+      (unread === 0 ? "" : `, ${unread} ${unread === 1 ? "message non lu" : "messages non lus"}`),
+    privately: "en privé",
+    writePrivately: "Écrire en privé à",
+    message: "Écrire en privé",
+    messagePrivately: (name: string): string => `Écrire à ${name} en privé`,
+    nameToMessage: (name: string): string => `${name} : écrire en privé`,
+    cannot: (names: string): string =>
+      `Pas de message privé pour ${names} : page d’une version précédente, ou ouverte sans https.`,
+    unable:
+      "Cette page ne peut pas écrire en privé : les navigateurs ne le permettent qu’en https.",
+    onlyThem: (name: string): string =>
+      `Seul ${name} peut lire ceci. Les autres voient que vous vous écrivez, et quand.`,
+    check: (name: string): string => `Est-ce bien ${name} ?`,
+    compare: (name: string): string =>
+      `Lisez-vous ces chiffres. Si ${name} a les mêmes, personne n’est entre vous.`,
+    keyChanged: (name: string): string =>
+      `Quelqu’un a annoncé une autre clé pour ${name}. Cette conversation garde la première. Comparez les chiffres avec ${name} avant d’écrire encore.`,
+    keyChangedNotice: (name: string): string =>
+      `Quelqu’un a annoncé une autre clé pour ${name}. Comparez les chiffres avec ${name} avant d’écrire en privé.`,
+    renewed: (name: string): string =>
+      `Le ${name} d’avant est parti. C’est une nouvelle conversation, avec une nouvelle clé.`,
+    firstPrivate: (name: string): string => `Rien n’a encore été dit à ${name}.`,
+    presence: {
+      here: () => "",
+      left: (name: string) =>
+        `${name} est parti. Vous pouvez lire ceci tant que la page est ouverte.`,
+      looking: (name: string) => `Recherche de ${name}…`,
+      "link-down": () => "La connexion est perdue. Vous pourrez écrire quand elle reviendra.",
+      cannot: (name: string) => `${name} ne peut pas recevoir de message privé.`,
+    },
     tooLong: (over: number): string =>
       `${over} ${over === 1 ? "caractère" : "caractères"} de trop : un message en contient 2 000.`,
   },

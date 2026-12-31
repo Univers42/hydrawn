@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import MainMenuIcon from "./MainMenuIcon.svelte";
   import { unreadBadge } from "../chat/chatButton.ts";
-  import type { ChatPreview } from "../chat/session.ts";
+  import { ROOM, type ChatPreview } from "../chat/session.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
   import { autosaveIsTrouble, autosaveLabel, type SaveLine } from "./status.ts";
@@ -451,6 +451,9 @@
             <span class="from">
               <span class="who-dot" style:background={chat.preview.color} aria-hidden="true"></span>
               <span class="from-name" dir="auto">{chat.preview.name}</span>
+              {#if chat.preview.talk !== ROOM}
+                <span class="aside">{CHAT_WORDS.privately}</span>
+              {/if}
             </span>
             <span class="words" dir="auto">{chat.preview.words}</span>
           </button>
@@ -767,6 +770,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .aside {
+    flex: none;
+    color: var(--muted);
+    font-weight: 400;
   }
 
   .who-dot {

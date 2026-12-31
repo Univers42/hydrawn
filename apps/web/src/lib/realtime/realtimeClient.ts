@@ -26,6 +26,7 @@ import {
   publishFrame,
   subscribeFrame,
 } from "./realtimeProtocol.ts";
+import { cleanPublicKey } from "../chat/pairKey.ts";
 import { isSealedEnvelope, open, seal, type RoomKey, type SealedEnvelope } from "./roomCrypto.ts";
 
 export { liveSocketUrl } from "./realtimeProtocol.ts";
@@ -48,12 +49,12 @@ function isGuest(id: string): boolean {
 }
 
 /** The people among `peers`: a guest — somebody's own AI — is a cursor, and nobody to talk to. */
-export function peopleOf<P extends { clientId: string; name: string; color: string }>(
-  peers: readonly P[],
-): { id: string; name: string; color: string }[] {
+export function peopleOf(
+  peers: readonly Pick<PeerCursor, "clientId" | "name" | "color" | "chatKey">[],
+): { id: string; name: string; color: string; chatKey?: string | null | undefined }[] {
   return peers
     .filter(({ clientId }) => !isGuest(clientId))
-    .map(({ clientId: id, name, color }) => ({ id, name, color }));
+    .map(({ clientId: id, name, color, chatKey }) => ({ id, name, color, chatKey }));
 }
 
 export interface PeerCursor {
@@ -80,6 +81,12 @@ export interface PeerCursor {
   down?: boolean;
   /** The server's name for their connection, so its `gone` can be matched to them. */
   socket?: string;
+  /**
+   * The public key they can be written to privately under (`chat/pairKey.ts`). Null: their
+   * page has none — an older one, or one not opened over https. Missing: they are known
+   * only from a cursor yet, which says nothing of it.
+   */
+  chatKey?: string | null;
   lastActive: number;
 }
 
@@ -157,6 +164,8 @@ export type RealtimeMessage<T extends StampedElement> =
       shape?: CursorShape;
       socket?: string;
       have?: Inventory;
+      /** Additive, like `shape`: an older build ignores it, and is shown to have none. */
+      chatKey?: string;
     } & Numbered)
   | { type: "leave"; clientId: string }
   /** What the sender holds: their selection, with when they took each element. */
@@ -168,6 +177,8 @@ export type RealtimeMessage<T extends StampedElement> =
       shape?: CursorShape;
       claims: Claims;
       socket?: string;
+      /** As on `join`: whoever joined later hears it here. */
+      chatKey?: string;
     } & Numbered)
   /**
    * The answer to a join, for the one who joined: what they lack, and what the sender
@@ -201,7 +212,9 @@ export type RealtimeMessage<T extends StampedElement> =
   /**
    * A chat message for the room (`chat/chat.ts`). Additive, like `present`: an old peer
    * never sends it, and ignores it. `message` is read as untrusted where it lands
-   * (`cleanChatMessage`), so its shape is not this file's to know.
+   * (`cleanChatMessage`), so its shape is not this file's to know. One sealed for a single
+   * person is of the same kind, so the relay cannot tell it from the others
+   * (`chat/pairKey.ts` › `PrivateBody`): whoever it is not for drops it.
    */
   | { type: "chat"; clientId: string; message: unknown }
   /** For `to`, who joined: what was said before they came — see `ChatSession.joined`. */
@@ -348,7 +361,9 @@ export class RealtimeChannel<T extends StampedElement> {
   private statusListeners: ((status: ConnectionStatus) => void)[] = [];
   private joinListeners: ((clientId: string, answers: boolean) => void)[] = [];
   private storedListeners: ((from: string) => void)[] = [];
-  private chatListeners: ((message: unknown) => void)[] = [];
+  private chatListeners: ((message: unknown, from: string) => void)[] = [];
+  /** This page's public key for private messages, said with every join and presence. */
+  private chatKey: string | null = null;
   private chatSyncListeners: ((messages: unknown) => void)[] = [];
   private newerListeners: (() => void)[] = [];
   private olderListeners: (() => void)[] = [];
@@ -508,6 +523,7 @@ export class RealtimeChannel<T extends StampedElement> {
         name: this.profile.name,
         color: this.profile.color,
         ...shapeField(this.profile.shape),
+        ...(this.chatKey === null ? {} : { chatKey: this.chatKey }),
       };
       if (this.sync) join.have = this.sync.inventory();
       void this.send(join);
@@ -656,6 +672,11 @@ export class RealtimeChannel<T extends StampedElement> {
     void this.send({ type: "stored", clientId: this.profile.clientId, to });
   }
 
+  /** The key this page can be written to privately under. Set before `connect`. */
+  setChatKey(publicKey: string | null): void {
+    this.chatKey = publicKey;
+  }
+
   /** Says `message` to the room. Sealed like every frame; the relay sees only its kind. */
   sendChat(message: unknown): void {
     void this.send({ type: "chat", clientId: this.profile.clientId, message });
@@ -702,6 +723,7 @@ export class RealtimeChannel<T extends StampedElement> {
       color: this.profile.color,
       ...shapeField(this.profile.shape),
       claims: this.claims,
+      ...(this.chatKey === null ? {} : { chatKey: this.chatKey }),
     };
     if (this.socketId) presence.socket = this.socketId;
     void this.send(presence);
@@ -956,7 +978,10 @@ export class RealtimeChannel<T extends StampedElement> {
       // it made a small room a crowded one in which nobody thought it their turn.
       const people = [...this.peers.keys()].filter((id) => !isGuest(id));
       const answers = answersJoin(this.profile.clientId, msg.clientId, people);
-      this.upsertPeer(msg.clientId, withSocket(identity(msg), msg.socket));
+      this.upsertPeer(
+        msg.clientId,
+        withSocket({ ...identity(msg), chatKey: cleanPublicKey(msg.chatKey) }, msg.socket),
+      );
       this.notifyPeers();
       this.notifyState();
       // Existing members answer so the newcomer sees them without waiting for a cursor —
@@ -995,7 +1020,10 @@ export class RealtimeChannel<T extends StampedElement> {
     } else if (msg.type === "presence") {
       this.upsertPeer(
         msg.clientId,
-        withSocket({ ...identity(msg), claims: msg.claims ?? {} }, msg.socket),
+        withSocket(
+          { ...identity(msg), claims: msg.claims ?? {}, chatKey: cleanPublicKey(msg.chatKey) },
+          msg.socket,
+        ),
       );
       this.notifyPeers();
       this.notifyState();
@@ -1028,7 +1056,8 @@ export class RealtimeChannel<T extends StampedElement> {
         this.storedListeners.forEach((fn) => fn(msg.clientId));
       }
     } else if (msg.type === "chat") {
-      this.chatListeners.forEach((fn) => fn(msg.message));
+      if (isGuest(msg.clientId)) return;
+      this.chatListeners.forEach((fn) => fn(msg.message, msg.clientId));
     } else if (msg.type === "chat-sync") {
       if (msg.to === this.profile.clientId)
         this.chatSyncListeners.forEach((fn) => fn(msg.messages));
@@ -1153,8 +1182,8 @@ export class RealtimeChannel<T extends StampedElement> {
     };
   }
 
-  /** A chat message from the room, as it arrived: untrusted, for `cleanChatMessage`. */
-  onChat(callback: (message: unknown) => void): () => void {
+  /** A chat message from `from` in the room, as it arrived: untrusted, for `ChatSession.hear`. */
+  onChat(callback: (message: unknown, from: string) => void): () => void {
     this.chatListeners.push(callback);
     return () => {
       this.chatListeners = this.chatListeners.filter((l) => l !== callback);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "./chat.ts";
-import { ChatSession, type ChatState } from "./session.ts";
+import { ChatSession, ROOM, type ChatState } from "./session.ts";
 
 const peerMessage = (id: string, at: number, text = `from a peer ${id}`): ChatMessage => ({
   id,
@@ -27,6 +27,7 @@ function setup(options: { available?: boolean } = {}) {
     send,
     sendSync,
     onChange: (state) => states.push(state),
+    onKeyChanged: () => undefined,
     later: (_ms, run) => {
       timers.set(++timer, run);
       return timer;
@@ -81,8 +82,8 @@ describe("ChatSession", () => {
 
   it("hears a peer's message once, and counts it unread", () => {
     const { session, last } = setup();
-    session.hear(peerMessage("p1", 900));
-    session.hear(peerMessage("p1", 900));
+    session.hear(peerMessage("p1", 900), "user_grace");
+    session.hear(peerMessage("p1", 900), "user_grace");
     expect(last().messages.map((m) => m.id)).toEqual(["p1"]);
     expect(last().unread).toBe(1);
     expect(session.isOwn(last().messages[0]!)).toBe(false);
@@ -90,27 +91,33 @@ describe("ChatSession", () => {
 
   it("counts nothing unread while the chat is on screen, and clears the count when it comes on", () => {
     const { session, last } = setup();
-    session.hear(peerMessage("p1", 900));
-    session.hear(peerMessage("p2", 950));
+    session.hear(peerMessage("p1", 900), "user_grace");
+    session.hear(peerMessage("p2", 950), "user_grace");
     expect(last().unread).toBe(2);
 
     session.setReading(true);
     expect(last().unread).toBe(0);
-    session.hear(peerMessage("p3", 990));
+    session.hear(peerMessage("p3", 990), "user_grace");
     expect(last().unread).toBe(0);
 
     session.setReading(false);
-    session.hear(peerMessage("p4", 995));
+    session.hear(peerMessage("p4", 995), "user_grace");
     expect(last().unread).toBe(1);
   });
 
   it("shows a word of what arrives while the chat is not on screen, for a while", () => {
     const { session, last, ring, waiting } = setup();
-    session.hear(peerMessage("p1", 900, "one\n  two"));
-    expect(last().preview).toEqual({ id: "p1", name: "Grace", color: "#2f9e44", words: "one two" });
+    session.hear(peerMessage("p1", 900, "one\n  two"), "user_grace");
+    expect(last().preview).toEqual({
+      id: "p1",
+      talk: ROOM,
+      name: "Grace",
+      color: "#2f9e44",
+      words: "one two",
+    });
 
     // The next takes its place, and its own time.
-    session.hear(peerMessage("p2", 950, "three"));
+    session.hear(peerMessage("p2", 950, "three"), "user_grace");
     expect(last().preview?.words).toBe("three");
     expect(waiting(), "one wait, not two").toBe(1);
     ring();
@@ -121,11 +128,11 @@ describe("ChatSession", () => {
   it("shows no word of what is read as it arrives, and lets go of one once she reads", () => {
     const { session, last, waiting } = setup();
     session.setReading(true);
-    session.hear(peerMessage("p1", 900));
+    session.hear(peerMessage("p1", 900), "user_grace");
     expect(last().preview).toBeNull();
 
     session.setReading(false);
-    session.hear(peerMessage("p2", 950));
+    session.hear(peerMessage("p2", 950), "user_grace");
     expect(last().preview).not.toBeNull();
     session.setReading(true);
     expect(last().preview).toBeNull();
@@ -142,22 +149,22 @@ describe("ChatSession", () => {
   it("drops what is not a message, without a word", () => {
     const { session, states } = setup();
     const before = states.length;
-    session.hear("<script>");
-    session.hear({ id: "x", text: 5, at: 1 });
-    session.hear(null);
+    session.hear("<script>", "user_grace");
+    session.hear({ id: "x", text: 5, at: 1 }, "user_grace");
+    session.hear(null, "user_grace");
     expect(states.length).toBe(before);
   });
 
   it("puts a late message where it belongs, by when it was said", () => {
     const { session, last } = setup();
-    session.hear(peerMessage("late", 800));
-    session.hear(peerMessage("early", 500));
+    session.hear(peerMessage("late", 800), "user_grace");
+    session.hear(peerMessage("early", 500), "user_grace");
     expect(last().messages.map((m) => m.id)).toEqual(["early", "late"]);
   });
 
   it("takes a history from someone already there, as the past and not as unread", () => {
     const { session, last } = setup();
-    session.hear(peerMessage("p2", 900));
+    session.hear(peerMessage("p2", 900), "user_grace");
     session.hearSync([
       peerMessage("p1", 100),
       peerMessage("p2", 900),
@@ -177,7 +184,7 @@ describe("ChatSession", () => {
     expect(sendSync, "nothing has been said yet").not.toHaveBeenCalled();
 
     session.say("first");
-    session.hear(peerMessage("p1", 2_000));
+    session.hear(peerMessage("p1", 2_000), "user_grace");
     session.joined("someone-else", false);
     expect(sendSync).not.toHaveBeenCalled();
 
@@ -232,7 +239,7 @@ describe("ChatSession", () => {
   it("leaves no timer behind when the page goes", () => {
     const { session, waiting } = setup();
     session.setLink(true);
-    session.hear(peerMessage("p1", 900));
+    session.hear(peerMessage("p1", 900), "user_grace");
     expect(waiting()).toBe(2);
     session.dispose();
     expect(waiting()).toBe(0);

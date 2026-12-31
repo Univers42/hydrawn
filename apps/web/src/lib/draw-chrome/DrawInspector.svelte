@@ -158,6 +158,7 @@
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
+    onOpenTalk = () => {},
     onShare,
     onChatReading = () => {},
     onPinChat,
@@ -280,7 +281,9 @@
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
-    onSay?: (text: string) => boolean;
+    onSay?: (text: string, talk: string) => boolean;
+    /** Shows another of the chat's conversations. */
+    onOpenTalk?: (talk: string) => void;
     /** Opens the Share dialog from a drawing with no room yet; unset where there is none. */
     onShare?: (() => void) | undefined;
     onChatReading?: (reading: boolean) => void;
@@ -633,6 +636,7 @@
             {chat}
             isOwn={isOwnMessage}
             {onSay}
+            {onOpenTalk}
             {onShare}
             onReading={onChatReading}
             onPin={chat.available ? onPinChat : undefined}

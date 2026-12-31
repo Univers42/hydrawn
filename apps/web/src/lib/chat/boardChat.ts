@@ -1,5 +1,6 @@
 import { randomId } from "../randomId.ts";
 import type { ChatMessage } from "./chat.ts";
+import type { PrivateBody } from "./pairKey.ts";
 import { chatAuthor, forgetKeptChats } from "./leftovers.ts";
 import { ChatSession, type ChatState } from "./session.ts";
 
@@ -24,9 +25,10 @@ export function forgetEarlierChats(): Promise<void> {
 
 export function browserChatSession(options: {
   who: () => { name: string; color: string };
-  send: (message: ChatMessage) => void;
+  send: (message: ChatMessage | PrivateBody) => void;
   sendSync: (to: string, messages: ChatMessage[]) => void;
   onChange: (state: ChatState) => void;
+  onKeyChanged: (name: string) => void;
 }): ChatSession {
   return new ChatSession({
     author: chatAuthor(storage("sessionStorage"), randomId),

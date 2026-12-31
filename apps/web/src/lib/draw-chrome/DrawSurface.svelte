@@ -272,6 +272,8 @@
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession, forgetEarlierChats } from "../chat/boardChat.ts";
   import { chatPress, showsPreview } from "../chat/chatButton.ts";
+  import { makePageKeys } from "../chat/pairKey.ts";
+  import { CHAT_WORDS } from "../chat/words.ts";
   import {
     ScenePlayer,
     scenesToPlay,
@@ -1281,8 +1283,30 @@
     const has = rootOf(chromeRoot).activeElement;
     const writing = has?.closest("#panel-section-chat") != null;
     if (chatPress({ shown: chatShown, writing }) === "close") showPath = false;
-    else goToChat();
+    else {
+      chatSession?.openUnread();
+      goToChat();
+    }
   }
+
+  /** The word of a message by the button: to the conversation it is in. */
+  function pressChatPreview(): void {
+    if (chat?.preview) chatSession?.openTalk(chat.preview.talk);
+    goToChat();
+  }
+
+  /** From the people in the Share dialog, which it leaves. */
+  function writePrivately(id: string): void {
+    showShare = false;
+    chatSession?.openTalk(id);
+    goToChat();
+  }
+
+  // A chat pinned to the board is part of the show: the room's, and nothing private.
+  $effect(() => {
+    const audience = presenting;
+    untrack(() => chatSession?.setAudience(audience));
+  });
 
   const chatPreviewShown = $derived.by(() =>
     showsPreview({ presenting, filming, zen: zenMode, stopped }) ? (chat?.preview ?? null) : null,
@@ -4422,6 +4446,11 @@
       send: (message) => realtime?.sendChat(message),
       sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
       onChange: (state) => (chat = state),
+      // Not over a show: its audience is not to read whom she writes to. The conversation
+      // itself goes on saying it.
+      onKeyChanged: (name) => {
+        if (!presenting) notify(CHAT_WORDS.keyChangedNotice(name), undefined, 15_000);
+      },
     });
     chat = chatSession.current;
     void forgetEarlierChats();
@@ -4625,7 +4654,8 @@
     // Someone invited joins once they have said who they are (`CollabInvite.svelte`).
     if (admitted) await admitted;
     if (liveCancelled) return;
-    const roomKey = await importRoomKey(raw);
+    // Made before the room is joined, so that the join itself says it can be written to.
+    const [roomKey, chatKeys] = await Promise.all([importRoomKey(raw), makePageKeys()]);
     if (liveCancelled) return;
     // Seeded again from the board as it is now. With no link, scene changes are not
     // folded into the broadcaster (`handleSceneChange`), so on the public build — whose
@@ -4636,6 +4666,8 @@
       liveBroadcast.reset(elements);
     }
     realtime = new RealtimeChannel(slug, roomKey);
+    realtime.setChatKey(chatKeys?.publicKey ?? null);
+    chatSession?.begin({ id: realtime.profile.clientId, keys: chatKeys, slug, secret: raw });
     // Said again rather than read back from the store: a browser that keeps nothing
     // would otherwise join under a made-up name.
     if (invitedAs) realtime.setProfile(invitedAs);
@@ -4737,7 +4769,7 @@
     });
     // The chat rides the same link: what the room says, what a newcomer is told.
     unsubChat = [
-      realtime.onChat((message) => chatSession?.hear(message)),
+      realtime.onChat((message, from) => chatSession?.hear(message, from)),
       realtime.onChatSync((messages) => chatSession?.hearSync(messages)),
       realtime.onJoin((clientId, answers) => chatSession?.joined(clientId, answers)),
     ];
@@ -5253,7 +5285,7 @@
             on: chatShown,
             preview: chatPreviewShown,
             onPress: pressChat,
-            onPreview: goToChat,
+            onPreview: pressChatPreview,
           }
         : null}
       onOpenShortcuts={() => (showShortcuts = true)}
@@ -5623,7 +5655,8 @@
             <PanelChat
               {chat}
               isOwn={(message) => chatSession?.isOwn(message) ?? false}
-              onSay={(text) => chatSession?.say(text) ?? false}
+              onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
+              onOpenTalk={(talk) => chatSession?.openTalk(talk)}
               onShare={collaboration ? openShare : undefined}
               onReading={readingChat}
             />
@@ -5862,7 +5895,8 @@
         onRecordingSeen={() => recordingSession?.seen()}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
-        onSay={(text) => chatSession?.say(text) ?? false}
+        onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
+        onOpenTalk={(talk) => chatSession?.openTalk(talk)}
         onShare={collaboration ? openShare : undefined}
         onChatReading={readingChat}
         onPinChat={pinChat}
@@ -6075,6 +6109,8 @@
       onDark={themeMode === "dark" && theme.darkInk !== true}
       {slug}
       {peers}
+      writable={(chat?.people ?? []).filter((p) => p.privately === "yes").map((p) => p.id)}
+      onWritePrivately={writePrivately}
       connectionStatus={liveStatus}
       secret={roomSecret}
       profile={ownProfile}

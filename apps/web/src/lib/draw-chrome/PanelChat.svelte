@@ -1,11 +1,14 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { draftFacts, type ChatMessage } from "../chat/chat.ts";
+  import type { PersonRow } from "../chat/privateTalks.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
-  import type { ChatState } from "../chat/session.ts";
+  import { ROOM, type ChatState } from "../chat/session.ts";
+  import ChatPrivacy from "./ChatPrivacy.svelte";
+  import ChatTalks from "./ChatTalks.svelte";
 
   /**
-   * The board tab's Chat section: the room's conversation, and the box to add to it. A
+   * The board tab's Chat section: the open conversation, and the box to add to it. A
    * view of `ChatSession`'s state — what a message may be, the order of the list and who
    * is told what are the session's and `chat/chat.ts`'s, so they are unit tests.
    *
@@ -17,6 +20,7 @@
     chat,
     isOwn,
     onSay,
+    onOpenTalk,
     onShare,
     onReading,
     onPin,
@@ -24,8 +28,10 @@
     chat: ChatState;
     /** Whether a message is this browser's own: it sits on the other side. */
     isOwn: (message: ChatMessage) => boolean;
-    /** Sends what was typed; false when nothing was sent, and the box keeps its text. */
-    onSay: (text: string) => boolean;
+    /** Sends what was typed in `talk`; false when nothing was sent, and the box keeps its text. */
+    onSay: (text: string, talk: string) => boolean;
+    /** Shows another conversation: the room's, or the one with a person. */
+    onOpenTalk: (talk: string) => void;
     /** Opens the Share dialog, from a drawing that has no room yet. Unset: no such button. */
     onShare?: (() => void) | undefined;
     onReading: (reading: boolean) => void;
@@ -33,9 +39,18 @@
     onPin?: (() => void) | undefined;
   } = $props();
 
-  let draft = $state("");
+  const uid = $props.id();
+  /** The private conversation showing; null on the room's. */
+  const talk = $derived(chat.talks.find(({ id }) => id === chat.open) ?? null);
+  const messages = $derived(talk ? talk.messages : chat.messages);
+  const closed = $derived(talk !== null && talk.presence !== "here");
+
+  /** One for each conversation: words begun to one person are never left in another's box. */
+  let drafts = $state<Record<string, string>>({});
+  const draft = $derived(drafts[chat.open] ?? "");
   let list = $state<HTMLOListElement>();
   let composer = $state<HTMLFormElement>();
+  let box = $state<HTMLTextAreaElement>();
   let onScreen = $state(false);
   const facts = $derived(draftFacts(draft));
 
@@ -81,8 +96,12 @@
     stuck = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
   }
 
+  let shown: string = ROOM;
   $effect(() => {
-    void chat.messages.length;
+    void messages.length;
+    // Another conversation is another list, and it opens on its newest message.
+    if (shown !== chat.open) stuck = true;
+    shown = chat.open;
     if (!stuck) return;
     void tick().then(() => {
       if (list) list.scrollTop = list.scrollHeight;
@@ -90,9 +109,26 @@
   });
 
   function say(): void {
-    if (!facts.sendable || !onSay(draft)) return;
-    draft = "";
+    if (closed || !facts.sendable || !onSay(draft, chat.open)) return;
+    drafts[chat.open] = "";
     stuck = true;
+    // From the Send button, which has nothing to send now and lets go of the keys: they
+    // would be the board's, and her next word a row of tools.
+    box?.focus();
+  }
+
+  /** Opens the conversation with `id`, with the keys in its box. */
+  async function writeTo(id: string): Promise<void> {
+    onOpenTalk(id);
+    await tick();
+    box?.focus();
+  }
+
+  /** Who sent `message`, while she can be written to privately from it. */
+  function writable(message: ChatMessage): PersonRow | undefined {
+    if (chat.audience || talk) return undefined;
+    const sender = chat.senders[message.id];
+    return chat.people.find(({ id, privately }) => id === sender && privately === "yes");
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -115,59 +151,100 @@
     <button type="button" class="share" onclick={onShare}>Share this drawing</button>
   {/if}
 {:else}
-  {#if chat.messages.length === 0}
-    <p class="hint">{chat.alone ? CHAT_WORDS.alone : CHAT_WORDS.empty}</p>
-  {:else}
-    <!--
+  {#if !chat.audience}
+    <ChatTalks {chat} panel={uid} onOpen={onOpenTalk} onWrite={(id) => void writeTo(id)} />
+  {/if}
+  <!-- A tab's panel only where there are tabs: with the room alone, there is nothing to pick. -->
+  {@const tabbed = !chat.audience && chat.talks.length > 0}
+  <div
+    id={uid}
+    role={tabbed ? "tabpanel" : undefined}
+    aria-labelledby={tabbed ? `${uid}-${chat.open}` : undefined}
+  >
+    {#if talk}
+      <ChatPrivacy {talk} />
+    {/if}
+    {#if messages.length === 0}
+      <p class="hint">
+        {#if talk}{CHAT_WORDS.firstPrivate(talk.name)}
+        {:else}{chat.alone ? CHAT_WORDS.alone : CHAT_WORDS.empty}{/if}
+      </p>
+    {:else}
+      <!--
       A log: what arrives is announced, politely, without the list being read out again.
       Focusable, so the keyboard can scroll it.
     -->
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <ol
-      class="messages"
-      bind:this={list}
-      role="log"
-      aria-label="Chat messages"
-      aria-live="polite"
-      tabindex="0"
-      onscroll={onScroll}
-    >
-      {#each chat.messages as message (message.id)}
-        {@const own = isOwn(message)}
-        <li class:own>
-          <span class="who">
-            <span class="dot" style:background={message.color} aria-hidden="true"></span>
-            <span class="name" dir="auto">{own ? "You" : message.name}</span>
-            <time datetime={new Date(message.at).toISOString()}>{time.format(message.at)}</time>
-          </span>
-          <span class="text" dir="auto">{message.text}</span>
-        </li>
-      {/each}
-    </ol>
-  {/if}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <ol
+        class="messages"
+        bind:this={list}
+        role="log"
+        aria-label="Chat messages"
+        aria-live="polite"
+        tabindex="0"
+        onscroll={onScroll}
+      >
+        {#each messages as message (message.id)}
+          {@const own = isOwn(message)}
+          {@const person = own ? undefined : writable(message)}
+          <li class:own>
+            <span class="who">
+              <span class="dot" style:background={message.color} aria-hidden="true"></span>
+              {#if person}
+                <button
+                  type="button"
+                  class="name"
+                  dir="auto"
+                  aria-label={CHAT_WORDS.nameToMessage(person.name)}
+                  title={CHAT_WORDS.nameToMessage(person.name)}
+                  onclick={() => void writeTo(person.id)}>{message.name}</button
+                >
+              {:else}
+                <span class="name" dir="auto">{own ? "You" : message.name}</span>
+              {/if}
+              <time datetime={new Date(message.at).toISOString()}>{time.format(message.at)}</time>
+            </span>
+            <span class="text" dir="auto">{message.text}</span>
+          </li>
+        {/each}
+      </ol>
+    {/if}
 
-  <form
-    class="composer"
-    bind:this={composer}
-    onsubmit={(event) => {
-      event.preventDefault();
-      say();
-    }}
-  >
-    <textarea
-      bind:value={draft}
-      rows="2"
-      aria-label="Write a message"
-      placeholder="Write a message…"
-      onkeydown={onKeydown}
-    ></textarea>
-    <button type="submit" aria-label="Send message" disabled={!facts.sendable}>Send</button>
-  </form>
-  {#if facts.over > 0}
-    <p class="too-long" role="status">{CHAT_WORDS.tooLong(facts.over)}</p>
-  {/if}
-  <p class="status" role="status">{CHAT_WORDS.link[chat.link]}</p>
-  <p class="hint small">{CHAT_WORDS.keptNowhere}</p>
+    <form
+      class="composer"
+      bind:this={composer}
+      onsubmit={(event) => {
+        event.preventDefault();
+        say();
+      }}
+    >
+      <!--
+      Closed to writing and never `disabled`: a box that lost the keys the moment somebody
+      left would hand the end of her sentence to the board, as shortcuts.
+    -->
+      <textarea
+        bind:this={box}
+        value={draft}
+        oninput={(event) => (drafts[chat.open] = event.currentTarget.value)}
+        readonly={closed}
+        aria-disabled={closed}
+        rows="2"
+        aria-label="Write a message"
+        placeholder="Write a message…"
+        onkeydown={onKeydown}
+      ></textarea>
+      <button type="submit" aria-label="Send message" disabled={closed || !facts.sendable}
+        >Send</button
+      >
+    </form>
+    {#if facts.over > 0}
+      <p class="too-long" role="status">{CHAT_WORDS.tooLong(facts.over)}</p>
+    {/if}
+    <p class="status" role="status">
+      {talk ? CHAT_WORDS.presence[talk.presence](talk.name) : CHAT_WORDS.link[chat.link]}
+    </p>
+    <p class="hint small">{CHAT_WORDS.keptNowhere}</p>
+  </div>
   {#if onPin}
     <button type="button" class="pin" onclick={onPin}>Pin the chat to the board</button>
   {/if}
@@ -273,6 +350,30 @@
     white-space: nowrap;
     font-weight: 600;
     color: var(--fg-strong);
+  }
+
+  button.name {
+    padding: 0;
+    border: none;
+    border-radius: 3px;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.name:hover {
+    text-decoration: underline;
+  }
+
+  button.name:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  textarea[aria-disabled="true"] {
+    background: var(--bg);
+    color: var(--muted);
   }
 
   time {
