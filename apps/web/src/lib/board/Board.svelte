@@ -32,6 +32,7 @@
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
   import { LastVoice } from "./lastVoice.ts";
+  import { noteChange } from "./noteChange.ts";
   import { reloadLine } from "./reloadLine.ts";
   import ReloadNotice from "./ReloadNotice.svelte";
 
@@ -336,7 +337,7 @@
     }
     useCopy(first);
     // The copy is the drawing as it was when the write began.
-    if (writing.drawnMeanwhile) first.saves.noteEverything();
+    if (writing.drawnMeanwhile) first.saves.noteEverything(true);
   }
 
   /**
@@ -682,8 +683,9 @@
    * elements that was ~9.8MB and ~60ms per shape drawn — the cost of drawing one
    * rectangle grew with the size of the board. It now sends a delta for the common
    * path and the full scene only for the structural changes a delta cannot describe
-   * (a z-order command, a hard delete, an undo). A delta that moved the stack — a shape
-   * that joined a frame goes directly below it — carries the order of every id.
+   * (a hard delete, an undo). A delta that moved the stack — a z-order command, or a shape
+   * that joined a frame and goes directly below it — carries the order of every id.
+   * What each saver is told of it: `noteChange.ts`.
    */
   function onSceneChange(json: string, origin: "local" | "remote"): void {
     if (readOnly || (behind && lastVoice === null)) return;
@@ -699,15 +701,8 @@
 
     if (isDelta(parsed)) {
       const appended = live.apply(parsed);
-      saver.tracker.noteChanged(parsed.updated.map((element) => element.id));
-      saver.tracker.noteChanged(parsed.removed);
-      if (origin === "local") {
-        online?.noteChanged(parsed.updated.map((element) => element.id));
-        online?.noteChanged(parsed.removed);
-      }
+      noteChange(parsed, origin, saver.tracker, online);
       if (parsed.order) {
-        // The stack moved as well: only comparing everything finds the order to save.
-        saver.tracker.noteEverything();
         drafts?.record(slug, parsed.updated, parsed.removed, {
           order: live.elements.map((element) => element.id),
         });
@@ -718,16 +713,17 @@
     } else {
       const elements = elementsFromJson(json);
       if (elements === null) return;
-      // A whole scene — an undo, a reorder. Only what it actually changed goes to the
+      // A whole scene — an undo, a peer's reorder. Only what it actually changed goes to the
       // draft: undo on a big board would otherwise rewrite every element.
-      const { changed, removed } = live.replace(
+      const whole = live.replace(
         elements,
         (before, after) =>
           before.version === after.version && before.versionNonce === after.versionNonce,
       );
-      saver.tracker.noteEverything();
-      if (origin === "local") online?.noteEverything();
-      drafts?.record(slug, changed, removed, { order: live.elements.map((element) => element.id) });
+      noteChange(whole, origin, saver.tracker, online);
+      drafts?.record(slug, whole.changed, whole.removed, {
+        order: live.elements.map((element) => element.id),
+      });
     }
 
     saver.notify();

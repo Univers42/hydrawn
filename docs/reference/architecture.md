@@ -62,11 +62,13 @@ Three engine behaviours shape it, and each is a test:
    draft). Minting a second stamp for an engine-stamped one would desync the two.
 3. **Z-order is array position**, and the engine reorders without touching stamps, so a
    reorder is invisible to a stamp diff. The client **tries to** predict the order the server
-   will reach — it is wrong for a resurrected id (`docs/reference/zorder.md`) — and sends an
-   explicit `order` on a mismatch, which is what stops the wrong prediction from persisting.
-   Nothing is corrupted today: the engine's `structural` flag on undo and that same
-   comparison keep ordinary single-client paths honest. The cost is a redundant full-order
-   PATCH on every undo of a delete.
+   will reach, and sends an explicit `order` on a mismatch. For a resurrected id, which keeps
+   the slot of its tombstone (`docs/reference/zorder.md`), it looks there as well. Once a peer
+   has moved the stack or drawn something, and after a write that was never answered and may
+   have landed, it does not know what order the server holds: it then sends its own when this
+   page has moved something, whatever the prediction says. The cost is a full-order PATCH on
+   every undo of a delete, unless the shape was on top, and on the first z-order command after
+   a peer has drawn.
 
 The `send` callback must **not** swallow the rejection — the autosaver needs it to leave the
 patch unacknowledged and arm the retry.
@@ -83,6 +85,83 @@ awaited from another thread. Until 2026-12-30 it waited for
 `CompressionStream` and Web Crypto, and on GitHub's machines 34 reloads in 150 lost the last
 edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
 a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
+
+**What moved in the stack is in the copy too.** The sealed document is the elements in their
+order, and a save that carries an `order` puts them in it (`storedCopy.ts` › `save`, with the
+contract's `applyOrder`). A z-order command, a shape that joins a frame, a duplicate placed
+above its original: the engine reports each as a delta with `order`, and only comparing
+everything finds it. This browser's saver and the copy's are told of every change from one
+function, so what one saves the other does (`board/noteChange.ts`); a peer's change goes to the
+first alone. Until 2026-12-31 the copy's was told only of the changed elements: after a z-order
+command alone nothing was written, and twenty seconds later the header read "Shared copy saved"
+(`e2e/public/orderCopy.spec.ts`).
+
+Whose order wins, when two people move the stack: the write that lands last, whole. An order has
+no stamp, so nothing compares two of them. Each write carries the stack as that page has it as
+it writes, and in the room that already holds what the other did, so the two agree; apart, the
+one written later replaces the other's, and what it does not name (a shape its page never saw)
+goes on top, in the order the copy had. A write refused on its rev is merged again and puts its
+own order on the newer copy. A save with no `order` leaves the copy's as it is and adds new
+shapes on top. A page sends an order when its stack is not the one it last knew the copy to
+hold, and, once a peer has moved the stack, at its own next reorder, or undo of one, whatever
+the order is (`SceneDiffTracker.noteTheirs`): bringing back the order it came in on is a change
+to a copy that has the peer's. The same once a peer has drawn something: the copy may have it
+already, in the peer's place for it, and refuses hers as one it has, so only an `order` moves
+it. That save carries the peer's new shapes too: the copy may as well not have them yet, and an
+order places only what the copy holds.
+
+A shape a peer takes away is theirs to write as deleted, though this page has written it for them.
+Written here as well, it took out of the copy shapes everybody still saw: stamped above what this
+page last wrote, it could tie with the peer's undo and win, and when that undo was never saved
+nobody put the shape back. A deleted shape left in the copy can be deleted again; one missing
+from it is lost.
+
+Not knowing the copy's order is a reason for a page to say its own when it has one to say, and
+no reason to say one. An undo of a colour hands over the whole scene as an undo of a reorder
+does, so the page looks whether anything in it changed places (`SceneMirror.replace`), and the
+order goes only then. Without that, the undo put a stack the page had merely not heard the end
+of over a peer's.
+
+The room is not a store, and is told less: a shape brought back is sent there without the
+order (`SceneDiffTracker`'s `room`). With some 1,800 ids or more no frame carries an order, the
+relay drops the frame unanswered, and the shape in it would be lost to the others.
+
+Known limit: a page that reads the copy again after its link dropped takes the elements and not
+their order (`DrawSurface.svelte` › `catchUp`), so an order moved meanwhile is on its screen
+only after the next one is sent to the room. Until then what makes that page send its own stack
+puts it over the peer's in the copy: a z-order command or an undo of one, a shape drawn into a
+frame, the undo of a delete, unless the shape was on top, or any undo once she has drawn over a
+shape of the peer's. Any other undo leaves the peer's. The other side of it, and rare: a shape
+that she takes away and brings back, while a peer's page writes it as deleted and an order after
+that, can be on top in the copy until the next order is sent, though not on her screen. And an
+order a peer's page writes for her unseen: she moves something and it is saved, she undoes it,
+the peer's page saves everything it has, and she does it again before her own next save. Her page
+finds the order it last wrote and sends none, and the copy keeps the undone one until the next.
+
+Known limit: a shape can stay in the copy though everybody took it away. A peer draws it; she
+restacks something, or undoes something, before their page has saved it, so her page writes it
+with the rest; the peer deletes it. Their page never saved the shape and has no deletion to send,
+or saved it older than hers did and may stamp the deletion below that. It goes when her page next
+compares everything (a z-order command, an undo). Not when her page has closed by then; nor when
+it had no answer to its write, and does not know that it landed; nor when it has read the copy
+again since and found something new in it, which puts the shape back in the page's record of the
+scene, though not on its screen. Whoever opens the link next finds it, and can delete it.
+
+Known limit: a page that compares everything also writes as deleted what the copy had, as far as
+it knows, and it has no more, whoever took it away: that is what clears the shape above. It can
+take out one that comes back. Her link was down and her last edit of the shape was saved unheard;
+the peer deletes it; back on, she restacks something and it is saved; the peer undoes the delete.
+Both stamps are then one above her edit, and the higher nonce wins. Or the peer's page goes before
+it has saved the undo. The shape is on the screens and not in the copy until it is next edited, or
+her page next compares everything. So too for a shape of a kind her build cannot read, drawn by a
+peer on a newer one: her page writes it with the rest, and once a peer has moved the stack her next
+comparison writes it as deleted.
+
+Known limit: it takes no full comparison when the two cross, she editing a shape as the peer
+deletes it. Where the deletion wins on her page, the shape is among what she changed, and her next
+save writes it as deleted if she had written it before. The peer's page can have taken her edit
+over its own deletion, and saves that: the stamps are level again and the higher nonce wins, so the
+copy can lack a shape the peer still sees. The screens disagree by then, whatever the copy holds.
 
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
@@ -105,8 +184,8 @@ still be lost:
 A tab that has stopped (below, "Two builds of the app") writes the copy as it stops and not as
 it goes: either Reload waits for that write, ten seconds at most (`Board.svelte` › `saveLast`).
 
-This browser has those edits. The copy gets them when the same elements are next changed, and
-not before: the page that opens next takes this browser's drawing for what the copy holds,
+This browser has those edits. The copy gets them when the same elements are next changed (an
+order that missed it, when this page next sends one), and not before: the page that opens next takes this browser's drawing for what the copy holds,
 and reads "Shared copy saved". Putting a mark down before the write and sending everything
 when one is found on opening is its own change.
 

@@ -220,6 +220,117 @@ function mirror(elements: StampedElement[]) {
   };
 }
 
+describe("SceneDiffTracker told that somebody else moved the stack", () => {
+  const known = [el("a"), el("b")];
+  /** What it sends for `scene`, compared whole and acknowledged once `during` has happened. */
+  const send = (
+    tracker: SceneDiffTracker<StampedElement>,
+    scene: StampedElement[],
+    during = () => {},
+  ) => {
+    tracker.noteEverything();
+    const patch = tracker.diff(scene, 1, nonce);
+    during();
+    if (patch) tracker.acknowledge(patch);
+    return patch;
+  };
+
+  it("sends the order it last knew when it is put back, and only once", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirs(null);
+
+    expect(send(tracker, known)).toEqual({ elements: [], order: ["a", "b"] });
+    expect(send(tracker, known)).toBeNull();
+  });
+
+  it("sends nothing for their order itself, nor an order with an element of hers", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirs(null);
+    const scene = [el("b"), el("a", 2)];
+    const lookup = (id: string) => scene.find((element) => element.id === id);
+
+    expect(tracker.diff(scene, 1, nonce, lookup)).toBeNull();
+    tracker.noteChanged(["a"]);
+    expect(tracker.diff(scene, 1, nonce, lookup)).toEqual({ elements: [el("a", 2)] });
+  });
+
+  it("says the order of shapes it was told are theirs, and not of a change to one it knows", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirs(["a"]);
+    expect(send(tracker, known)).toBeNull();
+
+    tracker.noteTheirs(["y", "z"]);
+    const scene = [...known, el("z"), el("y")];
+    expect(send(tracker, scene)).toEqual({
+      elements: [el("z"), el("y")],
+      order: ["a", "b", "z", "y"],
+    });
+    expect(send(tracker, scene)).toBeNull();
+  });
+
+  it("says no order when they bring back what was deleted: its place is where it was", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset([...known, el("x", 2, { isDeleted: true })]);
+    tracker.noteTheirs(["x"]);
+    expect(send(tracker, [...known, el("x", 3)])).toEqual({ elements: [el("x", 3)] });
+  });
+
+  it("says no order for a shape brought back on top, whatever else was deleted", () => {
+    const tracker = new SceneDiffTracker();
+    const gone = (id: string) => el(id, 2, { isDeleted: true });
+    tracker.reset([gone("w"), ...known, gone("x")]);
+    expect(send(tracker, [...known, el("x", 3)])).toEqual({ elements: [el("x", 3)] });
+  });
+
+  it("says no order when they drew two and turned them, and she undid a colour", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirs(["y", "z"]);
+    tracker.noteTheirs(null);
+    tracker.noteEverything(false);
+    expect(tracker.diff([el("a", 2), el("b"), el("z"), el("y")], 1, nonce)).toEqual({
+      elements: [el("a", 2), el("z"), el("y")],
+    });
+  });
+
+  it("still says an order put back while the save of another was on its way", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    const turned = [el("b"), el("a")];
+    // They moved it, and she moved it back to what is being saved.
+    const during = () => {
+      tracker.noteTheirs(null);
+      tracker.noteEverything();
+    };
+    expect(send(tracker, turned, during)?.order).toEqual(["b", "a"]);
+    tracker.noteEverything(false);
+    expect(tracker.diff(turned, 1, nonce)).toEqual({ elements: [], order: ["b", "a"] });
+  });
+
+  it("has nothing to say of a restack from before it was given the scene again", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteEverything();
+    tracker.reset(known);
+    tracker.noteTheirs(null);
+    tracker.noteEverything(false);
+    expect(tracker.diff(known, 1, nonce)).toBeNull();
+  });
+
+  it("does not take a save already on its way for an answer to theirs", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    const turned = [el("b"), el("a")];
+
+    expect(send(tracker, turned, () => tracker.noteTheirs(null))?.order).toEqual(["b", "a"]);
+    expect(send(tracker, turned)?.order).toEqual(["b", "a"]);
+    expect(send(tracker, turned)).toBeNull();
+  });
+});
+
 describe("SceneDiffTracker told what changed", () => {
   it("looks at what it was told changed, and at nothing else", () => {
     // The point: on 9,000 shapes, comparing all of them was a millisecond and a half
@@ -309,6 +420,10 @@ describe("SceneDiffTracker told what changed", () => {
     // The whole contract: told the ids, it must build the same patches the full
     // comparison builds. Random adds, edits, deletes and resurrections, diffed at random
     // points, on two trackers side by side.
+    //
+    // In every other run some sends fail, and may have landed: a full comparison then says
+    // the order too, and which of the two trackers still has to differs. So there an order is
+    // not compared with the other's, but with the stack, which it always has to be.
     let seed = 42;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     for (let run = 0; run < 30; run += 1) {
@@ -316,6 +431,7 @@ describe("SceneDiffTracker told what changed", () => {
       const board = mirror(start);
       const told = new SceneDiffTracker();
       const full = new SceneDiffTracker();
+      const sendsFail = run % 2 === 1;
       told.reset(board.live);
       full.reset(board.live);
       const deleted = new Map<string, StampedElement>();
@@ -355,17 +471,18 @@ describe("SceneDiffTracker told what changed", () => {
           // The same elements, stamped the same. Their order inside a patch means
           // nothing — where new ones land is checked below, through the server's order.
           const byId = (patch: typeof a) =>
-            patch && {
-              ...patch,
-              elements: [...patch.elements].sort((x, y) => (x.id < y.id ? -1 : 1)),
-            };
-          expect(byId(a), `run ${run} step ${step}`).toEqual(byId(b));
-          // Sometimes the send fails and nothing is acknowledged.
-          if (a && b && random() < 0.8) {
-            told.acknowledge(a);
-            full.acknowledge(b);
-            expect(told.serverOrder, `run ${run} step ${step}`).toEqual(full.serverOrder);
-          }
+            [...(patch?.elements ?? [])].sort((x, y) => (x.id < y.id ? -1 : 1));
+          const at = `run ${run} step ${step}`;
+          const stack = board.live.map(({ id }) => id);
+          expect(byId(a), at).toEqual(byId(b));
+          if (!sendsFail) expect(a?.order, at).toEqual(b?.order);
+          for (const patch of [a, b]) if (patch?.order) expect(patch.order, at).toEqual(stack);
+          // Nothing is acknowledged of a send that fails.
+          if (sendsFail && random() < 0.2) continue;
+          if (a) told.acknowledge(a);
+          if (b) full.acknowledge(b);
+          expect(told.serverOrder, at).toEqual(stack);
+          expect(full.serverOrder, at).toEqual(stack);
         }
       }
     }

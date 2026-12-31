@@ -254,6 +254,39 @@ export function framesToMount(frames: EmbedFrame[], seen: Set<string>): EmbedFra
   return frames.filter((frame) => seen.has(frame.id));
 }
 
+/**
+ * Asks for the frames to be read again, at most once a frame, in the next frame.
+ *
+ * The frame, and not sooner, for two reasons:
+ *
+ * - **A board that is opening.** The engine is handed to the page before the canvas has
+ *   given it the scene (`DrawCanvas.svelte`: `onReady`, then `ready`, then `setScene` in
+ *   an effect), a chain of microtasks this file has no part in. Read in a microtask, the
+ *   board was still empty, and since a scene the page hands in is not reported back,
+ *   nothing read it again: an embed was an empty box until the first pan. No frame runs
+ *   until every microtask has.
+ * - **A drag.** `nextFrame` is asked for after the handler returns, so it lands after the
+ *   frame callback the pointer input queues for the engine's move — callbacks in one frame
+ *   run in the order they were asked for. Asked for first, it read the embed where the
+ *   previous move had left it, and the frame trailed the drag by one move all the way.
+ */
+export function oncePerFrame(
+  read: () => void,
+  nextFrame: (run: () => void) => void = (run) => void requestAnimationFrame(run),
+): () => void {
+  let asked = false;
+  return () => {
+    if (asked) return;
+    asked = true;
+    queueMicrotask(() =>
+      nextFrame(() => {
+        asked = false;
+        read();
+      }),
+    );
+  };
+}
+
 /** Parse what `engine.embedFrames()` returns, tolerating anything unexpected. */
 export function parseEmbedFrames(json: string): EmbedFrame[] {
   try {
