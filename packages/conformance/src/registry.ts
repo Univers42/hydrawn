@@ -3019,13 +3019,14 @@ export const RULES: readonly Rule[] = [
   },
   {
     section: "33. Libraries",
-    text: /Add selection|Insert item|Preview|persistence|ID regeneration|Group preservation/,
+    text: /Add selection|Remove library item|Insert item|Preview|persistence|ID regeneration|Group preservation/,
     status: "covered",
     tests: [
       `${ENGINE}/ci_library.rs`,
       `${WEB}/library/libraryStore.test.ts`,
       `${WEB}/library/session.test.ts`,
       "e2e/library.spec.ts",
+      "e2e/libraryChoice.spec.ts",
       "e2e/libraryPicture.spec.ts",
       "e2e/public/library.spec.ts",
     ],
@@ -3033,7 +3034,7 @@ export const RULES: readonly Rule[] = [
   {
     section: "33. Libraries",
     status: "gap",
-    why: "No removing, no names to search by, no categories or favourites, no files in or out (`docs/reference/library.md` › Limits).",
+    why: "No names to search by, no categories or favourites, no files in or out (`docs/reference/library.md` › Limits).",
   },
   {
     section: "34. Menus",

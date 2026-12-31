@@ -94,6 +94,7 @@ declare global {
         screenX: number,
         screenY: number,
       ): string | null;
+      selectAll(): void;
       /** Selects by id, as a press does. */
       select(ids: string[]): void;
       /** The embeds on screen and where their frames go, as JSON. */
