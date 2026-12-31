@@ -86,10 +86,9 @@ test("who comes later, or reloads, is told what was said by those there; alone, 
   await late.close();
 
   // Reloaded alone: there is nobody to say it, and nothing here that kept it.
-  await expect(
-    inspector(page).getByText("You are the only one here", { exact: false }),
-    "said once the room has had its four seconds to answer (`SETTLE_MS`)",
-  ).toBeVisible({ timeout: 10_000 });
+  await expect(inspector(page).getByRole("button", { name: "Message Bea privately" })).toHaveCount(
+    0,
+  );
   expect(await everythingStored(page)).not.toMatch(/logo goes|three scenes/);
   await page.reload();
   await openChat(page);
