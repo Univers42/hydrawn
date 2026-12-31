@@ -338,7 +338,7 @@
     display: grid;
     gap: 8px;
     max-height: 240px;
-    margin: 0 0 8px;
+    margin: 0;
     padding: 2px;
     overflow-y: auto;
     list-style: none;
@@ -425,7 +425,9 @@
   .composer {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 4px;
+    gap: 8px;
+    /* Clear of the box's focus ring, 4 px out. */
+    margin-top: 8px;
     align-items: end;
   }
 
