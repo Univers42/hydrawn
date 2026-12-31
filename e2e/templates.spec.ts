@@ -384,10 +384,13 @@ test.describe("a template's black ink on the dark sheet", () => {
       await expect(notice(page)).toHaveText(SAID);
       expect(await theme(page)).toEqual({ dark: true, kept: "dark" });
 
-      await notice(page).getByRole("button", { name: "Switch to the light theme" }).click();
+      const light = notice(page).getByRole("button", { name: "Switch to the light theme" });
+      // By the mouse in one and by keyboard in the other: only a key takes the focus from the
+      // board, and the button is gone with it.
+      await (way === "added to this drawing" ? light.press("Enter") : light.click());
       await expect(notice(page)).toHaveCount(0);
       expect(await theme(page)).toEqual({ dark: false, kept: "light" });
-      // The button took the focus with it, and the board has the keys again (`keysHome.ts`).
+      await expect(page.getByRole("application"), "it has the keys (`keysHome.ts`)").toBeFocused();
       await page.keyboard.press("r");
       await expect.poll(() => activeTool(page)).toBe("rectangle");
     });
