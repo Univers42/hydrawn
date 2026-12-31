@@ -105,6 +105,27 @@ heavily.
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.
 
+## Talking
+
+On a shared board the top bar has a **Chat** button; `Alt+C` is its key. The number on it is what
+you have not read. A message that arrives while the chat is shut also shows beside the button for a
+few seconds.
+
+- **Everyone** is the whole room. To write to one person, press their name under **Write privately
+  to**, or their name on a message. Each person you write to has a tab of their own.
+- **A private message can be read by that person only.** The others can see that the two of you
+  write, and when. To be certain it is really them, open **Is it really …?** and read each other the
+  digits.
+- **Nothing is kept**, by anybody. Whoever arrives is told what the room said by the people still
+  there. When everyone has left it is gone, and private messages go with your own page.
+- **Under what you wrote** it says how far it got: sent, received by whom, seen by whom. "Received"
+  is a page that was open, not a person who looked. You can keep to yourself what you have seen:
+  **Tell others when I have seen their messages**.
+- **Notify me when I am away**, once you turn it on, tells you of a message while you are in another
+  tab, for as long as the board's tab stays open.
+- Private messages need the board opened over `https://` or on `localhost`. On a plain `http://`
+  network link there is only the room, and the chat says so.
+
 ## Presenting from your phone
 
 On the public site, on a computer or a tablet: main menu › **Present from your phone**. Scan

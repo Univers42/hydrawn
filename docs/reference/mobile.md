@@ -319,7 +319,9 @@ The same controls, less of everything else: the title is truncated, the save sta
 kept for the screen reader but out of the way (`clip-path`, not `display: none` — the
 status is an `aria-live` region and hiding it takes it out of the tree), and the share
 button is its icon alone. The row has to fit 360px, and the status and the word "Share"
-are what do not.
+are what do not. On a shared drawing the row also has the Chat button, an icon with its count;
+the word of a message that has just arrived hangs under the row and covers no button of it
+([`chat.md`](chat.md)).
 
 ## The main menu
 
