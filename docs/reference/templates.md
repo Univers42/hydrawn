@@ -127,6 +127,8 @@ buttons is pressed, and a large picture is asked for when its card is opened.
 
 **The day on a note.** In a new drawing the file is loaded as it is, and its notes show no
 date. Added to a drawing, they are dated today, as anything put there is. Both are meant.
+Sprint retro is the exception until it is replaced: its old file carries `created`, so in a new
+drawing its notes show the day it was drawn, 26 September.
 
 **In somebody else's page** (`packages/board`) there is no `/templates/` to ask:
 `templatePicturesHref` is unset, so the gallery is words alone and no picture is requested.
