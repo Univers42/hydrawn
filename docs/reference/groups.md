@@ -243,6 +243,12 @@ does put a label into a hidden shape (`getTextBindableContainerAtPosition`, `:68
 is cut off with its shape, so words typed on bare paper would go out of sight as the editor
 closed. Here they are a free text.
 
+A child whose **box** is round a frame that is made smaller stays its child, an open line too,
+though none of it may be left in sight. That is the oracle's rule and not a divergence
+(`isElementContainingFrame`, `frame.ts@1118751f:106-116`, read by `getElementsInResizingFrame` at
+`:293-297` and by the clip at `:926-936`): a diagonal past the corner of the frame is cut off
+whole, and is there again when the frame grows back.
+
 **Left until the drag is ported**: an arrow of a frame's that sticks out of it leaves the frame,
 and is painted whole, when a shape it is bound to is moved. The move re-routes the arrow, and what
 a gesture changed is judged by containment. So is a thing across the edge that is itself
