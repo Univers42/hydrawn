@@ -218,7 +218,9 @@ const CODE_GROUPS = 6;
  */
 export async function pairCode(mine: PageKeys, theirs: string): Promise<string> {
   const { subtle, publicKey } = mine;
-  const both = [publicKey, theirs].sort().join(" ");
+  // The lower key first, by code unit and never by locale: the two pages must agree on the
+  // order whatever language each browser speaks.
+  const both = publicKey < theirs ? `${publicKey} ${theirs}` : `${theirs} ${publicKey}`;
   const base = await subtle.importKey("raw", encoder.encode(both), "PBKDF2", false, ["deriveBits"]);
   const bits = await subtle.deriveBits(
     {

@@ -111,11 +111,11 @@ export async function memberOf(
     toRelay(JSON.stringify({ type: "PUBLISH", topic: "b", event_type: frame.type, payload }));
   };
   /** Says that `as.id` is here, with a public key or, with null, with none. */
-  const announce = (chatKey: string | null, as: { id: string; name: string } = { id, name }) =>
+  const announce = (chatKey: string | null, as?: { id: string; name: string }) =>
     send({
       type: "presence",
-      clientId: as.id,
-      name: as.name,
+      clientId: as?.id ?? id,
+      name: as?.name ?? name,
       color: "#1971c2",
       claims: {},
       chat: { key: chatKey },
@@ -150,13 +150,15 @@ export async function everythingStored(page: Page): Promise<string> {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(name);
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
+        request.onerror = () =>
+          reject(new Error(`${name} would not open: ${request.error?.message}`));
       });
       for (const store of Array.from(db.objectStoreNames)) {
         const rows = await new Promise<unknown[]>((resolve, reject) => {
           const request = db.transaction(store).objectStore(store).getAll();
           request.onsuccess = () => resolve(request.result as unknown[]);
-          request.onerror = () => reject(request.error);
+          request.onerror = () =>
+            reject(new Error(`${store} could not be read: ${request.error?.message}`));
         });
         out.push(JSON.stringify(rows));
       }
