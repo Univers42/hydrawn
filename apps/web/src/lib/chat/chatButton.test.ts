@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatPress, unreadBadge } from "./chatButton.ts";
+import { chatPress, showsPreview, unreadBadge } from "./chatButton.ts";
 
 describe("chatPress", () => {
   it("goes to the chat, unless she is already writing in it", () => {
@@ -9,6 +9,18 @@ describe("chatPress", () => {
     expect(chatPress({ shown: true, writing: true })).toBe("close");
     // The caret is in the box pinned on the board, and the panel is shut.
     expect(chatPress({ shown: false, writing: true })).toBe("go");
+  });
+});
+
+describe("showsPreview", () => {
+  const quiet = { presenting: false, filming: false, zen: false, stopped: false };
+
+  it("is for a board being worked on", () => {
+    expect(showsPreview(quiet)).toBe(true);
+  });
+
+  it.each(["presenting", "filming", "zen", "stopped"] as const)("not while %s", (what) => {
+    expect(showsPreview({ ...quiet, [what]: true })).toBe(false);
   });
 });
 

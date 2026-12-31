@@ -7,6 +7,7 @@ import {
   cleanChatMessage,
   composeChatMessage,
   draftFacts,
+  firstWords,
   mergeChat,
   syncSlice,
   type ChatMessage,
@@ -48,6 +49,16 @@ describe("composeChatMessage", () => {
   it("cuts a message at the length a room can carry", () => {
     const long = "é".repeat(MAX_CHAT_TEXT + 50);
     expect(Array.from(composeChatMessage(long, who, 0, "x")!.text)).toHaveLength(MAX_CHAT_TEXT);
+  });
+});
+
+describe("firstWords", () => {
+  it("is one line of the message, cut on whole characters", () => {
+    expect(firstWords("  a\n\tb  ")).toBe("a b");
+    const cut = firstWords("👩‍🎨 ".repeat(80));
+    expect(Array.from(cut).length).toBeLessThanOrEqual(81);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut, "half a character").not.toMatch(/[\ud800-\udbff]$|[\ud800-\udbff]…/);
   });
 });
 

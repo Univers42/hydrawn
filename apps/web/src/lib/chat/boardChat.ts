@@ -35,6 +35,8 @@ export function browserChatSession(options: {
     author: chatAuthor(storage, randomId),
     now: () => Date.now(),
     newId: () => randomId(),
+    later: (ms, run) => setTimeout(run, ms),
+    cancel: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
     ...options,
   });
 }

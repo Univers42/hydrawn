@@ -55,6 +55,16 @@ const FALLBACK_NAME = "Someone";
 const clip = (value: string, characters: number): string =>
   Array.from(value).slice(0, characters).join("");
 
+/** How much of a message the word of it by the Chat button holds, in characters. */
+const FIRST_WORDS = 80;
+
+/** The start of a message on one line, for a glance. */
+export function firstWords(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  const start = clip(line, FIRST_WORDS);
+  return start === line ? line : `${start.trimEnd()}…`;
+}
+
 /**
  * What is in the box, as far as sending it goes. Too long is said and not cut: a paste that
  * lost its end without a word would be sent as if it were whole.

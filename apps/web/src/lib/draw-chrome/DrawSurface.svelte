@@ -270,7 +270,7 @@
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
-  import { chatPress } from "../chat/chatButton.ts";
+  import { chatPress, showsPreview } from "../chat/chatButton.ts";
   import {
     ScenePlayer,
     scenesToPlay,
@@ -1282,6 +1282,10 @@
     if (chatPress({ shown: chatShown, writing }) === "close") showPath = false;
     else goToChat();
   }
+
+  const chatPreviewShown = $derived.by(() =>
+    showsPreview({ presenting, filming, zen: zenMode, stopped }) ? (chat?.preview ?? null) : null,
+  );
 
   /** Puts the chat on the board as a box of its own, in the middle of the view. */
   function pinChat(): void {
@@ -4770,6 +4774,7 @@
     pathAnim?.cancel();
     eraserTrail.clear();
     realtime?.disconnect();
+    chatSession?.dispose();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.finish();
     planMaker?.stop();
@@ -5244,7 +5249,9 @@
         ? {
             unread: chat.unread,
             on: chatShown,
+            preview: chatPreviewShown,
             onPress: pressChat,
+            onPreview: goToChat,
           }
         : null}
       onOpenShortcuts={() => (showShortcuts = true)}

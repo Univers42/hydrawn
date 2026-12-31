@@ -20,6 +20,8 @@ function setup(options: { store?: ChatStore; available?: boolean } = {}) {
   const sendSync = vi.fn();
   let now = 1_000;
   let ids = 0;
+  const timers = new Map<number, () => void>();
+  let timer = 0;
   const session = new ChatSession({
     store,
     slug: () => "board-1",
@@ -30,6 +32,11 @@ function setup(options: { store?: ChatStore; available?: boolean } = {}) {
     send,
     sendSync,
     onChange: (state) => states.push(state),
+    later: (_ms, run) => {
+      timers.set(++timer, run);
+      return timer;
+    },
+    cancel: (handle) => void timers.delete(handle as number),
   });
   if (options.available !== false) session.setAvailable(true);
   return {
@@ -39,6 +46,13 @@ function setup(options: { store?: ChatStore; available?: boolean } = {}) {
     sendSync,
     states,
     last: () => states.at(-1)!,
+    /** Every wait there is ends now. */
+    ring: () => {
+      const due = [...timers.values()];
+      timers.clear();
+      due.forEach((run) => run());
+    },
+    waiting: () => timers.size,
     advance: (ms: number) => void (now += ms),
     /** Lets the store's writes land. */
     settle: () => new Promise<void>((done) => setTimeout(done, 20)),
@@ -100,6 +114,41 @@ describe("ChatSession", () => {
     session.setReading(false);
     session.hear(peerMessage("p4", 995));
     expect(last().unread).toBe(1);
+  });
+
+  it("shows a word of what arrives while the chat is not on screen, for a while", () => {
+    const { session, last, ring, waiting } = setup();
+    session.hear(peerMessage("p1", 900, "one\n  two"));
+    expect(last().preview).toEqual({ id: "p1", name: "Grace", color: "#2f9e44", words: "one two" });
+
+    // The next takes its place, and its own time.
+    session.hear(peerMessage("p2", 950, "three"));
+    expect(last().preview?.words).toBe("three");
+    expect(waiting(), "one wait, not two").toBe(1);
+    ring();
+    expect(last().preview).toBeNull();
+    expect(last().unread, "gone from sight is not read").toBe(2);
+  });
+
+  it("shows no word of what is read as it arrives, and lets go of one once she reads", () => {
+    const { session, last, waiting } = setup();
+    session.setReading(true);
+    session.hear(peerMessage("p1", 900));
+    expect(last().preview).toBeNull();
+
+    session.setReading(false);
+    session.hear(peerMessage("p2", 950));
+    expect(last().preview).not.toBeNull();
+    session.setReading(true);
+    expect(last().preview).toBeNull();
+    expect(waiting()).toBe(0);
+  });
+
+  it("shows no word of the past, nor of what she said herself", () => {
+    const { session } = setup();
+    session.hearSync([peerMessage("p1", 100)]);
+    session.say("mine");
+    expect(session.current.preview).toBeNull();
   });
 
   it("drops what is not a message, without a word", () => {

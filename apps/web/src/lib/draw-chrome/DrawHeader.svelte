@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import MainMenuIcon from "./MainMenuIcon.svelte";
   import { unreadBadge } from "../chat/chatButton.ts";
+  import type { ChatPreview } from "../chat/session.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
   import { autosaveIsTrouble, autosaveLabel, type SaveLine } from "./status.ts";
@@ -57,7 +58,11 @@
       unread: number;
       /** The panel is open on the chat. */
       on: boolean;
+      /** A word of what has just arrived, while it may be shown. */
+      preview: ChatPreview | null;
       onPress: () => void;
+      /** The word itself was pressed. */
+      onPreview: () => void;
     } | null;
     onOpenShortcuts: () => void;
     onRename?: (nextTitle: string) => void;
@@ -427,6 +432,32 @@
       ?
     </button>
   </div>
+
+  {#if chat}
+    <!--
+      Always there, so that what comes into it is announced. A press on the word goes to the
+      message; the keyboard's way there is the Chat button, so the word is no stop of Tab's:
+      it is gone in a few seconds, and a focus on it would be lost with it.
+    -->
+    <div class="chat-preview" aria-live="polite">
+      {#if chat.preview}
+        {#key chat.preview.id}
+          <button
+            type="button"
+            tabindex="-1"
+            onmousedown={(event) => event.preventDefault()}
+            onclick={chat.onPreview}
+          >
+            <span class="from">
+              <span class="who-dot" style:background={chat.preview.color} aria-hidden="true"></span>
+              <span class="from-name" dir="auto">{chat.preview.name}</span>
+            </span>
+            <span class="words" dir="auto">{chat.preview.words}</span>
+          </button>
+        {/key}
+      {/if}
+    </div>
+  {/if}
 </header>
 
 <style>
@@ -689,6 +720,82 @@
     line-height: 18px;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+
+  /*
+    Under the row's right end, over the board. Below the tool bar when that has a row of its
+    own, and below the phone's name chip: `draw-chrome.css` says how far down each is.
+  */
+  .chat-preview {
+    position: absolute;
+    top: calc(100% + var(--chat-preview-drop, 8px));
+    right: 0;
+    width: min(260px, 100%);
+    pointer-events: none;
+  }
+
+  .chat-preview button {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-md);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: start;
+    pointer-events: auto;
+  }
+
+  .chat-preview button:hover {
+    background: var(--bg-hover);
+  }
+
+  .from {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-weight: 700;
+    color: var(--fg-strong);
+  }
+
+  .from-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .who-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .words {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .chat-preview button {
+      animation: chat-preview-in 0.18s ease-out;
+    }
+  }
+
+  @keyframes chat-preview-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
   }
 
   .board-btn.on {

@@ -1,6 +1,6 @@
 /**
- * The top bar's Chat button: what a press does, and how its
- * count is written. The components only draw these answers.
+ * The top bar's Chat button: what a press does, when a word of a message is shown beside
+ * it, and how its count is written. The components only draw these answers.
  */
 
 /**
@@ -10,6 +10,19 @@
  */
 export function chatPress(now: { shown: boolean; writing: boolean }): "go" | "close" {
   return now.shown && now.writing ? "close" : "go";
+}
+
+/** Whether a word of a message may come up now. The count is kept either way. */
+export function showsPreview(now: {
+  /** A show has an audience, and a message is not for it. */
+  presenting: boolean;
+  /** A film of the board is being made. */
+  filming: boolean;
+  zen: boolean;
+  /** This tab is older than the site and out of reach. */
+  stopped: boolean;
+}): boolean {
+  return !now.presenting && !now.filming && !now.zen && !now.stopped;
 }
 
 /** The count as its small place holds it; empty for none. */

@@ -1,6 +1,7 @@
 import {
   cleanChatMessage,
   composeChatMessage,
+  firstWords,
   mergeChat,
   syncSlice,
   type ChatMessage,
@@ -17,12 +18,25 @@ import type { ChatStore } from "./chatStore.ts";
  * test. The live link is handed in as two functions; this never sees a socket.
  */
 
+/** How long a word of a message stays by the Chat button. */
+export const PREVIEW_MS = 6_000;
+
+/** A message that has just arrived while the chat was not on screen: who, and its start. */
+export interface ChatPreview {
+  id: string;
+  name: string;
+  color: string;
+  words: string;
+}
+
 export interface ChatState {
   /** Whether there is a room to talk in: a shared drawing with a live link. */
   available: boolean;
   messages: readonly ChatMessage[];
   /** Messages heard while the chat was not on screen. */
   unread: number;
+  /** The last thing heard and not seen, for {@link PREVIEW_MS}. */
+  preview: ChatPreview | null;
   /** The last thing worth telling her, until the next action clears it. */
   notice: string | null;
 }
@@ -41,10 +55,20 @@ export interface ChatDeps {
   /** Sends a newcomer what was said before they came. */
   sendSync: (to: string, messages: ChatMessage[]) => void;
   onChange: (state: ChatState) => void;
+  /** A timer, and letting it go: handed in so a test does not wait. */
+  later: (ms: number, run: () => void) => unknown;
+  cancel: (timer: unknown) => void;
 }
 
 export class ChatSession {
-  private state: ChatState = { available: false, messages: [], unread: 0, notice: null };
+  private state: ChatState = {
+    available: false,
+    messages: [],
+    unread: 0,
+    preview: null,
+    notice: null,
+  };
+  private previewTimer: unknown = null;
   /** Whether the chat is on screen: what is heard while it is, is read. */
   private reading = false;
   private storing = true;
@@ -90,7 +114,29 @@ export class ChatSession {
   /** The chat came on screen, or left it. On screen, nothing is unread. */
   setReading(reading: boolean): void {
     this.reading = reading;
-    if (reading && this.state.unread > 0) this.set({ unread: 0 });
+    if (!reading) return;
+    this.stopPreview();
+    if (this.state.unread > 0 || this.state.preview) this.set({ unread: 0, preview: null });
+  }
+
+  private stopPreview(): void {
+    if (this.previewTimer !== null) this.deps.cancel(this.previewTimer);
+    this.previewTimer = null;
+  }
+
+  /** A word of `message` by the button, in place of the one before it, for a while. */
+  private previewOf({ id, name, color, text }: ChatMessage): ChatPreview {
+    this.stopPreview();
+    this.previewTimer = this.deps.later(PREVIEW_MS, () => {
+      this.previewTimer = null;
+      this.set({ preview: null });
+    });
+    return { id, name, color, words: firstWords(text) };
+  }
+
+  /** The page is going: nothing is left waiting. */
+  dispose(): void {
+    this.stopPreview();
   }
 
   private async keep(fresh: readonly ChatMessage[]): Promise<void> {
@@ -139,7 +185,8 @@ export class ChatSession {
     if (!message) return;
     const fresh = this.take([message]);
     if (fresh.length === 0) return;
-    this.set({ unread: this.reading ? 0 : this.state.unread + fresh.length });
+    if (this.reading) this.set({ unread: 0 });
+    else this.set({ unread: this.state.unread + fresh.length, preview: this.previewOf(message) });
     void this.keep(fresh);
   }
 
