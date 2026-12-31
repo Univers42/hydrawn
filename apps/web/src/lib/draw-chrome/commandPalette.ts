@@ -811,7 +811,16 @@ export function buildCommands(host: PaletteHost): Command[] {
             id: "view:band",
             label: BAND_WORDS.shortcut,
             category: "View" as const,
-            keywords: ["timeline", "montage", "video", "film", "scenes", "length", "order"],
+            // Phrases, where one word is another command's own: "video" plays the film.
+            keywords: [
+              "timeline",
+              "montage",
+              "video timeline",
+              "strip of the film",
+              "scenes along time",
+              "length of each scene",
+              "order of the scenes",
+            ],
             shortcut: shortcutFor("band.toggle"),
             run: host.toggleBand,
           },

@@ -19,8 +19,9 @@ const first = (host: PaletteHost, typed: string): string =>
   filterCommands(buildCommands(host), typed)[0]?.id ?? "nothing";
 
 /** A board with scenes and things of one selected; and the board there is the first time. */
-const working = paletteHost({ selection: everythingSelected, more: wholeBoard() });
-const empty = paletteHost();
+const film = { toggleBand: () => {}, openRemote: () => {} };
+const working = paletteHost({ selection: everythingSelected, more: wholeBoard(), ...film });
+const empty = paletteHost(film);
 
 /**
  * The 67 words somebody making a small film typed: what each finds first with a scene's
@@ -108,6 +109,22 @@ describe("Find a command, by the words people type", () => {
       expect(first(empty, typed), "on an empty board").toBe(onEmpty);
     });
   }
+
+  it("finds the timeline and the phone remote by their names, in both languages", () => {
+    for (const host of [working, empty]) {
+      for (const typed of ["timeline", "montage"]) expect(first(host, typed)).toBe("view:band");
+      for (const typed of ["phone", "remote", "present from your phone", "téléphone"]) {
+        expect(first(host, typed), typed).toBe("view:remote");
+      }
+    }
+  });
+
+  it("does not ask for a selection where there is no timeline or no remote", () => {
+    const phone = buildCommands(paletteHost());
+    for (const typed of ["timeline", "montage", "clicker"]) {
+      expect(whyNothing(phone, typed), typed).toBe(FIND_WORDS_EN.nothing.none);
+    }
+  });
 
   it("finds a word typed without its accents, and a thing by the name it had", () => {
     expect(first(working, "telecharger")).toBe("film:download");
