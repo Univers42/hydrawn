@@ -31,12 +31,14 @@ export const BOARD = '[role="application"]';
 const OVERLAY =
   '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], [role="menu"], [data-over-board], [popover]';
 
-/** Whether something is open over the board: a menu, a list, a picker, a dialog. */
-export function overlayOpen(root: ParentNode): boolean {
+/** Whether something is open over the board: a menu, a list, a picker, a dialog. Other than
+ *  what `but` selects, when it is given. */
+export function overlayOpen(root: ParentNode, but?: string): boolean {
   const open = OVERLAY.split(", ").map((each) =>
     each === "[popover]" ? ":popover-open" : `${each}:not([popover])`,
   );
-  return root.querySelector(open.join(", ")) !== null;
+  const not = but === undefined ? "" : `:not(${but})`;
+  return root.querySelector(open.map((each) => each + not).join(", ")) !== null;
 }
 
 /**

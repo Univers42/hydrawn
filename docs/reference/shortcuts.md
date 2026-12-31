@@ -119,6 +119,10 @@ One step a press, the nearest thing first, in one list (`escapeOrder.ts` › `es
 A colour being picked from the board (`EyeDropper.svelte`) goes before all of them: its sheet
 lies over the rest. A tracing picture being adjusted is a selection here, and the engine's.
 
+The phone remote's card
+with no show on (`remote.md`) is closed from the board and the panel as well, as it is during
+a show: it is a dialog that hears a key only with the focus inside it.
+
 The first three are asked in the chrome root's capture phase, ahead of the engine: its
 Escape ends in `clear_selection()`, and the row being set would go with the selection. So
 leaving a picking or a show **keeps what is selected**.

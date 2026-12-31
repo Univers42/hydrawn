@@ -25,7 +25,8 @@ wins, and the phone shows the result.
 
 **End** on the phone is asked once and then does what Escape does. However the show ends, the
 pairing lasts two minutes more, so an accidental Escape costs one press of Present and no new
-scan. **Use another phone** and **Disconnect** are on the card.
+scan. **Use another phone** and **Disconnect** are on the card, which the menu opens with no
+show on too; Escape closes it wherever the focus is, but for a text.
 
 **Notes** are the scene's sentence (`presentation.ts` › `slideNotes`), the one its voice is
 read from. There is no separate field for a speaker's notes: where the sentence is also

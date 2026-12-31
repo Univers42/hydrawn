@@ -4202,6 +4202,17 @@
     if (isTyping(target) || previewing.trying !== null) return false;
     const speaking = voiceState.status === "asking" || voiceState.status === "recording";
     const playing = playingHere || scrubbed !== null;
+    if (
+      remote.card !== null &&
+      chromeRoot !== undefined &&
+      !overlayOpen(chromeRoot, `[${REMOTE_CARD}]`)
+    ) {
+      // The remote's card with no show on: closed wherever the focus is, as during one.
+      event.preventDefault();
+      event.stopPropagation();
+      remoteDesk?.close();
+      return true;
+    }
     const step = escapeStep({
       overlay: chromeRoot !== undefined && overlayOpen(chromeRoot),
       show: speaking || pick.picking !== null || playing,

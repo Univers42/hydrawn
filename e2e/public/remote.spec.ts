@@ -1,6 +1,13 @@
 import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
-import { acceptInvite, camera, invitation, type Board } from "../board.ts";
+import {
+  acceptInvite,
+  camera,
+  invitation,
+  selection,
+  type Board,
+  type SelectHandle,
+} from "../board.ts";
 import { qrSource } from "../../apps/web/src/lib/draw-chrome/qr.ts";
 import { REMOTE_WORDS_EN as WORDS } from "../../apps/web/src/lib/remote/remoteWords.ts";
 import { inClear, unsealed } from "../../apps/web/test/inClear.ts";
@@ -811,6 +818,48 @@ test("begun from the timeline: the card has the digits, the phone the show, and 
   await expect(timeline(page)).toHaveCount(0);
   await next(phone).tap();
   await expectCameraOn(page, 1);
+});
+
+test("with no show on, Escape closes the card from the board, and only then stops the scene", async ({
+  page,
+  browser,
+}) => {
+  await refuseFullScreen(page);
+  await talkWithPhone(page, browser);
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toBeHidden();
+  const board = page.getByRole("application");
+  await expect(board).toBeFocused();
+  const [first] = await frames(page);
+  await page.evaluate(
+    (id) => (window.__drawEngine as unknown as SelectHandle).select([id]),
+    first!.id,
+  );
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: WORDS.still }).click();
+  await expect(card(page)).toBeVisible();
+  await board.focus();
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as { clearPlayback(): void };
+    const clear = engine.clearPlayback.bind(engine);
+    const w = window as unknown as { __stopped: number };
+    w.__stopped = 0;
+    engine.clearPlayback = () => {
+      w.__stopped += 1;
+      clear();
+    };
+  });
+  const stopped = (): Promise<number> =>
+    page.evaluate(() => (window as unknown as { __stopped: number }).__stopped);
+  await page.keyboard.press("Alt+KeyP");
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toBeHidden();
+  expect(await selection(page), "what is selected stays").toEqual([first!.id]);
+  await expect(board).toBeFocused();
+  expect(await stopped(), "one step a press").toBe(0);
+  await page.keyboard.press("Escape");
+  await expect.poll(stopped, "then the scene").toBeGreaterThan(0);
+  expect(await selection(page)).toEqual([first!.id]);
 });
 
 test("in zen mode the show has its phone button, and the header says a phone is there", async ({
