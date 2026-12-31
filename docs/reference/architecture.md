@@ -101,14 +101,25 @@ no stamp, so nothing compares two of them. Each write carries the stack as that 
 it writes, and in the room that already holds what the other did, so the two agree; apart, the
 one written later replaces the other's, and what it does not name (a shape its page never saw)
 goes on top, in the order the copy had. A write refused on its rev is merged again and puts its
-own order on the newer copy. A save with no `order` leaves the copy's as it is and adds new
-shapes on top. A page sends an order when its stack is not the one it last knew the copy to
+own order on the newer copy. A save with no `order` leaves the copy's as it is and adds what the
+copy lacks (below). A page sends an order when its stack is not the one it last knew the copy to
 hold, and, once a peer has moved the stack, at its own next reorder, or undo of one, whatever
 the order is (`SceneDiffTracker.noteTheirs`): bringing back the order it came in on is a change
 to a copy that has the peer's. The same once a peer has drawn something: the copy may have it
 already, in the peer's place for it, and refuses hers as one it has, so only an `order` moves
 it. That save carries the peer's new shapes too: the copy may as well not have them yet, and an
 order places only what the copy holds.
+
+A shape the copy lacks goes on top of it, unless a peer has drawn over it since. Each page saves
+on a timer of its own, so theirs can be in the copy first, and hers, added on top, would cover it
+for whoever opens the link later. So a save with no `order` carries what this page does not know
+the copy to have, in its own stack (`OnlineCopy.unknown`): its new shapes, and those peers drew.
+Each shape the copy lacks goes directly under the nearest of these above it that the copy has
+(`sharing/placeNew.ts`). It is decided where the copy is merged, again if the write is refused on
+its rev, and nothing the copy has changes places: an `order` here would put her whole stack over a
+restack she has not heard. What the copy was known to have is left out because, brought back by a
+peer, it is on top of her screen until its order is heard, and was not drawn over hers. The Docker
+build needs none of this: there each page saves everybody's shapes, in the order it heard them.
 
 A shape a peer takes away is theirs to write as deleted, though this page has written it for them.
 Written here as well, it took out of the copy shapes everybody still saw: stamped above what this
@@ -137,6 +148,13 @@ that, can be on top in the copy until the next order is sent, though not on her 
 order a peer's page writes for her unseen: she moves something and it is saved, she undoes it,
 the peer's page saves everything it has, and she does it again before her own next save. Her page
 finds the order it last wrote and sends none, and the copy keeps the undone one until the next.
+
+Known limit: a new shape can still be out of place in the copy until the next order is sent. A
+peer draws one, she draws over it, and hers is saved; she then edits theirs, and her page saves
+that before theirs has: it goes on top, since hers is by then one the copy was known to have. Or a
+peer brings back a shape of their own that her page never wrote, and she saves a new one while it
+is on top of her screen: hers goes under it. And a peer on a build from before 2026-12-31 adds what
+they drew on top.
 
 Known limit: a shape can stay in the copy though everybody took it away. A peer draws it; she
 restacks something, or undoes something, before their page has saved it, so her page writes it
