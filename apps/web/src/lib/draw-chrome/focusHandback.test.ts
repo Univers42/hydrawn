@@ -159,11 +159,12 @@ describe("a press somewhere else", () => {
 });
 
 describe("a slider of the panel let go of", () => {
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, (event?: Event) => void>();
   beforeAll(() => {
     vi.useFakeTimers();
     vi.stubGlobal("window", {
-      addEventListener: (type: string, heard: () => void) => listeners.set(type, heard),
+      addEventListener: (type: string, heard: (event?: Event) => void) =>
+        listeners.set(type, heard),
       removeEventListener: (type: string) => listeners.delete(type),
     });
   });
@@ -198,6 +199,31 @@ describe("a slider of the panel let go of", () => {
     expect(pressAndLetGo({ type: "range", inside: [] }), "one outside the panel").toEqual([]);
     expect(pressAndLetGo({ type: "number" }), "a field").toEqual([]);
     expect(listeners.size, "nothing is left listening").toBe(0);
+  });
+
+  // A page busy drawing hears the next act before the timer of the release: the keys had
+  // gone home already, and a slider she had since come to by Tab lost them.
+  it("takes nothing back once she has begun something else", () => {
+    const later = (next: "keydown" | "pointerdown", stillThere: boolean): string[] => {
+      const { node } = field({ type: "range" });
+      const keys: string[] = [];
+      const root = {
+        activeElement: null as Element | null,
+        querySelector: () => ({ focus: () => keys.push("board") }),
+      };
+      sliderPressed({ target: node }, root);
+      root.activeElement = node;
+      listeners.get("pointerup")?.();
+      if (!stillThere) root.activeElement = null;
+      listeners.get(next)?.({ type: next } as Event);
+      root.activeElement = node;
+      vi.runAllTimers();
+      expect(listeners.size, "nothing is left listening").toBe(0);
+      return keys;
+    };
+    expect(later("keydown", false), "a key, the keys being home").toEqual([]);
+    expect(later("pointerdown", true), "the slider taken again").toEqual([]);
+    expect(later("keydown", true), "a key the slider still got").toEqual(["board"]);
   });
 
   it("makes the next press on the board the one that is done with it, and only that one", () => {

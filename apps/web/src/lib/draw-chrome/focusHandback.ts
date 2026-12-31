@@ -104,7 +104,9 @@ let letGo = false;
  * slider or to any other of its controls, keeps it: she is working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
  *
  * Heard on the window, which hears a release wherever it lands, and a moment later: the
- * browser fires the slider's `change` after the release, and that writes the value.
+ * browser fires the slider's `change` after the release, and that writes the value. Not once
+ * she has begun something else, which a page busy drawing may hear first: another press, or
+ * a key when the keys were home already. A slider she had since come to by Tab lost them.
  */
 export function sliderPressed(
   event: Pick<Event, "target">,
@@ -118,7 +120,22 @@ export function sliderPressed(
     window.removeEventListener("pointerup", released, true);
     window.removeEventListener("pointercancel", released, true);
     letGo = true;
-    if (!tabbedTo) setTimeout(() => giveKeysBack(root));
+    if (tabbedTo) return;
+    const home = setTimeout(() => {
+      forget();
+      giveKeysBack(root);
+    });
+    const next = (event: Event): void => {
+      if (event.type === "keydown" && root.activeElement === pressed) return;
+      clearTimeout(home);
+      forget();
+    };
+    const forget = (): void => {
+      window.removeEventListener("pointerdown", next, true);
+      window.removeEventListener("keydown", next, true);
+    };
+    window.addEventListener("pointerdown", next, true);
+    window.addEventListener("keydown", next, true);
   };
   window.addEventListener("pointerup", released, true);
   window.addEventListener("pointercancel", released, true);
