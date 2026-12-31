@@ -49,10 +49,18 @@ test("a tab looked at again has what another one kept", async ({ page, context }
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(tiles(page)).toHaveCount(1);
 
+  // Two windows side by side are both visible all along: the focus is what tells one.
+  await other.evaluate(() => window.__drawEngine!.selectAll());
+  await plusTile(other).click();
+  await expect(tiles(other)).toHaveCount(2);
+  await expect(tiles(page)).toHaveCount(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(tiles(page)).toHaveCount(2);
+
   // Both keep their own: neither writes over what the other has.
   await page.evaluate(() => window.__drawEngine!.selectAll());
   await plusTile(page).click();
-  await expect(tiles(page)).toHaveCount(2);
+  await expect(tiles(page)).toHaveCount(3);
   await other.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(tiles(other)).toHaveCount(2);
+  await expect(tiles(other)).toHaveCount(3);
 });

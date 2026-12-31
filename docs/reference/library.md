@@ -22,7 +22,8 @@ character with its joints, a tree, a logo. Ported from Excalidraw's library at t
 - **Throw it away.** "Remove" takes the chosen ones, "Reset library" everything. Both ask first.
   What is in a drawing already stays there.
 - **Find it again.** It is there after a reload and in every other drawing opened in this
-  browser. A tab looked at again has what another tab added. "Go to Library" is in Find a
+  browser. A tab shown again, or a window given the focus, has what another one added
+  (`excalidraw-app/App.tsx@1118751f:660-676`). "Go to Library" is in Find a
   command.
 
 The newest is first. A tile's picture is on white in both themes.

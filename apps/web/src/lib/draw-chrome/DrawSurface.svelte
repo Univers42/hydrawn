@@ -5262,7 +5262,13 @@
   });
 </script>
 
-<svelte:window onkeydown={onAppShortcut} onresize={onWindowResize} />
+<!-- Of two windows side by side neither is ever hidden: the focus tells which is looked at
+  (`excalidraw-app/App.tsx@1118751f:660-676`). -->
+<svelte:window
+  onkeydown={onAppShortcut}
+  onresize={onWindowResize}
+  onfocus={() => void librarySession?.lookedAt()}
+/>
 <svelte:document
   onfullscreenchange={onFullscreenChange}
   onvisibilitychange={() => {
