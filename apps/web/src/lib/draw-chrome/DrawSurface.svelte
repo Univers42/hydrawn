@@ -178,6 +178,7 @@
     frameStyle,
     isClick,
     isFrameCentre,
+    oncePerFrame,
     framesToMount,
     parseEmbedFrames,
     playMessage,
@@ -2376,27 +2377,14 @@
    * move of it, so a frame placed only on scene changes stayed where the drag started and
    * jumped at the end — the page looked as if it had come loose from the board.
    */
-  let embedRefresh = false;
-  function scheduleEmbedRefresh(): void {
-    if (embedRefresh) return;
-    embedRefresh = true;
-    // Asked for after the handler returns, so it lands after the frame callback the
-    // pointer input queues for the engine's move — callbacks in one frame run in the
-    // order they were asked for. Asked for first, it read the embed where the previous
-    // move had left it, and the frame trailed the drag by one move all the way.
-    queueMicrotask(() =>
-      requestAnimationFrame(() => {
-        embedRefresh = false;
-        refreshEmbedFrames();
-      }),
-    );
-  }
+  const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
 
   // A scene the page hands in is not reported back — the page already has it — so its
-  // embeds are placed here. Deferred, so the canvas has taken the scene first.
+  // embeds are placed here. In the next frame: the canvas has taken the scene by then, and
+  // has not yet when the engine arrives (`oncePerFrame`).
   $effect(() => {
     void scene;
-    if (engine) queueMicrotask(refreshEmbedFrames);
+    if (engine) scheduleEmbedRefresh();
   });
 
   function insertEmbed(url: string): void {

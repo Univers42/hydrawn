@@ -9,6 +9,7 @@ import {
   framesToMount,
   isClick,
   isFrameCentre,
+  oncePerFrame,
   parseEmbedFrames,
   playMessage,
   sandboxFor,
@@ -215,6 +216,56 @@ describe("framesToMount", () => {
 
   it("mounts every frame from an engine that does not say", () => {
     expect(framesToMount([frame()], new Set())).toHaveLength(1);
+  });
+});
+
+describe("oncePerFrame", () => {
+  /** A page's frames, run by hand: `paint` is one, once every microtask is done. */
+  function frames() {
+    const queued: (() => void)[] = [];
+    return {
+      nextFrame: (run: () => void) => void queued.push(run),
+      paint: async () => {
+        await new Promise((done) => setTimeout(done));
+        for (const run of queued.splice(0)) run();
+      },
+    };
+  }
+
+  it("reads the board the canvas takes some microtasks after the engine is up", async () => {
+    const { nextFrame, paint } = frames();
+    let board: string[] = [];
+    const read: string[][] = [];
+    oncePerFrame(() => read.push(board), nextFrame)();
+    // `DrawCanvas`: the bound canvas awaited, `ready` set, and an effect that sets the scene.
+    void Promise.resolve()
+      .then(() => undefined)
+      .then(() => undefined)
+      .then(() => (board = ["video"]));
+    await paint();
+    expect(read).toEqual([["video"]]);
+  });
+
+  it("reads once for all that is asked in a frame, and again in the next", async () => {
+    const { nextFrame, paint } = frames();
+    let reads = 0;
+    const ask = oncePerFrame(() => (reads += 1), nextFrame);
+    ask();
+    ask();
+    await paint();
+    expect(reads).toBe(1);
+    ask();
+    await paint();
+    expect(reads).toBe(2);
+  });
+
+  it("reads after a frame callback its caller asks for later in the same handler", async () => {
+    const { nextFrame, paint } = frames();
+    const order: string[] = [];
+    oncePerFrame(() => order.push("read"), nextFrame)();
+    nextFrame(() => order.push("move"));
+    await paint();
+    expect(order).toEqual(["move", "read"]);
   });
 });
 
