@@ -5300,7 +5300,6 @@
         planMaker = new PlanMaker(next);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
-        refreshEmbedFrames();
         toldEngine = "";
         syncPeers();
         offerWebTools();
