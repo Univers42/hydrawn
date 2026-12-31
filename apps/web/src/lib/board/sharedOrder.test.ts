@@ -303,6 +303,109 @@ describe("the online copy's order", () => {
 });
 
 /**
+ * Two people draw within one interval, and each page writes what is its own when its own timer
+ * says: what one drew under the other's may reach the copy after it.
+ */
+describe("a shape she drew under or over a peer's", () => {
+  /** She has a and c, and theirs is b, between the two. */
+  async function interleaved() {
+    const drawing = shared();
+    const { her, peer } = await drawing.two("low");
+    for (const [id, by] of [
+      ["a", her],
+      ["b", peer],
+      ["c", her],
+    ] as const) {
+      by.does(drawn(id));
+      (by === her ? peer : her).does(drawn(id), "remote");
+    }
+    return { ...drawing, her, peer };
+  }
+
+  it("is under it when the peer saved first", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    for (const id of ["mine", "mine too"]) {
+      her.does(drawn(id));
+      peer.does(drawn(id), "remote");
+    }
+    peer.does(drawn("over"));
+    her.does(drawn("over"), "remote");
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["low", "over"]);
+
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "mine", "mine too", "over"]);
+  });
+
+  it("is over it, and her change to theirs saved with hers, before they saved", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    peer.does(drawn("theirs"));
+    her.does(drawn("theirs"), "remote");
+    her.does(drawn("mine"));
+    her.does({ updated: [shape("theirs", 2)], removed: [] });
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "theirs", "mine"]);
+  });
+
+  it("is under it when she saved first", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    her.does(drawn("mine"));
+    peer.does(drawn("mine"), "remote");
+    peer.does(drawn("over"));
+    her.does(drawn("over"), "remote");
+    await her.online.saveNow();
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["low", "mine", "over"]);
+  });
+
+  it("is under it, and her next one over it, when the peer saved first", async () => {
+    const { her, peer, found } = await interleaved();
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "a", "b", "c"]);
+  });
+
+  it("is under it, and her next one over it, when she saved first", async () => {
+    const { her, peer, found } = await interleaved();
+    await her.online.saveNow();
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["low", "a", "b", "c"]);
+  });
+
+  it("is under it, and a restack of the peer's she never heard stays", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b", "c");
+    her.does(drawn("mine"));
+    peer.does(moved("c", "a", "b"));
+    peer.does(drawn("over"));
+    her.does(drawn("over"), "remote");
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["c", "a", "b", "over"]);
+
+    await her.online.saveNow();
+    expect(await found()).toEqual(["c", "a", "b", "mine", "over"]);
+  });
+
+  /** Heard as an element alone, it is on top of her screen until the peer's order is. */
+  it("is on top of one that was in the copy before, and that the peer brought back", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b");
+    peer.does({ updated: [], removed: ["a"] });
+    her.does({ updated: [], removed: ["a"] }, "remote");
+    await peer.online.saveNow();
+    her.does(drawn("mine"));
+    peer.undoes([shape("a", 5), shape("b")]);
+    her.does({ updated: [shape("a", 5)], removed: [] }, "remote");
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["a", "b", "mine"]);
+  });
+});
+
+/**
  * Their deletion is theirs to write, though her page wrote the shape for them. Written by her as
  * well, it took from the copy what everybody still saw: she cannot say it below an undo of
  * theirs, nor be sure that a page is left to say the undo. A deleted shape that stays is the

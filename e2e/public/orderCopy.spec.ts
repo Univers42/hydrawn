@@ -303,3 +303,49 @@ test("a shape drawn while the first copy is written stays under one drawn over i
 
   expect(await stackInCopy(browser, link)).toEqual(["low", mine, over]);
 });
+
+/**
+ * No fault in this one: two people draw within one interval, and the page whose edits began
+ * first saves first. Hers is held until then, which that order alone makes sure of.
+ */
+test("a shape one person draws stays under one another drew over it and saved first", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  const { board, slug } = await openApp(page);
+  await load(page, [rectangleElement("low", 0, 0)]);
+  const link = await shareLive(page);
+  const { context, theirs, theirBoard } = await joins(browser, link, live);
+
+  let release = (): void => {};
+  const theirsLanded = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/store/v1/drawings/${slug}`, async (route) => {
+    if (route.request().method() === "PUT") await theirsLanded;
+    return route.continue();
+  });
+
+  await draw(theirBoard, 200, 100);
+  const [first] = await selection(theirs);
+  await expect.poll(() => stack(page)).toEqual(["low", first]);
+  await draw(board, 240, 140);
+  const [mine] = await selection(page);
+  await expect.poll(() => stack(theirs)).toEqual(["low", first, mine]);
+  await draw(theirBoard, 280, 180);
+  const [over] = await selection(theirs);
+  await expect.poll(() => stack(page)).toEqual(["low", first, mine, over]);
+
+  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await expect(copyLine(page)).not.toHaveText("Shared copy saved");
+  release();
+  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  expect(await stack(page)).toEqual(["low", first, mine, over]);
+  expect(await stack(theirs)).toEqual(["low", first, mine, over]);
+  await context.close();
+  await page.close();
+
+  expect(await stackInCopy(browser, link)).toEqual(["low", first, mine, over]);
+});

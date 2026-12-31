@@ -37,8 +37,15 @@ export interface OnlineCopyStore<T extends StampedElement> {
    * next edit: the page was only hidden.
    */
   leaving: boolean;
-  /** Merges the patch into the copy and writes it; `first` when it is what makes the copy. */
-  save(patch: ScenePatch<T>, options?: { first?: boolean }): Promise<void>;
+  /**
+   * Merges the patch into the copy and writes it; `first` when it is what makes the copy.
+   * `stack`: what this page does not know the copy to have, bottom first as it is here: the
+   * patch's new shapes, and those peers drew. It places the ones the copy lacks.
+   */
+  save(
+    patch: ScenePatch<T>,
+    options?: { first?: boolean; stack?: readonly string[] },
+  ): Promise<void>;
 }
 
 export interface OnlineCopyOptions<T extends StampedElement> {
@@ -79,12 +86,21 @@ export class OnlineCopy<T extends StampedElement> {
       classify: classifyShared,
       send: async (patch) => {
         this.wrote = true;
-        await this.copy.save(patch);
+        await this.copy.save(patch, { stack: this.unknown() });
         // The copy has it now: the doubt about the last seconds is over.
         forgetUnsent(this.storage, this.slug);
       },
       onStatus: (next) => options.onStatus?.(next),
     });
+  }
+
+  /**
+   * What goes with a save to place its new shapes. Not what the copy was known to have: brought
+   * back or edited by a peer, that can be on top here for a moment, and is not drawn over hers.
+   */
+  private unknown(): string[] {
+    const ids = this.readScene().map(({ id }) => id);
+    return ids.filter((id) => this.saver.tracker.isNew(id));
   }
 
   /** What the copy is known to hold, so the same is not sent again. */
