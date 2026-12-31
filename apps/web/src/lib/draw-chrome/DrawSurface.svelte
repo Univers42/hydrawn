@@ -54,6 +54,7 @@
     isTurned,
     turnAll,
     turnOne,
+    BUTTON,
     turners,
     turningNow,
     turnsAsOne,
@@ -2437,6 +2438,7 @@
     // rectangle drawn under it or it slides away as soon as anyone pans.
     refreshEmbedFrames();
     refreshSceneBoxes();
+    refreshDrawnBeside();
   }
   const scheduleView = oncePerFrame(readView);
 
@@ -2447,6 +2449,7 @@
   // the window has by then.
   $effect(() => {
     void scene;
+    drawingChanged = true;
     if (engine && !filming) scheduleView();
   });
 
@@ -2855,6 +2858,7 @@
     refreshStyle();
     planMaker?.nudge();
     onSceneChange?.(json, "local");
+    drawingChanged = true;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3163,6 +3167,7 @@
       patch.order?.length ? engine.exportJson() : remotePatchToSceneEvent(patch),
       "remote",
     );
+    drawingChanged = true;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3706,6 +3711,25 @@
     sceneBoxes = engine?.sceneBoxes() ?? [];
   }
 
+  /** The scenes with a drawing where their button would be. Read at once when the drawing has
+   *  changed, and when the camera has come to rest: it is a look at every element. */
+  let drawnBeside = $state.raw<ReadonlySet<string>>(new Set());
+  let drawingChanged = true;
+  let besideWait: ReturnType<typeof setTimeout> | undefined;
+  const turnPointer = $derived(formFactor === "desktop" ? "mouse" : "touch");
+
+  function readDrawnBeside(): void {
+    drawingChanged = false;
+    if (!engine || filming || sceneBoxes.length === 0) return;
+    drawnBeside = new Set(engine.scenesDrawnBeside(BUTTON.gap, BUTTON.size[turnPointer]));
+  }
+
+  function refreshDrawnBeside(): void {
+    clearTimeout(besideWait);
+    if (drawingChanged) readDrawnBeside();
+    else if (sceneBoxes.length > 0) besideWait = setTimeout(readDrawnBeside, 120);
+  }
+
   /** Every show has the front: hers, which a film is made in, somebody else's she follows, a
    *  scene played here or looked at, a voice, and a place being picked on the drawing. */
   const cardsUp = $derived(
@@ -3747,9 +3771,7 @@
   );
   const turnButtons = $derived(
     new Set(
-      zenMode
-        ? []
-        : turners(scenesInSight, formFactor === "desktop" ? "mouse" : "touch").map((box) => box.id),
+      zenMode ? [] : turners(scenesInSight, turnPointer, drawnBeside, turned).map((box) => box.id),
     ),
   );
 
@@ -5078,6 +5100,7 @@
     aiLink?.turnOff();
     aiPointer?.leave();
     webToolsGone = true;
+    clearTimeout(besideWait);
     clearTimeout(turnEnds);
     webToolsSwitch?.stop();
     remoteGone = true;

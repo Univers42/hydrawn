@@ -63,6 +63,12 @@ room the chrome leaves; of a larger one, as much as that room holds, kept in sig
 as the card reaches there. So a scene gone close to has its words in front of her. A click on a
 card whose sheet is not all in that room (`clear`) goes to the scene first.
 
+**The button gives way to the drawing.** A line that crosses the place beside a scene's name was
+there before the button, and a press on it is for it. So a scene has no button where something
+is drawn (`engine.scenesDrawnBeside`), unless that is locked, cut off by the scene's own edge or
+a sheet the whole scene lies on; one turned over keeps its button. That is a look at every
+element, taken when the drawing changes and when the camera has come to rest, never in a pan.
+
 A scene inside a turned one is under its card with all it holds (`underCards`): no button, no
 card of its own, nothing in it left selected.
 
@@ -113,7 +119,8 @@ a frame every 16.7 ms on both. The shipped build was not measured against the on
 - What it shows is a frame's `text`, so a program that reads the file and shows the text of any
   element would show it.
 - Two fingers that begin on the field being written in are the field's, not a zoom.
-- A frame narrower than 48 px on the screen (72 on a phone or a tablet) has no button; the key, the
+- A frame narrower than 48 px on the screen (72 on a phone or a tablet), or with something
+  drawn beside its name, has no button; the key, the
   menu and the palette still turn it. Zen mode hides the buttons too.
 - A scene made after "Turn all scenes over" shows its front, to be drawn on.
 - Escape turns back the scene that is selected or, with nothing selected, the last one turned by

@@ -260,9 +260,17 @@ describe("a press on a card", () => {
 describe("the button beside a name", () => {
   it("is on what is on the screen and wide enough for it, a finger's being wider", () => {
     const boxes = [box("wide"), box("narrow", { width: 60 }), box("off", { visible: false })];
-    expect(turners(boxes, "mouse").map((each) => each.id)).toEqual(["wide", "narrow"]);
-    expect(turners(boxes, "touch").map((each) => each.id)).toEqual(["wide"]);
-    expect(turners([box("sliver", { width: 40 })], "mouse")).toEqual([]);
+    const on = (boxes: SceneBox[], pointer: "mouse" | "touch") =>
+      turners(boxes, pointer, new Set(), NONE_TURNED);
+    expect(on(boxes, "mouse").map((each) => each.id)).toEqual(["wide", "narrow"]);
+    expect(on(boxes, "touch").map((each) => each.id)).toEqual(["wide"]);
+    expect(on([box("sliver", { width: 40 })], "mouse")).toEqual([]);
+  });
+
+  it("is not where something is drawn, but for a scene turned over, which it turns back", () => {
+    const beside = new Set(["a", "b"]);
+    const has = turners([box("a"), box("b"), box("c")], "mouse", beside, turnOne(NONE_TURNED, "a"));
+    expect(has.map((each) => each.id)).toEqual(["a", "c"]);
   });
 });
 

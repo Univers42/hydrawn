@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { camera, focusBoard, openBoard, sceneElements, waitForCameraLanded } from "./board.ts";
+import {
+  camera,
+  focusBoard,
+  openBoard,
+  sceneElements,
+  waitForCameraLanded,
+  type SceneElement,
+} from "./board.ts";
 import {
   SAID,
   about,
@@ -277,6 +284,55 @@ test.describe("words with no scene", () => {
     await turner(page, "Intro").click();
     await expect(back(page, "Intro")).toHaveCount(0);
     expect(await noteOf(page, "one")).toBe("Half a tho");
+  });
+});
+
+test.describe("a line drawn beside a scene's name", () => {
+  test("is where it was to a press: the button is not in its way, until it is gone", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await expect(turner(page, "Intro")).toBeVisible();
+    const button = (await turner(page, "Intro").boundingBox())!;
+    const x = button.x + button.width / 2;
+    const y = button.y + button.height / 2;
+    await page.keyboard.press("l");
+    await page.mouse.move(x, y - 60);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 60, { steps: 5 });
+    await page.mouse.up();
+    await expect(turner(page, "Intro")).toHaveCount(0);
+    await expect(turner(page, "Beach"), "the other has its own").toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(await selection(page)).toEqual([]);
+    await page.mouse.click(x, y);
+    const line = (await sceneElements(page)).find((element) => element.type === "line")!;
+    expect(await selection(page)).toEqual([line.id]);
+    await expect(back(page, "Intro")).toHaveCount(0);
+
+    // A key turns it still, and turned over it has the button to go back.
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Alt+r");
+    await expect(turner(page, "Intro")).toHaveAttribute("aria-pressed", "true");
+    await turner(page, "Intro").click();
+    await expect(turner(page, "Intro")).toHaveCount(0);
+
+    await page.evaluate((id) => window.__drawEngine!.select([id]), line.id);
+    await page.keyboard.press("Delete");
+    await expect(turner(page, "Intro")).toBeVisible();
+  });
+
+  test("is past the button seen from further off, and the button comes back", async ({ page }) => {
+    await openBoard(page, "e2e", {
+      scene: [
+        ...board(),
+        { ...picture("one", 460), id: "over", frameId: null, y: 200, width: 60, height: 39 },
+      ] as SceneElement[],
+    });
+    await expect(turner(page, "Beach")).toBeVisible();
+    await expect(turner(page, "Intro")).toHaveCount(0);
+    await zoomTo(page, "one", 0.5);
+    await expect(turner(page, "Intro")).toBeVisible();
   });
 });
 

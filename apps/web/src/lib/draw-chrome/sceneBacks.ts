@@ -106,9 +106,25 @@ export const turnsAsOne = (turning: Turning): boolean => turning.size > TURNS_AT
 /** A frame narrower than this on the screen has no room over it for the button. */
 const ROOM_FOR_BUTTON = { mouse: 48, touch: 72 } as const;
 
-/** The scenes on the screen that have the button beside their name. */
-export function turners(boxes: readonly SceneBox[], pointer: "mouse" | "touch"): SceneBox[] {
-  return boxes.filter((box) => box.visible && box.width >= ROOM_FOR_BUTTON[pointer]);
+/** The button's square and how far after the name it is, as `SceneBacks.svelte` has them. */
+export const BUTTON = { gap: 6, size: { mouse: 22, touch: 32 } } as const;
+
+/**
+ * The scenes on the screen that have the button beside their name. Not where something is
+ * drawn, which the button would take the press of; but one turned over keeps it, to go back.
+ */
+export function turners(
+  boxes: readonly SceneBox[],
+  pointer: "mouse" | "touch",
+  drawnBeside: ReadonlySet<string>,
+  turned: Turned,
+): SceneBox[] {
+  return boxes.filter(
+    (box) =>
+      box.visible &&
+      box.width >= ROOM_FOR_BUTTON[pointer] &&
+      (!drawnBeside.has(box.id) || isTurned(turned, box.id)),
+  );
 }
 
 /** A scene that is turned over, as its back shows it. */
