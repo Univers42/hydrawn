@@ -6,15 +6,15 @@ import {
   syncSlice,
   type ChatMessage,
 } from "./chat.ts";
-import type { ChatStore } from "./chatStore.ts";
 
 /**
- * One drawing's chat, from the box she types in to the history her browser keeps: what
- * the panel's Chat section shows, and the only thing that touches the live link and the
- * store on its behalf.
+ * One drawing's chat for as long as the page is open: what the panel's Chat section shows,
+ * and the only thing that touches the live link on its behalf. Nothing of it is stored
+ * (`leftovers.ts`): the room's talk is the memory of the people in it, who tell it to
+ * whoever comes.
  *
  * A plain class that reports through one callback, like `recording/session.ts`, so the
- * component is a view and every path — a peer's junk, a full disk, a newcomer — is a unit
+ * component is a view and every path — a peer's junk, a lost link, a newcomer — is a unit
  * test. The live link is handed in as two functions; this never sees a socket.
  */
 
@@ -37,14 +37,27 @@ export interface ChatState {
   unread: number;
   /** The last thing heard and not seen, for {@link PREVIEW_MS}. */
   preview: ChatPreview | null;
-  /** The last thing worth telling her, until the next action clears it. */
-  notice: string | null;
+  /** Up, or what she writes waits: for the first time ("opening"), or lost since ("down"). */
+  link: "opening" | "up" | "down";
+  /** Nobody else is here — said once the room has had its time to answer. */
+  alone: boolean;
 }
 
+/** Someone in the room, as the live link knows them. */
+export interface PersonHere {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/**
+ * How long the room has to answer someone who has just joined, or whose link is back, before
+ * an empty room is called one: longer than the slowest answer (`presenceReplyDelay`).
+ */
+export const SETTLE_MS = 4_000;
+
 export interface ChatDeps {
-  store: ChatStore;
-  slug: () => string;
-  /** This browser's author id (`chatStore.ts` › `chatAuthor`). */
+  /** This tab's author id (`leftovers.ts` › `chatAuthor`). */
   author: string;
   /** Her name and colour in the room, as they are now. */
   who: () => { name: string; color: string };
@@ -66,12 +79,15 @@ export class ChatSession {
     messages: [],
     unread: 0,
     preview: null,
-    notice: null,
+    link: "opening",
+    alone: false,
   };
+  private people: readonly PersonHere[] = [];
+  /** The room is still answering: who is missing from it is not known yet. */
+  private settling: unknown = null;
   private previewTimer: unknown = null;
   /** Whether the chat is on screen: what is heard while it is, is read. */
   private reading = false;
-  private storing = true;
 
   constructor(private readonly deps: ChatDeps) {}
 
@@ -89,26 +105,37 @@ export class ChatSession {
     this.deps.onChange(this.state);
   }
 
-  /** What this browser kept of the drawing's chat. More than it keeps is pruned here. */
-  async load(): Promise<void> {
-    try {
-      const all = await this.deps.store.list(this.deps.slug());
-      const kept = mergeChat([], all);
-      // Whatever was heard while the store was being read is kept too.
-      this.set({ messages: mergeChat(kept, this.state.messages) });
-      if (all.length > kept.length) {
-        const keep = new Set(kept.map((message) => message.id));
-        const gone = all.filter((message) => !keep.has(message.id)).map((message) => message.id);
-        await this.deps.store.remove(this.deps.slug(), gone);
-      }
-    } catch {
-      this.storing = false;
-    }
-  }
-
   /** The drawing gained or lost its live link. */
   setAvailable(available: boolean): void {
     if (available !== this.state.available) this.set({ available });
+  }
+
+  /** Who else is in the room now. */
+  setPeople(people: readonly PersonHere[]): void {
+    // Told at every shape somebody else moves (`onPeerState`), and seldom anything new here.
+    if (JSON.stringify(people) === JSON.stringify(this.people)) return;
+    this.people = people;
+    this.tellRoom();
+  }
+
+  /** The live link came up or went down. Down, it knows of nobody: that is not their leaving. */
+  setLink(up: boolean): void {
+    if (this.settling !== null) this.deps.cancel(this.settling);
+    this.settling = null;
+    if (up) {
+      this.settling = this.deps.later(SETTLE_MS, () => {
+        this.settling = null;
+        this.tellRoom();
+      });
+    }
+    const lost = this.state.link === "opening" ? "opening" : "down";
+    this.state = { ...this.state, link: up ? "up" : lost };
+    this.tellRoom();
+  }
+
+  private tellRoom(): void {
+    const answered = this.state.link === "up" && this.settling === null;
+    this.set({ alone: answered && this.people.length === 0 });
   }
 
   /** The chat came on screen, or left it. On screen, nothing is unread. */
@@ -137,19 +164,8 @@ export class ChatSession {
   /** The page is going: nothing is left waiting. */
   dispose(): void {
     this.stopPreview();
-  }
-
-  private async keep(fresh: readonly ChatMessage[]): Promise<void> {
-    if (!this.storing || fresh.length === 0) return;
-    try {
-      await this.deps.store.add(this.deps.slug(), fresh);
-    } catch {
-      // The chat goes on; it is just not kept. Said once, not per message.
-      this.storing = false;
-      this.set({
-        notice: "This browser could not keep the chat, so it will be gone when the page closes.",
-      });
-    }
+    if (this.settling !== null) this.deps.cancel(this.settling);
+    this.settling = null;
   }
 
   /** Adds what is new of `incoming`; returns exactly the messages that were new. */
@@ -172,10 +188,9 @@ export class ChatSession {
       this.deps.newId(),
     );
     if (!message) return false;
-    const fresh = this.take([message]);
+    this.take([message]);
     this.deps.onChange(this.state);
     this.deps.send(message);
-    void this.keep(fresh);
     return true;
   }
 
@@ -187,7 +202,6 @@ export class ChatSession {
     if (fresh.length === 0) return;
     if (this.reading) this.set({ unread: 0 });
     else this.set({ unread: this.state.unread + fresh.length, preview: this.previewOf(message) });
-    void this.keep(fresh);
   }
 
   /**
@@ -204,7 +218,6 @@ export class ChatSession {
     const fresh = this.take(messages);
     if (fresh.length === 0) return;
     this.deps.onChange(this.state);
-    void this.keep(fresh);
   }
 
   /**

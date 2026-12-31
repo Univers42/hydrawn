@@ -1,7 +1,5 @@
-import { IDBFactory as FakeIDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_HISTORY, type ChatMessage } from "./chat.ts";
-import { AUTHOR_KEY, chatAuthor, idbChatStore, type ChatStore } from "./chatStore.ts";
+import type { ChatMessage } from "./chat.ts";
 import { ChatSession, type ChatState } from "./session.ts";
 
 const peerMessage = (id: string, at: number, text = `from a peer ${id}`): ChatMessage => ({
@@ -13,8 +11,7 @@ const peerMessage = (id: string, at: number, text = `from a peer ${id}`): ChatMe
   at,
 });
 
-function setup(options: { store?: ChatStore; available?: boolean } = {}) {
-  const store = options.store ?? idbChatStore(new FakeIDBFactory());
+function setup(options: { available?: boolean } = {}) {
   const states: ChatState[] = [];
   const send = vi.fn();
   const sendSync = vi.fn();
@@ -23,8 +20,6 @@ function setup(options: { store?: ChatStore; available?: boolean } = {}) {
   const timers = new Map<number, () => void>();
   let timer = 0;
   const session = new ChatSession({
-    store,
-    slug: () => "board-1",
     author: "me",
     who: () => ({ name: "Ada", color: "#1971c2" }),
     now: () => now,
@@ -41,7 +36,6 @@ function setup(options: { store?: ChatStore; available?: boolean } = {}) {
   if (options.available !== false) session.setAvailable(true);
   return {
     session,
-    store,
     send,
     sendSync,
     states,
@@ -54,14 +48,12 @@ function setup(options: { store?: ChatStore; available?: boolean } = {}) {
     },
     waiting: () => timers.size,
     advance: (ms: number) => void (now += ms),
-    /** Lets the store's writes land. */
-    settle: () => new Promise<void>((done) => setTimeout(done, 20)),
   };
 }
 
 describe("ChatSession", () => {
-  it("sends what she types to the room, shows it at once, and keeps it", async () => {
-    const { session, store, send, last, settle } = setup();
+  it("sends what she types to the room, and shows it at once", () => {
+    const { session, send, last } = setup();
     expect(session.say("  hello  ")).toBe(true);
     expect(send).toHaveBeenCalledWith({
       id: "id-1",
@@ -74,8 +66,6 @@ describe("ChatSession", () => {
     expect(last().messages.map((m) => m.text)).toEqual(["hello"]);
     expect(session.isOwn(last().messages[0]!)).toBe(true);
     expect(last().unread, "her own message is not unread").toBe(0);
-    await settle();
-    expect((await store.list("board-1")).map((m) => m.id)).toEqual(["id-1"]);
   });
 
   it("sends nothing empty, and nothing at all where there is no room to talk in", () => {
@@ -89,15 +79,13 @@ describe("ChatSession", () => {
     expect(alone.session.current.messages).toEqual([]);
   });
 
-  it("hears a peer's message once, counts it unread, and keeps it", async () => {
-    const { session, store, last, settle } = setup();
+  it("hears a peer's message once, and counts it unread", () => {
+    const { session, last } = setup();
     session.hear(peerMessage("p1", 900));
     session.hear(peerMessage("p1", 900));
     expect(last().messages.map((m) => m.id)).toEqual(["p1"]);
     expect(last().unread).toBe(1);
     expect(session.isOwn(last().messages[0]!)).toBe(false);
-    await settle();
-    expect(await store.list("board-1")).toHaveLength(1);
   });
 
   it("counts nothing unread while the chat is on screen, and clears the count when it comes on", () => {
@@ -167,8 +155,8 @@ describe("ChatSession", () => {
     expect(last().messages.map((m) => m.id)).toEqual(["early", "late"]);
   });
 
-  it("takes a history from someone already there, as the past and not as unread", async () => {
-    const { session, store, last, settle } = setup();
+  it("takes a history from someone already there, as the past and not as unread", () => {
+    const { session, last } = setup();
     session.hear(peerMessage("p2", 900));
     session.hearSync([
       peerMessage("p1", 100),
@@ -178,8 +166,6 @@ describe("ChatSession", () => {
     ]);
     expect(last().messages.map((m) => m.id)).toEqual(["p1", "p2", "p3"]);
     expect(last().unread, "only the one that arrived live").toBe(1);
-    await settle();
-    expect(await store.list("board-1")).toHaveLength(3);
 
     session.hearSync("not a list");
     expect(last().messages).toHaveLength(3);
@@ -202,94 +188,53 @@ describe("ChatSession", () => {
     expect((messages as ChatMessage[]).map((m) => m.text)).toEqual(["first", "from a peer p1"]);
   });
 
-  it("opens with what this browser kept, and prunes what is past what it keeps", async () => {
-    const idb = new FakeIDBFactory();
-    const store = idbChatStore(idb);
-    const many = Array.from({ length: MAX_HISTORY + 5 }, (_, i) => peerMessage(`m${i}`, i));
-    await store.add("board-1", many);
-    await store.add("board-2", [peerMessage("other", 1)]);
-
-    const { session, last } = setup({ store });
-    await session.load();
-    expect(last().messages).toHaveLength(MAX_HISTORY);
-    expect(last().messages[0]!.id).toBe("m5");
-    expect(await store.list("board-1")).toHaveLength(MAX_HISTORY);
-    expect(await store.list("board-2"), "another drawing's chat is untouched").toHaveLength(1);
+  it("says she is alone once the room has had time to answer, and not before", () => {
+    const { session, last, ring } = setup();
+    session.setLink(true);
+    expect(last().alone, "nobody has had time to answer").toBe(false);
+    ring();
+    expect(last().alone).toBe(true);
+    session.setPeople([{ id: "user_bea", name: "Bea", color: "#2f9e44" }]);
+    expect(last().alone).toBe(false);
+    session.setPeople([]);
+    expect(last().alone).toBe(true);
   });
 
-  it("goes on talking, and says once that nothing is kept, when the browser is full", async () => {
-    const store: ChatStore = {
-      list: async () => [],
-      add: async () => {
-        throw new DOMException("no room", "QuotaExceededError");
-      },
-      remove: async () => {},
-      removeAll: async () => {},
-    };
-    const { session, send, last, settle } = setup({ store });
-    expect(session.say("one")).toBe(true);
-    await settle();
-    expect(last().notice).toMatch(/could not keep the chat/i);
-
-    expect(session.say("two")).toBe(true);
-    await settle();
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(last().messages.map((m) => m.text)).toEqual(["one", "two"]);
+  it("says the link is down, and not that everyone has left", () => {
+    const { session, last, ring } = setup();
+    session.setLink(true);
+    ring();
+    session.setLink(false);
+    expect(last()).toMatchObject({ link: "down", alone: false });
+    // Back, and the room has its time to answer again.
+    session.setLink(true);
+    expect(last()).toMatchObject({ link: "up", alone: false });
+    ring();
+    expect(last().alone).toBe(true);
   });
 
-  it("works with no database at all: the chat is the page's, and is lost with it", async () => {
-    const { session, last, send } = setup({ store: idbChatStore(undefined) });
-    await session.load();
-    expect(session.say("hello")).toBe(true);
-    expect(send).toHaveBeenCalledOnce();
-    expect(last().messages).toHaveLength(1);
-  });
-});
-
-describe("idbChatStore", () => {
-  it("removes a drawing's whole chat, and no other's", async () => {
-    const store = idbChatStore(new FakeIDBFactory());
-    await store.add("a", [peerMessage("1", 1), peerMessage("2", 2)]);
-    await store.add("b", [peerMessage("3", 3)]);
-    await store.removeAll("a");
-    expect(await store.list("a")).toEqual([]);
-    expect((await store.list("b")).map((m) => m.id)).toEqual(["3"]);
+  it("does not call a link lost that has never been up", () => {
+    const { session } = setup();
+    session.setLink(false);
+    expect(session.current.link).toBe("opening");
   });
 
-  it("gives back a message as it was kept, without the drawing it was filed under", async () => {
-    const store = idbChatStore(new FakeIDBFactory());
-    const said = peerMessage("1", 1, "exactly this");
-    await store.add("a", [said]);
-    expect(await store.list("a")).toEqual([said]);
-  });
-});
-
-describe("chatAuthor", () => {
-  function memory(seed: Record<string, string> = {}) {
-    const map = new Map(Object.entries(seed));
-    return {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => void map.set(key, value),
-      map,
-    };
-  }
-
-  it("is made once and kept, so her messages are still hers after a reload", () => {
-    const storage = memory();
-    const first = chatAuthor(storage, () => "made-1");
-    expect(first).toBe("made-1");
-    expect(storage.map.get(AUTHOR_KEY)).toBe("made-1");
-    expect(chatAuthor(storage, () => "made-2")).toBe("made-1");
+  it("says nothing again when somebody only moves a shape", () => {
+    const { session, states } = setup();
+    session.setPeople([{ id: "user_bea", name: "Bea", color: "#2f9e44" }]);
+    const told = states.length;
+    session.setPeople([{ id: "user_bea", name: "Bea", color: "#2f9e44" }]);
+    expect(states.length).toBe(told);
+    session.setPeople([{ id: "user_bea", name: "Béa", color: "#2f9e44" }]);
+    expect(states.length).toBe(told + 1);
   });
 
-  it("is the page's own where the browser keeps nothing", () => {
-    expect(chatAuthor(null, () => "page-only")).toBe("page-only");
-    const refusing = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {},
-    };
-    expect(chatAuthor(refusing, () => "page-only")).toBe("page-only");
+  it("leaves no timer behind when the page goes", () => {
+    const { session, waiting } = setup();
+    session.setLink(true);
+    session.hear(peerMessage("p1", 900));
+    expect(waiting()).toBe(2);
+    session.dispose();
+    expect(waiting()).toBe(0);
   });
 });

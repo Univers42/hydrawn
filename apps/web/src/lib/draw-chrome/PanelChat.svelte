@@ -116,7 +116,7 @@
   {/if}
 {:else}
   {#if chat.messages.length === 0}
-    <p class="hint">No messages yet. Say hello to the room.</p>
+    <p class="hint">{chat.alone ? CHAT_WORDS.alone : CHAT_WORDS.empty}</p>
   {:else}
     <!--
       A log: what arrives is announced, politely, without the list being read out again.
@@ -166,44 +166,30 @@
   {#if facts.over > 0}
     <p class="too-long" role="status">{CHAT_WORDS.tooLong(facts.over)}</p>
   {/if}
-  <p class="hint small">
-    Sealed for the people in this room. Kept in each browser, not on a server.
-  </p>
+  <p class="status" role="status">{CHAT_WORDS.link[chat.link]}</p>
+  <p class="hint small">{CHAT_WORDS.keptNowhere}</p>
   {#if onPin}
     <button type="button" class="pin" onclick={onPin}>Pin the chat to the board</button>
   {/if}
 {/if}
 
-<p class="notice" role="status" aria-live="polite" hidden={!chat.notice}>{chat.notice ?? ""}</p>
-
 <style>
   .hint,
-  .notice {
-    margin: 0 0 8px;
-    font-size: 11px;
-    line-height: 1.4;
-    color: var(--muted);
-  }
-
   .hint.small {
     margin: 6px 0 0;
     font-size: 10px;
   }
 
-  .too-long {
+  .too-long,
+  .status:not(:empty) {
     margin: 6px 0 0;
     font-size: 11px;
     line-height: 1.4;
     color: var(--danger);
   }
 
-  .notice {
-    margin-top: 8px;
-    padding: 6px 8px;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--fg-strong);
+  .status:empty {
+    margin: 0;
   }
 
   .share,

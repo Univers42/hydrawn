@@ -6,7 +6,7 @@
   import { forgetLastDrawing } from "$lib/boards/lastDrawing.ts";
   import { boards as store } from "$lib/store/index.ts";
   import { recordingStore } from "$lib/recording/boardRecording.ts";
-  import { chatStore } from "$lib/chat/boardChat.ts";
+  import { forgetEarlierChats } from "$lib/chat/boardChat.ts";
   import { takeStore } from "$lib/sound/boardVoice.ts";
   import { cardPicture } from "./cardPicture.ts";
   import ReloadOffer from "$lib/draw-chrome/ReloadOffer.svelte";
@@ -79,9 +79,8 @@
       await recordingStore()
         .removeAll(slug)
         .catch(() => {});
-      await chatStore()
-        .removeAll(slug)
-        .catch(() => {});
+      // What an earlier version kept of a chat goes too, this drawing's and any other's.
+      await forgetEarlierChats();
       // And the spare copies of its scenes' voices (`sound/takeStore.ts`).
       await takeStore()
         .removeAll(slug)

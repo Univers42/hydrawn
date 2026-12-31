@@ -1,49 +1,25 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { activeTool, openBoard, relay, sceneElements } from "./board.ts";
+import {
+  chatButton,
+  chatLog as log,
+  colleagueOf,
+  everythingStored,
+  inspector,
+  openChat,
+  say,
+} from "./chatRoom.ts";
 
 /**
  * The room's chat (`PanelChat.svelte`, `chat/session.ts`): the people on one board talk in
  * the panel's board tab. A message is one sealed frame on the live link the board already
- * has, and the history is what each browser heard and kept — there is no server that
- * keeps a chat.
+ * has, and nothing keeps it: not a server, not a browser. Someone who comes, or reloads, is
+ * told what was said by the people still there.
  *
  * Every page shares a room through a relay standing in for the live route, which sees only
  * what a real one sees: the frames as they are sent.
  */
-
-const inspector = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
-const log = (page: Page) => inspector(page).getByRole("log", { name: "Chat messages" });
-const boardButton = (page: Page) => page.getByRole("button", { name: /^Board panel/ });
-
-async function openChat(page: Page): Promise<void> {
-  await boardButton(page).click();
-  await expect(inspector(page).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
-}
-
-async function say(page: Page, text: string): Promise<void> {
-  const box = inspector(page).getByLabel("Write a message");
-  await box.fill(text);
-  await box.press("Enter");
-  await expect(box, "the box is cleared once it is sent").toHaveValue("");
-}
-
-/** Another person on the same board, in a browser of their own. */
-async function colleagueOf(page: Page, browser: Browser, live: ReturnType<typeof relay>) {
-  const hash = new URL(page.url()).hash;
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const other = await context.newPage();
-  const thrown: string[] = [];
-  other.on("pageerror", (error) => thrown.push(error.message));
-  await openBoard(other, "e2e", { live: live.join, hash });
-  return {
-    page: other,
-    close: async () => {
-      expect(thrown, "the colleague's page threw").toEqual([]);
-      await context.close();
-    },
-  };
-}
 
 test("two people talk: each sees the other's words, and unread ones are counted", async ({
   page,
@@ -60,21 +36,21 @@ test("two people talk: each sees the other's words, and unread ones are counted"
   await expect(log(page).getByRole("listitem")).toContainText("You");
 
   // The colleague's panel is closed: the top bar says there is something to read.
-  await expect(boardButton(colleague.page)).toHaveAccessibleName(/1 unread message/);
+  await expect(chatButton(colleague.page)).toHaveAccessibleName("Chat, 1 unread message");
   await openChat(colleague.page);
   await expect(log(colleague.page).getByRole("listitem")).toContainText(
     "Shall we start with the title?",
   );
   await expect(log(colleague.page).getByRole("listitem")).not.toContainText("You");
-  await expect(boardButton(colleague.page), "read, now that it is on screen").toHaveAccessibleName(
-    "Board panel",
+  await expect(chatButton(colleague.page), "read, now that it is on screen").toHaveAccessibleName(
+    "Chat",
   );
 
   await say(colleague.page, "Yes — I'll draw it.");
   await expect(log(page).getByRole("listitem")).toHaveCount(2);
   await expect(log(page).getByRole("listitem").nth(1)).toContainText("Yes — I'll draw it.");
-  await expect(boardButton(page), "her panel is open: nothing is unread").toHaveAccessibleName(
-    "Board panel",
+  await expect(chatButton(page), "her panel is open: nothing is unread").toHaveAccessibleName(
+    "Chat",
   );
 
   // The relay carried both, and could read neither.
@@ -86,7 +62,7 @@ test("two people talk: each sees the other's words, and unread ones are counted"
   await colleague.close();
 });
 
-test("someone who joins later is told what was said, and a reload keeps it", async ({
+test("who comes later, or reloads, is told what was said by those there; alone, nobody is", async ({
   page,
   browser,
 }) => {
@@ -101,13 +77,45 @@ test("someone who joins later is told what was said, and a reload keeps it", asy
   await expect(log(late.page).getByRole("listitem")).toHaveCount(2);
   await expect(log(late.page).getByRole("listitem").nth(0)).toContainText("the logo goes top left");
   await expect(log(late.page).getByRole("listitem").nth(1)).toContainText("three scenes");
-  await late.close();
 
-  // Kept in this browser: the host's own history is there after a reload, still hers.
+  // Reloaded with someone there: it comes back from them, and hers is still hers.
   await page.reload();
   await openChat(page);
   await expect(log(page).getByRole("listitem")).toHaveCount(2);
   await expect(log(page).getByRole("listitem").nth(0)).toContainText("You");
+  await late.close();
+
+  // Reloaded alone: there is nobody to say it, and nothing here that kept it.
+  await expect(
+    inspector(page).getByText("You are the only one here", { exact: false }),
+  ).toBeVisible();
+  expect(await everythingStored(page)).not.toMatch(/logo goes|three scenes/);
+  await page.reload();
+  await openChat(page);
+  await expect(log(page)).toHaveCount(0);
+});
+
+test("what an earlier version kept of a chat is deleted when a board opens", async ({ page }) => {
+  await openBoard(page, "e2e", { live: relay().join });
+  await page.evaluate(async () => {
+    localStorage.setItem("drawnosaurus:chatAuthor", "an-older-id");
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("hydrawn-chat", 1);
+      request.onupgradeneeded = () => {
+        const rows = request.result.createObjectStore("messages", { keyPath: ["slug", "id"] });
+        rows.createIndex("slug", "slug");
+        rows.put({ slug: "another", id: "1", text: "said last week" });
+      };
+      request.onsuccess = () => {
+        request.result.close();
+        resolve();
+      };
+      request.onerror = () => reject(request.error);
+    });
+  });
+  expect(await everythingStored(page)).toContain("said last week");
+  await page.reload();
+  await expect.poll(() => everythingStored(page)).not.toMatch(/hydrawn-chat|an-older-id/);
 });
 
 test("Shift+Enter is a new line, and an empty message is not sent", async ({ page }) => {
@@ -173,7 +181,7 @@ test("the chat is pinned on the board as a box, and everyone in the room has it"
     "Answered from the board.",
   );
   // On screen in the box, so read: nothing is unread on either side.
-  await expect(boardButton(colleague.page)).toHaveAccessibleName("Board panel");
+  await expect(chatButton(colleague.page)).toHaveAccessibleName("Chat");
 
   await colleague.close();
 });

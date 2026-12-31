@@ -205,6 +205,7 @@
   import {
     EVERYONE,
     RealtimeChannel,
+    peopleOf,
     type ConnectionStatus,
     type Peer,
     type PeerCursor,
@@ -269,7 +270,7 @@
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
-  import { browserChatSession } from "../chat/boardChat.ts";
+  import { browserChatSession, forgetEarlierChats } from "../chat/boardChat.ts";
   import { chatPress, showsPreview } from "../chat/chatButton.ts";
   import {
     ScenePlayer,
@@ -4414,7 +4415,6 @@
     void recordingSession.load();
     void readLayout();
     chatSession = browserChatSession({
-      slug: () => slug,
       who: () => {
         const mine = realtime?.profile ?? ownProfile;
         return { name: mine?.name ?? "", color: mine?.color ?? "" };
@@ -4424,7 +4424,7 @@
       onChange: (state) => (chat = state),
     });
     chat = chatSession.current;
-    void chatSession.load();
+    void forgetEarlierChats();
     filmDownload = new FilmDownload({
       can: filmCan,
       ready: readyToFilm,
@@ -4651,6 +4651,7 @@
     });
     unsubPeerState = realtime.onPeerState((list) => {
       peerStates = list;
+      chatSession?.setPeople(peopleOf(list));
       syncPeers();
       syncPresence(list);
     });
@@ -4685,6 +4686,7 @@
       }
       if (next === "connected") liveHistory.everConnected = true;
       liveStatus = next;
+      chatSession?.setLink(next === "connected");
       if (next === "connected") {
         // Ours first — what was drawn offline — then theirs, from the server.
         flushLive();

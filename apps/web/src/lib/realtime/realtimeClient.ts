@@ -47,6 +47,15 @@ function isGuest(id: string): boolean {
   return id.includes(GUEST_MARK);
 }
 
+/** The people among `peers`: a guest — somebody's own AI — is a cursor, and nobody to talk to. */
+export function peopleOf<P extends { clientId: string; name: string; color: string }>(
+  peers: readonly P[],
+): { id: string; name: string; color: string }[] {
+  return peers
+    .filter(({ clientId }) => !isGuest(clientId))
+    .map(({ clientId: id, name, color }) => ({ id, name, color }));
+}
+
 export interface PeerCursor {
   clientId: string;
   name: string;

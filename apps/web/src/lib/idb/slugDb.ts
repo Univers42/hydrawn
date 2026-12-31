@@ -2,7 +2,7 @@
  * A small IndexedDB store of rows that belong to a drawing: keyed by `[slug, id]`, with
  * every row of one drawing reachable by its slug.
  *
- * It is what a board keeps in this browser **beside** its drawing — recordings, chat —
+ * It is what a board keeps in this browser **beside** its drawing — recordings, voices —
  * each in a database of its own rather than in the drawings' (`autosave/draftDb.ts`).
  * Those rows are never synced through the store, never merged, and losing every one of
  * them must not be able to cost a drawing; and a database of their own needs no upgrade of

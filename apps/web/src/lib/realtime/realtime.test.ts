@@ -12,7 +12,13 @@ import {
   subscribeFrame,
 } from "./realtimeProtocol.ts";
 import { PROFILE_COLORS } from "./collabProfile.ts";
-import { EVERYONE, RealtimeChannel, getCollaboratorProfile, guestId } from "./realtimeClient.ts";
+import {
+  EVERYONE,
+  RealtimeChannel,
+  getCollaboratorProfile,
+  guestId,
+  peopleOf,
+} from "./realtimeClient.ts";
 import { answersJoin } from "./roomPacing.ts";
 import { generateRoomKeyBytes, importRoomKey, isSealedEnvelope } from "./roomCrypto.ts";
 
@@ -1364,5 +1370,13 @@ describe("a guest of ours in the room", () => {
     const queued = (channel as unknown as { pendingOutbound: Record<string, unknown>[] })
       .pendingOutbound;
     expect(queued).toEqual([expect.objectContaining({ type: "cursor", x: 1, y: 2 })]);
+  });
+});
+
+describe("the people of a room", () => {
+  it("are its peers without anybody's guest, and nothing of what else is known of them", () => {
+    const bea = { clientId: "user_bea", name: "Bea", color: "#2f9e44", idle: true };
+    const ai = { clientId: guestId("user_bea", "ai"), name: "AI", color: "#1971c2" };
+    expect(peopleOf([bea, ai])).toEqual([{ id: "user_bea", name: "Bea", color: "#2f9e44" }]);
   });
 });
