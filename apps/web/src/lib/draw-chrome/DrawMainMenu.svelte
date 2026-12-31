@@ -275,6 +275,16 @@
       type="button"
       role="menuitem"
       class="dropdown-menu-item"
+      onclick={() => pick(onOpenTemplates)}
+    >
+      <MainMenuIcon name="diagram" />
+      <span class="dropdown-menu-item__text">Templates…</span>
+    </button>
+
+    <button
+      type="button"
+      role="menuitem"
+      class="dropdown-menu-item"
       onclick={() => pick(saveToDisk)}
     >
       <MainMenuIcon name="disk" />
@@ -324,16 +334,6 @@
         <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
       </button>
     {/if}
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenTemplates)}
-    >
-      <MainMenuIcon name="diagram" />
-      <span class="dropdown-menu-item__text">Templates…</span>
-    </button>
 
     <button
       type="button"

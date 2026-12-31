@@ -72,6 +72,7 @@
     galleryHref={resolve("/gallery")}
     projectHref="https://github.com/Univers42/hydrawn"
     aiGuideHref={asset("/ai-guide.md")}
+    templatePicturesHref={asset("/templates")}
     {gate}
   />
 </div>

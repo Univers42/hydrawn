@@ -335,6 +335,7 @@
   import { chromeVisible } from "./zen.ts";
   import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import { peerAhead } from "../reloadGate.ts";
+  import { addTo } from "../templates/open.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -6093,11 +6094,8 @@
         measureRoom();
         engine.zoomToFitSelectionInViewport();
       }}
-      onInsertTemplate={(json) => {
-        if (!engine) return;
-        const screen = viewportCentre();
-        engine.pasteJson(json, engine.screenToWorld(screen.x, screen.y));
-      }}
+      onInsertTemplate={(file) =>
+        engine !== null && addTo(engine, file, viewportCentre(), measureRoom)}
     />
   {/if}
 </div>

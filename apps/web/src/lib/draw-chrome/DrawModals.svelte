@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import type { DrawElementDto } from "@drawnosaurus/contract";
+  import type { DrawElementDto, OsidrawFile } from "@drawnosaurus/contract";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
   import type { ChosenProfile } from "../realtime/collabProfile.ts";
   import type { MenuElementInfo } from "./menu.ts";
@@ -141,7 +141,8 @@
      *  here, so the palette's command can open it as well as the context menu's row. */
     vectorizeId?: string | null;
     onInsertMermaid: (elements: DrawElementDto[]) => void;
-    onInsertTemplate: (json: string) => void;
+    /** Puts a template into the open drawing; false when the engine did not take it. */
+    onInsertTemplate: (file: OsidrawFile) => boolean;
     onEditEmbedLink: (id: string) => void;
     onCopyStyles: () => void;
     /** Copy as a picture to the clipboard; the engine decides what, this reports how. */
@@ -159,6 +160,8 @@
     onDoneTracing: () => void;
     onPaletteRun: (id: string) => void;
   } = $props();
+
+  let templates = $state<ReturnType<typeof DrawTemplatesModal>>();
 
   /** She closed it, or placed what was in it: the next one opens empty. */
   function closeAi(): void {
@@ -181,7 +184,7 @@
     else if (showExport) showExport = false;
     else if (showMermaid) showMermaid = false;
     else if (showAi) closeAi();
-    else if (showTemplates) showTemplates = false;
+    else if (showTemplates) showTemplates = templates?.back() ?? false;
     else if (showVideo) showVideo = false;
     else if (showShare) showShare = false;
     else if (showAiConnect) showAiConnect = false;
@@ -208,7 +211,11 @@
 {/if}
 
 {#if showTemplates}
-  <DrawTemplatesModal onInsert={onInsertTemplate} onClose={() => (showTemplates = false)} />
+  <DrawTemplatesModal
+    bind:this={templates}
+    onInsert={onInsertTemplate}
+    onClose={() => (showTemplates = false)}
+  />
 {/if}
 
 {#if showVideo && engine}
