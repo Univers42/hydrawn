@@ -124,9 +124,12 @@ describe("how the back is set", () => {
     // Upright, as a phone's video is.
     expect(at(200, 355).detail).toBe("words");
     expect(at(24, 42).detail).toBe("number");
+    // A strip: as wide as a whole card, with no height for one.
+    expect(at(640, 60).detail).toBe("words");
   });
 
   it("is never written too small to read, at any size with any words", () => {
+    expect(SMALLEST_PX).toBeGreaterThanOrEqual(12);
     for (let width = 20; width < 1600; width += 7) {
       for (const letters of [0, 12, 300, 10_000]) {
         const look = at(width, (width * 9) / 16, letters);

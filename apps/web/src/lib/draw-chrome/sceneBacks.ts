@@ -50,7 +50,7 @@ export function allTurned(turned: Turned, ids: readonly string[]): boolean {
  */
 export function turnAll(turned: Turned, ids: readonly string[]): Turned {
   if (!allTurned(turned, ids)) {
-    return { own: turned.own, together: new Set(ids.filter((id) => !turned.own.has(id))) };
+    return { own: turned.own, together: new Set(ids) };
   }
   if (ids.every((id) => turned.own.has(id))) return NONE_TURNED;
   return { own: turned.own, together: new Set() };

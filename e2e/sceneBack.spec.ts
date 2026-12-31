@@ -237,6 +237,24 @@ test.describe("writing on it", () => {
     await expect(back(page, "Intro")).toBeVisible();
   });
 
+  test("Enter on a selected card writes, and an undo with nothing typed is the board's", async ({
+    page,
+  }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    await focusBoard(opened);
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Enter");
+    const field = words(page, "Intro");
+    await expect(field).toBeFocused();
+    await page.keyboard.type(" Why?");
+    await page.keyboard.press("Enter");
+    expect(await noteOf(page, "one")).toBe(`${SAID} Why?`);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(field).toHaveValue(SAID);
+    expect(await noteOf(page, "one")).toBe(SAID);
+  });
+
   test("words left unfinished are kept when the card is turned", async ({ page }) => {
     await openBoard(page, "e2e", { scene: board() });
     await turner(page, "Intro").click();
@@ -406,6 +424,41 @@ test.describe("it stays on its frame", () => {
 });
 
 test.describe("nothing gets lost", () => {
+  test("what was selected in a scene is let go as it is turned: Delete takes nothing unseen", async ({
+    page,
+  }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await focusBoard(opened);
+    await page.evaluate(() => window.__drawEngine!.select(["drawing-one", "drawing-two"]));
+    await turner(page, "Intro").click();
+    expect(await selection(page)).toEqual(["drawing-two"]);
+    await page.keyboard.press("Delete");
+    const left = (await sceneElements(page)).filter((element) => !element.isDeleted);
+    expect(left.map((element) => element.id).sort()).toEqual(["drawing-one", "one", "two"]);
+  });
+
+  test("of two cards over each other, the one on top on the board is on top", async ({ page }) => {
+    // The one on top is played first, and so is first in the page.
+    const under = frame("under", "Under", 600, { pathStep: 2 });
+    const over = frame("over", "Over", 460, { pathStep: 1 });
+    await openBoard(page, "e2e", { scene: [under, over] });
+    expect((await placeOf(page, "over")).step).toBe(1);
+    await turner(page, "Under").click();
+    await turner(page, "Over").click();
+    await expect(back(page, "Over")).toBeVisible();
+    // The cards take no pointer, which is what asks the page for the one on top.
+    await page.addStyleTag({ content: "[data-back] { pointer-events: auto !important; }" });
+    const { left, top, x, y } = await placeOf(page, "under");
+    const onTop = () =>
+      page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x!, y!)?.closest<HTMLElement>("[data-back]")?.dataset.back,
+        [left + x + 40, top + y + 150],
+      );
+    await expect(page.locator(".card[data-way]")).toHaveCount(0);
+    expect(await onTop()).toBe("over");
+  });
+
   test("a very long word is broken and not cut, however small the card", async ({ page }) => {
     const [first, ...rest] = board();
     const note = "Antidisestablishmentarianism-supercalifragilisticexpialidocious!";
@@ -422,16 +475,18 @@ test.describe("nothing gets lost", () => {
   });
 
   test("the wheel moves the board under the words being written", async ({ page }) => {
-    const opened = await openBoard(page, "e2e", { scene: board() });
+    await openBoard(page, "e2e", { scene: board() });
     await turner(page, "Intro").click();
     await pressMiddle(page, "one");
     await expect(words(page, "Intro")).toBeFocused();
     const from = await placeOf(page, "one");
-    await wheelAt(
-      opened,
-      { x: from.x + from.width / 2, y: from.y + from.height / 2 },
-      { x: 30, y: 20 },
-    );
+    // Moved, the mouse is over the field: it is the field that hears the wheel.
+    const middle = { x: from.left + from.x + 160, y: from.top + from.y + 100 };
+    await page.mouse.move(middle.x + 3, middle.y + 3);
+    await expect
+      .poll(() => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, middle))
+      .toBe("TEXTAREA");
+    await page.mouse.wheel(30, 20);
     await expect.poll(async () => (await placeOf(page, "one")).x - from.x).toBeLessThan(-10);
     await expect.poll(() => astray(page, "one")).toBeLessThan(1);
     await expect(words(page, "Intro")).toBeFocused();
