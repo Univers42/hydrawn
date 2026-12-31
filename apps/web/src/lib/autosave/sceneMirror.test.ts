@@ -11,6 +11,15 @@ const el = (id: string, v = 1, isDeleted = false): Element => ({ id, v, isDelete
 const ids = (mirror: SceneMirror<Element>) => mirror.elements.map((e) => e.id);
 
 describe("SceneMirror", () => {
+  it("says whether a whole scene moved what was there, and not only added or took away", () => {
+    const mirror = new SceneMirror<Element>();
+    mirror.replace([el("a"), el("b"), el("c")]);
+
+    expect(mirror.replace([el("a", 2), el("n"), el("c")]).moved).toBe(false);
+    expect(mirror.replace([el("n"), el("a"), el("c")]).moved).toBe(true);
+    expect(mirror.replace([el("n"), el("a"), el("c")]).moved).toBe(false);
+  });
+
   it("updates an element where it stands and puts a new one on top", () => {
     const mirror = new SceneMirror<Element>();
     mirror.replace([el("a"), el("b"), el("c")]);

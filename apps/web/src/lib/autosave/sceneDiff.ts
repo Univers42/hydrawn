@@ -17,11 +17,18 @@
  *  3. Z-order is array position, and `reorder_elements` moves elements without
  *     touching stamps, so a reorder is invisible to a stamp diff. We TRY to predict
  *     the order the server will arrive at and send an explicit one on a mismatch,
- *     which is what stops a wrong prediction from persisting — the prediction is
- *     wrong for a resurrected id (see `predictOrder`).
+ *     which is what stops a wrong prediction from persisting. A resurrected id is also
+ *     looked for in its tombstone's slot (`landsElsewhere`), and where the server's order is
+ *     not known — a peer's part, a write never answered — a full comparison sends the order
+ *     once this side has moved something itself.
  */
 
-import { withoutBlobs, type ScenePatch, type StampedElement } from "@drawnosaurus/contract";
+import {
+  applyOrder,
+  withoutBlobs,
+  type ScenePatch,
+  type StampedElement,
+} from "@drawnosaurus/contract";
 
 // Defined in the contract, beside `BoardStore` whose signatures carry them; re-exported for
 // the modules that diff scenes.
@@ -53,12 +60,12 @@ function predictOrder<T extends StampedElement>(
   // holds as a tombstone is named by a patch: this client's own undo, or a peer's undo
   // of a delete from before this client loaded. The server keeps tombstones in its
   // array forever (`reconcile.ts:64-67`), so such an id comes back in its ORIGINAL slot
-  // and this puts it on top. Nothing is corrupted today — `diffAll` compares the
-  // prediction against the live scene, sees the mismatch, and sends an explicit order,
-  // which is a coincidence rather than a guard — so the cost is a full-order PATCH on
-  // every undo of a delete. `sceneDiff.merges.test.ts` pins both halves: the primitive
-  // red, the production path green. Upgrade path: do not predict for an id `known`
-  // holds as a tombstone, or for one this client's live-only order cannot vouch for.
+  // and this puts it on top. `diffAll` does not rest on it alone for such an id: it looks
+  // where the tombstone stands as well (`landsElsewhere`), and sends the order when either
+  // is not the live stack. The cost is a full-order PATCH on every undo of a delete, but
+  // for a shape that was on top.
+  // `sceneDiff.merges.test.ts` pins both halves: the primitive red, the production path
+  // green.
   const present = new Set(order);
   const appended = patch
     .filter((element) => !element.isDeleted && !present.has(element.id))
@@ -88,6 +95,12 @@ export class SceneDiffTracker<T extends StampedElement> {
   /** Last acknowledged LIVE id sequence — the server's z-order as we understand it. */
   private order: string[] = [];
   /**
+   * Every id a store holds, tombstones included, in the order it holds them: a set keeps the
+   * place of an id added again and puts a new one last, as the merge does. What a peer drew has
+   * its place from when it was heard of. Not kept for a room.
+   */
+  private slots = new Set<string>();
+  /**
    * The ids changed since the last acknowledged diff, each with the note it came in, or
    * `null` when something happened that only comparing everything can see.
    *
@@ -101,14 +114,48 @@ export class SceneDiffTracker<T extends StampedElement> {
   /** Counts notes, so an acknowledgement can tell which ones its diff covered. */
   private notes = 0;
   /** The patch last returned by `diff`, and the note it was built at. */
-  private lastDiff: { patch: ScenePatch<T>; at: number; full: boolean } | null = null;
+  private lastDiff: {
+    patch: ScenePatch<T>;
+    at: number;
+    full: boolean;
+    doubts: number;
+  } | null = null;
+  /**
+   * How many times the other side's stack may have changed unseen, and how many of those an
+   * order of ours was written over. While they differ, what it holds cannot be predicted from
+   * `order`. That is a reason to say our order when there is one to say, and not to say one:
+   * see `restacked`.
+   */
+  private doubts = 0;
+  private settledDoubts = 0;
+  /**
+   * The last note in which this side may have moved the stack itself, until a diff that covered
+   * it is acknowledged; 0 when there is none. In doubt, a full comparison sends the order for
+   * this alone: without it our stack is only what we last heard, and writing it down would undo
+   * a restack of theirs we never did.
+   */
+  private restacked = 0;
+  /** Whether the other side is a live room, and not a store. */
+  private readonly room: boolean;
+
+  /**
+   * A `room` is sent no order for a shape brought back. That order corrects the slot a store
+   * keeps for a tombstone, and in the room it does harm: with some 1,800 ids no frame carries
+   * it, the relay drops the frame unanswered, and the shape is lost with it.
+   */
+  constructor({ room = false }: { room?: boolean } = {}) {
+    this.room = room;
+  }
 
   /** Adopt the server's truth: initial load, or a reload after a conflict. */
   reset(elements: readonly T[]): void {
     this.known = new Map(elements.map((element) => [element.id, element]));
     this.order = elements.filter((element) => !element.isDeleted).map((element) => element.id);
+    this.slots = new Set(this.known.keys());
     this.touched = new Map();
     this.lastDiff = null;
+    this.settledDoubts = this.doubts;
+    this.restacked = 0;
   }
 
   /**
@@ -123,10 +170,55 @@ export class SceneDiffTracker<T extends StampedElement> {
     for (const id of ids) this.touched.set(id, this.notes);
   }
 
-  /** Something changed that only a full comparison can find. */
-  noteEverything(): void {
+  /**
+   * Something changed that only a full comparison can find. `moved`: whether this side may have
+   * moved the stack, which an undo of a colour did not, nor a scene somebody else sent.
+   */
+  noteEverything(moved = true): void {
     this.notes += 1;
     this.touched = null;
+    if (moved) this.restacked = this.notes;
+  }
+
+  /**
+   * Somebody else changed these ids, or moved the stack (`null`), and writes that themselves.
+   * Nothing to send for it. But an order they moved is no longer the one this side last knew,
+   * and an id new to this side may already have its place on the other: the merge would refuse
+   * the element as one it has, and leave it there. So the order goes out once this side has moved
+   * something, though it is the one last known.
+   */
+  noteTheirs(ids: Iterable<string> | null): void {
+    const drawn = ids && [...ids];
+    if (drawn === null || drawn.some((id) => this.isNew(id))) this.doubts += 1;
+    for (const id of drawn ?? []) this.slots.add(id);
+  }
+
+  /**
+   * Whether `changed` brings something back that a store would put elsewhere than `actual`. It
+   * lands where its tombstone stands, which `predictOrder` does not know: it says on top, and a
+   * shape since sent to the front is there. Only then: an order sent for every shape brought
+   * back would go over a restack of a peer's that this side never heard of.
+   */
+  private landsElsewhere(changed: readonly T[], actual: readonly string[]): boolean {
+    if (this.room) return false;
+    // Nothing brought back is nearly every comparison, and then this is not worth its cost.
+    if (!changed.some(({ id }) => this.known.get(id)?.isDeleted)) return false;
+    const live = new Set(actual);
+    const held = new Set([...this.slots, ...changed.map((element) => element.id)]);
+    return !sameSequence(
+      [...held].filter((id) => live.has(id)),
+      actual,
+    );
+  }
+
+  /** Whether `patch` gives something its place in the stack. */
+  private places(patch: ScenePatch<T>): boolean {
+    return patch.order !== undefined || patch.elements.some(({ id }) => this.isNew(id));
+  }
+
+  /** Whether the other side is not known to hold `id`. As a tombstone it has its slot there. */
+  private isNew(id: string): boolean {
+    return !this.known.has(id);
   }
 
   /**
@@ -141,11 +233,20 @@ export class SceneDiffTracker<T extends StampedElement> {
     nonce: () => number,
     lookup?: (id: string) => T | undefined,
   ): ScenePatch<T> | null {
+    // The last patch was never acknowledged. It may have landed all the same, its answer lost.
+    if (this.lastDiff && this.places(this.lastDiff.patch)) this.doubts += 1;
     const patch =
       this.touched !== null && lookup
         ? this.diffTouched(this.touched, lookup, now, nonce)
         : this.diffAll(current, now, nonce);
-    this.lastDiff = patch ? { patch, at: this.notes, full: this.touched === null } : null;
+    this.lastDiff = patch
+      ? {
+          patch,
+          at: this.notes,
+          full: this.touched === null,
+          doubts: this.doubts,
+        }
+      : null;
     if (!patch) this.settle(this.notes, this.touched === null);
     return patch;
   }
@@ -216,7 +317,10 @@ export class SceneDiffTracker<T extends StampedElement> {
 
     const predicted = predictOrder(this.order, changed);
     const actual = live.map((element) => element.id);
-    const reordered = !sameSequence(predicted, actual);
+    const reordered =
+      this.landsElsewhere(changed, actual) ||
+      (this.restacked > 0 && this.doubts !== this.settledDoubts) ||
+      !sameSequence(predicted, actual);
 
     if (changed.length === 0 && !reordered) return null;
 
@@ -231,16 +335,30 @@ export class SceneDiffTracker<T extends StampedElement> {
     const nextOrder = patch.order ?? predictOrder(this.order, patch.elements);
     for (const element of patch.elements) this.known.set(element.id, element);
     this.order = nextOrder;
+    if (!this.room) this.place(patch);
     // What the last diff looked at is now settled — unless it has been noted again since.
     // A patch that did not come from a diff (a peer's, adopted) settles nothing.
     if (this.lastDiff?.patch === patch) {
       this.settle(this.lastDiff.at, this.lastDiff.full);
+      if (patch.order) this.settledDoubts = this.lastDiff.doubts;
       this.lastDiff = null;
     }
   }
 
+  /** Puts `patch` in `slots` as the store does: what it has keeps its place, then the order. */
+  private place({ elements, order }: ScenePatch<T>): void {
+    for (const { id } of elements) this.slots.add(id);
+    if (!order) return;
+    const held = applyOrder(
+      [...this.slots].map((id) => ({ id })),
+      order,
+    );
+    this.slots = new Set(held.map(({ id }) => id));
+  }
+
   /** Forgets the notes up to `at`, which a diff covered and the server now has. */
   private settle(at: number, full: boolean): void {
+    if (this.restacked <= at) this.restacked = 0;
     if (this.touched === null) {
       // Back to notes only if nothing needing a full comparison came in since.
       if (full && at === this.notes) this.touched = new Map();

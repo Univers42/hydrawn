@@ -43,23 +43,30 @@ export class SceneMirror<T extends MirroredElement> {
   /**
    * Takes a whole scene — a load, an undo, a reorder — and returns what it changed: the
    * elements that are new or differ by `same`, and the ids that are gone. `same` is
-   * identity by default; a scene parsed afresh needs it to compare stamps instead.
+   * identity by default; a scene parsed afresh needs it to compare stamps instead. `moved` says
+   * whether two elements that were there before and still are have changed places.
    */
   replace(
     elements: readonly T[],
     same: (before: T, after: T) => boolean = (before, after) => before === after,
-  ): { changed: T[]; removed: string[] } {
+  ): { changed: T[]; removed: string[]; moved: boolean } {
     const before = this.index;
     const previous = this.list;
     this.list = elements.filter((element) => !element.isDeleted);
     this.reindex();
+    let moved = false;
+    let last = -1;
     const changed = this.list.filter((element) => {
       const at = before.get(element.id);
+      if (at !== undefined) {
+        if (at < last) moved = true;
+        last = at;
+      }
       const was = at === undefined ? undefined : previous[at];
       return was === undefined || !same(was, element);
     });
     const removed = previous.map((element) => element.id).filter((id) => !this.index.has(id));
-    return { changed, removed };
+    return { changed, removed, moved };
   }
 
   /**

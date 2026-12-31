@@ -97,10 +97,14 @@ export class OnlineCopy<T extends StampedElement> {
    *
    * Written before the drawing's id reaches the relay: the write stores the drawing's
    * write proof, and whoever watched the relay could otherwise claim it first.
+   *
+   * With its order: tried again after an answer was lost, it is merged into the copy the first
+   * try made, which has these shapes in the order they were in then.
    */
   async writeFirstCopy(): Promise<void> {
     const scene = [...this.readScene()];
-    await this.copy.save({ elements: scene }, { first: true });
+    const order = scene.map(({ id }) => id);
+    await this.copy.save({ elements: scene, order }, { first: true });
     // The copy holds the scene now, so the saver must not send it again.
     this.resetKnown(scene);
   }
@@ -117,12 +121,17 @@ export class OnlineCopy<T extends StampedElement> {
    *
    * The whole scene goes then, and it holds what peers sent as well: a full comparison
    * cannot tell the two apart, and the copy merges by element anyway, so the newer stamp
-   * of each wins and nothing is lost.
+   * of each wins and nothing is lost. `moved`: whether she may have moved the stack.
    */
-  noteEverything(): void {
+  noteEverything(moved: boolean): void {
     this.copy.leaving = false;
-    this.saver.tracker.noteEverything();
+    this.saver.tracker.noteEverything(moved);
     this.saver.notify();
+  }
+
+  /** A peer changed these, or moved the stack (`null`): theirs to write, and its place theirs. */
+  noteTheirs(ids: Iterable<string> | null): void {
+    this.saver.tracker.noteTheirs(ids);
   }
 
   /** The pending edits, written at once: a peer joined, and the copy must have them. */
