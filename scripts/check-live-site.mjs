@@ -13,6 +13,7 @@
 // What this is not: a gate. The release is live when it runs, and a failure takes nothing
 // back. It looks from one place, some seconds after the deploy, at one page.
 import { createRequire } from "node:module";
+import { refusedFile, watchLeaving } from "./webkit-refusal.mjs";
 
 const { chromium, firefox, webkit } = createRequire(import.meta.url)("@playwright/test");
 const url = (process.argv[2] ?? "https://hydrawn-app.pages.dev").replace(/\/$/, "");
@@ -81,7 +82,12 @@ for (const [name, browser] of Object.entries({ chromium, firefox, webkit })) {
           thrown.length = 0;
         }
       });
-      page.on("pageerror", (error) => thrown.push(error.message.split("\n")[0]));
+      const leaving = watchLeaving(page);
+      page.on("pageerror", (error) => {
+        // A file asked for by the page before, on its way out: WebKit's line, and no error.
+        if (leaving() && refusedFile(error, url) !== null) return;
+        thrown.push(error.message.split("\n")[0]);
+      });
       const words = await opened(page);
       const saw = await page.evaluate((key) => sessionStorage.getItem(key), SAW).catch(() => null);
       await context.close();
