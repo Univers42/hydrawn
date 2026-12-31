@@ -37,8 +37,11 @@ unfolded section rolled below the others is not being read, nor is one in a tab 
 The panel rolls to the box when the chat is opened, when another conversation is, and when she
 writes, and then stays with it as messages come (`PanelChat.svelte` › `follow`,
 `draw-chrome/keepInView.ts`) — unless she rolls away from it: then nothing moves under her, and
-what comes is counted as unread. It is not left to the browser's `focus()`: WebKit's leaves the
-box half under the panel's edge, where nothing would ever count as read.
+what comes is counted as unread. The sections above can push the box out too, for the library's
+tiles are read after the panel has opened: it stays with that as well, for as long as the last
+thing she pressed or went to in the panel is of the chat. A section she unfolds herself is what
+she looks at, and the chat leaves it there. None of it is left to the browser's `focus()`:
+WebKit's leaves the box half under the panel's edge, where nothing would ever count as read.
 
 ## The conversations
 

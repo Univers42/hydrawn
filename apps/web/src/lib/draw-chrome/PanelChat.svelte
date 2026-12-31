@@ -7,7 +7,7 @@
   import type { ChatState } from "../chat/session.ts";
   import type { NoticeSwitch } from "../chat/away.ts";
   import { SMALL_ROOM } from "../realtime/roomPacing.ts";
-  import { rollDownTo } from "./keepInView.ts";
+  import { rollDownTo, scrollerOf } from "./keepInView.ts";
   import ChatPrivacy from "./ChatPrivacy.svelte";
   import ChatReceipt from "./ChatReceipt.svelte";
   import ChatSwitches from "./ChatSwitches.svelte";
@@ -83,6 +83,12 @@
 
   /** The box is in sight, or has just been brought there: what grows above it rolls with it. */
   let following = false;
+  /** The last thing she pressed or went to in the panel is of the chat, and of no other section. */
+  let atChat = false;
+  /** What the chat is rolled in: the panel, or its box on the board. */
+  let panel: Element | null = null;
+  /** How far down that was, last it was looked at. */
+  let rolled = 0;
   /**
    * She came to the box, or wrote in it: it is rolled into sight, and kept there from then
    * on. Not left to the browser's own `focus()`: WebKit's rolls only as far as the caret,
@@ -91,6 +97,7 @@
   function follow(): void {
     following = true;
     if (foot) rollDownTo(foot);
+    rolled = panel?.scrollTop ?? 0;
   }
 
   /**
@@ -117,12 +124,40 @@
     const growth = new ResizeObserver(() => {
       if (following) follow();
     });
-    for (let at = composer.parentElement, up = 0; at && up < 2; at = at.parentElement, up += 1)
-      growth.observe(at);
+    const section = composer.parentElement?.parentElement ?? null;
+    for (const part of [composer.parentElement, section]) if (part) growth.observe(part);
+    // The sections above push it out as well: the library's tiles are read after the panel has
+    // opened. Only while she is at the chat, for one she unfolds herself is what she looks at.
+    const above = new ResizeObserver(() => {
+      if (following && atChat) follow();
+    });
+    panel = scrollerOf(composer);
+    rolled = panel?.scrollTop ?? 0;
+    for (let at = section?.parentElement; at && at !== panel; at = at.parentElement)
+      if (panel?.contains(at)) above.observe(at);
+    const went = (event: Event): void => {
+      atChat = section?.contains(event.target as Node) ?? false;
+    };
+    panel?.addEventListener("pointerdown", went);
+    panel?.addEventListener("focusin", went);
+    // Rolled up until the box is gone, she has left it — known now, and not a frame later from
+    // the observer: tiles that came in between would roll her back down.
+    const onRoll = (): void => {
+      if (!panel || !composer) return;
+      const { top, bottom } = composer.getBoundingClientRect();
+      const gone = (top + bottom) / 2 > panel.getBoundingClientRect().bottom;
+      if (panel.scrollTop < rolled && gone) following = false;
+      rolled = panel.scrollTop;
+    };
+    panel?.addEventListener("scroll", onRoll);
     document.addEventListener("visibilitychange", look);
     return () => {
       observer.disconnect();
       growth.disconnect();
+      above.disconnect();
+      panel?.removeEventListener("pointerdown", went);
+      panel?.removeEventListener("focusin", went);
+      panel?.removeEventListener("scroll", onRoll);
       document.removeEventListener("visibilitychange", look);
       onScreen = false;
     };

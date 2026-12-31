@@ -2,7 +2,7 @@
 const CLEARANCE_PX = 12;
 
 /** What `element` is scrolled in, if anything. */
-function scrollerOf(element: Element): Element | null {
+export function scrollerOf(element: Element): Element | null {
   for (let at = element.parentElement; at; at = at.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   }

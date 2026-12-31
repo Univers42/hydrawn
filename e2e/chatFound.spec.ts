@@ -11,6 +11,7 @@ import {
   openChat,
   say,
 } from "./chatRoom.ts";
+import { fillLibrary, openLibrary, tiles } from "./library.ts";
 
 /**
  * The room's chat is found at a glance (`docs/reference/chat.md` › "Where it is"): a button
@@ -279,5 +280,71 @@ for (const how of ["button", "word of the message"] as const) {
     await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
     await expect(chatButton(hers)).toHaveAccessibleName("Chat");
     await close();
+  });
+}
+
+// The library is drawn above the chat, and read from the browser after the panel has opened.
+for (const [name, size, count] of [
+  ["a desktop", { width: 1280, height: 800 }, 60],
+  ["a phone", { width: 390, height: 844 }, 24],
+] as const) {
+  test(`on ${name} a library of ${count} read above the chat leaves its box in sight`, async ({
+    page,
+    browser,
+  }) => {
+    const live = relay();
+    await page.setViewportSize(size);
+    await openBoard(page, "e2e", { live: live.join });
+    await openLibrary(page);
+    await fillLibrary(page, count);
+    // A new page has read nothing of it yet.
+    await page.reload();
+    await openChat(page);
+    await expect(tiles(page)).toHaveCount(count);
+    await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+
+    const bea = await colleagueOf(page, browser, live);
+    await openChat(bea.page);
+    await say(bea.page, "Can you see this?");
+    await expect(chatLog(page)).toContainText("Can you see this?");
+    await expect(chatLog(bea.page).locator(".receipt").last()).toHaveText(/^Seen/);
+    await expect(chatButton(page)).toHaveAccessibleName("Chat");
+    await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+    await bea.close();
+  });
+}
+
+for (const how of ["pointer", "keyboard"] as const) {
+  test(`the library she unfolds by ${how} above the chat is not rolled away from her`, async ({
+    page,
+  }) => {
+    const live = relay();
+    await openBoard(page, "e2e", { live: live.join });
+    await openLibrary(page);
+    await fillLibrary(page, 60);
+    const heading = page.locator('[aria-controls="panel-section-library"]');
+    await heading.click();
+    await page.reload();
+    await openChat(page);
+    await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    const before = (await heading.boundingBox())!.y;
+
+    if (how === "pointer") await heading.click();
+    else {
+      await heading.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(tiles(page)).toHaveCount(60);
+    await expect(chatBox(page)).not.toBeInViewport();
+    await expect(tiles(page).first()).toBeInViewport({ ratio: 1 });
+    expect((await heading.boundingBox())!.y, "it moved under her").toBeCloseTo(before, 0);
+
+    // A press on a heading leaves the keys in the box, where the button shuts the chat.
+    if (how === "pointer") return;
+    // Back in the box, by the button: it is in sight again.
+    await chatButton(page).click();
+    await expect(chatBox(page)).toBeFocused();
+    await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
   });
 }
