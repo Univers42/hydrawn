@@ -5,6 +5,7 @@
   import type { Look } from "../templates/find.ts";
   import { TEMPLATES, type Template } from "../templates/index.ts";
   import { openAsNew } from "../templates/open.ts";
+  import { openWhole } from "../templates/whole.ts";
   import { tabStaysIn, takeFocus } from "./focusHandback.ts";
   import TemplateGallery from "./TemplateGallery.svelte";
   import { TEMPLATE_WORDS as words } from "./templateWords.ts";
@@ -43,12 +44,16 @@
     return true;
   }
 
-  async function openNew(template: Template): Promise<string | void> {
+  async function openNew(template: Template, stands: () => boolean): Promise<string | void> {
     const { openBoard } = host;
     if (!openBoard) return;
     const made = await openAsNew(host.store, template);
+    // She has gone back or shut the window while it was being made: it is among her drawings,
+    // and she is not taken away from this one.
+    if (!stands()) return;
     if (made === null) return onInsert(await template.load()) ? words.addedInstead : words.notAdded;
     onClose();
+    openWhole(made.slug);
     await openBoard(made.slug);
   }
 
@@ -155,12 +160,12 @@
     .modal-card,
     .modal-card.large {
       width: 100%;
+      /* The least as well: a dialog on a phone has a most (`draw-chrome.css`), and gives way. */
       height: 100%;
       min-height: 100%;
       padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
         max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       border: none;
-      /* The least as well: a dialog on a phone has a most (`draw-chrome.css`), and gives way. */
       border-radius: 0;
     }
 

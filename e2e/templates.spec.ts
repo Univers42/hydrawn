@@ -186,6 +186,72 @@ test("opened as a new drawing, it is named, filled and gone to, once", async ({ 
   await expect.poll(async () => ids(await sceneElements(page))).toEqual(file);
 });
 
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+] as const) {
+  test.describe(`a new drawing on ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("is seen whole, clear of the bars", async ({ page }) => {
+      await openBoard(page, "e2e");
+      await newDrawings(page);
+      await openTemplates(page);
+      await card(page).click();
+      await openNew(page).click();
+      await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+      const { length } = await flowFound();
+      await expect.poll(async () => (await sceneElements(page)).length).toBe(length);
+
+      /** How far it sticks out of the room the bars leave, in pixels, on the worst side. */
+      const out = () =>
+        page.evaluate(() => {
+          const engine = window.__drawEngine!;
+          const { x, y, scale } = engine.camera;
+          const { elements } = JSON.parse(engine.exportJson()) as {
+            elements: { x: number; y: number; width: number; height: number; points?: unknown }[];
+          };
+          const shapes = elements.filter(({ points }) => !points);
+          const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+          const bars = (which: string) =>
+            [...document.querySelectorAll(which)].map((bar) => bar.getBoundingClientRect());
+          const over = bars('[data-viewport-ui="top"]');
+          const under = bars(
+            '[data-viewport-ui="bottom"], [aria-label="Zoom and history controls"]',
+          );
+          const top = Math.max(canvas.top, ...over.map((bar) => bar.bottom));
+          const bottom = Math.min(canvas.bottom, ...under.map((bar) => bar.top));
+          return Math.max(
+            canvas.left - Math.min(...shapes.map((shape) => canvas.left + x + shape.x * scale)),
+            top - Math.min(...shapes.map((shape) => canvas.top + y + shape.y * scale)),
+            Math.max(...shapes.map((shape) => canvas.left + x + (shape.x + shape.width) * scale)) -
+              canvas.right,
+            Math.max(...shapes.map((shape) => canvas.top + y + (shape.y + shape.height) * scale)) -
+              bottom,
+          );
+        });
+      await expect.poll(out).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+test("a press is dropped when she has gone before the drawing was made", async ({ page }) => {
+  await openBoard(page, "e2e");
+  let answered = (): void => {};
+  const made = await newDrawings(page, new Promise((resolve) => (answered = resolve)));
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).click();
+  await expect.poll(() => made.titles).toEqual([NAME]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  answered();
+  await expect.poll(() => made.filled.length, "it is made all the same").toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await expect(page, "and she stays where she is").toHaveURL(/\/boards\/e2e(?:$|[?#])/);
+});
+
 test("added to a drawing: in the middle, all of it, one Undo, and what was copied is still copied", async ({
   page,
   context,
@@ -282,7 +348,9 @@ test("a scene that is gone from the site is said, with Reload, and nothing is ma
     await expect(alert.getByRole("button", { name: "Reload" })).toBeEnabled();
     await expect(page.getByRole("heading", { name: NAME })).toBeVisible();
   }
-  expect(made.titles, "no empty drawing left behind").toEqual([]);
+  // That the file is read before a drawing is made is `templates/open.test.ts`'s to hold: the
+  // gallery has asked for the scene before either choice is acted on.
+  expect(made.titles, "no drawing was made").toEqual([]);
   expect(await sceneElements(page)).toEqual([]);
 
   // Back on the site, it opens at the next press.
@@ -420,6 +488,10 @@ test.describe("at every width and in both themes, nothing is cut", () => {
           await openBoard(page);
           await openTemplates(page);
           expect(await cut(page)).toEqual([]);
+          if (width < 600 || height <= 500) {
+            const whole = { x: 0, y: 0, width, height };
+            expect(await page.locator(".modal-card").boundingBox()).toEqual(whole);
+          }
           await page.getByRole("searchbox").fill("nothing-at-all-is-called-this-long-word");
           expect(await cut(page)).toEqual([]);
           await page.getByRole("searchbox").fill("");
@@ -436,6 +508,36 @@ test.describe("at every width and in both themes, nothing is cut", () => {
       }
     });
   }
+});
+
+test.describe("on a small phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("a template is looked at from its top, wherever the cards or the last one were", async ({
+    page,
+  }) => {
+    await openBoard(page);
+    await openTemplates(page);
+    const gallery = page.locator(".gallery");
+    const scrolled = () => gallery.evaluate((box) => box.scrollTop);
+    // Each of them: where the view opened depended on how far down its card was.
+    for (const name of await dialog(page).locator(".card .name").allTextContents()) {
+      await card(page, name).tap();
+      const back = page.getByRole("button", { name: "All templates" });
+      await expect(back).toBeVisible();
+      expect.soft(await scrolled(), name).toBe(0);
+      await back.click();
+      await expect(card(page, name), "back on its card").toBeInViewport();
+    }
+    await card(page).tap();
+
+    await gallery.evaluate((box) => box.scrollTo(0, box.scrollHeight));
+    expect(await scrolled()).toBeGreaterThan(0);
+    const before = await page.locator("#template-name").textContent();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#template-name")).not.toHaveText(before!);
+    await expect.poll(scrolled, "the next one too").toBe(0);
+  });
 });
 
 test("added to a drawing with slides of its own, a template's come after them in their own order", async ({
@@ -488,10 +590,6 @@ test("a note has no date in a new drawing, and today's when it is added to one",
 
   await openTemplates(page);
   await card(page).click();
-          if (width < 600 || height <= 500) {
-            const whole = { x: 0, y: 0, width, height };
-            expect(await page.locator(".modal-card").boundingBox()).toEqual(whole);
-          }
   await add(page).click();
   await expect.poll(note).toBeDefined();
   const { created } = (await note())!;
@@ -510,36 +608,6 @@ test("what is on the board is where it was when nothing was chosen", async ({ pa
   const { box } = await openBoard(page);
   await pickTool(page, "Rectangle");
   await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
-test.describe("on a small phone", () => {
-  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
-
-  test("a template is looked at from its top, wherever the cards or the last one were", async ({
-    page,
-  }) => {
-    await openBoard(page);
-    await openTemplates(page);
-    const gallery = page.locator(".gallery");
-    const scrolled = () => gallery.evaluate((box) => box.scrollTop);
-    // Each of them: where the view opened depended on how far down its card was.
-    for (const name of await dialog(page).locator(".card .name").allTextContents()) {
-      await card(page, name).tap();
-      const back = page.getByRole("button", { name: "All templates" });
-      await expect(back).toBeVisible();
-      expect.soft(await scrolled(), name).toBe(0);
-      await back.click();
-      await expect(card(page, name), "back on its card").toBeInViewport();
-    }
-    await card(page).tap();
-
-    await gallery.evaluate((box) => box.scrollTo(0, box.scrollHeight));
-    expect(await scrolled()).toBeGreaterThan(0);
-    const before = await page.locator("#template-name").textContent();
-    await page.keyboard.press("ArrowLeft");
-    await expect(page.locator("#template-name")).not.toHaveText(before!);
-    await expect.poll(scrolled, "the next one too").toBe(0);
-  });
-});
-
   await page.mouse.down();
   await page.mouse.move(box.x + OPEN_CANVAS.left + 200, box.y + OPEN_CANVAS.top + 160);
   await page.mouse.up();

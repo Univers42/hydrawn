@@ -29,9 +29,10 @@
     looking?: Look | null;
     /**
      * The two choices, each with a template whose scene has come. What they answer is said
-     * under the buttons. Unset, there is no other drawing to open here.
+     * under the buttons. Unset, there is no other drawing to open here. Making one takes a
+     * while: `stands` is false once she has gone elsewhere, and nothing more is to be done.
      */
-    onOpenNew?: ((template: Template) => Promise<string | void>) | undefined;
+    onOpenNew?: ((template: Template, stands: () => boolean) => Promise<string | void>) | undefined;
     onAdd: (template: Template) => Promise<string | void>;
   } = $props();
 
@@ -145,7 +146,7 @@
   /** One of the two choices, dropped when she has gone elsewhere before the scene came. */
   async function choose(
     template: Template,
-    act: (template: Template) => Promise<string | void>,
+    act: (template: Template, stands: () => boolean) => Promise<string | void>,
   ): Promise<void> {
     if (busy !== null) return;
     drop();
@@ -154,7 +155,7 @@
     try {
       await template.load();
       if (press !== mine) return;
-      const answer = await act(template);
+      const answer = await act(template, () => press === mine);
       if (press === mine) said = answer ?? null;
     } catch (cause) {
       const what = await troubleWith(cause, reload !== undefined);

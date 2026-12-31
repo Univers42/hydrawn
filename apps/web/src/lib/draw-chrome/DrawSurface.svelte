@@ -336,6 +336,7 @@
   import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import { peerAhead } from "../reloadGate.ts";
   import { addTo } from "../templates/open.ts";
+  import { wholeIfNew } from "../templates/whole.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -2408,6 +2409,10 @@
     refreshEmbedFrames();
   }
   const scheduleView = oncePerFrame(readView);
+  // Clear of the zoom bar as well: it is a first look at something nobody has seen yet.
+  const scheduleWhole = oncePerFrame(
+    () => engine && wholeIfNew(slug, engine, () => measureRoom(true)),
+  );
 
   // A scene the page hands in is not reported back — the page already has it — so it is
   // read here. In the next frame: the canvas has taken the scene by then, and has not yet
@@ -2417,6 +2422,7 @@
   $effect(() => {
     void scene;
     if (engine && !filming) scheduleView();
+    if (engine) scheduleWhole();
   });
 
   function insertEmbed(url: string): void {
@@ -2901,9 +2907,9 @@
   // What a flowchart reveal or a fit keeps clear of, measured the oracle's way at the
   // keypress or click that moves the camera (`App.viewport.ts@1118751f:502`) — the chrome
   // may have moved since the last one. The engine eases the camera itself.
-  function measureRoom(): void {
+  function measureRoom(corners = false): void {
     if (!engine || !canvasHost || !chromeRoot) return;
-    engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost));
+    engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost, corners));
   }
 
   /** Rows have opened over the board: what they are about is moved out from under them. */
