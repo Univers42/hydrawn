@@ -145,23 +145,14 @@ describe("the client's model of the server's z-order", () => {
 
   it("keeps the server's order when the patch goes out through diff", () => {
     // The production path, and the reason the case above is not corrupting anything: the
-    // patch a save actually sends is built by `diff`, and `diffAll` compares the
-    // prediction against the live scene it was handed, sees them disagree, and puts the
-    // correction on the wire as an explicit `order` — so `acknowledge` runs THAT and the
-    // model the client keeps is the server's. The cost of the wrong prediction is a
-    // full-order PATCH on every undo of a delete, not a restacked board.
+    // patch a save actually sends is built by `diff`, and `diffAll` sends an explicit
+    // `order` for an id it knows as a tombstone — so `acknowledge` runs THAT and the model
+    // the client keeps is the server's. The cost is a full-order PATCH on every undo of a
+    // delete, not a restacked board.
     //
-    // A ratchet, but not on the prediction — on the safety net. MEASURED: drop the
-    // explicit order on a mismatch and the assertion on `undo.order` goes red with
-    // "expected undefined to deeply equal [ 'a', 'b', 'c' ]". It stays green with the
-    // design's guard, which only changes how `diffAll` gets to this path, not whether.
-    //
-    // The two cases are one claim in two halves: a wrong primitive, rescued by a second
-    // mechanism that is not a guard. Take the net away and delete the order assertion
-    // above, and the line after it reports the very divergence `it.fails` documents —
-    // [ 'a', 'c', 'b' ] against the server's [ 'a', 'b', 'c' ] — on the path that
-    // actually ships. That is why this is here: it pins the rescue, so the next reader
-    // is not left guessing why nothing has been lost yet.
+    // Two things send it here: that rule, and the prediction not being the live stack. Only
+    // the rule does where the shape has since been sent to the front, which is where the
+    // prediction puts it (`board/sharedOrder.test.ts`).
     const board = [el("a"), el("b"), el("c")];
     const tracker = loaded(board);
 

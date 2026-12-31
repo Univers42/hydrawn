@@ -62,11 +62,11 @@ Three engine behaviours shape it, and each is a test:
    draft). Minting a second stamp for an engine-stamped one would desync the two.
 3. **Z-order is array position**, and the engine reorders without touching stamps, so a
    reorder is invisible to a stamp diff. The client **tries to** predict the order the server
-   will reach — it is wrong for a resurrected id (`docs/reference/zorder.md`) — and sends an
-   explicit `order` on a mismatch, which is what stops the wrong prediction from persisting.
-   Nothing is corrupted today: the engine's `structural` flag on undo and that same
-   comparison keep ordinary single-client paths honest. The cost is a redundant full-order
-   PATCH on every undo of a delete.
+   will reach, and sends an explicit `order` on a mismatch. Where it cannot predict it sends
+   the order whatever it finds: for a resurrected id, which keeps the slot of its tombstone
+   (`docs/reference/zorder.md`); once a peer has moved the stack or drawn something; and after
+   a write that was never answered, which may have landed. The cost is a full-order PATCH on
+   every undo of a delete, and on the first z-order command or undo after a peer has drawn.
 
 The `send` callback must **not** swallow the rejection — the autosaver needs it to leave the
 patch unacknowledged and arm the retry.

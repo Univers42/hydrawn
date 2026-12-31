@@ -17,8 +17,9 @@
  *  3. Z-order is array position, and `reorder_elements` moves elements without
  *     touching stamps, so a reorder is invisible to a stamp diff. We TRY to predict
  *     the order the server will arrive at and send an explicit one on a mismatch,
- *     which is what stops a wrong prediction from persisting — the prediction is
- *     wrong for a resurrected id (see `predictOrder`).
+ *     which is what stops a wrong prediction from persisting. Where it cannot be
+ *     predicted — a resurrected id (see `predictOrder`), a peer's part, a write never
+ *     answered — a full comparison sends the order whatever it finds.
  */
 
 import { withoutBlobs, type ScenePatch, type StampedElement } from "@drawnosaurus/contract";
@@ -53,12 +54,11 @@ function predictOrder<T extends StampedElement>(
   // holds as a tombstone is named by a patch: this client's own undo, or a peer's undo
   // of a delete from before this client loaded. The server keeps tombstones in its
   // array forever (`reconcile.ts:64-67`), so such an id comes back in its ORIGINAL slot
-  // and this puts it on top. Nothing is corrupted today — `diffAll` compares the
-  // prediction against the live scene, sees the mismatch, and sends an explicit order,
-  // which is a coincidence rather than a guard — so the cost is a full-order PATCH on
-  // every undo of a delete. `sceneDiff.merges.test.ts` pins both halves: the primitive
-  // red, the production path green. Upgrade path: do not predict for an id `known`
-  // holds as a tombstone, or for one this client's live-only order cannot vouch for.
+  // and this puts it on top. `diffAll` does not rest on it for such an id: it sends the
+  // order for one `known` holds as a tombstone, and, told of it (`noteTheirs`), for a
+  // peer's. The cost is a full-order PATCH on every undo of a delete.
+  // `sceneDiff.merges.test.ts` pins both halves: the primitive red, the production path
+  // green.
   const present = new Set(order);
   const appended = patch
     .filter((element) => !element.isDeleted && !present.has(element.id))
@@ -150,6 +150,11 @@ export class SceneDiffTracker<T extends StampedElement> {
    */
   noteTheirs(ids: Iterable<string> | null): void {
     if (ids === null || [...ids].some((id) => this.isNew(id))) this.doubts += 1;
+  }
+
+  /** Whether the other side has `element`, alive here, as a tombstone. */
+  private wasDeleted(element: T): boolean {
+    return !element.isDeleted && this.known.get(element.id)?.isDeleted === true;
   }
 
   /** Whether `patch` gives something its place in the stack. */
@@ -258,7 +263,11 @@ export class SceneDiffTracker<T extends StampedElement> {
 
     const predicted = predictOrder(this.order, changed);
     const actual = live.map((element) => element.id);
-    const reordered = this.doubts !== this.settledDoubts || !sameSequence(predicted, actual);
+    // Brought back over its own tombstone, an element lands where the tombstone stands, which
+    // `predictOrder` does not know: it says on top, and a shape since sent to the front is there.
+    const broughtBack = changed.some((element) => this.wasDeleted(element));
+    const reordered =
+      broughtBack || this.doubts !== this.settledDoubts || !sameSequence(predicted, actual);
 
     if (changed.length === 0 && !reordered) return null;
 

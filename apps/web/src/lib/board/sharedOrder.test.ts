@@ -75,6 +75,10 @@ function shared() {
         live.apply(change);
         noteChange(change, origin, own, online);
       },
+      undoes(scene: StampedElement[]) {
+        live.replace(scene);
+        noteChange(null, "local", own, online);
+      },
     };
   }
 
@@ -170,6 +174,19 @@ describe("the online copy's order", () => {
     her.does(moved("b", "a"));
     await her.online.writeFirstCopy();
     expect(await found()).toEqual(["b", "a"]);
+  });
+
+  it("has a shape on top that she took away, brought back and sent to the front", async () => {
+    const { two, found } = shared();
+    const { her } = await two("a", "b", "c");
+    her.does({ updated: [], removed: ["a"] });
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c"]);
+
+    her.undoes([shape("a", 5), shape("b"), shape("c")]);
+    her.does(moved("b", "c", "a"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "a"]);
   });
 });
 
