@@ -93,6 +93,22 @@ test("a board opened with an embed on it shows the page, untouched", async ({ pa
   await expectShown(await openBoard(page, "e2e", { scene: [VIDEO] }));
 });
 
+/**
+ * The first report of the board's size also places the embeds, and would hide an opening
+ * that does not: kept from the page here, what is left is the opening's own read.
+ */
+test("the opening places the page by itself, before any size is reported", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  });
+  await stubPlayer(page);
+  await expectShown(await openBoard(page, "e2e", { scene: [VIDEO] }));
+});
+
 test("and with the embed in a frame", async ({ page }) => {
   await stubPlayer(page);
   await expectShown(
@@ -166,3 +182,26 @@ test("an embed out of sight is not loaded until it is looked at", async ({ page 
   await page.evaluate(() => window.__drawEngine!.panBy(-8500, 0));
   await expect(page.locator(".embed-frame")).toHaveCount(1);
 });
+
+/**
+ * A larger window is a look at more of the board with the camera where it was: neither the
+ * camera nor the scene has anything to report, and the page was an empty box until a pan.
+ */
+for (const [what, before, after] of [
+  ["a window made larger", { width: 700, height: 600 }, { width: 1400, height: 800 }],
+  ["a phone turned on its side", { width: 390, height: 844 }, { width: 844, height: 390 }],
+] as const) {
+  test(`${what} shows the page of an embed it brings into view`, async ({ page }) => {
+    const player = await stubPlayer(page);
+    await page.setViewportSize(before);
+    const board = await openBoard(page, "e2e", { scene: [{ ...VIDEO, x: before.width + 60 }] });
+    await expect(page.locator(".embed-frame")).toHaveCount(0);
+    expect(player.loads).toBe(0);
+    const held = await camera(page);
+
+    await page.setViewportSize(after);
+
+    await expectShown(board);
+    expect(await camera(page)).toEqual(held);
+  });
+}

@@ -520,6 +520,9 @@
     // A rotation and a window resize both resize the root, so the observer hears them too.
     const observer = new ResizeObserver(() => {
       formFactor = formFactorFor(root.clientWidth, root.clientHeight);
+      // More of the board in view, with the camera and the scene as they were: the engine
+      // reports neither, and an embed that came into view was an empty box until a pan.
+      scheduleEmbedRefresh();
     });
     observer.observe(root);
     return () => observer.disconnect();
