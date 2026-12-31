@@ -229,6 +229,10 @@ export function cardsOf(
 /**
  * The card at a point of the screen, the one on top where two lie over each other. The back
  * covers its whole frame, so a press there is on the card and on nothing drawn under it.
+ *
+ * Looked for here and not in the engine, whose hit testing is of what it paints: it has no
+ * back, and is not to have one (every show, export and picture is its own). The boxes and
+ * which is on top are what it says.
  */
 export function cardAt(cards: Iterable<Card>, x: number, y: number): Card | null {
   let top: Card | null = null;

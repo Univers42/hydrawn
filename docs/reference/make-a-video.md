@@ -94,9 +94,12 @@ what would be made, and hands the sentences and the answers to the surface
 | a text inside it          | the sentence, across the foot of the frame, centred, wrapped: a caption she can reword, move or delete  |
 | selected                  | the new frames, which the surface then fits in the view                                                 |
 
+Beside the sentence, the back has **what the scene shows**: what happens, what to draw. That is
+hers alone, and nothing else reads it (`flip.md`).
+
 The caption is a text like any other: it is written in when its scene is played, and
 rewording it on the board does not touch the note. The note is reworded in the Script
-section or **on the back of its scene** (`flip.md`), which are one field to the board: it works the scene's length out again and rewords **the caption that still says
+section or **on the back of its scene** (`flip.md`), which are one field to the board: the engine works the scene's length out again and rewords **the caption that still says
 the old sentence, word for word**, in the same step of undo
 (`engine.setSceneNote(frameId, note, words)`): she is prompted to say what her video shows.
 One she has reworded on the board, or locked, is hers and is left; one left at the foot of
