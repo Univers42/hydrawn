@@ -154,9 +154,12 @@ A scene being played, or an act being looked at (`docs/reference/motion.md`,
 `docs/reference/rig.md`). What is live is **what the show changes from one moment to the
 next**: every key of `motions_now()` — what moves, what is carried along pinned or as a
 label, what an act has hidden — and everything still coming in (`reveal` at a progress
-above 0). Worked out at each moment shown (`engine/live.rs` › `refresh_show_live`), of the
-whole board and not of the screen, and **never handed out as a gesture**: a show is a way
-of looking, and what `local_live_ids` returns is sent to peers.
+above 0). Of the scenes that can be seen, not of every scene told
+([`playback.md`](playback.md) › "What a picture works out"), so it goes by the camera as
+well as the moment: worked out at each moment shown (`engine/live.rs` ›
+`refresh_show_live`) and again with the live set (`refresh_live`), because a pan while the
+show is paused can bring a mover into view. It is **never handed out as a gesture**: a show
+is a way of looking, and what `local_live_ids` returns is sent to peers.
 
 What moves is anywhere in the stack, with still things among it that are over one mover
 and under the next. Two pictures cannot say that. So in a show (`PaintView::showing`):
@@ -198,7 +201,9 @@ What a kept layer must not hold, and how each is kept out:
 
 `reveal_revision` keeps its meaning — a new picture — and still keys the **whole**
 picture (`layer_key`), which is what a show with nothing live is painted from: a held
-scene of still things is one picture, painted once.
+scene of still things is one picture, painted once. What a peer previews while a show is on
+moves it too (`engine/peers.rs` › `set_peers`): under a moving camera the whole picture is
+what is painted, live things and all, and nothing else in its key would tell.
 
 **Under a moving camera a show keeps nothing.** No kept picture outlives a frame of a
 flight, and painting two of them and the span costs more than painting the screen once, so
@@ -235,8 +240,8 @@ bobbing, in the Playwright image on a developer's machine, 2026-12-29:
 
 **The floor is the build, not the paint.** `paint_view()` is worked out afresh for every
 frame and is proportional to the scene, not to what moved: the cull over every element,
-the frame clips (every frame's children), `motions_now()` over the whole board, the
-scratch boxes. On this board that is 0.8 to 1.0 ms of a 0.9 to 1.3 ms frame. The same 2,000
+the frame clips (every frame's children), what moves in the scenes on screen (this board is
+one scene), the scratch boxes. On this board that is 0.8 to 1.0 ms of a 0.9 to 1.3 ms frame. The same 2,000
 shapes with no scene round them and nothing played build in 0.1 to 0.2 ms
 (`e2e/cameraBudget.spec.ts`); how the other 0.7 ms splits between the scene's 2,000
 children and the show is not measured. The timer the figures come from ticks in tenths of
@@ -423,5 +428,5 @@ comparison still does not do: its full repaint is the span painter with the span
 the whole stack, not the picture the board is painted from at rest.
 
 **UNKNOWN** — what a show costs on a board whose build dominates. The floor above is one
-measurement on one board; nothing caches `motions_now()` or the frame clips between
-frames.
+measurement on one board; what moves is worked out once a picture (`engine/seen.rs`) and
+kept for no longer, and nothing keeps the frame clips between frames.
