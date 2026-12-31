@@ -1,17 +1,28 @@
-import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   camera,
   focusBoard,
   openBoard,
   patchedElements,
-  relay,
   sceneElements,
   waitForCameraLanded,
   wheelAt,
-  type Board,
-  type SceneElement,
 } from "./board.ts";
+import {
+  SAID,
+  astray,
+  back,
+  board,
+  frame,
+  noteOf,
+  openScenes,
+  placeOf,
+  pressMiddle,
+  selection,
+  together,
+  turner,
+  words,
+} from "./sceneCards.ts";
 
 /**
  * A scene is a card: its drawing on the front, what is said over it on the back
@@ -22,108 +33,6 @@ import {
  * Where a card is comes from the engine (`sceneBoxes`), and that is what a card is measured
  * against here. `/v1/**` is stubbed (`openBoard`).
  */
-
-const STYLE = {
-  angle: 0,
-  strokeColor: "#1e1e1e",
-  backgroundColor: "transparent",
-  fillStyle: "solid",
-  strokeWidth: 2,
-  strokeStyle: "solid",
-  roughness: 0,
-  opacity: 100,
-  roundness: null,
-  seed: 1,
-  version: 1,
-  versionNonce: 1,
-  updated: 0,
-  isDeleted: false,
-};
-
-const SAID = "A little girl asks why the sea is blue.";
-
-const frame = (id: string, name: string, x: number, more: Partial<SceneElement> = {}) =>
-  ({
-    ...STYLE,
-    id,
-    type: "frame",
-    name,
-    x,
-    y: 240,
-    width: 320,
-    height: 200,
-    ...more,
-  }) as SceneElement;
-
-/** Its drawing: a red sheet as big as the scene, so that a press on it is a press on a drawing. */
-const picture = (id: string, x: number) =>
-  ({
-    ...STYLE,
-    id: `drawing-${id}`,
-    type: "rectangle",
-    x,
-    y: 240,
-    width: 320,
-    height: 200,
-    backgroundColor: "#ff0000",
-    frameId: id,
-  }) as SceneElement;
-
-/** Two scenes side by side: the first says something, the second nothing yet. */
-const board = (): SceneElement[] => [
-  frame("one", "Intro", 460, { scene: { note: SAID, target: 3600 } }),
-  picture("one", 460),
-  frame("two", "Beach", 820),
-  picture("two", 820),
-];
-
-const turner = (page: Page, name: string): Locator =>
-  page.getByRole("button", { name: `Turn “${name}” over` });
-const back = (page: Page, name: string): Locator =>
-  page.getByRole("group", { name: `The back of ${name}` });
-const words = (page: Page, name: string): Locator => back(page, name).getByRole("textbox");
-
-/** Presses the middle of scene `id`, where the engine has it now. */
-async function pressMiddle(page: Page, id: string, options = {}): Promise<void> {
-  const { x, y, width, height, left, top } = await placeOf(page, id);
-  await page.mouse.click(left + x + width / 2, top + y + height / 2, options);
-}
-
-/** The panel's board tab, where the scenes are listed. */
-async function openScenes(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Open main menu" }).click();
-  await page.getByRole("menuitem", { name: "Scenes…" }).click();
-}
-
-/** Where the engine paints scene `id`, and where the canvas is in the page. */
-function placeOf(page: Page, id: string) {
-  return page.evaluate((id) => {
-    const place = window.__drawEngine!.sceneBoxes().find((each) => each.id === id)!;
-    const { left, top } = document.querySelector("canvas")!.getBoundingClientRect();
-    return { ...place, left, top };
-  }, id);
-}
-
-/** How far the back of `id` is from where the engine paints its frame: its worst side. */
-function astray(page: Page, id: string): Promise<number> {
-  return page.evaluate((id) => {
-    const place = window.__drawEngine!.sceneBoxes().find((each) => each.id === id)!;
-    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
-    const card = document.querySelector(`[data-back="${id}"]`)?.getBoundingClientRect();
-    if (!card) return Infinity;
-    return Math.max(
-      Math.abs(card.left - canvas.left - place.x),
-      Math.abs(card.top - canvas.top - place.y),
-      Math.abs(card.width - place.width),
-      Math.abs(card.height - place.height),
-    );
-  }, id);
-}
-
-const noteOf = async (page: Page, id: string) =>
-  (await sceneElements(page)).find((element) => element.id === id)?.scene?.note ?? "";
-
-const selection = (page: Page) => page.evaluate(() => window.__drawEngine!.getSelection());
 
 test.describe("one card", () => {
   test("the button by a scene's name turns it over, and back", async ({ page }) => {
@@ -609,22 +518,4 @@ for (const [form, viewport] of [
       await expect(back(page, "Intro")).toBeVisible();
     });
   });
-}
-
-const HOST = { name: "Ana", color: "#e03131" };
-
-async function together(page: Page, browser: Browser) {
-  const live = relay();
-  await page.addInitScript((profile) => {
-    localStorage.setItem("drawnosaurus:collabProfile", JSON.stringify(profile));
-  }, HOST);
-  const host: Board = await openBoard(page, "e2e", { live: live.join, scene: board() });
-  const hash = new URL(page.url()).hash;
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const colleague: Board = await openBoard(await context.newPage(), "e2e", {
-    live: live.join,
-    hash,
-    scene: board(),
-  });
-  return { host, colleague, close: () => context.close() };
 }

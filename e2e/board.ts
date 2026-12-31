@@ -175,6 +175,8 @@ declare global {
         height: number;
         nameWidth: number;
         visible: boolean;
+        radius: number;
+        sheet: { x: number; y: number; width: number; height: number };
       }[];
     };
     /** The Mermaid dialog's converter, set beside `__drawEngine`. */

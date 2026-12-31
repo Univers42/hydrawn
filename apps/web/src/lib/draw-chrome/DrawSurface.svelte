@@ -2621,6 +2621,8 @@
     // The press a second finger interrupts is no click, and the selection dropped and
     // put back below is no change of selection.
     pick = holdPick(pick);
+    // Nor is it one on a card: the lift of the last finger is still heard, and would write.
+    cardPress = null;
     engine.cancelPointer();
     if (engine.getTool() !== held) {
       keepingTool = true;
