@@ -181,7 +181,8 @@ is selected and dragged is judged where it is let go of (`landing_at`, `settle_d
 The same answer is asked for at each move and shown before the release: the drag is cut as it
 will be, and the frame is marked ([`rendering.md`](rendering.md)). A peer is sent it too, in the
 frame and the groups it would be let go of in (`gesture_elements`). A frame a peer is moving counts
-where they have it at that moment, which is where it is seen. A drag ended by Escape, or by a
+where they have it at that moment, which is where it is seen, and so does what they move over a
+frame or off it (`element_at`): it covers the frame where it is seen. A drag ended by Escape, or by a
 release nobody saw, is judged as one let go of: of the frames there are by then, where the pointer
 was last seen, so a frame a peer has deleted, locked or moved away since takes nothing.
 
@@ -252,6 +253,8 @@ member a peer holds keeps its groups.
 | on a frame's edge | cut, and let go      |                                                  |
 | Escape in a drag  | the whole group is   | the drag goes on of the part, which alone is     |
 | in a group        | dragged from then on | judged, as part of that group                    |
+| a PNG made while  | cut by the frame     | cut by the frame each thing is stored in, as the |
+| dragging          | under the pointer    | SVG is there (`staticSvgScene.ts@1118751f:86`)   |
 | edited part moved | leaves the group     | stays in the group                               |
 | in its own frame  |                      |                                                  |
 | grouped member    | hidden; one that is  | hidden while some of its group is over the       |

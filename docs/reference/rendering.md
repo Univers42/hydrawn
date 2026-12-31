@@ -95,8 +95,9 @@ looks before the release as it will after (`landing`, `engine/membership.rs`;
 (`PaintView::frame_highlight`, `paint_frame_highlight` in `wasm/paint.rs`;
 `renderer/interactiveScene.ts@1118751f:1009-1037`): as wide as the border from 100% up, and two
 pixels of the screen below that. The oracle's is two pixels at every zoom, which zoomed in is a
-hairline within the border. With no such line, no frame would take it. It is on screen only: no
-export or film has it.
+hairline within the border. With no such line, no frame would take it. Both are on screen only
+(`Sight::landing`): an export, the gallery's picture or a film made with the button still down is
+of the board as it is stored, where nothing has changed frame or group yet.
 
 A label is cut off with the shape it is on, by that shape's frame and only when the shape is:
 the oracle paints the two under one clip, and here a label carries no frame of its own. And
