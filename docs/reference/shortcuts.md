@@ -22,10 +22,12 @@ why an overlay that takes it and never gives it back leaves the board unreachabl
 keyboard.
 
 **A board that has just opened holds the focus** (`focusHandback.ts` › `keysOnOpening`), as
-the oracle's app does: a tool's key works before any click. Not when something has taken it
-already, as an invitation's name box does, and not when the board is part of another page —
-mounted in it (`packages/board`) or framed by it — whose focus is that page's to give. There
-the board has the keys from the first click on it, or the first tool picked on its bar.
+the oracle's app does: a tool's key works before any click. It is given once, when the engine
+is ready: a key pressed while the page still says "Loading board…" is lost. Not when something
+has taken the focus already, as an invitation's name box does, and not when the board is part
+of another page — mounted in it (`packages/board`) or framed by it — whose focus is that
+page's to give. There the board has the keys from the first click on it, or the first tool
+picked on its bar.
 
 The chrome's own chords are not on that footing, and the difference matters when reading
 the guard below: `onAppShortcut` rides on the window (`DrawSurface.svelte:1946`), so it
