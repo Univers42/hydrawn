@@ -296,7 +296,8 @@ const slug = (words: string): string =>
   words
     .normalize("NFD")
     .replace(/[^A-Za-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    // One dash at most at either end: every run was made one dash just above.
+    .replace(/^-|-$/g, "")
     .toLowerCase()
     .slice(0, 32)
     .replace(/-$/, "");
