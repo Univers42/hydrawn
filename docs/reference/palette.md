@@ -59,7 +59,7 @@ A command that ends in a permission or a file (**Record my voice…**, **Bring i
 **Download the video…**) puts the focus on its button and goes no further.
 
 **A mouse at rest chooses nothing.** The list is redrawn under the pointer at each letter;
-the row under it is taken only when the mouse has moved (`pointAt`).
+the row under it is taken only when the mouse has moved (the row's `onmousemove`).
 
 ## What it remembers
 

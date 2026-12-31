@@ -4261,9 +4261,9 @@
     else if (run?.do === "pause") togglePlay();
     else if (run?.do === "step") stepPresent(run.step);
     else if (run?.do === "goto") {
-      // A slide asked for by its number is a step by hand, like the arrows: it takes the
-      // show back from the player, which would otherwise wait for a flight that this
-      // one has just cancelled.
+      // A slide asked for by its number takes the show back from the player, as an arrow does
+      // not while a film is on (`stepPresent`): the player would otherwise wait for a flight
+      // that this one has just cancelled.
       scenePlayer?.stop();
       showSlide(run.index);
     }
