@@ -2,8 +2,8 @@ import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 import { FORMAT } from "../packages/contract/src/limits.ts";
 import { expect } from "./fixtures.ts";
 import { openBoard, type relay } from "./board.ts";
-import { makePageKeys } from "../apps/web/src/lib/chat/pairKey.ts";
 import {
+  bytesToBase64Url,
   importRoomKey,
   isSealedEnvelope,
   open,
@@ -68,6 +68,13 @@ export async function colleagueOf(
   };
 }
 
+/** A public key as a page announces it. */
+export async function newPublicKey(): Promise<string> {
+  const curve = { name: "ECDH", namedCurve: "P-256" };
+  const { publicKey } = await crypto.subtle.generateKey(curve, false, ["deriveBits"]);
+  return bytesToBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)));
+}
+
 interface RoomFrame {
   type: string;
   clientId: string;
@@ -84,7 +91,7 @@ export async function memberOf(
   { id, name }: { id: string; name: string },
 ) {
   const key = await importRoomKey(parseRoomKeyFromHash(new URL(page.url()).hash)!);
-  const keys = (await makePageKeys())!;
+  const publicKey = await newPublicKey();
   const heard: RoomFrame[] = [];
   let toRelay: (frame: string) => void = () => undefined;
   const hear = async (frame: string): Promise<void> => {
@@ -116,10 +123,18 @@ export async function memberOf(
   const say = (text: string, over: Record<string, unknown> = {}): Promise<void> =>
     send({
       type: "chat",
-      message: { id: `${id} ${text}`, author: id, name, color: "#1971c2", text, at: Date.now(), ...over },
+      message: {
+        id: `${id} ${text}`,
+        author: id,
+        name,
+        color: "#1971c2",
+        text,
+        at: Date.now(),
+        ...over,
+      },
     });
-  await announce(keys.publicKey);
-  return { publicKey: keys.publicKey, heard, announce, say };
+  await announce(publicKey);
+  return { publicKey, heard, announce, say };
 }
 
 /** Everything this browser has stored for the page, as text: databases and both storages. */

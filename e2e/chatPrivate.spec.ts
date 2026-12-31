@@ -1,7 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { openBoard, relay } from "./board.ts";
-import { makePageKeys } from "../apps/web/src/lib/chat/pairKey.ts";
 import {
   chatBox,
   chatButton,
@@ -12,6 +11,7 @@ import {
   everythingStored,
   inspector,
   memberOf,
+  newPublicKey,
   openChat,
   say,
 } from "./chatRoom.ts";
@@ -278,9 +278,7 @@ test("another key announced during a show is still said after it", async ({ page
   const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
   const bea = { id: "user_bea", name: "Bea" };
   const cam = { id: "user_cam", name: "Cam" };
-  const [first, second, third] = await Promise.all(
-    [0, 1, 2].map(async () => (await makePageKeys())!.publicKey),
-  );
+  const [first, second, third] = await Promise.all([0, 1, 2].map(() => newPublicKey()));
   await eve.announce(first!, bea);
   await eve.announce(second!, cam);
   await openChat(page);
@@ -300,9 +298,7 @@ test("another key announced during a show is still said after it", async ({ page
   if ((await chatSection(page).count()) === 0) await openChat(page);
   // Bea has a tab, which says it; Cam has none yet, and it is said by the names.
   await expect(talk(page, "Bea")).toHaveAccessibleName("Bea, doubt about the key");
-  await expect(
-    chatSection(page).getByText("another key for Cam", { exact: false }),
-  ).toBeVisible();
+  await expect(chatSection(page).getByText("another key for Cam", { exact: false })).toBeVisible();
 });
 
 test("somebody called otherwise in the middle of a conversation is said to be", async ({
@@ -311,14 +307,16 @@ test("somebody called otherwise in the middle of a conversation is said to be", 
   const live = relay();
   await openBoard(page, "e2e", { live: live.join });
   const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
-  const { publicKey } = (await makePageKeys())!;
+  const publicKey = await newPublicKey();
   await eve.announce(publicKey, { id: "user_ann", name: "Ann" });
   await openChat(page);
   await messagePrivately(page, "Ann").click();
   await expect(chatSection(page).getByText("is now called", { exact: false })).toHaveCount(0);
   await eve.announce(publicKey, { id: "user_ann", name: "Mum" });
   await expect(talk(page, "Mum")).toBeVisible();
-  await expect(chatSection(page).getByText("Ann is now called Mum", { exact: false })).toBeVisible();
+  await expect(
+    chatSection(page).getByText("Ann is now called Mum", { exact: false }),
+  ).toBeVisible();
 });
 
 test("in a full room it is said how many can be written to", async ({ page }) => {

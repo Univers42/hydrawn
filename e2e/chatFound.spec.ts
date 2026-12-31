@@ -272,7 +272,9 @@ for (const how of ["button", "word of the message"] as const) {
     await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
 
     // The other conversation is another height, and the box is still where it was.
-    await chatSection(hers).getByRole("tab", { name: /^Everyone/ }).click();
+    await chatSection(hers)
+      .getByRole("tab", { name: /^Everyone/ })
+      .click();
     await expect(chatLog(hers)).toContainText("To the room");
     await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
     await expect(chatButton(hers)).toHaveAccessibleName("Chat");
