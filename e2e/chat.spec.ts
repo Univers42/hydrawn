@@ -7,6 +7,7 @@ import {
   colleagueOf,
   everythingStored,
   inspector,
+  memberOf,
   openChat,
   say,
 } from "./chatRoom.ts";
@@ -185,3 +186,26 @@ test("the chat is pinned on the board as a box, and everyone in the room has it"
 
   await colleague.close();
 });
+
+for (const id of ["toString", "constructor", "__proto__"]) {
+  test(`a message whose id is ${id} is a message like another`, async ({ page }) => {
+    const thrown: string[] = [];
+    page.on("pageerror", (error) => thrown.push(error.message));
+    const live = relay();
+    await openBoard(page, "e2e", { live: live.join });
+    await openChat(page);
+    const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
+    await say(page, "Mine");
+    // Her author id is in all she says: whoever is in the room can sign with it.
+    const mine = () => eve.heard.find(({ type }) => type === "chat")?.message;
+    await expect.poll(mine).toBeTruthy();
+    const { author } = mine() as { author: string };
+    await eve.say("Signed as hers", { id, author });
+    await expect(log(page)).toContainText("Signed as hers");
+    await eve.say("After it");
+    await expect(log(page)).toContainText("After it");
+    await say(page, "Still talking");
+    await expect(log(page)).toContainText("Still talking");
+    expect(thrown).toEqual([]);
+  });
+}

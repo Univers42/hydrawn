@@ -61,10 +61,13 @@ export interface ChatState {
   people: readonly PersonRow[];
   /** Whether this page can write privately: false where the browser offers no WebCrypto. */
   able: boolean;
-  /** Who sent a message of the room heard live, by the message's id. */
-  senders: Readonly<Record<string, string>>;
+  /**
+   * Who sent a message of the room heard live, by the message's id. A map, as whatever is
+   * looked up by something a peer chose: in an object, the id "toString" finds a function.
+   */
+  senders: ReadonlyMap<string, string>;
   /** How far each message said from this page got, by its id (`receipts.ts`). */
-  deliveries: Readonly<Record<string, Delivery>>;
+  deliveries: ReadonlyMap<string, Delivery>;
   /** Whether the others are told when she has seen what they said. */
   tellSeen: boolean;
   /** She is presenting: what is on her screen is on everyone's, and so only the room's. */
@@ -114,8 +117,8 @@ export class ChatSession {
     talks: [],
     people: [],
     able: false,
-    senders: {},
-    deliveries: {},
+    senders: new Map(),
+    deliveries: new Map(),
     tellSeen: true,
     audience: false,
     preview: null,
@@ -414,7 +417,7 @@ export class ChatSession {
     this.state = {
       ...this.state,
       roomUnread: this.state.roomUnread + 1,
-      senders: { ...this.state.senders, [message.id]: from },
+      senders: new Map(this.state.senders).set(message.id, from),
     };
     this.arrived(ROOM, message, from);
   }

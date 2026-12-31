@@ -18,7 +18,7 @@ const old = who("Old", false);
 
 /** How far message "m" of the room got, with `here` in it now. */
 const of = (deliveries: Deliveries, here: Listener[], settled = true): Delivery | undefined =>
-  deliveries.all(here, settled).m;
+  deliveries.all(here, settled).get("m");
 
 describe("how far a message got", () => {
   it("waits for the link, and is sent when it has gone", () => {
@@ -58,7 +58,7 @@ describe("how far a message got", () => {
     expect(of(deliveries, [old])).toMatchObject({ stage: "sent", silent: ["Old"], missing: [] });
     deliveries.said("*", "n", [bea, old]);
     deliveries.heard("*", bea.id, { got: ["n"], seen: [] });
-    expect(deliveries.all([bea, old], true).n).toMatchObject({
+    expect(deliveries.all([bea, old], true).get("n")).toMatchObject({
       stage: "received",
       total: 2,
       got: ["Bea"],
@@ -103,7 +103,7 @@ describe("a receipt", () => {
     deliveries.said(bea.id, "p", [bea]);
     expect(deliveries.heard("*", bea.id, { got: ["nobody-said-this", "p"], seen: [] })).toBe(false);
     expect(deliveries.heard(bea.id, bea.id, { got: ["m"], seen: ["m"] })).toBe(false);
-    expect(Object.keys(deliveries.all([bea], true))).toEqual(["m", "p"]);
+    expect([...deliveries.all([bea], true).keys()]).toEqual(["m", "p"]);
     expect(of(deliveries, [bea])!.stage).toBe("sent");
     expect(deliveries.heard("*", bea.id, { got: ["m"], seen: [] })).toBe(true);
     expect(deliveries.heard("*", bea.id, { got: ["m"], seen: [] }), "nothing new").toBe(false);

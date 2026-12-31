@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import { draftFacts, type ChatMessage } from "../chat/chat.ts";
   import type { PersonRow } from "../chat/privateTalks.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
@@ -62,8 +63,8 @@
   const closed = $derived(talk !== null && talk.presence !== "here");
 
   /** One for each conversation: words begun to one person are never left in another's box. */
-  let drafts = $state<Record<string, string>>({});
-  const draft = $derived(drafts[chat.open] ?? "");
+  const drafts = new SvelteMap<string, string>();
+  const draft = $derived(drafts.get(chat.open) ?? "");
   let list = $state<HTMLOListElement>();
   let composer = $state<HTMLFormElement>();
   let box = $state<HTMLTextAreaElement>();
@@ -153,7 +154,7 @@
 
   function say(): void {
     if (closed || !facts.sendable || !onSay(draft, chat.open)) return;
-    drafts[chat.open] = "";
+    drafts.delete(chat.open);
     stuck = true;
     follow();
     // From the Send button, which has nothing to send now and lets go of the keys: they
@@ -171,7 +172,7 @@
   /** Who sent `message`, while she can be written to privately from it. */
   function writable(message: ChatMessage): PersonRow | undefined {
     if (chat.audience || talk) return undefined;
-    const sender = chat.senders[message.id];
+    const sender = chat.senders.get(message.id);
     return chat.people.find(({ id, privately }) => id === sender && privately === "yes");
   }
 
@@ -231,6 +232,7 @@
         {#each messages as message (message.id)}
           {@const own = isOwn(message)}
           {@const person = own ? undefined : writable(message)}
+          {@const delivery = own ? chat.deliveries.get(message.id) : undefined}
           <li class:own>
             <span class="who">
               <span class="dot" style:background={message.color} aria-hidden="true"></span>
@@ -249,9 +251,9 @@
               <time datetime={new Date(message.at).toISOString()}>{time.format(message.at)}</time>
             </span>
             <span class="text" dir="auto">{message.text}</span>
-            {#if own && chat.deliveries[message.id]}
+            {#if delivery}
               <ChatReceipt
-                delivery={chat.deliveries[message.id]!}
+                {delivery}
                 newest={message.id === newestOwn}
                 isPrivate={talk !== null}
                 crowded={chat.people.length > SMALL_ROOM}
@@ -277,7 +279,7 @@
       <textarea
         bind:this={box}
         value={draft}
-        oninput={(event) => (drafts[chat.open] = event.currentTarget.value)}
+        oninput={(event) => drafts.set(chat.open, event.currentTarget.value)}
         readonly={closed}
         aria-disabled={closed}
         rows="2"

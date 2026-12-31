@@ -177,7 +177,7 @@ describe("the conversations of one page", () => {
     const [ann, bea] = pages as [Page, Page];
     bea.session.say("Hello");
     const [heard] = ann.state().messages;
-    expect(ann.state().senders[heard!.id]).toBe(bea.id);
+    expect(ann.state().senders.get(heard!.id)).toBe(bea.id);
     expect(ann.state().people).toEqual([
       { id: bea.id, name: "Bea", color: "#1971c2", privately: "yes", tells: true },
     ]);
@@ -234,7 +234,7 @@ describe("how far her messages got", () => {
       talk === ROOM
         ? page.state().messages
         : page.state().talks.find(({ id }) => id === talk)!.messages;
-    return page.state().deliveries[list.at(-1)!.id];
+    return page.state().deliveries.get(list.at(-1)!.id);
   };
 
   it("is received by each, then seen by who has the chat on the screen", async () => {
@@ -382,6 +382,21 @@ describe("how far her messages got", () => {
     ann.session.say("From an older page");
     bea.ring();
     expect(wire).toHaveLength(1);
+  });
+
+  it("is nothing for a message she did not send, whatever its id and whoever signs it", async () => {
+    const { pages } = await roomOf("Ann", "Bea");
+    const [ann, bea] = pages as [Page, Page];
+    for (const id of ["toString", "constructor", "__proto__"]) {
+      expect(ann.state().senders.get(id)).toBeUndefined();
+      ann.session.hear(
+        { id, author: "tab-of-Ann", name: "Ann", color: "#000000", text: id, at: 1 },
+        bea.id,
+      );
+      expect(ann.state().messages.some((message) => message.id === id)).toBe(true);
+      expect(ann.state().deliveries.get(id)).toBeUndefined();
+      expect(ann.state().senders.get(id)).toBe(bea.id);
+    }
   });
 
   it("drops a receipt that is junk, and what is told of others' messages", async () => {

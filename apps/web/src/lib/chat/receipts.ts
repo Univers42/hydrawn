@@ -175,9 +175,9 @@ export class Deliveries {
    * Every message's delivery, with `here` in the room. `settled` is false while the link is
    * down or only just back: nobody missing then is known to have left.
    */
-  all(here: readonly Listener[], settled: boolean): Record<string, Delivery> {
+  all(here: readonly Listener[], settled: boolean): ReadonlyMap<string, Delivery> {
     const now = new Map(here.map((person) => [person.id, person]));
-    return Object.fromEntries(
+    return new Map(
       [...this.messages].map(([id, message]) => [id, deliveryOf(message, now, settled)]),
     );
   }

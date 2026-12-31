@@ -1,6 +1,15 @@
 import type { Browser, Page, WebSocketRoute } from "@playwright/test";
+import { FORMAT } from "../packages/contract/src/limits.ts";
 import { expect } from "./fixtures.ts";
 import { openBoard, type relay } from "./board.ts";
+import { makePageKeys } from "../apps/web/src/lib/chat/pairKey.ts";
+import {
+  importRoomKey,
+  isSealedEnvelope,
+  open,
+  parseRoomKeyFromHash,
+  seal,
+} from "../apps/web/src/lib/realtime/roomCrypto.ts";
 
 /** What the specs about the room's chat share: its places on the page, and a colleague. */
 
@@ -57,6 +66,60 @@ export async function colleagueOf(
       if (link) live.gone(link);
     },
   };
+}
+
+interface RoomFrame {
+  type: string;
+  clientId: string;
+  [field: string]: unknown;
+}
+
+/**
+ * Somebody who holds the room's key and is no page of ours: hears every frame of the room,
+ * and says whatever a spec has them say, in anybody's name.
+ */
+export async function memberOf(
+  page: Page,
+  live: ReturnType<typeof relay>,
+  { id, name }: { id: string; name: string },
+) {
+  const key = await importRoomKey(parseRoomKeyFromHash(new URL(page.url()).hash)!);
+  const keys = (await makePageKeys())!;
+  const heard: RoomFrame[] = [];
+  let toRelay: (frame: string) => void = () => undefined;
+  const hear = async (frame: string): Promise<void> => {
+    const { event } = JSON.parse(frame) as { event?: { payload?: unknown } };
+    if (!isSealedEnvelope(event?.payload)) return;
+    const plain = await open(key, event.payload);
+    if (plain) heard.push(JSON.parse(new TextDecoder().decode(plain)) as RoomFrame);
+  };
+  live.join({
+    onMessage: (listen: (frame: string) => void) => (toRelay = listen),
+    onClose: () => undefined,
+    send: (frame: string) => void hear(frame),
+  } as unknown as WebSocketRoute);
+  const send = async (frame: Partial<RoomFrame>): Promise<void> => {
+    const said = JSON.stringify({ format: FORMAT, clientId: id, ...frame });
+    const payload = await seal(key, new TextEncoder().encode(said));
+    toRelay(JSON.stringify({ type: "PUBLISH", topic: "b", event_type: frame.type, payload }));
+  };
+  /** Says that `as.id` is here, with a public key or, with null, with none. */
+  const announce = (chatKey: string | null, as: { id: string; name: string } = { id, name }) =>
+    send({
+      type: "presence",
+      clientId: as.id,
+      name: as.name,
+      color: "#1971c2",
+      claims: {},
+      chat: { key: chatKey },
+    });
+  const say = (text: string, over: Record<string, unknown> = {}): Promise<void> =>
+    send({
+      type: "chat",
+      message: { id: `${id} ${text}`, author: id, name, color: "#1971c2", text, at: Date.now(), ...over },
+    });
+  await announce(keys.publicKey);
+  return { publicKey: keys.publicKey, heard, announce, say };
 }
 
 /** Everything this browser has stored for the page, as text: databases and both storages. */
