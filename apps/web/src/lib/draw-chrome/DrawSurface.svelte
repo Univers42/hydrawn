@@ -3096,7 +3096,7 @@
       patch.order?.length ? engine.exportJson() : remotePatchToSceneEvent(patch),
       "remote",
     );
-    refreshEmbedFrames();
+    scheduleView();
     refreshPathStops();
     refreshVoices();
     sceneScrub?.again(sceneLength);

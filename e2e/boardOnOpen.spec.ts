@@ -124,6 +124,28 @@ test("the way back goes as something is drawn in sight, and returns as it is del
   await expect(back(page), "nothing is in sight again").toBeVisible();
 });
 
+test("and as someone else draws there, and deletes it", async ({ page, browser }) => {
+  const live = relay();
+  const server = boardServer();
+  server.merge([FAR]);
+  const board = await openBoard(page, "e2e", { live: live.join, server });
+  await expect.poll(() => new URL(page.url()).hash).toMatch(/^#room=/);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    const guest = await context.newPage();
+    const hash = new URL(page.url()).hash;
+    await openBoard(guest, "e2e", { live: live.join, server, hash });
+    await expect(back(guest)).toBeVisible();
+
+    await drawInSight(board);
+    await expect(back(guest), "what someone drew is in sight").toHaveCount(0);
+    await page.keyboard.press("Delete");
+    await expect(back(guest), "nothing is in sight again").toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test("the tracing picture of a board just opened is hidden by its key", async ({ page }) => {
   await openBoard(page, "e2e", { scene: TRACED });
   expect((await tracing(page)).shown).toBe(true);
