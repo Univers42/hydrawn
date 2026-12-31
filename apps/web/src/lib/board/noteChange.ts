@@ -4,8 +4,8 @@ import type { Change } from "./lastVoice.ts";
 export interface Notes {
   /** These ids, and nothing moved in the stack. */
   noteChanged(ids: Iterable<string>): void;
-  /** Something only comparing everything finds. */
-  noteEverything(): void;
+  /** Something only comparing everything finds; `moved` when it may have moved the stack. */
+  noteEverything(moved?: boolean): void;
   /** A peer changed these, or moved the stack (`null`), and writes it themselves. */
   noteTheirs(ids: Iterable<string> | null): void;
 }
@@ -16,8 +16,8 @@ function idsOf(change: Change | null): string[] | null {
   return [...change.updated.map((element) => element.id), ...change.removed];
 }
 
-function tell(notes: Notes, ids: string[] | null): void {
-  if (ids === null) notes.noteEverything();
+function tell(notes: Notes, ids: string[] | null, moved: boolean): void {
+  if (ids === null) notes.noteEverything(moved);
   else notes.noteChanged(ids);
 }
 
@@ -30,19 +30,28 @@ function tell(notes: Notes, ids: string[] | null): void {
  * to, so a peer's (`remote`) is left to them. Elements say by their stamps which is newer; a
  * place in the stack has none, so both must hear that a peer moved it, or drew something, whose
  * page may have written it already: they would take a z-order command for nothing to write.
+ *
+ * `moved` is about a whole scene, which does not say it itself: whether it moved what was there
+ * (`SceneMirror.replace`). An undo of a colour did not, and is no reason to write her stack over
+ * one she may have missed. A peer's never is: the move is theirs.
  */
 export function noteChange(
   change: Change | null,
   origin: "local" | "remote",
   own: Notes,
   online: Notes | null,
+  moved = true,
 ): void {
   const ids = idsOf(change);
-  tell(own, ids);
+  const hers = origin === "local" && (change !== null || moved);
+  tell(own, ids, hers);
   if (origin === "local") {
-    if (online) tell(online, ids);
+    if (online) tell(online, ids, hers);
     return;
   }
-  own.noteTheirs(ids);
-  online?.noteTheirs(ids);
+  // Not what they took away: it needs no place, and a stored copy read again lists every shape
+  // ever deleted.
+  const drawn = ids && change ? change.updated.map((element) => element.id) : null;
+  own.noteTheirs(drawn);
+  online?.noteTheirs(drawn);
 }

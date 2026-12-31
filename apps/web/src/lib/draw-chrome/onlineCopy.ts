@@ -121,11 +121,11 @@ export class OnlineCopy<T extends StampedElement> {
    *
    * The whole scene goes then, and it holds what peers sent as well: a full comparison
    * cannot tell the two apart, and the copy merges by element anyway, so the newer stamp
-   * of each wins and nothing is lost.
+   * of each wins and nothing is lost. `moved`: whether she may have moved the stack.
    */
-  noteEverything(): void {
+  noteEverything(moved = true): void {
     this.copy.leaving = false;
-    this.saver.tracker.noteEverything();
+    this.saver.tracker.noteEverything(moved);
     this.saver.notify();
   }
 

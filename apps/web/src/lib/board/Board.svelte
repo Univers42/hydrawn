@@ -715,12 +715,12 @@
       if (elements === null) return;
       // A whole scene — an undo, a peer's reorder. Only what it actually changed goes to the
       // draft: undo on a big board would otherwise rewrite every element.
-      const { changed, removed } = live.replace(
+      const { changed, removed, moved } = live.replace(
         elements,
         (before, after) =>
           before.version === after.version && before.versionNonce === after.versionNonce,
       );
-      noteChange(null, origin, saver.tracker, online);
+      noteChange(null, origin, saver.tracker, online, moved);
       drafts?.record(slug, changed, removed, { order: live.elements.map((element) => element.id) });
     }
 

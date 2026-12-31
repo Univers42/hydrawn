@@ -110,10 +110,18 @@ export class SceneDiffTracker<T extends StampedElement> {
   /**
    * How many times the other side's stack may have changed unseen, and how many of those an
    * order of ours was written over. While they differ, what it holds cannot be predicted from
-   * `order`, and a full comparison sends the order whatever it finds.
+   * `order`. That is a reason to say our order when there is one to say, and not to say one:
+   * see `restacked`.
    */
   private doubts = 0;
   private settledDoubts = 0;
+  /**
+   * The last note in which this side may have moved the stack itself, until a diff that covered
+   * it is acknowledged; 0 when there is none. In doubt, a full comparison sends the order for
+   * this alone: without it our stack is only what we last heard, and writing it down would undo
+   * a restack of theirs we never did.
+   */
+  private restacked = 0;
   /** Whether the other side is a live room, and not a store. */
   private readonly room: boolean;
 
@@ -133,6 +141,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     this.touched = new Map();
     this.lastDiff = null;
     this.settledDoubts = this.doubts;
+    this.restacked = 0;
   }
 
   /**
@@ -147,17 +156,22 @@ export class SceneDiffTracker<T extends StampedElement> {
     for (const id of ids) this.touched.set(id, this.notes);
   }
 
-  /** Something changed that only a full comparison can find. */
-  noteEverything(): void {
+  /**
+   * Something changed that only a full comparison can find. `moved`: whether this side may have
+   * moved the stack, which an undo of a colour did not, nor a scene somebody else sent.
+   */
+  noteEverything(moved = true): void {
     this.notes += 1;
     this.touched = null;
+    if (moved) this.restacked = this.notes;
   }
 
   /**
    * Somebody else changed these ids, or moved the stack (`null`), and writes that themselves.
    * Nothing to send for it. But an order they moved is no longer the one this side last knew,
    * and an id new to this side may already have its place on the other: the merge would refuse
-   * the element as one it has, and leave it there. So the next full comparison says the order.
+   * the element as one it has, and leave it there. So the order goes out once this side has moved
+   * something, though it is the one last known.
    */
   noteTheirs(ids: Iterable<string> | null): void {
     if (ids === null || [...ids].some((id) => this.isNew(id))) this.doubts += 1;
@@ -278,7 +292,9 @@ export class SceneDiffTracker<T extends StampedElement> {
     // `predictOrder` does not know: it says on top, and a shape since sent to the front is there.
     const broughtBack = !this.room && changed.some((element) => this.wasDeleted(element));
     const reordered =
-      broughtBack || this.doubts !== this.settledDoubts || !sameSequence(predicted, actual);
+      broughtBack ||
+      (this.restacked > 0 && this.doubts !== this.settledDoubts) ||
+      !sameSequence(predicted, actual);
 
     if (changed.length === 0 && !reordered) return null;
 
@@ -304,6 +320,7 @@ export class SceneDiffTracker<T extends StampedElement> {
 
   /** Forgets the notes up to `at`, which a diff covered and the server now has. */
   private settle(at: number, full: boolean): void {
+    if (this.restacked <= at) this.restacked = 0;
     if (this.touched === null) {
       // Back to notes only if nothing needing a full comparison came in since.
       if (full && at === this.notes) this.touched = new Map();

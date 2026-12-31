@@ -4,9 +4,10 @@ import { handle } from "@drawnosaurus/store/handlers";
 import { memoryStore } from "@drawnosaurus/store/memory";
 import { describe, expect, it } from "vitest";
 import { SceneAutosaver } from "../autosave/autosaver.ts";
-import type { StampedElement } from "../autosave/sceneDiff.ts";
+import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
 import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
 import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
+import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
 import { StoredCopy } from "../sharing/storedCopy.ts";
 import { noteChange } from "./noteChange.ts";
 
@@ -33,6 +34,9 @@ const moved = (...order: string[]): MirrorDelta<StampedElement> => ({
   order,
 });
 const ids = (elements: readonly StampedElement[]) => liveElements(elements).map(({ id }) => id);
+
+/** A saver that is not looked at. */
+const quiet = { noteChanged: () => {}, noteEverything: () => {}, noteTheirs: () => {} };
 
 /** A shared drawing's store, and the pages that write to it. */
 function shared() {
@@ -61,7 +65,6 @@ function shared() {
       readScene: () => live.elements,
       lookup: live.lookup,
     });
-    const own = { noteChanged: () => {}, noteEverything: () => {}, noteTheirs: () => {} };
     return {
       line,
       live,
@@ -73,11 +76,11 @@ function shared() {
       },
       does(change: MirrorDelta<StampedElement>, origin: "local" | "remote" = "local") {
         live.apply(change);
-        noteChange(change, origin, own, online);
+        noteChange(change, origin, quiet, online);
       },
       undoes(scene: StampedElement[]) {
-        live.replace(scene);
-        noteChange(null, "local", own, online);
+        const { moved } = live.replace(scene);
+        noteChange(null, "local", quiet, online, moved);
       },
     };
   }
@@ -187,6 +190,163 @@ describe("the online copy's order", () => {
     her.does(moved("b", "c", "a"));
     await her.online.saveNow();
     expect(await found()).toEqual(["b", "c", "a"]);
+  });
+
+  it("has a shape on top that she sent there and took away before a save, once brought back", async () => {
+    const { two, found } = shared();
+    const { her } = await two("a", "b", "c");
+    her.does(moved("b", "c", "a"));
+    her.does({ updated: [], removed: ["a"] });
+    await her.online.saveNow();
+    her.undoes([shape("b"), shape("c"), shape("a", 5)]);
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "a"]);
+  });
+
+  it("has the one she put back after a peer moved it and she saved something else", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b");
+    peer.does(moved("b", "a"));
+    her.does(moved("b", "a"), "remote");
+    await peer.online.saveNow();
+    her.does({ updated: [shape("a", 2)], removed: [] });
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "a"]);
+
+    her.does(moved("a", "b"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["a", "b"]);
+  });
+
+  it("has a shape where she put it that she took away and a peer brought back", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b", "c");
+    her.does({ updated: [], removed: ["a"] });
+    peer.does({ updated: [], removed: ["a"] }, "remote");
+    await her.online.saveNow();
+
+    const scene = [shape("a", 5), shape("b"), shape("c")];
+    peer.undoes(scene);
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["a", "b", "c"]);
+    her.live.replace(scene);
+    noteChange({ updated: [shape("a", 5)], removed: [] }, "remote", quiet, her.online);
+
+    her.does(moved("b", "c", "a"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "a"]);
+  });
+});
+
+/**
+ * Her link was down while a peer sent c to the back and recoloured b, and their page saved it.
+ * Back on, she reads the stored drawing: its elements reach her screen, its order does not
+ * (`DrawSurface.svelte` › `catchUp`). Until she moves something, that order is not hers to say.
+ */
+describe.each(["online copy", "server"] as const)("the %s, after a restack she missed", (kind) => {
+  function board(...scene: StampedElement[]) {
+    let stored = scene;
+    /** Set, her next write fails before it reaches the store. */
+    const line = { down: false };
+    const merge = ({ elements, order }: ScenePatch<StampedElement>) => {
+      const kept = reconcileElements(stored, elements).elements;
+      stored = order ? applyOrder(kept, order) : kept;
+    };
+    const live = new SceneMirror<StampedElement>();
+    live.replace(scene);
+    const room = new LiveSceneBroadcaster<StampedElement>();
+    room.reset(live.elements);
+    const send = async (patch: ScenePatch<StampedElement>) => {
+      if (line.down) throw new TypeError("the link is down");
+      merge(patch);
+    };
+    const from = { readScene: () => live.elements, lookup: live.lookup };
+    const online = new OnlineCopy({ ...from, slug: SLUG, copy: { leaving: false, save: send } });
+    const own = new SceneAutosaver({ ...from, send });
+    own.tracker.reset(live.elements);
+    online.resetKnown(live.elements);
+    const tell = (
+      change: MirrorDelta<StampedElement> | null,
+      by: "local" | "remote",
+      restacked?: boolean,
+    ) =>
+      kind === "server"
+        ? noteChange(change, by, own.tracker, null, restacked)
+        : noteChange(change, by, quiet, online, restacked);
+    return {
+      line,
+      merge,
+      stored: () => ids(stored),
+      save: () => (kind === "server" ? own.flush() : online.saveNow()),
+      does(change: MirrorDelta<StampedElement>) {
+        live.apply(change);
+        room.observe(JSON.stringify({ type: "osidraw-delta", ...change }));
+        tell(change, "local");
+      },
+      /** An undo or a redo: the whole scene again, `change` made to it. */
+      goesTo(change: (scene: StampedElement[]) => StampedElement[]) {
+        const scene = change([...live.elements]);
+        room.observe(JSON.stringify({ type: "osidraw", version: 1, elements: scene }));
+        const { moved } = live.replace(scene);
+        tell(null, "local", moved);
+      },
+      catchesUp() {
+        room.takePatch();
+        const patch = { elements: room.taken(room.withPictures(stored)) };
+        room.adoptRemote(patch);
+        const change = JSON.parse(remotePatchToSceneEvent(patch)) as MirrorDelta<StampedElement>;
+        live.apply(change);
+        tell(change, "remote");
+      },
+    };
+  }
+  const [a, b, c] = [shape("a"), shape("b"), shape("c")];
+  const restack = { elements: [shape("b", 2)], order: ["c", "a", "b"] };
+  /** She recolours a, it is saved, and she takes that back. */
+  async function recoloursAndUndoes(her: ReturnType<typeof board>) {
+    her.does({ updated: [shape("a", 2)], removed: [] });
+    await her.save();
+    her.goesTo((scene) => scene.map((element) => (element.id === "a" ? shape("a", 3) : element)));
+    await her.save();
+  }
+
+  it("keeps it through her undo, when the peer drew something too", async () => {
+    const her = board(a, b, c);
+    her.merge({ ...restack, elements: [shape("b", 2), shape("y")] });
+    her.catchesUp();
+    await recoloursAndUndoes(her);
+    expect(her.stored()).toEqual(["c", "a", "b", "y"]);
+  });
+
+  it("keeps it through her undo, when it holds a shape deleted before she came", async () => {
+    const her = board(a, b, c, { ...shape("gone"), isDeleted: true });
+    her.merge(restack);
+    her.catchesUp();
+    await recoloursAndUndoes(her);
+    expect(her.stored()).toEqual(["c", "a", "b"]);
+  });
+
+  it("keeps it through her undo, when a save of a new shape of hers had failed", async () => {
+    const her = board(a, b, c);
+    her.line.down = true;
+    her.does({ updated: [shape("n")], removed: [] });
+    await her.save();
+    her.line.down = false;
+    her.merge(restack);
+    her.catchesUp();
+    await recoloursAndUndoes(her);
+    expect(her.stored()).toEqual(["c", "a", "b", "n"]);
+  });
+
+  it("has her order once she moves something", async () => {
+    const her = board(a, b, c);
+    her.merge({ ...restack, elements: [shape("b", 2), shape("y")] });
+    her.catchesUp();
+    await recoloursAndUndoes(her);
+    her.does(moved("a", "c", "b", "y"));
+    her.goesTo((scene) => [scene[0]!, scene[2]!, scene[1]!, scene[3]!]);
+    await her.save();
+    expect(her.stored()).toEqual(["a", "b", "c", "y"]);
   });
 });
 
