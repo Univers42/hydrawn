@@ -4354,7 +4354,9 @@
   }
 
   function onWindowResize(): void {
-    if (!presenting) return;
+    // A film's show has no slide to fit: the camera is the film's, or is kept for after it,
+    // and what moves it is reported as the board's; nor is anyone told of that show.
+    if (!presenting || presentQuietly) return;
     showSlide(slideIndex, { instant: true, played: filmOn });
     // That cancelled any flight the player was waiting on, and a cancelled flight never
     // lands: the camera is on the slide now, so the player is told.

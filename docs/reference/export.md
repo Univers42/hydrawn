@@ -905,6 +905,13 @@ frame, and taken before anything else can happen. In a film the engine's viewpor
 picture, one to one; nothing of the editor or of anyone else in the room is in it; and the
 camera is never "moving", so there is no quick picture to wait past.
 
+The engine gives the board's camera back **without reporting it**, so the page must never
+have been told of another: from `beginFilm` to `endFilm` nothing in the page moves the
+camera. The film's own pictures move it and report nothing, and a window resized meanwhile
+fits no slide (`DrawSurface.svelte` › `onWindowResize`). What did move it was reported as the board's, and the
+zoom, the scenes' numbers and the others' cursors stayed where the film had them
+(`e2e/filmCamera.spec.ts`).
+
 ### The sound
 
 A voice is one scene's and is cut with it, so no two are ever heard at once and there is

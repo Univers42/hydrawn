@@ -1,0 +1,210 @@
+import type { Browser, Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import {
+  camera,
+  openBoard,
+  rectangleElement,
+  relay,
+  shownZoomPercent,
+  wheelAt,
+  type Board,
+  type SceneElement,
+} from "./board.ts";
+import { boardPanel, filmProgress, openDownload } from "./film.ts";
+
+/**
+ * What the page places by the camera — the zoom's figure, the scenes' numbers, the others'
+ * cursors and what they are told of ours — once a video has been made, when the window had
+ * another size meanwhile.
+ *
+ * While its pictures are taken the engine looks through the film's camera, and it gives the
+ * board's back without a word. A presentation fits its slide to the window again when the
+ * window is resized, and a video is made in one that nobody watches: that fit moved the
+ * film's camera, was reported as any move is, and the page went by it from then on.
+ */
+
+const FRAME = { x: 380, y: 160 };
+
+const sceneOf = (hold: number): SceneElement =>
+  ({
+    ...rectangleElement("scene", FRAME.x, FRAME.y),
+    type: "frame",
+    width: 280,
+    height: 160,
+    name: "One",
+    scene: { hold },
+  }) as SceneElement;
+
+/** Long enough to be still in the making whenever it is cancelled. */
+const LONG = 400_000;
+
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** Where what `selector` finds is on the canvas, in whole pixels. */
+const placeOf = (page: Page, selector: string): Promise<Spot[]> =>
+  page.evaluate((selector) => {
+    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+    return [...document.querySelectorAll(selector)].map((found) => {
+      const box = found.getBoundingClientRect();
+      return { x: Math.round(box.x - canvas.x), y: Math.round(box.y - canvas.y) };
+    });
+  }, selector);
+
+const badges = (page: Page): Promise<Spot[]> => placeOf(page, ".path-badge");
+/** A scene's number is set 6 px into its frame's corner (`.path-badge`). */
+const ON_THE_FRAME = [{ x: FRAME.x + 6, y: FRAME.y + 6 }];
+
+const download = (page: Page) =>
+  boardPanel(page).getByRole("button", { name: "Download the video", exact: true });
+
+/** Starts the video, and is back once its pictures are being taken. */
+async function startFilm(page: Page): Promise<void> {
+  await openDownload(page);
+  await download(page).click();
+  const bar = filmProgress(page).getByRole("progressbar");
+  await expect(bar).toBeVisible();
+  await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+}
+
+/** The window has another size, and whatever that asked for has been done. */
+async function resizeWindow(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+}
+
+const cancelFilm = async (page: Page): Promise<void> => {
+  await filmProgress(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(filmProgress(page)).toHaveCount(0);
+};
+
+/** Another person at the same board, from a window of her own. */
+async function joinedBy(page: Page, browser: Browser, join: ReturnType<typeof relay>["join"]) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const other = await context.newPage();
+  const board = await openBoard(other, "e2e", {
+    live: join,
+    hash: new URL(page.url()).hash,
+    scene: [sceneOf(LONG)],
+  });
+  return { board, close: () => context.close() };
+}
+
+/** The canvas as it stands: a resized window has moved its corner. */
+async function onScreen(page: Page): Promise<Board> {
+  const canvas = page.locator("canvas").first();
+  return { page, canvas, box: (await canvas.boundingBox())! };
+}
+
+const pointAt = (board: Board, at: Spot): Promise<void> =>
+  board.page.mouse.move(board.box.x + at.x, board.box.y + at.y, { steps: 3 });
+
+const OUTCOMES = [
+  { how: "cancelled", hold: LONG, end: cancelFilm },
+  {
+    how: "made to its end",
+    hold: 60_000,
+    end: (page: Page) => expect(filmProgress(page)).toHaveCount(0, { timeout: 90_000 }),
+  },
+  {
+    how: "given up by the browser's encoder",
+    hold: LONG,
+    end: async (page: Page) => {
+      await page.evaluate(() => {
+        VideoEncoder.prototype.encode = () => {
+          throw new Error("no more");
+        };
+      });
+      await expect(filmProgress(page)).toHaveCount(0);
+    },
+  },
+] as const;
+
+for (const { how, hold, end } of OUTCOMES) {
+  test(`the zoom and the scene's number are the board's after a video ${how}, in a window resized meanwhile`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await openBoard(page, "e2e", { scene: [sceneOf(hold)] });
+    const held = await camera(page);
+    await openDownload(page);
+    await expect.poll(() => badges(page)).toEqual(ON_THE_FRAME);
+
+    await startFilm(page);
+    await resizeWindow(page, 1500, 800);
+    await expect(filmProgress(page), "over before the window was resized").toBeVisible();
+    await end(page);
+
+    await expect.poll(() => badges(page), "the scene's number").toEqual(ON_THE_FRAME);
+    expect(await shownZoomPercent(page), "the zoom that is shown").toBe(100);
+    expect(await camera(page), "the board moved").toEqual(held);
+
+    // And it is hers to move at once.
+    await wheelAt(await onScreen(page), { x: 700, y: 600 }, { y: 50 });
+    await expect
+      .poll(() => badges(page), "the number does not follow a pan")
+      .toEqual([{ x: ON_THE_FRAME[0]!.x, y: ON_THE_FRAME[0]!.y - 50 }]);
+  });
+}
+
+test("two people see each other's cursor where it is after a video made in a window resized meanwhile", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join, scene: [sceneOf(LONG)] });
+  const { board: other, close } = await joinedBy(page, browser, live.join);
+  const theirs = { x: 500, y: 420 };
+  await pointAt(other, theirs);
+  await expect.poll(() => placeOf(page, ".cursor-wrapper")).toEqual([theirs]);
+
+  await startFilm(page);
+  await resizeWindow(page, 1500, 900);
+  expect(await placeOf(page, ".cursor-wrapper"), "moved by the film's camera").toEqual([theirs]);
+  await expect(
+    other.page.getByText("is presenting"),
+    "told of a presentation nobody gives",
+  ).toHaveCount(0);
+  await cancelFilm(page);
+
+  await expect.poll(() => placeOf(page, ".cursor-wrapper"), "their cursor here").toEqual([theirs]);
+  const mine = { x: 620, y: 470 };
+  await pointAt(await onScreen(page), mine);
+  await expect
+    .poll(() => placeOf(other.page, ".cursor-wrapper"), "this cursor there")
+    .toEqual([mine]);
+  await expect(other.page.getByText("is presenting")).toHaveCount(0);
+  await close();
+});
+
+test("a window resized before the first picture leaves the board where it is, and nobody is told of a show", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join, scene: [sceneOf(LONG)] });
+  const { board: other, close } = await joinedBy(page, browser, live.join);
+  const held = await camera(page);
+  await openDownload(page);
+  // In the press itself: the board has been made ready for the film, which has not begun.
+  const after = await download(page).evaluate((button: HTMLButtonElement) => {
+    button.click();
+    window.dispatchEvent(new Event("resize"));
+    const { x, y, scale } = window.__drawEngine!.camera;
+    return { x, y, scale };
+  });
+  expect(after, "the board went to a slide").toEqual(held);
+  await expect(filmProgress(page)).toBeVisible();
+  await cancelFilm(page);
+  // Said after it on the same wire: once it is here, the show would have been.
+  await pointAt(await onScreen(page), { x: 620, y: 470 });
+  await expect(other.page.locator(".cursor-wrapper")).toHaveCount(1);
+  await expect(other.page.getByText("is presenting")).toHaveCount(0);
+  await close();
+});

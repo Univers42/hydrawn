@@ -125,7 +125,8 @@ The camera travels van Wijk & Nuij's path, "Smooth and efficient zooming and pan
   - the flight between two sibling scenes pulls back past both.
 
 A resize refits the current slide instantly (no easing — a resize is not a gesture with a
-"before"). Every key but `Tab` is caught before it reaches the engine's own listener, so a
+"before"). Not in the show a video is made in, which nobody watches: the camera there is the
+film's (`export.md` › "Download"). Every key but `Tab` is caught before it reaches the engine's own listener, so a
 stray letter cannot swap tools or start editing mid-show; `Tab` is left alone so the
 presenter bar's own controls stay reachable from the keyboard. (Reached, and only the phone
 button is pressed there: Enter and Space on any other button of the bar step the slide.) The
