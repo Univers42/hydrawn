@@ -312,6 +312,19 @@ describe("OnlineCopy", () => {
       expect(saves[1]!.stack()).toEqual(["a"]);
     });
 
+    it("is none for the first, once a second joins before their save has landed", async () => {
+      const { saves, online, edit } = slow();
+      edit(shape("a"));
+      const joined = [online.saveForNewcomer(), online.saveForNewcomer()];
+      expect(saves[0]!.stack()).toEqual([]);
+      saves[0]!.land();
+      await Promise.all(joined);
+
+      edit(shape("b"));
+      void online.saveNow();
+      expect(saves[1]!.stack()).toEqual(["a", "b"]);
+    });
+
     it("is none for the second who joins while the save for the first is under way", async () => {
       const { saves, online, edit } = slow();
       edit(shape("a"));
