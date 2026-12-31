@@ -2010,19 +2010,20 @@ export const RULES: readonly Rule[] = [
     // than an accident. Framing by the contents would show the poking child and would not match.
     tests: [`${ENGINE}/ci_export_scope.rs`, "e2e/exportPng.spec.ts"],
   },
-  // Three cases in ci_frame.rs now drag a frame's own handle: the grown bounds take in
-  // what they now hold, the shrunken bounds let go of what no longer fits, and the handles
-  // are its eight sides and corners. The rule stays a gap because the fourth thing is not
-  // true. Shrinking a frame RELEASES a child left straddling its new edge, where the oracle
-  // keeps and clips it (frame.ts@1118751f:312-316) — FrameOwners::of_bounds decides on
-  // containment alone, so a straddling child resolves to None and needs_frame_clip goes
-  // false. Filed as a Phase 1 task; flipping this rule before that is fixed would claim a
-  // behaviour the engine does not have.
+  // ci_frame.rs drags a frame's own handle: the grown bounds take in what they now hold, the
+  // shrunken bounds let go of what they no longer touch, and a child left across the new edge
+  // is kept and cut off there (frame.ts@1118751f:299-316). Groups are in
+  // ci_group_locks_frames.rs, a size typed in ci_edit_elements.rs.
   {
     section: "12. Frames",
     text: /^Resize frame$/,
-    status: "gap",
-    why: "A frame grows and shrinks through the generic handle path and its membership follows (ci_frame.rs) — but a child left crossing the shrunken frame's new edge is released instead of kept and clipped, which is what the oracle does. Phase 1.",
+    status: "covered",
+    tests: [
+      `${ENGINE}/ci_frame.rs`,
+      `${ENGINE}/ci_group_locks_frames.rs`,
+      `${ENGINE}/ci_edit_elements.rs`,
+      "e2e/frameMembership.spec.ts",
+    ],
   },
   // No action selects a frame's children as a set — clicking the frame's border selects
   // only the frame (a_frame_is_grabbed_by_its_border_and_not_through_its_middle).
@@ -3257,9 +3258,15 @@ export const RULES: readonly Rule[] = [
   },
   {
     section: "42. Rendering engine",
-    text: /Draw cursors|Draw snap guides|Clip frames|Optimize redraws|Draw bindings/,
+    text: /^Clip frames$/,
+    status: "covered",
+    tests: ["e2e/frameClip.spec.ts", "e2e/frameMembership.spec.ts"],
+  },
+  {
+    section: "42. Rendering engine",
+    text: /Draw cursors|Draw snap guides|Optimize redraws|Draw bindings/,
     status: "gap",
-    why: "Painted, not asserted: snap guides, binding highlights, frame clips and peer cursors are all drawn (wasm/paint.rs), but no test checks the paint itself, only the state it reads. Redraws are saved by a scroll blit (render/scroll.rs), not dirty rectangles or a tile cache.",
+    why: "Painted, not asserted: snap guides, binding highlights and peer cursors are all drawn (wasm/paint.rs), but no test checks the paint itself, only the state it reads. Redraws are saved by a scroll blit (render/scroll.rs), not dirty rectangles or a tile cache.",
   },
   {
     section: "42. Rendering engine",
