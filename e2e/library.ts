@@ -46,6 +46,34 @@ export const puppet = (x = 560, y = 260): SceneElement[] => [
 export const select = (page: Page, ids: string[]): Promise<void> =>
   page.evaluate((wanted) => window.__drawEngine!.select(wanted), ids);
 
+/** Rows written in the library's store by hand, the last the newest. It has to be there. */
+export const keepRows = (page: Page, items: readonly string[]): Promise<void> =>
+  page.evaluate(
+    (texts) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("hydrawn-library");
+        request.onerror = () => reject(new Error("no library"));
+        request.onsuccess = () => {
+          const tx = request.result.transaction("items", "readwrite");
+          for (const [at, text] of texts.entries()) {
+            tx.objectStore("items").put({
+              slug: "library",
+              id: `by-hand-${at}`,
+              created: Date.now() + 1000 + at,
+              status: "unpublished",
+              item: new Blob([text]),
+              picture: null,
+            });
+          }
+          tx.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+        };
+      }),
+    items,
+  );
+
 /** The checkbox on the tile at `at`, counted from one. */
 export const checkbox = (page: Page, at: number): Locator =>
   libraryBody(page).getByRole("checkbox", { name: new RegExp(`^Choose library item ${at} of `) });

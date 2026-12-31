@@ -12,7 +12,23 @@ import {
   selection,
   type SceneElement,
 } from "./board.ts";
-import { libraryBody, openLibrary, plusTile, puppet, said, select, tiles } from "./library.ts";
+import {
+  importRoomKey,
+  open,
+  parseRoomKeyFromHash,
+  type SealedEnvelope,
+} from "../apps/web/src/lib/realtime/roomCrypto.ts";
+import {
+  checkbox,
+  keepRows,
+  libraryBody,
+  openLibrary,
+  plusTile,
+  puppet,
+  said,
+  select,
+  tiles,
+} from "./library.ts";
 import { fillableQuota } from "./public/drawing.ts";
 
 /**
@@ -201,28 +217,7 @@ test("an item that cannot be read says so and inserts nothing; the others go in"
   page,
 }) => {
   await withPuppetKept(page);
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open("hydrawn-library");
-        request.onerror = () => reject(new Error("no library"));
-        request.onsuccess = () => {
-          const tx = request.result.transaction("items", "readwrite");
-          tx.objectStore("items").put({
-            slug: "library",
-            id: "broken",
-            created: Date.now() + 1000,
-            status: "unpublished",
-            item: new Blob(["{ not a drawing"]),
-            picture: null,
-          });
-          tx.oncomplete = () => {
-            request.result.close();
-            resolve();
-          };
-        };
-      }),
-  );
+  await keepRows(page, ["{ not a drawing"]);
   await page.reload();
   await page.waitForFunction(() => window.__drawEngine !== undefined);
   await openLibrary(page);
@@ -243,6 +238,17 @@ async function colleagueOf(page: Page, browser: Browser, live: ReturnType<typeof
   return { page: other, close: () => context.close() };
 }
 
+/** What the room's frames say, opened with the key its people have. */
+async function opened(page: Page, frames: readonly string[]): Promise<{ type: string }[]> {
+  const key = await importRoomKey(parseRoomKeyFromHash(new URL(page.url()).hash)!);
+  return Promise.all(
+    frames.map(async (frame) => {
+      const plain = await open(key, JSON.parse(frame) as SealedEnvelope);
+      return JSON.parse(new TextDecoder().decode(plain!)) as { type: string };
+    }),
+  );
+}
+
 test("a peer gets what is inserted, and nothing of the library", async ({ page, browser }) => {
   const live = relay();
   await openBoard(page, "e2e", { live: live.join });
@@ -256,17 +262,24 @@ test("a peer gets what is inserted, and nothing of the library", async ({ page, 
   const saved = async (): Promise<number> => (await patchedElements(page)).length;
   await expect.poll(saved).toBeGreaterThan(0);
 
-  // What a room hears of a drawing is its elements: the server is sent none for an add.
+  // Neither the server nor the room is sent anything of it. What the room does hear is
+  // where the pointer is, and that what was selected is not any more.
   const before = await saved();
+  const from = live.frames.length;
   await plusTile(page).click();
   await expect(tiles(page)).toHaveCount(1);
   // Longer than the autosave waits.
   await page.waitForTimeout(1_500);
   expect(await saved()).toBe(before);
+  const heard = await opened(page, live.frames.slice(from));
+  expect(heard.filter(({ type }) => type !== "cursor" && type !== "presence")).toEqual([]);
+  const sent = live.frames.length;
   expect((await sceneElements(peer.page)).length).toBe(2);
 
   await tiles(page).first().click();
   await expect.poll(async () => (await sceneElements(peer.page)).length).toBe(4);
+  const types = (await opened(page, live.frames.slice(sent))).map(({ type }) => type);
+  expect(types, "the frames are read: what is inserted is in them").toContain("patch");
   await openLibrary(peer.page);
   await expect(tiles(peer.page)).toHaveCount(0);
   await expect(libraryBody(peer.page)).toContainText("No items added yet...");
