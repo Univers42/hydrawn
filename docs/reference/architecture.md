@@ -84,6 +84,16 @@ awaited from another thread. Until 2026-12-30 it waited for
 edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
 a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
 
+**What moved in the stack is in the copy too.** The sealed document is the elements in their
+order, and a save that carries an `order` puts them in it (`storedCopy.ts` › `save`, with the
+contract's `applyOrder`). A z-order command, a shape that joins a frame, a duplicate placed
+above its original: the engine reports each as a delta with `order`, and only comparing
+everything finds it. This browser's saver and the copy's are told of every change from one
+function, so what one saves the other does (`board/noteChange.ts`); a peer's change goes to
+the first alone. Until 2026-12-31 the copy's was told only of the changed elements: after a
+z-order command alone nothing was written, and twenty seconds later the header read "Shared
+copy saved" (`e2e/public/orderCopy.spec.ts`).
+
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
 after all — a first write whose answer was lost, tried again — it is refused with a 409, then

@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
+import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
+import { SceneAutosaver } from "../autosave/autosaver.ts";
+import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
+import { noteChange } from "./noteChange.ts";
+
+const shape = (id: string, version = 1): StampedElement => ({
+  id,
+  version,
+  versionNonce: version * 10,
+  updated: version,
+  isDeleted: false,
+});
+
+/**
+ * A page with a, b and c on it, which both savers know, over the real diff: what each one
+ * sends for a change is what is held here, not which of its methods was called.
+ */
+function page() {
+  const scene = [shape("a"), shape("b"), shape("c")];
+  const live = new SceneMirror<StampedElement>();
+  live.replace(scene);
+  const sent: Record<"own" | "online", ScenePatch<StampedElement>[]> = { own: [], online: [] };
+  const from = { readScene: () => live.elements, lookup: live.lookup };
+  const own = new SceneAutosaver<StampedElement>({
+    ...from,
+    send: async (patch) => void sent.own.push(patch),
+  });
+  const online = new OnlineCopy<StampedElement>({
+    ...from,
+    slug: "shared",
+    copy: { leaving: false, save: async (patch) => void sent.online.push(patch) },
+  });
+  own.tracker.reset(scene);
+  online.resetKnown(scene);
+  const settle = async () => {
+    await own.flush();
+    await online.saveNow();
+    return sent;
+  };
+  return {
+    async delta(change: MirrorDelta<StampedElement>, origin: "local" | "remote" = "local") {
+      live.apply(change);
+      noteChange(change, origin, own.tracker, online);
+      return settle();
+    },
+    async whole(elements: StampedElement[], origin: "local" | "remote" = "local") {
+      live.replace(elements);
+      noteChange(null, origin, own.tracker, online);
+      return settle();
+    },
+  };
+}
+
+/** What both savers send, when it is the same for both. */
+const both = (patch: ScenePatch<StampedElement>) => ({ own: [patch], online: [patch] });
+
+describe("noteChange, her own change", () => {
+  it("a z-order command alone: its order goes to both", async () => {
+    const order = ["c", "a", "b"];
+    expect(await page().delta({ updated: [], removed: [], order })).toEqual(
+      both({ elements: [], order }),
+    );
+  });
+
+  it("an order with changed elements: both go to both", async () => {
+    const order = ["b", "a", "c"];
+    expect(await page().delta({ updated: [shape("a", 2)], removed: [], order })).toEqual(
+      both({ elements: [shape("a", 2)], order }),
+    );
+  });
+
+  it("a shape that joins a frame goes to its place in both", async () => {
+    const order = ["a", "new", "b", "c"];
+    expect(await page().delta({ updated: [shape("new")], removed: [], order })).toEqual(
+      both({ elements: [shape("new")], order }),
+    );
+  });
+
+  it("nothing moved in the stack: what changed, and no order", async () => {
+    expect(await page().delta({ updated: [shape("b", 2)], removed: [] })).toEqual(
+      both({ elements: [shape("b", 2)] }),
+    );
+  });
+
+  it("a shape taken away goes to both as deleted", async () => {
+    const sent = await page().delta({ updated: [], removed: ["b"] });
+    for (const [patch] of [sent.own, sent.online]) {
+      expect(patch?.elements).toMatchObject([{ id: "b", isDeleted: true }]);
+      expect(patch?.order).toBeUndefined();
+    }
+  });
+
+  it("a whole scene, an undo: what it changed goes to both", async () => {
+    const order = ["c", "b", "a"];
+    expect(await page().whole([shape("c"), shape("b", 2), shape("a")])).toEqual(
+      both({ elements: [shape("b", 2)], order }),
+    );
+  });
+
+  it("a drawing that is not shared has one saver to tell", () => {
+    const told: string[] = [];
+    const own = {
+      noteChanged: () => void told.push("changed"),
+      noteEverything: () => void told.push("everything"),
+    };
+    noteChange({ updated: [], removed: [], order: ["a"] }, "local", own, null);
+    expect(told.at(-1)).toBe("everything");
+  });
+});
+
+describe("noteChange, a peer's change", () => {
+  it("is kept in this browser, and left to the peer in the copy", async () => {
+    const sent = await page().delta({ updated: [shape("a", 2)], removed: [] }, "remote");
+    expect(sent).toEqual({ own: [{ elements: [shape("a", 2)] }], online: [] });
+  });
+
+  it("their order too, in a delta or in a whole scene", async () => {
+    const order = ["c", "a", "b"];
+    const patch = { elements: [], order };
+    expect(await page().delta({ updated: [], removed: [], order }, "remote")).toEqual({
+      own: [patch],
+      online: [],
+    });
+    expect(await page().whole([shape("c"), shape("a"), shape("b")], "remote")).toEqual({
+      own: [patch],
+      online: [],
+    });
+  });
+});
