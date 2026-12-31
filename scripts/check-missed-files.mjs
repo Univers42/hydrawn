@@ -22,6 +22,7 @@ const { chromium, firefox, webkit } = createRequire(import.meta.url)("@playwrigh
 const root = fileURLToPath(new URL("../apps/web/build", import.meta.url));
 const ARRIVING = "A new version is arriving. One moment…";
 const STOPPED = "The app could not open. Reload the page in a minute.";
+const NO_ENGINE = "The drawing engine could not load.";
 const NEW_VERSION = "A new version of the app is out. Reload the page to use this.";
 const COULD_NOT = "This part could not load. Reload the page to use it.";
 const OPENS_MS = 30_000;
@@ -64,11 +65,15 @@ async function chunkWith(has) {
 }
 const aiHost = await chunkWith((code) => /export\{[^}]*\bas startAiHost\b/.test(code));
 const mermaid = await chunkWith((code) => /Syntax error in text/.test(code));
+const engine = [...files.keys()].find((path) => /\/draw_engine_bg\.[^/]+\.wasm$/.test(path));
+if (!engine) throw new Error(`${root} holds no engine`);
 const story = await chunkWith((code) => code.startsWith('const e="osidraw"'));
 
 /** Which files are answered with the page now, or not at all, and every GET of a check. */
 let missed = (_path) => false;
 let broken = (_path) => false;
+/** What the page itself is kept waiting for, once it has been asked for. */
+let held = () => undefined;
 let asked = [];
 const documents = () => asked.filter((path) => path.startsWith("page ")).length;
 
@@ -83,6 +88,7 @@ const server = createServer(async (request, response) => {
   };
   const isPage = request.headers["sec-fetch-dest"] === "document";
   if (request.method === "GET") asked.push(isPage ? `page ${path}` : path);
+  if (isPage) await held();
   if (broken(path)) return request.socket.destroy();
   if (isPage || missed(path)) return answer(TYPES[".html"], index);
   const file = files.get(path);
@@ -124,6 +130,19 @@ async function looksOnceForItsStyles(page) {
   same("the sentence is gone", await page.getByText(ARRIVING).count(), 0);
 }
 
+/**
+ * The file of this site that WebKit says it refused, or null for any other error. Once a page
+ * is on its way out WebKit starts no fetch of it, and writes "Fetch API cannot load <address>
+ * due to access control checks." to the console. The promise is refused as well, and the app
+ * handles that; it is the console's line that Playwright reports as an error of the page, cut
+ * in two at the first colon.
+ */
+function refusedFile({ name, message }) {
+  const [, path] = /^\/[^/]+(\/\S*) due to access control checks\.$/.exec(message) ?? [];
+  const own = message.startsWith(`/${new URL(url).host}/`);
+  return name === "Fetch API cannot load http" && own && path ? path : null;
+}
+
 /** What is checked, each in a browser context of its own. */
 const CHECKS = {
   "with every file there, it opens at once": async (page) => {
@@ -144,7 +163,70 @@ const CHECKS = {
     broken = (path) => linked.includes(path) && documents() <= 1;
     await looksOnceForItsStyles(page);
   },
-  "one that never comes stops being looked for, and the app is there without it": async (page) => {
+  // The release of 2026-12-31 was stopped by this one, by luck, on a slow machine. The engine
+  // is asked for half a second after the page began to leave, and the next page is not
+  // answered before that was tried: what a slow start does now and then, every time.
+  "an engine first asked for while the page leaves to look again is no error": async (
+    page,
+    { refused, name },
+  ) => {
+    const TRIED = "the engine was asked for on the way out";
+    await page.addInitScript((words) => {
+      if (sessionStorage.getItem("hydrawn-start-again") !== null) return;
+      const leaving = new Promise((done) => {
+        addEventListener("beforeunload", () => setTimeout(done, 500));
+      });
+      const ask = window.fetch;
+      window.fetch = async (...what) => {
+        if (!String(what[0]).endsWith(".wasm")) return ask(...what);
+        await leaving;
+        const answer = ask(...what);
+        // Chromium answers nothing at all by then, so it is given half a second.
+        const late = new Promise((done) => setTimeout(done, 500));
+        Promise.race([answer.catch(() => undefined), late]).then(() => console.log(words));
+        return answer;
+      };
+    }, TRIED);
+    const tried = page
+      .waitForEvent("console", {
+        predicate: (message) => message.text() === TRIED,
+        timeout: OPENS_MS,
+      })
+      .catch(() => null);
+    held = () => (documents() === 2 ? tried : undefined);
+    missed = (path) => linked.includes(path) && documents() <= 1;
+    await looksOnceForItsStyles(page);
+    same("it was tried", (await tried) !== null, true);
+    // Without this the case could pass because the race was not there.
+    same("WebKit refused it", refused.includes(engine), name === "webkit");
+  },
+  // What the case above lets go is WebKit's sentence alone: an error is one in either page.
+  "but what a page throws while it leaves, or after, is counted": async (page, { thrown }) => {
+    await page.addInitScript(() => {
+      const first = sessionStorage.getItem("hydrawn-start-again") === null;
+      const fail = () => {
+        throw new Error(first ? "on the way out" : "in the next page");
+      };
+      if (first) addEventListener("beforeunload", () => setTimeout(fail, 500));
+      else setTimeout(fail, 0);
+    });
+    const out = page.waitForEvent("pageerror", { timeout: OPENS_MS }).catch(() => null);
+    held = () => (documents() === 2 ? out : undefined);
+    missed = (path) => linked.includes(path) && documents() <= 1;
+    await looksOnceForItsStyles(page);
+    same("counted", thrown.splice(0).join(" | "), "on the way out | in the next page");
+  },
+  "an engine that never comes, with no look under way, is said in words": async (page) => {
+    broken = (path) => path === engine;
+    await page.goto(url);
+    await said(page, NO_ENGINE);
+    await page.waitForTimeout(2500);
+    same("pages loaded", documents(), 1);
+    same("still said", await page.getByText(NO_ENGINE).isVisible(), true);
+  },
+  "a stylesheet that never comes stops being looked for, and the app is there without it": async (
+    page,
+  ) => {
     missed = (path) => linked.includes(path);
     await page.addInitScript((last) => {
       if (sessionStorage.getItem("hydrawn-start-again") === null) {
@@ -214,7 +296,7 @@ const CHECKS = {
   },
   // The browser may keep the miss, and what it is asked again for has other names here
   // (`lib/host/feature.ts`): nothing brings the parser back but a reload. Not a new version's.
-  "a network that dropped is no new version, and is asked over once": async (page, context) => {
+  "a network that dropped is no new version, and is asked over once": async (page, { context }) => {
     await page.goto(url);
     await opened(page);
     await context.setOffline(true);
@@ -254,14 +336,28 @@ for (const [name, browser] of Object.entries({ chromium, firefox, webkit })) {
   const running = await browser.launch();
   for (const [what, check] of Object.entries(CHECKS)) {
     missed = broken = () => false;
+    held = () => undefined;
     asked = [];
     const context = await running.newContext({ locale: "en-US" });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     const thrown = [];
-    page.on("pageerror", (error) => thrown.push(error.message.split("\n")[0]));
+    const refused = [];
+    // From the moment a page is asked for until it has been read, the one before it is on its
+    // way out. Not "framenavigated": the app going to a drawing's address is that too.
+    let leaving = false;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaving = true;
+    });
+    page.on("domcontentloaded", () => (leaving = false));
+    page.on("pageerror", (error) => {
+      const file = refusedFile(error);
+      if (file !== null) refused.push(file);
+      if (file !== null && leaving) return;
+      thrown.push(error.message.split("\n")[0]);
+    });
     try {
-      await check(page, context);
+      await check(page, { context, name, thrown, refused });
       if (thrown.length > 0) throw new Error(`the page threw: ${thrown.join(" | ")}`);
       console.log(`ok   ${name}: ${what}`);
     } catch (error) {

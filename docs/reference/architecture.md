@@ -543,6 +543,14 @@ files too, whatever the browser says of it, and a reload would then leave nothin
 `error.html`'s link loads the page as it stands — a link to "" would drop what follows the `#`,
 which for a shared drawing is its key.
 
+All of this is run before a release is published, by `scripts/check-missed-files.mjs`, which
+fails on any error a page reports. One line is let go. A page that has begun to load itself
+again may still ask for a file, the engine say; WebKit refuses, and writes "Fetch API cannot
+load … due to access control checks" to the console, which Playwright reports as an error of the
+page though nothing was thrown (it stopped the release of 2026-12-31). It is let go for a file of
+the site itself, and only from the moment the next page is asked for until that page is parsed.
+What that gets wrong: the same line from the next page, before it is parsed, is let go too.
+
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
@@ -587,8 +595,8 @@ whose diagrams import it by its first address, nor a feature whose own imports w
 there Reload is the only way, and it is what the sentence says. A copy that came under other
 names is not asked for a second time.
 
-`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet and the
-features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
+`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet, the
+engine and the features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
 The dev server the specs run on links no stylesheet and serves every module under its own
 name, so neither can be seen there.
 
