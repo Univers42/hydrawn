@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ELEMENT_PALETTE } from "../draw-chrome/colors.ts";
 import { contrast, over, parseColor, readableOn, type Rgba } from "./contrast.ts";
@@ -62,6 +62,49 @@ describe.each(Object.entries(THEMES))("in the %s theme", (_, token) => {
       expect(contrast(token(name), surface), name).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(WHITE, token("danger-fill"))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/**
+ * Each component's own rules, by the same two promises: one ring, and no purple too light to
+ * be read as a word or to carry white. Caveat: a rule at a time, by its text — a colour that
+ * is inherited, or put together from two rules, is not seen here.
+ */
+describe("every component's own styles", () => {
+  const source = new URL("../../", import.meta.url);
+  const rules = readdirSync(source, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.(svelte|css)$/.test(file))
+    .flatMap((file) => {
+      const text = readFileSync(new URL(file, source), "utf8");
+      const style = file.endsWith(".css")
+        ? text
+        : (/<style[^>]*>([\s\S]*)<\/style>/.exec(text)?.[1] ?? "");
+      const bare = style.replace(/\/\*[\s\S]*?\*\//g, "");
+      return [...bare.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, on, body]) => ({
+        at: `${file} › ${on!.trim().replace(/\s+/g, " ")}`,
+        body: body!,
+      }));
+    });
+  const which = (bad: RegExp, only = /(?:)/): string[] =>
+    rules.filter(({ at, body }) => only.test(at) && bad.test(body)).map(({ at }) => at);
+
+  it("reads them", () => {
+    expect(rules.length).toBeGreaterThan(500);
+  });
+
+  it("the ring of the focus is never the purple of a choice", () => {
+    expect(which(/outline(-color)?:[^;]*var\(--accent/, /:focus/)).toEqual([]);
+  });
+
+  it("a word is never in the purple that is too light to read", () => {
+    expect(which(/(^|[\s;])color:\s*var\(--accent[,)]/)).toEqual([]);
+  });
+
+  it("white is never on that purple", () => {
+    const white = /(^|[\s;])color:\s*(#fff(fff)?|white)\b/;
+    const purple = /background(-color)?:\s*var\(--accent[,)]/;
+    const both = rules.filter(({ body }) => white.test(body) && purple.test(body));
+    expect(both.map(({ at }) => at)).toEqual([]);
   });
 });
 

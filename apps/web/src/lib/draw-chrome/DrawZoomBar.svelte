@@ -207,7 +207,7 @@
 
   .timeline[aria-expanded="true"] {
     background: var(--accent-subtle);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .rule {
