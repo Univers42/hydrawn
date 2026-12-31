@@ -163,6 +163,7 @@ describe("how the back is set", () => {
     expect(at(24, 42).detail).toBe("number");
     // A strip: as wide as a whole card, with no height for one.
     expect(at(640, 60).detail).toBe("words");
+    expect(at(640, 30).detail, "with no height for a line of them").toBe("number");
   });
 
   it("is never written too small to read, at any size with any words", () => {
@@ -180,6 +181,11 @@ describe("how the back is set", () => {
   it("sets few words large and many smaller, and all of them larger on a larger card", () => {
     expect(at(640, 360, 20).words).toBeGreaterThan(at(640, 360, 200).words);
     expect(at(1280, 720, 200).words).toBeGreaterThan(at(640, 360, 200).words);
+  });
+
+  it("has a few words no larger than their card is for: a tenth of its width", () => {
+    expect(at(640, 1200, 3).words).toBe(64);
+    expect(at(4000, 4000, 3).words).toBe(72);
   });
 
   it("is whole while it is written on, however small it is", () => {
@@ -234,6 +240,7 @@ describe("a press on a card", () => {
     expect(cardAt([under, over], 0, 200)?.box.id).toBe("under");
     expect(cardAt([under, over], -1, 100)).toBeNull();
     expect(cardAt([under, over], 100, 201)).toBeNull();
+    expect(cardAt([under], 321, 100), "past its right edge").toBeNull();
   });
 
   it("is not the card's with the hand or the laser, nor where the scene is resized", () => {
