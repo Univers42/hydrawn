@@ -385,7 +385,7 @@ Nineteen overlays in this app. Seventeen focus themselves on open and hand it ba
 | `DrawCommandPalette`   | the combobox                         | the board, unless a command opened a dialog                                     |
 | `DrawExportModal`      | the card                             | where it came from — the board, opened from the board                           |
 | `DrawShortcutsDialog`  | the card                             | the board                                                                       |
-| `DrawTemplatesModal`   | the card                             | the board or the menu's trigger — see below                                     |
+| `DrawTemplatesModal`   | the card — see below                 | the board or the menu's trigger — see below                                     |
 | `DrawShareModal`       | the card                             | the board                                                                       |
 | `DrawAiConnectModal`   | its first button                     | the board or the menu's trigger — see below                                     |
 | `DrawMermaidModal`     | the textarea                         | the board                                                                       |
@@ -427,6 +427,20 @@ Two take no focus on open, on purpose or as a known gap:
 Asserted in `e2e/shortcuts.spec.ts` (the export dialog, the shortcuts dialog and the
 canvas menu: the board has the focus, the overlay takes it, Escape gives it back, the next
 key is the board's) and in `e2e/share.spec.ts` and `e2e/templates.spec.ts` for the take.
+
+### The templates' window
+
+Three things of its own (`DrawTemplatesModal.svelte`, `TemplateGallery.svelte`), asserted in
+`e2e/templates.spec.ts`:
+
+- **It takes the focus on its card, not on its search box**, which on a phone would bring up
+  the keyboard over the templates. Tab goes round the window and not behind it
+  (`focusHandback.ts` › `tabStaysIn`).
+- **Escape has two steps.** From a large template it goes back to the cards, with the focus on
+  that template's card and the search as it was; from the cards it shuts the window. The one
+  Escape handler in `DrawModals.svelte` asks the window first (`back`).
+- **← and →** turn to the previous and the next template in the large view. While the picture
+  is at full size they scroll it instead.
 
 ### The phone remote's card
 
@@ -506,9 +520,10 @@ next key is a board key, reused rather than a second opinion invented here.
 
 ## Known limits
 
-- **No focus trap.** Tab walks out of an open overlay, where the oracle cycles inside it
-  (`Dialog.tsx@1118751f:70-94`, `Popover.tsx@1118751f:52-80`). No dialog in this app
-  implements the handler. This is why the registry's focus-management rule is a `gap`.
+- **No focus trap in most overlays.** Tab walks out of them, where the oracle cycles inside
+  (`Dialog.tsx@1118751f:70-94`, `Popover.tsx@1118751f:52-80`). `CollabInvite` and
+  `DrawTemplatesModal` keep it, with `focusHandback.ts` › `tabStaysIn`, and `DrawRemoteCard`
+  in its own way. This is why the registry's focus-management rule is a `gap`.
 - **Opened from its button by the keyboard, the main menu hands the focus back to the
   button.** Whoever Tabbed there is there again; one more Escape is the board. Opened with
   the mouse it hands the keys to the board ("The keys come home").

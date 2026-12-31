@@ -30,9 +30,9 @@ prompts.md
 .claude/settings.local.json
 .superpowers
 
-# `engine.exportJson()`'s own pretty-print (`serde_json::to_string_pretty`), byte-for-byte
-# — that is the point, since a template is "what a story built", not a reformatting of
-# it. Its arrays land one element per line, which Prettier collapses short ones out of.
+# Written by `e2e/stories/boards.spec.ts` and never by hand: the engine's own export, on one
+# line because it is fetched when somebody chooses it (`docs/reference/templates.md`). The
+# old ones without a script are as the engine printed them.
 apps/web/src/lib/templates/*.osidraw.json
 
 # A story is one line on purpose: it is fetched when somebody opens it, and twelve thousand
