@@ -40,6 +40,11 @@ export interface Template {
   words: readonly string[];
   /** It is looked through one frame at a time, and has this many, a picture each. */
   steps?: number;
+  /**
+   * Every word and line of it stands on a shape with a light fill, so it is read under the dark
+   * theme too. Unset, some are black on the bare sheet, and she is told (`darkSheet.ts`).
+   */
+  ownGround?: true;
   load: () => Promise<OsidrawFile>;
 }
 

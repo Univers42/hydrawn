@@ -330,6 +330,100 @@ test("a guest refused a new drawing has it added to this one, and is told", asyn
   await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
 });
 
+test.describe("a template's black ink on the dark sheet", () => {
+  const SAID = /drawn in black, which is hard to read on a dark sheet/;
+  const notice = (page: Page) => page.locator(".image-notice");
+  const inTheme = (page: Page, theme: "light" | "dark") =>
+    page.addInitScript(
+      // The first page only: what the button chose is to be found on the next.
+      (mode) => {
+        if (!localStorage.getItem("drawnosaurus:theme")) {
+          localStorage.setItem("drawnosaurus:theme", mode);
+        }
+      },
+      theme,
+    );
+  const theme = (page: Page) =>
+    page.evaluate(() => ({
+      dark: document.documentElement.classList.contains("dark"),
+      kept: localStorage.getItem("drawnosaurus:theme"),
+    }));
+  const ways = {
+    "opened as a new drawing": async (page: Page) => {
+      await openNew(page).click();
+      await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+    },
+    "added to this drawing": async (page: Page) => {
+      await add(page).click();
+      await expect(dialog(page)).toBeHidden();
+    },
+  };
+  const there = async (page: Page) => {
+    const { length } = await flowFound();
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(length);
+  };
+
+  for (const [way, act] of Object.entries(ways)) {
+    test(`is said when it is ${way}, with the light theme a press away`, async ({ page }) => {
+      await inTheme(page, "dark");
+      await openBoard(page, "e2e");
+      await newDrawings(page);
+      await openTemplates(page);
+      await card(page).click();
+      await expect(notice(page), "not for looking").toHaveCount(0);
+      await act(page);
+      await there(page);
+      await expect(notice(page)).toHaveText(SAID);
+      expect(await theme(page)).toEqual({ dark: true, kept: "dark" });
+
+      await notice(page).getByRole("button", { name: "Switch to the light theme" }).click();
+      await expect(notice(page)).toHaveCount(0);
+      expect(await theme(page)).toEqual({ dark: false, kept: "light" });
+      // The keys are the board's.
+      await page.keyboard.press("r");
+      await expect.poll(() => activeTool(page)).toBe("rectangle");
+    });
+
+    test(`is not said under the light theme when it is ${way}`, async ({ page }) => {
+      await inTheme(page, "light");
+      await openBoard(page, "e2e");
+      await newDrawings(page);
+      await openTemplates(page);
+      await card(page).click();
+      await act(page);
+      await there(page);
+      await page.waitForTimeout(500);
+      await expect(notice(page)).toHaveCount(0);
+    });
+  }
+
+  test("waits for the window to shut when a guest had it added, and Escape puts it away", async ({
+    page,
+  }) => {
+    await inTheme(page, "dark");
+    await openBoard(page, "e2e");
+    await page.route("**/v1/boards", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fulfill({
+        status: 403,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "host_only", message: "guests cannot" } }),
+      });
+    });
+    await openTemplates(page);
+    await card(page).click();
+    await openNew(page).click();
+    await there(page);
+    await page.waitForTimeout(300);
+    await expect(notice(page), "it would be behind the window").toHaveCount(0);
+    await page.getByRole("button", { name: "Close dialog" }).click();
+    await expect(notice(page)).toHaveText(SAID);
+    await page.keyboard.press("Escape");
+    await expect(notice(page)).toHaveCount(0);
+    expect((await theme(page)).dark).toBe(true);
+  });
+});
+
 test("a scene that is gone from the site is said, with Reload, and nothing is made", async ({
   page,
 }) => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { DrawElementDto, OsidrawFile } from "@drawnosaurus/contract";
+  import type { Template } from "../templates/index.ts";
   import type { ConnectionStatus, PeerCursor } from "../realtime/realtimeClient.ts";
   import type { ChosenProfile } from "../realtime/collabProfile.ts";
   import type { MenuElementInfo } from "./menu.ts";
@@ -143,7 +144,7 @@
     vectorizeId?: string | null;
     onInsertMermaid: (elements: DrawElementDto[]) => void;
     /** Puts a template into the open drawing; false when the engine did not take it. */
-    onInsertTemplate: (file: OsidrawFile) => boolean;
+    onInsertTemplate: (file: OsidrawFile, template: Template) => boolean;
     onEditEmbedLink: (id: string) => void;
     onCopyStyles: () => void;
     /** Copy as a picture to the clipboard; the engine decides what, this reports how. */

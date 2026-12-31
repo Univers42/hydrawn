@@ -33,6 +33,9 @@ export interface TemplateWords {
   /** After a 403: it went into the open drawing. */
   addedInstead: string;
   notAdded: string;
+  /** Over the board, under the dark theme, and the button beside it (`darkSheet.ts`). */
+  hardToRead: string;
+  lightTheme: string;
 }
 
 const EN: TemplateWords = {
@@ -68,6 +71,8 @@ const EN: TemplateWords = {
   busy: "One moment…",
   addedInstead: "Added to this drawing: you cannot create one here",
   notAdded: "This template could not be added",
+  hardToRead: "Parts of this template are drawn in black, which is hard to read on a dark sheet.",
+  lightTheme: "Switch to the light theme",
 };
 
 const FR: TemplateWords = {
@@ -103,6 +108,9 @@ const FR: TemplateWords = {
   busy: "Un instant…",
   addedInstead: "Ajouté à ce dessin : vous ne pouvez pas en créer un ici",
   notAdded: "Ce modèle n'a pas pu être ajouté",
+  hardToRead:
+    "Des parties de ce modèle sont dessinées en noir, difficile à lire sur une feuille sombre.",
+  lightTheme: "Passer au thème clair",
 };
 
 export const TEMPLATE_WORDS = wordsFor(EN, FR);

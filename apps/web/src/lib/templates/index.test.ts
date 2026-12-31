@@ -1,7 +1,8 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { osidrawFileSchema } from "@drawnosaurus/contract";
+import { osidrawFileSchema, type OsidrawFile } from "@drawnosaurus/contract";
+import { contrast, over, parseColor } from "../board/contrast.ts";
 import { GROUPS, TEMPLATES } from "./index.ts";
 
 /**
@@ -15,6 +16,32 @@ const names = (dir: string, ending: string): string[] =>
     .filter((name) => name.endsWith(ending))
     .map((name) => name.slice(0, name.length - ending.length))
     .sort();
+
+/** The sheet of the dark theme (`board.css` › `--surface`). */
+const DARK_SHEET = parseColor("#232329");
+
+/**
+ * The words and lines that are lost on the dark sheet: a dark ink, and no light fill under it.
+ * By boxes: a word in the corner of an ellipse's box counts as standing on the ellipse.
+ */
+function lostInTheDark({ elements }: Pick<OsidrawFile, "elements">): string[] {
+  const filled = ({ backgroundColor }: (typeof elements)[number]): boolean =>
+    backgroundColor !== undefined && backgroundColor !== "transparent";
+  const under = (one: (typeof elements)[number], ground: (typeof elements)[number]): boolean =>
+    ground.x <= one.x &&
+    ground.y <= one.y &&
+    ground.x + ground.width >= one.x + one.width &&
+    ground.y + ground.height >= one.y + one.height;
+  return elements.flatMap((one, at) => {
+    if (!["text", "arrow", "line", "freedraw"].includes(one.type) || filled(one)) return [];
+    const ground = elements.slice(0, at).findLast((other) => filled(other) && under(one, other));
+    const sheet = ground ? over(parseColor(ground.backgroundColor!), DARK_SHEET) : DARK_SHEET;
+    if (ground && contrast(sheet, DARK_SHEET) >= 3) return [];
+    return contrast(over(parseColor(one.strokeColor ?? "#1e1e1e"), sheet), sheet) < 3
+      ? [one.id]
+      : [];
+  });
+}
 
 const ids = TEMPLATES.map(({ id }) => id).sort();
 
@@ -58,5 +85,24 @@ describe("the templates", () => {
       const frames = file.elements.filter((element) => element.type === "frame");
       expect(frames).toHaveLength(template.steps);
     });
+
+    it(`${template.id} says whether it brings its own ground`, async () => {
+      const lost = lostInTheDark(await template.load());
+      expect(template.ownGround === true, `lost in the dark: ${lost.length}`).toBe(!lost.length);
+    });
   }
+
+  it("are asked for black words on the bare sheet, and not for those on a light shape", () => {
+    const at = (id: string, type: string, more: object) =>
+      ({ id, type, x: 0, y: 0, width: 100, height: 100, strokeColor: "#1e1e1e", ...more }) as never;
+    const word = at("word", "text", { x: 10, y: 10, width: 50, height: 20 });
+    const paper = (fill: string) => at("paper", "rectangle", { backgroundColor: fill });
+    expect(lostInTheDark({ elements: [word] })).toEqual(["word"]);
+    expect(lostInTheDark({ elements: [paper("#ffffff"), word] })).toEqual([]);
+    expect(lostInTheDark({ elements: [paper("transparent"), word] })).toEqual(["word"]);
+    expect(lostInTheDark({ elements: [paper("#343a40"), word] })).toEqual(["word"]);
+    expect(lostInTheDark({ elements: [word, paper("#ffffff")] }), "it is over it").toHaveLength(1);
+    const white = at("white", "text", { strokeColor: "#ffffff" });
+    expect(lostInTheDark({ elements: [white] })).toEqual([]);
+  });
 });

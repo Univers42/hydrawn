@@ -14,6 +14,7 @@ what the window does.
 | `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                         |
 | `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                              |
 | `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                        |
+| `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet                |
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                                 |
 | `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                         |
 | `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                             |
@@ -139,21 +140,30 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - **Under the dark theme a template's ink stays black, on a dark sheet.** The pictures are on
   white in both themes, and the boards are drawn in the light theme's ink. The app shows stored
   colours as they are, as it does for any drawing made in light and opened in dark, so titles,
-  arrows and any word with no fill behind it can hardly be read in most of the boards. The
-  engine's `oneInk` answers it (`docs/reference/theme.md`); it is a choice for every drawing the
-  app opens, and the owner's.
+  arrows and any word with no fill behind it can hardly be read. The engine's `oneInk` answers it
+  (`docs/reference/theme.md`); it is a choice for every drawing the app opens, and the owner's.
+  - Until then there is **a notice, not a cure**: a template opened as a new drawing or added
+    under the dark theme says so over the board, for twelve seconds, with one button that switches
+    to the light theme (`darkSheet.ts`). Nothing is said under the light theme, on a canvas colour
+    she chose (they are all light), or where the host has one ink. The drawing opened again later
+    says nothing.
+  - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
+    it brings no notice. **None of the nine has it.** `lesson-water` and `wireframe-tablet` look
+    as if they did, but the four words explained, and the title and the three remarks, are on the
+    bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`.
-- Nobody can save a template of their own.
+- Nobody can save a template of their own. What a person draws and wants to use again goes in the
+  library (`docs/reference/library.md`).
 
 ## Tests
 
-- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`: the set, the search,
-  the two choices, the first look at a new drawing.
+- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`:
+  the set, the search, the two choices, the first look at a new drawing, when black ink is said.
 - `e2e/stories/boards.spec.ts`: the boards, and the rules.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
-  the keyboard, five sizes of screen in both themes.
+  the keyboard, five sizes of screen in both themes, the notice under the dark one.
 - `e2e/boardSwitch.spec.ts`: a drawing left for a template's is still saved into itself.
 - `e2e/public/templates.spec.ts` and `packages/board/e2e/templates.spec.ts`: the public build,
   and somebody else's page.

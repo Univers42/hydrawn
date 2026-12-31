@@ -339,8 +339,11 @@
   import { chromeVisible } from "./zen.ts";
   import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import { peerAhead } from "../reloadGate.ts";
+  import { hardToRead } from "../templates/darkSheet.ts";
+  import type { Template } from "../templates/index.ts";
   import { addTo } from "../templates/open.ts";
   import { wholeIfNew } from "../templates/whole.ts";
+  import { TEMPLATE_WORDS } from "./templateWords.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -2483,9 +2486,31 @@
   }
   const scheduleView = oncePerFrame(readView);
   // Clear of the zoom bar as well: it is a first look at something nobody has seen yet.
-  const scheduleWhole = oncePerFrame(
-    () => engine && wholeIfNew(slug, engine, () => measureRoom(true)),
-  );
+  const scheduleWhole = oncePerFrame(() => {
+    const made = engine && wholeIfNew(slug, engine, () => measureRoom(true));
+    if (made) sayHardToRead(made);
+  });
+
+  /** The template just added, until its window is shut: what is said is said over the board. */
+  let templateAdded = $state.raw<Template | null>(null);
+  $effect(() => {
+    if (showTemplates || templateAdded === null) return;
+    const added = templateAdded;
+    templateAdded = null;
+    untrack(() => sayHardToRead(added));
+  });
+
+  /** Under the dark theme, that a template has black ink, with the light theme a press away. */
+  function sayHardToRead(template: Template): void {
+    if (!hardToRead(template, { mode: themeMode, paper: canvasBackground, oneInk })) return;
+    const run = (): void => {
+      clearNotice();
+      pickTheme("light");
+      // The button goes with the notice, and the keys would go with it.
+      giveKeysBack(rootOf(chromeRoot));
+    };
+    notify(TEMPLATE_WORDS.hardToRead, { label: TEMPLATE_WORDS.lightTheme, run });
+  }
 
   // A scene the page hands in is not reported back — the page already has it — so it is
   // read here. In the next frame: the canvas has taken the scene by then, and has not yet
@@ -6245,8 +6270,11 @@
         measureRoom();
         engine.zoomToFitSelectionInViewport();
       }}
-      onInsertTemplate={(file) =>
-        engine !== null && addTo(engine, file, viewportCentre(), measureRoom)}
+      onInsertTemplate={(file, template) => {
+        if (!engine || !addTo(engine, file, viewportCentre(), measureRoom)) return false;
+        templateAdded = template;
+        return true;
+      }}
     />
   {/if}
 </div>
