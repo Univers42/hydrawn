@@ -77,8 +77,63 @@ export interface Card {
   holder: string | null;
 }
 
-/** On a card smaller than this on the screen there is no room to write. */
-export const WRITES_FROM = { width: 240, height: 130 } as const;
+/** How much of the back there is room for, by the size of the card on the screen. */
+export type Detail = "whole" | "words" | "number" | "blank";
+
+export interface BackLook {
+  detail: Detail;
+  /** In pixels, whatever the zoom: of the words, of the line over them, and round them. */
+  words: number;
+  head: number;
+  pad: number;
+  /** Lines of words there is room for, where only the first are shown. */
+  lines: number;
+}
+
+/** Nothing on a card is written smaller than this. */
+export const SMALLEST_PX = 12;
+/** The room each asks for: to write on, for its first words, for its number. */
+const WHOLE = { width: 240, height: 130 } as const;
+const FIRST_WORDS = { width: 92, height: 36 } as const;
+const NUMBER = 20;
+/** The least and the most the words of a whole card are. */
+const WORDS = { least: 15, most: 72 } as const;
+const LINE = 1.4;
+
+const between = (least: number, value: number, most: number): number =>
+  Math.round(Math.max(least, Math.min(value, most)));
+
+/**
+ * How the back is set: the type as large as its words leave room for, and as the card gets
+ * smaller its first words, then its number, then paper — never type too small to read.
+ *
+ * ponytail: `letters` are counted and not measured, at about half as wide as they are tall.
+ * A sentence of wide letters or long words is set a little too large and its end is past the
+ * foot of the card, where it is reached by writing on it; measuring it would be a layout for
+ * each card at each step of a zoom.
+ */
+export function backLook(
+  { width, height }: { width: number; height: number },
+  letters: number,
+  writing = false,
+): BackLook {
+  const pad = between(10, width * 0.045, 40);
+  const head = between(SMALLEST_PX, width / 30, 22);
+  const size = { head, pad, lines: 0 };
+  if (writing || (width >= WHOLE.width && height >= WHOLE.height)) {
+    const room = Math.max(0, width - 2 * pad) * Math.max(0, height - 2 * pad - 2 * head);
+    const fits = Math.sqrt(room / (Math.max(letters, 20) * 0.5 * LINE * 1.5));
+    const most = Math.min(width / 10, height / 5, WORDS.most);
+    return { ...size, detail: "whole", words: between(WORDS.least, Math.min(fits, most), 72) };
+  }
+  if (width >= FIRST_WORDS.width && height >= FIRST_WORDS.height) {
+    const lines = Math.max(1, Math.floor((height - 16) / (13 * 1.3)));
+    return { ...size, detail: "words", words: 13, lines };
+  }
+  const least = Math.min(width, height);
+  if (least < NUMBER) return { ...size, detail: "blank", words: 0 };
+  return { ...size, detail: "number", words: between(SMALLEST_PX, least * 0.5, 40) };
+}
 
 /** What a card says beside its place, by the scene's id. */
 export interface CardFacts {

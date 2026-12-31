@@ -40,7 +40,7 @@
   import { escapeStep } from "./escapeOrder.ts";
   import {
     NONE_TURNED,
-    WRITES_FROM,
+    backLook,
     allTurned,
     anyTurned,
     cardAt,
@@ -3743,7 +3743,7 @@
       field.focus({ preventScroll: true });
       field.setSelectionRange(field.value.length, field.value.length);
     }
-    if (box.width < WRITES_FROM.width || box.height < WRITES_FROM.height) void flyToScene(id);
+    if (backLook(box, 0).detail !== "whole") void flyToScene(id);
   }
 
   /** The card under a point of the canvas, when a press there is the card's. */

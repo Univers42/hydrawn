@@ -3,7 +3,7 @@
   import { VIDEO_WORDS } from "../video/words.ts";
   import BackWords from "./BackWords.svelte";
   import { BACK_WORDS } from "./backWords.ts";
-  import type { Card } from "./sceneBacks.ts";
+  import { backLook, type Card } from "./sceneBacks.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
 
   /**
@@ -80,36 +80,51 @@
         </div>
       {/if}
       {#if card}
+        {@const look = backLook(scene, card.note.length, writing === scene.id)}
         <div
           class="back"
+          data-detail={look.detail}
+          style:--words={`${look.words}px`}
+          style:--head={`${look.head}px`}
+          style:--pad={`${look.pad}px`}
+          style:--lines={look.lines}
           role="group"
           aria-label={BACK_WORDS.card(scene.name)}
           data-back={scene.id}
         >
-          <header>
-            <span class="number">{scene.step}</span>
-            <span class="name">{scene.name}</span>
-            <span class="facts">
-              {#if card.lengthMs !== null}
-                <span>{VIDEO_WORDS.seconds(card.lengthMs / 1000)}</span>
-              {/if}
-              <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
-            </span>
-          </header>
-          <BackWords
-            id={scene.id}
-            note={card.note}
-            label={VIDEO_WORDS.script.sentence(scene.step)}
-            placeholder={BACK_WORDS.empty}
-            describedBy={card.holder === null ? undefined : `held-${scene.id}`}
-            writing={writing === scene.id}
-            onWriting={(on) => onWriting(scene.id, on)}
-            {onNote}
-            onTurn={() => onTurn(scene.id)}
-            {onHistory}
-          />
-          {#if card.holder !== null}
-            <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
+          {#if look.detail === "whole"}
+            <header>
+              <span class="number">{scene.step}</span>
+              <span class="name">{scene.name}</span>
+              <span class="facts">
+                {#if card.lengthMs !== null}
+                  <span>{VIDEO_WORDS.seconds(card.lengthMs / 1000)}</span>
+                {/if}
+                <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
+              </span>
+            </header>
+            <BackWords
+              id={scene.id}
+              note={card.note}
+              label={VIDEO_WORDS.script.sentence(scene.step)}
+              placeholder={BACK_WORDS.empty}
+              describedBy={card.holder === null ? undefined : `held-${scene.id}`}
+              writing={writing === scene.id}
+              onWriting={(on) => onWriting(scene.id, on)}
+              {onNote}
+              onTurn={() => onTurn(scene.id)}
+              {onHistory}
+            />
+            {#if card.holder !== null}
+              <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
+            {/if}
+          {:else if look.detail === "words"}
+            <p class="first">
+              <span class="number">{scene.step}</span>
+              {card.note || BACK_WORDS.empty}
+            </p>
+          {:else if look.detail === "number"}
+            <span class="only">{scene.step}</span>
           {/if}
         </div>
       {/if}
@@ -191,7 +206,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 16px;
+    padding: var(--pad);
     overflow: hidden;
     border: 1px solid var(--paper-line);
     border-radius: 4px;
@@ -205,8 +220,43 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--head);
     line-height: 1.3;
+  }
+
+  /* What the card is about, of one too small to be written on. */
+  [data-detail="words"] {
+    padding: 8px;
+  }
+
+  .first {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    font-size: var(--words);
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--lines);
+    line-clamp: var(--lines);
+  }
+
+  .first .number {
+    min-width: 0;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+
+  [data-detail="number"],
+  [data-detail="blank"] {
+    padding: 0;
+  }
+
+  .only {
+    margin: auto;
+    font-size: var(--words);
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
   }
 
   .number {

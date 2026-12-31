@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   NONE_TURNED,
   allTurned,
+  SMALLEST_PX,
   anyTurned,
+  backLook,
   cardAt,
   cardTakes,
   cardToTurnBack,
@@ -105,6 +107,46 @@ describe("what a card says", () => {
     expect(cardsOf([box("a", { visible: false })], turned, facts())).toEqual([]);
     const [unread] = cardsOf([box("a")], turned, facts({ rows: [] }));
     expect(unread).toMatchObject({ note: "", lengthMs: null });
+  });
+});
+
+describe("how the back is set", () => {
+  const at = (width: number, height: number, letters = 40) => backLook({ width, height }, letters);
+
+  it("has less on it as the card gets smaller on the screen", () => {
+    expect(at(640, 360).detail).toBe("whole");
+    expect(at(240, 130).detail).toBe("whole");
+    expect(at(160, 90).detail).toBe("words");
+    expect(at(80, 45).detail).toBe("number");
+    expect(at(30, 16).detail).toBe("blank");
+    // Upright, as a phone's video is.
+    expect(at(200, 355).detail).toBe("words");
+    expect(at(24, 42).detail).toBe("number");
+  });
+
+  it("is never written too small to read, at any size with any words", () => {
+    for (let width = 20; width < 1600; width += 7) {
+      for (const letters of [0, 12, 300, 10_000]) {
+        const look = at(width, (width * 9) / 16, letters);
+        if (look.detail === "blank") continue;
+        expect(look.words, `${width} wide, ${letters} letters`).toBeGreaterThanOrEqual(SMALLEST_PX);
+        expect(look.head).toBeGreaterThanOrEqual(SMALLEST_PX);
+      }
+    }
+  });
+
+  it("sets few words large and many smaller, and all of them larger on a larger card", () => {
+    expect(at(640, 360, 20).words).toBeGreaterThan(at(640, 360, 200).words);
+    expect(at(1280, 720, 200).words).toBeGreaterThan(at(640, 360, 200).words);
+  });
+
+  it("is whole while it is written on, however small it is", () => {
+    expect(backLook({ width: 60, height: 40 }, 10, true).detail).toBe("whole");
+  });
+
+  it("has a line at least of first words, and as many as there is room for", () => {
+    expect(at(120, 36).lines).toBe(1);
+    expect(at(200, 110).lines).toBeGreaterThan(3);
   });
 });
 

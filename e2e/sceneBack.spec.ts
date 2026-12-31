@@ -1,6 +1,7 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
+  camera,
   focusBoard,
   openBoard,
   patchedElements,
@@ -361,6 +362,45 @@ test.describe("it stays on its frame", () => {
     await page.keyboard.press("Escape");
     expect(JSON.stringify(await sceneElements(page))).toBe(before);
     expect(await selection(page)).toEqual(["one"]);
+  });
+
+  test("zoomed out it has its first words, then its number, and never small print", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    const card = page.locator('[data-back="one"]');
+    const smallest = () =>
+      card.evaluate((node) =>
+        Math.min(
+          ...[node, ...node.querySelectorAll("*")]
+            .filter((each) =>
+              [...each.childNodes].some(
+                (child) => child.nodeType === 3 && child.textContent!.trim(),
+              ),
+            )
+            .map((each) => parseFloat(getComputedStyle(each).fontSize)),
+        ),
+      );
+    await expect(card).toHaveAttribute("data-detail", "whole");
+    expect(await smallest()).toBeGreaterThanOrEqual(12);
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.5));
+    await expect(card).toHaveAttribute("data-detail", "words");
+    await expect(card).toContainText("A little girl");
+    expect(await smallest()).toBeGreaterThanOrEqual(12);
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.4));
+    await expect(card).toHaveAttribute("data-detail", "number");
+    await expect(card).toHaveText("1");
+    expect(await smallest()).toBeGreaterThanOrEqual(12);
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.2));
+    await expect(card).toHaveAttribute("data-detail", "blank");
+
+    // Too small to write on: a click goes to it, and writes once it is there.
+    const place = await placeOf(page, "one");
+    await page.mouse.click(place.left + place.x + place.width / 2, place.top + place.y + 3);
+    await expect(words(page, "Intro")).toBeFocused();
+    await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(0.5);
+    await expect(words(page, "Intro")).toBeFocused();
   });
 });
 
