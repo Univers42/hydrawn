@@ -118,6 +118,30 @@ describe("adding", () => {
   });
 });
 
+describe("adding to a library that has not been read", () => {
+  it("shows no list of one: the reading will have it, with all the others", async () => {
+    const { session, deps, ids } = library();
+    await deps.store.add({ id: "old", created: 1, item: "old", picture: png() });
+    expect(await session.add()).toBe(true);
+    expect(session.current).toMatchObject({ status: "loading", items: [] });
+    await session.setShown(true);
+    expect(ids()).toEqual(["item-1", "old"]);
+  });
+
+  it("reads again when it could not be read before", async () => {
+    const idb = new FakeIDBFactory();
+    const store = idbLibraryStore(idb);
+    await store.add({ id: "old", created: 1, item: "old", picture: png() });
+    const list = vi.fn(store.list).mockRejectedValueOnce(new SlugDbError("failed", "no"));
+    const { session, ids } = library({ store: { ...store, list } }, idb);
+    await session.setShown(true);
+    expect(session.current.status).toBe("failed");
+    expect(await session.add()).toBe(true);
+    expect(session.current).toMatchObject({ status: "ready", reason: null });
+    expect(ids()).toEqual(["item-1", "old"]);
+  });
+});
+
 describe("while a show runs", () => {
   it("pictures nothing, and makes the pictures once it is over", async () => {
     let busy = true;
@@ -207,6 +231,54 @@ describe("the section", () => {
   });
 });
 
+describe("the pictures that are missing", () => {
+  /** Two items kept without a picture, `one` first, and an engine whose pictures wait. */
+  async function waiting(over: Partial<LibraryDeps> = {}) {
+    const idb = new FakeIDBFactory();
+    const store = idbLibraryStore(idb);
+    await store.add({ id: "one", created: 2, item: "one", picture: null });
+    await store.add({ id: "two", created: 1, item: "two", picture: null });
+    const ready: (() => void)[] = [];
+    const picture = vi.fn(
+      (item: string) => new Promise<Blob>((done) => ready.push(() => done(png(item)))),
+    );
+    const kept = library({ store, picture, ...over }, idb);
+    return { ...kept, picture, ready };
+  }
+
+  it("are not gone on with once the section is folded", async () => {
+    const { session, picture, ready } = await waiting();
+    const looking = session.setShown(true);
+    await vi.waitFor(() => expect(picture).toHaveBeenCalledTimes(1));
+    await session.setShown(false);
+    ready[0]?.();
+    await looking;
+    expect(picture.mock.calls).toEqual([["one"]]);
+  });
+
+  it("are made one at a time, however often the tab is looked at meanwhile", async () => {
+    const { session, picture, ready } = await waiting();
+    const looking = session.setShown(true);
+    await vi.waitFor(() => expect(picture).toHaveBeenCalledTimes(1));
+    // Not waited for: a second round would not end before its picture does.
+    void session.lookedAt();
+    await new Promise((later) => setTimeout(later, 30));
+    expect(picture).toHaveBeenCalledTimes(1);
+    ready[0]?.();
+    await vi.waitFor(() => expect(picture).toHaveBeenCalledTimes(2));
+    ready[1]?.();
+    await looking;
+    expect(picture.mock.calls).toEqual([["one"], ["two"]]);
+  });
+
+  it("are not the item's fault when it is the store that fails", async () => {
+    const { session, deps } = await waiting();
+    deps.store.item = () => Promise.reject(new SlugDbError("failed", "no"));
+    await session.setShown(true);
+    expect(session.current.items.map((item) => item.unreadable)).toEqual([false, false]);
+  });
+});
+
 describe("inserting", () => {
   it("puts what was kept on the board", async () => {
     const { session, placed, said } = library();
@@ -280,6 +352,21 @@ describe("several at once", () => {
     expect(placed).toEqual([]);
     expect(said).toEqual([LIBRARY_WORDS_EN.cannotInsertAll]);
     expect(session.current.items.map((item) => item.unreadable)).toEqual([false, true, false]);
+  });
+
+  it("asks for no picture, to tell which it is, while a show runs", async () => {
+    let busy = false;
+    const picture = vi.fn(() => Promise.resolve(png()));
+    const { session, said, deps } = library({ busy: () => busy, picture, place: () => false });
+    await deps.store.add({ id: "one", created: 1, item: "one", picture: png() });
+    await deps.store.add({ id: "two", created: 2, item: "junk", picture: png() });
+    await session.setShown(true);
+    session.choose("one");
+    session.choose("two");
+    busy = true;
+    expect(await session.insert("one")).toBe(false);
+    expect(said).toEqual([LIBRARY_WORDS_EN.cannotInsertAll]);
+    expect(picture).not.toHaveBeenCalled();
   });
 
   it("removes what was named, and leaves what another tab added", async () => {
