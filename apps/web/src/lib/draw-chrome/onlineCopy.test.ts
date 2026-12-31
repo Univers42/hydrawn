@@ -171,6 +171,34 @@ describe("OnlineCopy", () => {
   });
 
   /**
+   * A peer's change is no edit of hers: nothing is pending, so her header says nothing of the
+   * kind, and no save is due.
+   */
+  it.each([
+    ["a shape they drew", ["peer"]],
+    ["the stack they moved", null],
+  ])("arms no timer and says nothing, for %s", async (_, theirs) => {
+    const said: string[] = [];
+    const online = new OnlineCopy<Shape>({
+      slug: SLUG,
+      copy: { leaving: false, save: async () => {} },
+      readScene: () => [shape("a"), shape("peer")],
+      onStatus: (status) => said.push(status),
+    });
+    online.resetKnown([shape("a")]);
+
+    online.noteTheirs(theirs);
+    expect(vi.getTimerCount(), "a save was armed").toBe(0);
+    await vi.advanceTimersByTimeAsync(ONLINE_COPY_THROTTLE_MS);
+    expect(said).toEqual([]);
+
+    // Hers, through the same page: the two lines above can fail.
+    online.noteChanged(["a"]);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(said).toEqual(["pending"]);
+  });
+
+  /**
    * Someone on a build ahead of the site is in the room (`lib/reloadGate.ts`). This page goes
    * on saving beside them, so what it writes back of theirs must be what they wrote: a field
    * this build has never heard of included.
