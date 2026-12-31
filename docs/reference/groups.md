@@ -173,6 +173,8 @@ is selected and dragged is judged where it is let go of (`landing_at`, `settle_d
   already in, or else the one that thing is in, if the pointer is in it, and otherwise none;
 - what is inside it, across its edge or round it is in it, and cut off at its edge. All else that
   is dragged is in no frame, also what lies wholly inside a frame the pointer is not in;
+- something crosses an edge when some of it is outside and some strictly inside. Touching the
+  edge from outside, or running along it, is outside (`element_intersects_frame`);
 - with a frame among what is dragged, nothing joins one (`App.tsx@1118751f:10915-10925`);
 - an arrow the drag only re-routed is not judged, and keeps its frame.
 
@@ -180,10 +182,13 @@ The same answer is asked for at each move and shown before the release: the drag
 will be, and the frame is marked ([`rendering.md`](rendering.md)). A peer is sent it too, in the
 frame and the groups it would be let go of in (`gesture_elements`). A frame a peer is moving counts
 where they have it at that moment, which is where it is seen. A drag ended by Escape, or by a
-release nobody saw, is judged as one let go of.
+release nobody saw, is judged as one let go of: of the frames there are by then, where the pointer
+was last seen, so a frame a peer has deleted, locked or moved away since takes nothing.
 
 A group is in one frame, so one of it that a peer holds is given the frame with the rest, though it
-does not move. The peer may let go of it with the frame it had before; the merge rule then keeps
+does not move. Each screen shows it so before the release: the dragger does not send what is
+someone else's, and who is sent the rest works out the frame of the group from it
+(`frames_peers_give`). The peer may let go of it with the frame it had before; the merge rule then keeps
 one of the two, and the next drag of the group settles it.
 
 **VERIFIED** — a line whose **point** is dragged stays in its frame while it overlaps it. Clear of
@@ -241,6 +246,12 @@ member a peer holds keeps its groups.
 |                   |                      | in: containment, until ported                    |
 | child of a locked | leaves on any drag   | stays while the pointer is in the frame and it   |
 | frame, dragged    |                      | overlaps it                                      |
+| a locked frame    | moves with the rest, | stays, and what is dragged beside it is judged   |
+| selected as well  | and nothing joins    | as without it                                    |
+| a point exactly   | crosses nothing: not | crosses, when the path goes on inside            |
+| on a frame's edge | cut, and let go      |                                                  |
+| Escape in a drag  | the whole group is   | the drag goes on of the part, which alone is     |
+| in a group        | dragged from then on | judged, as part of that group                    |
 | edited part moved | leaves the group     | stays in the group                               |
 | in its own frame  |                      |                                                  |
 | grouped member    | hidden; one that is  | hidden while some of its group is over the       |
@@ -295,6 +306,16 @@ A locked frame takes nothing, in both. The oracle also lets go of its own unlock
 first drag, since it asks only unlocked frames (`App.tsx@1118751f:7656-7664`). Here what is drawn in
 a locked scene belongs to it, and a nudge would take it out of the film: for its own children a
 locked frame counts as any other, an unlocked frame above it still being the one that takes.
+
+The oracle asks each run of a path whether it crosses a side of the frame, the ends of both left
+out (`segmentsIntersectAt`, `math/src/segment.ts@1118751f:88-100`). With a point exactly on the
+edge the two runs that meet there cross nothing, and the line is in no frame and is not cut. A
+curve is sampled at points nobody chose, and a grid puts chosen ones there: a box as high as the
+frame, sticking out of one side, has every side along an edge or ending on one.
+
+Escape in an entered group steps out of it and selects all of it (`actionDeselect.ts@1118751f:72-111`).
+With a drag of one part going on, the oracle's next move drags what is selected by then, so the rest
+jumps to join it. Here the rest stays, and since nobody moved it, it is given no frame.
 
 A child someone else holds stays where they have it when its frame moves. Once the frame is
 clear of it, and of all its group, it is let go: a member of a frame that is elsewhere would

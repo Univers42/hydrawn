@@ -86,8 +86,8 @@ such clip (`export/svg.rs`). A grouped thing wholly outside its frame is out of 
 of its group is over the frame, and painted whole when none of it is (`cut_with_its_group`); the
 oracle hides it in both, but for one that is itself dragged, of which it asks what overlaps as we
 do (`frame.ts@1118751f:845-908`, `:926-976`, [`groups.md`](groups.md)). Such a thing is live while another of its
-group is dragged (`engine/live.rs` › `clipped_with`): it does not change, but whether it is seen
-does. The groups are read once for a frame painted (`Sight`).
+group is dragged (`engine/live.rs` › `clipped_with`), here or by a peer: it does not change, but
+whether it is seen does. The groups are read once for a frame painted (`Sight`).
 
 **What is dragged is cut by the frame that would take it**, not by the one it is still in, so it
 looks before the release as it will after (`landing`, `engine/membership.rs`;
