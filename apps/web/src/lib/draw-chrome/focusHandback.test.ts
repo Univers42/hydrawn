@@ -3,6 +3,8 @@ import {
   fieldDone,
   fieldEntered,
   fieldSpoke,
+  keysOnOpening,
+  giveKeysIfNobodys,
   pressedAway,
   sliderPressed,
 } from "./focusHandback.ts";
@@ -246,5 +248,51 @@ describe("a slider of the panel let go of", () => {
     expect(pressedAway({ type: "pointerdown", target: outside }, typing)).toBe(true);
     expect(pressedAway({ type: "pointerdown", target: inside }, typing)).toBe(false);
     expect(pressedAway({ type: "click", target: inside }, typing)).toBe(false);
+  });
+});
+
+describe("the keys when nobody has them", () => {
+  const body = { tagName: "BODY" };
+  const nameBox = { tagName: "INPUT" };
+  const own = { mounted: false, framed: false };
+
+  beforeAll(() => {
+    vi.stubGlobal("document", { body, activeElement: null, querySelector: () => null });
+  });
+
+  function board(activeElement: object | null) {
+    const said: string[] = [];
+    const root = {
+      activeElement,
+      querySelector: (selector: string) =>
+        selector.includes('role="application"') ? { focus: () => said.push("board") } : null,
+    };
+    return { root: root as unknown as Document, said };
+  }
+
+  it("are the board's, and a field that has them keeps them", () => {
+    for (const [held, given] of [
+      [null, ["board"]],
+      [body, ["board"]],
+      [nameBox, []],
+    ] as const) {
+      const picked = board(held);
+      giveKeysIfNobodys(picked.root);
+      expect(picked.said, `picked on the bar: ${held?.tagName}`).toEqual(given);
+      const opened = board(held);
+      keysOnOpening(opened.root, own);
+      expect(opened.said, `just opened: ${held?.tagName}`).toEqual(given);
+    }
+  });
+
+  it("are not taken as the board opens inside somebody else's page", () => {
+    for (const where of [
+      { mounted: true, framed: false },
+      { mounted: false, framed: true },
+    ]) {
+      const { root, said } = board(body);
+      keysOnOpening(root, where);
+      expect(said, JSON.stringify(where)).toEqual([]);
+    }
   });
 });

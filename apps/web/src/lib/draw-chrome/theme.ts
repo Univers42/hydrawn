@@ -9,6 +9,21 @@ export interface DrawChromeTheme {
   ink: string;
 }
 
+/**
+ * The theme as the engine is given it. While presenting, a frame's name has no ink: the frame is
+ * the show's window, and its name a caption nobody wrote. The engine leaves names out of a play
+ * by itself; a show stepped by hand is the page's to know of.
+ *
+ * `frameName` is the engine's own field (`render/paint.rs` › `DrawTheme`), which its TypeScript
+ * type does not list.
+ */
+export function paintedTheme(
+  theme: DrawTheme,
+  presenting: boolean,
+): DrawTheme & { frameName?: string } {
+  return presenting ? { ...theme, frameName: "transparent" } : theme;
+}
+
 /** What the canvas is actually painted as. Never "system" — that has been resolved. */
 export type ThemeMode = "light" | "dark";
 

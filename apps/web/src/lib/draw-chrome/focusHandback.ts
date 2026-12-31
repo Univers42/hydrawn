@@ -55,6 +55,27 @@ export function keepFocus(root: ReturnType<typeof rootOf>, into?: HTMLElement | 
   };
 }
 
+/** The keys to the board when nobody has them: whatever holds the focus keeps it. */
+export function giveKeysIfNobodys(root: ReturnType<typeof rootOf>): void {
+  const held = root.activeElement;
+  if (held === null || held === document.body) giveKeysBack(root);
+}
+
+/**
+ * The keys to a board that has just opened, as the oracle's app has them from the start
+ * (`excalidraw-app/App.tsx@1118751f:991-992`, `autoFocus`). Without it a tool's key pressed
+ * before any click went nowhere, and the drag after it drew nothing.
+ *
+ * Not on a board that is part of somebody else's page, `mounted` in it or `framed` by it:
+ * the focus there is that page's to give.
+ */
+export function keysOnOpening(
+  root: ReturnType<typeof rootOf>,
+  { mounted, framed }: { mounted: boolean; framed: boolean },
+): void {
+  if (!mounted && !framed) giveKeysIfNobodys(root);
+}
+
 /** The panel, on every form: the desktop's, a tablet's popover and a phone's sheet. */
 const PANEL = ".draw-panel";
 

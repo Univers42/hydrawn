@@ -1,6 +1,6 @@
 import { expect, test } from "../fixtures.ts";
 import { relay, sceneElements } from "../board.ts";
-import { drawRectangle, openApp } from "./drawing.ts";
+import { drawRectangle, openApp, shareLive } from "./drawing.ts";
 import { qrSource } from "../../apps/web/src/lib/draw-chrome/qr.ts";
 
 /**
@@ -61,4 +61,24 @@ test("the dialog again shows the same link, and the drawing is still there", asy
   // And the drawing is on the board, whole.
   expect((await sceneElements(page)).length).toBe(1);
   expect(first).toContain(`/boards/${slug}`);
+});
+
+/**
+ * The page makes the copy itself, so it asks for none first: it used to, and every first share
+ * put a "Failed to load resource" 404 in the console and waited a round trip for it.
+ */
+test("a first share writes the copy and is refused nothing by the store", async ({ page }) => {
+  await page.routeWebSocket(/\/ws$/, relay().join);
+  const asked: string[] = [];
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (!pathname.startsWith("/store/v1/")) return;
+    asked.push(`${response.request().method()} ${response.status()}`);
+  });
+  const { board } = await openApp(page);
+  await drawRectangle(board);
+
+  await shareLive(page);
+
+  expect(asked).toEqual(["PUT 204"]);
 });

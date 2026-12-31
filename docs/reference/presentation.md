@@ -20,7 +20,9 @@ The board's frames, in path order (`slidesFromScene`):
   stable. So a board nobody ordered presents exactly as it did before the path existed.
 - A board with no frames presents as **one slide**, fit to everything on it
   (`sceneBounds`/`elementBounds` from `packages/contract`).
-- Frame titles are not drawn while presenting.
+- Frame titles are not drawn while presenting (`theme.ts` › `paintedTheme`), nor renamed by a
+  double click where one was. Someone following sees them, as on any board, and a frame's
+  border stays unless its scene is played (`playback.md`).
 
 The step lives on each frame, not in a list on the board. Moving one stop writes only the
 frames whose step changed, and two people reordering at once merge element by element,

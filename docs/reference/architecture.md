@@ -84,6 +84,11 @@ awaited from another thread. Until 2026-12-30 it waited for
 edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
 a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
 
+The first copy, the one Share live makes, is written without asking for one, on rev 0
+(`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
+after all — a first write whose answer was lost, tried again — it is refused with a 409, then
+read and merged like any other save.
+
 A last write still has to wait for something a leaving page may not live to see, and can
 still be lost:
 

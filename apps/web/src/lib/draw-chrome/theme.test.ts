@@ -4,6 +4,7 @@ import {
   chromeForMode,
   DEFAULT_GRID_PREFERENCE,
   DEFAULT_INK,
+  paintedTheme,
   persistDynamicSizePreference,
   persistObjectsSnapPreference,
   persistThemePreference,
@@ -336,5 +337,12 @@ describe("the onion skin preference", () => {
     };
     expect(readOnionSkinPreference(refusing)).toBe(true);
     expect(() => persistOnionSkinPreference(refusing, false)).not.toThrow();
+  });
+});
+
+describe("paintedTheme", () => {
+  it("is the board's own theme but while presenting, when a frame's name has no ink", () => {
+    expect(paintedTheme(DARK_THEME, false)).toBe(DARK_THEME);
+    expect(paintedTheme(DARK_THEME, true)).toEqual({ ...DARK_THEME, frameName: "transparent" });
   });
 });
