@@ -255,7 +255,8 @@ export function framesToMount(frames: EmbedFrame[], seen: Set<string>): EmbedFra
 }
 
 /**
- * Asks for the frames to be read again, at most once a frame, in the next frame.
+ * Asks for `read` — the embeds' frames, and whatever else the page shows of the board as it
+ * is on screen — at most once a frame, in the next frame.
  *
  * The frame, and not sooner, for two reasons:
  *
