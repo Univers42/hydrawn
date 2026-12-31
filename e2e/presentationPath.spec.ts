@@ -138,6 +138,85 @@ interface Rendering {
 const rendering = (page: Page) =>
   page.evaluate(() => window.__drawEngine!.debugSnapshot().rendering as unknown as Rendering);
 
+/**
+ * Detail 1 → Scene 2 is the longest a flight of this depth takes, 1800ms, and it stays
+ * under 0.9 of the landing scale for 566ms of them, from 861ms to 1426ms (worked out from
+ * `flight` for this 1280×800 board on an Apple-silicon Mac, 2026-12-31). A page that went
+ * a quarter of the flight or less without a frame has a sample in there, if the view went
+ * there at all. A longer blind stretch can hide it, and then "no sample pulled back" says
+ * nothing about the view.
+ */
+const FLIGHT_MS = 1800;
+const LONGEST_BLIND_MS = FLIGHT_MS / 4;
+const FLIGHT_TRIES = 3;
+
+interface ScaleSample {
+  t: number;
+  scale: number;
+}
+
+const atScale = (sample: ScaleSample, scale: number) =>
+  Math.abs(sample.scale - scale) <= scale * 1e-4;
+
+/**
+ * What one flight's samples can say. The flight is between the last sample still at the
+ * starting scale and the first of those that stay at the landing one; `seen` is whether
+ * the page painted often enough in there to have caught a pull-back.
+ *
+ * In a frame the sampler runs before the flight's own callback, so it reads what the frame
+ * before drew: a page that stalls right after the flight starts still shows the starting
+ * scale in its first sample back. The window opens one sample earlier to keep that gap.
+ */
+function readFlight(samples: ScaleSample[], landing: number) {
+  let start = 0;
+  while (start + 1 < samples.length && atScale(samples[start + 1]!, samples[0]!.scale)) start += 1;
+  let end = samples.length - 1;
+  while (end - 1 > start && atScale(samples[end - 1]!, landing)) end -= 1;
+  const way = samples.slice(Math.max(0, start - 1), end + 1);
+  const longestGapMs = Math.max(0, ...way.slice(1).map((sample, i) => sample.t - way[i]!.t));
+  return {
+    seen: longestGapMs <= LONGEST_BLIND_MS,
+    lowest: Math.min(...samples.map((sample) => sample.scale)),
+    longestGapMs,
+    flightMs: way.at(-1)!.t - way[0]!.t,
+  };
+}
+
+type Sampled = { __flightSamples: ScaleSample[] };
+
+/** Samples the zoom at every frame from now on; returns once the first one is taken. */
+const sampleScales = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((begun) => {
+        const w = window as unknown as Sampled;
+        const samples: ScaleSample[] = [];
+        w.__flightSamples = samples;
+        const sample = () => {
+          // Read, or a later try has taken its place: this one is over.
+          if (w.__flightSamples !== samples) return;
+          samples.push({ t: performance.now(), scale: window.__drawEngine!.camera.scale });
+          begun();
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }),
+  );
+
+/** The samples, once one has been taken with the camera landed; sampling stops. */
+async function sampledScales(page: Page, landing: number): Promise<ScaleSample[]> {
+  await page.waitForFunction((scale) => {
+    const last = (window as unknown as Sampled).__flightSamples.at(-1)!;
+    return Math.abs(last.scale - scale) <= scale * 1e-4;
+  }, landing);
+  return page.evaluate(() => {
+    const w = window as unknown as Sampled;
+    const samples = w.__flightSamples;
+    w.__flightSamples = [];
+    return samples;
+  });
+}
+
 test("ten nested frames: the path is set in the editor, and each stop lands to the pixel in budget", async ({
   page,
 }, testInfo) => {
@@ -167,37 +246,47 @@ test("ten nested frames: the path is set in the editor, and each stop lands to t
 
   const worst = { landing: 0, p95: 0, frames: 0 };
   let lowest = Infinity;
+  /** One step along the path to `frame`, landed, with what it cost. */
+  const flyTo = async (index: number, frame: Frame) => {
+    const before = await rendering(page);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByText(`${index + 1} / 10`)).toBeVisible();
+    worst.landing = Math.max(worst.landing, await landingError(board, frame));
+    const after = await rendering(page);
+    worst.frames = Math.max(worst.frames, after.frames - before.frames);
+    worst.p95 = Math.max(worst.p95, after.p95CpuMs);
+  };
   for (const [index, frame] of PATH.entries()) {
-    if (index > 0) {
-      const before = await rendering(page);
-      if (frame.id === "scene2") {
-        // Sample the zoom every frame of this flight, to see it pull back on the way.
-        await page.evaluate(() => {
-          const w = window as unknown as { __flightScales: number[] };
-          w.__flightScales = [];
-          const sample = () => {
-            w.__flightScales.push(window.__drawEngine!.camera.scale);
-            if (w.__flightScales.length < 240) requestAnimationFrame(sample);
-          };
-          requestAnimationFrame(sample);
-        });
-      }
-      await page.keyboard.press("ArrowRight");
-      await expect(page.getByText(`${index + 1} / 10`)).toBeVisible();
+    if (index === 0) {
       worst.landing = Math.max(worst.landing, await landingError(board, frame));
-      const after = await rendering(page);
-      worst.frames = Math.max(worst.frames, after.frames - before.frames);
-      worst.p95 = Math.max(worst.p95, after.p95CpuMs);
-      if (frame.id === "scene2") {
-        // Detail 1 → Scene 2, siblings apart: the view pulls back past both on the way.
-        const scales = await page.evaluate(
-          () => (window as unknown as { __flightScales: number[] }).__flightScales,
-        );
-        lowest = Math.min(...scales);
-        expect(lowest).toBeLessThan(fitFor(frame, board).scale * 0.9);
-      }
+    } else if (frame.id !== "scene2") {
+      await flyTo(index, frame);
     } else {
-      worst.landing = Math.max(worst.landing, await landingError(board, frame));
+      // Detail 1 → Scene 2, siblings apart: the view pulls back past both on the way.
+      // Flown again only when the page painted too few frames to say whether it did.
+      const landing = fitFor(frame, board).scale;
+      for (let attempt = 1; ; attempt += 1) {
+        await sampleScales(page);
+        await flyTo(index, frame);
+        const flown = readFlight(await sampledScales(page, landing), landing);
+        lowest = flown.lowest;
+        if (lowest < landing * 0.9 || flown.seen) break;
+        const starved =
+          `try ${attempt}: no frame for ${flown.longestGapMs.toFixed(0)}ms of a ` +
+          `${flown.flightMs.toFixed(0)}ms flight, lowest sample ${lowest.toFixed(3)}x`;
+        if (attempt === FLIGHT_TRIES) {
+          throw new Error(
+            `the page painted no frame in the middle of the flight ${FLIGHT_TRIES} times, ` +
+              `so whether the view pulls back was not measured (${starved})`,
+          );
+        }
+        console.log(`  starved, flying Detail 1 → Scene 2 again (${starved})`);
+        testInfo.annotations.push({ type: "flown again", description: starved });
+        await page.keyboard.press("ArrowLeft");
+        await expect(page.getByText(`${index} / 10`)).toBeVisible();
+        await landingError(board, PATH[index - 1]!);
+      }
+      expect(lowest).toBeLessThan(landing * 0.9);
     }
     if (index === 3 || index === 9) {
       await testInfo.attach(`stop ${index + 1} — ${frame.name}`, {

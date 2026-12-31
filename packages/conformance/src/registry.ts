@@ -861,14 +861,36 @@ export const RULES: readonly Rule[] = [
   },
   {
     section: "📚 Library",
+    text: /Open Library|Save frequently reused elements/,
+    status: "covered",
+    tests: [
+      `${ENGINE}/ci_library.rs`,
+      `${WEB}/library/libraryStore.test.ts`,
+      `${WEB}/library/session.test.ts`,
+      "e2e/library.spec.ts",
+      "e2e/public/library.spec.ts",
+    ],
+  },
+  {
+    section: "📚 Library",
+    // Two ways to use a drawing again: what she kept herself, in the library, and the boards
+    // that come with the app, in the templates' gallery.
     text: /Reuse diagrams\/components\/templates/,
-    status: "gap",
-    why: "A gallery of fixed starter boards exists now, by category and with a search (`apps/web/src/lib/templates`, `TemplateGallery.svelte`, `docs/reference/templates.md`, `e2e/templates.spec.ts`) — a catalog to start a board from or add to one, not a library: nothing lets a viewer save their own diagram or component and reuse it later.",
+    status: "covered",
+    tests: [
+      `${ENGINE}/ci_library.rs`,
+      `${WEB}/library/session.test.ts`,
+      "e2e/library.spec.ts",
+      "e2e/public/library.spec.ts",
+      `${WEB}/templates/open.test.ts`,
+      "e2e/templates.spec.ts",
+      "e2e/public/templates.spec.ts",
+    ],
   },
   {
     section: "📚 Library",
     status: "gap",
-    why: "No library. Needs item storage, preview rendering, id regeneration on insert and group preservation.",
+    why: "A tile is pressed, not dragged, and items cannot be named, sorted into sets or loaded from a file yet (`docs/reference/library.md`).",
     // Was /PNG|SVG|Google Docs|single element/, and it matched ELEVEN lines across two
     // features and three tasks: Google's rich paste and paste-as-single-element (4.8, still
     // gaps), the four copy-as-image lines (4.3, now covered below) and four export lines the
@@ -1213,7 +1235,7 @@ export const RULES: readonly Rule[] = [
     section: "1. Core architecture",
     text: /custom data|library|visibility/i,
     status: "gap",
-    why: "Three fields the element schema does not carry yet: customData, library membership, explicit visibility.",
+    why: "Three fields the element schema does not carry: customData, library membership, explicit visibility. An item of the library is a copy and no element of a drawing belongs to one.",
   },
   {
     section: "1. Core architecture",
@@ -3013,14 +3035,34 @@ export const RULES: readonly Rule[] = [
   },
   {
     section: "33. Libraries",
+    text: /Add selection|Remove library item|Insert item|Preview|persistence|ID regeneration|Group preservation/,
+    status: "covered",
+    tests: [
+      `${ENGINE}/ci_library.rs`,
+      `${WEB}/library/libraryStore.test.ts`,
+      `${WEB}/library/session.test.ts`,
+      "e2e/library.spec.ts",
+      "e2e/libraryChoice.spec.ts",
+      "e2e/libraryPicture.spec.ts",
+      "e2e/public/library.spec.ts",
+    ],
+  },
+  {
+    section: "33. Libraries",
     status: "gap",
-    why: "No library — see the Library rule.",
+    why: "No names to search by, no categories or favourites, no files in or out (`docs/reference/library.md` › Limits).",
   },
   {
     section: "34. Menus",
-    text: /Link|Add to library|Properties/,
+    text: /Add to library/,
+    status: "covered",
+    tests: [`${WEB}/draw-chrome/commandPalette.test.ts`, "e2e/library.spec.ts"],
+  },
+  {
+    section: "34. Menus",
+    text: /Link|Properties/,
     status: "gap",
-    why: "The menu entries that depend on features not built yet (links, library, a stats panel).",
+    why: "The menu entries that depend on features not built yet (links, a stats panel).",
   },
   {
     section: "34. Menus",

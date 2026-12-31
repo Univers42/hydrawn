@@ -76,6 +76,7 @@
     onTracePicture,
     onUntrace,
     onDoneTracing,
+    onAddToLibrary,
     onPaletteRun,
     onPicturesRead,
   }: {
@@ -158,6 +159,8 @@
     /** And its rows on one that is traced: an ordinary picture again, or let go of. */
     onUntrace: (id: string) => void;
     onDoneTracing: () => void;
+    /** Keeps the selection in the library. Unset where the host keeps none. */
+    onAddToLibrary?: (() => void) | undefined;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -356,6 +359,11 @@
       menu = null;
       onDoneTracing();
     }}
+    onAddToLibrary={onAddToLibrary &&
+      (() => {
+        menu = null;
+        onAddToLibrary();
+      })}
     onClose={() => {
       menu = null;
     }}

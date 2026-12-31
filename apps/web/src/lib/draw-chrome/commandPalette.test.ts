@@ -296,6 +296,7 @@ describe("buildCommands", () => {
       openPicker: vi.fn(),
       openShapeSwitch: vi.fn(),
       copyStyles: vi.fn(),
+      addToLibrary: vi.fn(),
       stepFontSize: vi.fn(),
       vectorize: vi.fn(),
       more: emptyBoard(),
@@ -507,6 +508,19 @@ describe("buildCommands", () => {
     expect(engineCalls(h, "element:flipVertical")).toEqual([["flipSelection", "vertical"]]);
     expect(engineCalls(h, "element:group")).toEqual([["groupSelection"]]);
     expect(engineCalls(h, "editor:undo")).toEqual([["undo"]]);
+  });
+
+  it("adds the selection to the library, with something selected and a library to add to", () => {
+    const h = host({ selection: selected() });
+    const commands = buildCommands(h);
+    for (const query of ["library", "add to library", "bibliothèque"]) {
+      expect(filterCommands(commands, query).map((c) => c.id)).toContain("element:addToLibrary");
+    }
+    commands.find((c) => c.id === "element:addToLibrary")!.run();
+    expect(h.addToLibrary).toHaveBeenCalledOnce();
+    for (const without of [host(), host({ selection: selected(), addToLibrary: null })]) {
+      expect(buildCommands(without).map((c) => c.id)).not.toContain("element:addToLibrary");
+    }
   });
 
   it("offers group or ungroup, and lock or unlock, as the context menu does", () => {

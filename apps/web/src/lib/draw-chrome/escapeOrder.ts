@@ -11,7 +11,7 @@
  */
 
 /** Whose Escape it is. `overlay` and `selection` hear the key themselves. */
-export type EscapeStep = "overlay" | "show" | "message" | "home" | "selection" | "panel";
+export type EscapeStep = "overlay" | "show" | "message" | "choice" | "home" | "selection" | "panel";
 
 export interface EscapeState {
   /** A menu, a list, a picker or a dialog is open. */
@@ -20,6 +20,8 @@ export interface EscapeState {
   show: boolean;
   /** The board has said something, and it is still up. */
   message: boolean;
+  /** Items of the library are chosen, and the keys or the pointer are over the panel. */
+  choice: boolean;
   /** The keys are not the board's: on a button of the panel, or on nothing. */
   home: boolean;
   /** Something is selected, a tool is in hand, or a stroke is under way. */
@@ -28,7 +30,15 @@ export interface EscapeState {
   panel: boolean;
 }
 
-const ORDER: readonly EscapeStep[] = ["overlay", "show", "message", "home", "selection", "panel"];
+const ORDER: readonly EscapeStep[] = [
+  "overlay",
+  "show",
+  "message",
+  "choice",
+  "home",
+  "selection",
+  "panel",
+];
 
 /** The step this press is, or `null` with nothing left to leave. */
 export function escapeStep(state: EscapeState): EscapeStep | null {

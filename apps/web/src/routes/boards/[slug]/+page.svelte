@@ -15,6 +15,7 @@
   import Board from "$lib/board/Board.svelte";
   import { holdForSave } from "$lib/boards/holdForSave.ts";
   import { newBoardTitle } from "$lib/host/created.ts";
+  import { libraryStore } from "$lib/library/boardLibrary.ts";
   import { BROWSER_MODE, HOST_MODE } from "$lib/mode.ts";
   import { boards, secrets } from "$lib/store/index.ts";
 
@@ -74,6 +75,7 @@
     aiGuideHref={asset("/ai-guide.md")}
     templatePicturesHref={asset("/templates")}
     {gate}
+    library={libraryStore()}
   />
 </div>
 
