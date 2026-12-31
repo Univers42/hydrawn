@@ -41,7 +41,9 @@ together, locked and peer-held elements are passed over, Alt un-marks.
 the edge of a frame the board is bare paper to whoever sweeps it, though a shape of the
 frame's runs on under it. Ours: the oracle's eraser takes it (`eraser/index.ts@1118751f:101-103`),
 where its click does not. The ring counts as anywhere else, so just outside the edge it
-still reaches what is seen just inside.
+still reaches what is seen just inside. An embed is taken wherever its page is seen, which no
+frame cuts off. And a trim does not stop at a crossing the frame hides: it runs on to the next
+one in sight.
 
 ## Cut mode
 

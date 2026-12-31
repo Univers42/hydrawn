@@ -142,3 +142,19 @@ test("the eraser takes nothing the frame hides, and brings nothing of it out", a
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await named(page, "line"))?.width).toBe(540);
 });
+
+test("a double click on what the frame hides writes on the bare paper it looks like", async ({
+  page,
+}) => {
+  const across: SceneElement = { ...box, x: 860, width: 260 };
+  const board = await openBoard(page, "membership-text", { scene: [across, theScene] });
+  await focusBoard(board);
+  await page.mouse.dblclick(board.box.x + 1050, board.box.y + 350);
+  await page.keyboard.type("a note");
+  await page.keyboard.press("Escape");
+
+  const text = async () => (await sceneElements(page)).find((element) => element.type === "text");
+  await expect.poll(async () => (await text())?.text).toBe("a note");
+  expect((await text())?.containerId ?? null, "not in the box nobody sees there").toBeNull();
+  expect((await named(page, "box"))?.boundTextId ?? null).toBeNull();
+});

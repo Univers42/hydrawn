@@ -180,8 +180,8 @@ changes size, by hand or by number (`settle_frame`; `App.tsx@1118751f:11920-1193
 
 - it **keeps** each child still inside it, across its edge or round it, and cuts off what
   sticks out; one it no longer touches is let go (`frame.ts@1118751f:283-377`). A group is kept
-  whole while one of its members crosses the frame or is round it, or all of them are in it.
-  With one inside, one wholly out and none across, the whole group is let go;
+  whole while one of its members crosses the frame or is round it, or all of them that are not
+  locked are in it. With one inside, one wholly out and none across, the whole group is let go;
 - it **takes in** what is wholly inside it with half its stroke round it, is not locked and is
   in no frame (`frame.ts@1118751f:93-104`, `bounds.ts@1118751f:1339-1348`), a group only whole. A
   thing in another frame stays there, whichever of the two is on top.
@@ -216,6 +216,8 @@ dissolves. A label goes with its shape, and a member a peer holds keeps its grou
 | of its frame      |                      |                                                  |
 | what a frame      | the eraser takes it  | out of the eraser's reach, as of a click's       |
 | hides             |                      |                                                  |
+| a label for what  | goes into the hidden | not made: a double click there starts a free     |
+| a frame hides     | shape                | text                                             |
 | child a peer      | no holds             | let go when its frame moves clear of it          |
 | holds             |                      |                                                  |
 | edited part moved | clears lone groups   | dissolves only the groups the move left alone    |
@@ -228,14 +230,23 @@ no inverse, so there is no way out of a group with the key you reached for; maki
 toggle costs nothing and makes it self-undoing. Ctrl+Shift+G still matches the oracle, so
 nothing is lost.
 
-What a frame hides is out of reach (`frame_cutting`, one answer for the painter, a press and
-the eraser). The oracle's click does not find a thing outside its frame either
-(`App.tsx@1118751f:6738-6757`), but its eraser does (`eraser/index.ts@1118751f:101-103`): a sweep over
-bare paper past a frame's edge deletes what nobody could see there. Here it takes nothing, and
+What a frame hides is out of reach (`frame_hiding`, the painter's own answer but for an embed).
+The oracle's click does not find a thing outside its frame either (`App.tsx@1118751f:6738-6757`),
+an embed excepted there as here: its page is over the canvas and is seen whole
+([`rendering.md`](rendering.md)). But its eraser does (`eraser/index.ts@1118751f:101-103`): a sweep
+over bare paper past a frame's edge deletes what nobody could see there. Here it takes nothing, and
 a stroke cut at the edge does not leave its hidden end in sight ([`eraser.md`](eraser.md)). The
 one thing out there that **is** seen, a child of no group wholly outside its frame, is painted
 whole in both; the oracle's click never finds it, so it could not be picked up by hand
-again, and here it is found.
+again, and here it is found. Its double click finds no hidden text either (`:6588-6600`), but
+does put a label into a hidden shape (`getTextBindableContainerAtPosition`, `:6831-6870`); a label
+is cut off with its shape, so words typed on bare paper would go out of sight as the editor
+closed. Here they are a free text.
+
+**Left until the drag is ported**: an arrow of a frame's that sticks out of it leaves the frame,
+and is painted whole, when a shape it is bound to is moved. The move re-routes the arrow, and what
+a gesture changed is judged by containment. So is a thing across the edge that is itself
+dragged, resized or turned.
 
 A child someone else holds stays where they have it when its frame moves. Once the frame is
 clear of it, and of all its group, it is let go: a member of a frame that is elsewhere would

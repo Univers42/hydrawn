@@ -87,9 +87,17 @@ where the oracle hides it (`scene/frame.rs` › `needs_frame_clip` says why).
 
 A label is cut off with the shape it is on, by that shape's frame and only when the shape is:
 the oracle paints the two under one clip, and here a label carries no frame of its own. And
-what is cut off is not there for a hand: a press goes to what is under it, and the eraser
-takes nothing of it. All three ask the one function, `engine/frame.rs` › `frame_cutting`
-(`ci_hit_fill.rs`, `ci_eraser.rs`, `e2e/frameMembership.spec.ts`).
+what is cut off is not there for a hand: a press goes to what is under it, a double click
+starts a text on the bare paper, the label of a selected arrow is not grabbed, and the eraser
+takes nothing of it. The painter asks `engine/frame.rs` › `frame_cutting`, a hand asks it
+through `frame_hiding` (`ci_hit_fill.rs`, `ci_eraser.rs`, `e2e/frameMembership.spec.ts`).
+
+**An embed is seen whole.** The box drawn under it is cut like anything else, but its page is
+laid over the canvas by the host, where no frame cuts it off, so `frame_hiding` leaves it out:
+it is clicked, played and erased wherever its page is seen, as in the oracle, "iframe-like
+elements are rendered as DOM overlays and are not visually clipped by their containing frames"
+(`App.tsx@1118751f:6749-6751`, `e2e/embed.spec.ts`). A picture of the board has the box and no
+page, cut.
 
 ## Kept layers round what is live
 
