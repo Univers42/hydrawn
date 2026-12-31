@@ -7,7 +7,7 @@
     StylePatch,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import { tick } from "svelte";
+  import { type ComponentProps, tick } from "svelte";
   import type { StylePreset } from "./stylePresets.ts";
   import PanelSection from "./PanelSection.svelte";
   import PanelScenes from "./PanelScenes.svelte";
@@ -162,6 +162,7 @@
     onShare,
     onChatReading = () => {},
     onPinChat,
+    chatSwitches,
   }: {
     summary: SelectionStyle;
     /**
@@ -289,6 +290,8 @@
     onChatReading?: (reading: boolean) => void;
     /** Puts the chat on the board as a box; unset where there is no room to talk in. */
     onPinChat?: (() => void) | undefined;
+    /** Her choices about the chat (`ChatSwitches.svelte`). */
+    chatSwitches?: ComponentProps<typeof PanelChat>["switches"];
   } = $props();
 
   let tabRow = $state<HTMLElement>();
@@ -640,6 +643,7 @@
             {onShare}
             onReading={onChatReading}
             onPin={chat.available ? onPinChat : undefined}
+            switches={chatSwitches}
           />
         </PanelSection>
       {/if}

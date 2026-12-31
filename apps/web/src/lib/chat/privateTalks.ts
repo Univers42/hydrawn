@@ -13,6 +13,7 @@ import {
   type PairKey,
   type PrivateBody,
 } from "./pairKey.ts";
+import { cleanReceipt, type Receipt } from "./receipts.ts";
 
 /**
  * The private conversations of one page: one for each person written to or heard from, each
@@ -30,6 +31,8 @@ export interface Person {
   color: string;
   /** What their page announced: a public key, none (null), or nothing yet. */
   chatKey?: string | null | undefined;
+  /** Whether it sends receipts (`receipts.ts`): false for an older build, which has no key either. */
+  tells?: boolean | undefined;
 }
 
 /** Someone here, and whether they can be written to privately. "asking": not known yet. */
@@ -38,6 +41,7 @@ export interface PersonRow {
   name: string;
   color: string;
   privately: "yes" | "asking" | "no";
+  tells: boolean | undefined;
 }
 
 /** This page in the room. Without keys it writes to nobody privately. */
@@ -80,6 +84,10 @@ export interface PrivateDeps {
   newId: () => string;
   send: (body: PrivateBody) => void;
   onChange: () => void;
+  /** She said something to `id`. */
+  onSaid: (id: string, message: ChatMessage) => void;
+  /** `id` says what they have received and seen of their conversation. */
+  onReceipt: (id: string, receipt: Receipt) => void;
   /** Something new was said to her by `id`. */
   onHeard: (id: string, message: ChatMessage) => void;
   /** Someone's key is not the one first heard: said once for each of them. */
@@ -157,11 +165,12 @@ export class PrivateTalks {
   }
 
   people(): PersonRow[] {
-    return [...this.here.values()].map(({ id, name, color, chatKey }) => ({
+    return [...this.here.values()].map(({ id, name, color, chatKey, tells }) => ({
       id,
       name,
       color,
       privately: this.reach(id, chatKey),
+      tells,
     }));
   }
 
@@ -249,18 +258,32 @@ export class PrivateTalks {
     const talk = this.talks.get(id);
     if (!talk || !talk.pair || talk.pair === "cannot") return false;
     if (this.presence(id, talk) !== "here" || !draftFacts(typed).sendable) return false;
-    const { author, who, now, newId, send } = this.deps;
+    const { author, who, now, newId } = this.deps;
     const message = composeChatMessage(typed, { author, ...who() }, now(), newId());
     if (!message) return false;
     talk.messages = mergeChat(talk.messages, [message]);
-    const { pair } = talk;
-    const sealed = pair.seal(
-      JSON.stringify({ id: message.id, text: message.text, at: message.at }),
-    );
-    // Here for whoever is ahead of it in the queue to fail without this one being lost.
-    this.outbound = this.outbound.then(async () => send(await sealed)).catch(() => undefined);
+    this.sealed(talk.pair, { id: message.id, text: message.text, at: message.at });
+    this.deps.onSaid(id, message);
     this.deps.onChange();
     return true;
+  }
+
+  private sealed(pair: PairKey, content: object): void {
+    const body = pair.seal(JSON.stringify(content));
+    this.outbound = this.outbound
+      .then(async () => this.deps.send(await body))
+      // Whoever is ahead of it in the queue may fail without this one being lost.
+      .catch(() => undefined);
+  }
+
+  /**
+   * Tells `id` what this page has of what they said: sealed for them, so that the others are
+   * not told who has read what. Dropped when they are not here to hear it.
+   */
+  tell(id: string, receipt: Receipt): void {
+    const talk = this.talks.get(id);
+    if (!talk?.pair || talk.pair === "cannot" || this.presence(id, talk) !== "here") return;
+    this.sealed(talk.pair, receipt);
   }
 
   /** A private message from `from`, as it arrived. Junk, and what is for others, is dropped. */
@@ -286,6 +309,11 @@ export class PrivateTalks {
     try {
       said = JSON.parse(plain);
     } catch {
+      return;
+    }
+    const receipt = cleanReceipt(said);
+    if (receipt) {
+      this.deps.onReceipt(from, receipt);
       return;
     }
     const cleaned = cleanChatMessage(said, this.deps.now());

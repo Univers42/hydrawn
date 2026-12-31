@@ -11,7 +11,7 @@ const peerMessage = (id: string, at: number, text = `from a peer ${id}`): ChatMe
   at,
 });
 
-function setup(options: { available?: boolean } = {}) {
+function setup(options: { available?: boolean; up?: boolean } = {}) {
   const states: ChatState[] = [];
   const send = vi.fn();
   const sendSync = vi.fn();
@@ -27,6 +27,7 @@ function setup(options: { available?: boolean } = {}) {
     send,
     sendSync,
     onChange: (state) => states.push(state),
+    onUnread: () => undefined,
     onKeyChanged: () => undefined,
     later: (_ms, run) => {
       timers.set(++timer, run);
@@ -35,6 +36,10 @@ function setup(options: { available?: boolean } = {}) {
     cancel: (handle) => void timers.delete(handle as number),
   });
   if (options.available !== false) session.setAvailable(true);
+  if (options.up) {
+    session.setLink(true);
+    timers.clear();
+  }
   return {
     session,
     send,
@@ -54,7 +59,7 @@ function setup(options: { available?: boolean } = {}) {
 
 describe("ChatSession", () => {
   it("sends what she types to the room, and shows it at once", () => {
-    const { session, send, last } = setup();
+    const { session, send, last } = setup({ up: true });
     expect(session.say("  hello  ")).toBe(true);
     expect(send).toHaveBeenCalledWith({
       id: "id-1",
@@ -240,7 +245,7 @@ describe("ChatSession", () => {
     const { session, waiting } = setup();
     session.setLink(true);
     session.hear(peerMessage("p1", 900), "user_grace");
-    expect(waiting()).toBe(2);
+    expect(waiting(), "the preview, the room's answers, a receipt").toBe(3);
     session.dispose();
     expect(waiting()).toBe(0);
   });

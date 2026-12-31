@@ -39,16 +39,16 @@ describe("a page from before private messages", () => {
     expect(cleanChatMessageBefore(plain, 2)).toEqual(plain);
   });
 
-  it("is sent the same frames as before by a page that announces no key", async () => {
+  it("is sent the same frames as before by a page that announces nothing of its chat", async () => {
     const channel = new RealtimeChannel<StampedElement>("b");
     const queued = () =>
       (channel as unknown as { pendingOutbound: RealtimeMessage<StampedElement>[] })
         .pendingOutbound;
     channel.setClaims({});
-    expect(queued()[0]).not.toHaveProperty("chatKey");
+    expect(queued()[0]).not.toHaveProperty("chat");
     const keys = (await makePageKeys())!;
-    channel.setChatKey(keys.publicKey);
+    channel.announceChat(keys.publicKey);
     channel.setClaims({});
-    expect(queued()).toMatchObject([{ type: "presence", chatKey: keys.publicKey }]);
+    expect(queued()).toMatchObject([{ type: "presence", chat: { key: keys.publicKey } }]);
   });
 });

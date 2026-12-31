@@ -22,12 +22,15 @@ export const CHAT_WORDS = wordsFor(
       (left ? ", has left" : "") +
       (unread === 0 ? "" : `, ${unread} unread ${unread === 1 ? "message" : "messages"}`),
     privately: "privately",
+    privateFrom: (name: string): string => `Private message from ${name}`,
     writePrivately: "Write privately to",
     message: "Message privately",
     messagePrivately: (name: string): string => `Message ${name} privately`,
     nameToMessage: (name: string): string => `${name}: message privately`,
-    cannot: (names: string): string =>
-      `${names} cannot take private messages: a page from an earlier version, or not opened over https.`,
+    older: (names: string): string =>
+      `${names} cannot take private messages: the page is from an earlier version.`,
+    insecure: (names: string): string =>
+      `${names} cannot take private messages: the page was not opened over https.`,
     unable: "This page cannot write privately: browsers allow it only over https.",
     onlyThem: (name: string): string =>
       `Only ${name} can read this. The others here can see that you two write, and when.`,
@@ -50,6 +53,35 @@ export const CHAT_WORDS = wordsFor(
     },
     tooLong: (over: number): string =>
       `${over} ${over === 1 ? "character" : "characters"} too many: a message holds 2,000.`,
+    receipts: {
+      waiting: "Waiting for the link…",
+      sent: "Sent",
+      received: "Received",
+      seen: "Seen",
+      gotBy: "Received by",
+      seenBy: "Seen by",
+      allGot: (later: boolean): string =>
+        later ? "Received by everyone who was here" : "Received by everyone here",
+      allSeen: (later: boolean): string =>
+        later ? "Seen by everyone who was here" : "Seen by everyone here",
+      count: (by: string, some: number, total: number): string => `${by} ${some} of ${total}`,
+      names: (names: readonly string[]): string => new Intl.ListFormat("en").format(names),
+      noWord: (names: string): string => `No word from ${names} yet.`,
+      silent: (names: string, count: number): string =>
+        count === 1
+          ? `${names} has a page from an earlier version, which does not say.`
+          : `${names} have pages from an earlier version, which do not say.`,
+      nobody: "Nobody else was here.",
+      crowded: "In a room this full it is only counted.",
+    },
+    tellSeen: "Tell others when I have seen their messages",
+    notify: "Notify me when I am away",
+    notifyHint: {
+      on: "While this tab is open. A private message is announced without its words.",
+      off: "While this tab is open.",
+      refused: "Your browser refuses them for this site: allow notifications in its settings.",
+      impossible: "This browser shows no notifications here.",
+    },
   },
   {
     title: "Discussion",
@@ -73,12 +105,15 @@ export const CHAT_WORDS = wordsFor(
       (left ? ", n’est plus là" : "") +
       (unread === 0 ? "" : `, ${unread} ${unread === 1 ? "message non lu" : "messages non lus"}`),
     privately: "en privé",
+    privateFrom: (name: string): string => `Message privé de ${name}`,
     writePrivately: "Écrire en privé à",
     message: "Écrire en privé",
     messagePrivately: (name: string): string => `Écrire à ${name} en privé`,
     nameToMessage: (name: string): string => `${name} : écrire en privé`,
-    cannot: (names: string): string =>
-      `Pas de message privé pour ${names} : page d’une version précédente, ou ouverte sans https.`,
+    older: (names: string): string =>
+      `Pas de message privé pour ${names} : la page est d’une version précédente.`,
+    insecure: (names: string): string =>
+      `Pas de message privé pour ${names} : la page n’a pas été ouverte en https.`,
     unable:
       "Cette page ne peut pas écrire en privé : les navigateurs ne le permettent qu’en https.",
     onlyThem: (name: string): string =>
@@ -103,5 +138,34 @@ export const CHAT_WORDS = wordsFor(
     },
     tooLong: (over: number): string =>
       `${over} ${over === 1 ? "caractère" : "caractères"} de trop : un message en contient 2 000.`,
+    receipts: {
+      waiting: "En attente de la connexion…",
+      sent: "Envoyé",
+      received: "Reçu",
+      seen: "Vu",
+      gotBy: "Reçu par",
+      seenBy: "Vu par",
+      allGot: (later: boolean): string =>
+        later ? "Reçu par tous ceux qui étaient là" : "Reçu par tout le monde ici",
+      allSeen: (later: boolean): string =>
+        later ? "Vu par tous ceux qui étaient là" : "Vu par tout le monde ici",
+      count: (by: string, some: number, total: number): string => `${by} ${some} sur ${total}`,
+      names: (names: readonly string[]): string => new Intl.ListFormat("fr").format(names),
+      noWord: (names: string): string => `Pas encore de nouvelle de ${names}.`,
+      silent: (names: string, count: number): string =>
+        count === 1
+          ? `La page de ${names} est d’une version précédente et ne le dit pas.`
+          : `Les pages de ${names} sont d’une version précédente et ne le disent pas.`,
+      nobody: "Personne d’autre n’était là.",
+      crowded: "Dans une salle aussi pleine, on ne fait que compter.",
+    },
+    tellSeen: "Dire aux autres quand j’ai vu leurs messages",
+    notify: "Me prévenir quand je suis ailleurs",
+    notifyHint: {
+      on: "Tant que cet onglet est ouvert. Un message privé est annoncé sans ses mots.",
+      off: "Tant que cet onglet est ouvert.",
+      refused: "Votre navigateur les refuse pour ce site : autorisez-les dans ses réglages.",
+      impossible: "Ce navigateur ne montre pas de notifications ici.",
+    },
   },
 );

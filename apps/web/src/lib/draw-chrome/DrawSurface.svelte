@@ -270,7 +270,13 @@
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
-  import { browserChatSession, forgetEarlierChats } from "../chat/boardChat.ts";
+  import {
+    browserChatSession,
+    browserNotices,
+    forgetEarlierChats,
+    tellSeen,
+  } from "../chat/boardChat.ts";
+  import type { AwayNotices, NoticeSwitch } from "../chat/away.ts";
   import { chatPress, showsPreview } from "../chat/chatButton.ts";
   import { makePageKeys } from "../chat/pairKey.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
@@ -310,7 +316,7 @@
   import { WholeStep } from "./wholeStep.ts";
   import { browserScreen, holdScreenOn } from "../export/wakeLock.ts";
   import { PlanMaker } from "./drawPlans.ts";
-  import type { ChatSession, ChatState } from "../chat/session.ts";
+  import { ROOM, type ChatSession, type ChatState } from "../chat/session.ts";
   import {
     LOOK_OF_TOOL,
     keepCollapsed,
@@ -379,6 +385,7 @@
     onSceneChange,
     onReady,
     onBusy,
+    onUnreadAway,
     fetchLatest,
     browser = false,
     collaboration = true,
@@ -462,6 +469,8 @@
     onReady?: (engine: DrawEngine) => void;
     /** Whether the board is being shown, recorded or exported (`showBusy.ts`). */
     onBusy?: (busy: boolean) => void;
+    /** How many messages of the chat are unread while the tab is hidden; 0 once it is not. */
+    onUnreadAway?: (unread: number) => void;
     /**
      * The board as the server has it now, deleted elements included — read after the
      * live connection comes back, to catch up on what peers did while it was down. The
@@ -1258,6 +1267,17 @@
    */
   let chatSession: ChatSession | null = null;
   let chat = $state<ChatState | null>(null);
+  /** The system's notifications of what she is told while in another tab (`chat/away.ts`). */
+  let chatNotices: AwayNotices | null = null;
+  let noticeSwitch = $state<NoticeSwitch>("impossible");
+  /** This tab is not the one in front: the unread go into its title. */
+  let tabHidden = $state(false);
+  $effect(() => onUnreadAway?.(tabHidden ? (chat?.unread ?? 0) : 0));
+
+  async function turnNotices(on: boolean): Promise<void> {
+    await chatNotices?.turn(on);
+    noticeSwitch = chatNotices?.state ?? "impossible";
+  }
 
   /**
    * How many places the chat is on screen: the panel's section, and each box of it pinned
@@ -4446,6 +4466,11 @@
       send: (message) => realtime?.sendChat(message),
       sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
       onChange: (state) => (chat = state),
+      onUnread: (talk, message) => {
+        if (!document.hidden || presenting || filming) return;
+        chatNotices?.tell(talk, message, talk !== ROOM);
+        noticeSwitch = chatNotices?.state ?? "impossible";
+      },
       // Not over a show: its audience is not to read whom she writes to. The conversation
       // itself goes on saying it.
       onKeyChanged: (name) => {
@@ -4453,6 +4478,12 @@
       },
     });
     chat = chatSession.current;
+    chatNotices = browserNotices(slug, (talk) => {
+      chatSession?.openTalk(talk);
+      goToChat();
+    });
+    noticeSwitch = chatNotices.state;
+    tabHidden = document.hidden;
     void forgetEarlierChats();
     filmDownload = new FilmDownload({
       can: filmCan,
@@ -4666,7 +4697,7 @@
       liveBroadcast.reset(elements);
     }
     realtime = new RealtimeChannel(slug, roomKey);
-    realtime.setChatKey(chatKeys?.publicKey ?? null);
+    realtime.announceChat(chatKeys?.publicKey ?? null);
     chatSession?.begin({ id: realtime.profile.clientId, keys: chatKeys, slug, secret: raw });
     // Said again rather than read back from the store: a browser that keeps nothing
     // would otherwise join under a made-up name.
@@ -5233,7 +5264,10 @@
 </script>
 
 <svelte:window onkeydown={onAppShortcut} onresize={onWindowResize} />
-<svelte:document onfullscreenchange={onFullscreenChange} />
+<svelte:document
+  onfullscreenchange={onFullscreenChange}
+  onvisibilitychange={() => (tabHidden = document.hidden)}
+/>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -5900,6 +5934,13 @@
         onShare={collaboration ? openShare : undefined}
         onChatReading={readingChat}
         onPinChat={pinChat}
+        chatSwitches={{
+          notify: noticeSwitch,
+          onTellSeen: (on) => {
+            if (chatSession) tellSeen(chatSession, on);
+          },
+          onNotify: (on) => void turnNotices(on),
+        }}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(presetPatch(preset.style))}

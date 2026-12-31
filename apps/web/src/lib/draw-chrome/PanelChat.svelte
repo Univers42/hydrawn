@@ -4,7 +4,11 @@
   import type { PersonRow } from "../chat/privateTalks.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
   import { ROOM, type ChatState } from "../chat/session.ts";
+  import type { NoticeSwitch } from "../chat/away.ts";
+  import { SMALL_ROOM } from "../realtime/roomPacing.ts";
   import ChatPrivacy from "./ChatPrivacy.svelte";
+  import ChatReceipt from "./ChatReceipt.svelte";
+  import ChatSwitches from "./ChatSwitches.svelte";
   import ChatTalks from "./ChatTalks.svelte";
 
   /**
@@ -24,6 +28,7 @@
     onShare,
     onReading,
     onPin,
+    switches,
   }: {
     chat: ChatState;
     /** Whether a message is this browser's own: it sits on the other side. */
@@ -37,12 +42,22 @@
     onReading: (reading: boolean) => void;
     /** Puts the chat on the board as a box of its own. Unset where it already is one. */
     onPin?: (() => void) | undefined;
+    /** Her two choices about the chat; unset where it is only read and written. */
+    switches?:
+      | {
+          notify: NoticeSwitch;
+          onTellSeen: (on: boolean) => void;
+          onNotify: (on: boolean) => void;
+        }
+      | undefined;
   } = $props();
 
   const uid = $props.id();
   /** The private conversation showing; null on the room's. */
   const talk = $derived(chat.talks.find(({ id }) => id === chat.open) ?? null);
   const messages = $derived(talk ? talk.messages : chat.messages);
+  /** Her newest message, which says how far it got in words. */
+  const newestOwn = $derived(messages.filter((message) => isOwn(message)).at(-1)?.id);
   const closed = $derived(talk !== null && talk.presence !== "here");
 
   /** One for each conversation: words begun to one person are never left in another's box. */
@@ -205,6 +220,14 @@
               <time datetime={new Date(message.at).toISOString()}>{time.format(message.at)}</time>
             </span>
             <span class="text" dir="auto">{message.text}</span>
+            {#if own && chat.deliveries[message.id]}
+              <ChatReceipt
+                delivery={chat.deliveries[message.id]!}
+                newest={message.id === newestOwn}
+                isPrivate={talk !== null}
+                crowded={chat.people.length > SMALL_ROOM}
+              />
+            {/if}
           </li>
         {/each}
       </ol>
@@ -247,6 +270,9 @@
   </div>
   {#if onPin}
     <button type="button" class="pin" onclick={onPin}>Pin the chat to the board</button>
+  {/if}
+  {#if switches}
+    <ChatSwitches tellSeen={chat.tellSeen} {...switches} />
   {/if}
 {/if}
 

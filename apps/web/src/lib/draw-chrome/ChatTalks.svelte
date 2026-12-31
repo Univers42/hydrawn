@@ -38,9 +38,13 @@
   const others = $derived(
     chat.people.filter(({ id }) => !chat.talks.some((talk) => talk.id === id)),
   );
-  const cannot = $derived(
-    others.filter(({ privately }) => privately === "no").map(({ name }) => name),
-  );
+  /** Why some cannot be: a page from before, or one the browser gives no keys to. */
+  const cannot = $derived(others.filter(({ privately }) => privately === "no"));
+  const names = (tells: boolean): string =>
+    cannot
+      .filter((person) => (person.tells === true) === tells)
+      .map(({ name }) => name)
+      .join(", ");
 
   async function onKeydown(event: KeyboardEvent): Promise<void> {
     const ids = tabs.map(({ id }) => id);
@@ -93,9 +97,8 @@
         </button>
       {/each}
     </div>
-    {#if cannot.length > 0}
-      <p class="hint">{CHAT_WORDS.cannot(cannot.join(", "))}</p>
-    {/if}
+    {#if names(false)}<p class="hint">{CHAT_WORDS.older(names(false))}</p>{/if}
+    {#if names(true)}<p class="hint">{CHAT_WORDS.insecure(names(true))}</p>{/if}
   {:else}
     <p class="hint">{CHAT_WORDS.unable}</p>
   {/if}

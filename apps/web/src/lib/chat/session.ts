@@ -7,6 +7,8 @@ import {
   type ChatMessage,
 } from "./chat.ts";
 import type { PrivateBody } from "./pairKey.ts";
+import { receiptPace } from "../realtime/roomPacing.ts";
+import { Deliveries, ReceiptsOwed, cleanReceipt, type Delivery, type Receipt } from "./receipts.ts";
 import {
   PrivateTalks,
   type Person,
@@ -61,6 +63,10 @@ export interface ChatState {
   able: boolean;
   /** Who sent a message of the room heard live, by the message's id. */
   senders: Readonly<Record<string, string>>;
+  /** How far each message said from this page got, by its id (`receipts.ts`). */
+  deliveries: Readonly<Record<string, Delivery>>;
+  /** Whether the others are told when she has seen what they said. */
+  tellSeen: boolean;
   /** She is presenting: what is on her screen is on everyone's, and so only the room's. */
   audience: boolean;
   /** The last thing heard and not seen, for {@link PREVIEW_MS}. */
@@ -85,10 +91,12 @@ export interface ChatDeps {
   now: () => number;
   newId: () => string;
   /** Sends one message to the room: to all of it, or sealed for one of those in it. */
-  send: (message: ChatMessage | PrivateBody) => void;
+  send: (message: ChatMessage | PrivateBody | Receipt) => void;
   /** Sends a newcomer what was said before they came. */
   sendSync: (to: string, messages: ChatMessage[]) => void;
   onChange: (state: ChatState) => void;
+  /** `message` is new in `talk`, and she is not looking at it. */
+  onUnread: (talk: string, message: ChatMessage) => void;
   /** Somebody announces another key than the one they first had. */
   onKeyChanged: (name: string) => void;
   /** A timer, and letting it go: handed in so a test does not wait. */
@@ -107,6 +115,8 @@ export class ChatSession {
     people: [],
     able: false,
     senders: {},
+    deliveries: {},
+    tellSeen: true,
     audience: false,
     preview: null,
     link: "opening",
@@ -116,6 +126,13 @@ export class ChatSession {
   private readonly talks: PrivateTalks;
   /** The conversation the last unread message is in. */
   private newest: string | null = null;
+  /** Said to the room with the link down: sent when it is up, in this order. */
+  private waiting: ChatMessage[] = [];
+  private readonly deliveries = new Deliveries();
+  private readonly owed = new ReceiptsOwed();
+  private receiptTimer: unknown = null;
+  /** What was heard and not seen yet, by conversation: a history told later is not in it. */
+  private readonly unseen = new Map<string, string[]>();
   /** The room is still answering: who is missing from it is not known yet. */
   private settling: unknown = null;
   private previewTimer: unknown = null;
@@ -131,7 +148,15 @@ export class ChatSession {
       send: deps.send,
       onKeyChanged: deps.onKeyChanged,
       onChange: () => this.set({}),
-      onHeard: (id, message) => this.arrived(id, message),
+      onHeard: (id, message) => this.arrived(id, message, id),
+      onSaid: (id, message) => {
+        this.deliveries.said(
+          id,
+          message.id,
+          this.people.filter((person) => person.id === id),
+        );
+      },
+      onReceipt: (id, receipt) => this.receipt(id, id, receipt),
     });
   }
 
@@ -154,6 +179,7 @@ export class ChatSession {
       unread,
       people: this.talks.people(),
       able: this.talks.able,
+      deliveries: this.deliveries.all(this.people, this.answered),
     };
     this.deps.onChange(this.state);
   }
@@ -175,6 +201,7 @@ export class ChatSession {
     if (JSON.stringify(people) === JSON.stringify(this.people)) return;
     this.people = people;
     this.talks.setPeople(people);
+    this.deliveries.meet(people);
     this.tellRoom();
   }
 
@@ -185,17 +212,32 @@ export class ChatSession {
     if (up) {
       this.settling = this.deps.later(SETTLE_MS, () => {
         this.settling = null;
+        this.deliveries.settled();
         this.tellRoom();
       });
     }
     const lost = this.state.link === "opening" ? "opening" : "down";
     this.state = { ...this.state, link: up ? "up" : lost };
+    if (up) {
+      const waiting = this.waiting;
+      this.waiting = [];
+      for (const message of waiting) {
+        this.deliveries.sent(message.id, this.people);
+        this.deps.send(message);
+      }
+      this.promiseReceipt();
+    }
     this.tellRoom();
+  }
+
+  /** Whether who is here is known: the link is up, and the room has had its time to answer. */
+  private get answered(): boolean {
+    return this.state.link === "up" && this.settling === null;
   }
 
   private tellRoom(): void {
     const up = this.state.link === "up";
-    const answered = up && this.settling === null;
+    const { answered } = this;
     this.talks.setRoom(answered ? "up" : up ? "settling" : "down");
     this.set({ alone: answered && this.people.length === 0 });
   }
@@ -210,6 +252,8 @@ export class ChatSession {
   private seen(): void {
     const { open, roomUnread, preview } = this.state;
     if (open !== ROOM) this.talks.read(open);
+    if (this.state.tellSeen) for (const id of this.unseen.get(open) ?? []) this.owe(open, id, true);
+    this.unseen.delete(open);
     const shown = preview?.talk === open;
     if (shown) this.stopPreview();
     this.set({
@@ -259,21 +303,59 @@ export class ChatSession {
     return { id, talk, name, color, words: firstWords(text) };
   }
 
+  /** Whether the others are told what she has seen, from here on. */
+  setTellSeen(tellSeen: boolean): void {
+    this.set({ tellSeen });
+  }
+
+  /** This page has `id` of `talk`: said to whoever wrote it, with the next receipt. */
+  private owe(talk: string, id: string, seen: boolean): void {
+    this.owed.owe(talk, id, seen);
+    this.promiseReceipt();
+  }
+
+  /** One receipt a while, however much was heard in it, and one conversation in each. */
+  private promiseReceipt(): void {
+    if (this.receiptTimer !== null || this.owed.empty || this.state.link !== "up") return;
+    this.receiptTimer = this.deps.later(receiptPace(this.people.length), () => {
+      this.receiptTimer = null;
+      // Down again: it is said when the link is back (`setLink`).
+      if (this.state.link !== "up") return;
+      const next = this.owed.next();
+      if (next?.talk === ROOM) this.deps.send(next.receipt);
+      else if (next) this.talks.tell(next.talk, next.receipt);
+      this.promiseReceipt();
+    });
+  }
+
+  private receipt(talk: string, from: string, receipt: Receipt): void {
+    if (this.deliveries.heard(talk, from, receipt)) this.set({});
+  }
+
   /** `message` is new in `talk`: read if she is looking at it, and else said by the button. */
-  private arrived(talk: string, message: ChatMessage): void {
+  private arrived(talk: string, message: ChatMessage, from: string): void {
+    // A page that would not know what a receipt is, is sent none.
+    if (this.people.find((person) => person.id === from)?.tells !== false) {
+      this.owe(talk, message.id, false);
+      this.unseen.set(talk, [...(this.unseen.get(talk) ?? []), message.id]);
+    }
     if (this.reading && this.state.open === talk) {
       this.seen();
       return;
     }
     this.newest = talk;
     this.set({ preview: this.previewOf(talk, message) });
+    this.deps.onUnread(talk, message);
   }
 
   /** The page is going: nothing is left waiting. */
   dispose(): void {
     this.stopPreview();
-    if (this.settling !== null) this.deps.cancel(this.settling);
+    for (const timer of [this.settling, this.receiptTimer]) {
+      if (timer !== null) this.deps.cancel(timer);
+    }
     this.settling = null;
+    this.receiptTimer = null;
   }
 
   /** Adds what is new of `incoming`; returns exactly the messages that were new. */
@@ -302,18 +384,29 @@ export class ChatSession {
     );
     if (!message) return false;
     this.take([message]);
+    const up = this.state.link === "up";
+    this.deliveries.said(ROOM, message.id, up ? this.people : null);
+    if (up && !this.answered) this.deliveries.sent(message.id, this.people);
     this.set({});
-    this.deps.send(message);
+    // Kept here and not in the link's own queue, which holds 64 frames of every kind and
+    // drops the rest: what is said to be waiting is.
+    if (up) this.deps.send(message);
+    else this.waiting.push(message);
     return true;
   }
 
   /**
-   * A chat frame from `from`, as it arrived: a message for the room, or one sealed for
-   * somebody in it. Junk is dropped; a repeat changes nothing.
+   * A chat frame from `from`, as it arrived: a message for the room or what they have
+   * received of it, or either sealed for somebody in it. Junk is dropped; a repeat changes nothing.
    */
   hear(raw: unknown, from: string): void {
     if (typeof raw === "object" && raw !== null && "ct" in raw) {
       void this.talks.hear(from, raw);
+      return;
+    }
+    const receipt = cleanReceipt(raw);
+    if (receipt) {
+      this.receipt(ROOM, from, receipt);
       return;
     }
     const message = cleanChatMessage(raw, this.deps.now());
@@ -323,7 +416,7 @@ export class ChatSession {
       roomUnread: this.state.roomUnread + 1,
       senders: { ...this.state.senders, [message.id]: from },
     };
-    this.arrived(ROOM, message);
+    this.arrived(ROOM, message, from);
   }
 
   /**
@@ -346,6 +439,8 @@ export class ChatSession {
    * crowded one, so a newcomer is not sent a hundred copies of one history.
    */
   joined(clientId: string, answers: boolean): void {
+    this.deliveries.newcomer(clientId);
+    this.set({});
     if (!answers) return;
     const slice = syncSlice(this.state.messages);
     if (slice.length > 0) this.deps.sendSync(clientId, slice);

@@ -22,6 +22,8 @@ function talksOf(me: PrivateSelf, name: string) {
     newId: () => `${me.id}-${++count}`,
     send: (body) => sent.push({ from: me.id, body }),
     onChange: () => undefined,
+    onSaid: () => undefined,
+    onReceipt: () => undefined,
     onHeard: (id, message) => heard.push(`${id}: ${message.text}`),
     onKeyChanged: (who) => alarms.push(who),
   });
@@ -295,6 +297,10 @@ describe("someone leaving", () => {
     expect(ann.talks.rows()[0]).toMatchObject({ name: "Bea", presence: "left" });
     expect(ann.talks.rows()[0]!.messages).toHaveLength(1);
     expect(ann.talks.say("user_bea", "Gone?")).toBe(false);
+    await vi.waitFor(() => expect(ann.sent).toHaveLength(1));
+    ann.talks.tell("user_bea", { got: ["m"], seen: [] });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ann.sent, "nor what was received").toHaveLength(1);
   });
 
   it("is not what a lost link means, nor a link that has only just come back", async () => {
