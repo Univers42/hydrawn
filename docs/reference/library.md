@@ -17,10 +17,15 @@ character with its joints, a tree, a logo. Ported from Excalidraw's library at t
 - **Take several.** The box on a tile chooses it: there under the pointer, always there by a
   finger. Shift with a press on a tile or a box takes everything from the last one chosen to
   this one. A press on a chosen tile puts all of them in, side by side in one step of undo; a
-  press on another puts that one in. They stay chosen until Escape, which lets go of them before
-  it does anything else, or "Let go".
+  press on another puts that one in. They stay chosen until Escape or "Let go", or until the
+  section leaves the screen: folded, or its panel shut, as the oracle's choice goes with its
+  sidebar (`LibraryMenu.tsx@1118751f:270`). Escape first closes what is open over the board, ends
+  a show and puts away a message that is still up; then it lets go of the choice, before the keys,
+  the selection or the panel (`escapeOrder.ts`). What is said after an add is such a message, for
+  five seconds.
 - **Throw it away.** "Remove" takes the chosen ones, "Reset library" everything. Both ask first.
-  What is in a drawing already stays there.
+  What is in a drawing already stays there. While something is chosen, "Remove" and "Let go"
+  stay in sight at the foot of the panel, however long the list.
 - **Find it again.** It is there after a reload and in every other drawing opened in this
   browser. A tab shown again, or a window given the focus, has what another one added
   (`excalidraw-app/App.tsx@1118751f:660-676`). "Go to Library" is in Find a

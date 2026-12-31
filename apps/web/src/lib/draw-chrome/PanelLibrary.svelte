@@ -115,7 +115,7 @@
       <button type="button" onclick={library.onLetGo}>{words.letGo}</button>
     </div>
   {:else if items.length > 0}
-    <div class="foot">
+    <div class="foot chosen">
       <button type="button" class="quiet" onclick={library.onRemove}>{words.reset}</button>
     </div>
   {/if}
@@ -260,6 +260,24 @@
   }
 
   .foot button:hover {
+  /*
+    In sight for as long as something is chosen and the section is: at the end of two
+    hundred tiles nobody would find it. Out to the panel's edges, as its row of tabs is.
+  */
+  .foot.chosen {
+    position: sticky;
+    bottom: -14px;
+    z-index: 1;
+    margin: 0 -14px;
+    padding: 8px 14px 14px;
+    background: var(--surface);
+  }
+
+  /* And the tile the keys go to stops above it. */
+  :global(.draw-panel:has(.foot.chosen)) {
+    scroll-padding-bottom: 72px;
+  }
+
     background: var(--bg-hover);
     color: var(--fg-strong);
   }

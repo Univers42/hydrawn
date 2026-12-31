@@ -7,7 +7,16 @@ import {
   selection,
   type SceneElement,
 } from "./board.ts";
-import { checkbox, libraryBody, openLibrary, plusTile, select, tiles } from "./library.ts";
+import {
+  checkbox,
+  keepRows,
+  libraryBody,
+  openLibrary,
+  plusTile,
+  puppet,
+  select,
+  tiles,
+} from "./library.ts";
 
 /**
  * Several items of the library at once: chosen, put in together, removed
@@ -96,6 +105,61 @@ test("Escape lets go of the chosen ones first, then does what it did", async ({ 
   await expect.poll(() => selection(page)).toEqual([]);
   await expect(libraryBody(page)).toBeVisible();
 });
+
+test("a folded section keeps no choice, and takes no Escape", async ({ page }) => {
+  await threeKept(page);
+  const heading = page.getByRole("button", { name: "Library", exact: true });
+  await page.keyboard.press("Escape");
+  await checkbox(page, 1).click();
+  await expect(checkbox(page, 1)).toBeChecked();
+  await heading.click();
+  await expect(libraryBody(page)).toBeHidden();
+  await heading.focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("application"), "the keys go home at once").toBeFocused();
+  await heading.click();
+  await expect(tiles(page)).toHaveCount(3);
+  await expect(checkbox(page, 1)).not.toBeChecked();
+});
+
+for (const [where, viewport] of [
+  ["a desktop", { width: 1280, height: 800 }],
+  ["a phone", { width: 320, height: 640 }],
+] as const) {
+  test(`on ${where}, Remove is in sight however many there are`, async ({ browser }) => {
+    const phone = where === "a phone";
+    const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
+    const page = await context.newPage();
+    await openBoard(page);
+    await openLibrary(page);
+    const item = JSON.stringify({ type: "osidraw", version: 1, elements: puppet() });
+    await keepRows(page, Array<string>(120).fill(item));
+    await page.reload();
+    await page.waitForFunction(() => window.__drawEngine !== undefined);
+    await openLibrary(page);
+    await expect(tiles(page)).toHaveCount(120);
+    const remove = libraryBody(page).getByRole("button", { name: "Remove", exact: true });
+    await tiles(page).first().scrollIntoViewIfNeeded();
+    await checkbox(page, 2).click();
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    // On top of the tiles that go by under it, and not only somewhere on the screen.
+    await remove.click({ trial: true });
+
+    // A tile the keys go to is not left behind it.
+    for (const at of [30, 31, 32]) {
+      await tiles(page).nth(at).focus();
+      const [tile, row] = [
+        (await tiles(page).nth(at).boundingBox())!,
+        (await remove.boundingBox())!,
+      ];
+      expect(tile.y + tile.height, `tile ${at + 1}`).toBeLessThanOrEqual(row.y);
+    }
+    // And at the end of the list it is under the last one, as it was.
+    await tiles(page).last().scrollIntoViewIfNeeded();
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await context.close();
+  });
+}
 
 test("Remove asks, and takes the chosen ones; Reset takes the rest", async ({ page }) => {
   await threeKept(page);
