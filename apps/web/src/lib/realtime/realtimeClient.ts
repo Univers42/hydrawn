@@ -721,10 +721,19 @@ export class RealtimeChannel<T extends StampedElement> {
     }
   }
 
-  /** Says what this client now holds, and keeps saying it — see `PRESENCE_HEARTBEAT_MS`. */
+  /**
+   * Says what this client now holds, and keeps saying it — see `PRESENCE_HEARTBEAT_MS`.
+   *
+   * Said once whoever is calling is done, and so after what was done to the things let go of:
+   * the engine tells of a deletion's empty selection before the deletion. Heard the other way
+   * round, a peer's words that waited for the scene were written on it, and the scene was
+   * back, or gone for one of them only.
+   */
   setClaims(claims: Claims): void {
     this.claims = claims;
-    this.sendPresence();
+    queueMicrotask(() => {
+      if (this.claims === claims) this.sendPresence();
+    });
   }
 
   get ownClaims(): Claims {

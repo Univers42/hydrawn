@@ -11,6 +11,7 @@ import { AI_CONNECT_LABEL } from "./aiConnect.ts";
 import { ANIMATE_PRESETS, applyPreset } from "./animatePresets.ts";
 import type { Choice, PreviewGroup } from "./animatePreview.ts";
 import { ANIMATE_WORDS, ANIMATE_WORDS_EN, ANIMATE_WORDS_FR } from "./animateWords.ts";
+import { BACK_WORDS } from "./backWords.ts";
 import type { Command } from "./commandPalette.ts";
 import { FIND_WORDS as WORDS } from "./findWords.ts";
 import {
@@ -35,6 +36,13 @@ export interface PaletteMore {
     record: Maybe;
     bringIn: Maybe;
     download: Maybe;
+    /** Turns the scene meant over to what is said, or back. */
+    turnScene: Maybe;
+    /** Whether it is turned already, which is what the command says it would do. */
+    sceneTurned: boolean;
+    /** The same of every scene at once. */
+    turnScenes: Maybe;
+    scenesTurned: boolean;
   };
   /** What is selected is in a scene: how it appears and moves now, and how a pick is kept. */
   animate: {
@@ -255,6 +263,17 @@ export function moreCommands(more: PaletteMore): Command[] {
         label: words.film.next,
         shortcut: shortcutFor("video.sceneNext"),
         run: film.next,
+      },
+      {
+        id: "film:turnScene",
+        label: film.sceneTurned ? BACK_WORDS.backThis : BACK_WORDS.overThis,
+        shortcut: shortcutFor("video.turnScene"),
+        run: film.turnScene,
+      },
+      {
+        id: "film:turnScenes",
+        label: film.scenesTurned ? BACK_WORDS.backAll : BACK_WORDS.overAll,
+        run: film.turnScenes,
       },
       { id: "film:record", label: words.film.record, run: film.record },
       { id: "film:bringIn", label: words.film.bringIn, run: film.bringIn },

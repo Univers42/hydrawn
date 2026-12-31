@@ -188,21 +188,23 @@ export interface ScriptRow {
   name: string;
   /** What is said over it; empty for a scene nobody gave a sentence. */
   note: string;
+  /** What it shows, in the maker's own words: the frame's `text` (`engine.setSceneAbout`). */
+  about: string;
   /** How long it lasts, its drawing and its hold, by the engine's plan. */
   lengthMs: number;
 }
 
 /**
  * The board's scenes in the order they are played, each with its sentence and its length.
- * `stops` is the path's order, `elements` has each frame's note, and `plan` is the
+ * `stops` is the path's order, `elements` has each frame's words, and `plan` is the
  * engine's `scenePlan()`: nothing here works a length out.
  */
 export function scriptRows(
   stops: ReadonlyArray<{ frameId: string | null; name: string }>,
-  elements: ReadonlyArray<{ id: string; scene?: { note?: string } | null }>,
+  elements: ReadonlyArray<{ id: string; text?: string; scene?: { note?: string } | null }>,
   plan: ReadonlyArray<{ frameId: string; drawMs: number; holdMs: number }>,
 ): ScriptRow[] {
-  const notes = new Map(elements.map((element) => [element.id, element.scene?.note ?? ""]));
+  const byId = new Map(elements.map((element) => [element.id, element]));
   const lengths = new Map(plan.map((scene) => [scene.frameId, scene.drawMs + scene.holdMs]));
   return stops.flatMap((stop) =>
     stop.frameId === null
@@ -211,7 +213,8 @@ export function scriptRows(
           {
             frameId: stop.frameId,
             name: stop.name,
-            note: notes.get(stop.frameId) ?? "",
+            note: byId.get(stop.frameId)?.scene?.note ?? "",
+            about: byId.get(stop.frameId)?.text ?? "",
             lengthMs: lengths.get(stop.frameId) ?? 0,
           },
         ],

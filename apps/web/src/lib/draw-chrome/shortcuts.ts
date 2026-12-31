@@ -310,6 +310,7 @@ export type AppShortcut =
   | "playVideo"
   | "sceneBefore"
   | "sceneNext"
+  | "turnScene"
   | "band"
   | "chat";
 
@@ -392,6 +393,7 @@ export function appShortcut(
     if (event.code === "KeyP") return event.shiftKey ? "playVideo" : "playScene";
     if (event.code === "PageUp") return "sceneBefore";
     if (event.code === "PageDown") return "sceneNext";
+    if (event.code === "KeyR" && !event.shiftKey) return "turnScene";
   }
   if (mod && event.code === "Quote") return "grid";
   if (mod && event.altKey && event.code === "KeyP" && !presenting) return "present";

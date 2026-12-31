@@ -18,6 +18,26 @@ describe("HeldNotes: a sentence for a scene someone else holds", () => {
     expect(notes.due(nobody, () => "Un.")).toEqual([]);
   });
 
+  it("can be read while it waits, and no longer once it is written or let go", () => {
+    const notes = new HeldNotes();
+    expect(notes.waitingFor("one")).toBeUndefined();
+    notes.keep("one", "Bonjour.", "Un.");
+    expect(notes.waitingFor("one")).toBe("Bonjour.");
+    expect(notes.waitingFor("two")).toBeUndefined();
+    notes.due(nobody, () => "Un.");
+    expect(notes.waitingFor("one")).toBeUndefined();
+  });
+
+  it("hands back, once, the words for a scene that is gone, and no others", () => {
+    const notes = new HeldNotes();
+    notes.keep("one", "Bonjour.", "Un.");
+    notes.keep("two", "Salut.", "Deux.");
+    const noteOf = (id: string) => (id === "two" ? "Deux." : undefined);
+    expect(notes.lost(noteOf)).toEqual(["Bonjour."]);
+    expect(notes.lost(noteOf)).toEqual([]);
+    expect(notes.waitingFor("two")).toBe("Salut.");
+  });
+
   it("gives way to a sentence whoever held it wrote, and to a scene that is gone", () => {
     const notes = new HeldNotes();
     notes.keep("one", "Bonjour.", "Un.");

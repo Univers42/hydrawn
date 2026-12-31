@@ -27,6 +27,8 @@ export interface SlideElement {
   name?: string | null;
   /** A frame's place on the presentation path (`engine.setPresentationPath`). */
   pathStep?: number;
+  /** A frame's: what its scene shows, written on the back of its card. */
+  text?: string;
   /** A scene's sentence, read as the speaker's notes. */
   scene?: { note?: string };
 }

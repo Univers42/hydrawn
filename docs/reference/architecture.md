@@ -288,7 +288,9 @@ so a commit outranks it whichever arrives first. Frames go out in send order —
 async, and a preview landing after its end would freeze a shape mid-move. A text being typed
 is a gesture too: `engine.gestureElements()` carries it and the shape it grows, laid out per
 keystroke by `updateTextEdit` and committed once by `commitTextEdit`
-(`engine/crates/draw-engine/src/engine/text_session.rs`).
+(`engine/crates/draw-engine/src/engine/text_session.rs`). Letting go of an element goes out
+after what was done to it (`realtimeClient.ts` › `setClaims`): said first, a colleague's words
+waiting for a scene were written on one whose deletion was still on its way.
 
 The server only has what has been saved, so a `join` carries the newcomer's inventory (each
 id with its stamp) and everyone there answers with a `sync` of what it lacks plus their own

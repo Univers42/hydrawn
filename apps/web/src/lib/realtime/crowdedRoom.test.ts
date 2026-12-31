@@ -176,10 +176,12 @@ describe("a chosen name, colour and cursor", () => {
     channel.disconnect();
   });
 
-  it("puts no shape on the wire for the arrow, so an unchosen profile's frames are unchanged", () => {
+  it("puts no shape on the wire for the arrow, so an unchosen profile's frames are unchanged", async () => {
     const channel = new RealtimeChannel<El>("abc");
     channel.sendCursor(1, 2);
     channel.setClaims({});
+    // What is held is said once the caller is done.
+    await Promise.resolve();
     expect(cursorOf(channel)).not.toHaveProperty("shape");
     expect(queued(channel).find((msg) => msg.type === "presence")).not.toHaveProperty("shape");
     channel.disconnect();

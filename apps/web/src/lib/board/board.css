@@ -33,6 +33,11 @@
   --danger-fill: var(--hydrawn-danger, #e03131);
   /* The ring round what has the keys. Purple says one thing only: this is the chosen one. */
   --focus: var(--ink);
+  /* The back of a scene (`SceneBacks.svelte`): paper, a shade warmer than the board. */
+  --paper: #fffdf5;
+  --paper-ink: #2b2a26;
+  --paper-muted: #6b6759;
+  --paper-line: #d9d3c0;
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.14);
@@ -73,6 +78,10 @@
   --fill: var(--hydrawn-accent, #6965db);
   --danger-fill: var(--hydrawn-danger, #e03131);
   --focus: var(--ink);
+  --paper: #2c2a25;
+  --paper-ink: #f1eee4;
+  --paper-muted: #b3ad9c;
+  --paper-line: #4d493f;
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.45);
