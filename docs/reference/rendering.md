@@ -85,6 +85,12 @@ shown, as what is in it is; a PNG export takes both as they are stored. An SVG e
 such clip (`export/svg.rs`), and a grouped thing wholly outside its frame is painted whole,
 where the oracle hides it (`scene/frame.rs` › `needs_frame_clip` says why).
 
+A label is cut off with the shape it is on, by that shape's frame and only when the shape is:
+the oracle paints the two under one clip, and here a label carries no frame of its own. And
+what is cut off is not there for a hand: a press goes to what is under it, and the eraser
+takes nothing of it. All three ask the one function, `engine/frame.rs` › `frame_cutting`
+(`ci_hit_fill.rs`, `ci_eraser.rs`, `e2e/frameMembership.spec.ts`).
+
 ## Kept layers round what is live
 
 **VERIFIED**, `wasm/paint.rs` › `paint_live`, `render/scroll.rs` › `kept_key`,

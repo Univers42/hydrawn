@@ -82,16 +82,16 @@ joined — the oracle takes them all out and adds them back on every resize
 (`replaceAllElementsInFrame`, `frame.ts@1118751f:684-694`, from
 `App.tsx@1118751f:12097-12117`) — so a child left above its frame goes below it. The run is
 the children it had, in their order, then what it took in (`getElementsInResizingFrame`,
-`frame.ts@1118751f:283-377`). A frame moved restacks nothing unless it took something in.
+`frame.ts@1118751f:283-377`). A frame moved takes nothing in
+and restacks nothing (`App.tsx@1118751f:12040-12059`).
 Pinned by `ci_zorder.rs` › "What joins a frame" and `e2e/zorder.spec.ts`.
 
-| what                         | Excalidraw                                                                                                  | here                                                                                                       |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| newcomers of a resized frame | loose ones first, then whole groups (`getElementsInResizingFrame`, `:342-373`)                              | in stacking order                                                                                          |
-| a frame moved over shapes    | takes nothing in: a drag adds the selection to the frame under the pointer (`App.tsx@1118751f:12040-12059`) | takes in what it now contains, as a frame drawn does (membership is judged where things are), and restacks |
+| what                         | Excalidraw                                                                     | here              |
+| ---------------------------- | ------------------------------------------------------------------------------ | ----------------- |
+| newcomers of a resized frame | loose ones first, then whole groups (`getElementsInResizingFrame`, `:342-373`) | in stacking order |
 
 **IMPLEMENTATION DETAIL** — the commit judges membership (`judge_frame_membership`,
-`engine/pointer_end.rs`) and restacks the run under the frame (`stack_under_frame`) in the
+`settle_frame`, `engine/membership.rs`) and restacks the run under the frame (`stack_under_frame`) in the
 same step, so undo takes both back. The stack moved, and the delta says so with `order`,
 every live id (`Scene::take_delta`): the host puts its copy in that order
 (`sceneMirror.ts`), and the autosave and the live link send the order they hold
