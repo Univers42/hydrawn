@@ -112,14 +112,17 @@ order places only what the copy holds.
 
 A shape the copy lacks goes on top of it, unless a peer has drawn over it since. Each page saves
 on a timer of its own, so theirs can be in the copy first, and hers, added on top, would cover it
-for whoever opens the link later. So a save with no `order` carries what this page does not know
-the copy to have, in its own stack (`OnlineCopy.unknown`): its new shapes, and those peers drew.
-Each shape the copy lacks goes directly under the nearest of these above it that the copy has
-(`sharing/placeNew.ts`). It is decided where the copy is merged, again if the write is refused on
-its rev, and nothing the copy has changes places: an `order` here would put her whole stack over a
-restack she has not heard. What the copy was known to have is left out because, brought back by a
-peer, it is on top of her screen until its order is heard, and was not drawn over hers. The Docker
-build needs none of this: there each page saves everybody's shapes, in the order it heard them.
+for whoever opens the link later. So a save with no `order` carries this page's stack, and what in
+it this page knew the copy to have (`OnlineCopy.stack`). Each shape the copy lacks goes directly
+under the nearest one above it there that a peer drew, that the copy has, and that the copy has
+over everything this shape lies on (`sharing/placeNew.ts`). So a new shape is never put under what
+its writer drew it over: a peer's shape read back after a link drop comes without its place, on top
+of her screen, and may be at the very bottom of the copy. It is decided where the copy is merged,
+again if the write is refused on its rev, and nothing the copy has changes places: an `order` here
+would put her whole stack over a restack she has not heard. Nothing goes under what the copy was
+known to have: brought back by a peer, that is on top of her screen until its order is heard, and
+was not drawn over hers. The Docker build needs none of this: there each page saves everybody's
+shapes, in the order it heard them.
 
 A shape a peer takes away is theirs to write as deleted, though this page has written it for them.
 Written here as well, it took out of the copy shapes everybody still saw: stamped above what this
@@ -149,12 +152,20 @@ order a peer's page writes for her unseen: she moves something and it is saved, 
 the peer's page saves everything it has, and she does it again before her own next save. Her page
 finds the order it last wrote and sends none, and the copy keeps the undone one until the next.
 
-Known limit: a new shape can still be out of place in the copy until the next order is sent. A
-peer draws one, she draws over it, and hers is saved; she then edits theirs, and her page saves
-that before theirs has: it goes on top, since hers is by then one the copy was known to have. Or a
-peer brings back a shape of their own that her page never wrote, and she saves a new one while it
-is on top of her screen: hers goes under it. And a peer on a build from before 2026-12-31 adds what
-they drew on top.
+Known limit: a new shape can still be out of place in the copy until the next order is sent.
+
+- A peer draws one, she draws over it, and hers is saved; she then edits theirs, and her page saves
+  that before theirs has. It goes on top, since hers is by then one the copy was known to have.
+- A peer brings back a shape of their own that her page never wrote, and she saves a new one while
+  it is on top of her screen. Hers goes under it, though no screen shows that once the order is
+  heard.
+- The same after her link dropped: a peer's shape read from the copy is on top of her screen, over
+  what she drew meanwhile, and the peer has hers on top. Where the copy has theirs over all that
+  hers lies on, hers goes under it, as on her screen and not on theirs.
+- She draws one, a peer draws over it, saves, deletes theirs and saves again; she saves, and the
+  peer undoes the deletion. Hers went on top, there being nothing over it then, and theirs comes
+  back in the slot its tombstone kept, under hers.
+- A peer on a build from before 2026-12-31 adds what they drew on top.
 
 Known limit: a shape can stay in the copy though everybody took it away. A peer draws it; she
 restacks something, or undoes something, before their page has saved it, so her page writes it
