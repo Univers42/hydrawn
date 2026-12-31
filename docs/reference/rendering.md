@@ -82,8 +82,16 @@ that survived the cull, one parent looked up for each, as the oracle does it
 (`renderer/staticScene.ts@1118751f:330-391`): asked of the frames in view, a sign sticking out
 of a frame scrolled out of sight was painted whole. A frame a peer has hold of is where it is
 shown, as what is in it is; a PNG export takes both as they are stored. An SVG export has no
-such clip (`export/svg.rs`), and a grouped thing wholly outside its frame is painted whole,
-where the oracle hides it (`scene/frame.rs` › `needs_frame_clip` says why).
+such clip (`export/svg.rs`). A grouped thing wholly outside its frame is out of sight while some
+of its group is over the frame, and painted whole when none of it is (`cut_with_its_group`); the
+oracle hides it in both (`frame.ts@1118751f:926-976`, [`groups.md`](groups.md)).
+
+**What is dragged is cut by the frame that would take it**, not by the one it is still in, so it
+looks before the release as it will after (`landing`, `engine/membership.rs`;
+`frame.ts@1118751f:807-842`). That frame has a blue line round its border as wide as the border
+(`PaintView::frame_highlight`, `paint_frame_highlight` in `wasm/paint.rs`;
+`renderer/interactiveScene.ts@1118751f:1009-1037`). With no such line, no frame would take it. It
+is on screen only: no export or film has it.
 
 A label is cut off with the shape it is on, by that shape's frame and only when the shape is:
 the oracle paints the two under one clip, and here a label carries no frame of its own. And

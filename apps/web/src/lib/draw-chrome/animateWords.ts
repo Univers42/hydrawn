@@ -469,7 +469,7 @@ export const ANIMATE_WORDS_EN: AnimateWords = {
   wrap: "Put it in a scene of its own",
   scene: {
     empty:
-      "Nothing is in this scene, so there is nothing to play. A frame holds what lies wholly inside it: make it bigger, or select the drawing and press “Put it in a scene of its own” under Animate.",
+      "Nothing is in this scene, so there is nothing to play. Drag the drawing into the frame, or select it and press “Put it in a scene of its own” under Animate.",
     hold: {
       label: "Stays for (seconds)",
       aria: "How long the finished scene stays, in seconds",

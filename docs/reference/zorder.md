@@ -90,9 +90,9 @@ Pinned by `ci_zorder.rs` › "What joins a frame" and `e2e/zorder.spec.ts`.
 | ---------------------------- | ------------------------------------------------------------------------------ | ----------------- |
 | newcomers of a resized frame | loose ones first, then whole groups (`getElementsInResizingFrame`, `:342-373`) | in stacking order |
 
-**IMPLEMENTATION DETAIL** — the commit judges membership (`judge_frame_membership`,
-`settle_frame`, `engine/membership.rs`) and restacks the run under the frame (`stack_under_frame`) in the
-same step, so undo takes both back. The stack moved, and the delta says so with `order`,
+**IMPLEMENTATION DETAIL** — the release or the commit judges membership (`settle_drag`,
+`judge_created_frame_membership`, `settle_frame`, `engine/membership.rs`) and restacks the run
+under the frame (`stack_under_frame`) in the same step, so undo takes both back. The stack moved, and the delta says so with `order`,
 every live id (`Scene::take_delta`): the host puts its copy in that order
 (`sceneMirror.ts`), and the autosave and the live link send the order they hold
 (`sceneDiff.ts`). Where something created in the step goes is part of its creation, not a

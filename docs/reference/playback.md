@@ -519,7 +519,9 @@ the pen, read off the canvas).
 - **A frame is a camera, not a drawing.** No frame has a border or a name while a scene is
   played, recorded or exported (`engine/playback.rs` › `set_playback`, `frame.rs` ›
   `frame_chrome`). At rest they are back.
-- **A scene holds what lies wholly inside its frame**, as any frame does. A picture as wide
+- **A scene holds what is dropped in it, and what a new frame is drawn round.** A thing dragged
+  over a frame is in it when it is let go of with the pointer inside, though it sticks out
+  ([`groups.md`](groups.md)); one a new frame is only drawn across is not. A picture as wide
   as the screen leaves no room to draw one round it, and a scene that holds nothing plays
   and exports as a still page. So the panel says it: on a frame with nothing in it,
   "Nothing is in this scene…" (`selectionStyle().scene.empty`), and under Animate, on a
