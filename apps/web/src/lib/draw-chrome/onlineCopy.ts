@@ -97,10 +97,14 @@ export class OnlineCopy<T extends StampedElement> {
    *
    * Written before the drawing's id reaches the relay: the write stores the drawing's
    * write proof, and whoever watched the relay could otherwise claim it first.
+   *
+   * With its order: tried again after an answer was lost, it is merged into the copy the first
+   * try made, which has these shapes in the order they were in then.
    */
   async writeFirstCopy(): Promise<void> {
     const scene = [...this.readScene()];
-    await this.copy.save({ elements: scene }, { first: true });
+    const order = scene.map(({ id }) => id);
+    await this.copy.save({ elements: scene, order }, { first: true });
     // The copy holds the scene now, so the saver must not send it again.
     this.resetKnown(scene);
   }

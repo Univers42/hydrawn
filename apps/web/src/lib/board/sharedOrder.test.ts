@@ -98,7 +98,7 @@ function shared() {
     return { her, peer };
   }
 
-  return { found, two };
+  return { person, found, two };
 }
 
 describe("the online copy's order", () => {
@@ -159,6 +159,17 @@ describe("the online copy's order", () => {
     her.does(moved("a", "b"));
     await her.online.saveNow();
     expect(await found()).toEqual(["a", "b"]);
+  });
+
+  it("has hers from the first copy, tried again after its answer was lost", async () => {
+    const { person, found } = shared();
+    const her = person();
+    her.live.replace([shape("a"), shape("b")]);
+    her.line.losesAnswer = true;
+    await expect(her.online.writeFirstCopy()).rejects.toThrow();
+    her.does(moved("b", "a"));
+    await her.online.writeFirstCopy();
+    expect(await found()).toEqual(["b", "a"]);
   });
 });
 
