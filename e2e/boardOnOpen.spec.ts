@@ -49,6 +49,22 @@ test("a board opened away from what is on it offers the way back, untouched", as
   await expect(back(page)).toHaveCount(0);
 });
 
+/**
+ * The first report of the board's size reads it too, and would hide an opening that does
+ * not: kept from the page here, what is left is the opening's own read.
+ */
+test("the opening reads the board by itself, before any size is reported", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.ResizeObserver = class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  });
+  await openBoard(page, "e2e", { scene: [FAR] });
+  await expect(back(page), "nothing on screen, and no way back to it").toHaveCount(1);
+});
+
 test("and so does one that is reloaded", async ({ page }) => {
   await openBoard(page, "e2e", { scene: [FAR] });
   await page.reload();
