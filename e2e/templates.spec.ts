@@ -255,15 +255,23 @@ test("a press is dropped when she has gone before the drawing was made", async (
 test("added to a drawing: in the middle, all of it, one Undo, and what was copied is still copied", async ({
   page,
   context,
+  browserName,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Chromium refuses the clipboard unasked. The others know no such permission: the press of
+  // Ctrl+C is enough for them.
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
+  // The computer's own clipboard is left empty, so that Paste is what the engine keeps.
+  await page.addInitScript(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = () => write("");
+  });
   const mine = { ...rectangleElement("mine"), x: 0, y: 0 };
   const board = await openBoard(page, "e2e", { scene: [mine] });
   await focusBoard(board);
   await page.keyboard.press("Control+a");
   await page.keyboard.press("Control+c");
-  // The computer's own clipboard empty, so that Paste is what the engine keeps.
-  await page.evaluate(() => navigator.clipboard.writeText(""));
   const middle = await page.evaluate(() => {
     const canvas = document.querySelector("canvas")!.getBoundingClientRect();
     return window.__drawEngine!.screenToWorld(canvas.width / 2, canvas.height / 2);
