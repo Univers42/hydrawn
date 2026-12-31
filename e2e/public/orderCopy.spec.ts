@@ -1,5 +1,5 @@
 import type { Browser, Page, WebSocketRoute } from "@playwright/test";
-import { expect, test } from "../fixtures.ts";
+import { expect as expectSoon, test } from "../fixtures.ts";
 import {
   acceptInvite,
   camera,
@@ -22,10 +22,56 @@ import { drawingReady, openApp, shareLive } from "./drawing.ts";
  * A z-order command changes no element, so the engine says only the order
  * (`docs/reference/zorder.md`), and a copy told of changed elements alone was never written:
  * whoever opened the link later, with nobody in the room, had the old order.
+ *
+ * What the copy holds depends on who saves first, and a page saves by itself twenty seconds after
+ * an edit. A slow machine takes longer than that to bring a person into the room, so here no page
+ * does: each saves when the test says (`holdSaves`, `savesNow`).
  */
 
-/** The copy is written up to twenty seconds after an edit (`draw-chrome/onlineCopy.ts`). */
-const WRITTEN = { timeout: 30_000 };
+/** Nothing here is about time: a wait is as long as a machine short of memory may need. */
+const expect = expectSoon.configure({ timeout: 60_000 });
+test.describe.configure({ timeout: 300_000 });
+
+/** How long after an edit a page saves: `ONLINE_COPY_THROTTLE_MS` (`draw-chrome/onlineCopy.ts`). */
+const SAVES_AFTER_MS = 20_000;
+
+declare global {
+  interface Window {
+    /** `holdSaves`'s: runs the save that is waiting, and throws when none is. */
+    __saveNow?: () => void;
+  }
+}
+
+/**
+ * From here on the page's own save waits for `savesNow`. One made because somebody joined does
+ * not, nor one tried again. To be called before the page is opened.
+ *
+ * That one timer, and not Playwright's clock: stopped, it stops the board's frames too. If the
+ * app's interval is no longer the one above, no save is held and `savesNow` says so.
+ */
+async function holdSaves(page: Page): Promise<void> {
+  await page.addInitScript((held) => {
+    const { setTimeout: start, clearTimeout: stop } = window;
+    const waiting = new Map<number, () => void>();
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (ms !== held || typeof run !== "function") return start(run, ms, ...args);
+      // An id no other timer has.
+      const id = start(() => {}, 0);
+      waiting.set(id, () => run(...args));
+      return id;
+    }) as typeof window.setTimeout;
+    window.clearTimeout = (id) => {
+      waiting.delete(Number(id));
+      stop(id);
+    };
+    window.__saveNow = () => {
+      if (waiting.size !== 1) throw new Error(`${waiting.size} saves are held, not one`);
+      const [[id, run]] = [...waiting] as [[number, () => void]];
+      waiting.delete(id);
+      run();
+    };
+  }, SAVES_AFTER_MS);
+}
 
 const TO_BACK = "Control+Shift+BracketLeft";
 const TO_FRONT = "Control+Shift+BracketRight";
@@ -51,6 +97,13 @@ async function restack(board: Board, id: string, chord: string): Promise<void> {
     (window.__drawEngine as unknown as SelectHandle).select([id]);
   }, id);
   await board.page.keyboard.press(chord);
+}
+
+/** The page has an edit the copy lacks, and saves it now. */
+async function savesNow(page: Page): Promise<void> {
+  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
+  await page.evaluate(() => window.__saveNow!());
+  await expect(copyLine(page)).toHaveText("Shared copy saved");
 }
 
 /** Three rectangles, each over a part of the one before. */
@@ -87,6 +140,7 @@ async function stackInCopy(browser: Browser, link: string): Promise<string[]> {
 async function joins(browser: Browser, link: string, live: ReturnType<typeof relay>) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await context.newPage();
+  await holdSaves(theirs);
   await theirs.routeWebSocket(/\/ws$/, live.join);
   await theirs.goto(link);
   const theirBoard = await drawingReady(theirs);
@@ -108,7 +162,7 @@ test("a shape sent to the back is at the back for whoever opens the link later",
   page,
   browser,
 }) => {
-  test.setTimeout(90_000);
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, relay().join);
   const { board, slug } = await openApp(page);
   await load(page, OVERLAPPING);
@@ -117,20 +171,18 @@ test("a shape sent to the back is at the back for whoever opens the link later",
 
   await restack(board, "top", TO_BACK);
   expect(await stack(page)).toEqual(["top", "low", "middle"]);
-  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
-  const landed = [...writes];
+  await savesNow(page);
+  await expect.poll(() => writes, "it read as saved, and this is what was written").toEqual([204]);
   await page.close();
 
   expect(await stackInCopy(browser, link)).toEqual(["top", "low", "middle"]);
-  expect(landed, "it read as saved, and this is what had been written").toEqual([204]);
 });
 
 test("a shape drawn into a frame is under the frame's top for whoever opens it later", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(90_000);
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, relay().join);
   const { board } = await openApp(page);
   const { x, y, scale } = await camera(page);
@@ -150,8 +202,7 @@ test("a shape drawn into a frame is under the frame's top for whoever opens it l
   await draw(board, 240, 140);
   const [drawn] = await selection(page);
   expect(await stack(page)).toEqual([drawn, "frame", "beside"]);
-  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(page);
   await page.close();
 
   expect(await stackInCopy(browser, link)).toEqual([drawn, "frame", "beside"]);
@@ -165,8 +216,8 @@ test("a shape one person sends to the back and another brings back to the front"
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const live = relay();
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, live.join);
   const { board } = await openApp(page);
   await load(page, OVERLAPPING);
@@ -175,8 +226,7 @@ test("a shape one person sends to the back and another brings back to the front"
 
   await restack(board, "top", TO_BACK);
   await expect.poll(() => stack(theirs)).toEqual(["top", "low", "middle"]);
-  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(page);
   await expect(copyLine(theirs), "a peer's order is not hers to write").toHaveText(
     "Shared copy saved",
   );
@@ -193,8 +243,7 @@ test("a shape one person sends to the back and another brings back to the front"
     })
     .toEqual(["low", "middle", "top"]);
   await expect.poll(() => stack(page)).toEqual(["low", "middle", "top"]);
-  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(theirs);
   await context.close();
   await page.close();
 
@@ -206,8 +255,8 @@ test("a shape one person sends to the back and another brings back to the front"
  * the sharer's page has never written them: her order is all there is to send.
  */
 test("shapes one person draws and another restacks", async ({ page, browser }) => {
-  test.setTimeout(120_000);
   const live = relay();
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, live.join);
   const { board } = await openApp(page);
   await load(page, [rectangleElement("low", 0, 0)]);
@@ -219,8 +268,7 @@ test("shapes one person draws and another restacks", async ({ page, browser }) =
   await draw(theirBoard, 280, 180);
   const [second] = await selection(theirs);
   await expect.poll(() => stack(page)).toEqual(["low", first, second]);
-  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(theirs);
   expect(await stackInCopy(browser, link)).toEqual(["low", first, second]);
 
   // Let go of there, or it is held and not hers to move; the command waits for that.
@@ -233,8 +281,7 @@ test("shapes one person draws and another restacks", async ({ page, browser }) =
     })
     .toEqual(["low", second, first]);
   await expect.poll(() => stack(theirs)).toEqual(["low", second, first]);
-  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(page);
   await context.close();
   await page.close();
 
@@ -250,8 +297,8 @@ test("a shape drawn while the first copy is written stays under one drawn over i
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
   const live = relay();
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, live.join);
   const { board, slug } = await openApp(page);
   await load(page, [rectangleElement("low", 0, 0)]);
@@ -291,13 +338,12 @@ test("a shape drawn while the first copy is written stays under one drawn over i
   await draw(theirBoard, 280, 180);
   const [over] = await selection(theirs);
   await expect.poll(() => stack(page)).toEqual(["low", mine, over]);
-  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(theirs);
   expect(await stackInCopy(browser, link), "hers is not in it yet").toEqual(["low", over]);
 
   online = true;
-  // A retry waits up to thirty seconds.
-  await expect(copyLine(page)).toHaveText("Shared copy saved", { timeout: 45_000 });
+  // Tried again by itself, up to thirty seconds after the last time.
+  await expect(copyLine(page)).toHaveText("Shared copy saved", { timeout: 90_000 });
   await context.close();
   await page.close();
 
@@ -306,26 +352,19 @@ test("a shape drawn while the first copy is written stays under one drawn over i
 
 /**
  * No fault in this one: two people draw within one interval, and the page whose edits began
- * first saves first. Hers is held until then, which that order alone makes sure of.
+ * first saves first.
  */
 test("a shape one person draws stays under one another drew over it and saved first", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const live = relay();
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, live.join);
-  const { board, slug } = await openApp(page);
+  const { board } = await openApp(page);
   await load(page, [rectangleElement("low", 0, 0)]);
   const link = await shareLive(page);
   const { context, theirs, theirBoard } = await joins(browser, link, live);
-
-  let release = (): void => {};
-  const theirsLanded = new Promise<void>((resolve) => (release = resolve));
-  await page.route(`**/store/v1/drawings/${slug}`, async (route) => {
-    if (route.request().method() === "PUT") await theirsLanded;
-    return route.continue();
-  });
 
   await draw(theirBoard, 200, 100);
   const [first] = await selection(theirs);
@@ -337,11 +376,8 @@ test("a shape one person draws stays under one another drew over it and saved fi
   const [over] = await selection(theirs);
   await expect.poll(() => stack(page)).toEqual(["low", first, mine, over]);
 
-  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
-  await expect(copyLine(page)).not.toHaveText("Shared copy saved");
-  release();
-  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(theirs);
+  await savesNow(page);
   expect(await stack(page)).toEqual(["low", first, mine, over]);
   expect(await stack(theirs)).toEqual(["low", first, mine, over]);
   await context.close();
@@ -358,10 +394,10 @@ test("a shape drawn while the link is down is not under a backdrop put at the ba
   page,
   browser,
 }) => {
-  test.setTimeout(120_000);
   const live = relay();
   const sockets: WebSocketRoute[] = [];
   let down = false;
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, (socket) => {
     if (down) return void socket.close();
     sockets.push(socket);
@@ -378,8 +414,7 @@ test("a shape drawn while the link is down is not under a backdrop put at the ba
   const [backdrop] = await selection(theirs);
   await restack(theirBoard, backdrop!, TO_BACK);
   await expect.poll(() => stack(theirs)).toEqual([backdrop, "low", "top"]);
-  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(theirs);
   expect(await stack(page), "her link is down").toEqual(["low", "top"]);
 
   await draw(board, 240, 140);
@@ -389,10 +424,7 @@ test("a shape drawn while the link is down is not under a backdrop put at the ba
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect.poll(() => stack(page)).toEqual(["low", "top", mine, backdrop]);
   await expect.poll(() => stack(theirs)).toEqual([backdrop, "low", "top", mine]);
-  await expect(copyLine(page), "hers is not written yet").toHaveText(
-    "Shared copy: unsaved changes",
-  );
-  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(page);
   await context.close();
   await page.close();
 
@@ -407,10 +439,10 @@ test("a shape not saved yet as somebody joins, who deletes another and undoes it
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
   const live = relay();
+  await holdSaves(page);
   await page.routeWebSocket(/\/ws$/, live.join);
-  const { board, slug } = await openApp(page);
+  const { board } = await openApp(page);
   await load(page, [rectangleElement("low", 0, 0)]);
   const link = await shareLive(page);
   const peer = await joins(browser, link, live);
@@ -421,14 +453,7 @@ test("a shape not saved yet as somebody joins, who deletes another and undoes it
   await draw(board, 240, 140);
   const [mine] = await selection(page);
   await expect.poll(() => stack(peer.theirs)).toEqual(["low", theirs, mine]);
-  // She looks at another tab, and her page saves at once.
-  const writes = copyWrites(page, slug);
-  await page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
-    document.dispatchEvent(new Event("visibilitychange"));
-    Reflect.deleteProperty(document, "visibilityState");
-  });
-  await expect.poll(() => writes).toEqual([204]);
+  await savesNow(page);
   await expect(copyLine(peer.theirs)).toHaveText("Shared copy: unsaved changes");
 
   const third = await joins(browser, link, live);
@@ -439,8 +464,7 @@ test("a shape not saved yet as somebody joins, who deletes another and undoes it
   await third.theirs.keyboard.press("Control+z");
   const everybodys = ["low", mine, theirs];
   for (const each of [page, peer.theirs]) await expect.poll(() => stack(each)).toEqual(everybodys);
-  await expect(copyLine(third.theirs)).toHaveText("Shared copy: unsaved changes");
-  await expect(copyLine(third.theirs)).toHaveText("Shared copy saved", WRITTEN);
+  await savesNow(third.theirs);
   await third.context.close();
   await peer.context.close();
   await page.close();

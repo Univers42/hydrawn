@@ -13,6 +13,9 @@ import { OPEN_CANVAS, pickTool, sceneElements, type Board } from "../board.ts";
 /** A drawing's address as `/` mints it: 26 base32 characters, and no `#room=` key. */
 export const DRAWING_URL = /\/boards\/([a-z2-7]{26})$/;
 
+/** For what a page does before a spec begins: how long it takes is the machine's. */
+const SETTLES = { timeout: 30_000 };
+
 /**
  * Waits for the drawing's engine, as `openBoard` does, and returns where to aim. The engine
  * before anything is expected of the page: how long the app takes to load is the machine's.
@@ -20,7 +23,7 @@ export const DRAWING_URL = /\/boards\/([a-z2-7]{26})$/;
 export async function drawingReady(page: Page): Promise<Board> {
   await page.waitForFunction(() => window.__drawEngine !== undefined);
   const canvas = page.locator("canvas").first();
-  await expect(canvas).toBeVisible();
+  await expect(canvas).toBeVisible(SETTLES);
   // The page is still opening its drawing when the engine appears; see `openBoard`.
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
@@ -34,7 +37,7 @@ export async function openApp(page: Page): Promise<{ board: Board; slug: string 
   await page.goto("/");
   // `/` has no engine: its handle says the app has loaded and the drawing it goes to is open.
   await page.waitForFunction(() => window.__drawEngine !== undefined);
-  await expect(page).toHaveURL(DRAWING_URL);
+  await expect(page).toHaveURL(DRAWING_URL, SETTLES);
   const slug = DRAWING_URL.exec(page.url())?.[1] ?? "";
   return { board: await drawingReady(page), slug };
 }
@@ -83,7 +86,7 @@ export async function shareLive(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Share live" }).click();
   const link = await page.getByLabel("Share link").inputValue();
   await page.getByRole("button", { name: "Close dialog" }).click();
-  await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy saved");
+  await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy saved", SETTLES);
   return link;
 }
 
