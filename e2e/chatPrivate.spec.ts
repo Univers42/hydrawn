@@ -237,8 +237,10 @@ test("from the people in the Share dialog, and from a name in the chat", async (
     .locator(".draw-header")
     .getByRole("button", { name: /^Share/ })
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Message Bea privately" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // By its name: the panel beside the board is a dialog too.
+  const share = page.getByRole("dialog", { name: "Live Collaboration" });
+  await share.getByRole("button", { name: "Message Bea privately" }).click();
+  await expect(share).toHaveCount(0);
   await expect(talk(page, "Bea")).toHaveAttribute("aria-selected", "true");
   await expect(chatBox(page)).toBeFocused();
 

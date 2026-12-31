@@ -439,13 +439,20 @@ export function relay(options: { payloadCap?: number } = {}) {
       });
       for (const other of sockets.keys()) if (other !== socket) other.send(event);
     });
-    socket.onClose(() => {
-      sockets.delete(socket);
-      for (const other of sockets.keys()) other.send(`{"type":"gone","socket":"${id}"}`);
-    });
+    socket.onClose(() => gone(socket));
+  };
+  /**
+   * What the relay says when a connection drops. A spec calls it for a page it has closed:
+   * Playwright's `onClose` does not fire then (measured in `collabPeople.spec.ts`).
+   */
+  const gone = (socket: WebSocketRoute) => {
+    const id = sockets.get(socket);
+    if (id === undefined) return;
+    sockets.delete(socket);
+    for (const other of sockets.keys()) other.send(`{"type":"gone","socket":"${id}"}`);
   };
   const hold = (id: string) => held.add(id);
-  return { join, frames, hold };
+  return { join, frames, hold, gone };
 }
 
 /**

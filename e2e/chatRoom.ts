@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 import { openBoard, type relay } from "./board.ts";
 
@@ -43,14 +43,18 @@ export async function colleagueOf(
   const thrown: string[] = [];
   other.on("pageerror", (error) => thrown.push(error.message));
   await options.before?.(other);
-  await openBoard(other, "e2e", { live: live.join, hash, joinAs: options.name ?? "Bea" });
+  let link: WebSocketRoute | undefined;
+  const join = (socket: WebSocketRoute) => {
+    link = socket;
+    live.join(socket);
+  };
+  await openBoard(other, "e2e", { live: join, hash, joinAs: options.name ?? "Bea" });
   return {
     page: other,
     close: async () => {
       expect(thrown, "the colleague's page threw").toEqual([]);
-      // The page first: a context closed under it never tells the relay's socket.
-      await other.close();
       await context.close();
+      if (link) live.gone(link);
     },
   };
 }
