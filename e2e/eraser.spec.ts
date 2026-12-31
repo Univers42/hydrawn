@@ -498,6 +498,8 @@ test.describe("the eraser's fade on screen", () => {
           type: "frame",
           backgroundColor: "transparent",
           name: "F",
+          // The sweep crosses its edge: locked, the frame itself is not marked.
+          locked: true,
         },
         // In the frame, and sticking out of its right edge: painted inside a clip.
         box("child", 850, 300, 150, 80, { frameId: "frame" }),
@@ -511,11 +513,10 @@ test.describe("the eraser's fade on screen", () => {
     const after = { x: 700, y: 530 };
     const solid = await strengthAt(page, after);
 
-    // Through the child's outside part, down clear of the frame, then across the shape.
-    await page.mouse.move(box.x + 990, box.y + 340);
+    // Through what is seen of the child, down out of the frame, then across the shape.
+    await page.mouse.move(box.x + 870, box.y + 340);
     await page.mouse.down();
-    await page.mouse.move(box.x + 940, box.y + 340, { steps: 4 });
-    await page.mouse.move(box.x + 940, box.y + 530, { steps: 6 });
+    await page.mouse.move(box.x + 870, box.y + 530, { steps: 8 });
     await page.mouse.move(box.x + 620, box.y + 530, { steps: 8 });
     await expect
       .poll(() =>

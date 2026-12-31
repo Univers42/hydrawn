@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { OPEN_CANVAS, openBoard, sceneElements, selection, type Board } from "./board.ts";
+import {
+  OPEN_CANVAS,
+  openBoard,
+  rectangleElement,
+  sceneElements,
+  selection,
+  type Board,
+  type SceneElement,
+} from "./board.ts";
 
 /**
  * Live pages on the board: loaded so they play, and movable like any other shape.
@@ -305,6 +313,40 @@ test.describe("an embed on the board", () => {
     await page.waitForTimeout(150);
     // That press re-activated it rather than reaching the page: still one.
     expect(await presses(page)).toBe("1");
+  });
+
+  test("is played by a click in its middle past the edge of its frame, where its page is seen", async ({
+    page,
+  }) => {
+    await stubProviders(page);
+    const scene = {
+      ...rectangleElement("scene", OPEN_CANVAS.left, OPEN_CANVAS.top),
+      type: "frame",
+      name: "One",
+      width: OPEN_CANVAS.right - OPEN_CANVAS.left,
+      height: OPEN_CANVAS.bottom - OPEN_CANVAS.top,
+    } as unknown as SceneElement;
+    const board = await openBoard(page, "embed-in-a-frame", { scene: [scene] });
+    const embed = await insert(board, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    await expect(page.frameLocator(IFRAME).locator("#presses")).toHaveText("0");
+
+    // The frame, by its border, then by its corner, to a right edge left of the page's middle.
+    await page.mouse.click(board.box.x + OPEN_CANVAS.left, board.box.y + OPEN_CANVAS.bottom - 20);
+    expect(await selection(page)).toEqual(["scene"]);
+    const corner = { x: OPEN_CANVAS.right + 8, y: OPEN_CANVAS.bottom + 8 };
+    await drag(board, corner, { x: embed.x + 60 - OPEN_CANVAS.right, y: 0 });
+    const elements = await sceneElements(page);
+    const frame = elements.find((element) => element.id === "scene")!;
+    expect(frame.x + frame.width).toBeLessThan(embed.x + embed.width / 3);
+    expect(elements.find((element) => element.id === embed.id)?.frameId).toBe("scene");
+    expect((await shownBox(board)).width, "no frame cuts the page off").toBeCloseTo(embed.width, 0);
+
+    await page.mouse.click(
+      board.box.x + embed.x + embed.width / 2,
+      board.box.y + embed.y + embed.height / 2,
+    );
+    await expect(page.locator(".embed-frame")).toHaveClass(/active/);
+    await expect(page.frameLocator(IFRAME).locator("#message")).toContainText("playVideo");
   });
 
   test("a click near its edge only selects it", async ({ page }) => {
