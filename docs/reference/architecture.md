@@ -62,11 +62,13 @@ Three engine behaviours shape it, and each is a test:
    draft). Minting a second stamp for an engine-stamped one would desync the two.
 3. **Z-order is array position**, and the engine reorders without touching stamps, so a
    reorder is invisible to a stamp diff. The client **tries to** predict the order the server
-   will reach, and sends an explicit `order` on a mismatch. Where it cannot predict it sends
-   the order whatever it finds: for a resurrected id, which keeps the slot of its tombstone
-   (`docs/reference/zorder.md`); once a peer has moved the stack or drawn something; and after
-   a write that was never answered, which may have landed. The cost is a full-order PATCH on
-   every undo of a delete, and on the first z-order command or undo after a peer has drawn.
+   will reach, and sends an explicit `order` on a mismatch. For a resurrected id, which keeps
+   the slot of its tombstone (`docs/reference/zorder.md`), it looks there as well. Once a peer
+   has moved the stack or drawn something, and after a write that was never answered and may
+   have landed, it does not know what order the server holds: it then sends its own when this
+   page has moved something, whatever the prediction says. The cost is a full-order PATCH on
+   every undo of a delete, unless the shape was on top, and on the first z-order command after
+   a peer has drawn.
 
 The `send` callback must **not** swallow the rejection — the autosaver needs it to leave the
 patch unacknowledged and arm the retry.
@@ -89,28 +91,43 @@ order, and a save that carries an `order` puts them in it (`storedCopy.ts` › `
 contract's `applyOrder`). A z-order command, a shape that joins a frame, a duplicate placed
 above its original: the engine reports each as a delta with `order`, and only comparing
 everything finds it. This browser's saver and the copy's are told of every change from one
-function, so what one saves the other does (`board/noteChange.ts`); a peer's change goes to
-the first alone. Until 2026-12-31 the copy's was told only of the changed elements: after a
-z-order command alone nothing was written, and twenty seconds later the header read "Shared
-copy saved" (`e2e/public/orderCopy.spec.ts`).
+function, so what one saves the other does (`board/noteChange.ts`); a peer's change goes to the
+first alone. Until 2026-12-31 the copy's was told only of the changed elements: after a z-order
+command alone nothing was written, and twenty seconds later the header read "Shared copy saved"
+(`e2e/public/orderCopy.spec.ts`).
 
-Whose order wins, when two people move the stack: the write that lands last, whole. An order
-has no stamp, so nothing compares two of them. Each write carries the stack as that page has
-it as it writes, and in the room that already holds what the other did, so the two agree;
-apart, the one written later replaces the other's, and what it does not name (a shape its page
-never saw) goes on top, in the order the copy had. A write refused on its rev is merged again
-and puts its own order on the newer copy. A save with no `order` leaves the copy's as it is and
-adds new shapes on top. A page sends an order when its stack is not the one it last knew the
-copy to hold, and, once a peer has moved the stack, at its own next reorder or undo whatever the
-order is (`SceneDiffTracker.noteTheirs`): bringing back the order it came in on is a change
+Whose order wins, when two people move the stack: the write that lands last, whole. An order has
+no stamp, so nothing compares two of them. Each write carries the stack as that page has it as
+it writes, and in the room that already holds what the other did, so the two agree; apart, the
+one written later replaces the other's, and what it does not name (a shape its page never saw)
+goes on top, in the order the copy had. A write refused on its rev is merged again and puts its
+own order on the newer copy. A save with no `order` leaves the copy's as it is and adds new
+shapes on top. A page sends an order when its stack is not the one it last knew the copy to
+hold, and, once a peer has moved the stack, at its own next reorder, or undo of one, whatever
+the order is (`SceneDiffTracker.noteTheirs`): bringing back the order it came in on is a change
 to a copy that has the peer's. The same once a peer has drawn something: the copy may have it
-already, in the peer's place for it, and refuses hers as one it has, so only an `order` moves it.
-That save carries the peer's new shapes too: the copy may as well not have them yet, and an
-order places only what the copy holds. Known limit: a page that reads the copy again after its
-link dropped takes the elements and not their order (`DrawSurface.svelte` › `catchUp`), so an
-order moved meanwhile is on its screen only after the next one is sent to the room. Until then
-anything that makes that page send its own stack puts it over the peer's in the copy: a z-order
-command, an undo, or only a shape drawn into a frame.
+already, in the peer's place for it, and refuses hers as one it has, so only an `order` moves
+it. That save carries the peer's new shapes too: the copy may as well not have them yet, and an
+order places only what the copy holds.
+
+Not knowing the copy's order is a reason for a page to say its own when it has one to say, and
+no reason to say one. An undo of a colour hands over the whole scene as an undo of a reorder
+does, so the page looks whether anything in it changed places (`SceneMirror.replace`), and the
+order goes only then. Without that, the undo put a stack the page had merely not heard the end
+of over a peer's.
+
+The room is not a store, and is told less: a shape brought back is sent there without the
+order (`SceneDiffTracker`'s `room`). With some 1,800 ids or more no frame carries an order, the
+relay drops the frame unanswered, and the shape in it would be lost to the others.
+
+Known limit: a page that reads the copy again after its link dropped takes the elements and not
+their order (`DrawSurface.svelte` › `catchUp`), so an order moved meanwhile is on its screen
+only after the next one is sent to the room. Until then what makes that page send its own stack
+puts it over the peer's in the copy: a z-order command or an undo of one, a shape drawn into a
+frame, the undo of a delete, unless the shape was on top, or any undo once she has drawn over a
+shape of the peer's. Any other undo leaves the peer's. The other side of it, and rare: a shape
+that she takes away and brings back, while a peer's page writes it as deleted and an order after
+that, can be on top in the copy until the next order is sent, though not on her screen.
 
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
