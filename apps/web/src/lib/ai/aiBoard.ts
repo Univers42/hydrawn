@@ -46,7 +46,10 @@ export interface AiBoard {
   exportPng(scale: number): Promise<Blob | null>;
   /** Brings the selection into view, zoomed out to hold it if it has to be. */
   reveal(): void;
-  /** A Mermaid definition as elements; throws with Mermaid's own message when it is wrong. */
+  /**
+   * A Mermaid definition as elements; throws with Mermaid's own message when it is wrong, and
+   * with the browser's when the converter's file was missed (`host/startAgain.ts`).
+   */
   mermaidToElements(code: string): Promise<DrawElementDto[]>;
 }
 

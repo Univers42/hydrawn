@@ -19,6 +19,9 @@ no timing. It is the way in to what `playback.md`, `presentation.md`, `recording
    where it stands, or one moment of it looked at. They are the first row of the Scene
    section, or of Animate for a thing in a scene — which is the top of a phone's sheet and
    of a tablet's popover, and on a desktop comes under Style.
+5. On a laptop or a tablet, the **timeline** (Alt+B, or the button at the end of the zoom
+   bar) shows the whole film along time: the scenes are put in order there, made longer or
+   shorter, and joined by a cut or a glide (`docs/reference/band.md`).
 
 One undo takes away everything step 2 made: the key works straight away, with the focus
 still in the panel (`shortcuts.md` › "Undo, from anywhere").
@@ -169,6 +172,9 @@ sheet and in a tablet's popover.
   not come in yet is not there, no frame has a border — until the next thing she does to
   the board or the panel: Escape, a press on the board, a row of the panel (which is then
   written), another selection, or the slider back at its end.
+- The timeline's mark is at the same moment, and looks at one the same way. What is
+  written from the timeline does not let the moment go: it is set aside for the write and
+  shown again (`docs/reference/band.md` › "One drag, one write").
 - A moment is a way of looking, like a play: the engine writes nothing while it lasts.
 - **No moment is shown before the scene can be shown whole** (`video/scrub.ts`): the
   engine is asked about the scene's pictures first and again each frame until they are
@@ -208,8 +214,9 @@ has to go; a browser test asks it for the French before the page loads).
 - **The caption and the note are two things.** The note rewords a caption that still says
   the same; a caption reworded on the board does not reword the note, and from then on the
   two go their own ways.
-- **The total is the scenes'.** The camera's flights between scenes are not in it, and the
-  Script section says so when any scene gives way by flying.
+- **The Script section's total is the scenes'.** The camera's flights between scenes are
+  not in it, and the section says so when any scene gives way by flying. The timeline's
+  total and the Download line's have them.
 - **Play from the panel starts the scene over.** It does not go on from the moment the
   slider was left at.
 - **The slider steps by a hundredth of a second**, and the arrow keys with it.

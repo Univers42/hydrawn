@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { AiLinkState } from "../ai/aiLink.ts";
+  import { getBoardHost } from "../board/host.ts";
+  import type { Trouble } from "../host/feature.ts";
   import {
     AI_CLIENTS,
     AI_CONNECT_LABEL,
@@ -12,6 +14,7 @@
     type AiClientId,
   } from "./aiConnect.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ReloadOffer from "./ReloadOffer.svelte";
   import { copyText } from "./share.ts";
 
   /**
@@ -25,6 +28,7 @@
   let {
     link,
     code,
+    trouble = null,
     onTurnOn,
     onTurnOff,
     onAllow,
@@ -38,6 +42,8 @@
     link: AiLinkState;
     /** This browser's pairing code; empty until it is known. */
     code: string;
+    /** What the link or the browser's switch is made of did not come (`host/feature.ts`). */
+    trouble?: Trouble | null;
     onTurnOn: () => void;
     onTurnOff: () => void;
     /** The owner's yes and no to the AI client now asking. */
@@ -54,6 +60,8 @@
     onWebTools?: (on: boolean) => void;
     onClose: () => void;
   } = $props();
+
+  const host = getBoardHost();
 
   let card: HTMLDivElement | undefined;
 
@@ -122,6 +130,15 @@
         </button>
       {/if}
     </section>
+    {#if trouble}
+      <p class="ask" role="alert">
+        {#if trouble.missed}
+          <ReloadOffer {trouble} reload={host.reload} />
+        {:else}
+          This part of the app could not load. Close this and open it to try again.
+        {/if}
+      </p>
+    {/if}
     {#if link.status === "asking"}
       <p class="ask" role="alert">
         An AI client that has this browser's code wants to read and draw on this board. Allow it

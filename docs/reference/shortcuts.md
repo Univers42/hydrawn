@@ -30,12 +30,33 @@ well as the guard.
 
 `DrawSurface.svelte`'s `keyTarget` (`:472-479`) sorts the press into one of four:
 
-| target       | what it is                                             | who answers              |
-| ------------ | ------------------------------------------------------ | ------------------------ |
-| `textEditor` | the textarea over the text being edited on the board   | the editor               |
-| `field`      | any other input, textarea, select or `contenteditable` | typing                   |
-| `overlay`    | inside a `role="dialog"` or a `role="menu"`            | the overlay              |
-| `board`      | anything else                                          | the board and the engine |
+| target       | what it is                                                 | who answers              |
+| ------------ | ---------------------------------------------------------- | ------------------------ |
+| `textEditor` | the textarea over the text being edited on the board       | the editor               |
+| `field`      | any other input, textarea, select or `contenteditable`     | typing                   |
+| `overlay`    | inside a `role="dialog"`, a `role="menu"`, or the timeline | the overlay              |
+| `board`      | anything else                                              | the board and the engine |
+
+The timeline is no overlay, but answers as one while the focus is inside it: its root says
+`data-own-keys` (`insideOwnKeys` in `shortcuts.ts`), so a letter typed on a scene there
+picks no tool and an arrow nudges nothing on the board. Undo still works from it.
+
+## The timeline: `Alt+B`
+
+**DESIGN, ours.** `Alt+B`, on `code` like `Alt+Z`, shows and hides the timeline
+(`docs/reference/band.md`): `band.toggle` in the registry's Timeline section, `"band"` from
+`appShortcut`. It is refused in a field, while presenting and in zen mode, and does nothing
+on a phone; a show does not take it for the `B` that blanks the screen. Opened by the key
+the timeline takes the focus, and closed it hands it back.
+
+With the focus on one of its scenes, `Alt+←` and `Alt+→` move the scene (`band.move`) and
+`Shift+←` and `Shift+→` make it shorter or longer (`band.length`). They are `band.ts` ›
+`bandKey`'s, not `appShortcut`'s: on the board the same arrows are the engine's. The rest
+of its keys are in `band.md`.
+
+While something in it is dragged, **Escape** gives the drag up, ahead of all the rest of
+this page and wherever the focus is: the timeline listens on the window for as long as it
+is there.
 
 ## Undo, from anywhere
 
@@ -282,6 +303,7 @@ difference is worth stating plainly because `shortkey.md:384` reads the other wa
 | the tools' key hints                                             | **hidden**  | `.ToolIcon__keybinding` and `.HintViewer` (`Toolbar.scss@1118751f:5-10`)                                 |
 | the panel — the style rows, and its board tab (ours)             | **hidden**  | `transition-left` → `translate(-999px, 0)` (`LayerUI.tsx@1118751f:253-255`)                              |
 | the zoom controls                                                | **kept**    | see the dangling class below (`Footer.tsx@1118751f:40-42`)                                               |
+| the timeline, and its button on the zoom bar (ours)              | **hidden**  | none: it has no timeline                                                                                 |
 | the undo and redo buttons                                        | **hidden**  | `--transition-bottom` → `translate(0, 92px)` (`Footer.tsx@1118751f:56-58`)                               |
 | the canvas, the text being edited, the canvas menu, every dialog | **kept**    | sibling containers, outside every zen rule (`App.tsx@1118751f:2529-2531`)                                |
 | the "Exit zen mode" button                                       | **shown**   | `disable-zen-mode`, hidden until `disable-zen-mode--visible` (`Actions.tsx@1118751f:915-931`)            |
@@ -336,26 +358,27 @@ is the oracle's own pair — `document.activeElement` captured on mount and `.fo
 `onClose` (`Dialog.tsx@1118751f:52`, `:99-104`), matching its take
 (`Dialog.tsx@1118751f:63-68`, `Popover.tsx@1118751f:44-50`).
 
-Seventeen overlays in this app. Fifteen focus themselves on open and hand it back:
+Nineteen overlays in this app. Seventeen focus themselves on open and hand it back:
 
-| overlay                | takes the focus on | the hand-back lands on                                                          |
-| ---------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `DrawMainMenu`         | the menu root      | the board; the trigger, for whoever Tabbed to it                                |
-| `DrawContextMenu`      | the menu root      | the board                                                                       |
-| `DrawCommandPalette`   | the combobox       | the board, unless a command opened a dialog                                     |
-| `DrawExportModal`      | the card           | where it came from — the board, opened from the board                           |
-| `DrawShortcutsDialog`  | the card           | the board                                                                       |
-| `DrawTemplatesModal`   | the card           | the board or the menu's trigger — see below                                     |
-| `DrawShareModal`       | the card           | the board                                                                       |
-| `DrawAiConnectModal`   | its first button   | the board or the menu's trigger — see below                                     |
-| `DrawMermaidModal`     | the textarea       | the board                                                                       |
-| `VectorizeDialog`      | the card           | the board — whatever opened it (the canvas menu or the palette) is gone by then |
-| the panel's board tab  | the first scene    | the board or the menu's trigger — see below                                     |
-| `DrawVideoModal`       | the script field   | the board or the menu's trigger — see below                                     |
-| `InspectorColorPicker` | the picker         | the text being typed, else the board                                            |
-| `InspectorFontPicker`  | the search field   | the text being typed, else the board                                            |
-| `CollabInvite`         | the name field     | the board — and it keeps the focus inside itself until it is answered           |
-| `ConfirmDialog`        | Cancel             | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
+| overlay                | takes the focus on                   | the hand-back lands on                                                          |
+| ---------------------- | ------------------------------------ | ------------------------------------------------------------------------------- |
+| `DrawMainMenu`         | the menu root                        | the board; the trigger, for whoever Tabbed to it                                |
+| `DrawContextMenu`      | the menu root                        | the board                                                                       |
+| `DrawCommandPalette`   | the combobox                         | the board, unless a command opened a dialog                                     |
+| `DrawExportModal`      | the card                             | where it came from — the board, opened from the board                           |
+| `DrawShortcutsDialog`  | the card                             | the board                                                                       |
+| `DrawTemplatesModal`   | the card                             | the board or the menu's trigger — see below                                     |
+| `DrawShareModal`       | the card                             | the board                                                                       |
+| `DrawAiConnectModal`   | its first button                     | the board or the menu's trigger — see below                                     |
+| `DrawMermaidModal`     | the textarea                         | the board                                                                       |
+| `VectorizeDialog`      | the card                             | the board — whatever opened it (the canvas menu or the palette) is gone by then |
+| the panel's board tab  | the first scene                      | the board or the menu's trigger — see below                                     |
+| `DrawVideoModal`       | the script field                     | the board or the menu's trigger — see below                                     |
+| `InspectorColorPicker` | the picker                           | the text being typed, else the board                                            |
+| `InspectorFontPicker`  | the search field                     | the text being typed, else the board                                            |
+| `CollabInvite`         | the name field                       | the board — and it keeps the focus inside itself until it is answered           |
+| `DrawRemoteCard`       | the digits' box, or its first button | the presenting bar — see "The phone remote's card"                              |
+| `ConfirmDialog`        | Cancel                               | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
 
 Either Share dialog puts the focus in its name field instead, for someone who has never
 chosen a name (`OwnProfileRow.svelte`). The board tab lands on its first scene that is on
@@ -386,6 +409,26 @@ Two take no focus on open, on purpose or as a known gap:
 Asserted in `e2e/shortcuts.spec.ts` (the export dialog, the shortcuts dialog and the
 canvas menu: the board has the focus, the overlay takes it, Escape gives it back, the next
 key is the board's) and in `e2e/share.spec.ts` and `e2e/templates.spec.ts` for the take.
+
+### The phone remote's card
+
+`DrawRemoteCard` is up during a show, when every key but Tab is the show's. Whose a key is
+while it is there is `presentRun.ts` › `remoteKey`:
+
+| the focus is on                                  | key                                          | it                              |
+| ------------------------------------------------ | -------------------------------------------- | ------------------------------- |
+| anywhere, the slide included                     | Escape                                       | closes the card, not the show   |
+| anywhere, while a number is asked for            | a digit, Backspace, Delete                   | goes to the box, with the focus |
+| the box, or the card just after the right number | Enter, Space                                 | does nothing                    |
+| a button of the card, or the bar's phone button  | Enter, Space                                 | presses it                      |
+| anywhere                                         | every other: Page Down, the arrows, `B`, `W` | is the show's, as a clicker's   |
+
+Tab goes round the card and the bar (`nextStop`), and never to the board behind them.
+
+It hands the focus to the bar and not to the phone button that opened it: Space there would
+open it again instead of moving to the next slide. In fullscreen the browser keeps Escape for
+itself, and the show ends, card or not. The remote has no chord of its own; the command
+palette has it by name.
 
 ### After a field of the panel
 

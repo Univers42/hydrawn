@@ -53,21 +53,51 @@ const nearest = (ms: number, fps: number): number => Math.round((ms * fps) / 100
 const flownMs = (scenes: readonly PlayerScene[], index: number, flightMs: FlightMs): number =>
   scenes[index - 1]?.transition === "fly" ? flightMs(index - 1, index) : 0;
 
+/** A scene's place in the film, in milliseconds of the film. */
+export interface ScenePlace {
+  frameId: string;
+  /** The camera's glide into it from the scene before: 0 for a cut, and for the first. */
+  flyMs: number;
+  /** When it begins: once that glide is over. */
+  startMs: number;
+  /** How long it is on screen: its drawing, then its hold. */
+  lengthMs: number;
+}
+
 /**
- * How long the video is, in milliseconds: every picture of {@link planFilm} and its time,
- * without making the list — for the panel, which says it each time the drawing changes.
+ * Where each scene is in the film: the glide into it, then the scene. The one sum of the
+ * film's time, which its length, its pictures and the timeline (`draw-chrome/band.ts`) are
+ * all read from.
  */
+export function filmPlaces(scenes: readonly PlayerScene[], flightMs: FlightMs): ScenePlace[] {
+  let at = 0;
+  return scenes.map((scene, index) => {
+    const flyMs = flownMs(scenes, index, flightMs);
+    const startMs = at + flyMs;
+    const lengthMs = scene.drawMs + scene.holdMs;
+    at = startMs + lengthMs;
+    return { frameId: scene.frameId, flyMs, startMs, lengthMs };
+  });
+}
+
+/**
+ * How long a film of these places is, in milliseconds: every picture of {@link planFilm}
+ * and its time, without making the list — for the panel, which says it each time the
+ * drawing changes.
+ */
+export function placesLengthMs(places: readonly ScenePlace[], fps: number): number {
+  const last = places.at(-1);
+  if (!last) return 0;
+  return (Math.max(1, nearest(last.startMs + last.lengthMs, fps)) * 1000) / fps;
+}
+
+/** How long the video of `scenes` is ({@link placesLengthMs}). */
 export function filmLengthMs(
   scenes: readonly PlayerScene[],
   fps: number,
   flightMs: FlightMs,
 ): number {
-  if (scenes.length === 0) return 0;
-  const whole = scenes.reduce(
-    (sum, scene, index) => sum + flownMs(scenes, index, flightMs) + scene.drawMs + scene.holdMs,
-    0,
-  );
-  return (Math.max(1, nearest(whole, fps)) * 1000) / fps;
+  return placesLengthMs(filmPlaces(scenes, flightMs), fps);
 }
 
 /**
@@ -89,18 +119,13 @@ export function planFilm(
 ): FilmPlan {
   const shots: Shot[] = [];
   const spans: { from: number; to: number }[] = [];
-  let at = 0;
-  scenes.forEach((scene, index) => {
-    const long = flownMs(scenes, index, flightMs);
-    const began = at;
-    at += long;
-    while (shots.length < nearest(at, fps)) {
-      const way = ((shots.length * 1000) / fps - began) / long;
+  filmPlaces(scenes, flightMs).forEach(({ flyMs, startMs, lengthMs }, index) => {
+    while (shots.length < nearest(startMs, fps)) {
+      const way = ((shots.length * 1000) / fps - (startMs - flyMs)) / flyMs;
       shots.push({ kind: "fly", index, at: Math.min(1, Math.max(0, way)) });
     }
     const from = shots.length;
-    at += scene.drawMs + scene.holdMs;
-    while (shots.length < nearest(at, fps)) {
+    while (shots.length < nearest(startMs + lengthMs, fps)) {
       shots.push({ kind: "scene", index, tMs: ((shots.length - from) * 1000) / fps });
     }
     spans.push({ from, to: shots.length });

@@ -23,6 +23,7 @@ import {
   shortcutMatches,
   type ShortcutEntry,
 } from "./shortcutRegistry.ts";
+import { bandKey } from "./band.ts";
 import { appShortcut, eraserKey, styleShortcut } from "./shortcuts.ts";
 import { presentKeyAction } from "./presentation.ts";
 import { switchKey } from "./shapeSwitch.ts";
@@ -775,6 +776,50 @@ describe("Space while a film is on", () => {
   });
 });
 
+describe("the timeline's chords", () => {
+  const inBand = (chord: string) => ({ ...parseChord(chord), repeat: false });
+
+  it("Alt+B shows and hides it, and no other handler in the app answers it", () => {
+    const { chords } = entry("band.toggle");
+    expect(chords).toEqual(["Alt+B"]);
+    const parsed = parseChord(chords[0]!);
+    expect(appShortcut(parsed, false)).toBe("band");
+
+    const { engine, calls } = recording();
+    expect(dispatchKeyDown(session(engine), keyEvent(chords[0]!))).toBe("pass");
+    expect(calls).toEqual([]);
+    expect(
+      styleShortcut(parsed, {
+        selected: 1,
+        tool: "select",
+        strokeRow: true,
+        backgroundRow: true,
+        fontRow: true,
+        tracing: true,
+      }),
+    ).toBeNull();
+    expect(switchKey(parsed, { open: false, switchable: true, onBoard: true })).toBeNull();
+    // Presenting, B blanks the screen whatever is held with it, and this is not asked.
+    expect(appShortcut(parsed, true)).toBeNull();
+  });
+
+  it("Alt+← and Alt+→ move the scene one place, on a scene of it", () => {
+    const { chords } = entry("band.move");
+    expect(chords.map((chord) => bandKey(inBand(chord), "block"))).toEqual([
+      { act: "move", by: -1 },
+      { act: "move", by: 1 },
+    ]);
+  });
+
+  it("Shift+← and Shift+→ make the scene shorter and longer, on a scene of it", () => {
+    const { chords } = entry("band.length");
+    expect(chords.map((chord) => bandKey(inBand(chord), "block"))).toEqual([
+      { act: "length", byMs: -500 },
+      { act: "length", byMs: 500 },
+    ]);
+  });
+});
+
 describe("presentation stepping chords", () => {
   it("every 'next' chord steps forward", () => {
     for (const chord of entry("presentation.next").chords) {
@@ -815,6 +860,8 @@ describe("the command palette prints this registry's own text", () => {
     more: wholeBoard(),
     toggleTracing: () => {},
     nextPiece: () => {},
+    openRemote: null,
+    toggleBand: () => {},
   });
   const commands = buildCommands(host);
 
@@ -870,6 +917,7 @@ describe("the command palette prints this registry's own text", () => {
     "film:playVideo": "video.playVideo",
     "film:before": "video.sceneBefore",
     "film:next": "video.sceneNext",
+    "view:band": "band.toggle",
   };
 
   for (const [commandId, registryId] of Object.entries(VIEW_AND_PRESENT_IDS)) {

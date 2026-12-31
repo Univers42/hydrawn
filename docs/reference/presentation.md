@@ -39,6 +39,8 @@ in `menu.ts` — and from the tab itself whenever the panel is up.
   on its corner (`pathBadges`).
 - A click on a stop flies the camera there, as Present will.
 - A drag, Alt+↑/↓, or the ↑/↓ buttons move a stop. The focus stays on the stop that moved.
+- The timeline moves scenes too, by dragging a block (`docs/reference/band.md`), through
+  the same call.
 - Each move is one call to `engine.setPresentationPath(ids)`. That numbers the frames
   0, 1, 2… as one step, so one undo takes a reorder back.
 - **Present** at the bottom starts the show from the first stop.
@@ -123,16 +125,25 @@ The camera travels van Wijk & Nuij's path, "Smooth and efficient zooming and pan
 A resize refits the current slide instantly (no easing — a resize is not a gesture with a
 "before"). Every key but `Tab` is caught before it reaches the engine's own listener, so a
 stray letter cannot swap tools or start editing mid-show; `Tab` is left alone so the
-presenter bar's own controls stay reachable from the keyboard. The bar (Prev / "3 / 7" /
-Next / Exit) fades two seconds after the pointer last moved and returns on the next move —
+presenter bar's own controls stay reachable from the keyboard. (Reached, and only the phone
+button is pressed there: Enter and Space on any other button of the bar step the slide.) The
+bar (Prev / "3 / 7" / Next / Play / Record / the phone / Exit) fades two seconds after the pointer last moved and returns on the next move —
 cosmetic only, `pointer-events: none` while faded rather than removed, so every control
 stays focusable the whole time.
 
-Exiting — `Esc`, the bar's Exit button, or the menu again — restores the camera and the
+Exiting — `Esc`, the bar's Exit button, the menu again, or **End** on a phone that is the
+remote — restores the camera and the
 tool exactly as they were before Present, leaves fullscreen if it was granted, and tells
 any peer whose Follow was tracking this show that it ended (`present-end`).
 In fullscreen the browser keeps `Esc` for itself and the page never sees it, so leaving
 fullscreen — by `Esc` or any other way — ends the show too (`onFullscreenChange`).
+
+## From a phone
+
+A phone can be the show's remote: Next, Previous, the slide's number, its notes and the time
+(`remote.md`). What it asks for is run by the same function as a key
+(`presentRun.ts` › `presentRun`), so the two cannot differ. The screen is kept awake while a
+show is on, phone or no phone.
 
 ## Nothing is editable
 
@@ -161,6 +172,8 @@ heard of the type simply falls through `handleMessage`'s chain and ignores it �
 way every other addition to this wire has been backward-compatible. A follower resolves
 the id against **their own** local scene (`slidesFromScene`, the same pure function
 Present itself uses) — the wire never carries bounds, only which frame.
+A show already on when its drawing is shared — which the remote's card can do — says its slide
+as the link opens.
 The slide is also repeated with every `presence` — on each join and heartbeat — so someone
 who opens the board mid-show sees the notice at once rather than at the next slide.
 
@@ -172,5 +185,6 @@ who opens the board mid-show sees the notice at once rather than at the next sli
 - Following tracks the presenter's _slide_, not a live view of their camera between
   slides — if they pan within one, a follower's camera does not move until the next
   `present`.
+- The phone remote moves the slides and no more: no play, no blanking, no pointer.
 - No pointer/telestration beyond the laser: this is the existing laser pointer, not a
   drawing tool for annotating over a presentation.

@@ -1,7 +1,10 @@
+import { FORMAT } from "@drawnosaurus/contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ASK_EVERY_MS,
+  HEAR_EVERY_MS,
   noteReload,
+  peerAhead,
   ReloadGate,
   reloadedInVain,
   siteFormat,
@@ -129,14 +132,199 @@ describe("when a tab asks", () => {
   });
 });
 
+/**
+ * Someone in the room is on a higher number: a word, and not the site's. A build that is not
+ * out yet joins a room too, and a tab stopped for it could not be reloaded out of it.
+ */
+describe("a peer's newer build", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("stops this tab when the site serves a newer one too", async () => {
+    const { gate, told } = gateAt(2, 3);
+    expect(await gate.hear()).toBe(false);
+    expect([gate.behind, told()]).toEqual([true, 1]);
+  });
+
+  it("does not stop it when the site serves this one, or one before it", async () => {
+    for (const site of [2, 1]) {
+      const { gate, answer, told } = gateAt(2, site);
+      expect(await gate.hear(), `site ${site}`).toBe(true);
+      expect([gate.behind, told(), answer.asked], `site ${site}`).toEqual([false, 0, 1]);
+    }
+  });
+
+  it("changes nothing while the site does not answer, and is asked about again", async () => {
+    const { gate, answer, told } = gateAt(2, null);
+    expect(await gate.hear(), "nobody said this tab is current").toBe(false);
+    expect([gate.behind, told()]).toEqual([false, 0]);
+    await vi.advanceTimersByTimeAsync(HEAR_EVERY_MS);
+    answer.site = 3;
+    await gate.hear();
+    expect([gate.behind, answer.asked]).toEqual([true, 2]);
+  });
+
+  it("has the site asked once in thirty seconds, however much they say", async () => {
+    expect(HEAR_EVERY_MS).toBe(30_000);
+    const { gate, answer } = gateAt(2, 2);
+    for (let said = 0; said < 5; said += 1) expect(await gate.hear()).toBe(true);
+    await vi.advanceTimersByTimeAsync(HEAR_EVERY_MS - 1);
+    // A second board of the tab, opened meanwhile, still learns that the tab is current.
+    expect(await gate.hear()).toBe(true);
+    expect(answer.asked).toBe(1);
+    // The version they are on has come out since.
+    answer.site = 3;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await gate.hear()).toBe(false);
+    expect([gate.behind, answer.asked]).toEqual([true, 2]);
+  });
+
+  it("does not hold back the asking there is without them", async () => {
+    const { gate, answer } = gateAt(2, 2);
+    await gate.hear();
+    await gate.check();
+    expect(answer.asked).toBe(2);
+  });
+
+  it("is no word against the API's, which comes while the site is asked", async () => {
+    const { gate } = gateAt(2, 2);
+    const heard = gate.hear();
+    gate.close();
+    expect(await heard).toBe(false);
+    expect(await gate.hear()).toBe(false);
+  });
+
+  it("is no longer vouched for by the site's last answer once the API has refused", async () => {
+    const { gate, answer } = gateAt(2, 2);
+    expect(await gate.hear()).toBe(true);
+    gate.close();
+    // Within the thirty seconds that answer would otherwise stand.
+    expect(await gate.hear()).toBe(false);
+    expect(answer.asked).toBe(1);
+  });
+});
+
+describe("what the person is told of a peer's newer build", () => {
+  it("is said once, and only when the site has said this tab is current", async () => {
+    let current = false;
+    let told = 0;
+    const heard = peerAhead(
+      () => Promise.resolve(current),
+      () => (told += 1),
+    );
+    heard();
+    await Promise.resolve();
+    expect(told, "behind, or no answer").toBe(0);
+    current = true;
+    heard();
+    heard();
+    await Promise.resolve();
+    heard();
+    await Promise.resolve();
+    expect(told).toBe(1);
+  });
+
+  it("is said on a board that has no site to ask", () => {
+    let told = 0;
+    const heard = peerAhead(undefined, () => (told += 1));
+    heard();
+    heard();
+    expect(told).toBe(1);
+  });
+});
+
 describe("Reload that brings the same build back", () => {
   const storage = () => {
     const kept = new Map<string, string>();
     return {
       getItem: (key: string) => kept.get(key) ?? null,
       setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
     } as unknown as Storage;
   };
+
+  it("is forgotten once the site says this build is the one it serves", async () => {
+    for (const [site, inVain] of [
+      [2, false],
+      [1, false],
+      // Still spreading, or no answer: the new version is still not here.
+      [3, true],
+      [null, true],
+    ] as const) {
+      const tab = storage();
+      noteReload(tab, 2);
+      const gate = new ReloadGate({ own: 2, ask: () => Promise.resolve(site), storage: tab });
+      await gate.check();
+      expect(reloadedInVain(tab, 2), `site ${site}`).toBe(inVain);
+    }
+  });
+
+  /**
+   * A build that is not out yet has saved the board, and the API refuses this one's saves:
+   * the site serves this very build, so Reload brings it back however often it is pressed.
+   */
+  it("is remembered while the API is what stops the tab, though the site serves this build", async () => {
+    const tab = storage();
+    const opened = () => new ReloadGate({ own: 2, ask: () => Promise.resolve(2), storage: tab });
+    const first = opened();
+    first.close();
+    expect(reloadedInVain(tab, 2), "Reload was not pressed yet").toBe(false);
+    noteReload(tab, 2);
+    for (let reload = 1; reload <= 2; reload += 1) {
+      const gate = opened();
+      expect(await gate.hear(), "she goes on until a save is refused").toBe(true);
+      gate.close();
+      expect(reloadedInVain(tab, 2), `reload ${reload}`).toBe(true);
+      noteReload(tab, 2);
+    }
+  });
+
+  it("is forgotten, whoever stopped the tab, once the site has the newer build", async () => {
+    const tab = storage();
+    const at = (site: number) =>
+      new ReloadGate({ own: 2, ask: () => Promise.resolve(site), storage: tab });
+    at(2).close();
+    noteReload(tab, 2);
+    await at(3).check();
+    expect(reloadedInVain(tab, 2), "it is there: Reload brings it").toBe(false);
+    // The one that comes back is still the old one: a release spreading, as any other.
+    noteReload(tab, 2);
+    await at(3).check();
+    expect(reloadedInVain(tab, 2)).toBe(true);
+    // And the API's refusal is over with: the site alone is the judge again.
+    await at(2).check();
+    expect(reloadedInVain(tab, 2)).toBe(false);
+  });
+
+  it("is not forgotten by an answer that comes after the tab has stopped", async () => {
+    const tab = storage();
+    let answer: (site: number) => void = () => {};
+    const gate = new ReloadGate({
+      own: 2,
+      ask: () => new Promise((resolve) => (answer = resolve)),
+      storage: tab,
+    });
+    const asked = gate.check();
+    gate.close();
+    noteReload(tab, 2);
+    answer(2);
+    expect(await asked).toBe(false);
+    expect(reloadedInVain(tab, 2)).toBe(true);
+  });
+
+  it("is noted and forgotten in the tab's own storage, when nobody names another", async () => {
+    const tab = storage();
+    vi.stubGlobal("sessionStorage", tab);
+    try {
+      noteReload();
+      expect(reloadedInVain()).toBe(true);
+      // As the route makes it (`routes/boards/[slug]/+page.svelte`).
+      await new ReloadGate({ ask: () => Promise.resolve(FORMAT) }).check();
+      expect(reloadedInVain()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("is known by the tab, and is not once a newer build is what came", () => {
     const tab = storage();
@@ -146,17 +334,15 @@ describe("Reload that brings the same build back", () => {
     expect(reloadedInVain(tab, 2)).toBe(false);
   });
 
-  it("is not remembered where the browser keeps nothing", () => {
-    const blocked = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("blocked");
-      },
-    } as unknown as Storage;
+  it("is not remembered where the browser keeps nothing", async () => {
+    const refuse = () => {
+      throw new Error("blocked");
+    };
+    const blocked = { getItem: refuse, setItem: refuse, removeItem: refuse } as unknown as Storage;
     noteReload(blocked, 1);
     expect(reloadedInVain(blocked, 1)).toBe(false);
+    const gate = new ReloadGate({ own: 1, ask: () => Promise.resolve(1), storage: blocked });
+    expect(await gate.check(), "the answer is the site's all the same").toBe(true);
     expect(reloadedInVain(null, 1)).toBe(false);
   });
 });

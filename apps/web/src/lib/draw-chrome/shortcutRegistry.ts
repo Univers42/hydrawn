@@ -6,13 +6,13 @@
  *
  * Sections and labels for "Tools" / "View" / "Editor" follow the oracle's own help dialog
  * (`HelpDialog.tsx@1118751f`, labels from `packages/excalidraw/locales/en.json`) for every
- * chord this app actually has. "Video", "Presentation" and "Flowchart" are ours: features or chords
+ * chord this app actually has. "Video", "Timeline", "Presentation" and "Flowchart" are ours: features or chords
  * the oracle does not have, kept out of the oracle-derived sections so the two are never
  * mixed under one label.
  *
  * `shortcutRegistry.test.ts` is the proof that every chord below is real: each one is run
  * through the real handler that owns it (the engine's key dispatch, or the chrome's own
- * `styleShortcut` / `presentKeyAction` / `appShortcut`) and asserted to do what the label
+ * `styleShortcut` / `presentKeyAction` / `appShortcut` / `bandKey`) and asserted to do what the label
  * says.
  */
 
@@ -24,14 +24,18 @@ import { FIND_WORDS } from "./findWords.ts";
 import { KEY_WORDS } from "./keyWords.ts";
 import { chordsHere } from "./layoutKeys.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
+import { BAND_WORDS } from "./bandWords.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
-export type ShortcutSection = "Tools" | "View" | "Editor" | "Video" | "Presentation" | "Flowchart";
+export type ShortcutSection =
+  "Tools" | "View" | "Editor" | "Video" | "Timeline" | "Presentation" | "Flowchart";
 
-/** What a section is headed with in the list: the one of ours that has its words so far. */
-export const sectionTitle = (section: ShortcutSection): string =>
-  section === "Video" ? FIND_WORDS.keys.section : section;
+/** What a section is headed with in the list: those of ours that have their words so far. */
+export const sectionTitle = (section: ShortcutSection): string => {
+  if (section === "Video") return FIND_WORDS.keys.section;
+  return section === "Timeline" ? BAND_WORDS.title : section;
+};
 
 export interface ShortcutEntry {
   id: string;
@@ -358,6 +362,23 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     section: "Video",
     label: FIND_WORDS.keys.next,
     chords: ["Alt+PageDown"],
+  },
+
+  // --- Timeline (ours: the oracle makes no film) --------------------------------------
+  { id: "band.toggle", section: "Timeline", label: BAND_WORDS.shortcut, chords: ["Alt+B"] },
+  // On a scene of the timeline, which has the focus then: `band.ts` › `bandKey`. The same
+  // arrows with Alt walk a flowchart on the board.
+  {
+    id: "band.move",
+    section: "Timeline",
+    label: BAND_WORDS.keyMove,
+    chords: ["Alt+ArrowLeft", "Alt+ArrowRight"],
+  },
+  {
+    id: "band.length",
+    section: "Timeline",
+    label: BAND_WORDS.keyLength,
+    chords: ["Shift+ArrowLeft", "Shift+ArrowRight"],
   },
 
   // --- Presentation (ours: the oracle has no presentation mode) ----------------------

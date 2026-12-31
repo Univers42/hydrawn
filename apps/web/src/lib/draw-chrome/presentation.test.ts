@@ -7,6 +7,7 @@ import {
   presentKey,
   presentKeyAction,
   slideCounterText,
+  slideNotes,
   slidesFromScene,
   stepSlideIndex,
   type SlideElement,
@@ -76,6 +77,23 @@ describe("slidesFromScene", () => {
       { ...frame("b", 0, 0, 10, 10), name: "  " },
     ];
     expect(slidesFromScene(named).map((slide) => slide.name)).toEqual(["Intro", "Frame"]);
+  });
+});
+
+describe("slideNotes", () => {
+  it("is what each slide's scene says, in the order the slides are shown", () => {
+    const elements = [
+      { ...frame("a", 0, 0, 10, 10), pathStep: 1, scene: { note: "Second." } },
+      { ...frame("b", 20, 0, 10, 10), pathStep: 0, scene: { note: "First." } },
+      { ...frame("c", 40, 0, 10, 10), scene: {} },
+      frame("d", 60, 0, 10, 10),
+    ];
+    expect(slideNotes(elements, slidesFromScene(elements))).toEqual(["First.", "Second.", "", ""]);
+  });
+
+  it("is nothing for a board with no frames, whatever is on it", () => {
+    const elements = [rect("a", 0, 0, 10, 10)];
+    expect(slideNotes(elements, slidesFromScene(elements))).toEqual([""]);
   });
 });
 

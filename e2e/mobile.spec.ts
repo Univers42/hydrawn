@@ -23,6 +23,7 @@ import {
   theTapMovedTheAct,
 } from "./smallRig.ts";
 import { plannedPictureScene, setsTheOrderByATap } from "./pictures.ts";
+import { colourFilm } from "./film.ts";
 import { aPinchLeavesTheTool, aSlowStartIsAStroke, oneTapShutsTheMenu } from "./hands.ts";
 
 /**
@@ -298,6 +299,19 @@ test.describe("phone portrait 390×844", () => {
         expect(boxesIntersect(a, b), `${a.name} overlaps ${b.name}`).toBe(false);
       }
     }
+  });
+
+  test("has no timeline yet: no button for it, and its key opens none", async ({ page }) => {
+    const board = await openBoard(page, "e2e", { scene: colourFilm([{ holdMs: 1000 }]) });
+    await expect(page.getByRole("button", { name: /timeline/i })).toHaveCount(0);
+    const area = openArea(board);
+    await page.touchscreen.tap(area.x, area.y);
+    await page.keyboard.press("Alt+KeyB");
+    // The tick a press would have been drawn in, and one more.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    await expect(page.getByRole("region", { name: "Timeline" })).toHaveCount(0);
   });
 
   test("a rectangle drawn by touch is never covered by chrome", async ({ page }) => {

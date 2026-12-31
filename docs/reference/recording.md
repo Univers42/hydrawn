@@ -98,7 +98,8 @@ a voice — a take recorded from the microphone, or any sound file brought in �
 voice is the scene's: it travels with the drawing, it is heard whenever the scene is
 played, and the scene lasts as long as it (`docs/reference/playback.md` › "How long a
 scene lasts"). Reordering scenes, or recording one again, never moves another's sound:
-there is no timeline to fall out of step.
+a voice is stored on its scene and not at a time. The timeline (`docs/reference/band.md`)
+draws it under its scene, and a scene moved there carries it.
 
 It is not the recorder above, which films the board. This records sound only, a scene at
 a time, and stores it in the drawing.
@@ -120,6 +121,11 @@ and a tablet's popover).
 A scene **someone else in the room holds** takes none of these, as nothing else on it can
 be changed: the press says whose it is. When they take it while she records, the take is
 kept waiting — the row says so — and goes on the scene once they let go.
+
+**Stop lets the last sound in first** (`VoiceRecorder.stop`). The browser encodes on a thread of
+its own and hands the packets to the page's, and Chromium's `MediaRecorder.stop()` drops those
+still waiting there: a page busy for half a second as Stop was pressed lost the last half second
+said. So the page's thread is given up for one turn before the recorder is stopped.
 
 The bar has a place of its own for the reason the recording pill has: the panel that
 started the take can be closed, a phone's sheet covers the board, and that the microphone

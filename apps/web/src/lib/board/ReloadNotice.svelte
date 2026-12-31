@@ -5,8 +5,8 @@
   import { reloadLine } from "./reloadLine.ts";
 
   /**
-   * What a tab older than the site says once it has stopped editing (`Board.svelte`,
-   * `lib/reloadGate.ts`): one sentence, what became of the last things she did when there is
+   * What a tab says once it has stopped editing (`Board.svelte`), being older than the site
+   * (`lib/reloadGate.ts`) or on its way to load the page again: one sentence, what became of the last things she did when there is
    * something to say of them, and the button that ends it. The button waits while those are
    * being kept, because Reload is what would lose them.
    *
@@ -16,6 +16,7 @@
    */
   let {
     status,
+    leaving,
     keeping,
     unkeptRecording,
     lost,
@@ -24,6 +25,8 @@
   }: {
     /** The last save's. */
     status: AutosaveStatus;
+    /** She pressed Reload on the board: that is why it stopped, and the site is no newer. */
+    leaving: boolean;
     /** The last save, or the recording or the voice that was under way, is on its way. */
     keeping: boolean;
     unkeptRecording: boolean;
@@ -40,14 +43,15 @@
   const line = $derived(reloadLine({ status, keeping, unkeptRecording, lost }));
 
   function reload(): void {
-    noteReload();
+    // Remembered of a tab the site is ahead of, which this one is not known to be.
+    if (!leaving) noteReload();
     location.reload();
   }
 </script>
 
 <div class="reload-notice" role="alert">
   <div class="words">
-    <span>{inVain ? words.notYet : words.sentence}</span>
+    <span>{leaving ? words.stopped : inVain ? words.notYet : words.sentence}</span>
     {#if line}<span class="line">{words[line]}</span>{/if}
     {#if voiceKept}<span class="line">{words.voiceKept}</span>{/if}
   </div>

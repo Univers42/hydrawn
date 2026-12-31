@@ -119,6 +119,21 @@
 }
 
 /*
+  The timeline along the bottom (`DrawBand.svelte`), while it is open. What stands at the
+  bottom of the screen stands on it: each of those rules reads
+  `var(--chrome-bottom, 0px)`, so with no timeline each is what it always was.
+*/
+.draw-chrome.band-open {
+  --band-height: 140px;
+  --band-foot: max(8px, env(safe-area-inset-bottom));
+  --chrome-bottom: calc(var(--band-height) + var(--band-foot));
+}
+
+.draw-chrome.tablet.band-open {
+  --band-height: 176px;
+}
+
+/*
   The phone's dock: the style strip above the tool bar, both at the bottom, where a
   thumb is. The desktop's own bars are not drawn on a phone at all (see DrawSurface):
   a row of ten tools across the top of a 360px screen is what the oracle's phone
@@ -360,7 +375,7 @@
 .image-notice {
   position: absolute;
   left: 50%;
-  bottom: 5rem;
+  bottom: calc(5rem + var(--chrome-bottom, 0px));
   transform: translateX(-50%);
   margin: 0;
   padding: 0.5rem 0.875rem;

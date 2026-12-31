@@ -277,6 +277,30 @@ test("read-only, a drawn shape is never written to the store", async ({ page }) 
   expect(await writes(page)).toEqual([]);
 });
 
+// The page is the host's, with what else is on it: the board does not load it again, and
+// says nothing of an app the person has not heard of.
+test("a part of the board that could not load says so, and offers no reload of the host's page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  await expect(page.getByRole("application")).toBeVisible();
+  // The library's own `index-*.js` is loaded by now: what is left of that name is the
+  // Mermaid converter's.
+  let missed = 0;
+  await page.route(/\/dist\/index-[^/]+\.js/, (route) => {
+    missed += 1;
+    return route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" });
+  });
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: /^Mermaid to diagram/ }).click();
+  const alert = page.getByRole("dialog", { name: "Mermaid to diagram" }).getByRole("alert");
+  await expect(alert).toHaveText("This part could not load. Reload the page to use it.");
+  await expect(alert.getByRole("button")).toHaveCount(0);
+  expect(missed, "setup: the converter was missed").toBeGreaterThan(0);
+});
+
 test("in a shadow root, a press inside an open menu leaves it open, and one outside closes it", async ({
   page,
 }) => {

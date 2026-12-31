@@ -27,6 +27,8 @@ export interface SlideElement {
   name?: string | null;
   /** A frame's place on the presentation path (`engine.setPresentationPath`). */
   pathStep?: number;
+  /** A scene's sentence, read as the speaker's notes. */
+  scene?: { note?: string };
 }
 
 export interface Slide {
@@ -57,6 +59,12 @@ export function slidesFromScene(elements: readonly SlideElement[]): Slide[] {
     }));
   }
   return [{ frameId: null, name: "Board", bounds: sceneBounds(elements) }];
+}
+
+/** What each slide's scene says, in the slides' order: the notes on the presenter's phone. */
+export function slideNotes(elements: readonly SlideElement[], slides: readonly Slide[]): string[] {
+  const said = new Map(elements.map((element) => [element.id, element.scene?.note ?? ""]));
+  return slides.map(({ frameId }) => (frameId === null ? "" : (said.get(frameId) ?? "")));
 }
 
 /** `ids` with the one at `from` moved to `to`, both clamped — the path editor's reorder. */

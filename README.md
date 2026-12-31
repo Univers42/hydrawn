@@ -156,8 +156,9 @@ reconnect).
 
 ## Gates
 
-`make verify` is the same thing CI runs. CI additionally builds both images and smoke-tests that the
-API image actually boots and answers `/readyz` — a build alone does not prove that.
+CI runs everything `make verify` does, and more: the browser suites
+([docs/reference/browser-tests.md](docs/reference/browser-tests.md)), and a build of the images with a
+smoke test that the API image actually boots and answers `/readyz` — a build alone does not prove that.
 
 Measured on this machine, not estimated:
 

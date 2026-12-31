@@ -12,7 +12,7 @@ import {
   sealBytes,
   type RoomKey,
 } from "../realtime/roomCrypto.ts";
-import { compress, decompress } from "./compress.ts";
+import { compress, decompress, gzipAsIs } from "./compress.ts";
 
 /**
  * A shared drawing's online copy: what someone opening the link finds after the sharer has
@@ -29,6 +29,10 @@ import { compress, decompress } from "./compress.ts";
  * - A save merges what this page changed into the copy as the API merges a patch
  *   (`reconcileElements`, then `applyOrder`), and writes it back on the rev it read; when
  *   another save landed first, it reads again and merges again, at most ATTEMPTS times.
+ * - While the page is leaving, a copy that fits a `keepalive` request as it is goes at once:
+ *   not compressed, and sealed by `@noble`, whose bytes are Web Crypto's. The browser's own
+ *   compressor and cipher answer from another thread, and a page that is reloaded can be
+ *   gone by then.
  * - A failure is an `ApiClientError`, as the API client's are, so the page tells them
  *   apart the way it does for the Docker build (`classifyShared`).
  */
@@ -378,7 +382,7 @@ export class StoredCopy<T extends StampedElement> {
   }
 
   private async headers(more: Record<string, string> = {}): Promise<Record<string, string>> {
-    this.token ??= deriveWriteToken(this.secret);
+    this.token ??= deriveWriteToken(this.secret, this.leaving ? null : undefined);
     return {
       authorization: `Bearer ${await this.token}`,
       "content-type": "application/octet-stream",
@@ -463,7 +467,13 @@ export class StoredCopy<T extends StampedElement> {
       // Not written at all for a drawing with no voices: its copy is what it always was.
       ...(refs.sounds.size > 0 ? { sounds: Object.fromEntries(refs.sounds) } : {}),
     };
-    return sealBytes(await this.key(), await compress(textEncoder.encode(JSON.stringify(doc))));
+    const plain = textEncoder.encode(JSON.stringify(doc));
+    if (this.leaving && plain.byteLength < KEEPALIVE_BYTES) {
+      // Nothing here waits for anything but promises already settled (the module's header).
+      const sealed = await sealBytes(await importRoomKey(this.secret, null), gzipAsIs(plain));
+      if (sealed.byteLength <= KEEPALIVE_BYTES) return sealed;
+    }
+    return sealBytes(await this.key(), await compress(plain));
   }
 
   /** Writes the scene on `rev`: landed with its new rev, or beaten by the rev that won. */

@@ -4,18 +4,15 @@
  * a diagram is converted: it carries Mermaid, which nothing else on the board needs.
  */
 import type { DrawElementDto } from "@drawnosaurus/contract";
+import { feature } from "../host/feature.ts";
 import { skeletonToElements, type SkeletonResult } from "./skeleton.ts";
 
 type Parse = (definition: string) => Promise<SkeletonResult>;
 
-let parser: Promise<Parse> | null = null;
-
-function load(): Promise<Parse> {
-  parser ??= import("@excalidraw/mermaid-to-excalidraw").then(
-    (lib) => lib.parseMermaidToExcalidraw as unknown as Parse,
-  );
-  return parser;
-}
+const converter = feature(
+  () => import("@excalidraw/mermaid-to-excalidraw"),
+  "parseMermaidToExcalidraw",
+);
 
 /**
  * `definition`'s diagram as elements. A definition that fails is tried once more with its
@@ -23,7 +20,7 @@ function load(): Promise<Parse> {
  * column in it still point into what was typed (`TTDDialog/common.ts@1118751f:73-94`).
  */
 export async function mermaidToElements(definition: string): Promise<DrawElementDto[]> {
-  const parse = await load();
+  const parse = (await converter()).parseMermaidToExcalidraw as unknown as Parse;
   let result: SkeletonResult;
   try {
     result = await parse(definition);

@@ -51,12 +51,27 @@
     PRESENT_MARGIN,
     filmStep,
     presentKey,
+    slideNotes,
     slidesFromScene,
     stepSlideIndex,
     type Blank,
+    type PresentAction,
     type Slide,
     type SlideElement,
   } from "./presentation.ts";
+  import {
+    REMOTE_CARD,
+    nextStop,
+    presentRun,
+    remoteFocus,
+    remoteKey,
+    type RemoteCardUp,
+  } from "./presentRun.ts";
+  import { remoteOffered, remoteShow } from "../remote/remoteRules.ts";
+  import { REMOTE_WORDS } from "../remote/remoteSays.ts";
+  import type { DeskState, RemoteDesk } from "../remote/remoteDesk.ts";
+  import type { ShowView } from "../remote/remoteHost.ts";
+  import DrawRemoteCard from "./DrawRemoteCard.svelte";
   import DrawPresentBar from "./DrawPresentBar.svelte";
   import DrawFollowNotice from "./DrawFollowNotice.svelte";
   import PickHint from "./PickHint.svelte";
@@ -223,6 +238,7 @@
   import { downloadBlob } from "./download.ts";
   import DrawToolbar from "./DrawToolbar.svelte";
   import { getBoardHost } from "../board/host.ts";
+  import { feature, troubleWith, type Trouble } from "../host/feature.ts";
   import GitHubLink from "./GitHubLink.svelte";
   import WelcomeHints from "./WelcomeHints.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
@@ -238,7 +254,8 @@
   import { filmCan } from "../export/encoders.ts";
   import type { DownloadHost, FilmPicks } from "../export/filmChoice.ts";
   import { FilmDownload, type FilmReady, type FilmState } from "../export/filmDownload.ts";
-  import { filmFile, type FilmFile } from "../export/filmFile.ts";
+  import { filmFile, filmLayout, type FilmFile } from "../export/filmFile.ts";
+  import { FIRST_PICKS } from "../export/filmChoice.ts";
   import { SOUND_RATE } from "../export/filmSound.ts";
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
@@ -258,7 +275,10 @@
   import { HeldNotes } from "../video/heldNotes.ts";
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
-  import { SceneScrub, type Moment } from "../video/scrub.ts";
+  import { SceneScrub, sameSelection, type Moment } from "../video/scrub.ts";
+  import { BandWrites } from "../video/bandWrites.ts";
+  import { bandBlocks, takesView } from "./band.ts";
+  import DrawBand from "./DrawBand.svelte";
   import { MAX_DRAWING_BYTES } from "@drawnosaurus/store/limits";
   import { browserBoardVoice, type BoardVoice, type VoiceEnd } from "../sound/boardVoice.ts";
   import { soundBytes } from "../sound/clip.ts";
@@ -302,6 +322,7 @@
     historyShortcut,
     insideDialog,
     insideOverlay,
+    insideOwnKeys,
     isTextField,
     isTyping,
     styleShortcut,
@@ -310,6 +331,7 @@
   } from "./shortcuts.ts";
   import { chromeVisible } from "./zen.ts";
   import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
+  import { peerAhead } from "../reloadGate.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -435,8 +457,11 @@
     stopped?: boolean;
     /** Whether a show is on, for the host to wait for its end. */
     presenting?: boolean;
-    /** Someone in the live room runs a newer build than this one. */
-    onNewerPeer?: () => void;
+    /**
+     * Someone in the live room runs a newer build than this one: whether this tab is current
+     * all the same (`ReloadGate.hear`). Unset, there is no site to ask, and it is.
+     */
+    onNewerPeer?: (() => Promise<boolean>) | undefined;
   } = $props();
 
   let engine = $state.raw<DrawEngine | null>(null);
@@ -458,7 +483,8 @@
    */
   let touched = $state(false);
   /** The project's page, when the host is Hydrawn itself: `board/host.ts`. */
-  const { projectHref, galleryHref } = getBoardHost();
+  const boardHost = getBoardHost();
+  const { projectHref, galleryHref } = boardHost;
   let toolLocked = $state(false);
 
   /**
@@ -823,6 +849,9 @@
   /** The connected AI's cursor, where it last changed something (`ai/aiPointer.ts`). */
   let aiCursor = $state<PeerCursor | null>(null);
   let aiPointer: AiPointer | null = null;
+  const aiHost = feature(() => import("../ai/aiHost.ts"), "startAiHost");
+  /** Why the dialog has no link to turn on, or no switch that turns: it says so. */
+  let aiTrouble = $state.raw<Trouble | null>(null);
   /** What the AI is to the room, after this person's own id (`guestId`). */
   const AI_GUEST = "ai";
   /**
@@ -850,13 +879,22 @@
     },
     gesturing: () => dragging || textEdit !== null,
     beforeReveal: measureRoom,
-    mermaidToElements,
+    // The AI is told by the error, and the person by the board.
+    mermaidToElements: async (code: string) => {
+      try {
+        return await mermaidToElements(code);
+      } catch (error) {
+        const trouble = await troubleWith(error, boardHost.reload !== undefined);
+        if (trouble.missed) offerReload(trouble);
+        throw error;
+      }
+    },
   };
 
   /** The AI's cursor: shown here beside the room's, and to the room as a collaborator. */
   async function aiPointerNow(): Promise<AiPointer> {
     if (aiPointer) return aiPointer;
-    const { AiPointer } = await import("../ai/aiHost.ts");
+    const { AiPointer } = await aiHost();
     aiPointer ??= new AiPointer(AI_GUEST, (cursor) => {
       // Drawn by the component that draws everyone's, as one more of them.
       aiCursor = cursor ? { ...cursor, pointed: true, lastActive: Date.now() } : null;
@@ -871,7 +909,7 @@
    * person's switch, kept per browser; nothing is registered until it is on.
    */
   async function setWebTools(on: boolean): Promise<void> {
-    const host = await import("../ai/aiHost.ts");
+    const host = await aiHost();
     const manager = host.toolManagerOf(window);
     if (!manager) return;
     // One switch for the page's life, and whose turn it is settled inside it
@@ -903,13 +941,29 @@
     } catch {
       // Private browsing: nothing was kept, and the switch starts off.
     }
-    if (readWebToolsPreference(storage)) void setWebTools(true);
+    // Nobody pressed anything: the switch reads Off, which it is, and pressing it says why.
+    if (readWebToolsPreference(storage)) setWebTools(true).catch(console.error);
   }
 
-  async function openAiConnect(): Promise<void> {
+  /** `step`, taken in the dialog, which says it when it fails. */
+  async function inAiDialog(step: Promise<void>): Promise<void> {
+    aiTrouble = null;
+    try {
+      await step;
+    } catch (error) {
+      aiTrouble = await troubleWith(error, boardHost.reload !== undefined);
+      if (!aiTrouble.missed) console.error(error);
+    }
+  }
+
+  function openAiConnect(): void {
     showAiConnect = true;
+    void inAiDialog(startAi());
+  }
+
+  async function startAi(): Promise<void> {
     if (aiLink) return;
-    const { startAiHost } = await import("../ai/aiHost.ts");
+    const { startAiHost } = await aiHost();
     const pointer = await aiPointerNow();
     if (aiLink) return;
     aiLink = startAiHost({
@@ -927,6 +981,96 @@
     });
     aiCode = aiLink.code;
   }
+
+  /**
+   * "Present from your phone" (`docs/reference/remote.md`): the card over the show, and the
+   * phone that drives it. Loaded on the first press; until then there is no socket, and none
+   * of its code. The phone asks for what a key asks for, and `runPresent` answers both.
+   */
+  let remote = $state.raw<DeskState>({ card: null, phone: null });
+  let remoteDesk: RemoteDesk | null = null;
+  let remoteGone = false;
+  let presentBar = $state<DrawPresentBar | undefined>();
+  let remoteCard = $state<DrawRemoteCard | undefined>();
+  const remoteCardUp = $derived.by((): RemoteCardUp => {
+    const at = remote.card?.at;
+    return at === undefined ? null : at === "open" || at === "chosen" ? "number" : "other";
+  });
+  const remoteIsOffered = $derived(
+    remoteOffered({
+      browser,
+      collaboration,
+      canSeal: typeof crypto !== "undefined" && crypto.subtle !== undefined,
+      phone: formFactor === "phone",
+    }),
+  );
+
+  /** Where the show is, for the phone. */
+  function remoteView(): ShowView {
+    const show = remoteShow({
+      presenting,
+      quietly: presentQuietly,
+      filming: (filmState?.making ?? null) !== null,
+      recordingThePlay,
+    });
+    return {
+      show,
+      id: presentId,
+      index: slideIndex,
+      count: slides.length,
+      blank,
+      sinceMs: presenting ? Date.now() - presentedAt : 0,
+      note: presentNotes[slideIndex] ?? "",
+    };
+  }
+
+  /**
+   * The menu's row, the palette's command and the bar's button. The show comes first in
+   * every case: a browser gives full screen only inside the press that asks for it.
+   */
+  async function presentFromPhone(): Promise<void> {
+    if (!presenting && remote.phone === null) void enterPresent();
+    const { RemoteDesk } = await import("../remote/remoteDesk.ts");
+    // The board or the show was left meanwhile: a code is for a show that is on.
+    if (remoteGone || (!presenting && remote.phone === null)) return;
+    remoteDesk ??= new RemoteDesk({
+      origin: window.location.origin,
+      relay: liveSocketUrl(relayWsUrl(), window.location.href),
+      shared: () => roomSecret !== null,
+      shareLive: () => onShareLive?.() ?? Promise.reject(new Error("nothing to share with")),
+      view: remoteView,
+      run: runPresent,
+      onState: (state) => {
+        remote = state;
+        // What the code on the card holds, for a browser test to open in a second page.
+        if (import.meta.env.DEV) {
+          const link = state.card?.at === "open" ? state.card.link : undefined;
+          (window as { __remoteLink?: string | undefined }).__remoteLink = link;
+        }
+      },
+    });
+    remoteDesk.open();
+  }
+
+  // Whatever moved the show, the phone is told: a key, the player, the phone itself.
+  $effect(() => {
+    void remoteView();
+    untrack(() => remoteDesk?.changed());
+  });
+
+  // The card has gone, by any way out: the keys go to the bar, and never back to its phone
+  // button, where Space would open the card again and not step. With no show, to the board.
+  let remoteCardWasUp = false;
+  $effect(() => {
+    const up = remote.card !== null;
+    if (remoteCardWasUp && !up) {
+      void tick().then(() => {
+        if (presenting) presentBar?.focus();
+        else giveKeysBack(rootOf(chromeRoot));
+      });
+    }
+    remoteCardWasUp = up;
+  });
 
   let showShortcuts = $state(false);
   /** The "Reset the canvas" question is open. */
@@ -1536,7 +1680,7 @@
     if (typing && (target as Element | null)?.matches?.('textarea[aria-label="Text editor"]')) {
       return "textEditor";
     }
-    if (insideOverlay(target)) return "overlay";
+    if (insideOverlay(target) || insideOwnKeys(target)) return "overlay";
     return isTextField(target) ? "field" : "board";
   }
 
@@ -1748,6 +1892,22 @@
     clearTimeout(imageNoticeTimer);
     // Longer with something to press: it is to be read, decided on and reached.
     imageNoticeTimer = window.setTimeout(() => (imageNotice = null), forMs);
+  }
+
+  /** A part of the app did not load: said on the board, with the way to have it. */
+  function offerReload(trouble: Trouble): void {
+    // The bar of a tab that has stopped has the one Reload.
+    if (stopped) return;
+    const { reload } = boardHost;
+    if (trouble.reload === null || !reload) {
+      notify(trouble.said);
+      return;
+    }
+    const run = async (): Promise<void> => {
+      if (await reload()) return;
+      offerReload({ ...trouble, said: reloadWords(navigator.language).siteAway });
+    };
+    notify(trouble.said, { label: trouble.reload, run: () => void run() });
   }
 
   /** Counts the times the pen's rows were asked for: a small screen opens them at each. */
@@ -2101,15 +2261,18 @@
    * left where it is, as the oracle's paste does (`App.tsx@1118751f:4686-4708`). A definition
    * that does not convert is pasted as the text it is: the oracle warns and falls through to
    * the same `addTextFromPaste` any other text reaches (`App.tsx@1118751f:4704-4708`), where
-   * this used to re-paste the engine's internal buffer instead — never the definition.
+   * this used to re-paste the engine's internal buffer instead — never the definition. Said
+   * only when it is the converter that did not load: nothing is wrong with the text.
    */
   async function pasteMermaid(target: DrawEngine, text: string): Promise<void> {
     const at = lastPointer ?? viewportCentre();
     const world = target.screenToWorld(at.x, at.y);
     try {
       target.insertJson(sceneJson(await mermaidToElements(text)), world);
-    } catch {
+    } catch (error) {
       if (!target.pasteText(text, world)) target.pasteJson(null, world);
+      const trouble = await troubleWith(error, boardHost.reload !== undefined);
+      if (trouble.missed) offerReload(trouble);
     }
   }
 
@@ -2430,6 +2593,8 @@
     webToolsGone = true;
     webToolsSwitch?.stop();
     closeWhatIsOpen();
+    // Out of reach with the rest, and it may offer a Reload of its own.
+    clearNotice();
     // The last save has these bytes, and is the board's to try again.
     heldBack?.dispose();
     return heldNotes.forget();
@@ -2446,6 +2611,7 @@
     vectorizeId = null;
     openPicker = null;
     menu = null;
+    remoteDesk?.close();
     closeShapeSwitch();
   }
 
@@ -2611,6 +2777,8 @@
     refreshEmbedFrames();
     refreshPathStops();
     refreshVoices();
+    // An undo, most often, under a moment that is up: the same moment of what it now is.
+    sceneScrub?.again(sceneLength);
     if (shapeSwitch) placeShapeSwitch();
     // Stopped, nothing goes out: a picture still being read when the tab stopped lands here.
     if (!realtime || stopped) return;
@@ -2676,6 +2844,12 @@
     return peersTold.find(
       (peer) => peer.holds.includes(id) || peer.preview.some((element) => element.id === id),
     );
+  }
+
+  /** How long the engine says scene `frameId` is; `null` when there is none. */
+  function sceneLength(frameId: string): number | null {
+    const scene = engine?.scenePlan().find((each) => each.frameId === frameId);
+    return scene ? scene.drawMs + scene.holdMs : null;
   }
 
   /** Whether someone else holds scene `frameId`, saying whose it is when they do. */
@@ -2901,6 +3075,7 @@
     refreshEmbedFrames();
     refreshPathStops();
     refreshVoices();
+    sceneScrub?.again(sceneLength);
   }
 
   /**
@@ -3213,7 +3388,7 @@
   /** The scenes being played, so a scene's index is turned back into its slide. */
   let playing: { frameId: string }[] = [];
   /** A recording that was started to capture this play, and ends when it does. */
-  let recordingThePlay = false;
+  let recordingThePlay = $state(false);
 
   /**
    * One scene played where it is, from the Animate section's "Play this scene": no
@@ -3575,9 +3750,9 @@
     });
   }
 
-  /** The scenes the board tab lists: the frames, in path order. */
+  /** The scenes the board tab and the timeline list: the frames, in path order. */
   function refreshPathStops(): void {
-    if (!showPath || !engine) return;
+    if (!(showPath || bandOpen) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesFromScene(elements).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
@@ -3734,6 +3909,100 @@
     if (to !== null) visitStop(to, stops);
   }
 
+  /**
+   * The timeline along the bottom (`DrawBand.svelte`, `docs/reference/band.md`). Closed
+   * until she opens it, on this board and in this visit; under Present and zen mode it is
+   * out of the way and still open.
+   */
+  let bandOpen = $state(false);
+  let band = $state<ReturnType<typeof DrawBand> | null>(null);
+  const bandOffered = $derived(formFactor !== "phone" && chromeVisible("band", zenMode));
+  const bandShown = $derived(bandOpen && bandOffered && !presenting);
+
+  // Out of the way — presenting, zen mode, a window made as narrow as a phone — while it has
+  // the keys: they are the board's before it is gone, and never nobody's. Its button goes
+  // with it, so they are not that one's.
+  $effect.pre(() => {
+    if (!bandShown) untrack(() => band?.giveKeys(true));
+  });
+
+  /** `byKey`: from the keyboard, so the keys go to it, and it hands them back. */
+  function toggleBand(byKey = false): void {
+    if (presenting || !bandOffered) return;
+    if (bandOpen) {
+      band?.giveKeys();
+      bandOpen = false;
+      return;
+    }
+    bandOpen = true;
+    refreshPathStops();
+    refreshVoices();
+    if (byKey) void tick().then(() => band?.takeKeys());
+  }
+
+  /** The film along time, as the video would be made: the Download line's own length. */
+  const bandLayout = $derived.by(() => {
+    // The rate is read from the board, and `filmFacts` is when it was last looked at.
+    void filmFacts;
+    if (!bandShown || !engine) return null;
+    return filmLayout(engine, filmScenes, filmState?.picks ?? FIRST_PICKS);
+  });
+  const blocksOfBand = $derived.by(() => {
+    const names = new Map(pathStops.map((stop) => [stop.frameId ?? "", stop.name]));
+    return bandBlocks(filmScenes, bandLayout?.places ?? [], names, sceneVoices);
+  });
+  /** The scene that is selected with nothing else. */
+  const sceneAlone = $derived.by(() => {
+    void styleRevision;
+    const ids = bandShown ? (engine?.getSelection() ?? []) : [];
+    const [only] = ids;
+    return ids.length === 1 && filmScenes.some((scene) => scene.frameId === only) ? only! : null;
+  });
+
+  const bandWrites = new BandWrites({
+    run: (action) => {
+      // The scene written to is selected by that, and the view has gone nowhere.
+      const viewed = broughtTo;
+      runOnEngine(action);
+      broughtTo = viewed;
+      refreshPathStops();
+    },
+    held: sayHeld,
+    aside: (write) => {
+      if (sceneScrub) sceneScrub.aside(write, sceneLength);
+      else write();
+    },
+  });
+
+  /** The scene the timeline last brought the view to, since the one selected was picked. */
+  let broughtTo: string | null = null;
+  /** What was selected when the board last said. */
+  let selectedIds: readonly string[] = [];
+
+  function pickFromBand(frameId: string): void {
+    if (!engine) return;
+    stopPlayingHere();
+    // The engine takes a scene somebody else holds out of any selection, which would leave
+    // hers empty: it is shown to her and said to be theirs, and what she has she keeps.
+    const theirs = sayHeld(frameId);
+    if (!theirs) {
+      const ids = engine.getSelection();
+      if (ids.length !== 1 || ids[0] !== frameId) engine.select([frameId]);
+      refreshStyle();
+    }
+    bringIntoSight(frameId);
+    broughtTo = theirs ? frameId : null;
+  }
+
+  function lookFromBand({ frameId, tMs }: Moment): void {
+    const shown = (scrubbed ?? herePlayhead)?.frameId;
+    if (takesView(frameId, { shown, selected: sceneAlone, brought: broughtTo })) {
+      bringIntoSight(frameId);
+      broughtTo = frameId;
+    }
+    scrubSceneHere(frameId, tMs);
+  }
+
   function reorderPath(frameIds: string[]): void {
     if (!engine) return;
     engine.setPresentationPath(frameIds);
@@ -3763,7 +4032,12 @@
       following = false;
       followAnim?.cancel();
     }
-    slides = slidesFromScene(currentSlideElements());
+    const elements = currentSlideElements();
+    slides = slidesFromScene(elements);
+    presentNotes = slideNotes(elements, slides);
+    presentQuietly = quietly;
+    presentId += 1;
+    presentedAt = Date.now();
     presentRestore = {
       camera: engine.camera,
       tool,
@@ -3778,6 +4052,8 @@
     // `showSlide` reads that box, so it has to wait for Svelte to apply the change first.
     await tick();
     if (quietly) return;
+    // A talk may stay minutes on one slide with nobody touching the computer.
+    letScreenGo ??= holdScreenOn(browserScreen());
     presentShared = true;
     showSlide(0, { instant: false });
     try {
@@ -3787,6 +4063,14 @@
       // Refused, or unavailable in this browser — presenting still works without it.
     }
   }
+
+  /** This show: which one it is, when it began, and what each slide's scene says. */
+  let presentId = 0;
+  let presentedAt = 0;
+  let presentNotes: string[] = [];
+  /** Presenting for a film, which nobody watches. */
+  let presentQuietly = $state(false);
+  let letScreenGo: (() => Promise<void>) | null = null;
 
   /** Whether the others in the room were told of this presentation, and so of its end. */
   let presentShared = false;
@@ -3810,6 +4094,9 @@
     wholeStep?.stop();
     presentAnim?.cancel();
     presenting = false;
+    presentQuietly = false;
+    void letScreenGo?.();
+    letScreenGo = null;
     slides = [];
     blank = null;
     typedSlide = "";
@@ -3932,9 +4219,42 @@
    * Every key is caught, `Tab` excepted: that is the one key that still has a job, which
    * is keeping the presenter bar's own controls reachable from the keyboard.
    */
+  /** What a key asks for, and what the presenter's phone does. */
+  function runPresent(action: PresentAction | null): void {
+    const run = presentRun(action, blank);
+    if (run?.do === "exit") void exitPresent();
+    else if (run?.do === "blank") blank = run.to;
+    else if (run?.do === "pause") togglePlay();
+    else if (run?.do === "step") stepPresent(run.step);
+    else if (run?.do === "goto") {
+      // A slide asked for by its number is a step by hand, like the arrows: it takes the
+      // show back from the player, which would otherwise wait for a flight that this
+      // one has just cancelled.
+      scenePlayer?.stop();
+      showSlide(run.index);
+    }
+  }
+
+  /** Tab, with the remote's card up: round the card and the bar, and nowhere behind them. */
+  function tabInRemote(event: KeyboardEvent): void {
+    const stops = [
+      ...(chromeRoot?.querySelectorAll<HTMLElement>(
+        `.present-bar button, [${REMOTE_CARD}] :is(input, button:not([disabled]))`,
+      ) ?? []),
+    ];
+    const card = stops.findIndex((stop) => stop.closest(`[${REMOTE_CARD}]`));
+    if (card < 0) return;
+    event.preventDefault();
+    const at = stops.indexOf(event.target as HTMLElement);
+    stops[nextStop(stops.length, card, at, event.shiftKey)]?.focus();
+  }
+
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
-    if (event.key === "Tab") return false;
+    if (event.key === "Tab") {
+      if (presenting && remoteCardUp !== null && !filmState?.making) tabInRemote(event);
+      return false;
+    }
     // An export is stepping the board through the video: a key must not step it too.
     // Escape cancels, and nothing else does anything.
     if (filmState?.making) {
@@ -3947,22 +4267,19 @@
       return true;
     }
     if (presenting) {
+      event.stopPropagation();
+      const focus = remoteFocus(event.target as Element | null);
+      const whose = remoteKey(event.key, focus, remoteCardUp);
+      // Left to the browser: a digit in the remote's box, a press on its button.
+      if (whose === "type" || whose === "press") return true;
+      event.preventDefault();
+      if (whose === "close") remoteDesk?.close();
+      if (whose === "box") remoteCard?.type(event.key);
+      // The timeline's Alt+B, which there is none of here, is not the B that blanks the screen.
+      if (whose !== "show" || appShortcut(event, false) === "band") return true;
       const { action, typed } = presentKey(event, typedSlide, play.status);
       typedSlide = typed;
-      event.preventDefault();
-      event.stopPropagation();
-      if (action === "exit") void exitPresent();
-      else if (action === "black" || action === "white") blank = blank === action ? null : action;
-      // The first key after a blank brings the slide back, as it was.
-      else if (action && blank) blank = null;
-      else if (typeof action === "object" && action) {
-        // A slide asked for by its number is a step by hand, like the arrows: it takes the
-        // show back from the player, which would otherwise wait for a flight that this
-        // one has just cancelled.
-        scenePlayer?.stop();
-        showSlide(action.goto);
-      } else if (action === "pause") togglePlay();
-      else if (action) stepPresent(action);
+      runPresent(action);
       return true;
     }
     // Following, not presenting: only Esc is presentation's to take, so a peer's own
@@ -4099,10 +4416,11 @@
     });
     sceneScrub = new SceneScrub({
       ready: sceneWhole,
-      show: (frameId, tMs, showMs) => {
+      show: (frameId, tMs, showMs, again) => {
         engine?.setPlayback(frameId, tMs, showMs);
         // A short piece of what is said there, as the picture is a moment of what is drawn.
-        boardVoice?.player.blip(frameId, tMs);
+        // Not again for a moment that was only set aside for a write, and is back.
+        if (!again) boardVoice?.player.blip(frameId, tMs);
       },
       clear: () => engine?.clearPlayback(),
       raf: (run) => requestAnimationFrame(run),
@@ -4310,7 +4628,11 @@
         if (answers) realtime?.sendStored(clientId);
       })();
     });
-    unsubNewer = realtime.onNewerPeer(() => onNewerPeer?.());
+    unsubNewer = realtime.onNewerPeer(
+      peerAhead(onNewerPeer, () =>
+        notify(reloadWords(navigator.language).newerPeer, undefined, 15_000),
+      ),
+    );
     // Said once, and for longer than the others: it asks for something of someone else.
     let toldOfOlder = false;
     unsubOlder = realtime.onOlderPeer(() => {
@@ -4330,6 +4652,9 @@
     ];
     chatSession?.setAvailable(true);
     realtime.connect();
+    // Shared from inside its show ("Present from your phone"): the room is told of the slide
+    // that is on, which nobody was there to hear of.
+    if (presenting && presentShared) realtime.sendPresent(currentSlide?.frameId ?? null);
   }
 
   /**
@@ -4369,6 +4694,9 @@
     aiPointer?.leave();
     webToolsGone = true;
     webToolsSwitch?.stop();
+    remoteGone = true;
+    remoteDesk?.dispose();
+    void letScreenGo?.();
   });
 
   function onCameraChange(camera: Camera): void {
@@ -4618,6 +4946,9 @@
         // chrome and leaves the canvas, the camera and the scene alone.
         toggleZenMode();
         break;
+      case "band":
+        toggleBand(true);
+        break;
       case "copyAsPng":
         // The oracle's own chord, C with Alt and Shift
         // (`actionClipboard.tsx@1118751f:250`), and its chord for the raster only —
@@ -4758,7 +5089,9 @@
     openMermaid: () => (showMermaid = true),
     openAi: () => (showAi = true),
     enterPresent: () => void enterPresent(),
+    openRemote: remoteIsOffered ? () => void presentFromPhone() : null,
     openPath: openScenes,
+    toggleBand: bandOffered ? () => toggleBand(true) : null,
     presets: allPresets(userPresets).map((preset) => ({ id: preset.id, name: preset.name })),
     applyStylePreset: applyStylePresetById,
     selection: paletteSelection(),
@@ -4794,6 +5127,7 @@
   class:phone={formFactor === "phone"}
   class:tablet={formFactor === "tablet"}
   class:toolbar-row={topBarPlan.toolbarOwnRow}
+  class:band-open={bandShown}
   class:stopped
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   use:keysHome={() => presenting}
@@ -4825,6 +5159,7 @@
       live={liveText}
       {shared}
       ai={aiChip(aiState)}
+      phoneRemote={remote.phone === null ? null : REMOTE_WORDS.chip}
       onToggleMenu={() => (showMainMenu = !showMainMenu)}
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
@@ -4860,10 +5195,12 @@
             onOpenVideo={() => (showVideo = true)}
             onTraceOver={() => traceOver(null)}
             onOpenShare={collaboration ? openShare : undefined}
-            onOpenAiConnect={aiConnectOffered ? () => void openAiConnect() : undefined}
+            onOpenAiConnect={aiConnectOffered ? openAiConnect : undefined}
             onOpenPalette={() => (showPalette = true)}
             onOpenShortcuts={() => (showShortcuts = true)}
             onOpenPresent={() => void enterPresent()}
+            onOpenRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
+            phoneConnected={remote.phone !== null}
             onOpenPath={openScenes}
             onOpenClear={() => (showClear = true)}
             onClose={() => (showMainMenu = false)}
@@ -4955,6 +5292,9 @@
       }}
       onSelectionChange={(ids) => {
         selectedCount = ids.length;
+        const same = sameSelection(selectedIds, ids);
+        selectedIds = ids;
+        if (!same) broughtTo = null;
         openPicker = null;
         // Someone else's change of selection ends a picking; the engine's own, as it
         // cuts a stroke at a joint, does not (`canvasPick.ts`). Either way the engine
@@ -4962,7 +5302,9 @@
         pick = selectionPick(pick, ids);
         if (pick.picking === null) pickReturn = null;
         shownAct = null;
-        stopPlayingHere();
+        // An undo says what is selected after it, the same or not. The same, a moment being
+        // looked at stays up, of the scene as it now is (`handleSceneChange`).
+        if (!same || scrubbed === null) stopPlayingHere();
         choicePreview?.forget();
         refreshStyle();
         refreshVoices();
@@ -5452,7 +5794,39 @@
   {/if}
 
   {#if !presenting && formFactor !== "phone"}
-    <DrawZoomBar {engine} {zoom} {contentVisible} {zenMode} onFit={zoomToFit} />
+    <DrawZoomBar
+      {engine}
+      {zoom}
+      {contentVisible}
+      {zenMode}
+      onFit={zoomToFit}
+      bandOpen={bandShown}
+      onBand={bandOffered ? () => toggleBand() : undefined}
+    />
+  {/if}
+
+  <!-- After the bar with its button, so that Tab goes from the one to the other. -->
+  {#if bandShown}
+    <DrawBand
+      bind:this={band}
+      blocks={blocksOfBand}
+      totalMs={bandLayout?.lengthMs ?? 0}
+      selectedId={sceneAlone}
+      at={playingHere ? herePlayhead : scrubbed}
+      tablet={formFactor === "tablet"}
+      onPick={pickFromBand}
+      onLook={lookFromBand}
+      onOrder={(from, to) =>
+        bandWrites.order(
+          filmScenes.map((scene) => scene.frameId),
+          from,
+          to,
+        )}
+      onLength={(frameId, askedMs) => bandWrites.length(frameId, askedMs)}
+      onSeam={(frameId, glide) => bandWrites.seam(frameId, glide)}
+      onNewVideo={() => (showVideo = true)}
+      onClose={() => toggleBand()}
+    />
   {/if}
 
   {#if projectHref && !presenting && !zenMode && formFactor !== "phone"}
@@ -5514,12 +5888,17 @@
       class="present-blank"
       class:white={blank === "white"}
       role="presentation"
-      onclick={() => (blank = null)}
+      onclick={() => {
+        blank = null;
+        // The screen that was clicked is gone, and it can hold no focus: the keys are the bar's.
+        presentBar?.focus();
+      }}
     ></div>
   {/if}
 
   {#if presenting && !filmState?.making}
     <DrawPresentBar
+      bind:this={presentBar}
       index={slideIndex}
       count={slides.length}
       onPrev={() => stepPresent("prev")}
@@ -5531,9 +5910,28 @@
         : undefined}
       playing={play.status}
       onTogglePlay={slides.some((slide) => slide.frameId) ? togglePlay : undefined}
+      onRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
+      phone={remote.phone}
     />
   {:else if presentingPeer}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
+  {/if}
+
+  {#if remote.card && !filmState?.making}
+    <DrawRemoteCard
+      bind:this={remoteCard}
+      card={remote.card}
+      quiet={remote.phone === "quiet"}
+      onShare={() => void remoteDesk?.share()}
+      onDigits={(digits) => remoteDesk?.choose(digits)}
+      onNewCode={() => remoteDesk?.newCode()}
+      onDisconnect={() => remoteDesk?.disconnect()}
+      onPresent={() => {
+        remoteDesk?.close();
+        void enterPresent();
+      }}
+      onClose={() => remoteDesk?.close()}
+    />
   {/if}
 
   {#if textEdit && engine}
@@ -5608,7 +6006,8 @@
         if (aiLink) aiCode = aiLink.newCode();
       }}
       {aiWebTools}
-      onAiWebTools={(on) => void setWebTools(on)}
+      {aiTrouble}
+      onAiWebTools={(on) => void inAiDialog(setWebTools(on))}
       bind:showShortcuts
       bind:showClear
       bind:showPalette

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { REMOTE_WORDS } from "../remote/remoteSays.ts";
+  import MainMenuIcon from "./MainMenuIcon.svelte";
   import { slideCounterText, type FilmStatus } from "./presentation.ts";
   import { PRESENT_WORDS } from "./presentWords.ts";
 
@@ -27,6 +29,8 @@
     onToggleRecord,
     playing = "idle",
     onTogglePlay,
+    onRemote,
+    phone = null,
   }: {
     index: number;
     count: number;
@@ -39,6 +43,10 @@
     /** Whether the scenes are being played as a video, and the button that plays and pauses. */
     playing?: FilmStatus;
     onTogglePlay?: (() => void) | undefined;
+    /** Opens the phone remote's card. Without it there is no phone button. */
+    onRemote?: (() => void) | undefined;
+    /** The phone that is the remote: heard from lately, not heard from, or none. */
+    phone?: "here" | "quiet" | null;
   } = $props();
 
   const FADE_AFTER_MS = 2000;
@@ -59,6 +67,20 @@
     visible = true;
     scheduleHide();
   }
+
+  /** The keys are heard on what holds the focus: the bar takes it back from the card. */
+  export function focus(): void {
+    root?.focus();
+  }
+
+  /** Seen for its two seconds when a phone is chosen; one that is lost says so itself. */
+  let had = false;
+  $effect(() => {
+    if (phone !== null && !had) wake();
+    had = phone !== null;
+  });
+
+  const phoneLabel = $derived(phone === null ? REMOTE_WORDS.open : REMOTE_WORDS.bar[phone]);
 
   onMount(() => {
     root?.focus();
@@ -125,6 +147,22 @@
       onclick={onToggleRecord}
     >
       <span class="record-dot" aria-hidden="true"></span>
+    </button>
+    <span class="rule" aria-hidden="true"></span>
+  {/if}
+  {#if onRemote}
+    <button
+      type="button"
+      class="remote"
+      data-remote-open
+      aria-label={phoneLabel}
+      title={phoneLabel}
+      onclick={onRemote}
+    >
+      <MainMenuIcon name="phone" />
+      {#if phone !== null}
+        <span class="phone-dot" class:quiet={phone === "quiet"} aria-hidden="true"></span>
+      {/if}
     </button>
     <span class="rule" aria-hidden="true"></span>
   {/if}
@@ -202,6 +240,26 @@
 
   .play {
     font-size: 11px;
+  }
+
+  .remote {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Filled while the phone is heard, a ring while it is not. */
+  .phone-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--accent);
+  }
+
+  .phone-dot.quiet {
+    border-color: var(--muted);
+    background: transparent;
   }
 
   .record-dot {

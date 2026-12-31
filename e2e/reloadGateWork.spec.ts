@@ -21,6 +21,7 @@ import {
   FILE_MICROPHONE,
   fakeMicrophone,
   fakeMicrophoneArgs,
+  leastTakeMs,
   needsRecorder,
   sceneVoices,
 } from "./voice.ts";
@@ -99,7 +100,7 @@ test.describe("a voice being recorded for a scene", () => {
     await expect(reloadButton(page)).toBeEnabled({ timeout: 10_000 });
     const saved = (await patchedElements(page)).filter((element) => element.id === "one").at(-1);
     expect(saved?.sound, "Reload was offered with the take not saved").toMatch(/^data:audio\//);
-    expect(saved?.scene?.voice?.ms).toBeGreaterThan(900);
+    expect(saved?.scene?.voice?.ms).toBeGreaterThan(leastTakeMs(1));
     expect((await sceneVoices(page))[0]).toMatchObject({ frameId: "one", hasSound: true });
     await expect(behindNotice(page)).not.toContainText("voice");
   });
@@ -355,4 +356,116 @@ test("big bytes the room was waiting for are not sent again after a final no", a
   await page.waitForTimeout(8_000);
   expect(refused, "asked again after a final answer").toBe(asked);
   await context.close();
+});
+
+/**
+ * A dialog whose file is gone, in a tab left open across a release that did not change the
+ * build's number: nothing has stopped the tab, and the Reload it offers holds for the last
+ * save as the notice's own does (`Board.svelte` › `reloadKept`).
+ */
+test.describe("Reload, pressed in a dialog whose file is gone", () => {
+  const dialog = (page: Page) => page.getByRole("dialog", { name: "Mermaid to diagram" });
+  /** Not that the tab is older than the app: nobody has said so, and it may not be. */
+  const notice = (page: Page) =>
+    page.getByRole("alert").filter({ hasText: "Editing has stopped, to reload the page." });
+
+  /** The dialog says so, and what is drawn next is not saved yet when Reload is pressed. */
+  async function pressReload(page: Page): Promise<() => number> {
+    await page.route(/excalidraw_mermaid-to-excalidraw\.js/, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }),
+    );
+    await page.getByRole("button", { name: "Open main menu" }).click();
+    await page.getByRole("menuitem", { name: /^Mermaid to diagram/ }).click();
+    const button = dialog(page).getByRole("button", { name: "Reload" });
+    await expect(button).toBeVisible();
+    let loads = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1;
+    });
+    const placed = await page.evaluate(
+      (element) =>
+        window.__drawEngine!.insertJson(
+          JSON.stringify({ type: "osidraw", version: 1, elements: [element] }),
+        ),
+      rectangleElement("late", 0, 0),
+    );
+    expect(placed, "setup: the engine took the rectangle").toBe(true);
+    await button.click();
+    return () => loads;
+  }
+
+  test("waits until what was drawn is saved, then loads the page", async ({ page }) => {
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    // Before the route: a board's own would answer in front of it.
+    await openBoard(page);
+    await page.route("**/v1/boards/*/elements", async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    const loads = await pressReload(page);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(notice(page)).toContainText("Saving what you did…");
+    await page.waitForTimeout(1_000);
+    expect(loads(), "reloaded over a save still on its way").toBe(0);
+    answer();
+    await expect.poll(loads).toBe(1);
+    expect((await patchedElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
+  });
+
+  test("waits out a save that fails first, and loads the page by itself when one lands", async ({
+    page,
+  }) => {
+    await openBoard(page);
+    let down = true;
+    await page.route("**/v1/boards/*/elements", (route) =>
+      down
+        ? route.fulfill({ status: 503, json: { error: { code: "down", message: "no" } } })
+        : route.fallback(),
+    );
+    const loads = await pressReload(page);
+    await expect(notice(page)).toContainText("Your last changes are not saved yet. Trying again.");
+    await page.waitForTimeout(1_000);
+    expect(loads(), "reloaded over a save that failed").toBe(0);
+    down = false;
+    await expect.poll(loads, { timeout: 20_000 }).toBe(1);
+    expect((await patchedElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
+  });
+
+  test("stays, and says so, when that save is refused", async ({ page }) => {
+    await openBoard(page);
+    await page.route("**/v1/boards/*/elements", (route) =>
+      route.fulfill({ status: 422, json: { error: { code: "invalid", message: "no" } } }),
+    );
+    const loads = await pressReload(page);
+    await expect(notice(page)).toContainText("Your last changes could not be saved.");
+    await page.waitForTimeout(1_000);
+    expect(loads(), "reloaded over what was not saved").toBe(0);
+    await expect(
+      notice(page).getByRole("button", { name: "Reload" }),
+      "and Reload is hers to press",
+    ).toBeEnabled();
+  });
+
+  test("stopped by the site while that save is on its way, it says the tab is older, and still loads by itself", async ({
+    page,
+  }) => {
+    let answer = (): void => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await openBoard(page);
+    await page.route("**/v1/boards/*/elements", async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    const loads = await pressReload(page);
+    await expect(notice(page)).toBeVisible();
+    await siteServes(page, NEWER);
+    await comeBack(page);
+    await expect(behindNotice(page)).toContainText("Saving what you did…");
+    await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(1);
+    expect(loads(), "reloaded over a save still on its way").toBe(0);
+    answer();
+    await expect.poll(loads).toBe(1);
+    expect((await patchedElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
+  });
 });

@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { ZoomReadout } from "./camera.ts";
+  import { BAND_WORDS } from "./bandWords.ts";
   import Icon from "./Icon.svelte";
+  import { shortcutFor } from "./shortcutRegistry.ts";
   import { chromeVisible } from "./zen.ts";
   import { shortcutLabel } from "./shortcuts.ts";
 
@@ -11,6 +13,8 @@
     contentVisible,
     zenMode = false,
     onFit,
+    bandOpen = false,
+    onBand,
   }: {
     engine: DrawEngine | null;
     /** The zoom as it is shown and as it is read out (`zoomReadout`). */
@@ -21,6 +25,10 @@
     zenMode?: boolean;
     /** Shift+1, measured against the chrome where it is now. */
     onFit: () => void;
+    /** Whether the timeline (`DrawBand.svelte`) is on screen. */
+    bandOpen?: boolean;
+    /** Shows and hides it; none where there is no timeline to show, and no button then. */
+    onBand?: (() => void) | undefined;
   } = $props();
 
   /** As this platform writes them: ⌘ is a Mac's key. */
@@ -32,6 +40,8 @@
     undo: shortcutLabel("CtrlOrCmd+Z"),
     redo: shortcutLabel("CtrlOrCmd+Shift+Z"),
   };
+  const bandWord = $derived(bandOpen ? BAND_WORDS.close : BAND_WORDS.open);
+  const bandKey = shortcutFor("band.toggle");
 
   function holdFocus(event: MouseEvent): void {
     event.preventDefault();
@@ -114,6 +124,23 @@
     </button>
   {/if}
 
+  <!-- Ours. Apart from the zoom actions, so that a press on it ends a text being typed. -->
+  {#if onBand}
+    <div class="rule" aria-hidden="true"></div>
+    <button
+      type="button"
+      class="timeline"
+      onmousedown={holdFocus}
+      aria-label={`${bandWord} (${bandKey})`}
+      aria-expanded={bandOpen}
+      aria-controls={bandOpen ? "timeline" : undefined}
+      title={`${bandWord} — ${bandKey}`}
+      onclick={onBand}
+    >
+      <Icon name="band" size={15} />
+    </button>
+  {/if}
+
   {#if !contentVisible}
     <div class="rule" aria-hidden="true"></div>
     <button
@@ -132,7 +159,7 @@
 <style>
   .bar {
     position: absolute;
-    bottom: 14px;
+    bottom: calc(14px + var(--chrome-bottom, 0px));
     left: 14px;
     display: flex;
     align-items: center;
@@ -176,6 +203,11 @@
     color: var(--fg-strong);
     font-family: ui-monospace, SFMono-Regular, monospace;
     font-size: 11px;
+  }
+
+  .timeline[aria-expanded="true"] {
+    background: var(--accent-subtle);
+    color: var(--accent);
   }
 
   .rule {

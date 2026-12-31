@@ -105,6 +105,20 @@ heavily.
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.
 
+## Presenting from your phone
+
+On the public site, on a computer or a tablet: main menu › **Present from your phone**. Scan
+the code with the phone's camera, type the two digits it shows, and the phone has **Next**,
+**Previous**, the slide's number, your notes and the time. The notes are each scene's
+sentence.
+
+- A drawing that was never shared is shared live first, and the card says so before it does.
+- The phone is not one of the people on the board, and is never given the drawing's link:
+  who holds it can move the slides and nothing else.
+- What passes between the two is sealed, like everything live here.
+- If the phone loses its network, go on with the keyboard: the phone comes back by itself.
+  If the computer's page was reloaded, press **Present from your phone** again and scan again.
+
 ## Being invited, and your name and cursor
 
 Someone who opens a shared link is greeted before they join: a dialog says they were
@@ -148,11 +162,11 @@ browser is.
 
 What she was typing is kept, and what she did before the tab found out is saved first. A menu
 or a dialog that was open is shut, the eraser's menu and the New video dialog with them (what
-was typed in New video is there after Reload), a recording under way is ended and kept, and
-the bars are dimmed. A voice she was recording for a scene is ended too, and saved on its
-scene. While she presents, or a film of the video is being made, all of that and the sentence
-wait for the end of it: the film is finished and handed over, or she stops it, as on any
-other day.
+was typed in New video is there after Reload), a recording under way is ended and kept, and the
+bars are dimmed. What was in the box of "Draw with your AI" is there after Reload too. A voice
+she was recording for a scene is ended too, and saved on its scene. While she presents, or a
+film of the video is being made, all of that and the sentence wait for the end of it: the film
+is finished and handed over, or she stops it, as on any other day.
 
 **Reload** waits a moment for that last save. Under the sentence the tab says when there is
 something to know about it:
@@ -169,17 +183,53 @@ something to know about it:
 - the browser has no room for the recording: a **Download** button is beside Reload.
 
 If Reload brings the same old version back, the sentence says that the new one is not there
-yet and to try again in a minute.
+yet and to try again in a minute. On a board kept by a server that can last: a version being
+tried out has saved the board, the server refuses anything older, and the site has nothing
+newer to give until that version is out.
+
+**A part of the app that does not load.** Some parts are fetched only when they are asked for:
+"Connect your AI", what reads Mermaid, a story. A new version that changes nothing of how a
+drawing is stored does not stop the tab, but it takes those parts of the old one off the site.
+Asked for then, they say so where she pressed: "A new version of the app is out. Reload the
+page to use this.", with a **Reload** button. Where the network dropped the file and the site
+has it, the words are "This part could not load. Reload the page to use it.", and the button is
+the same.
+
+That Reload stops the editing ("Editing has stopped, to reload the page."), saves, and loads
+the page after. If the site's answer is that the tab is older than the app as well, it says
+that instead, and it is still the one Reload. A save that fails is tried again, and the page is
+loaded by itself once it lands. If something cannot be saved at all, the page stays with the
+matching line of the list above, and a Reload that is hers to press. What is in the box of
+"Draw with your AI" or of "Mermaid to diagram" is there when she opens it again. When the site
+does not answer, it says so and stops nothing: the board goes on, and the button can be pressed
+again.
 
 A tab finds out:
 
 - from the site, when she comes back to the tab, when the network comes back, and every five
   minutes the tab is on the screen;
-- in a live room, as soon as someone on a newer version is in it with her. What an older tab
-  draws is not taken by the newer ones, and each of those says so once: "Someone here has an
-  older tab open, and what they draw does not reach you. Ask them to reload.";
+- from the site again, asked as soon as someone on a newer version is in a live room with
+  her, and at most every thirty seconds while they are;
 - on a board kept by a server (`make up`), when it saves: a server refuses a save older than
   the board's last one.
+
+In a live room, what someone draws does not cross to a tab of another version. The two still
+have each other's name, cursor and messages. Whoever goes on is told so, once:
+
+- beside an older tab: "Someone here has an older tab open, and what they draw does not reach
+  you. Ask them to reload.";
+- beside a version the site does not serve yet, as one being tried out: "Someone here is using
+  a version of the app that is not out yet. What they draw does not reach you live, and what
+  you draw does not reach them live." Her tab is the current one, so it is not stopped: she
+  goes on drawing, and it is saved. On a board kept by a server that is so only until the
+  other version has saved the board: then her next save is refused and her tab stops, with
+  that last change on her screen alone.
+
+That is of the live link. A drawing's stored copy — the online one, or the server's board — is
+written by both and read by both, so what one drew can still reach the other by that way: when
+the link has dropped and come back, when someone on her own version is there as she joins or
+has put a big picture or a voice in the copy, and a few seconds after she joins a room of more
+than eight others.
 
 **What this does not cover on the public site**, which keeps each drawing in the browser and
 has no server to refuse anything:
@@ -194,10 +244,18 @@ has no server to refuse anything:
   the site has answered, a fraction of a second on most networks. With no network there is no
   answer: it goes on editing.
 - _A laptop and a tablet_ meet only through a shared drawing. In the live room the older one
-  stops at once. If the two are never in the room together, the site's answer is what stops
-  it.
+  asks the site at once, and stops if the site has the newer version. If the two are never in
+  the room together, it finds out as any tab does.
+- _A version that is not out yet_ can write to a shared drawing's online copy. Someone who
+  opens the link, or whose open tab reads the copy again as above, then gets what it drew,
+  less whatever their own version does not know, and saves those shapes that way if they
+  change them.
+- _What a newer version drew while her tab was stopped_ is not always there after Reload: the
+  drawing opens from her own browser. It is in the online copy, and comes when she is next in
+  the room with someone who has it, or when her link drops and comes back.
 
-Beyond Excalidraw, which has nothing of the kind: our own design, 2026-12-29.
+Beyond Excalidraw, which has nothing of the kind: our own design, 2026-12-29, and 2026-12-30
+for the version that is not out yet.
 
 ## A full room
 

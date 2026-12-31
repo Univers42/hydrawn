@@ -26,7 +26,8 @@
     | "film"
     | "trace"
     | "find"
-    | "gallery";
+    | "gallery"
+    | "phone";
 
   let { name }: { name: MenuIconName } = $props();
 
@@ -136,6 +137,15 @@
         "M3 7a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2z",
         "M3 14l4 -4l5 5",
         "M20 9v9a2 2 0 0 1 -2 2h-9",
+      ],
+    },
+    // Tabler's `device-mobile`, for the phone that drives a show.
+    phone: {
+      width: 1.5,
+      paths: [
+        "M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14z",
+        "M11 4h2",
+        "M12 17v.01",
       ],
     },
     // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.

@@ -681,7 +681,8 @@ selection is, or is in, and plays it where it stands — no presenting and no ca
 thing's entrance, motions and acts can be checked from the panel
 (`docs/reference/rig.md` › "Play this scene"). Beside it, **a slider over the scene's
 length**: the scene at one moment, by `setPlayback(frame, t, t)`, shown only once the
-scene's pictures are ready and let go by whatever she does next
+scene's pictures are ready and let go by whatever she does next, but for a write from the
+timeline, which steps it aside and shows it again (`docs/reference/band.md`)
 (`docs/reference/make-a-video.md` › "Play this scene, and a moment of it").
 **Record the video**, in the Video section, plays from the first scene, records, and stops
 by itself when the last scene has had its hold. It waits for the first scene's pictures

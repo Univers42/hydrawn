@@ -40,10 +40,15 @@ import { giveKeysBack } from "./textEditor.ts";
  * unmounted by its own `{#if}`.
  */
 export function takeFocus(into?: HTMLElement | null): () => void {
-  const root = rootOf(into);
+  const handBack = keepFocus(rootOf(into), into);
+  into?.focus();
+  return handBack;
+}
+
+/** The hand-back alone, to where the focus is now: for what opens without taking it. */
+export function keepFocus(root: ReturnType<typeof rootOf>, into?: HTMLElement | null): () => void {
   const returnTo = root.activeElement as HTMLElement | null;
   const home = goesHome(returnTo, into);
-  into?.focus();
   return () => {
     if (!home && returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus();
     else giveKeysBack(root);

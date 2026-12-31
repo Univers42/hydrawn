@@ -285,7 +285,9 @@ describe("buildCommands", () => {
       openMermaid: vi.fn(),
       openAi: vi.fn(),
       enterPresent: vi.fn(),
+      openRemote: null,
       openPath: vi.fn(),
+      toggleBand: vi.fn(),
       presets: [],
       applyStylePreset: vi.fn(),
       selection: null,
@@ -437,6 +439,19 @@ describe("buildCommands", () => {
     expect(h.openPath).toHaveBeenCalledOnce();
   });
 
+  it("shows and hides the timeline, and has no such command where there is none", () => {
+    const h = host();
+    const commands = buildCommands(h);
+    for (const query of ["timeline", "montage", "video"]) {
+      expect(filterCommands(commands, query).map((c) => c.id)).toContain("view:band");
+    }
+    commands.find((c) => c.id === "view:band")!.run();
+    expect(h.toggleBand).toHaveBeenCalledOnce();
+    // A phone: the band is not drawn there.
+    const none = buildCommands(host({ toggleBand: null }));
+    expect(none.some((c) => c.id === "view:band")).toBe(false);
+  });
+
   it("wires view actions to the matching host callback", () => {
     const h = host();
     const commands = buildCommands(h);
@@ -450,6 +465,15 @@ describe("buildCommands", () => {
     expect(h.zoomToFitSelectionInViewport).toHaveBeenCalledOnce();
     expect(h.zoomToFitSelection).toHaveBeenCalledOnce();
     expect(h.enterPresent).toHaveBeenCalledOnce();
+  });
+
+  it("offers the phone remote where there is one, and nowhere else", () => {
+    expect(buildCommands(host()).some((c) => c.id === "view:remote")).toBe(false);
+    const openRemote = vi.fn();
+    const found = filterCommands(buildCommands({ ...host(), openRemote }), "clicker")[0]!;
+    expect(found.id).toBe("view:remote");
+    found.run();
+    expect(openRemote).toHaveBeenCalledOnce();
   });
 
   it("picks a theme by name", () => {

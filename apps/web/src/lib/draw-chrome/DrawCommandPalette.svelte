@@ -51,26 +51,12 @@
     const command = flat[activeIndex];
     if (!command) return;
     command.run();
-    // Running a command is what makes it recent. Hovering one (`pointAt`, below) and
+    // Running a command is what makes it recent. Hovering one (`onmousemove`, below) and
     // arrowing onto one move the highlight and nothing else, which is the oracle's own
     // split: `executeCommand` fills the memory after `perform`
     // (`CommandPalette.tsx@1118751f:665`), while the highlight never reaches it (`:933`).
     onRun?.(command.id);
     onClose();
-  }
-
-  /** Where the mouse was last seen over the list. */
-  let mouse: { x: number; y: number } | null = null;
-
-  /**
-   * The mouse points at a command by moving, and not by being there: the list is drawn
-   * anew under it at every letter, and the browser then says it has come upon whatever row
-   * is there. Enter took that row, in place of the first.
-   */
-  function pointAt(event: PointerEvent, index: number): void {
-    const moved = mouse !== null && (mouse.x !== event.clientX || mouse.y !== event.clientY);
-    mouse = { x: event.clientX, y: event.clientY };
-    if (moved) activeIndex = index;
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -122,6 +108,11 @@
           {#if group.category !== "Results"}
             <div class="palette-group-label">{group.category}</div>
           {/if}
+          <!--
+            On a move, as the oracle has it (`CommandPalette.tsx@1118751f:933`, `:951`), and
+            not on entering: the rows appear under a pointer that lies still, the browser
+            says it entered one, and Enter would run that row and not the first result.
+          -->
           {#each group.commands as command (command.id)}
             {@const index = flat.indexOf(command)}
             <button
@@ -131,7 +122,7 @@
               aria-selected={index === activeIndex}
               class="palette-item"
               class:active={index === activeIndex}
-              onpointermove={(event) => pointAt(event, index)}
+              onmousemove={() => (activeIndex = index)}
               onclick={() => {
                 activeIndex = index;
                 runActive();

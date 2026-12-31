@@ -139,6 +139,9 @@ export function paletteHost(overrides: Partial<PaletteHost> = {}): PaletteHost {
     openMermaid: nothing,
     openAi: nothing,
     enterPresent: nothing,
+    // Not every board has these two, and no selection brings them.
+    openRemote: null,
+    toggleBand: null,
     openPath: nothing,
     presets: [],
     applyStylePreset: nothing,

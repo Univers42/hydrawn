@@ -22,7 +22,11 @@
   import { TERMINAL_AGENTS, aiPrompt } from "../ai/prompt.ts";
   import { getBoardHost } from "../board/host.ts";
   import { readAiReply } from "../ai/reply.ts";
+  import { keepAnswer, takeAnswer } from "../ai/keptAnswer.ts";
+  import { troubleWith, type Trouble } from "../host/feature.ts";
+  import { tabStorage } from "../reloadGate.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ReloadOffer from "./ReloadOffer.svelte";
 
   let {
     onInsert,
@@ -36,13 +40,14 @@
   const SETTLE_MS = 200;
 
   // The guide's address is the host page's to give; in someone else's page there is none.
-  const { aiGuideHref } = getBoardHost();
+  const host = getBoardHost();
+  const { aiGuideHref } = host;
   const guideUrl = aiGuideHref ? new URL(aiGuideHref, location.href).href : null;
   const prompt = aiPrompt(guideUrl);
 
-  let answer = $state("");
+  let answer = $state(takeAnswer(tabStorage()));
   let elements = $state.raw<DrawElementDto[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<Trouble | null>(null);
   let preview = $state.raw<DrawEngine | null>(null);
   let copyButton: HTMLButtonElement | undefined = $state();
   let promptBox: HTMLTextAreaElement | undefined = $state();
@@ -62,6 +67,12 @@
     }
   }
 
+  // As it is written: a tab that stops shuts this dialog without asking it. Forgotten when
+  // she closes it herself (`DrawModals.svelte` › `closeAi`).
+  $effect(() => {
+    if (host.reload) keepAnswer(tabStorage(), answer);
+  });
+
   // Read once pasting settles; a result that arrives after a newer one started is dropped.
   let latest = 0;
   $effect(() => {
@@ -80,9 +91,10 @@
         elements = placed;
         error = null;
       } catch (cause) {
+        const trouble = await troubleWith(cause, host.reload !== undefined);
         if (run !== latest) return;
         elements = [];
-        error = cause instanceof Error ? cause.message : String(cause);
+        error = trouble;
       }
     }, SETTLE_MS);
     return () => clearTimeout(timer);
@@ -94,7 +106,11 @@
     if (elements.length === 0) return;
     // A reply whose JSON the engine itself refuses is said so, not shown as an empty box.
     if (!preview.insertJson(sceneJson(elements))) {
-      error = "The board could not read these shapes. Ask the AI to follow the guide's format.";
+      error = {
+        said: "The board could not read these shapes. Ask the AI to follow the guide's format.",
+        missed: false,
+        reload: null,
+      };
       elements = [];
       return;
     }
@@ -197,7 +213,7 @@
               onReady={(engine) => (preview = engine)}
             />
             {#if error}
-              <p class="error" role="alert">{error}</p>
+              <p class="error" role="alert"><ReloadOffer trouble={error} reload={host.reload} /></p>
             {/if}
           </div>
         </div>

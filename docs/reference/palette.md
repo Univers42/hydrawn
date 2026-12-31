@@ -75,7 +75,7 @@ different and worse palette, and the oracle's answer to each question is specifi
 - **Running is what counts; being selected is not.** `executeCommand` fills the memory
   after `perform` (`:665`). Hovering a row (`:933`, `:951`) and arrowing onto one (`:710-778`)
   move the _highlight_ and never reach it. `DrawCommandPalette.svelte` keeps the same split:
-  `runActive` is the only writer of `recentId`, a mouse that moves only moves `activeIndex`.
+  `runActive` is the only writer of `recentId`, `onmousemove` only moves `activeIndex`.
 - **A command that was never run is never demoted.** The list is sorted by category rank
   alone — `order` from `getCategoryOrder` (`:97-114`, assigned `:613`, compared `:837` and
   `:842`). The run command does not jump the queue; it is _lifted_ into a group of its own
@@ -166,7 +166,9 @@ Updated everywhere the old chord was written down: `DrawShortcutsDialog.svelte`,
 `aria-expanded`/`aria-controls`/`aria-activedescendant` pointing at the highlighted
 `role="option"` in the `role="listbox"` results — the same combobox/listbox pattern the
 oracle's own palette uses. Arrow keys move the highlight, wrapping from the last result
-back to the first and back; Enter runs the highlighted command and closes; Escape closes without
+back to the first and back; the pointer moves it too, **by moving**: a row that comes under a
+pointer lying still is not chosen (`e2e/palettePointer.spec.ts`); Enter runs the highlighted
+command and closes; Escape closes without
 running anything, same as `DrawModals`' own stacked-dialog Escape handler, which also
 knows about this layer. Closing returns keyboard focus to whatever had it before the
 palette opened — the board, most often — captured on mount and restored on close

@@ -13,8 +13,11 @@
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { onMount } from "svelte";
+  import { getBoardHost } from "../board/host.ts";
   import { mermaidToElements, sceneJson } from "../mermaid/importMermaid.ts";
+  import { troubleWith, type Trouble } from "../host/feature.ts";
   import { takeFocus } from "./focusHandback.ts";
+  import ReloadOffer from "./ReloadOffer.svelte";
 
   let {
     onInsert,
@@ -23,6 +26,8 @@
     onInsert: (elements: DrawElementDto[]) => void;
     onClose: () => void;
   } = $props();
+
+  const host = getBoardHost();
 
   /** The oracle's own example (`MermaidToExcalidraw.tsx@1118751f:27-28`). */
   const EXAMPLE =
@@ -49,7 +54,7 @@
 
   let definition = $state(stored() ?? EXAMPLE);
   let elements = $state.raw<DrawElementDto[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<Trouble | null>(null);
   let preview = $state.raw<DrawEngine | null>(null);
   let syntax: HTMLTextAreaElement | undefined = $state();
 
@@ -71,17 +76,19 @@
         error = null;
         return;
       }
+      // First, so that it is there after the Reload a missing parser offers.
+      store(source);
       try {
         const converted = await mermaidToElements(source);
         if (run !== latest) return;
         elements = converted;
         error = null;
       } catch (cause) {
+        const trouble = await troubleWith(cause, host.reload !== undefined);
         if (run !== latest) return;
         elements = [];
-        error = cause instanceof Error ? cause.message : String(cause);
+        error = trouble;
       }
-      store(source);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   });
@@ -136,7 +143,7 @@
         <div class="preview" class:failed={error !== null}>
           <DrawCanvas ariaLabel="Mermaid preview" onReady={(engine) => (preview = engine)} />
           {#if error}
-            <p class="error" role="alert">{error}</p>
+            <p class="error" role="alert"><ReloadOffer trouble={error} reload={host.reload} /></p>
           {/if}
         </div>
       </div>

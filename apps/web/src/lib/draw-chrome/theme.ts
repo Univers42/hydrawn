@@ -35,15 +35,19 @@ const CANVAS_BG_STORAGE_KEY = "drawnosaurus:canvasBackground";
  * Storage is passed in rather than reached for: it is undefined during SSR, and the
  * accessor itself throws in a private window or with site data blocked, neither of
  * which is a reason to fail a theme toggle.
+ *
+ * `unset` is what a page takes where nobody chose: light, but for the phone remote, which a
+ * phone opens for the first time in a dark room and which has no switch of its own.
  */
 export function readThemePreference(
   storage?: Pick<Storage, "getItem"> | undefined,
+  unset: ThemePreference = "light",
 ): ThemePreference {
   try {
     const stored = storage?.getItem(THEME_STORAGE_KEY);
-    return stored === "dark" || stored === "system" ? stored : "light";
+    return stored === "dark" || stored === "system" || stored === "light" ? stored : unset;
   } catch {
-    return "light";
+    return unset;
   }
 }
 

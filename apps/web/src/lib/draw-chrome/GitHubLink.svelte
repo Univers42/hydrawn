@@ -32,7 +32,7 @@
   .github {
     position: absolute;
     right: 22px;
-    bottom: 64px;
+    bottom: calc(64px + var(--chrome-bottom, 0px));
     z-index: 5;
     display: grid;
     place-items: center;

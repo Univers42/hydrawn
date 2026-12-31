@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
-  COULD_NOT_OPEN,
   MISSING_FILE,
   isMissingFile,
+  reloadAfresh,
+  reloadIfAnswered,
   saidOf,
+  siteAnswers,
   startAgainIfMissing,
 } from "./startAgain.ts";
 
@@ -130,6 +132,41 @@ describe("looking for it again", () => {
   });
 });
 
+describe("Reload, where a part of the app was missed", () => {
+  // A plain reload hands WebKit the page it was given in the file's place.
+  it("asks for the files afresh where the page can, and reloads where it cannot", () => {
+    const world = { hydrawnReload: vi.fn(), location: { href: "", reload: vi.fn() } };
+    reloadAfresh(world);
+    expect(world.hydrawnReload).toHaveBeenCalledTimes(1);
+    expect(world.location.reload).not.toHaveBeenCalled();
+    // The board in a host's page (`mountBoard`), whose page is not `app.html`.
+    reloadAfresh({ location: world.location });
+    expect(world.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the page, and says it did, when the site does not answer", async () => {
+    const page = { hydrawnReload: vi.fn(), location: { href: "https://example.test/gallery" } };
+    const dead = { ...page, fetch: () => Promise.reject(new TypeError("Load failed")) };
+    expect(await reloadIfAnswered(dead)).toBe(false);
+    expect(page.hydrawnReload).not.toHaveBeenCalled();
+    expect(await reloadIfAnswered({ ...page, fetch: () => Promise.resolve({}) })).toBe(true);
+    expect(page.hydrawnReload).toHaveBeenCalledTimes(1);
+  });
+
+  // A request on a dead network can hang for minutes, and somebody has pressed a button.
+  it("takes an answer that is ten seconds late for none", async () => {
+    vi.useFakeTimers();
+    try {
+      const location = { href: "https://example.test/" };
+      const answer = siteAnswers({ location, fetch: () => new Promise(() => {}) });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await answer).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("what a page that threw says", () => {
   it("is the sentence shown while it looks again, and that is no error to log", async () => {
     const log = vi.fn();
@@ -137,6 +174,15 @@ describe("what a page that threw says", () => {
       message: ARRIVING,
     });
     expect(log).not.toHaveBeenCalled();
+  });
+
+  const COULD_NOT_OPEN = "This page could not open.";
+
+  it("is in French in a French browser", async () => {
+    const thrown = { error: new Error("already mutably borrowed"), status: 500, going: true };
+    expect(await saidOf(thrown, { navigator: { language: "fr-CA" } }, vi.fn())).toEqual({
+      message: "Cette page n'a pas pu s'ouvrir.",
+    });
   });
 
   it("is that it could not open for anything else, and the error is logged", async () => {
