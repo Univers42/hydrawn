@@ -14,19 +14,46 @@ import type { SceneBox } from "@osionos/draw-engine/types";
 export interface Turned {
   /** Turned one by one, in the order they were: each stays until it is turned back. */
   own: ReadonlySet<string>;
+  /** Turned by the command for all of them, which is what turns these back. */
+  together: ReadonlySet<string>;
 }
 
-export const NONE_TURNED: Turned = { own: new Set() };
+export const NONE_TURNED: Turned = { own: new Set(), together: new Set() };
 
-export function isTurned(turned: Turned, id: string): boolean {
-  return turned.own.has(id);
+export function isTurned({ own, together }: Turned, id: string): boolean {
+  return own.has(id) || together.has(id);
+}
+
+export function anyTurned({ own, together }: Turned): boolean {
+  return own.size + together.size > 0;
 }
 
 /** One scene, turned over or back. */
 export function turnOne(turned: Turned, id: string): Turned {
   const own = new Set(turned.own);
-  if (!own.delete(id)) own.add(id);
-  return { own };
+  const together = new Set(turned.together);
+  const back = own.delete(id);
+  if (!together.delete(id) && !back) own.add(id);
+  return { own, together };
+}
+
+/** Whether every one of `ids` is turned over: the command for all of them then turns back. */
+export function allTurned(turned: Turned, ids: readonly string[]): boolean {
+  return ids.length > 0 && ids.every((id) => isTurned(turned, id));
+}
+
+/**
+ * Every scene, turned over; or back, once every one is. A scene she had turned by itself stays
+ * as she left it — unless there is no other, when the command would do nothing at all.
+ *
+ * It is about the scenes there are: one made afterwards shows its front, to be drawn on.
+ */
+export function turnAll(turned: Turned, ids: readonly string[]): Turned {
+  if (!allTurned(turned, ids)) {
+    return { own: turned.own, together: new Set(ids.filter((id) => !turned.own.has(id))) };
+  }
+  if (ids.every((id) => turned.own.has(id))) return NONE_TURNED;
+  return { own: turned.own, together: new Set() };
 }
 
 /** A frame narrower than this on the screen has no room over it for the button. */

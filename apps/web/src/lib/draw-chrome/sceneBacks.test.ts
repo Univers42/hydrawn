@@ -2,12 +2,15 @@ import type { SceneBox } from "@osionos/draw-engine/types";
 import { describe, expect, it } from "vitest";
 import {
   NONE_TURNED,
+  allTurned,
+  anyTurned,
   cardAt,
   cardTakes,
   cardToTurnBack,
   cardsOf,
   isCardClick,
   isTurned,
+  turnAll,
   turnOne,
   turners,
   type Card,
@@ -36,6 +39,42 @@ describe("one card", () => {
     expect(isTurned(over, "b")).toBe(false);
     expect(isTurned(turnOne(over, "a"), "a")).toBe(false);
     expect(isTurned(NONE_TURNED, "a"), "what was handed in is left alone").toBe(false);
+  });
+});
+
+describe("all of them", () => {
+  const ids = ["a", "b", "c"];
+  const shown = (turned: ReturnType<typeof turnAll>) => ids.filter((id) => isTurned(turned, id));
+
+  it("are turned over, then back, and one she turned by herself stays", () => {
+    const hers = turnOne(NONE_TURNED, "b");
+    const over = turnAll(hers, ids);
+    expect(shown(over)).toEqual(ids);
+    expect(allTurned(over, ids)).toBe(true);
+    expect(shown(turnAll(over, ids))).toEqual(["b"]);
+  });
+
+  it("are all turned over while one of them is not, and never half and half", () => {
+    const but = turnOne(turnAll(NONE_TURNED, ids), "c");
+    expect(shown(but)).toEqual(["a", "b"]);
+    expect(allTurned(but, ids)).toBe(false);
+    const over = turnAll(but, ids);
+    expect(shown(over)).toEqual(ids);
+    expect(shown(turnAll(over, ids))).toEqual([]);
+  });
+
+  it("are turned back when she turned every one by herself", () => {
+    const each = ids.reduce(turnOne, NONE_TURNED);
+    expect(shown(turnAll(each, ids))).toEqual([]);
+    expect(anyTurned(turnAll(each, ids))).toBe(false);
+  });
+
+  it("are the ones there are: a scene made since shows its front", () => {
+    const over = turnAll(NONE_TURNED, ids);
+    expect(anyTurned(over)).toBe(true);
+    expect(isTurned(over, "new")).toBe(false);
+    expect(allTurned(over, [...ids, "new"])).toBe(false);
+    expect(allTurned(NONE_TURNED, [])).toBe(false);
   });
 });
 

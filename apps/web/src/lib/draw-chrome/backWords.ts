@@ -13,6 +13,9 @@ export interface BackWords {
   /** In "Find a command…", where nothing on the screen says which scene. */
   overThis: string;
   backThis: string;
+  /** The command for every scene at once: in the Scenes section and in the palette. */
+  overAll: string;
+  backAll: string;
   /** The card itself, for a screen reader. */
   card: (name: string) => string;
   /** Where nothing is said yet: what the back is for, as a question. */
@@ -34,6 +37,8 @@ export const BACK_WORDS_EN: BackWords = {
   back: "Turn back to the drawing",
   overThis: "Turn this scene over",
   backThis: "Turn this scene back",
+  overAll: "Turn all scenes over",
+  backAll: "Turn all scenes back",
   card: (name) => `The back of ${name}`,
   empty: "What is said here?",
   voice: "Voice recorded",
@@ -50,6 +55,8 @@ export const BACK_WORDS_FR: BackWords = {
   back: "Revenir au dessin",
   overThis: "Retourner cette scène",
   backThis: "Remettre cette scène côté dessin",
+  overAll: "Retourner toutes les scènes",
+  backAll: "Remettre toutes les scènes côté dessin",
   card: (name) => `Le dos de ${name}`,
   empty: "Que dit-on ici ?",
   voice: "Voix enregistrée",

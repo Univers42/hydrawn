@@ -258,6 +258,7 @@ export const ALSO: Readonly<Record<string, readonly string[]>> = {
     "carte",
     "verso",
   ],
+  "film:turnScenes": ["flip all", "flip the cards", "all the words", "retourner les cartes"],
   "film:record": [
     "record",
     "voice",

@@ -246,6 +246,28 @@ test.describe("writing on it", () => {
   });
 });
 
+test.describe("all of them", () => {
+  test("one command turns every scene over and back, and leaves the one she turned", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Beach").click();
+    await page.keyboard.press("ControlOrMeta+/");
+    await page.keyboard.type("turn all scenes");
+    await page.keyboard.press("Enter");
+    await expect(back(page, "Intro")).toBeVisible();
+    await expect(back(page, "Beach")).toBeVisible();
+
+    // The same from the Scenes section, which now offers the way back.
+    await openScenes(page);
+    await page.getByRole("button", { name: "Turn all scenes back" }).click();
+    await expect(back(page, "Intro")).toHaveCount(0);
+    await expect(back(page, "Beach")).toBeVisible();
+    await page.getByRole("button", { name: "Turn all scenes over" }).click();
+    await expect(back(page, "Intro")).toBeVisible();
+  });
+});
+
 test.describe("hers alone", () => {
   test("turning writes nothing, and a show has the front", async ({ page }) => {
     await openBoard(page, "e2e", { scene: board() });

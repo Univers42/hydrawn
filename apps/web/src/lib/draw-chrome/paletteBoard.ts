@@ -16,6 +16,8 @@ export interface BoardFacts extends PlaceFacts {
   canRecord: boolean;
   /** That scene is turned over to what is said. */
   sceneTurned: boolean;
+  /** So is every scene there is. */
+  scenesTurned: boolean;
 }
 
 export interface BoardActions {
@@ -23,6 +25,7 @@ export interface BoardActions {
   playVideo: () => void;
   step: (by: 1 | -1) => void;
   turnScene: () => void;
+  turnScenes: () => void;
   goTo: (place: PanelPlace) => void;
 }
 
@@ -51,6 +54,8 @@ export function boardPalette(
       next: only(scenes, () => act.step(1)),
       turnScene: only(sceneNow !== null, act.turnScene),
       sceneTurned: facts.sceneTurned,
+      turnScenes: only(scenes, act.turnScenes),
+      scenesTurned: facts.scenesTurned,
       // To the button, and no further: a microphone is not turned on by a list.
       record: only(voice && facts.canRecord, () => act.goTo(voiceButton(sceneNow, "record"))),
       bringIn: only(voice, () => act.goTo(voiceButton(sceneNow, "bring"))),

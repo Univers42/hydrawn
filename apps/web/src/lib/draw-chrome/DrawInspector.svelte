@@ -126,6 +126,8 @@
     stops = [],
     onVisitStop = () => {},
     onReorderStops = () => {},
+    scenesTurned = false,
+    onTurnAll = () => {},
     onPresent = () => {},
     recording = null,
     onRecordToggle = () => {},
@@ -213,6 +215,9 @@
     stops?: Slide[];
     onVisitStop?: (frameId: string) => void;
     onReorderStops?: (frameIds: string[]) => void;
+    /** Every scene is turned over to what is said, and the button that turns them all. */
+    scenesTurned?: boolean;
+    onTurnAll?: () => void;
     onPresent?: () => void;
     /** The board tab's Video section: the recording session's state, and its buttons. */
     recording?: RecordingState | null;
@@ -582,6 +587,8 @@
           onReorder={onReorderStops}
           {onPresent}
           onPlay={onPlayScenes ? () => onPlayScenes(false) : undefined}
+          allTurned={scenesTurned}
+          {onTurnAll}
         />
         <TracingRows place="board" tracing={summary.tracing} {run} />
       </PanelSection>

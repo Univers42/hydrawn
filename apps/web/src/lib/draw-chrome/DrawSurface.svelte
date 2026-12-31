@@ -41,12 +41,15 @@
   import {
     NONE_TURNED,
     WRITES_FROM,
+    allTurned,
+    anyTurned,
     cardAt,
     cardTakes,
     cardToTurnBack,
     cardsOf,
     isCardClick,
     isTurned,
+    turnAll,
     turnOne,
     turners,
   } from "./sceneBacks.ts";
@@ -3770,6 +3773,16 @@
     refreshPathStops();
   }
 
+  /** Every scene of the film at once, on the screen or not. */
+  function turnScenes(): void {
+    refreshSceneBoxes();
+    turned = turnAll(turned, sceneIds);
+    putDownWhatIsUnder();
+    refreshPathStops();
+  }
+  const sceneIds = $derived(sceneBoxes.map((box) => box.id));
+  const scenesTurned = $derived(allTurned(turned, sceneIds));
+
   /** What is selected in a scene that is now turned is out of sight: Delete would take it. */
   function putDownWhatIsUnder(): void {
     if (!engine) return;
@@ -3953,7 +3966,7 @@
 
   /** The scenes the board tab and the timeline list: the frames, in path order. */
   function refreshPathStops(): void {
-    if (!(showPath || bandOpen || turned.own.size > 0) || !engine) return;
+    if (!(showPath || bandOpen || anyTurned(turned)) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesFromScene(elements).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
@@ -5258,6 +5271,7 @@
         scenes: hasScenes(),
         sceneNow: sceneNow(),
         sceneTurned: isTurned(turned, sceneNow() ?? ""),
+        scenesTurned,
         canRecord: voiceHost?.canRecord ?? false,
         can: panelVisible && formFactor === "desktop" ? shapeActions : null,
         animate: enter !== null,
@@ -5272,6 +5286,7 @@
         playVideo: playFilm,
         step: stepScene,
         turnScene: turnSceneNow,
+        turnScenes,
         goTo: (place) => void goToPlace(place),
       },
       {
@@ -6013,6 +6028,8 @@
         stops={pathStops}
         onVisitStop={visitStop}
         onReorderStops={reorderPath}
+        {scenesTurned}
+        onTurnAll={turnScenes}
         onPresent={() => void enterPresent()}
         onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
         picking={pick.picking}

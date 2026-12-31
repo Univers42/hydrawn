@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { BACK_WORDS } from "./backWords.ts";
   import { moveStop, type Slide } from "./presentation.ts";
   import { rootOf } from "./shadowRoot.ts";
 
@@ -16,6 +17,8 @@
     onReorder,
     onPresent,
     onPlay,
+    allTurned = false,
+    onTurnAll,
   }: {
     stops: Slide[];
     onVisit: (frameId: string) => void;
@@ -23,6 +26,9 @@
     onPresent: () => void;
     /** Plays the scenes as a video, each drawn in and held. Unset: there is no such button. */
     onPlay?: (() => void) | undefined;
+    /** Every scene is turned over to what is said, and the button that turns them all. */
+    allTurned?: boolean;
+    onTurnAll: () => void;
   } = $props();
 
   let list = $state<HTMLOListElement>();
@@ -125,6 +131,12 @@
       >Present</button
     >
   </div>
+  <button
+    type="button"
+    class="turn-all"
+    onmousedown={(event) => event.preventDefault()}
+    onclick={onTurnAll}>{allTurned ? BACK_WORDS.backAll : BACK_WORDS.overAll}</button
+  >
 {/if}
 
 <style>
@@ -251,5 +263,25 @@
   .present:hover:not(:disabled) {
     background: var(--fill);
     filter: brightness(0.92);
+  }
+
+  .turn-all {
+    width: 100%;
+    margin-top: 4px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--fg-strong);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .turn-all:hover {
+    background: var(--bg-hover);
+  }
+
+  @media (pointer: coarse) {
+    .turn-all {
+      height: 40px;
+    }
   }
 </style>

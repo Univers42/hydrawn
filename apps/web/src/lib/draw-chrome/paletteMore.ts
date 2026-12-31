@@ -40,6 +40,9 @@ export interface PaletteMore {
     turnScene: Maybe;
     /** Whether it is turned already, which is what the command says it would do. */
     sceneTurned: boolean;
+    /** The same of every scene at once. */
+    turnScenes: Maybe;
+    scenesTurned: boolean;
   };
   /** What is selected is in a scene: how it appears and moves now, and how a pick is kept. */
   animate: {
@@ -265,6 +268,11 @@ export function moreCommands(more: PaletteMore): Command[] {
         label: film.sceneTurned ? BACK_WORDS.backThis : BACK_WORDS.overThis,
         shortcut: shortcutFor("video.turnScene"),
         run: film.turnScene,
+      },
+      {
+        id: "film:turnScenes",
+        label: film.scenesTurned ? BACK_WORDS.backAll : BACK_WORDS.overAll,
+        run: film.turnScenes,
       },
       { id: "film:record", label: words.film.record, run: film.record },
       { id: "film:bringIn", label: words.film.bringIn, run: film.bringIn },
