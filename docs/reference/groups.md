@@ -162,7 +162,7 @@ distribute, flip and lock leave membership alone, as the oracle's do outside a d
 (`frame.ts@1118751f:845-855`). A child a peer holds stays put when its frame moves.
 
 **VERIFIED** — membership is judged for what a gesture changed, and every member of a
-group it changed; a frame moved, resized or drawn judges the whole board. The oracle
+group it changed (`engine/membership.rs`). The oracle
 judges the selection on release (`updateFrameMembershipOfSelectedElements`,
 `App.tsx@1118751f:12072`). An unrelated click never rewrites membership elsewhere — so a child
 aligned out of its frame stays that frame's until it is itself dragged. What a commit
@@ -170,7 +170,27 @@ creates — drawn, typed, pasted, duplicated, dropped in — is judged where it 
 the oracle gives a new element the frame it is created in (`App.tsx@1118751f:10451-10474`,
 `App.duplicate.ts@1118751f:124-135`); a pasted or duplicated frame adopts nothing it lands on. A
 copied or duplicated frame takes its own children with it, so the copy is a frame with
-copies in it (`includeElementsInFrames`, `selection.ts@1118751f:196-209`).
+copies in it (`includeElementsInFrames`, `selection.ts@1118751f:196-209`), those that stick out
+of it too (`frame.ts@1118751f:50-73`). Paint and a trace are in the frame of the shape or the
+picture they are made from (`App.bucketFill.ts@1118751f:225-231`).
+
+**VERIFIED** — a frame settles what **it** holds, and no other frame's, when it is drawn or
+changes size, by hand or by number (`settle_frame`; `App.tsx@1118751f:11920-11933`,
+`:12096-12117`, `Stats/Dimension.tsx@1118751f:200-216`):
+
+- it **keeps** each child still inside it, across its edge or round it, and cuts off what
+  sticks out; one it no longer touches is let go (`frame.ts@1118751f:283-377`). A group is kept
+  whole while one of its members crosses the frame or is round it, or all of them that are not
+  locked are in it. With one inside, one wholly out and none across, the whole group is let go;
+- it **takes in** what is wholly inside it with half its stroke round it, is not locked and is
+  in no frame (`frame.ts@1118751f:93-104`, `bounds.ts@1118751f:1339-1348`), a group only whole. A
+  thing in another frame stays there, whichever of the two is on top.
+
+A frame **moved** carries its children and judges nothing: it lets go of nobody that sticks out
+of it, and picks up nothing it is set down on (`App.tsx@1118751f:10915-10925`,
+`dragElements.ts@1118751f:70-87`). Pinned by `ci_frame.rs` › "what a frame keeps, takes in and
+leaves alone", `ci_group_locks_frames.rs` › "What a frame keeps and takes in of a group" and
+`e2e/frameMembership.spec.ts`.
 
 **VERIFIED** — part of the edited group dragged into or out of a frame leaves that
 group, and the edited group is let go (`updateGroupIdsAfterEditingGroup`,
@@ -186,7 +206,20 @@ dissolves. A label goes with its shape, and a member a peer holds keeps its grou
 | Ctrl+G on a group | no-op                | **toggles**: ungroups one level                  |
 | Ctrl+Shift+G      | ungroup one level    | same                                             |
 | shift-marquee out | keeps the group      | leaves it and takes whole top-level groups       |
-| frame membership  | pointer + overlap    | containment, the group's box taken whole         |
+| frame membership  | pointer + overlap    | resized or drawn frame: the same; dragged and    |
+|                   |                      | drawn in: containment, until ported              |
+| locked in a group | a drawn frame leaves | the group comes in whole, as into a frame that   |
+| wholly inside     | it out: group split  | is resized (`frame.ts@1118751f:351-373`)         |
+| locked child of a | let go, though       | kept                                             |
+| resized frame     | wholly inside it     |                                                  |
+| child wholly out  | cannot be clicked    | painted whole, and clicked                       |
+| of its frame      |                      |                                                  |
+| what a frame      | the eraser takes it  | out of the eraser's reach, as of a click's       |
+| hides             |                      |                                                  |
+| a label for what  | goes into the hidden | not made: a double click there starts a free     |
+| a frame hides     | shape                | text                                             |
+| child a peer      | no holds             | let go when its frame moves clear of it          |
+| holds             |                      |                                                  |
 | edited part moved | clears lone groups   | dissolves only the groups the move left alone    |
 | into a frame      | board-wide           |                                                  |
 | its labels        | stay in the group    | leave with their shapes                          |
@@ -197,10 +230,42 @@ no inverse, so there is no way out of a group with the key you reached for; maki
 toggle costs nothing and makes it self-undoing. Ctrl+Shift+G still matches the oracle, so
 nothing is lost.
 
+What a frame hides is out of reach (`frame_hiding`, the painter's own answer but for an embed).
+The oracle's click does not find a thing outside its frame either (`App.tsx@1118751f:6738-6757`),
+an embed excepted there as here: its page is over the canvas and is seen whole
+([`rendering.md`](rendering.md)). But its eraser does (`eraser/index.ts@1118751f:101-103`): a sweep
+over bare paper past a frame's edge deletes what nobody could see there. Here it takes nothing, and
+a stroke cut at the edge does not leave its hidden end in sight ([`eraser.md`](eraser.md)). The
+one thing out there that **is** seen, a child of no group wholly outside its frame, is painted
+whole in both; the oracle's click never finds it, so it could not be picked up by hand
+again, and here it is found. Its double click finds no hidden text either (`:6588-6600`), but
+does put a label into a hidden shape (`getTextBindableContainerAtPosition`, `:6831-6870`); a label
+is cut off with its shape, so words typed on bare paper would go out of sight as the editor
+closed. Here they are a free text.
+
+A child whose **box** is round a frame that is made smaller stays its child, an open line too,
+though none of it may be left in sight. That is the oracle's rule and not a divergence
+(`isElementContainingFrame`, `frame.ts@1118751f:106-116`, read by `getElementsInResizingFrame` at
+`:293-297` and by the clip at `:926-936`): a diagonal past the corner of the frame is cut off
+whole, and is there again when the frame grows back.
+
+**Left until the drag is ported**: an arrow of a frame's that sticks out of it leaves the frame,
+and is painted whole, when a shape it is bound to is moved. The move re-routes the arrow, and what
+a gesture changed is judged by containment. So is a thing across the edge that is itself
+dragged, resized or turned.
+
+A child someone else holds stays where they have it when its frame moves. Once the frame is
+clear of it, and of all its group, it is let go: a member of a frame that is elsewhere would
+jump with that frame's next move. The arrow keys judge nothing, in both.
+
+A locked thing wholly inside a frame that is resized is let go there because the box selection
+the oracle reads the frame's content from skips what is locked (`selection.ts@1118751f:33-34`).
+Nobody asks for that by making a frame larger, so here it is kept.
+
 The oracle keeps the edited group when a shift-marquee reaches outside it
 (`App.tsx@1118751f:11339-11353`), which holds part of that group beside whole groups outside it —
-the state Ctrl+G turns into groups that overlap instead of nesting. The frame rule is
-this engine's older model (`ci_frame.rs`), applied to a group as a whole; the dragged
+the state Ctrl+G turns into groups that overlap instead of nesting. The frame rule for what
+is dragged is this engine's older model (`ci_frame.rs`), applied to a group as a whole; the dragged
 part of an edited group is judged by its own box the same way, not by the frame under
 the pointer, and a selection that holds every member of its top-level group is a whole
 group joining a frame, which keeps its groups.

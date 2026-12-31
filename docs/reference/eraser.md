@@ -37,6 +37,17 @@ One number, the engine's: a **diameter in screen pixels**.
 (`segment_hits_element`). Nothing else about marking changed: groups, frames and labels go
 together, locked and peer-held elements are passed over, Alt un-marks.
 
+**What a frame hides is out of reach**, in every mode (`hits_in_sight`, `sweep_in_sight`): past
+the edge of a frame the board is bare paper to whoever sweeps it, though a shape of the
+frame's runs on under it. Ours: the oracle's eraser takes it (`eraser/index.ts@1118751f:101-103`),
+where its click does not. The ring counts as anywhere else, so just outside the edge it
+still reaches what is seen just inside. What is seen is the ink, along the path as it is
+painted: a curve where it bows and not the straight run between its points, and a wide stroke
+whose middle runs just outside the edge by the half of its width that is in
+(`segment_hits_clipped`). An embed is taken wherever its page is seen, which no frame cuts off.
+And a trim does not stop at a crossing the frame hides: it runs on to the next one in sight,
+where a stroke cut off by the edge is seen to end there (`Boundary::seen_through`).
+
 ## Cut mode
 
 `setEraserMode("cut")`; `eraserMode()` reads it. Session state, like the size. A sweep
@@ -88,6 +99,13 @@ A piece is the element it was cut from in every way but its geometry — style, 
   elements, placed directly above it, so the pieces sit where the element sat in the stack.
 - **Cut does not spread.** No group, no frame's contents: those go together when an element
   is _taken_, and a cut takes none.
+- **Nothing hidden comes into sight** (`entry_of` in `engine/cut.rs`). A child wholly outside its
+  frame is painted whole (`rendering.md`), so a stroke that runs off a scene, cut at the edge,
+  left its hidden end as a piece in full view, from the first moment of the sweep. That piece
+  goes with the cut, and so does a label none of which was in sight. One undo brings the
+  whole stroke back. A stroke already painted whole out there keeps every piece. A piece is
+  outside by its path, as the clip is judged: a band seen along the edge by its width alone
+  goes with it, further than the ring went.
 - **A binding stays with the end that has it.** The piece with the arrow's start keeps the
   start's binding, the piece with its end keeps the end's; a cut end holds nothing. The
   pieces are not re-routed (`apply_bindings` is not run): what is left is where the arrow was.
@@ -229,8 +247,8 @@ is none of the four is shown as none of them; the button then says its number.
 sticks out leave a text, a picture and — trimming — a filled shape as they are, and nothing
 happened at all. The line names the kind that takes them. Said at the release, and only when
 the sweep took nothing and went over such a thing **where it is painted**: what its frame cuts
-off is bare paper to whoever looks at it, and nothing is said of it (`cut.rs` › `hits_in_sight`,
-by the painter's own rule, `clips_of`).
+off is bare paper to whoever looks at it, and nothing is said of it (`eraser.rs` ›
+`hits_in_sight`, by the painter's own rule, `frame_cutting`).
 
 **The button wears its kind** (`ERASER_ICONS`) and has kind and size as its description,
 "Part of a line, size M". Its name stays "Eraser (E)": voice control and the specs find it
