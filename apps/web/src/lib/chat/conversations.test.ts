@@ -56,7 +56,8 @@ async function roomOf(...names: string[]) {
       author: `tab-of-${name}`,
       who: () => ({ name, color: "#1971c2" }),
       now: () => ++clock,
-      newId: () => `m${++ids}`,
+      // Long: a test looks for it in what was sealed, where chance spells two letters.
+      newId: () => `message-${++ids}`,
       send: (message) => everyone(page, message),
       sendSync: (to, messages) => page.synced.push({ to, messages }),
       onChange: () => undefined,
