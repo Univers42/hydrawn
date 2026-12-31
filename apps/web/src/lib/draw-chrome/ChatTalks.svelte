@@ -24,6 +24,8 @@
   } = $props();
 
   let row = $state<HTMLElement>();
+  /** More names than are in sight at once: their number is said, and they are rolled. */
+  const MANY = 5;
 
   const tabs = $derived([
     { id: ROOM, name: CHAT_WORDS.everyone, unread: chat.roomUnread, left: false, alarm: false },
@@ -95,7 +97,11 @@
   {/each}
   {#if chat.able}
     <div class="people" role="group" aria-label={CHAT_WORDS.writePrivately}>
-      <span class="label" aria-hidden="true">{CHAT_WORDS.writePrivately}</span>
+      <span class="label" aria-hidden="true"
+        >{others.length > MANY
+          ? CHAT_WORDS.writeToOneOf(others.length)
+          : CHAT_WORDS.writePrivately}</span
+      >
       {#each others as { id, name, color, privately } (id)}
         <button
           type="button"

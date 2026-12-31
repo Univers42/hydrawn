@@ -320,3 +320,17 @@ test("somebody called otherwise in the middle of a conversation is said to be", 
   await expect(talk(page, "Mum")).toBeVisible();
   await expect(chatSection(page).getByText("Ann is now called Mum", { exact: false })).toBeVisible();
 });
+
+test("in a full room it is said how many can be written to", async ({ page }) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
+  await openChat(page);
+  const label = chatSection(page).getByRole("group", { name: "Write privately to" });
+  await expect(label).toContainText("Write privately to");
+  await expect(label).not.toContainText("one of");
+  for (let i = 0; i < 11; i += 1) {
+    await eve.announce(eve.publicKey, { id: `user_p${i}`, name: `Person ${i}` });
+  }
+  await expect(label).toContainText("Write privately to one of 12");
+});
