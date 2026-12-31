@@ -285,6 +285,19 @@ describe("the keys when nobody has them", () => {
     }
   });
 
+  it("are not taken as the board opens under a dialog that holds the page", () => {
+    const said: string[] = [];
+    const root = {
+      activeElement: body,
+      querySelector: (selector: string) => {
+        if (selector.includes("aria-modal")) return {};
+        return selector.includes('role="application"') ? { focus: () => said.push("board") } : null;
+      },
+    };
+    keysOnOpening(root as unknown as Document, own);
+    expect(said).toEqual([]);
+  });
+
   it("are not taken as the board opens inside somebody else's page", () => {
     for (const where of [
       { mounted: true, framed: false },

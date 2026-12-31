@@ -24,7 +24,8 @@ keyboard.
 **A board that has just opened holds the focus** (`focusHandback.ts` › `keysOnOpening`), as
 the oracle's app does: a tool's key works before any click. It is given once, when the engine
 is ready: a key pressed while the page still says "Loading board…" is lost. Not when something
-has taken the focus already, as an invitation's name box does, and not when the board is part
+has taken the focus already, as an invitation's name box does, nor under a dialog that holds
+the page, and not when the board is part
 of another page — mounted in it (`packages/board`) or framed by it — whose focus is that
 page's to give. There the board has the keys from the first click on it, or the first tool
 picked on its bar.
@@ -104,8 +105,9 @@ mouse. The next letter is then a tool, and Ctrl+Z an undo.
   (`event.detail`) — is not the mouse's and moves no focus, whatever was pressed before it.
 - The keys go back on the window's `click`, past every handler of the page's own, and after
   the page has drawn what the click changed.
-- **The page opens with the keys on the board** (`boardTakesKeys`) unless something has
-  them; a board in a host's page never takes them by itself.
+- **The page opens with the keys on the board** (`keysOnOpening`, above) unless something has
+  them; a board in a host's page never takes them by itself. A presentation that is left gives
+  them back the same way (`boardTakesKeys`).
 - **Reached by Tab, the board shows a thin ring just inside its edge** (`data-by-tab`,
   `draw-chrome.css`). Never for the mouse, nor for keys that came home.
 

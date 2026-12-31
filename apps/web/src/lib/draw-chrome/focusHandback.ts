@@ -67,13 +67,17 @@ export function giveKeysIfNobodys(root: ReturnType<typeof rootOf>): void {
  * before any click went nowhere, and the drag after it drew nothing.
  *
  * Not on a board that is part of somebody else's page, `mounted` in it or `framed` by it:
- * the focus there is that page's to give.
+ * the focus there is that page's to give. Asked once the chrome is drawn, so that a dialog
+ * opened with the board is seen.
  */
 export function keysOnOpening(
   root: ReturnType<typeof rootOf>,
   { mounted, framed }: { mounted: boolean; framed: boolean },
 ): void {
-  if (!mounted && !framed) giveKeysIfNobodys(root);
+  if (mounted || framed) return;
+  // A dialog that holds the page is up already: the keys are its, wherever the focus is.
+  if (root.querySelector('[aria-modal="true"]') !== null) return;
+  giveKeysIfNobodys(root);
 }
 
 /** The panel, on every form: the desktop's, a tablet's popover and a phone's sheet. */

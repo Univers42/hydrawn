@@ -5315,14 +5315,16 @@
         offerWebTools();
         voiceReady = boardVoice !== null;
         refreshVoices();
-        // The page has opened: a tool's key works before anything is pressed. In a host's
-        // page the focus is the host's, and the board waits to be given it.
-        if (!themeRoot) void tick().then(() => boardTakesKeys(chromeRoot));
         onReady?.(next);
-        keysOnOpening(rootOf(chromeRoot), {
-          mounted: themeRoot !== undefined,
-          framed: window.parent !== window,
-        });
+        // The page has opened: a tool's key works before anything is pressed. In a host's
+        // page, mounted in it or framed by it, the focus is the host's, and the board waits
+        // to be given it.
+        void tick().then(() =>
+          keysOnOpening(rootOf(chromeRoot), {
+            mounted: themeRoot !== undefined,
+            framed: window.parent !== window,
+          }),
+        );
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;
