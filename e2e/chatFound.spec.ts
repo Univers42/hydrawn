@@ -29,7 +29,7 @@ test("the Chat button opens the panel on the chat, the caret in the box, and shu
   await openChat(page);
   await expect(chatBox(page), "the box is on the screen, not below it").toBeInViewport();
   await expect(chatButton(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".draw-panel"), "one panel").toHaveCount(1);
+  await expect(inspector(page), "one panel").toHaveCount(1);
   await page.keyboard.type("typed at once");
   await expect(chatBox(page)).toHaveValue("typed at once");
 
@@ -98,7 +98,7 @@ test("a chat rolled out of the panel's sight is not being read", async ({ page, 
   await openBoard(page, "e2e", { live: live.join });
   const bea = await colleagueOf(page, browser, live);
   await openChat(page);
-  await page.locator(".draw-panel").evaluate((panel) => panel.scrollTo({ top: 0 }));
+  await inspector(page).evaluate((panel) => panel.scrollTo({ top: 0 }));
   await expect(chatBox(page)).not.toBeInViewport();
 
   await openChat(bea.page);
@@ -185,14 +185,16 @@ for (const [name, size] of [
     const tools = await page
       .locator(".draw-toolbar, .mobile-dock, .collab-profile, .draw-header button:visible")
       .evaluateAll((all) =>
-        all.map((each) => {
-          const { left, right, top, bottom } = each.getBoundingClientRect();
-          return { what: each.className, left, right, top, bottom };
-        }),
+        all
+          .filter((each) => each.closest(".chat-preview") === null)
+          .map((each) => {
+            const { left, right, top, bottom } = each.getBoundingClientRect();
+            const what = each.getAttribute("aria-label") ?? each.className;
+            return { what, left, right, top, bottom };
+          }),
       );
     for (const tool of tools) {
-      if (tool.right === tool.left || tool.what.includes("preview") || tool.what === "word")
-        continue;
+      if (tool.right === tool.left) continue;
       const over =
         tool.left < word.x + word.width - 0.5 &&
         tool.right > word.x + 0.5 &&

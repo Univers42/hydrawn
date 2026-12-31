@@ -48,6 +48,8 @@ export async function colleagueOf(
     page: other,
     close: async () => {
       expect(thrown, "the colleague's page threw").toEqual([]);
+      // The page first: a context closed under it never tells the relay's socket.
+      await other.close();
       await context.close();
     },
   };
