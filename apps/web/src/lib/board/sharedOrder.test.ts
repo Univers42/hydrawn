@@ -42,8 +42,19 @@ function shared() {
     handle(new Request(new URL(input, "https://hydrawn.test"), init), db);
 
   function person() {
+    /** Set, the next write lands and its answer does not come back. */
+    const line = { losesAnswer: false };
     const live = new SceneMirror<StampedElement>();
-    const copy = new StoredCopy<StampedElement>({ slug: SLUG, secret, fetch: network });
+    const copy = new StoredCopy<StampedElement>({
+      slug: SLUG,
+      secret,
+      fetch: async (input, init) => {
+        const answer = await network(input, init);
+        if (init?.method !== "PUT" || !line.losesAnswer) return answer;
+        line.losesAnswer = false;
+        throw new TypeError("the answer was lost");
+      },
+    });
     const online = new OnlineCopy<StampedElement>({
       slug: SLUG,
       copy,
@@ -52,6 +63,7 @@ function shared() {
     });
     const own = { noteChanged: () => {}, noteEverything: () => {}, noteTheirs: () => {} };
     return {
+      line,
       live,
       online,
       async open() {
@@ -120,6 +132,33 @@ describe("the online copy's order", () => {
     await her.online.saveNow();
     await peer.online.saveNow();
     expect(await found()).toEqual(["low", "second", "first"]);
+  });
+
+  it("has hers of her own shapes, whose write landed with its answer lost", async () => {
+    const { two, found } = shared();
+    const { her } = await two("low");
+    her.does(drawn("first"));
+    her.does(drawn("second"));
+    her.line.losesAnswer = true;
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "first", "second"]);
+
+    her.does(moved("low", "second", "first"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "second", "first"]);
+  });
+
+  it("has the one she put back, when the write of the other landed with its answer lost", async () => {
+    const { two, found } = shared();
+    const { her } = await two("a", "b");
+    her.does(moved("b", "a"));
+    her.line.losesAnswer = true;
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "a"]);
+
+    her.does(moved("a", "b"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["a", "b"]);
   });
 });
 

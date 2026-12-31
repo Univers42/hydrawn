@@ -371,6 +371,10 @@ describe("SceneDiffTracker told what changed", () => {
     // The whole contract: told the ids, it must build the same patches the full
     // comparison builds. Random adds, edits, deletes and resurrections, diffed at random
     // points, on two trackers side by side.
+    //
+    // In every other run some sends fail, and may have landed: a full comparison then says
+    // the order too, and which of the two trackers still has to differs. So there an order is
+    // not compared with the other's, but with the stack, which it always has to be.
     let seed = 42;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
     for (let run = 0; run < 30; run += 1) {
@@ -378,6 +382,7 @@ describe("SceneDiffTracker told what changed", () => {
       const board = mirror(start);
       const told = new SceneDiffTracker();
       const full = new SceneDiffTracker();
+      const sendsFail = run % 2 === 1;
       told.reset(board.live);
       full.reset(board.live);
       const deleted = new Map<string, StampedElement>();
@@ -417,17 +422,18 @@ describe("SceneDiffTracker told what changed", () => {
           // The same elements, stamped the same. Their order inside a patch means
           // nothing — where new ones land is checked below, through the server's order.
           const byId = (patch: typeof a) =>
-            patch && {
-              ...patch,
-              elements: [...patch.elements].sort((x, y) => (x.id < y.id ? -1 : 1)),
-            };
-          expect(byId(a), `run ${run} step ${step}`).toEqual(byId(b));
-          // Sometimes the send fails and nothing is acknowledged.
-          if (a && b && random() < 0.8) {
-            told.acknowledge(a);
-            full.acknowledge(b);
-            expect(told.serverOrder, `run ${run} step ${step}`).toEqual(full.serverOrder);
-          }
+            [...(patch?.elements ?? [])].sort((x, y) => (x.id < y.id ? -1 : 1));
+          const at = `run ${run} step ${step}`;
+          const stack = board.live.map(({ id }) => id);
+          expect(byId(a), at).toEqual(byId(b));
+          if (!sendsFail) expect(a?.order, at).toEqual(b?.order);
+          for (const patch of [a, b]) if (patch?.order) expect(patch.order, at).toEqual(stack);
+          // Nothing is acknowledged of a send that fails.
+          if (sendsFail && random() < 0.2) continue;
+          if (a) told.acknowledge(a);
+          if (b) full.acknowledge(b);
+          expect(told.serverOrder, at).toEqual(stack);
+          expect(full.serverOrder, at).toEqual(stack);
         }
       }
     }

@@ -152,6 +152,11 @@ export class SceneDiffTracker<T extends StampedElement> {
     if (ids === null || [...ids].some((id) => this.isNew(id))) this.doubts += 1;
   }
 
+  /** Whether `patch` gives something its place in the stack. */
+  private places(patch: ScenePatch<T>): boolean {
+    return patch.order !== undefined || patch.elements.some(({ id }) => this.isNew(id));
+  }
+
   /** Whether the other side is not known to show `id`: never sent, or sent as deleted. */
   private isNew(id: string): boolean {
     return this.known.get(id)?.isDeleted ?? true;
@@ -169,6 +174,8 @@ export class SceneDiffTracker<T extends StampedElement> {
     nonce: () => number,
     lookup?: (id: string) => T | undefined,
   ): ScenePatch<T> | null {
+    // The last patch was never acknowledged. It may have landed all the same, its answer lost.
+    if (this.lastDiff && this.places(this.lastDiff.patch)) this.doubts += 1;
     const patch =
       this.touched !== null && lookup
         ? this.diffTouched(this.touched, lookup, now, nonce)
