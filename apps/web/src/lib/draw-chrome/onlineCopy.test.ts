@@ -111,6 +111,41 @@ describe("OnlineCopy", () => {
     expect(net.sent.length, "the copy was written twice").toBe(before);
   });
 
+  it("writes the first copy without asking for the one nobody has written", async () => {
+    const net = network();
+    const copy = new Copy<Shape>({ slug: SLUG, secret: secret(), fetch: net.fetch });
+
+    await page(copy, [shape("a")]).online.writeFirstCopy();
+
+    expect(net.sent.map(({ method }) => method)).toEqual(["PUT"]);
+  });
+
+  /**
+   * A first write can land with its answer lost, and sharing is then tried again under the same
+   * secret. By then somebody may have written the copy: theirs is merged, never written over.
+   */
+  it("keeps what is in the copy when the first write had landed after all", async () => {
+    const net = network();
+    const raw = secret();
+    const lost = async (input: string, init?: RequestInit): Promise<Response> => {
+      await net.fetch(input, init);
+      throw new TypeError("the answer was lost");
+    };
+    const first = new Copy<Shape>({ slug: SLUG, secret: raw, fetch: lost });
+    await expect(first.save({ elements: [shape("a")] }, { first: true })).rejects.toThrow();
+    await new Copy<Shape>({ slug: SLUG, secret: raw, fetch: net.fetch }).save({
+      elements: [shape("peer")],
+    });
+    net.sent.length = 0;
+
+    const again = new Copy<Shape>({ slug: SLUG, secret: raw, fetch: net.fetch });
+    await page(again, [shape("a", 2)]).online.writeFirstCopy();
+
+    expect(net.sent.map(({ method }) => method)).toEqual(["PUT", "GET", "PUT"]);
+    const held = await stored(net, raw);
+    expect(held.map(({ id, version }) => `${id} ${version}`).sort()).toEqual(["a 2", "peer 1"]);
+  });
+
   it("writes this page's own edits, and leaves a peer's edit to the peer", async () => {
     const net = network();
     const raw = secret();

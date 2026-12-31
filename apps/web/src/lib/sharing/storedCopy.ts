@@ -29,6 +29,8 @@ import { compress, decompress, gzipAsIs } from "./compress.ts";
  * - A save merges what this page changed into the copy as the API merges a patch
  *   (`reconcileElements`, then `applyOrder`), and writes it back on the rev it read; when
  *   another save landed first, it reads again and merges again, at most ATTEMPTS times.
+ * - The drawing's first copy is written without a read: there is none to read, and the store
+ *   refuses to create one over another. Refused, it is read and merged as any save is.
  * - While the page is leaving, a copy that fits a `keepalive` request as it is goes at once:
  *   not compressed, and sealed by `@noble`, whose bytes are Web Crypto's. The browser's own
  *   compressor and cipher answer from another thread, and a page that is reloaded can be
@@ -333,8 +335,11 @@ export class StoredCopy<T extends StampedElement> {
     return { rev: found.rev, elements };
   }
 
-  /** Merges `patch` — this page's own edits — into the copy, its new big bytes sent first. */
-  async save(patch: ScenePatch<T>): Promise<void> {
+  /**
+   * Merges `patch` — this page's own edits — into the copy, its new big bytes sent first.
+   * `first` is the page making the copy: a page that only has not read it yet must not say so.
+   */
+  async save(patch: ScenePatch<T>, { first = false } = {}): Promise<void> {
     const incoming: T[] = [];
     const sent = noRefs();
     for (const element of this.held.strip(patch.elements)) {
@@ -359,8 +364,8 @@ export class StoredCopy<T extends StampedElement> {
     // which the store answers as a 404 until a write sweeps it.
     let named = 0;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const base = this.current ??
-        (await this.readScene()) ?? { rev: named, elements: [], refs: noRefs() };
+      const read = first && attempt === 0 ? null : (this.current ?? (await this.readScene()));
+      const base = read ?? { rev: named, elements: [], refs: noRefs() };
       const merged = reconcileElements(base.elements, incoming).elements;
       const elements = patch.order === undefined ? merged : applyOrder(merged, patch.order);
       const refs = refsFor(elements, sent, this.placed, base.refs);
