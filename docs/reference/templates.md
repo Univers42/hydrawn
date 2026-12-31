@@ -13,6 +13,7 @@ what the window does.
 | `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`            |
 | `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                         |
 | `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                              |
+| `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                        |
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                                 |
 | `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                         |
 | `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                             |
@@ -54,11 +55,14 @@ and `boards.spec.ts` › `laidOut`:
   ends unless its script says `loose`, and what is in a frame is inside it;
 - at most 250 elements and 200 kB.
 
-Each rule is shown a board that breaks it, in the same file. `index.test.ts` holds the index,
+Each rule, and each value the panel is asked about, is shown a board that breaks it, in the
+same file. `index.test.ts` holds the index,
 the scripts, the scenes and the pictures to be one and the same set.
 
 **What it does not see**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
-Somebody has to look at the picture.
+Somebody has to look at the picture. Nor does anything see that **a picture is still of its
+scene**: `index.test.ts` asks only that the files are there. Draw the scene and its pictures in
+one run, as below, and commit them together.
 
 ### What was given up
 
@@ -107,7 +111,11 @@ would cut it in half (`roomForNames`).
 buttons is pressed, and a large picture is asked for when its card is opened.
 
 - **Open as a new drawing**: the file is read before the drawing is made, so one that cannot
-  be fetched leaves no empty drawing behind. The new drawing has the template's name.
+  be fetched leaves no empty drawing behind. The new drawing has the template's name, and is
+  **seen whole** the first time it opens, clear of the bars (`templates/whole.ts`): any other
+  drawing opens on its top left corner at 100%, and so does this one the next time. Going back
+  or shutting the window while it is being made leaves it among the person's drawings, and them
+  where they are.
 - **Add to this drawing**: in the middle of the view, zoomed out if it is larger, one step of
   undo. It goes through `insertJson` and not `pasteJson`, which would put the template in
   place of what the person had copied.
@@ -128,7 +136,12 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 ## Limits
 
 - The boards are in English. Only the window's own words and the search words are in French too.
-- The pictures are on white in both themes; the board itself follows the theme once it is open.
+- **Under the dark theme a template's ink stays black, on a dark sheet.** The pictures are on
+  white in both themes, and the boards are drawn in the light theme's ink. The app shows stored
+  colours as they are, as it does for any drawing made in light and opened in dark, so titles,
+  arrows and any word with no fill behind it can hardly be read in most of the boards. The
+  engine's `oneInk` answers it (`docs/reference/theme.md`); it is a choice for every drawing the
+  app opens, and the owner's.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`.
@@ -136,7 +149,8 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 
 ## Tests
 
-- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`: the set, the search, the two choices.
+- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`: the set, the search,
+  the two choices, the first look at a new drawing.
 - `e2e/stories/boards.spec.ts`: the boards, and the rules.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the keyboard, five sizes of screen in both themes.
