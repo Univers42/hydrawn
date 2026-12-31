@@ -828,6 +828,20 @@ describe("realtimeClient sending", () => {
     channel.disconnect();
   });
 
+  it("lets go of what it held after what it did to it: a deletion comes before the release", async () => {
+    const { channel, socket } = connected();
+    channel.setClaims({ A: 3 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    socket.sent = [];
+    // As the engine tells it: the selection is gone, then the scene has changed.
+    channel.setClaims({});
+    channel.sendPatch({ elements: [], order: ["B"] });
+    expect(channel.ownClaims).toEqual({});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(collabTypes(socket)).toEqual(["patch", "presence"]);
+    channel.disconnect();
+  });
+
   it("tells someone who joins mid-show which slide is up, and stops once the show ends", async () => {
     const { channel, socket } = connected();
     await new Promise((resolve) => setTimeout(resolve, 0));
