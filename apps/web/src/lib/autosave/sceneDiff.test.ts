@@ -271,6 +271,25 @@ describe("SceneDiffTracker told that somebody else moved the stack", () => {
     expect(send(tracker, scene)).toBeNull();
   });
 
+  it("says what they took away is gone, of what it has sent since it was given the scene", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    const sendB = () => {
+      tracker.noteChanged(["b"]);
+      const patch = tracker.diff([], 1, nonce, (id) => (id === "b" ? el("b", 2) : undefined));
+      tracker.acknowledge(patch!);
+    };
+    const without = () => tracker.diff([], 1, nonce, () => undefined)?.elements;
+
+    expect(tracker.noteTaken(["b"])).toBe(false);
+    sendB();
+    expect(tracker.noteTaken(["a", "b"])).toBe(true);
+    expect(without()).toMatchObject([{ id: "b", isDeleted: true, version: 3 }]);
+    tracker.reset(known);
+    expect(without()).toBeUndefined();
+    expect(tracker.noteTaken(["b"])).toBe(false);
+  });
+
   it("still says an order put back while the save of another was on its way", () => {
     const tracker = new SceneDiffTracker();
     tracker.reset(known);

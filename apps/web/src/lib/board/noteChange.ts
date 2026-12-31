@@ -6,8 +6,8 @@ export interface Notes {
   noteChanged(ids: Iterable<string>): void;
   /** Something only comparing everything finds; `moved` when it may have moved the stack. */
   noteEverything(moved: boolean): void;
-  /** A peer changed these, or moved the stack (`null`), and writes it themselves. */
-  noteTheirs(ids: Iterable<string> | null): void;
+  /** A peer changed these, or moved the stack (`null`), and took `taken` away: theirs to write. */
+  noteTheirs(ids: Iterable<string> | null, taken: Iterable<string>): void;
 }
 
 /**
@@ -17,6 +17,8 @@ export interface Notes {
  */
 export interface WholeScene {
   moved: boolean;
+  /** The ids that are gone. */
+  removed: readonly string[];
 }
 
 const isWhole = (change: Change | WholeScene): change is WholeScene => "moved" in change;
@@ -56,10 +58,10 @@ export function noteChange(
     if (online) tell(online, ids, hers);
     return;
   }
-  // Not what they took away: it needs no place, and a stored copy read again lists every shape
-  // ever deleted.
+  // What they took away is told apart: it needs no place, and a stored copy read again lists
+  // every shape ever deleted.
   const drawn =
     isWhole(change) || change.order ? null : change.updated.map((element) => element.id);
-  own.noteTheirs(drawn);
-  online?.noteTheirs(drawn);
+  own.noteTheirs(drawn, change.removed);
+  online?.noteTheirs(drawn, change.removed);
 }

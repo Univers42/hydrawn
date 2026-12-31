@@ -11,7 +11,8 @@ import { forgetUnsent, markUnsent } from "../sharing/status.ts";
  *
  * - **Only this page's own edits are written.** A change that arrived from a peer is
  *   theirs; they write it, and writing it here as well would make two people save the
- *   same edit and race each other over the revision.
+ *   same edit and race each other over the revision. One exception: that a shape this page
+ *   has written is gone (`SceneDiffTracker.noteTaken`).
  * - **At most once every 20 seconds while there are edits.** A throttle, not a debounce:
  *   the first edit arms the timer and the edits after it do not move it, so someone
  *   drawing without a pause is still saved (`autosave/autosaver.ts`).
@@ -129,9 +130,13 @@ export class OnlineCopy<T extends StampedElement> {
     this.saver.notify();
   }
 
-  /** A peer changed these, or moved the stack (`null`): theirs to write, and its place theirs. */
-  noteTheirs(ids: Iterable<string> | null): void {
+  /**
+   * A peer changed these, or moved the stack (`null`): theirs to write, and its place theirs. And
+   * what they took away, but for a shape this page has written: they may not know the copy has it.
+   */
+  noteTheirs(ids: Iterable<string> | null, taken: Iterable<string>): void {
     this.saver.tracker.noteTheirs(ids);
+    if (this.saver.tracker.noteTaken(taken)) this.saver.notify();
   }
 
   /** The pending edits, written at once: a peer joined, and the copy must have them. */

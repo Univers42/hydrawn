@@ -2,11 +2,11 @@ import { randomBytes } from "node:crypto";
 import { applyOrder, liveElements, reconcileElements } from "@drawnosaurus/contract";
 import { handle } from "@drawnosaurus/store/handlers";
 import { memoryStore } from "@drawnosaurus/store/memory";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SceneAutosaver } from "../autosave/autosaver.ts";
 import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
 import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
-import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
+import { ONLINE_COPY_THROTTLE_MS, OnlineCopy } from "../draw-chrome/onlineCopy.ts";
 import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
 import { StoredCopy } from "../sharing/storedCopy.ts";
 import { noteChange } from "./noteChange.ts";
@@ -46,14 +46,15 @@ function shared() {
     handle(new Request(new URL(input, "https://hydrawn.test"), init), db);
 
   function person() {
-    /** Set, the next write lands and its answer does not come back. */
-    const line = { losesAnswer: false };
+    /** `losesAnswer`: the next write lands and its answer does not come back. */
+    const line = { losesAnswer: false, writes: 0 };
     const live = new SceneMirror<StampedElement>();
     const copy = new StoredCopy<StampedElement>({
       slug: SLUG,
       secret,
       fetch: async (input, init) => {
         const answer = await network(input, init);
+        if (init?.method === "PUT") line.writes += 1;
         if (init?.method !== "PUT" || !line.losesAnswer) return answer;
         line.losesAnswer = false;
         throw new TypeError("the answer was lost");
@@ -77,6 +78,10 @@ function shared() {
       does(change: MirrorDelta<StampedElement>, origin: "local" | "remote" = "local") {
         live.apply(change);
         noteChange(change, origin, quiet, online);
+      },
+      /** A peer's change that carried an order: the engine hands the page the whole scene. */
+      hears(scene: StampedElement[]) {
+        noteChange(live.replace(scene), "remote", quiet, online);
       },
       undoes(scene: StampedElement[]) {
         noteChange(live.replace(scene), "local", quiet, online);
@@ -248,6 +253,149 @@ describe("the online copy's order", () => {
     her.does(moved("b", "c", "a"));
     await her.online.saveNow();
     expect(await found()).toEqual(["b", "c", "a"]);
+  });
+});
+
+/**
+ * A page that compares everything writes the peer's unsaved shapes with its own. Their page does
+ * not hear of that, and has nothing to say of a shape it never saved: whoever put it in the copy
+ * takes it out.
+ */
+describe("a shape a peer drew and her page wrote", () => {
+  /** She sends a to the front, and saves, before the peer's first save of x. */
+  async function carried() {
+    const drawing = shared();
+    const { her, peer } = await drawing.two("a", "b", "c");
+    peer.does(drawn("x"));
+    her.does(drawn("x"), "remote");
+    const front = moved("b", "c", "x", "a");
+    her.does(front);
+    peer.does(front, "remote");
+    return { ...drawing, her, peer };
+  }
+
+  it("is gone from the copy once the peer deletes it", async () => {
+    const { her, peer, found } = await carried();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "x", "a"]);
+
+    peer.does({ updated: [], removed: ["x"] });
+    her.does({ updated: [], removed: ["x"] }, "remote");
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "a"]);
+  });
+
+  it("is gone from it too when the peer deletes it while hers is on its way", async () => {
+    const { her, peer, found } = await carried();
+    const saving = her.online.saveNow();
+    peer.does({ updated: [], removed: ["x"] });
+    her.does({ updated: [], removed: ["x"] }, "remote");
+    await saving;
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "a"]);
+  });
+
+  it("is gone from it too when they moved something with that: a whole scene to her", async () => {
+    const { her, peer, found } = await carried();
+    await her.online.saveNow();
+
+    peer.does({ updated: [], removed: ["x"] });
+    peer.does(moved("c", "b", "a"));
+    her.hears([shape("c"), shape("b"), shape("a")]);
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["c", "b", "a"]);
+  });
+
+  it("is written by her without waiting for a change of her own", async () => {
+    vi.useFakeTimers();
+    try {
+      const { her, peer, found } = await carried();
+      await her.online.saveNow();
+      peer.does({ updated: [], removed: ["x"] });
+      her.does({ updated: [], removed: ["x"] }, "remote");
+      await vi.advanceTimersByTimeAsync(ONLINE_COPY_THROTTLE_MS);
+      await vi.waitFor(async () => expect(await found()).toEqual(["b", "c", "a"]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is back in it when the peer brings it back", async () => {
+    const { her, peer, found } = await carried();
+    await her.online.saveNow();
+    peer.does({ updated: [], removed: ["x"] });
+    her.does({ updated: [], removed: ["x"] }, "remote");
+    await her.online.saveNow();
+
+    // The engine stamps what it brings back above the deletion.
+    peer.undoes([shape("b"), shape("c"), shape("x", 3), shape("a")]);
+    her.does({ updated: [shape("x", 3)], removed: [] }, "remote");
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "x", "a"]);
+  });
+
+  it("is gone from it too when it is one she had deleted, and they brought back", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b", "x");
+    her.does({ updated: [], removed: ["x"] });
+    peer.does({ updated: [], removed: ["x"] }, "remote");
+    await her.online.saveNow();
+    const back = { updated: [shape("x", 3)], removed: [] };
+    peer.does(back);
+    her.does(back, "remote");
+    her.does(moved("b", "x", "a"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "x", "a"]);
+
+    peer.does({ updated: [], removed: ["x"] });
+    her.does({ updated: [], removed: ["x"] }, "remote");
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "a"]);
+  });
+
+  /** The peer's page stamps its deletion above what it last saved, which is below hers. */
+  it("is gone from it too when it was there, and she wrote an edit they had not saved", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b", "x");
+    const edited = { updated: [shape("x", 4)], removed: [] };
+    peer.does(edited);
+    her.does(edited, "remote");
+    her.does(moved("b", "x", "a"));
+    await her.online.saveNow();
+
+    peer.does({ updated: [], removed: ["x"] });
+    her.does({ updated: [], removed: ["x"] }, "remote");
+    await peer.online.saveNow();
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "a"]);
+  });
+
+  it("is theirs to write again when they bring it back before she says it is gone", async () => {
+    const { her, peer, found } = await carried();
+    await her.online.saveNow();
+    her.does({ updated: [], removed: ["x"] }, "remote");
+    her.does({ updated: [shape("x", 3)], removed: [] }, "remote");
+    const before = her.line.writes;
+    await her.online.saveNow();
+    expect(her.line.writes).toBe(before);
+    peer.does({ updated: [shape("x", 3)], removed: [] });
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["b", "c", "x", "a"]);
+  });
+
+  it("is the peer's to take out when the peer wrote it, as is what was there before", async () => {
+    const { two } = shared();
+    const { her, peer } = await two("a", "b");
+    peer.does(drawn("x"));
+    her.does(drawn("x"), "remote");
+    await peer.online.saveNow();
+    const before = her.line.writes;
+    her.does({ updated: [], removed: ["x", "a"] }, "remote");
+    await her.online.saveNow();
+    expect(her.line.writes).toBe(before);
   });
 });
 
