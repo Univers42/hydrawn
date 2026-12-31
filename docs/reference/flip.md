@@ -53,7 +53,7 @@ board: an older build carries it through each edit of the frame, and none paints
 ## Where a card is
 
 `engine.sceneBoxes()` (`engine/…/src/engine/scene_boxes.rs`) says, for every scene in the
-film's order, the box its frame **is painted in now**, in screen pixels, its place in the stack
+film's order, the box its frame **is painted in now**, in screen pixels, its place in the stack,
 how wide its painted name is, how round its corners are, and the scene it lies in. It is read once a frame after the engine's own move
 (`readView`), with the embeds: on a pan, a zoom, a drag of hers or of a peer's. The page works
 no place out; `SceneBacks.svelte` puts a sheet where it is told.
@@ -91,9 +91,13 @@ cursor is in its words when it gets there.
 The turn takes a quarter of a second about the card's upright. It is a fade for who asks for
 less motion, and when more than 24 turn at once.
 
-**What it costs.** 200 scenes in sight, every one turned, a 1920×1080 window in the Playwright
-image on an Apple laptop, the shipped build, 2026-12-31: 5 to 9 ms of the page's time a frame in
-a pan, against 3 to 6 with the fronts up; a frame every 16.6 ms either way. A development build is two to three times that.
+**What it costs.** Measured 2026-12-31 against the app before this feature, one after the other:
+200 scenes, a 1920×1080 window, a pan of 150 frames three times, the development build in the
+Playwright image on an Apple laptop with other work on it. The page's time a frame was 2.8 to
+3.2 ms before, 10 to 20 with the fronts up (each scene in sight has a button to move) and 11 to
+15 with 160 turned; the middle frame came every 16.5 to 20.5 ms. With 6 scenes among 15,740
+shapes it was 4.7 to 8.2 ms before and 7.6 to 11 after, the first pan of each run left out, and
+a frame every 16.7 ms on both. The shipped build was not measured against the one before.
 
 ## Limits
 
@@ -104,7 +108,7 @@ a pan, against 3 to 6 with the fronts up; a frame every 16.6 ms either way. A de
   a sentence past the foot of a card. It fades there, and writing on it reaches it.
 - The small picture has what lies over the scene on the board too, and is as old as the last
   time the whole scene was in the window; a scene never seen whole since it was turned has none.
-- What it shows is on the back only: the Script section, an export and the AI's tools have
+- What it shows is on the back only, for everyone on the board: the Script section, an export and the AI's tools have
   none of it.
 - What it shows is a frame's `text`, so a program that reads the file and shows the text of any
   element would show it.

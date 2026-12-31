@@ -94,8 +94,8 @@ what would be made, and hands the sentences and the answers to the surface
 | a text inside it          | the sentence, across the foot of the frame, centred, wrapped: a caption she can reword, move or delete  |
 | selected                  | the new frames, which the surface then fits in the view                                                 |
 
-Beside the sentence, the back has **what the scene shows**: what happens, what to draw. That is
-hers alone, and nothing else reads it (`flip.md`).
+Beside the sentence, the back has **what the scene shows**: what happens, what to draw. It is
+for whoever works on the board, and nothing but the back shows it (`flip.md`).
 
 The caption is a text like any other: it is written in when its scene is played, and
 rewording it on the board does not touch the note. The note is reworded in the Script
