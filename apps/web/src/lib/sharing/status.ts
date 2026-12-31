@@ -5,8 +5,10 @@ import type { AutosaveStatus } from "../autosave/autosaver.ts";
  * two things the saver cannot know — that opening the drawing could not read the copy
  * (`unread`), or that the tab which last had it closed before its last save landed
  * (`unsent`). A request sent while a page closes may carry at most 64 KB (`keepalive`), so
- * the last seconds of edits can miss the copy; this browser still has them, and sends them
- * with its next save.
+ * the last seconds of edits can miss the copy. This browser still has them. Opened again from
+ * here they are taken for the copy's: an element goes when it is next changed, and an order with
+ * the next z-order command or the like (`docs/reference/architecture.md`), and the save of
+ * anything else takes this line away before that.
  */
 export type SharedLine = AutosaveStatus | "unread" | "unsent";
 
