@@ -74,6 +74,37 @@ const frames = async (page: Page) =>
 
 const plan = (page: Page) => page.evaluate(() => window.__drawEngine!.scenePlan());
 
+/**
+ * Where each of `targets` is, all read in one go. Two `boundingBox()` are two moments, and
+ * a frame may pass between them: a tablet's popover is placed for a few rows and moved up to
+ * its real height as its first frame is laid out, before it is painted. A box read ahead of
+ * that and one read after it are on two different popovers.
+ */
+async function boxesOf(page: Page, targets: Locator[]) {
+  const nodes = await Promise.all(targets.map((target) => target.elementHandle()));
+  return page.evaluate(
+    (all) =>
+      all.map((node) => {
+        const { x, y, width, height } = node!.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    nodes,
+  );
+}
+
+/** Holds that `rows` are on the screen from the top down, in the order given. */
+async function expectTopDown(page: Page, rows: Locator[]): Promise<void> {
+  const boxes = await boxesOf(page, rows);
+  for (const [index, box] of boxes.entries()) {
+    expect(box.height, `row ${index + 1} is drawn`).toBeGreaterThan(0);
+    if (index > 0) {
+      expect(box.y, `row ${index + 1} is under the one before`).toBeGreaterThan(
+        boxes[index - 1]!.y,
+      );
+    }
+  }
+}
+
 /** How much ink the canvas has where `element` is, by the engine's own camera. */
 async function inkOn(page: Page, element: SceneElement): Promise<number> {
   const view = await camera(page);
@@ -359,9 +390,7 @@ test("Play and its slider are at the top of a scene's rows: a moment is shown, w
   const play = panel.getByRole("button", { name: "Play this scene" });
   const slider = panel.getByRole("slider", { name: "A moment of the scene" });
   const hold = panel.getByLabel("How long the finished scene stays, in seconds");
-  const top = async (locator: Locator) => (await locator.boundingBox())!.y;
-  expect(await top(play)).toBeLessThan(await top(slider));
-  expect(await top(slider)).toBeLessThan(await top(hold));
+  await expectTopDown(page, [play, slider, hold]);
 
   // At rest the slider stands at the end: the scene as it is drawn.
   await expect(slider).toHaveValue("2000");
@@ -505,7 +534,7 @@ test("a thing in a scene has Play and the slider at the top of its Animate rows,
   const slider = panel.getByRole("slider", { name: "A moment of the scene" });
   await expect(slider).toHaveValue("2400");
   const enter = wayRow(panel, "enter");
-  expect((await play.boundingBox())!.y).toBeLessThan((await enter.boundingBox())!.y);
+  await expectTopDown(page, [play, enter]);
 
   await slider.fill("0");
   await expect.poll(() => inkOn(page, caption)).toBe(0);
@@ -575,14 +604,12 @@ test.describe("phone 390×844", () => {
     const play = sheet.getByRole("button", { name: "Play this scene" });
     const slider = sheet.getByRole("slider", { name: "A moment of the scene" });
     const hold = sheet.getByLabel("How long the finished scene stays, in seconds");
-    expect((await play.boundingBox())!.y).toBeLessThan((await slider.boundingBox())!.y);
-    expect((await slider.boundingBox())!.y).toBeLessThan((await hold.boundingBox())!.y);
+    await expectTopDown(page, [play, slider, hold]);
     await expect(sheet.getByText("Lasts 2.0 s")).toBeVisible();
-    const box = (await sheet.boundingBox())!;
-    for (const row of [play, slider]) {
-      const at = (await row.boundingBox())!;
-      expect(at.x).toBeGreaterThanOrEqual(box.x);
-      expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+    const [box, ...rows] = await boxesOf(page, [sheet, play, slider]);
+    for (const at of rows) {
+      expect(at.x).toBeGreaterThanOrEqual(box!.x);
+      expect(at.x + at.width).toBeLessThanOrEqual(box!.x + box!.width);
     }
 
     const before = await page.evaluate(() => window.__drawEngine!.exportJson());
@@ -669,8 +696,7 @@ test.describe("tablet 820×1180", () => {
     const play = popover.getByRole("button", { name: "Play this scene" });
     const slider = popover.getByRole("slider", { name: "A moment of the scene" });
     const hold = popover.getByLabel("How long the finished scene stays, in seconds");
-    expect((await play.boundingBox())!.y).toBeLessThan((await slider.boundingBox())!.y);
-    expect((await slider.boundingBox())!.y).toBeLessThan((await hold.boundingBox())!.y);
+    await expectTopDown(page, [play, slider, hold]);
     await slider.fill("500");
     await expect(slider).toHaveAttribute("aria-valuetext", "0.5 s of 2.0 s");
     await expect(popover.getByText("from the words of its sentence")).toBeVisible();
