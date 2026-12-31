@@ -122,7 +122,8 @@ In Rust the two-argument `set_playback(frame_id, t_ms)` stands, and
   written; a motion of its own is ignored.
 - **`setPlayback` at a new moment is a new picture when something on screen has moved**:
   the engine works out what every mover is doing at the moment and compares it with the
-  moment before (`engine/playback.rs` › `set_playback`). A moment that leaves every one of
+  moment before (`engine/playback.rs` › `set_playback`), as it was told and as it is on the
+  canvas now, which a pan while paused changes. A moment that leaves every one of
   them where it was is not painted again — the same moment asked for twice, so a paused
   player costs nothing, and the 150 ms a boil holds one set, which is nine moments of one
   picture at sixty a second.

@@ -201,7 +201,9 @@ What a kept layer must not hold, and how each is kept out:
 
 `reveal_revision` keeps its meaning — a new picture — and still keys the **whole**
 picture (`layer_key`), which is what a show with nothing live is painted from: a held
-scene of still things is one picture, painted once.
+scene of still things is one picture, painted once. What a peer previews while a show is on
+moves it too (`engine/peers.rs` › `set_peers`): under a moving camera the whole picture is
+what is painted, live things and all, and nothing else in its key would tell.
 
 **Under a moving camera a show keeps nothing.** No kept picture outlives a frame of a
 flight, and painting two of them and the span costs more than painting the screen once, so

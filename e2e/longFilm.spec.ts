@@ -33,6 +33,8 @@ interface Engine {
   setPlayback(frame: string, t: number, show: number): void;
   clearPlayback(): void;
   zoomToFitScene(frame: string): boolean;
+  zoomAt(x: number, y: number, factor: number): void;
+  panBy(dx: number, dy: number): void;
   camera: { x: number; y: number; scale: number };
   cameraTarget: { x: number; y: number; scale: number };
   debugSnapshot(): {
@@ -200,4 +202,47 @@ test("paused, taken back to an earlier scene and played on, the picture is the o
   played.forEach((picture, at) => {
     expect(picture === afresh[at], `moment ${at + 1} is the picture painted afresh`).toBe(true);
   });
+});
+
+/**
+ * Seen on the canvas: something walked out of the window on a moment told after the camera
+ * had been moved to it. The moment before was told with it out of sight, and the picture it
+ * had been painted into stayed.
+ */
+test("what a pan brought on screen while paused is gone when the slider takes it away", async ({
+  page,
+}) => {
+  await openFilm(page);
+  const cart = { left: 480, top: 380 };
+  // Two windows onto the first scene, a hand's breadth wide: beside the cart, and on it.
+  const look = (left: number) =>
+    page.evaluate(
+      async ([x, y]) => {
+        const engine = window.__drawEngine as unknown as Engine;
+        engine.zoomAt(0, 0, 12 / engine.camera.scale);
+        engine.panBy(-x * 12 - engine.camera.x, -y * 12 - engine.camera.y);
+        // Painted at every frame until a moving camera has settled: then nothing is owed.
+        for (let still = 0, seen = -1; still < 5;) {
+          await new Promise((done) => requestAnimationFrame(done));
+          const { frames } = engine.debugSnapshot().rendering;
+          still = frames === seen ? still + 1 : 0;
+          seen = frames;
+        }
+      },
+      [left, cart.top - 10] as [number, number],
+    );
+  await look(cart.left + 180);
+  await show(page, 0, 300, 300);
+  const empty = await pixels(page);
+  await look(cart.left);
+  const there = await pixels(page);
+  expect(there === empty, "the cart is on screen").toBe(false);
+  await show(page, 0, 3400, 3400);
+  const gone = await pixels(page);
+  // The same moment on a board opened anew.
+  await load(page);
+  await look(cart.left);
+  await show(page, 0, 3400, 3400);
+  expect(gone === (await pixels(page)), "the canvas is the picture painted afresh").toBe(true);
+  expect(gone === there, "and the cart has left it").toBe(false);
 });
