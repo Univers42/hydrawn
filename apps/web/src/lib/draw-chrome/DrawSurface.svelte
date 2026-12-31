@@ -4362,8 +4362,8 @@
   }
 
   function onWindowResize(): void {
-    // A film's show has no slide to fit: the camera is the film's, or is kept for after it,
-    // and what moves it is reported as the board's; nor is anyone told of that show.
+    // A film's show has no slide to fit: the camera is the film's, or is kept for after it;
+    // nor is anyone told of that show.
     if (!presenting || presentQuietly) return;
     showSlide(slideIndex, { instant: true, played: filmOn });
     // That cancelled any flight the player was waiting on, and a cancelled flight never
@@ -4414,9 +4414,11 @@
       film: async (job) => {
         // A long film left alone must not die with the screen (`export/wakeLock.ts`).
         const letScreenGo = holdScreenOn(browserScreen());
+        cameraIsFilms = true;
         try {
           return await exportFilm(job);
         } finally {
+          cameraIsFilms = false;
           await letScreenGo();
         }
       },
@@ -4770,7 +4772,17 @@
     void letScreenGo?.();
   });
 
+  /**
+   * Whether the engine looks through a film's camera: from `beginFilm` to `endFilm`, which
+   * are the first and the last thing `exportFilm` does. Not `filming`, which goes on while
+   * the file is saved, with the board's camera back and hers to move.
+   */
+  let cameraIsFilms = false;
+
   function onCameraChange(camera: Camera): void {
+    // What moved is the film's. The board's is kept by the engine and given back without a
+    // word, so what the page has of it stays right for as long as nothing here replaces it.
+    if (cameraIsFilms) return;
     // A follower's own pan — not `following`'s own drive, which sets `followDriving`
     // around every camera change it makes — is the "pan" that ends following.
     if (following && !followDriving) following = false;

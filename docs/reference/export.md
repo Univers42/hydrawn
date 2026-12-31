@@ -906,12 +906,15 @@ picture, one to one; nothing of the editor or of anyone else in the room is in i
 camera is never "moving", so there is no quick picture to wait past.
 
 The engine gives the board's camera back **without reporting it**, so the page must never
-have been told of another: from `beginFilm` to `endFilm` nothing in the page moves the
-camera. The film's own pictures move it and report nothing, a window resized meanwhile
-fits no slide (`DrawSurface.svelte` › `onWindowResize`), and a text being typed and a flight
-under way when the film is asked for end there (`readyToFilm`). What did move it was
-reported as the board's, and the zoom, the scenes' numbers and the others' cursors stayed
-where the film had them (`e2e/filmCamera.spec.ts`).
+have taken another for it: from `beginFilm` to `endFilm`, which is `exportFilm`, no camera
+that is reported is stored (`DrawSurface.svelte` › `onCameraChange`), whatever moved it. The
+zoom, the scenes' numbers and the others' cursors stay by the board's, behind the film and
+after it. A stored one kept them where the film had them until the next pan
+(`e2e/filmCamera.spec.ts`).
+
+Nor is anything offered that would move it: a window resized meanwhile fits no slide
+(`onWindowResize`). When the film is asked for
+(`readyToFilm`), a text being typed ends, and a flight to a scene ends where it is.
 
 ### The sound
 

@@ -67,7 +67,10 @@ async function filmed(page: Page): Promise<void> {
   await download(page).click();
   const bar = filmProgress(page).getByRole("progressbar");
   await expect(bar).toBeVisible();
-  await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThan(0);
+  // The first figure is a hundredth of a long film, which a busy machine takes its time over.
+  await expect
+    .poll(async () => Number(await bar.getAttribute("aria-valuenow")), { timeout: 40_000 })
+    .toBeGreaterThan(0);
 }
 
 async function startFilm(page: Page): Promise<void> {
@@ -300,4 +303,31 @@ test("a video begun while a label is typed ends the text first: it is kept, and 
   await expectBoardsCamera(page);
   const texts = (await sceneElements(page)).filter((element) => element.type === "text");
   expect(texts, "the label is not as it was typed").toMatchObject([{ text: "kept" }]);
+});
+
+test("whatever moves the camera while a video is made, the page goes by the board's", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join, scene: [sceneOf(LONG), FAR] });
+  const { board: other, close } = await joinedBy(page, browser, live.join);
+  const theirs = { x: 500, y: 420 };
+  await pointAt(other, theirs);
+  await expect.poll(() => placeOf(page, ".cursor-wrapper")).toEqual([theirs]);
+  const held = await camera(page);
+  await startFilm(page);
+  // Nothing a person can reach does this: it stands for the next thing that will.
+  await page.evaluate(async () => {
+    window.__drawEngine!.zoomAt(100, 100, 3);
+    window.__drawEngine!.panBy(200, 90);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  expect(await placeOf(page, ".cursor-wrapper"), "moved by the film's camera").toEqual([theirs]);
+  await expect(filmProgress(page), "over before it was looked at").toBeVisible();
+  await cancelFilm(page);
+  expect(await camera(page), "the board moved").toEqual(held);
+  await expectBoardsCamera(page);
+  expect(await placeOf(page, ".cursor-wrapper"), "their cursor after").toEqual([theirs]);
+  await close();
 });
