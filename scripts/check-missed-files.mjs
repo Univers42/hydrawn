@@ -171,7 +171,8 @@ const CHECKS = {
         const answer = ask(...what);
         // Chromium answers nothing at all by then, so it is given half a second.
         const late = new Promise((done) => setTimeout(done, 500));
-        Promise.race([answer.catch(() => undefined), late]).then(() => console.log(words));
+        const say = () => console.log(words);
+        Promise.race([answer.catch(() => undefined), late]).then(say, say);
         return answer;
       };
     }, TRIED);
