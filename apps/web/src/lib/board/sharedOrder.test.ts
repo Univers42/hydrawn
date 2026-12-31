@@ -252,6 +252,21 @@ describe("the online copy's order", () => {
     expect(await found()).toEqual(["a", "b", "x"]);
   });
 
+  it("has the one an undo of hers goes back to, after a peer moved it", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("a", "b");
+    for (const page of [her, peer]) page.does(moved("b", "a"), page === her ? "local" : "remote");
+    await her.online.saveNow();
+    peer.does(moved("a", "b"));
+    her.does(moved("a", "b"), "remote");
+    await peer.online.saveNow();
+    expect(await found()).toEqual(["a", "b"]);
+
+    her.undoes([shape("b"), shape("a")]);
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "a"]);
+  });
+
   it("has the one she put back after a peer moved it and she saved something else", async () => {
     const { two, found } = shared();
     const { her, peer } = await two("a", "b");
