@@ -67,16 +67,23 @@ export default board("gantt-fair", (b) => {
       ...{ x: at(from), y: rowOf(band, row), w: (from - to) * WEEK, h: BAR },
       ...{ text, fill: fills[band] ?? "none", width: late ? "L" : "S" },
     });
+  /** One that waits for another team, with its hourglass: the two are moved together. */
+  const waiting = (...of: Parameters<typeof bar>) =>
+    b.group(() => {
+      const box = bar(...of);
+      hourglass(b, box.x - 6, box.y + BAR / 2);
+      return box;
+    });
 
   const ask = bar(0, 0, 10, 8, "Ask the town");
   bar(0, 1, 7, 5, "Rent tents", true);
   const tents = bar(0, 2, 2, 1, "Put up tents");
-  const cooks = bar(1, 0, 8, 5, "Find cooks");
+  const cooks = waiting(1, 0, 8, 5, "Find cooks");
   bar(1, 1, 5, 2, "Order the food");
-  const cook = bar(1, 2, 1, 0, "Cook");
-  const bands = bar(2, 0, 8, 6, "Find bands");
+  const cook = waiting(1, 2, 1, 0, "Cook");
+  const bands = waiting(2, 0, 8, 6, "Find bands");
   bar(2, 1, 6, 2, "Rehearse");
-  const sound = bar(2, 2, 1, 0, "Sound check");
+  const sound = waiting(2, 2, 1, 0, "Sound check");
 
   /** `later` cannot start before `first` is done: down from the one to the other's start. */
   const waits = (later: Thing, first: Thing, leaves: number, via: readonly Pt[] = []) => {
@@ -84,7 +91,6 @@ export default board("gantt-fair", (b) => {
       ...{ from: ["bottom", (first.w - leaves) / first.w], to: ["top", 28 / later.w] },
       ...{ kind: "curved", hand: "fine", via },
     });
-    hourglass(b, later.x - 6, later.y + BAR / 2);
   };
   waits(cooks, ask, 24, [[at(8) - 14, rowOf(0, 2) + 16]]);
   waits(cook, tents, 24, [[at(1) - 14, rowOf(1, 0) + 16]]);

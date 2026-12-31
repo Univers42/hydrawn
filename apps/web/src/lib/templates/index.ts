@@ -61,8 +61,8 @@ const ALL: readonly Template[] = [
     shows: [
       "diamonds and boxes",
       "elbow arrows with Yes and No",
-      "growing a chart by keyboard",
       "document shape",
+      "freehand drawings",
     ],
     words: ["flowchart", "process", "decision", "organigramme", "logigramme"],
     load: scene(() => import("./flow-found.osidraw.json")),
@@ -159,7 +159,7 @@ const ALL: readonly Template[] = [
     useCase: "gantt-chart",
     board:
       "Nine bars in three bands, one a team, over weeks that count down to the fair. An hourglass and an arrow where one team waits for another, a tint over the weeks gone by, and a thick outline round what is late.",
-    shows: ["boxes on a grid", "snapping", "curved arrows", "colour by team", "freehand signs"],
+    shows: ["boxes on a grid", "curved arrows", "colour by team", "freehand signs"],
     words: ["gantt", "planning", "schedule", "project", "calendrier", "planification"],
     load: scene(() => import("./gantt-fair.osidraw.json")),
   },

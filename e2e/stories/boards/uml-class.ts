@@ -131,21 +131,22 @@ function classBox(b: Kit, x: number, y: number, { name, fill, fields, methods }:
   });
 }
 
-/** The three lines and the two colours, and what each is read as. */
+/** The four lines and the two colours, and what each is read as. */
 function key(b: Kit, x: number, y: number): void {
   const lines = [
-    ["diamond", "is made of"],
-    ["triangle_outline", "is a kind of"],
-    ["none", "is linked to"],
+    ["diamond", "solid", "is made of"],
+    ["triangle_outline", "solid", "is a kind of"],
+    ["none", "solid", "is linked to"],
+    ["none", "dashed", "has a remark"],
   ] as const;
   const fills = [
     ["blue", "part of the building"],
     ["green", "what happens in it"],
   ] as const;
-  const middle = (row: number) => y - 12 + row * 38;
+  const middle = (row: number) => y - 50 + row * 38;
   b.group(() => {
-    lines.forEach(([head, text], row) => {
-      b.arrow([x + 80, middle(row)], [x, middle(row)], { head, loose: true });
+    lines.forEach(([head, dash, text], row) => {
+      b.arrow([x + 80, middle(row)], [x, middle(row)], { head, dash, loose: true });
       b.text({ x: x + 100, y: middle(row) - 12, text });
     });
     fills.forEach(([fill, text], at) => {

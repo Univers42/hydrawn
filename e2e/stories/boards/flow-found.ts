@@ -54,7 +54,7 @@ export default board("flow-found", (b) => {
     b.person({ x: WRITE - 32, y: TURN - 74, h: 100, fill: "white" });
     umbrella(b, WRITE + 34, TURN - 12, 0.7);
   });
-  const comes = does(ASK, 790, "The owner\ncomes to ask");
+  const check = does(ASK, 790, "Check that\nit is theirs");
   const shelf = does(WORTH, TURN, "Put it on the shelf");
   clock(b, 1050, TURN - 14);
   const station = shows(POLICE, TURN, "With the police", "green", () =>
@@ -62,7 +62,7 @@ export default board("flow-found", (b) => {
   );
 
   // And back.
-  const month = asks(ASK, BACK, "A month\ngone by?");
+  const month = asks(ASK, BACK, "Asked for\nin a month?");
   const give = does(WRITE, BACK, "Give it to charity");
   const shop = shows(START, BACK, "In a charity shop", "green", () =>
     shopFront(b, START, BACK - 70),
@@ -79,9 +79,9 @@ export default board("flow-found", (b) => {
   b.arrow(police, station, { from: "bottom", to: "top" });
   b.arrow(worth, shelf, { from: "bottom", to: "top", kind: "elbow", text: "No" });
   b.arrow(shelf, month, { from: "bottom", to: "right", kind: "elbow" });
-  b.arrow(month, comes, { from: "top", to: "bottom", kind: "elbow", text: "No" });
-  b.arrow(comes, owner, { from: "left", to: "bottom", kind: "elbow" });
-  b.arrow(month, give, { from: "left", to: "right", kind: "elbow", text: "Yes" });
+  b.arrow(month, check, { from: "top", to: "bottom", kind: "elbow", text: "Yes" });
+  b.arrow(check, owner, { from: "left", to: "bottom", kind: "elbow" });
+  b.arrow(month, give, { from: "left", to: "right", kind: "elbow", text: "No" });
   b.arrow(give, shop, { from: "left", to: "right" });
 
   // What the colours say, in the corner the path does not go through.
