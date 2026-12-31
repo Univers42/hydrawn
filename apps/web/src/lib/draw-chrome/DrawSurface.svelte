@@ -887,6 +887,8 @@
       return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
     },
     gesturing: () => dragging || textEdit !== null,
+    // From the press to the file: a show nobody watches is there for nothing else.
+    filming: () => presentQuietly,
     beforeReveal: measureRoom,
     // The AI is told by the error, and the person by the board.
     mermaidToElements: async (code: string) => {

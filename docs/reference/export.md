@@ -913,7 +913,8 @@ after it. A stored one kept them where the film had them until the next pan
 (`e2e/filmCamera.spec.ts`).
 
 Nor is anything offered that would move it: a window resized meanwhile fits no slide
-(`onWindowResize`), and someone else's presentation is offered once the film is over. When the film is asked for
+(`onWindowResize`), someone else's presentation is offered once the film is over, and a
+connected AI is told to wait (`ai/aiBoard.ts` › `busy`). When the film is asked for
 (`readyToFilm`), a text being typed ends, and a flight to a scene ends where it is.
 
 ### The sound

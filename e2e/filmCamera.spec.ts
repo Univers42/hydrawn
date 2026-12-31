@@ -13,6 +13,7 @@ import {
   type SceneElement,
 } from "./board.ts";
 import { boardPanel, filmProgress, openDownload } from "./film.ts";
+import { aiRelay, type Bridge } from "./public/aiLink.ts";
 
 /**
  * What the page places by the camera — the zoom's figure, the scenes' numbers, the others'
@@ -358,4 +359,45 @@ test("a presentation begun by someone else is offered after the video, not over 
   await waitForCameraStable(page);
   await expectBoardsCamera(page);
   await close();
+});
+
+/** Connects an AI to the board, and lets it in. */
+async function connectAi(page: Page): Promise<Bridge> {
+  const linked = await aiRelay(page);
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: /^Connect your AI/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect your AI" });
+  await dialog.getByRole("button", { name: "Turn on" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Waiting for your AI…");
+  const command = await dialog.locator(".cmd code").nth(1).textContent();
+  const bridge = linked.bridge(/hydrawn1-[A-Za-z0-9_-]+/.exec(command ?? "")![0]);
+  const first = bridge.call("get_board");
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  expect((await first).isError).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  return bridge;
+}
+
+test("an AI that draws while a video is made is told to wait, and the page goes by the board's camera after", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { scene: [sceneOf(LONG), FAR] });
+  const bridge = await connectAi(page);
+  const held = await camera(page);
+  const drawing = { code: "flowchart TD\n A-->B\n B-->C", at: { x: 2500, y: 2500 } };
+  await startFilm(page);
+  const meanwhile = await bridge.call("add_mermaid", drawing);
+  await cancelFilm(page);
+  expect(await waitForCameraStable(page), "the board moved").toEqual(held);
+  await expectBoardsCamera(page);
+  expect(meanwhile.isError, "drawn into the film").toBe(true);
+  expect(JSON.stringify(meanwhile.content), "not told why").toContain("making a video");
+  expect(await sceneElements(page)).toHaveLength(2);
+
+  expect((await bridge.call("add_mermaid", drawing)).isError).toBe(false);
+  await waitForCameraStable(page);
+  await expectBoardsCamera(page);
+  expect((await sceneElements(page)).length).toBeGreaterThan(2);
+  bridge.stop();
 });
