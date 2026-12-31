@@ -11,6 +11,8 @@
     type MenuElementInfo,
   } from "./menu.ts";
   import { shapesToClipboard } from "./clipboard.ts";
+  import { BACK_WORDS } from "./backWords.ts";
+  import { shortcutFor } from "./shortcutRegistry.ts";
   import { shortcutLabel, zOrderShortcut } from "./shortcuts.ts";
   import { takeFocus } from "./focusHandback.ts";
   import DrawMenuExtremity from "./DrawMenuExtremity.svelte";
@@ -34,6 +36,8 @@
     onTrace,
     onUntrace,
     onDoneTracing,
+    onTurnScene,
+    sceneTurned = false,
     onClose,
     phone = false,
   }: {
@@ -64,6 +68,10 @@
     onTrace: (id: string) => void;
     onUntrace: (id: string) => void;
     onDoneTracing: () => void;
+    /** Turns the scene it was opened on over to what is said, or back. */
+    onTurnScene: (id: string) => void;
+    /** That scene is turned over already. */
+    sceneTurned?: boolean;
     onClose: () => void;
     /** Opened by a long press, where there are no keys to print and the bars are below. */
     phone?: boolean;
@@ -157,6 +165,15 @@
     {@const id = element.embedId}
     <button type="button" role="menuitem" onclick={() => onEditLink(id)}>
       <span>Edit link…</span>
+    </button>
+    <div class="rule" aria-hidden="true"></div>
+  {/if}
+
+  {#if element?.sceneId}
+    {@const id = element.sceneId}
+    <button type="button" role="menuitem" onclick={() => onTurnScene(id)}>
+      <span>{sceneTurned ? BACK_WORDS.back : BACK_WORDS.over}</span>
+      {@render hint(shortcutFor("video.turnScene"))}
     </button>
     <div class="rule" aria-hidden="true"></div>
   {/if}

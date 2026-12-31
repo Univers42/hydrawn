@@ -717,6 +717,7 @@ describe("the keys for a film", () => {
     ["video.playVideo", "playVideo"],
     ["video.sceneBefore", "sceneBefore"],
     ["video.sceneNext", "sceneNext"],
+    ["video.turnScene", "turnScene"],
   ];
 
   for (const [id, verdict] of PRESSED) {
@@ -739,6 +740,13 @@ describe("the keys for a film", () => {
     expect(appShortcut({ ...mac, key: "∏", shiftKey: true }, false)).toBe("playVideo");
     // Present keeps its own chord.
     expect(appShortcut({ ...mac, ctrlKey: true }, false)).toBe("present");
+  });
+
+  it("reads R by its place too, and leaves R and Shift+Alt+R alone", () => {
+    const mac = { ...parseChord("Alt+R"), key: "®" };
+    expect(appShortcut(mac, false)).toBe("turnScene");
+    expect(appShortcut({ ...mac, altKey: false, key: "r" }, false)).toBeNull();
+    expect(appShortcut({ ...mac, shiftKey: true }, false)).toBeNull();
   });
 
   it("M goes to how a thing appears, then to how it moves, and is no tool's key", () => {
@@ -914,6 +922,7 @@ describe("the command palette prints this registry's own text", () => {
     "view:zenMode": "view.zenMode",
     "view:present": "presentation.enter",
     "film:playScene": "video.playScene",
+    "film:turnScene": "video.turnScene",
     "film:playVideo": "video.playVideo",
     "film:before": "video.sceneBefore",
     "film:next": "video.sceneNext",

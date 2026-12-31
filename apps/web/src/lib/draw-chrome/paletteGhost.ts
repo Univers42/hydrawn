@@ -56,6 +56,8 @@ export function emptyBoard(): PaletteMore {
       record: null,
       bringIn: null,
       download: null,
+      turnScene: null,
+      sceneTurned: false,
     },
     animate: null,
     places: panelPlaces({
@@ -95,6 +97,8 @@ export function wholeBoard(): PaletteMore {
     record: nothing,
     bringIn: nothing,
     download: nothing,
+    turnScene: nothing,
+    sceneTurned: false,
   };
   return {
     ...emptyBoard(),

@@ -1,0 +1,59 @@
+/**
+ * The words of the back of a scene (`docs/reference/flip.md`), in English and in French,
+ * side by side.
+ */
+import { wordsFor } from "./wordsFor.ts";
+
+export interface BackWords {
+  /** The button by a scene's name; whether it is turned is said by its state. */
+  button: (name: string) => string;
+  /** What pressing it would do now: its tip, and the same as a command and a menu's row. */
+  over: string;
+  back: string;
+  /** In "Find a command…", where nothing on the screen says which scene. */
+  overThis: string;
+  backThis: string;
+  /** The card itself, for a screen reader. */
+  card: (name: string) => string;
+  /** Where nothing is said yet: what the back is for, as a question. */
+  empty: string;
+  voice: string;
+  noVoice: string;
+  /** Said as a card turns: which of its sides is up. */
+  saidBack: (name: string) => string;
+  saidFront: (name: string) => string;
+  /** The key, in the list of shortcuts. */
+  key: string;
+}
+
+export const BACK_WORDS_EN: BackWords = {
+  button: (name) => `Turn “${name}” over`,
+  over: "Turn over to what is said",
+  back: "Turn back to the drawing",
+  overThis: "Turn this scene over",
+  backThis: "Turn this scene back",
+  card: (name) => `The back of ${name}`,
+  empty: "What is said here?",
+  voice: "Voice recorded",
+  noVoice: "No voice yet",
+  saidBack: (name) => `${name}: what is said`,
+  saidFront: (name) => `${name}: the drawing`,
+  key: "Turn this scene over, or back",
+};
+
+export const BACK_WORDS_FR: BackWords = {
+  button: (name) => `Retourner « ${name} »`,
+  over: "Retourner : ce qui est dit",
+  back: "Revenir au dessin",
+  overThis: "Retourner cette scène",
+  backThis: "Remettre cette scène côté dessin",
+  card: (name) => `Le dos de ${name}`,
+  empty: "Que dit-on ici ?",
+  voice: "Voix enregistrée",
+  noVoice: "Pas encore de voix",
+  saidBack: (name) => `${name} : ce qui est dit`,
+  saidFront: (name) => `${name} : le dessin`,
+  key: "Retourner cette scène, dans un sens ou dans l'autre",
+};
+
+export const BACK_WORDS: BackWords = wordsFor(BACK_WORDS_EN, BACK_WORDS_FR);

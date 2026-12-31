@@ -76,6 +76,8 @@
     onTracePicture,
     onUntrace,
     onDoneTracing,
+    onTurnScene,
+    sceneTurned,
     onPaletteRun,
     onPicturesRead,
   }: {
@@ -157,6 +159,9 @@
     /** And its rows on one that is traced: an ordinary picture again, or let go of. */
     onUntrace: (id: string) => void;
     onDoneTracing: () => void;
+    /** The scene menu's row that turns it over, and whether scene `id` is. */
+    onTurnScene: (id: string) => void;
+    sceneTurned: (id: string) => boolean;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -300,6 +305,11 @@
     y={menu.y}
     element={menu.element}
     tracing={menu.tracing}
+    sceneTurned={menu.element?.sceneId ? sceneTurned(menu.element.sceneId) : false}
+    onTurnScene={(id) => {
+      menu = null;
+      onTurnScene(id);
+    }}
     unlockAll={menu.unlockAll}
     onPickArrowhead={(patch) => {
       engine?.setArrowheads(patch);

@@ -15,6 +15,7 @@
     Scene,
     StylePatch,
     TextEditRequest,
+    SceneBox,
     VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -37,6 +38,14 @@
   } from "./camera.ts";
   import { readLayout } from "./layoutKeys.ts";
   import { escapeStep } from "./escapeOrder.ts";
+  import {
+    NONE_TURNED,
+    cardToTurnBack,
+    cardsOf,
+    isTurned,
+    turnOne,
+    turners,
+  } from "./sceneBacks.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import { animateKey, choiceRowOf, sceneMeant, sceneStep, type AnimateRow } from "./filmKeys.ts";
   import { FIND_WORDS } from "./findWords.ts";
@@ -342,6 +351,7 @@
   import "./fonts.css";
   import DrawModals from "./DrawModals.svelte";
   import PeerCursors from "./PeerCursors.svelte";
+  import SceneBacks from "./SceneBacks.svelte";
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
@@ -2383,7 +2393,10 @@
    * move of it, so a frame placed only on scene changes stayed where the drag started and
    * jumped at the end — the page looked as if it had come loose from the board.
    */
-  const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
+  const scheduleEmbedRefresh = oncePerFrame(() => {
+    refreshEmbedFrames();
+    refreshSceneBoxes();
+  });
 
   /**
    * What is read of the board as the window shows it: whether anything on it is in sight,
@@ -2405,6 +2418,7 @@
     // An `<iframe>` is a real element over the canvas; it has to keep up with the
     // rectangle drawn under it or it slides away as soon as anyone pans.
     refreshEmbedFrames();
+    refreshSceneBoxes();
   }
   const scheduleView = oncePerFrame(readView);
 
@@ -2516,7 +2530,7 @@
   }
 
   function handleCanvasPointerMove(point: { x: number; y: number }): void {
-    if (embedFrames.length > 0) scheduleEmbedRefresh();
+    if (embedFrames.length > 0 || sceneBoxes.length > 0) scheduleEmbedRefresh();
     if (tool !== "eraser") return;
     eraserTrail.addPoint(point.x, point.y);
   }
@@ -2853,6 +2867,8 @@
     peersTold = resolved;
     engine.setPeers(resolved as unknown as DrawPeer[]);
     editorRevision += 1;
+    // Where a peer is taking a scene is in no scene change: it is a preview.
+    if (sceneBoxes.length > 0) scheduleEmbedRefresh();
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
     }
@@ -3625,6 +3641,86 @@
   let filmState = $state<FilmState | null>(null);
   /** While its pictures are taken the engine has the film's size and camera. */
   const filming = $derived((filmState?.making ?? null) !== null);
+
+  /**
+   * Which scenes are turned over to what is said (`docs/reference/flip.md`), and where each
+   * scene is painted. The first is this page's, for this visit; the second the engine's, read
+   * with the embeds and for their reason: a card is a real element over the canvas.
+   */
+  let turned = $state.raw(NONE_TURNED);
+  let sceneBoxes = $state.raw<SceneBox[]>([]);
+
+  function refreshSceneBoxes(): void {
+    if (filming) return;
+    sceneBoxes = engine?.sceneBoxes() ?? [];
+  }
+
+  /** Every show has the front: hers, somebody else's she follows, a film, a scene played here
+   *  or looked at, and a place being picked on the drawing. */
+  const cardsUp = $derived(
+    !presenting &&
+      !filming &&
+      !(following && presentingPeer !== null) &&
+      !playingHere &&
+      scrubbed === null &&
+      previewing.trying === null &&
+      pick.picking === null &&
+      voiceState.status !== "asking" &&
+      voiceState.status !== "recording",
+  );
+  const scenesInSight = $derived(cardsUp ? sceneBoxes.filter((box) => box.visible) : []);
+  const sceneCards = $derived(
+    new Map(
+      cardsOf(scenesInSight, turned, scriptRows, (id) => voiceFor(sceneVoices, id) !== null).map(
+        (card) => [card.box.id, card],
+      ),
+    ),
+  );
+  const turnButtons = $derived(
+    new Set(
+      zenMode
+        ? []
+        : turners(scenesInSight, formFactor === "desktop" ? "mouse" : "touch").map((box) => box.id),
+    ),
+  );
+
+  /** Turns scene `id` over to what is said, or back to its drawing. */
+  function turnScene(id: string): void {
+    turned = turnOne(turned, id);
+    putDownWhatIsUnder();
+    refreshPathStops();
+  }
+
+  /** What is selected in a scene that is now turned is out of sight: Delete would take it. */
+  function putDownWhatIsUnder(): void {
+    if (!engine) return;
+    const selected = engine.getSelectedElements() as {
+      id: string;
+      frameId?: string | null;
+    }[];
+    const seen = selected.filter(
+      (element) => element.frameId == null || !isTurned(turned, element.frameId),
+    );
+    if (seen.length < selected.length) engine.select(seen.map((element) => element.id));
+    activeEmbed = null;
+  }
+
+  /** Alt+R and the palette: the scene meant (`filmKeys.ts`), the selected one first. */
+  function turnSceneNow(): void {
+    const id = sceneNow();
+    if (id === null) notify(FIND_WORDS.noScene);
+    else turnScene(id);
+  }
+
+  /** The card Escape would turn back, with the keys on `target`. */
+  function cardMeant(target: Element | null): string | null {
+    if (!cardsUp || tool !== "select" || dragging) return null;
+    const pressed = target?.closest?.<HTMLElement>("[data-turn]")?.dataset.turn;
+    if (pressed !== undefined && isTurned(turned, pressed)) return pressed;
+    const there = new Set(sceneBoxes.map((box) => box.id));
+    return cardToTurnBack(turned, engine?.getSelection() ?? [], (id) => there.has(id));
+  }
+
   /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */
   let filmFacts = $state<FilmFacts>({ rate: 30, paper: null });
   /** The scenes in the order they are played, as of the same reading. */
@@ -3778,7 +3874,7 @@
 
   /** The scenes the board tab and the timeline list: the frames, in path order. */
   function refreshPathStops(): void {
-    if (!(showPath || bandOpen) || !engine) return;
+    if (!(showPath || bandOpen || turned.own.size > 0) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesFromScene(elements).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
@@ -4241,11 +4337,14 @@
       remoteDesk?.close();
       return true;
     }
+    const card = cardMeant(target);
     const step = escapeStep({
       overlay: chromeRoot !== undefined && overlayOpen(chromeRoot),
       show: speaking || pick.picking !== null || playing,
       message: imageNotice !== null,
-      home: target?.matches?.(BOARD) !== true,
+      // A card's own button is as good as the board: the card is what the key is about.
+      home: target?.matches?.(BOARD) !== true && target?.closest?.("[data-turn]") == null,
+      card: card !== null,
       selection:
         selectedCount > 0 ||
         tool !== "select" ||
@@ -4261,6 +4360,10 @@
     if (step === "message") clearNotice();
     else if (step === "home") giveKeysBack(rootOf(chromeRoot));
     else if (step === "panel") showPath = false;
+    else if (step === "card") {
+      if (card !== null) turnScene(card);
+      giveKeysBack(rootOf(chromeRoot));
+    }
     // What is said over a scene is kept: only Cancel throws a take away.
     else if (voiceState.status === "recording") voiceHost?.onStop();
     else if (speaking) voiceHost?.onCancel();
@@ -5031,6 +5134,9 @@
       case "sceneNext":
         stepScene(1);
         break;
+      case "turnScene":
+        turnSceneNow();
+        break;
       default: {
         // A `switch` over a string union with no `default` is NOT an exhaustiveness check:
         // add a member to `AppShortcut` and this still compiles, silently dropping the
@@ -5067,6 +5173,7 @@
       {
         scenes: hasScenes(),
         sceneNow: sceneNow(),
+        sceneTurned: isTurned(turned, sceneNow() ?? ""),
         canRecord: voiceHost?.canRecord ?? false,
         can: panelVisible && formFactor === "desktop" ? shapeActions : null,
         animate: enter !== null,
@@ -5080,6 +5187,7 @@
         playScene: playOrStop,
         playVideo: playFilm,
         step: stepScene,
+        turnScene: turnSceneNow,
         goTo: (place) => void goToPlace(place),
       },
       {
@@ -5612,6 +5720,16 @@
     {/if}
   {/each}
 
+  {#if scenesInSight.length > 0}
+    <SceneBacks
+      scenes={scenesInSight}
+      buttons={turnButtons}
+      cards={sceneCards}
+      quiet={dragging || isDrawingTool(tool)}
+      onTurn={turnScene}
+    />
+  {/if}
+
   {#if imageNotice}
     <p class="image-notice" role="status">
       {imageNotice.text}
@@ -6078,6 +6196,8 @@
       onTracePicture={tracePicture}
       onUntrace={untrace}
       onDoneTracing={doneAdjusting}
+      onTurnScene={turnScene}
+      sceneTurned={(id) => isTurned(turned, id)}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };
