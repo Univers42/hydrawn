@@ -1,5 +1,6 @@
 import type { SelectionItem } from "@osionos/draw-engine/types";
 import { SlugDbError } from "../idb/slugDb.ts";
+import { choose, NO_CHOICE, pressed, stillThere, type Choice } from "./choice.ts";
 import type { LibraryEntry, LibraryStore } from "./libraryStore.ts";
 import { LIBRARY_WORDS } from "./words.ts";
 
@@ -23,10 +24,17 @@ export interface LibraryState {
   status: "loading" | "ready" | "failed";
   /** The newest first. */
   items: readonly LibraryTile[];
+  /** The ids of the chosen ones, in the library's order. */
+  chosen: readonly string[];
   reason: string | null;
 }
 
-export const LIBRARY_UNREAD: LibraryState = { status: "loading", items: [], reason: null };
+export const LIBRARY_UNREAD: LibraryState = {
+  status: "loading",
+  items: [],
+  chosen: [],
+  reason: null,
+};
 
 export interface LibraryDeps {
   store: LibraryStore;
@@ -36,8 +44,8 @@ export interface LibraryDeps {
   selected: () => string;
   /** Lets go of the selection. */
   letGo: () => void;
-  /** Puts an item on the board; false, and nothing done, when it cannot be read. */
-  place: (item: string) => boolean;
+  /** Puts items on the board; false, and nothing done, when one cannot be read. */
+  place: (items: readonly string[]) => boolean;
   /** An item's picture (`DrawEngine.itemThumbnail`): `null` is "not yet, ask again". */
   picture: (item: string) => Promise<Blob | null> | null | "unreadable";
   /** Whether a show runs, a film is made or the board recorded: nothing is pictured then. */
@@ -63,6 +71,7 @@ export class LibrarySession {
   private readonly unreadable = new Set<string>();
   /** Asked for in vain: not asked for again at every look. */
   private readonly pictureless = new Set<string>();
+  private choice = NO_CHOICE;
   private shown = false;
   private picturing = false;
   private asked = false;
@@ -114,6 +123,7 @@ export class LibrarySession {
         items: entries.map((entry) => this.tile(entry)),
         reason: null,
       });
+      this.setChoice(stillThere(this.choice, this.ids()));
     } catch (error) {
       this.set({ status: "failed", reason: this.whyUnread(error) });
       return;
@@ -164,27 +174,73 @@ export class LibrarySession {
     return true;
   }
 
-  /** Puts an item on the board. False, with the reason said and nothing changed, when not. */
+  /** Chooses an item, or lets it go; `range` as Shift does (`choice.ts`). */
+  choose(id: string, range = false): void {
+    this.setChoice(choose(this.choice, id, { range, items: this.ids() }));
+  }
+
+  letChoiceGo(): void {
+    this.setChoice(NO_CHOICE);
+  }
+
+  /**
+   * Puts an item on the board, and every chosen one with it when it is one of those. False,
+   * with the reason said and nothing changed, when it was not.
+   */
   async insert(id: string): Promise<boolean> {
-    let item: string | null;
+    const ids = pressed(this.choice, id);
+    let items: (string | null)[];
     try {
-      item = await this.deps.store.item(id);
+      items = await Promise.all(ids.map((each) => this.deps.store.item(each)));
     } catch (error) {
       if (!this.ended) this.deps.say(this.whyUnread(error));
       return false;
     }
     if (this.ended) return false;
-    if (item !== null && this.deps.place(item)) return true;
+    const found = items.filter((item) => item !== null);
+    if (found.length === ids.length && this.deps.place(found)) return true;
     await this.refresh();
     if (this.ended) return false;
-    if (!this.state.items.some((each) => each.id === id)) {
+    if (!ids.every((each) => this.ids().includes(each))) {
       this.deps.say(LIBRARY_WORDS.gone);
       return false;
     }
-    this.unreadable.add(id);
+    ids.forEach((each, at) => {
+      if (ids.length === 1 || this.isUnreadable(items[at] ?? null)) this.unreadable.add(each);
+    });
     this.retile();
-    this.deps.say(LIBRARY_WORDS.cannotInsert);
+    this.deps.say(ids.length === 1 ? LIBRARY_WORDS.cannotInsert : LIBRARY_WORDS.cannotInsertAll);
     return false;
+  }
+
+  /**
+   * Takes items out of the library, or all there are. Named when she is asked and not when
+   * she answers: a choice another tab emptied meanwhile must not come to mean all of them.
+   */
+  async remove(which: readonly string[] | "all"): Promise<void> {
+    try {
+      if (which === "all") await this.deps.store.empty();
+      else await this.deps.store.remove(which);
+    } catch {
+      if (!this.ended) this.deps.say(LIBRARY_WORDS.notRemoved);
+      return;
+    }
+    await this.refresh();
+  }
+
+  private ids(): string[] {
+    return this.state.items.map(({ id }) => id);
+  }
+
+  private setChoice(choice: Choice): void {
+    this.choice = choice;
+    this.set({ chosen: choice.ids });
+  }
+
+  /** Whether the engine can read nothing in it. Not to be asked while a show runs. */
+  private isUnreadable(item: string | null): boolean {
+    if (item === null) return true;
+    return !this.deps.busy() && this.deps.picture(item) === "unreadable";
   }
 
   /** The show, the film or the recording is over: the pictures that waited for it. */

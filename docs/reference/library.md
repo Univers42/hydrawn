@@ -14,6 +14,13 @@ character with its joints, a tree, a logo. Ported from Excalidraw's library at t
   it. It lands in the middle of the board, selected, as one step of undo, and the keys are the
   board's: Delete takes it away again. On a phone the panel, which lies over the drawing,
   shuts.
+- **Take several.** The box on a tile chooses it: there under the pointer, always there by a
+  finger. Shift with a press on a tile or a box takes everything from the last one chosen to
+  this one. A press on a chosen tile puts all of them in, side by side in one step of undo; a
+  press on another puts that one in. They stay chosen until Escape, which lets go of them before
+  it does anything else, or "Let go".
+- **Throw it away.** "Remove" takes the chosen ones, "Reset library" everything. Both ask first.
+  What is in a drawing already stays there.
 - **Find it again.** It is there after a reload and in every other drawing opened in this
   browser. A tab looked at again has what another tab added. "Go to Library" is in Find a
   command.
@@ -38,6 +45,11 @@ What follows from its being a paste, and may surprise:
   that has it, as a second arm pasted beside the first does;
 - a tracing picture is left out. Alone, there is nothing to keep, and that is said.
 
+Several are laid on a grid, as many to a row as there are rows or one more, 50 apart, each in the
+middle of its cell (`on_a_grid`, from `data/library.ts@1118751f:405-495`), and the whole is
+centred. Each is copied by itself first, so a joint never reaches from one into another. When one
+cannot be read none goes in: half of what was asked for is not it.
+
 ## Its picture
 
 A PNG on light paper, at most 480 px, made by the engine from a board that holds the item and
@@ -55,7 +67,8 @@ This browser's IndexedDB, in a database of its own, `hydrawn-library` (`idb/slug
 not the drawings'), one row an item:
 `{ slug: "library", id, created, status: "unpublished", item: Blob, picture: Blob | null }`.
 The item is a Blob, so a list of the library reads handles and not megabytes. One row an item,
-so two tabs adding at once keep both.
+so two tabs adding at once keep both, and a removal names the rows it takes: what another tab added
+meanwhile stays. "Reset library" is the one that takes everything there is.
 
 **Nothing leaves the browser.** Not to the server, not to the online copy, not to the people in
 the room: they get the elements that are inserted, as they get anything drawn
@@ -74,6 +87,7 @@ a tile that says so and inserts nothing; the others are not touched by it.
 | what an item takes, where it lands, the board of its picture | `engine/…/src/engine/library.rs`  |
 | the rows                                                     | `library/libraryStore.ts`         |
 | every decision between a press and the kept row              | `library/session.ts`              |
+| which items are chosen, and what a press on one puts in      | `library/choice.ts`               |
 | the browser and the engine, named once                       | `library/boardLibrary.ts`         |
 | every sentence                                               | `library/words.ts`                |
 | the tiles                                                    | `draw-chrome/PanelLibrary.svelte` |
@@ -115,13 +129,15 @@ plus what it was written in stays selected, to be taken with it.
 - **The tile with a plus shows a plus.** The oracle's shows the selection, live, which is a
   picture painted again at each change of it.
 - **Tiles are buttons**, reached and pressed by the keyboard. The oracle's are not.
+- **"Remove" and "Reset library" are under the tiles.** The oracle has them in a menu behind three
+  dots. There is a "Let go" beside them, for a finger, which has no Escape.
 - **No shortcut.** The oracle took its own away (`CHANGELOG.md@1118751f:1747`).
 - **No libraries from the web.** Nothing here goes out to fetch one.
 
 ## Limits
 
-- Nothing removes an item yet, chooses several, reads or writes a file, or names one, and a tile
-  cannot be dragged onto the board.
+- An item cannot be named or searched for yet, nor saved to a file or read from one, and a tile
+  cannot be dragged onto the board. An item removed is gone: there is no undo for the library.
 - The picture is made in one go: an item of thousands of strokes stops the page while it is.
 - A library is not counted in the size of a drawing, and the server's limits on one save are
   what stops a very large insert there, as they stop a very large paste.

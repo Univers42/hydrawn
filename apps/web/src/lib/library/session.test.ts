@@ -20,7 +20,7 @@ function library(over: Partial<LibraryDeps> = {}, idb = new FakeIDBFactory()) {
     take: () => selection.now,
     selected: () => JSON.stringify(selection.now),
     letGo: () => (selection.now = null),
-    place: (item) => (item === "junk" ? false : (placed.push(item), true)),
+    place: (items) => (items.includes("junk") ? false : (placed.push(...items), true)),
     picture: (item) => (item === "junk" ? "unreadable" : Promise.resolve(png(item))),
     busy: () => false,
     pause: () => Promise.resolve(),
@@ -241,6 +241,73 @@ describe("inserting", () => {
     expect(await session.insert("item-1")).toBe(false);
     expect(said.at(-1)).toBe(LIBRARY_WORDS_EN.gone);
     expect(ids()).toEqual([]);
+  });
+});
+
+describe("several at once", () => {
+  /** Three items kept and listed, the newest first: `item-3`, `item-2`, `item-1`. */
+  async function three(names = ["one", "two", "three"]) {
+    const kept = library();
+    await kept.session.setShown(true);
+    for (const item of names) {
+      kept.selection.now = { item };
+      await kept.session.add();
+    }
+    kept.said.length = 0;
+    return kept;
+  }
+
+  it("puts in all the chosen ones, in the library's order, and another by itself", async () => {
+    const { session, placed } = await three();
+    session.choose("item-1");
+    session.choose("item-3");
+    expect(session.current.chosen).toEqual(["item-3", "item-1"]);
+    await session.insert("item-1");
+    expect(placed.splice(0)).toEqual(["three", "one"]);
+    await session.insert("item-2");
+    expect(placed).toEqual(["two"]);
+    expect(session.current.chosen, "they stay chosen").toEqual(["item-3", "item-1"]);
+    session.letChoiceGo();
+    expect(session.current.chosen).toEqual([]);
+  });
+
+  it("puts in none of them when one cannot be read, and marks that one", async () => {
+    const { session, placed, said } = await three(["one", "junk", "three"]);
+    session.choose("item-3");
+    session.choose("item-1", true);
+    expect(session.current.chosen).toEqual(["item-3", "item-2", "item-1"]);
+    expect(await session.insert("item-3")).toBe(false);
+    expect(placed).toEqual([]);
+    expect(said).toEqual([LIBRARY_WORDS_EN.cannotInsertAll]);
+    expect(session.current.items.map((item) => item.unreadable)).toEqual([false, true, false]);
+  });
+
+  it("removes what was named, and leaves what another tab added", async () => {
+    const mine = await three();
+    const theirs = library({ newId: () => "theirs", now: () => 9_000 }, mine.idb);
+    await theirs.session.add();
+    mine.session.choose("item-3");
+    mine.session.choose("item-2");
+    await mine.session.remove(["item-3", "item-2"]);
+    expect(mine.ids()).toEqual(["theirs", "item-1"]);
+    expect(mine.session.current.chosen).toEqual([]);
+    expect((await mine.deps.store.list()).map((item) => item.id)).toEqual(["theirs", "item-1"]);
+
+    // The other tab, with the old list still in front of it, brings none of them back.
+    theirs.selection.now = { item: "more" };
+    await theirs.session.add();
+    await mine.session.lookedAt();
+    expect(mine.ids()).toHaveLength(2);
+    await mine.session.remove("all");
+    expect(mine.ids()).toEqual([]);
+  });
+
+  it("says that it could not remove, and keeps what is there", async () => {
+    const { session, said, ids, deps } = await three();
+    deps.store.remove = () => Promise.reject(new SlugDbError("failed", "no"));
+    await session.remove(["item-1"]);
+    expect(said).toEqual([LIBRARY_WORDS_EN.notRemoved]);
+    expect(ids()).toHaveLength(3);
   });
 });
 

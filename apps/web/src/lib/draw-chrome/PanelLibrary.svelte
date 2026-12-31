@@ -22,6 +22,7 @@
 
   const words = LIBRARY_WORDS;
   const items = $derived(library.state.items);
+  const chosen = $derived(library.state.chosen);
 
   const onShown = $derived(library.onShown);
   $effect(() => {
@@ -78,7 +79,8 @@
       {@const name = item.unreadable
         ? words.insertUnreadable(at + 1, items.length)
         : words.insert(at + 1, items.length)}
-      <li>
+      {@const isChosen = chosen.includes(item.id)}
+      <li class:chosen={isChosen}>
         <button
           type="button"
           class="tile"
@@ -86,7 +88,8 @@
           aria-label={name}
           title={name}
           onmousedown={(event) => event.preventDefault()}
-          onclick={() => library.onInsert(item.id)}
+          onclick={(event) =>
+            event.shiftKey ? library.onChoose(item.id, true) : library.onInsert(item.id)}
         >
           {#if item.unreadable}
             <span>{words.unreadable}</span>
@@ -94,9 +97,28 @@
             <img use:pictureOf={item.picture} alt="" decoding="async" draggable="false" />
           {/if}
         </button>
+        <!-- `LibraryUnit.tsx@1118751f:81-88`: under the pointer, and always by a finger. -->
+        <input
+          type="checkbox"
+          aria-label={words.choose(at + 1, items.length)}
+          checked={isChosen}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={(event) => library.onChoose(item.id, event.shiftKey)}
+        />
       </li>
     {/each}
   </ul>
+  {#if chosen.length > 0}
+    <div class="foot">
+      <span role="status">{words.chosen(chosen.length)}</span>
+      <button type="button" onclick={library.onRemove}>{words.remove}</button>
+      <button type="button" onclick={library.onLetGo}>{words.letGo}</button>
+    </div>
+  {:else if items.length > 0}
+    <div class="foot">
+      <button type="button" class="quiet" onclick={library.onRemove}>{words.reset}</button>
+    </div>
+  {/if}
   {#if library.state.status === "loading"}
     <p class="unseen" role="status">{words.reading}</p>
   {/if}
@@ -164,11 +186,94 @@
     background: #fff;
   }
 
+  li {
+    position: relative;
+  }
+
+  li.chosen .tile {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  input {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--fill);
+    cursor: pointer;
+    opacity: 0;
+  }
+
+  li:is(:hover, :focus-within, .chosen) input {
+    opacity: 1;
+  }
+
+  input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  :global(.draw-chrome:is(.phone, .tablet)) input {
+    width: 24px;
+    height: 24px;
+    opacity: 1;
+  }
+
+  @media (any-pointer: coarse) {
+    input {
+      width: 24px;
+      height: 24px;
+      opacity: 1;
+    }
+  }
+
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .foot span {
+    flex: 1 0 auto;
+  }
+
+  .foot button {
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    color: var(--fg-strong);
+    font-size: 12px;
+  }
+
+  .foot button.quiet {
+    padding: 0 4px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .foot button:hover {
+    background: var(--bg-hover);
+    color: var(--fg-strong);
+  }
+
+  :global(.draw-chrome:is(.phone, .tablet)) .foot button {
+    min-height: 44px;
+  }
+
   .tile:not(.waiting):hover {
     border-color: var(--accent);
   }
 
   .tile:focus-visible,
+  .foot button:focus-visible,
   .retry:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

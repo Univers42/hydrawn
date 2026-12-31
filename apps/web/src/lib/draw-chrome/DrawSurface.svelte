@@ -265,6 +265,7 @@
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
   import { browserLibrarySession, type LibraryHost } from "../library/boardLibrary.ts";
+  import { LIBRARY_WORDS } from "../library/words.ts";
   import type { LibraryStore } from "../library/libraryStore.ts";
   import type { LibrarySession, LibraryState } from "../library/session.ts";
   import {
@@ -344,6 +345,7 @@
   import { loadTextFaces, watchFonts } from "./fonts.ts";
   import "./fonts.css";
   import DrawModals from "./DrawModals.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
   import PeerCursors from "./PeerCursors.svelte";
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
@@ -1291,10 +1293,26 @@
       canAdd: selectedCount > 0,
       onAdd: () => void addToLibrary({ letGo: true }),
       onInsert: (id) => void insertFromLibrary(id),
+      onChoose: (id, range) => librarySession?.choose(id, range),
+      onLetGo: () => librarySession?.letChoiceGo(),
+      onRemove: () => {
+        const chosen = libraryState?.chosen ?? [];
+        leavingLibrary = chosen.length > 0 ? chosen : "all";
+      },
       onShown: showLibrary,
       onRetry: () => void librarySession?.refresh(),
     },
   );
+
+  /** What is to leave the library, while she is asked whether it is. */
+  let leavingLibrary = $state.raw<readonly string[] | "all" | null>(null);
+
+  /** Escape lets go of the chosen items from anywhere in the panel, and with the pointer over
+   *  it from the board too (`LibraryMenu.tsx@1118751f:274-317`). */
+  const libraryHears = (target: Element | null): boolean =>
+    (libraryState?.chosen.length ?? 0) > 0 &&
+    (target?.closest(".draw-panel") != null ||
+      chromeRoot?.querySelector(".draw-panel:hover #panel-section-library") != null);
 
   async function addToLibrary(how: { letGo?: boolean } = {}): Promise<void> {
     // A label begun and not ended is in it all the same.
@@ -4292,6 +4310,7 @@
       overlay: chromeRoot !== undefined && overlayOpen(chromeRoot),
       show: speaking || pick.picking !== null || playing,
       message: imageNotice !== null,
+      choice: libraryHears(target),
       home: target?.matches?.(BOARD) !== true,
       selection:
         selectedCount > 0 ||
@@ -4306,6 +4325,7 @@
     event.stopPropagation();
     if (step !== "home") choicePreview?.stop();
     if (step === "message") clearNotice();
+    else if (step === "choice") librarySession?.letChoiceGo();
     else if (step === "home") giveKeysBack(rootOf(chromeRoot));
     else if (step === "panel") showPath = false;
     // What is said over a scene is kept: only Cancel throws a take away.
@@ -5696,6 +5716,22 @@
         >
       {/if}
     </p>
+  {/if}
+
+  {#if leavingLibrary !== null}
+    {@const which = leavingLibrary}
+    <!-- `LibraryMenuHeaderContent.tsx@1118751f:62-99`. -->
+    <ConfirmDialog
+      title={which === "all" ? LIBRARY_WORDS.resetTitle : LIBRARY_WORDS.removeTitle}
+      message={which === "all" ? LIBRARY_WORDS.resetAsk : LIBRARY_WORDS.removeAsk(which.length)}
+      onCancel={() => (leavingLibrary = null)}
+      onConfirm={() => {
+        leavingLibrary = null;
+        void librarySession?.remove(which);
+        // The button that asked goes with what it was about.
+        void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
+      }}
+    />
   {/if}
 
   {#if editingEmbed}

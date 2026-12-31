@@ -22,7 +22,7 @@ export interface LibraryEntry {
 }
 
 export interface LibraryItem extends LibraryEntry {
-  /** What the engine gave for it (`selectionItem`), and takes back (`insertItem`). */
+  /** What the engine gave for it (`selectionItem`), and takes back (`insertItems`). */
   item: string;
 }
 
@@ -43,6 +43,10 @@ export interface LibraryStore {
   /** What one is made of, or null when it is not there any more or holds nothing. */
   item(id: string): Promise<string | null>;
   add(item: LibraryItem): Promise<void>;
+  /** Takes items away, all of them or none. Those another tab added meanwhile stay. */
+  remove(ids: readonly string[]): Promise<void>;
+  /** Everything there is, what another tab added with it. */
+  empty(): Promise<void>;
 }
 
 /** The newest first (`actionAddToLibrary.ts@1118751f:32-44` puts a new one in front). */
@@ -64,6 +68,8 @@ export function idbLibraryStore(idb: IDBFactory | undefined): LibraryStore {
       const row = await db.get(LIBRARY, id);
       return row?.item instanceof Blob ? row.item.text() : null;
     },
+    remove: (ids) => db.removeMany(LIBRARY, ids),
+    empty: () => db.removeAll(LIBRARY),
     add: ({ id, created, item, picture }) =>
       db.put([
         {

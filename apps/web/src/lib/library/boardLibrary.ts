@@ -16,6 +16,10 @@ export interface LibraryHost {
   canAdd: boolean;
   onAdd: () => void;
   onInsert: (id: string) => void;
+  onChoose: (id: string, range: boolean) => void;
+  onLetGo: () => void;
+  /** The chosen items, or all of them with none chosen, are to go: asked first. */
+  onRemove: () => void;
   /** The section is on screen and unfolded, or not any more. */
   onShown: (shown: boolean) => void;
   /** Reads the library again, after it could not be. */
@@ -50,10 +54,10 @@ export function browserLibrarySession(options: {
     take: () => engine()?.selectionItem() ?? null,
     selected: () => engine()?.getSelection().join() ?? "",
     letGo: () => options.run((board) => board.clearSelection()),
-    place: (item) => {
+    place: (items) => {
       let placed = false;
       options.run((board) => {
-        placed = board.insertItem(item, options.centre(board));
+        placed = board.insertItems(items, options.centre(board));
       });
       return placed;
     },

@@ -44,7 +44,7 @@ const read = (path: URL) => readFileSync(path, "utf8");
  * those lines ever becomes an element.
  */
 const PASTE_SITES = SOURCES.filter((path) =>
-  /\.paste(Json|Text)\(|\.insert(Json|Item)\(|paste_mermaid\(/.test(read(path)),
+  /\.paste(Json|Text)\(|\.insert(Json|Items)\(|paste_mermaid\(/.test(read(path)),
 );
 
 describe("law 3: a pasted text is built by the engine", () => {

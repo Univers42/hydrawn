@@ -55,6 +55,29 @@ describe("idbLibraryStore", () => {
     expect(await store.item("broken")).toBeNull();
   });
 
+  it("removes some, all of them or none, and empties", async () => {
+    const store = idbLibraryStore(new FakeIDBFactory());
+    for (const id of ["a", "b", "c", "d"]) await store.add(thing(id));
+    await store.remove(["a", "c", "never there"]);
+    const ids = async (): Promise<string[]> => (await store.list()).map((entry) => entry.id);
+    expect(await ids()).toEqual(["b", "d"]);
+
+    const { delete: remove } = FakeIDBObjectStore.prototype;
+    let removed = 0;
+    vi.spyOn(FakeIDBObjectStore.prototype, "delete").mockImplementation(function (
+      this: IDBObjectStore,
+      key,
+    ) {
+      if (++removed === 2) throw new Error("the disk is gone");
+      return remove.call(this, key);
+    } as typeof remove);
+    await expect(store.remove(["b", "d"])).rejects.toMatchObject({ reason: "failed" });
+    expect(await ids(), "half of what was asked for is not it").toEqual(["b", "d"]);
+    vi.restoreAllMocks();
+    await store.empty();
+    expect(await ids()).toEqual([]);
+  });
+
   it("says the browser is full, or has no database", async () => {
     const store = idbLibraryStore(new FakeIDBFactory());
     vi.spyOn(FakeIDBObjectStore.prototype, "put").mockImplementation(() => {
