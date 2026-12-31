@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { invitation, rectangleElement, relay, type SceneElement } from "../board.ts";
+import { SCENE_ID, sceneFrame, trace, tracing } from "../traceCard.ts";
 import { drawingReady, openApp, saveLine, shareLive } from "./drawing.ts";
 
 /**
@@ -56,4 +57,20 @@ test("a drawing opened again away from what is on it offers the way back", async
   } finally {
     await context.close();
   }
+});
+
+test("the tracing picture of a drawing opened again is hidden by its key", async ({ page }) => {
+  await openApp(page);
+  await putAndSave(page, sceneFrame(SCENE_ID));
+  await trace(page);
+  await expect(saveLine(page)).toHaveText("Unsaved changes");
+  await expect(saveLine(page)).toHaveText("Saved");
+
+  await page.reload();
+  await drawingReady(page);
+  expect(await tracing(page)).toMatchObject({ count: 1, shown: true });
+  await page.keyboard.press("Alt+t");
+  await expect
+    .poll(async () => (await tracing(page)).shown, "Alt+T did nothing on a drawing just opened")
+    .toBe(false);
 });

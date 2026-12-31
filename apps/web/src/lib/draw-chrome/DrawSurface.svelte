@@ -2383,9 +2383,19 @@
   const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
 
   /** What is read of the board as the window shows it, when the camera moves and when the
-   *  board comes in: whether anything on it is in sight, and where its pages go. */
+   *  board comes in: whether anything on it is in sight, what the panel and the keys go by
+   *  (whether there is a tracing picture to hide), and where its pages go. */
   function readView(): void {
     contentVisible = engine?.contentInView() ?? true;
+    // What a width counts goes by the scene in view until something has been made
+    // (`selectionStyle().widthUnit`), and a pan is no scene change.
+    styleRevision = engine?.styleRevision() ?? 0;
+    if (
+      (summary.tracing.count > 0 || shapeActions.nextPiece) &&
+      engine?.tracingFacts().scene !== summary.tracing.scene
+    ) {
+      tracingLooks += 1;
+    }
     // An `<iframe>` is a real element over the canvas; it has to keep up with the
     // rectangle drawn under it or it slides away as soon as anyone pans.
     refreshEmbedFrames();
@@ -4756,15 +4766,6 @@
       pending = null;
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
-      // What a width counts goes by the scene in view until something has been made
-      // (`selectionStyle().widthUnit`), and a pan is no scene change.
-      styleRevision = engine?.styleRevision() ?? 0;
-      if (
-        (summary.tracing.count > 0 || shapeActions.nextPiece) &&
-        engine?.tracingFacts().scene !== summary.tracing.scene
-      ) {
-        tracingLooks += 1;
-      }
       readView();
     });
   }

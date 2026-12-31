@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { boardServer, invitation, openBoard, rectangleElement, relay } from "./board.ts";
+import {
+  boardServer,
+  invitation,
+  openBoard,
+  rectangleElement,
+  relay,
+  type SceneElement,
+} from "./board.ts";
+import { SCENE_ID, sceneFrame, tracing } from "./traceCard.ts";
 
 /**
  * What the page says of a board that has just opened, with nobody touching it.
@@ -14,6 +22,21 @@ import { boardServer, invitation, openBoard, rectangleElement, relay } from "./b
 const FAR = rectangleElement("far", 9000, 300);
 
 const back = (page: Page) => page.getByRole("button", { name: "Scroll back to content" });
+
+const TRACED = [
+  sceneFrame(),
+  {
+    ...sceneFrame("card"),
+    type: "image",
+    name: undefined,
+    frameId: SCENE_ID,
+    dataUrl:
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    underlay: true,
+    locked: true,
+    opacity: 30,
+  },
+] as unknown as SceneElement[];
 
 test("a board opened away from what is on it offers the way back, untouched", async ({ page }) => {
   await openBoard(page, "e2e", { scene: [FAR] });
@@ -55,4 +78,25 @@ test("and so does the shared link, to whoever opens it", async ({ page, browser 
 test("a board opened on what is on it offers no way back", async ({ page }) => {
   await openBoard(page, "e2e", { scene: [rectangleElement("near", 600, 300)] });
   await expect(back(page)).toHaveCount(0);
+});
+
+test("the tracing picture of a board just opened is hidden by its key", async ({ page }) => {
+  await openBoard(page, "e2e", { scene: TRACED });
+  expect((await tracing(page)).shown).toBe(true);
+  await page.keyboard.press("Alt+t");
+  await expect
+    .poll(async () => (await tracing(page)).shown, "Alt+T did nothing on a board just opened")
+    .toBe(false);
+});
+
+test("and by the palette", async ({ page }) => {
+  await openBoard(page, "e2e", { scene: TRACED });
+  await page.keyboard.press("Control+/");
+  await page.getByRole("combobox", { name: "Command palette" }).fill("tracing pictures");
+  await expect(
+    page.getByRole("option", { name: /^Show or hide the tracing pictures/ }),
+    "the palette does not know of the picture",
+  ).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await tracing(page)).shown).toBe(false);
 });
