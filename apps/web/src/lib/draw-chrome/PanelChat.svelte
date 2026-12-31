@@ -3,7 +3,7 @@
   import { draftFacts, type ChatMessage } from "../chat/chat.ts";
   import type { PersonRow } from "../chat/privateTalks.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
-  import { ROOM, type ChatState } from "../chat/session.ts";
+  import type { ChatState } from "../chat/session.ts";
   import type { NoticeSwitch } from "../chat/away.ts";
   import { SMALL_ROOM } from "../realtime/roomPacing.ts";
   import { rollDownTo } from "./keepInView.ts";
@@ -80,6 +80,18 @@
     return () => onReading(false);
   });
 
+  /** The box is in sight, or has just been brought there: what grows above it rolls with it. */
+  let following = false;
+  /**
+   * She came to the box, or wrote in it: it is rolled into sight, and kept there from then
+   * on. Not left to the browser's own `focus()`: WebKit's rolls only as far as the caret,
+   * and leaves the box half under the panel's edge, where nothing counts as read.
+   */
+  function follow(): void {
+    following = true;
+    if (foot) rollDownTo(foot);
+  }
+
   /**
    * The box is what is looked for: the newest message is right above it. A tab left for
    * another one shows nothing to anybody, though everything in it is still "on screen".
@@ -92,17 +104,17 @@
     };
     const observer = new IntersectionObserver(
       (entries) => {
-        within = entries.at(-1)?.isIntersecting ?? false;
+        following = within = entries.at(-1)?.isIntersecting ?? false;
         look();
       },
       { threshold: 0.5 },
     );
     observer.observe(composer);
     // What is said grows the list above the box, and would push the box out of the panel in
-    // the middle of a conversation. A resize is told before what is on screen is: `within`
+    // the middle of a conversation. A resize is told before what is on screen is: `following`
     // is still how it was, so a box she has rolled away from is left where it is.
     const growth = new ResizeObserver(() => {
-      if (within && foot) rollDownTo(foot);
+      if (following) follow();
     });
     for (let at = composer.parentElement, up = 0; at && up < 2; at = at.parentElement, up += 1)
       growth.observe(at);
@@ -123,11 +135,15 @@
     stuck = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
   }
 
-  let shown: string = ROOM;
+  let shown: string | null = null;
   $effect(() => {
     void messages.length;
-    // Another conversation is another list, and it opens on its newest message.
-    if (shown !== chat.open) stuck = true;
+    // Another conversation is another list, and it opens on its newest message, with its
+    // box in sight. Not the first one: the panel may have been opened for another section.
+    if (shown !== null && shown !== chat.open) {
+      stuck = true;
+      follow();
+    }
     shown = chat.open;
     if (!stuck) return;
     void tick().then(() => {
@@ -139,6 +155,7 @@
     if (closed || !facts.sendable || !onSay(draft, chat.open)) return;
     drafts[chat.open] = "";
     stuck = true;
+    follow();
     // From the Send button, which has nothing to send now and lets go of the keys: they
     // would be the board's, and her next word a row of tools.
     box?.focus();
@@ -266,6 +283,7 @@
         rows="2"
         aria-label="Write a message"
         placeholder="Write a message…"
+        onfocus={follow}
         onkeydown={onKeydown}
       ></textarea>
       <button type="submit" aria-label="Send message" disabled={closed || !facts.sendable}

@@ -240,3 +240,42 @@ test("as they talk the box stays in the panel, and what comes is read", async ({
   await expect(chatBox(page)).not.toBeInViewport();
   await bea.close();
 });
+
+for (const how of ["button", "word of the message"] as const) {
+  test(`opened by the ${how}, a conversation is on the screen, read, and stays there`, async ({
+    page,
+    browser,
+  }) => {
+    const live = relay();
+    await openBoard(page, "e2e", { live: live.join });
+    const { page: hers, close } = await colleagueOf(page, browser, live, { name: "Bea" });
+    await openChat(page);
+    await say(page, "To the room");
+    await chatSection(page).getByRole("button", { name: "Message Bea privately" }).click();
+    await say(page, "To Bea");
+    await expect(chatButton(hers)).toHaveAccessibleName("Chat, 2 unread messages");
+    await (how === "button" ? chatButton(hers) : chatPreview(hers)).click();
+
+    // Nothing here scrolls the panel for it, as `fill` and `press` on the box would.
+    await expect(chatBox(hers)).toBeFocused();
+    await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
+    await expect(chatButton(hers)).toHaveAccessibleName("Chat, 1 unread message");
+    await expect(chatLog(page).locator(".receipt").last()).toHaveText("Seen");
+    for (const words of ["An answer", "and one more, long enough to take two lines of the panel"]) {
+      await hers.keyboard.type(words);
+      await hers.keyboard.press("Enter");
+      await expect(chatLog(hers)).toContainText(words);
+      await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
+    }
+    await say(page, "And back");
+    await expect(chatLog(hers)).toContainText("And back");
+    await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
+
+    // The other conversation is another height, and the box is still where it was.
+    await chatSection(hers).getByRole("tab", { name: /^Everyone/ }).click();
+    await expect(chatLog(hers)).toContainText("To the room");
+    await expect(chatBox(hers)).toBeInViewport({ ratio: 1 });
+    await expect(chatButton(hers)).toHaveAccessibleName("Chat");
+    await close();
+  });
+}
