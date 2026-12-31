@@ -1353,6 +1353,8 @@
   async function addToLibrary(how: { letGo?: boolean } = {}): Promise<void> {
     // A label begun and not ended is in it all the same.
     textEditor?.end(true);
+    // So are the words on the back of a scene, which are kept as their field loses the keys.
+    if (writingOn !== null && chromeRoot) giveKeysBack(chromeRoot);
     const added = await librarySession?.add(how);
     // The tile with a plus goes with the selection, and the keys would go with it.
     if (added && how.letGo && chromeRoot) giveKeysBack(chromeRoot);

@@ -8,6 +8,7 @@ import {
   waitForCameraLanded,
   type SceneElement,
 } from "./board.ts";
+import { checkbox, openLibrary, plusTile, tiles } from "./library.ts";
 import {
   SAID,
   about,
@@ -362,5 +363,48 @@ test.describe("a colleague's hand", () => {
     await expect.poll(() => astray(page, "one")).toBeLessThan(1);
     await mouse.up();
     await close();
+  });
+});
+
+test.describe("beside the library", () => {
+  test("words still being typed on a card are in the scene it keeps", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await openLibrary(page);
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    const field = words(page, "Intro");
+    await expect(field).toBeFocused();
+    await field.fill("Half a tho");
+    // The tile leaves the keys where they are: nothing has told the field to keep its words.
+    await plusTile(page).click();
+    await expect(tiles(page)).toHaveCount(1);
+    await tiles(page).first().click();
+    const notes = async () =>
+      (await sceneElements(page))
+        .filter((element) => element.type === "frame" && element.id !== "two")
+        .map((element) => element.scene?.note);
+    await expect.poll(notes).toEqual(["Half a tho", "Half a tho"]);
+  });
+
+  test("Escape lets go of what is chosen in it, then turns the scene back", async ({ page }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await openLibrary(page);
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await plusTile(page).click();
+    await expect(tiles(page)).toHaveCount(1);
+    // What was said of it is the first thing an Escape puts away.
+    await page.keyboard.press("Escape");
+    await expect(notice(page)).toHaveCount(0);
+    await turner(page, "Intro").click();
+    await expect(back(page, "Intro")).toBeVisible();
+    await checkbox(page, 1).check();
+    await focusBoard(opened);
+    // The pointer is over the panel, where the chosen one is.
+    await checkbox(page, 1).hover();
+    await page.keyboard.press("Escape");
+    await expect(checkbox(page, 1)).not.toBeChecked();
+    await expect(back(page, "Intro"), "one thing a press").toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(back(page, "Intro")).toHaveCount(0);
   });
 });
