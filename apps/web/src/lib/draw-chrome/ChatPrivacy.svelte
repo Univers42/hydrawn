@@ -9,6 +9,9 @@
 {#if talk.alarm}
   <p class="alarm" role="alert">{CHAT_WORDS.keyAlarm[talk.alarm](talk.name)}</p>
 {/if}
+{#if talk.was !== null}
+  <p class="note">{CHAT_WORDS.renamed(talk.was, talk.name)}</p>
+{/if}
 {#if talk.renewed}
   <p class="note">{CHAT_WORDS.renewed(talk.name)}</p>
 {/if}

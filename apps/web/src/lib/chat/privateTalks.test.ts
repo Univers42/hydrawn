@@ -329,6 +329,17 @@ describe("a key that changes", () => {
   });
 });
 
+it("says what somebody was called when the conversation began, once they are called otherwise", async () => {
+  const { ann, bea } = await annAndBea();
+  ann.talks.start("user_bea");
+  expect(ann.talks.rows()[0]).toMatchObject({ name: "Bea", was: null });
+  // Bea herself, or anybody who sends a presence in her place.
+  ann.talks.setPeople([person(bea.me, "Mum")]);
+  expect(ann.talks.rows()[0]).toMatchObject({ name: "Mum", was: "Bea", alarm: null });
+  ann.talks.setPeople([person(bea.me, "Bea")]);
+  expect(ann.talks.rows()[0]!.was).toBeNull();
+});
+
 describe("someone leaving", () => {
   it("leaves the conversation to be read, and nothing to be sent", async () => {
     const { ann } = await annAndBea();

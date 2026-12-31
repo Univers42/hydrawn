@@ -69,6 +69,8 @@ export type Presence = "here" | "looking" | "link-down" | "left" | "cannot";
 export interface TalkRow {
   id: string;
   name: string;
+  /** What they were called when it began, where that is something else. */
+  was: string | null;
   color: string;
   messages: readonly ChatMessage[];
   unread: number;
@@ -102,6 +104,8 @@ export interface PrivateDeps {
 }
 
 interface Talk {
+  /** What the other was called when it began. */
+  name: string;
   messages: readonly ChatMessage[];
   unread: number;
   /** Its key, once it is worked out; "cannot" when what they announced is no key. */
@@ -214,7 +218,8 @@ export class PrivateTalks {
       if (presence === "left") gone.add(name);
       const { messages, unread, code } = talk;
       const alarm = this.alarms.get(id) ?? null;
-      return { id, name, color, messages, unread, presence, code, alarm, renewed };
+      const was = talk.name === name ? null : talk.name;
+      return { id, name, was, color, messages, unread, presence, code, alarm, renewed };
     });
   }
 
@@ -231,7 +236,8 @@ export class PrivateTalks {
   private talkWith(id: string): Talk {
     const known = this.talks.get(id);
     if (known) return known;
-    const talk: Talk = { messages: [], unread: 0, pair: null, code: null };
+    const { name } = this.known.get(id)!;
+    const talk: Talk = { name, messages: [], unread: 0, pair: null, code: null };
     this.talks.set(id, talk);
     void this.ready(id, talk);
     return talk;

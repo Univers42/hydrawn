@@ -53,6 +53,8 @@ export const CHAT_WORDS = wordsFor(
         `Somebody announced another key for ${name}. Compare the digits with ${name} before you write privately.`,
       none: disputed,
     },
+    renamed: (was: string, name: string): string =>
+      `${was} is now called ${name}. It is still the same page, with the same key.`,
     renewed: (name: string): string =>
       `The ${name} from before has left. This is a new conversation, with a new key.`,
     firstPrivate: (name: string): string => `Nothing said to ${name} yet.`,
@@ -144,6 +146,8 @@ export const CHAT_WORDS = wordsFor(
         `Quelqu’un a annoncé une autre clé pour ${name}. Comparez les chiffres avec ${name} avant d’écrire en privé.`,
       none: disputee,
     },
+    renamed: (was: string, name: string): string =>
+      `${was} s’appelle maintenant ${name}. C’est toujours la même page, avec la même clé.`,
     renewed: (name: string): string =>
       `Le ${name} d’avant est parti. C’est une nouvelle conversation, avec une nouvelle clé.`,
     firstPrivate: (name: string): string => `Rien n’a encore été dit à ${name}.`,

@@ -304,3 +304,19 @@ test("another key announced during a show is still said after it", async ({ page
     chatSection(page).getByText("another key for Cam", { exact: false }),
   ).toBeVisible();
 });
+
+test("somebody called otherwise in the middle of a conversation is said to be", async ({
+  page,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
+  const { publicKey } = (await makePageKeys())!;
+  await eve.announce(publicKey, { id: "user_ann", name: "Ann" });
+  await openChat(page);
+  await messagePrivately(page, "Ann").click();
+  await expect(chatSection(page).getByText("is now called", { exact: false })).toHaveCount(0);
+  await eve.announce(publicKey, { id: "user_ann", name: "Mum" });
+  await expect(talk(page, "Mum")).toBeVisible();
+  await expect(chatSection(page).getByText("Ann is now called Mum", { exact: false })).toBeVisible();
+});
