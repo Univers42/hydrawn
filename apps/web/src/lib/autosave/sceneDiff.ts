@@ -105,14 +105,15 @@ export class SceneDiffTracker<T extends StampedElement> {
     patch: ScenePatch<T>;
     at: number;
     full: boolean;
-    theirOrders: number;
+    doubts: number;
   } | null = null;
   /**
-   * How many times somebody else moved the stack, and how many of those an order of ours was
-   * written over: while they differ, `order` is not what the other side is known to hold.
+   * How many times the other side's stack may have changed unseen, and how many of those an
+   * order of ours was written over. While they differ, what it holds cannot be predicted from
+   * `order`, and a full comparison sends the order whatever it finds.
    */
-  private theirOrders = 0;
-  private answeredOrders = 0;
+  private doubts = 0;
+  private settledDoubts = 0;
 
   /** Adopt the server's truth: initial load, or a reload after a conflict. */
   reset(elements: readonly T[]): void {
@@ -120,7 +121,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     this.order = elements.filter((element) => !element.isDeleted).map((element) => element.id);
     this.touched = new Map();
     this.lastDiff = null;
-    this.answeredOrders = this.theirOrders;
+    this.settledDoubts = this.doubts;
   }
 
   /**
@@ -142,12 +143,18 @@ export class SceneDiffTracker<T extends StampedElement> {
   }
 
   /**
-   * Somebody else moved the stack, and writes that order themselves. Nothing to send for it;
-   * but the next full comparison says the order it finds, even the one this side last knew,
-   * which is no longer what the other side holds.
+   * Somebody else changed these ids, or moved the stack (`null`), and writes that themselves.
+   * Nothing to send for it. But an order they moved is no longer the one this side last knew,
+   * and an id new to this side may already have its place on the other: the merge would refuse
+   * the element as one it has, and leave it there. So the next full comparison says the order.
    */
-  noteTheirOrder(): void {
-    this.theirOrders += 1;
+  noteTheirs(ids: Iterable<string> | null): void {
+    if (ids === null || [...ids].some((id) => this.isNew(id))) this.doubts += 1;
+  }
+
+  /** Whether the other side is not known to show `id`: never sent, or sent as deleted. */
+  private isNew(id: string): boolean {
+    return this.known.get(id)?.isDeleted ?? true;
   }
 
   /**
@@ -171,7 +178,7 @@ export class SceneDiffTracker<T extends StampedElement> {
           patch,
           at: this.notes,
           full: this.touched === null,
-          theirOrders: this.theirOrders,
+          doubts: this.doubts,
         }
       : null;
     if (!patch) this.settle(this.notes, this.touched === null);
@@ -244,7 +251,7 @@ export class SceneDiffTracker<T extends StampedElement> {
 
     const predicted = predictOrder(this.order, changed);
     const actual = live.map((element) => element.id);
-    const reordered = this.theirOrders !== this.answeredOrders || !sameSequence(predicted, actual);
+    const reordered = this.doubts !== this.settledDoubts || !sameSequence(predicted, actual);
 
     if (changed.length === 0 && !reordered) return null;
 
@@ -263,7 +270,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     // A patch that did not come from a diff (a peer's, adopted) settles nothing.
     if (this.lastDiff?.patch === patch) {
       this.settle(this.lastDiff.at, this.lastDiff.full);
-      if (patch.order) this.answeredOrders = this.lastDiff.theirOrders;
+      if (patch.order) this.settledDoubts = this.lastDiff.doubts;
       this.lastDiff = null;
     }
   }

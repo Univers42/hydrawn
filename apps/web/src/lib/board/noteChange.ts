@@ -8,15 +8,21 @@ export interface Notes {
   noteEverything(): void;
 }
 
-/** The online copy's saver, which is also told what a peer did to the order. */
+/** The online copy's saver, which is also told what a peer did. */
 export interface CopyNotes extends Notes {
-  noteTheirOrder(): void;
+  /** A peer changed these, or moved the stack (`null`), and writes it themselves. */
+  noteTheirs(ids: Iterable<string> | null): void;
 }
 
-function tell(notes: Notes, change: Change | null): void {
-  // The stack moved: only comparing everything finds the order to save.
-  if (change === null || change.order) notes.noteEverything();
-  else notes.noteChanged([...change.updated.map((element) => element.id), ...change.removed]);
+/** The ids `change` names, or `null` when the stack moved: only comparing everything finds that. */
+function idsOf(change: Change | null): string[] | null {
+  if (change === null || change.order) return null;
+  return [...change.updated.map((element) => element.id), ...change.removed];
+}
+
+function tell(notes: Notes, ids: string[] | null): void {
+  if (ids === null) notes.noteEverything();
+  else notes.noteChanged(ids);
 }
 
 /**
@@ -25,9 +31,9 @@ function tell(notes: Notes, change: Change | null): void {
  *
  * `own` is this browser's store, or the server's board: it keeps everybody's changes.
  * `online` is the shared drawing's online copy, which each person writes their own changes
- * to, so a peer's (`remote`) is left to them. Elements say by their stamps which is newer; an
- * order has none, so the copy's saver must hear that a peer's has gone there: it would take a
- * command that restores the order it last wrote for nothing to write.
+ * to, so a peer's (`remote`) is left to them. Elements say by their stamps which is newer; a
+ * place in the stack has none, so the copy's saver must hear that a peer moved it, or drew
+ * something that may be there already: it would take a z-order command for nothing to write.
  */
 export function noteChange(
   change: Change | null,
@@ -35,10 +41,9 @@ export function noteChange(
   own: Notes,
   online: CopyNotes | null,
 ): void {
-  tell(own, change);
-  if (origin === "local") {
-    if (online) tell(online, change);
-  } else if (change === null || change.order) {
-    online?.noteTheirOrder();
-  }
+  const ids = idsOf(change);
+  tell(own, ids);
+  if (!online) return;
+  if (origin === "local") tell(online, ids);
+  else online.noteTheirs(ids);
 }

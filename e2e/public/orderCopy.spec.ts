@@ -83,6 +83,27 @@ async function stackInCopy(browser: Browser, link: string): Promise<string[]> {
   return found;
 }
 
+/** Someone opens `link` and is in the room with whoever `live` holds. */
+async function joins(browser: Browser, link: string, live: ReturnType<typeof relay>) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const theirs = await context.newPage();
+  await theirs.routeWebSocket(/\/ws$/, live.join);
+  await theirs.goto(link);
+  const theirBoard = await drawingReady(theirs);
+  await acceptInvite(theirs, "Newcomer");
+  return { context, theirs, theirBoard };
+}
+
+/** Draws a rectangle of 100 by 80 on the canvas, its corner at `x`, `y` of the open part. */
+async function draw({ page, box }: Board, x: number, y: number): Promise<void> {
+  await pickTool(page, "Rectangle");
+  const from = { x: box.x + OPEN_CANVAS.left + x, y: box.y + OPEN_CANVAS.top + y };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 100, from.y + 80, { steps: 4 });
+  await page.mouse.up();
+}
+
 test("a shape sent to the back is at the back for whoever opens the link later", async ({
   page,
   browser,
@@ -126,12 +147,7 @@ test("a shape drawn into a frame is under the frame's top for whoever opens it l
   ]);
   const link = await shareLive(page);
 
-  await pickTool(page, "Rectangle");
-  const from = { x: board.box.x + OPEN_CANVAS.left + 240, y: board.box.y + OPEN_CANVAS.top + 140 };
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 100, from.y + 80, { steps: 4 });
-  await page.mouse.up();
+  await draw(board, 240, 140);
   const [drawn] = await selection(page);
   expect(await stack(page)).toEqual([drawn, "frame", "beside"]);
   await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
@@ -155,13 +171,7 @@ test("a shape one person sends to the back and another brings back to the front"
   const { board } = await openApp(page);
   await load(page, OVERLAPPING);
   const link = await shareLive(page);
-
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const theirs = await context.newPage();
-  await theirs.routeWebSocket(/\/ws$/, live.join);
-  await theirs.goto(link);
-  const theirBoard = await drawingReady(theirs);
-  await acceptInvite(theirs, "Newcomer");
+  const { context, theirs, theirBoard } = await joins(browser, link, live);
 
   await restack(board, "top", TO_BACK);
   await expect.poll(() => stack(theirs)).toEqual(["top", "low", "middle"]);
@@ -170,6 +180,9 @@ test("a shape one person sends to the back and another brings back to the front"
   await expect(copyLine(theirs), "a peer's order is not hers to write").toHaveText(
     "Shared copy saved",
   );
+
+  // Without this the last line would hold for a copy that never took either order.
+  expect(await stackInCopy(browser, link)).toEqual(["top", "low", "middle"]);
 
   // Let go of here, or it is held and not theirs to move; the command waits for that.
   await focusBoard(board);
@@ -186,4 +199,44 @@ test("a shape one person sends to the back and another brings back to the front"
   await page.close();
 
   expect(await stackInCopy(browser, link)).toEqual(["low", "middle", "top"]);
+});
+
+/**
+ * The copy has the newcomer's shapes from the newcomer, in the order they were drawn in, and
+ * the sharer's page has never written them: her order is all there is to send.
+ */
+test("shapes one person draws and another restacks", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  const { board } = await openApp(page);
+  await load(page, [rectangleElement("low", 0, 0)]);
+  const link = await shareLive(page);
+  const { context, theirs, theirBoard } = await joins(browser, link, live);
+
+  await draw(theirBoard, 240, 140);
+  const [first] = await selection(theirs);
+  await draw(theirBoard, 280, 180);
+  const [second] = await selection(theirs);
+  await expect.poll(() => stack(page)).toEqual(["low", first, second]);
+  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  expect(await stackInCopy(browser, link)).toEqual(["low", first, second]);
+
+  // Let go of there, or it is held and not hers to move; the command waits for that.
+  await focusBoard(theirBoard);
+  await theirs.keyboard.press("Escape");
+  await expect
+    .poll(async () => {
+      await restack(board, first!, TO_FRONT);
+      return stack(page);
+    })
+    .toEqual(["low", second, first]);
+  await expect.poll(() => stack(theirs)).toEqual(["low", second, first]);
+  await expect(copyLine(page)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(page)).toHaveText("Shared copy saved", WRITTEN);
+  await context.close();
+  await page.close();
+
+  expect(await stackInCopy(browser, link)).toEqual(["low", second, first]);
 });

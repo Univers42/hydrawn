@@ -125,9 +125,9 @@ export class OnlineCopy<T extends StampedElement> {
     this.saver.notify();
   }
 
-  /** A peer moved the stack: theirs to write, and no longer the order this page knows of. */
-  noteTheirOrder(): void {
-    this.saver.tracker.noteTheirOrder();
+  /** A peer changed these, or moved the stack (`null`): theirs to write, and its place theirs. */
+  noteTheirs(ids: Iterable<string> | null): void {
+    this.saver.tracker.noteTheirs(ids);
   }
 
   /** The pending edits, written at once: a peer joined, and the copy must have them. */

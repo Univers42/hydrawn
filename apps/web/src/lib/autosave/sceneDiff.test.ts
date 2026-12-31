@@ -238,7 +238,7 @@ describe("SceneDiffTracker told that somebody else moved the stack", () => {
   it("sends the order it last knew when it is put back, and only once", () => {
     const tracker = new SceneDiffTracker();
     tracker.reset(known);
-    tracker.noteTheirOrder();
+    tracker.noteTheirs(null);
 
     expect(send(tracker, known)).toEqual({ elements: [], order: ["a", "b"] });
     expect(send(tracker, known)).toBeNull();
@@ -247,7 +247,7 @@ describe("SceneDiffTracker told that somebody else moved the stack", () => {
   it("sends nothing for their order itself, nor an order with an element of hers", () => {
     const tracker = new SceneDiffTracker();
     tracker.reset(known);
-    tracker.noteTheirOrder();
+    tracker.noteTheirs(null);
     const scene = [el("b"), el("a", 2)];
     const lookup = (id: string) => scene.find((element) => element.id === id);
 
@@ -256,12 +256,27 @@ describe("SceneDiffTracker told that somebody else moved the stack", () => {
     expect(tracker.diff(scene, 1, nonce, lookup)).toEqual({ elements: [el("a", 2)] });
   });
 
+  it("says the order of shapes it was told are theirs, and not of a change to one it knows", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirs(["a"]);
+    expect(send(tracker, known)).toBeNull();
+
+    tracker.noteTheirs(["y", "z"]);
+    const scene = [...known, el("z"), el("y")];
+    expect(send(tracker, scene)).toEqual({
+      elements: [el("z"), el("y")],
+      order: ["a", "b", "z", "y"],
+    });
+    expect(send(tracker, scene)).toBeNull();
+  });
+
   it("does not take a save already on its way for an answer to theirs", () => {
     const tracker = new SceneDiffTracker();
     tracker.reset(known);
     const turned = [el("b"), el("a")];
 
-    expect(send(tracker, turned, () => tracker.noteTheirOrder())?.order).toEqual(["b", "a"]);
+    expect(send(tracker, turned, () => tracker.noteTheirs(null))?.order).toEqual(["b", "a"]);
     expect(send(tracker, turned)?.order).toEqual(["b", "a"]);
     expect(send(tracker, turned)).toBeNull();
   });

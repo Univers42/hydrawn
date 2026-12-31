@@ -102,10 +102,15 @@ never saw) goes on top, in the order the copy had. A write refused on its rev is
 and puts its own order on the newer copy. A save with no `order` leaves the copy's as it is and
 adds new shapes on top. A page sends an order when its stack is not the one it last knew the
 copy to hold, and, once a peer has moved the stack, at its own next reorder or undo whatever the
-order is (`SceneDiffTracker.noteTheirOrder`): bringing back the order it came in on is a change
-to a copy that has the peer's. Known limit: a page that reads the copy again after its link
-dropped takes the elements and not their order (`DrawSurface.svelte` › `catchUp`), so an order
-moved meanwhile is on its screen only after the next one is sent to the room.
+order is (`SceneDiffTracker.noteTheirs`): bringing back the order it came in on is a change
+to a copy that has the peer's. The same once a peer has drawn something: the copy may have it
+already, in the peer's place for it, and refuses hers as one it has, so only an `order` moves it.
+That save carries the peer's new shapes too: the copy may as well not have them yet, and an
+order places only what the copy holds. Known limit: a page that reads the copy again after its
+link dropped takes the elements and not their order (`DrawSurface.svelte` › `catchUp`), so an
+order moved meanwhile is on its screen only after the next one is sent to the room. Until then
+anything that makes that page send its own stack puts it over the peer's in the copy: a z-order
+command, an undo, or only a shape drawn into a frame.
 
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
