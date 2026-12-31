@@ -150,6 +150,19 @@ const ALL: readonly Template[] = [
     words: ["wireframe", "mockup", "website", "tablet", "screen", "ui", "maquette"],
     load: scene(() => import("./wireframe-tablet.osidraw.json")),
   },
+  {
+    id: "gantt-fair",
+    name: "Gantt chart",
+    description:
+      "A village fair in ten weeks: three teams, who waits for whom, and the day that cannot move.",
+    group: "Planning and meetings",
+    useCase: "gantt-chart",
+    board:
+      "Nine bars in three bands, one a team, over weeks that count down to the fair. An hourglass and an arrow where one team waits for another, a tint over the weeks gone by, and a thick outline round what is late.",
+    shows: ["boxes on a grid", "snapping", "curved arrows", "colour by team", "freehand signs"],
+    words: ["gantt", "planning", "schedule", "project", "calendrier", "planification"],
+    load: scene(() => import("./gantt-fair.osidraw.json")),
+  },
 ];
 
 /** Category by category, and in each the order written above. */
