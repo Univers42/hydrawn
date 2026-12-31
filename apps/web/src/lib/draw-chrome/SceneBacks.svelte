@@ -541,7 +541,7 @@
     flex: none;
     min-width: 20px;
     padding: 1px 6px;
-    border-radius: 10px;
+    border-radius: 99px;
     background: var(--fill);
     color: #fff;
     font-weight: 700;
