@@ -115,8 +115,9 @@ few seconds.
   to**, or their name on a message. Each person you write to has a tab of their own.
 - **A private message can be read by that person only.** The others can see that the two of you
   write, and when. To be certain it is really them, open **Is it really …?** and read each other the
-  digits.
-- **Nothing is kept**, by anybody. Whoever arrives is told what the room said by the people still
+  digits. If the chat says that a key is in doubt, do so before you write.
+- **Nothing is kept**, unless somebody's page is still open on an earlier version, which stores what
+  the room says until it is reloaded. Whoever arrives is told what the room said by the people still
   there. When everyone has left it is gone, and private messages go with your own page.
 - **Under what you wrote** it says how far it got: sent, received by whom, seen by whom. "Received"
   is a page that was open, not a person who looked. You can keep to yourself what you have seen:

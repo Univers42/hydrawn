@@ -3,9 +3,11 @@
 `CLAUDE.md` points here. The people drawing on one board can talk in it: all together, or two
 of them privately. **No oracle**: Excalidraw has no chat, so this is a fresh design.
 
-**No server keeps a chat, and no browser does.** A message is one sealed frame on the live
-link a shared drawing already has (`mode.ts`: the public build has no server at all). It is
-remembered by the pages open on the board, in memory, and is gone when they are.
+**No server keeps a chat, and no page of this version does.** A message is one sealed frame on
+the live link a shared drawing already has (`mode.ts`: the public build has no server at all). It
+is remembered by the pages open on the board, in memory, and is gone when they are. A page still
+open on a version from before that goes on storing what the room says in its own browser, until it
+is reloaded.
 
 ## Where it is
 
@@ -32,15 +34,18 @@ Nothing is connected to offer it (`e2e/public/chat.spec.ts`).
 **Read** is what was on the screen: the box she types in was in view, in a tab in front. An
 unfolded section rolled below the others is not being read, nor is one in a tab behind.
 
-As messages come, the panel rolls so that the box stays where she can write in it
-(`draw-chrome/keepInView.ts`) — unless she had rolled away from it: then nothing moves
-under her, and what comes is counted as unread.
+The panel rolls to the box when the chat is opened, when another conversation is, and when she
+writes, and then stays with it as messages come (`PanelChat.svelte` › `follow`,
+`draw-chrome/keepInView.ts`) — unless she rolls away from it: then nothing moves under her, and
+what comes is counted as unread. It is not left to the browser's `focus()`: WebKit's leaves the
+box half under the panel's edge, where nothing would ever count as read.
 
 ## The conversations
 
 **Everyone** is the room's. Beside it there is one tab for each person written to, each with
 its own unread count; the button's is the sum. A person is written to from the names under
-"Write privately to", from a name in the chat, or from the people in the Share dialog.
+"Write privately to" or from a name in the chat; on the Docker build, also from the people in the
+Share dialog. The public build's Share dialog lists nobody.
 
 - **Nothing but her own press changes which is open**, and what is half written stays with
   the conversation it was begun in: words meant for one person cannot be sent to the room by
@@ -51,6 +56,8 @@ its own unread count; the button's is the sum. A person is written to from the n
   sent: it would go to a page that is not there.
 - **A person is a page.** Who reloads comes back with a new key, and it is a new conversation
   that says it is one.
+- **Somebody called otherwise** since it began is said to be: "Ann is now called Mum". A member
+  can send a name in anybody's place; the key stays the one it was.
 
 ## Pinned on the board: a host panel
 
@@ -120,6 +127,9 @@ name goes into the page and a colour into a style.
   scene: on a join, those who answer (`answersJoin` — everyone in a small room, a few in a
   crowded one) send `syncSlice`, the newest messages that fit one frame.
 - **A history is the past, not news**: it is not counted unread, and no receipt is sent for it.
+  But when her link was lost and is back, what the others tell her that was said since she first
+  came is what she missed: it is counted, and the last of it is shown by the button and notified.
+  Still no receipt: it was not sent to her, and its sender's line does not count her.
 - **What is written to the room with the link down** is held by the session and sent when it is
   back, in order; the line under it says that it waits.
 
@@ -135,7 +145,8 @@ caches for its words. The section says it: "Nothing here is kept. It is gone whe
 left."
 
 Earlier versions kept a history in a database, `hydrawn-chat`, and an author id in
-`localStorage`. Both are deleted when a board or the gallery opens (`leftovers.ts`).
+`localStorage`. Both are deleted when a board opens, and when a drawing is deleted in the gallery
+(`leftovers.ts`).
 
 Three things remain that are not of any conversation: the **author id**, random, in
 `sessionStorage` — it goes with the tab, and is only what makes her own messages still hers
@@ -162,11 +173,16 @@ a key that only two pages have (`pairKey.ts`; WebCrypto and nothing else).
 7. A count that was opened is not opened again: a **replay** is dropped. Messages may come in
    any order.
 8. What does not open is dropped without a word, and the conversation goes on.
-9. The **first key heard** for a client id is kept for the page's life. Another one announced
-   later is not used, and is said loudly.
-10. **"Is it really Bea?"** shows sixteen digits, PBKDF2 (200,000 rounds) over both public
+9. The **first thing heard of a client id's key** is kept for the page's life, "none" too: a page
+   never changes what it announces. Another key later is not used, and is said loudly. A key and
+   "none", in whichever order, is said as loudly, and nothing private can be written there any
+   more: the key may be a forger's who spoke first for a page that has none. Either is shown by the
+   name or on the conversation's tab for as long as the page is open, so one that came during a
+   show is there after it.
+10. **"Is it really Bea?"** shows twenty-four digits, PBKDF2 (200,000 rounds) over both public
     keys, the same on both screens. Read out by voice, they show that nobody is between the
-    two.
+    two. Whoever is between chooses a key for each side, so a match is a birthday search: about
+    2^40 slow tries, where sixteen digits would have been 2^27.
 
 Who a message is from is whose key opened it. The name inside it is not believed.
 
@@ -174,8 +190,14 @@ Who a message is from is whose key opened it. The name inside it is not believed
 
 - **The others see that two people write, when, and about how much.** Not what.
 - **Nobody vouches for a key.** A member of the room, or a relay that has the room's key, can
-  announce its own key in somebody's name before they do, and read both sides. The digits then
-  differ on the two screens, and only comparing them shows it.
+  announce its own key in somebody's name before they do, and read what is written to them. Their
+  own page says otherwise within fifteen seconds (`PRESENCE_HEARTBEAT_MS`), which raises the alarm
+  — unless the forger also keeps their frames from arriving, as a relay can. The digits then differ
+  on the two screens, and only comparing them shows it.
+- **Whoever is in the room can raise that alarm for nothing**, and so stop private messages to
+  somebody, until the page is reloaded. It fails shut on purpose.
+- **In the room's own conversation nobody is certain.** Any member can sign with any name, and with
+  the author id that sets a message on her side of the list.
 - **On the Docker build the room's key is made from the board's id**
   (`deriveBoardRoomKeyBytes`), which the server knows. It could therefore read the room's chat,
   and stand between two people as above; on the public build the secret is random and stays in
@@ -197,6 +219,9 @@ Under her newest message, one line; under older ones, a small mark with the same
 | Sent                                 | it has, and nobody has answered                         |
 | Received by 2 of 3, by everyone here | those **pages** were open and heard it                  |
 | Seen by Bea, by everyone here        | it was in the chat on their screen, in the tab in front |
+
+"Sent" with nobody connected says so on hover: "Nobody else was connected then." Somebody's link
+may only have dropped, so it does not say that nobody will read it.
 
 - Who is named on hover and focus. More than three are counted.
 - **"Not received" is never said.** Silence can be a page from before there were receipts,
@@ -231,7 +256,9 @@ Beside [what a private message does not protect](#what-it-does-not-protect):
 
 - **Order follows the senders' clocks.** Two people whose clocks disagree by a minute can
   see two messages sent seconds apart in the other order. A clock that runs ahead cannot
-  post from the future: a received time is capped at the receiver's own now.
+  post from the future: a received time is capped at the receiver's own now. For the same reason,
+  what was missed while the link was down is not counted from somebody whose clock is so far
+  behind that it was said, by it, before she came.
 - **What was said while she was away is known only if somebody stayed** to tell her, and then
   the newest 100 messages of it.
 - **A duplicated tab shares its author id**, so each shows the other's messages as "You".
@@ -244,9 +271,14 @@ Beside [what a private message does not protect](#what-it-does-not-protect):
 - `chat/privateTalks.test.ts`, `chat/conversations.test.ts` — two and three pages, whose frames
   all go to all: who reads what, what is unread, a changed key, leaving and coming back.
 - `chat/receipts.test.ts`, `receiptLine.test.ts`, `away.test.ts`, `preferences.test.ts`.
+- `chat/boardChat.test.ts` — where the author id is kept, and what a pressed notification does.
 - `chat/chat.test.ts`, `session.test.ts`, `leftovers.test.ts`, `chatButton.test.ts`,
   `olderBuild.test.ts`.
 - `engine/…/tests/ci_embed.rs` — what may be a host panel's address, and that nothing else is.
 - `e2e/chat.spec.ts` (nothing kept, nothing readable on the relay), `e2e/chatFound.spec.ts` (the
   button, the key, the preview), `e2e/chatPrivate.spec.ts`, `e2e/chatReceipts.spec.ts`,
-  `e2e/public/chat.spec.ts` (an unshared drawing connects to nothing).
+  `e2e/public/chat.spec.ts` (an unshared drawing connects to nothing; a shared one, as the live site
+  has it, on both channels).
+
+**Run the browser specs in WebKit too** when the panel or the box changes: CI has Chromium only,
+and what is on the screen is what counts as read (`browser-tests.md`, `E2E_BROWSER=webkit`).
