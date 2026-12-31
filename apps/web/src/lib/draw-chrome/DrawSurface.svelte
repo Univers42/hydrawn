@@ -521,8 +521,9 @@
     const observer = new ResizeObserver(() => {
       formFactor = formFactorFor(root.clientWidth, root.clientHeight);
       // More of the board in view, with the camera and the scene as they were: the engine
-      // reports neither, and an embed that came into view was an empty box until a pan.
-      scheduleEmbedRefresh();
+      // reports neither, and an embed that came into view was an empty box until a pan,
+      // and the way back to the board stood there with the board in sight.
+      scheduleView();
     });
     observer.observe(root);
     return () => observer.disconnect();
@@ -1018,7 +1019,7 @@
     const show = remoteShow({
       presenting,
       quietly: presentQuietly,
-      filming: (filmState?.making ?? null) !== null,
+      filming,
       recordingThePlay,
     });
     return {
@@ -2331,6 +2332,8 @@
   const seenEmbeds = new Set<string>();
 
   function refreshEmbedFrames(): void {
+    // The film's camera is not the board's: the pages stay where they are until it is over.
+    if (filming) return;
     embedFrames = engine
       ? framesToMount(parseEmbedFrames(engine.embedFramesJson()), seenEmbeds)
       : [];
@@ -2382,12 +2385,37 @@
    */
   const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
 
-  // A scene the page hands in is not reported back — the page already has it — so its
-  // embeds are placed here. In the next frame: the canvas has taken the scene by then, and
-  // has not yet when the engine arrives (`oncePerFrame`).
+  /**
+   * What is read of the board as the window shows it: whether anything on it is in sight,
+   * what the panel and the keys go by (whether there is a tracing picture to hide), and
+   * where its pages go. Read when the camera moves, when the board comes in, when something
+   * on it changes, when the window has a new size and when a film is over.
+   */
+  function readView(): void {
+    contentVisible = engine?.contentInView() ?? true;
+    // What a width counts goes by the scene in view until something has been made
+    // (`selectionStyle().widthUnit`), and a pan is no scene change.
+    styleRevision = engine?.styleRevision() ?? 0;
+    if (
+      (summary.tracing.count > 0 || shapeActions.nextPiece) &&
+      engine?.tracingFacts().scene !== summary.tracing.scene
+    ) {
+      tracingLooks += 1;
+    }
+    // An `<iframe>` is a real element over the canvas; it has to keep up with the
+    // rectangle drawn under it or it slides away as soon as anyone pans.
+    refreshEmbedFrames();
+  }
+  const scheduleView = oncePerFrame(readView);
+
+  // A scene the page hands in is not reported back — the page already has it — so it is
+  // read here. In the next frame: the canvas has taken the scene by then, and has not yet
+  // when the engine arrives (`oncePerFrame`), so a read in `onReady` is of an empty board.
+  // Nor does the engine report that it has given the board back after a film, in the size
+  // the window has by then.
   $effect(() => {
     void scene;
-    if (engine) scheduleEmbedRefresh();
+    if (engine && !filming) scheduleView();
   });
 
   function insertEmbed(url: string): void {
@@ -2770,7 +2798,7 @@
     refreshStyle();
     planMaker?.nudge();
     onSceneChange?.(json, "local");
-    refreshEmbedFrames();
+    scheduleView();
     refreshPathStops();
     refreshVoices();
     // An undo, most often, under a moment that is up: the same moment of what it now is.
@@ -3068,7 +3096,7 @@
       patch.order?.length ? engine.exportJson() : remotePatchToSceneEvent(patch),
       "remote",
     );
-    refreshEmbedFrames();
+    scheduleView();
     refreshPathStops();
     refreshVoices();
     sceneScrub?.again(sceneLength);
@@ -3561,7 +3589,7 @@
         presenting,
         // A moment looked at from the slider is a show too: the board is not as drawn.
         playingHere: playingHere || scrubbed !== null,
-        exporting: (filmState?.making ?? null) !== null,
+        exporting: filming,
         recording: recording?.status ?? null,
       }),
     );
@@ -3595,6 +3623,8 @@
    */
   let filmDownload: FilmDownload | null = null;
   let filmState = $state<FilmState | null>(null);
+  /** While its pictures are taken the engine has the film's size and camera. */
+  const filming = $derived((filmState?.making ?? null) !== null);
   /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */
   let filmFacts = $state<FilmFacts>({ rate: 30, paper: null });
   /** The scenes in the order they are played, as of the same reading. */
@@ -4746,19 +4776,7 @@
       pending = null;
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
-      contentVisible = engine?.contentInView() ?? true;
-      // What a width counts goes by the scene in view until something has been made
-      // (`selectionStyle().widthUnit`), and a pan is no scene change.
-      styleRevision = engine?.styleRevision() ?? 0;
-      if (
-        (summary.tracing.count > 0 || shapeActions.nextPiece) &&
-        engine?.tracingFacts().scene !== summary.tracing.scene
-      ) {
-        tracingLooks += 1;
-      }
-      // An `<iframe>` is a real element over the canvas; it has to keep up with the
-      // rectangle drawn under it or it slides away as soon as anyone pans.
-      refreshEmbedFrames();
+      readView();
     });
   }
 
@@ -5245,7 +5263,7 @@
   <div
     bind:this={canvasHost}
     class="canvas-host"
-    class:filming={(filmState?.making ?? null) !== null}
+    class:filming
     onpointermove={onCanvasPointerMove}
     onmouseleave={onCanvasPointerLeave}
     onpointerdowncapture={(e) => {

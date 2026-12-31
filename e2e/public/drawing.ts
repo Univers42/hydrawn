@@ -177,3 +177,14 @@ export function stored(page: Page, slug: string): Promise<Record<string, Record<
     }
   }, slug);
 }
+
+/**
+ * Waits until the open drawing is saved with the element `id` in it, however long ago the
+ * save was: "Unsaved changes" is there for the 800 ms of the debounce, and is over before
+ * anyone looks when what was done on the board took longer than that.
+ */
+export async function savedWith(page: Page, id: string): Promise<void> {
+  const slug = DRAWING_URL.exec(page.url())?.[1] ?? "";
+  await expect.poll(async () => Object.keys(await stored(page, slug))).toContain(id);
+  await expect(saveLine(page)).toHaveText("Saved");
+}
