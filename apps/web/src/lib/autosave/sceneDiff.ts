@@ -114,6 +114,17 @@ export class SceneDiffTracker<T extends StampedElement> {
    */
   private doubts = 0;
   private settledDoubts = 0;
+  /** Whether the other side is a live room, and not a store. */
+  private readonly room: boolean;
+
+  /**
+   * A `room` is sent no order for a shape brought back. That order corrects the slot a store
+   * keeps for a tombstone, and in the room it does harm: with some 1,800 ids no frame carries
+   * it, the relay drops the frame unanswered, and the shape is lost with it.
+   */
+  constructor({ room = false }: { room?: boolean } = {}) {
+    this.room = room;
+  }
 
   /** Adopt the server's truth: initial load, or a reload after a conflict. */
   reset(elements: readonly T[]): void {
@@ -265,7 +276,7 @@ export class SceneDiffTracker<T extends StampedElement> {
     const actual = live.map((element) => element.id);
     // Brought back over its own tombstone, an element lands where the tombstone stands, which
     // `predictOrder` does not know: it says on top, and a shape since sent to the front is there.
-    const broughtBack = changed.some((element) => this.wasDeleted(element));
+    const broughtBack = !this.room && changed.some((element) => this.wasDeleted(element));
     const reordered =
       broughtBack || this.doubts !== this.settledDoubts || !sameSequence(predicted, actual);
 

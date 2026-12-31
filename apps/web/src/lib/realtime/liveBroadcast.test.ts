@@ -6,8 +6,9 @@ import {
   remotePatchToSceneEvent,
   roomFrames,
 } from "./liveBroadcast.ts";
-import type { StampedElement } from "../autosave/sceneDiff.ts";
+import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
 import { migrateLegacyStickyGroups } from "../notes/stickyNotes.ts";
+import { importRoomKey, seal } from "./roomCrypto.ts";
 
 const el = (id: string, version = 1, patch: Partial<StampedElement> = {}): StampedElement => ({
   id,
@@ -439,6 +440,58 @@ describe("roomFrames", () => {
       ["huge"],
       ["b"],
     ]);
+  });
+});
+
+/**
+ * The relay drops a payload over this unanswered (`packages/relay/src/relay.ts` ›
+ * `MAX_PAYLOAD_BYTES`), and a patch is taken for the room's as it is sent: what does not fit
+ * is never sent again.
+ */
+const RELAY_PAYLOAD_BYTES = 65_536;
+
+describe("a shape brought back on a big board", () => {
+  const id = (n: number) => `el-${1_000_000_000 + n}-${2_000_000_000 - n}`;
+  const board = Array.from({ length: 2_000 }, (_, n) => el(id(n)));
+  const scene = (elements: StampedElement[]) =>
+    JSON.stringify({ type: "osidraw", version: 1, elements });
+  const delta = (change: { updated?: StampedElement[]; removed?: string[]; order?: string[] }) =>
+    JSON.stringify({ type: "osidraw-delta", updated: [], removed: [], ...change });
+
+  /** The most any frame of `patch` weighs as the relay is handed it. */
+  async function heaviest(patch: ScenePatch<StampedElement>): Promise<number> {
+    const key = await importRoomKey(new Uint8Array(32).fill(7));
+    const sizes = roomFrames(patch).map(async (part) => {
+      const message = { type: "patch", clientId: crypto.randomUUID(), format: 4, patch: part };
+      const sealed = await seal(key, new TextEncoder().encode(JSON.stringify(message)));
+      return JSON.stringify(sealed).length;
+    });
+    return Math.max(...(await Promise.all(sizes)));
+  }
+
+  it("reaches the room when it is drawn, undone and redone", async () => {
+    const her = new LiveSceneBroadcaster();
+    her.reset(board);
+    const drawn = el(id(5_000));
+    her.ingest(delta({ updated: [drawn] }));
+    her.ingest(scene(board));
+    const redone = { ...drawn, version: 3 };
+    const patch = her.ingest(scene([...board, redone]))!;
+    expect(patch.elements).toEqual([redone]);
+    expect(await heaviest(patch)).toBeLessThanOrEqual(RELAY_PAYLOAD_BYTES);
+  });
+
+  it("reaches it when it was sent to the front as well while the link was down", async () => {
+    const her = new LiveSceneBroadcaster();
+    her.reset(board);
+    const [first, ...rest] = board as [StampedElement, ...StampedElement[]];
+    her.ingest(delta({ removed: [first.id] }));
+    const back = { ...first, version: 5 };
+    her.observe(scene([back, ...rest]));
+    her.observe(delta({ order: [...rest, back].map((element) => element.id) }));
+    const patch = her.takePatch()!;
+    expect(patch.elements).toEqual([back]);
+    expect(await heaviest(patch)).toBeLessThanOrEqual(RELAY_PAYLOAD_BYTES);
   });
 });
 

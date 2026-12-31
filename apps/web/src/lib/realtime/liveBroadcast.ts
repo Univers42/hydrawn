@@ -143,7 +143,7 @@ function isDelta(value: unknown): value is SceneDeltaEvent {
 const secureNonce = (): number => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) & 0x7fffffff;
 
 export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
-  private readonly tracker = new SceneDiffTracker<T>();
+  private readonly tracker = new SceneDiffTracker<T>({ room: true });
   /**
    * What peers are sent a diff of. Changed in place and told to the tracker by id, so a
    * send compares what changed and not the board — see `sceneMirror.ts`.
