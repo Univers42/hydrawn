@@ -161,6 +161,21 @@ declare global {
       showInRoom(id: string | null): number;
       /** The scene that fills the view, by its frame's id. */
       sceneInView(): string | null;
+      /** Flies to a scene's frame. */
+      zoomToFitScene(id: string): void;
+      /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
+      sceneBoxes(): {
+        id: string;
+        name: string;
+        step: number;
+        layer: number;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        nameWidth: number;
+        visible: boolean;
+      }[];
     };
     /** The Mermaid dialog's converter, set beside `__drawEngine`. */
     __mermaidToElements?: (definition: string) => Promise<Record<string, unknown>[]>;
