@@ -112,9 +112,13 @@ test("a folded section keeps no choice, and takes no Escape", async ({ page }) =
   await page.keyboard.press("Escape");
   await checkbox(page, 1).click();
   await expect(checkbox(page, 1)).toBeChecked();
-  await heading.click();
-  await expect(libraryBody(page)).toBeHidden();
+  // By the keyboard, which leaves the focus on the heading: a press of the mouse gives the
+  // keys back to the board once it is over, a frame later (`keysHome.ts`), and would take
+  // them from a focus a test gives meanwhile. The Escape after that shuts the panel.
   await heading.focus();
+  await page.keyboard.press("Enter");
+  await expect(libraryBody(page)).toBeHidden();
+  await expect(heading).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("application"), "the keys go home at once").toBeFocused();
   await heading.click();
