@@ -112,6 +112,7 @@
     readObjectsSnapPreference,
     readOnionSkinPreference,
     persistOnionSkinPreference,
+    paintedTheme,
     readThemePreference,
     resolveThemeMode,
     themeFromCss,
@@ -328,6 +329,8 @@
     fieldDone,
     fieldEntered,
     fieldSpoke,
+    giveKeysIfNobodys,
+    keysOnOpening,
     pressedAway,
     sliderPressed,
   } from "./focusHandback.ts";
@@ -1676,7 +1679,7 @@
     );
     theme = chrome.theme;
     ink = chrome.ink;
-    engine?.setTheme(theme);
+    engine?.setTheme(paintedTheme(theme, presenting));
     const cur = engine?.getNextStyle();
     const followsTheme =
       cur?.strokeColor === DEFAULT_INK.light ||
@@ -2047,6 +2050,9 @@
     untrack(refreshStyle);
   });
 
+  /** What the canvas is painted in, which it is given again whenever this changes. */
+  const canvasTheme = $derived(paintedTheme(theme, presenting));
+
   /** Off the board, and the board painted without them: a take's first picture is a copy of
    *  the canvas as it stands. A page nobody is looking at paints nothing, so not for ever. */
   async function clearTracing(): Promise<void> {
@@ -2357,16 +2363,14 @@
   }
 
   /**
-   * A tool picked on the bar, whose buttons take no focus. On a board just opened nothing had
-   * it, and the next key — Enter for the next piece — went nowhere. The oracle gives its board
+   * A tool picked on the bar, whose buttons take no focus. Where nothing has it — a board in
+   * somebody else's page, just opened — the next key went nowhere. The oracle gives its board
    * the focus on a tool's pick too (`components/App.tsx@1118751f:6180-6182`). A field she is
    * typing in keeps it.
    */
   function pickFromBar(next: DrawTool): void {
     handleToolSelect(next);
-    const root = rootOf(chromeRoot);
-    const active = root.activeElement;
-    if (active === null || active === document.body) giveKeysBack(root);
+    giveKeysIfNobodys(rootOf(chromeRoot));
   }
 
   /** Returning `true` claims the gesture, so the engine does not also act on it. */
@@ -4994,7 +4998,7 @@
   >
     <DrawCanvas
       {scene}
-      {theme}
+      theme={canvasTheme}
       defaultStroke={ink}
       {ariaLabel}
       onSceneChange={handleSceneChange}
@@ -5025,6 +5029,10 @@
         voiceReady = boardVoice !== null;
         refreshVoices();
         onReady?.(next);
+        keysOnOpening(rootOf(chromeRoot), {
+          mounted: themeRoot !== undefined,
+          framed: window.parent !== window,
+        });
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;
@@ -5083,6 +5091,8 @@
         if (realtime) startPreviews();
       }}
       onRequestFrameRename={(request) => {
+        // A show paints no names, and changes nothing on the board.
+        if (presenting) return;
         frameRename = request;
       }}
       onContextMenu={(point, kind) => {

@@ -37,8 +37,8 @@ export interface OnlineCopyStore<T extends StampedElement> {
    * next edit: the page was only hidden.
    */
   leaving: boolean;
-  /** Merges the patch into the copy and writes it. */
-  save(patch: ScenePatch<T>): Promise<void>;
+  /** Merges the patch into the copy and writes it; `first` when it is what makes the copy. */
+  save(patch: ScenePatch<T>, options?: { first?: boolean }): Promise<void>;
 }
 
 export interface OnlineCopyOptions<T extends StampedElement> {
@@ -100,7 +100,7 @@ export class OnlineCopy<T extends StampedElement> {
    */
   async writeFirstCopy(): Promise<void> {
     const scene = [...this.readScene()];
-    await this.copy.save({ elements: scene });
+    await this.copy.save({ elements: scene }, { first: true });
     // The copy holds the scene now, so the saver must not send it again.
     this.resetKnown(scene);
   }

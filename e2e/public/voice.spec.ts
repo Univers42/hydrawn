@@ -145,7 +145,7 @@ test("a narrated drawing of 36 scenes is shared whole: no 413, under 2 MB, and t
   await expect(page.getByLabel("Shared copy")).toHaveText("Shared copy saved", { timeout: 60_000 });
 
   expect(
-    sent.filter((request) => request.status >= 400 && request.status !== 404),
+    sent.filter((request) => request.status >= 400),
     "the store refused something",
   ).toEqual([]);
   const writes = sent.filter((request) => request.method !== "GET");
