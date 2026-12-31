@@ -51,6 +51,10 @@ centred. Each is copied by itself first, so a joint never reaches from one into 
 cannot be read none goes in: half of what was asked for is not it.
 
 ## Its picture
+Where it lands is measured by what is drawn, turned parts as they stand (`scene_outline_bounds`,
+the oracle's `getCommonBounds`): a body with an arm on end is in the middle of the board, not the
+box that arm would have lying down. A paste is centred by the same.
+
 
 A PNG on light paper, at most 480 px, made by the engine from a board that holds the item and
 nothing else (`item_board`): painted by the drawing's own engine it would take the name of any
