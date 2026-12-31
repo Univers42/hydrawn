@@ -2911,6 +2911,7 @@
     );
     // Where a peer is taking a scene is in no scene change: it is a preview.
     if (sceneBoxes.length > 0) scheduleEmbedRefresh();
+    heldNotes.lost(noteOf).forEach(tellOfLostWords);
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
     }
@@ -3776,6 +3777,19 @@
     if (box && (!box.clear || backLook(box.sheet, 0).detail !== "whole")) void flyToScene(id);
   }
 
+  /**
+   * The field of card `id` has lost the keys. With the card gone too — turned, off the
+   * window, deleted by somebody — nothing has them, and they are the board's.
+   */
+  async function stopWritingOn(id: string): Promise<void> {
+    writingOn = null;
+    await tick();
+    const active = rootOf(chromeRoot).activeElement;
+    if (!sceneCards.has(id) && (active === null || active === document.body)) {
+      giveKeysBack(rootOf(chromeRoot));
+    }
+  }
+
   /** Where the words of a card go keeps clear of the chrome, as it is now. */
   function readCardRoom(): void {
     measureRoom();
@@ -4067,13 +4081,25 @@
     }
     heldNotes.drop(frameId);
     waitingLooks += 1;
+    const was = frameOf(frameId);
+    // Deleted by somebody while she typed on it.
+    if (!was) return tellOfLostWords(note);
     stopPlayingHere();
-    const was: Reworded = frameOf(frameId) ?? {};
     const after = engine.setSceneNote(frameId, note, wordsIn(note), followingName(was, note));
     const told = rewordedNotice(was, after, VIDEO_WORDS.kept);
     if (told) notify(told);
     refreshStyle();
     refreshPathStops();
+  }
+
+  /** Words whose scene is gone are on no board: she is told, and may have them all back. */
+  function tellOfLostWords(words: string): void {
+    if (words.trim() === "") return;
+    const first = words.length > 90 ? `${words.slice(0, 90).trimEnd()}…` : words;
+    notify(BACK_WORDS.gone(first), {
+      label: BACK_WORDS.copy,
+      run: () => void navigator.clipboard.writeText(words).catch(() => notify(words)),
+    });
   }
 
   /** Sentences typed for a scene someone else holds, for when they let go. */
@@ -5899,7 +5925,7 @@
       onTurn={turnScene}
       onWriting={(id, on) => {
         if (on && writingOn !== id) void writeOn(id);
-        else if (!on && writingOn === id) writingOn = null;
+        else if (!on && writingOn === id) void stopWritingOn(id);
       }}
       onNote={setSceneNote}
       onHistory={(step) => runOnEngine((board) => board[step]())}

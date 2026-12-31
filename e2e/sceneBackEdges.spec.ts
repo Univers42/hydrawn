@@ -185,3 +185,93 @@ test.describe("words with no room", () => {
     await expect(page.locator('[data-back="one"] .first')).toHaveCSS("direction", "rtl");
   });
 });
+
+test("the field's own undo knows only what was typed since the board's", async ({ page }) => {
+  await openBoard(page, "e2e", { scene: board() });
+  await turner(page, "Intro").click();
+  await pressMiddle(page, "one");
+  const field = words(page, "Intro");
+  await expect(field).toBeFocused();
+  await page.keyboard.type(" Why?");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(field).toHaveValue(SAID);
+  await expect(field).toBeFocused();
+  await page.keyboard.type(" Is it");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(" deep?");
+  const steps: string[] = [];
+  while (steps.at(-1) !== SAID && steps.length < 20) {
+    await page.keyboard.press("ControlOrMeta+z");
+    steps.push(await field.inputValue());
+  }
+  // Nothing of the sentence the board took back comes up on the way.
+  expect(steps.at(-1)).toBe(SAID);
+  for (const step of steps) expect(`${SAID} Is it deep?`.startsWith(step.slice(0, -1))).toBe(true);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  expect(await field.inputValue()).toContain(SAID);
+  expect(await noteOf(page, "one")).toBe(SAID);
+});
+
+test.describe("words with no scene", () => {
+  test("that waited for one somebody deletes: she is told, and has them back to copy", async ({
+    page,
+    browser,
+  }) => {
+    const { colleague, close } = await together(page, browser);
+    await focusBoard(colleague);
+    await colleague.page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await turner(page, "Intro").click();
+    await expect(back(page, "Intro")).toContainText("has this scene");
+    await words(page, "Intro").fill("My whole sentence.");
+    await words(page, "Intro").press("Enter");
+    // Still holding it.
+    await colleague.page.keyboard.press("Delete");
+    await expect(turner(page, "Intro")).toHaveCount(0);
+    expect(await alive(page)).toEqual(await alive(colleague.page));
+    await expect(notice(page)).toContainText("My whole sentence.");
+    await expect(notice(page).getByRole("button", { name: "Copy them" })).toBeVisible();
+    await expect(page.locator('[role="application"]')).toBeFocused();
+    await close();
+  });
+
+  test("that she was still typing when it was deleted: the same", async ({ page, browser }) => {
+    const { colleague, close } = await together(page, browser);
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    await page.keyboard.type(" And more");
+    await page.evaluate(() => window.__drawEngine!.clearSelection());
+    await focusBoard(colleague);
+    await expect
+      .poll(async () => {
+        await colleague.page.evaluate(() => window.__drawEngine!.select(["one"]));
+        await colleague.page.keyboard.press("Delete");
+        return alive(colleague.page);
+      })
+      .not.toContain("one");
+    await expect(notice(page)).toContainText("And more");
+    await expect(page.locator('[role="application"]')).toBeFocused();
+    await close();
+  });
+
+  test("are kept as the card goes, in a browser that says nothing of the field it takes away", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    // Firefox tells a field that is taken off the page nothing. Chromium says `blur`.
+    await page.evaluate(() =>
+      window.addEventListener(
+        "blur",
+        (event) =>
+          (event.target as Element).matches?.("textarea") && event.stopImmediatePropagation(),
+        true,
+      ),
+    );
+    await words(page, "Intro").fill("Half a tho");
+    await turner(page, "Intro").click();
+    await expect(back(page, "Intro")).toHaveCount(0);
+    expect(await noteOf(page, "one")).toBe("Half a tho");
+  });
+});

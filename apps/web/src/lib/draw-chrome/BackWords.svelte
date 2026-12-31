@@ -49,6 +49,7 @@
 
   /** Something typed since the sentence was last kept. */
   let typed = false;
+  let focused = false;
 
   /**
    * The scene, its words and where they are kept, as they last were. Of the field's own: a
@@ -76,7 +77,11 @@
         blank = field.value === "";
       },
       // Turned, zoomed away or panned out of sight with words in it: they are kept.
-      destroy: () => keep(field),
+      // Not every browser says `blur` of a field that is taken off the page.
+      destroy() {
+        keep(field);
+        if (focused) onWriting(false);
+      },
     };
   }
 
@@ -121,8 +126,12 @@
   aria-describedby={describedBy}
   placeholder={blank ? placeholder : undefined}
   use:says={note}
-  onfocus={() => onWriting(true)}
+  onfocus={() => {
+    focused = true;
+    onWriting(true);
+  }}
   onblur={(event) => {
+    focused = false;
     keep(event.currentTarget);
     // Read again from its beginning, wherever in it she was.
     event.currentTarget.scrollTop = 0;

@@ -35,6 +35,16 @@ export class HeldNotes {
   }
 
   /**
+   * The words that waited for a scene that is no more, taken out: nothing will ever write
+   * them, and whoever wrote them is to be told. `noteOf` as for {@link due}.
+   */
+  lost(noteOf: (frameId: string) => string | undefined): string[] {
+    const gone = [...this.waiting].filter(([frameId]) => noteOf(frameId) === undefined);
+    for (const [frameId] of gone) this.waiting.delete(frameId);
+    return gone.map(([, { note }]) => note);
+  }
+
+  /**
    * The sentences to write now, taken out: those whose scene nobody holds any more and
    * still says what it said. `noteOf` is a scene's sentence, `undefined` for no such scene.
    */

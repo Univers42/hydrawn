@@ -24,6 +24,9 @@ export interface BackWords {
   noVoice: string;
   /** Somebody else has the scene: words typed here are written once they let go. */
   held: (name: string) => string;
+  /** The scene words were written for is no more: what they were, and to have them all. */
+  gone: (words: string) => string;
+  copy: string;
   /** Said as a card turns: which of its sides is up. */
   saidBack: (name: string) => string;
   saidFront: (name: string) => string;
@@ -46,6 +49,8 @@ export const BACK_WORDS_EN: BackWords = {
   voice: "Voice recorded",
   noVoice: "No voice yet",
   held: (name) => `${name} has this scene. What you write waits until they let go.`,
+  gone: (words) => `That scene was deleted before your words were on it: “${words}”`,
+  copy: "Copy them",
   saidBack: (name) => `${name}: what is said`,
   saidFront: (name) => `${name}: the drawing`,
   allScenes: "All scenes",
@@ -65,6 +70,8 @@ export const BACK_WORDS_FR: BackWords = {
   voice: "Voix enregistrée",
   noVoice: "Pas encore de voix",
   held: (name) => `${name} tient cette scène. Vos mots attendent qu'elle soit libre.`,
+  gone: (words) => `Cette scène a été supprimée avant d'avoir vos mots : « ${words} »`,
+  copy: "Les copier",
   saidBack: (name) => `${name} : ce qui est dit`,
   saidFront: (name) => `${name} : le dessin`,
   allScenes: "Toutes les scènes",
