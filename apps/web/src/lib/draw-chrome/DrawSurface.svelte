@@ -3753,12 +3753,11 @@
 
   /**
    * Begins to write on the back of scene `id`, which is then selected: that is what tells the
-   * others it is taken, as it does for anything else here. A card too small to write on is
-   * gone to first, and written on as it grows.
+   * others it is taken, as it does for anything else here. A card too small to write on, or
+   * whose words are not all in sight, is gone to, and written on as it comes.
    */
   async function writeOn(id: string): Promise<void> {
-    const box = sceneBoxes.find((each) => each.id === id);
-    if (!engine || !box) return;
+    if (!engine || !sceneBoxes.some((each) => each.id === id)) return;
     if (tool !== "select") handleToolSelect("select");
     if (holderOf(id) === undefined) engine.select([id]);
     writingOn = id;
@@ -3771,8 +3770,22 @@
       field.focus({ preventScroll: true });
       field.setSelectionRange(field.value.length, field.value.length);
     }
-    if (backLook(box, 0).detail !== "whole") void flyToScene(id);
+    // Asked now: the panel may have opened for the scene, over its card.
+    readCardRoom();
+    const box = sceneBoxes.find((each) => each.id === id);
+    if (box && (!box.clear || backLook(box.sheet, 0).detail !== "whole")) void flyToScene(id);
   }
+
+  /** Where the words of a card go keeps clear of the chrome, as it is now. */
+  function readCardRoom(): void {
+    measureRoom();
+    refreshSceneBoxes();
+  }
+  $effect(() => {
+    if (!anyTurned(turned)) return;
+    void [panelVisible, showPath, bandShown, formFactor, zenMode];
+    void tick().then(readCardRoom);
+  });
 
   /** The card under a point of the canvas, when a press there is the card's. */
   function cardUnder(point: { x: number; y: number }): string | null {

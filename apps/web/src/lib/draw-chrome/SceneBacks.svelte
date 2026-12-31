@@ -120,7 +120,7 @@
         </div>
       {/if}
       {#if card}
-        {@const look = backLook(scene, card.note.length, writing === scene.id)}
+        {@const look = backLook(scene.sheet, card.note.length, writing === scene.id)}
         {@const way = turning.get(scene.id)}
         <div class="card" class:as-one={asOne} data-way={way}>
           {#if way && !asOne}
@@ -142,40 +142,49 @@
               aria-label={BACK_WORDS.card(scene.name)}
               data-back={scene.id}
             >
-              {#if look.detail === "whole"}
-                <header>
-                  <span class="number">{scene.step}</span>
-                  <span class="name">{scene.name}</span>
-                  <span class="facts">
-                    {#if card.lengthMs !== null}
-                      <span>{VIDEO_WORDS.seconds(card.lengthMs / 1000)}</span>
-                    {/if}
-                    <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
-                  </span>
-                </header>
-                <BackWords
-                  id={scene.id}
-                  note={card.note}
-                  label={VIDEO_WORDS.script.sentence(scene.step)}
-                  placeholder={BACK_WORDS.empty}
-                  describedBy={card.holder === null ? undefined : `held-${scene.id}`}
-                  writing={writing === scene.id}
-                  onWriting={(on) => onWriting(scene.id, on)}
-                  {onNote}
-                  onTurn={() => onTurn(scene.id)}
-                  {onHistory}
-                />
-                {#if card.holder !== null}
-                  <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
+              <!-- Where the engine says there is room: of a scene gone close to, what is seen. -->
+              <div
+                class="sheet"
+                style:left={`${scene.sheet.x}px`}
+                style:top={`${scene.sheet.y}px`}
+                style:width={`${scene.sheet.width}px`}
+                style:height={`${scene.sheet.height}px`}
+              >
+                {#if look.detail === "whole"}
+                  <header>
+                    <span class="number">{scene.step}</span>
+                    <span class="name">{scene.name}</span>
+                    <span class="facts">
+                      {#if card.lengthMs !== null}
+                        <span>{VIDEO_WORDS.seconds(card.lengthMs / 1000)}</span>
+                      {/if}
+                      <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
+                    </span>
+                  </header>
+                  <BackWords
+                    id={scene.id}
+                    note={card.note}
+                    label={VIDEO_WORDS.script.sentence(scene.step)}
+                    placeholder={BACK_WORDS.empty}
+                    describedBy={card.holder === null ? undefined : `held-${scene.id}`}
+                    writing={writing === scene.id}
+                    onWriting={(on) => onWriting(scene.id, on)}
+                    {onNote}
+                    onTurn={() => onTurn(scene.id)}
+                    {onHistory}
+                  />
+                  {#if card.holder !== null}
+                    <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
+                  {/if}
+                {:else if look.detail === "words"}
+                  <p class="first">
+                    <span class="number">{scene.step}</span>
+                    {card.note || BACK_WORDS.empty}
+                  </p>
+                {:else if look.detail === "number"}
+                  <span class="only">{scene.step}</span>
                 {/if}
-              {:else if look.detail === "words"}
-                <p class="first">
-                  <span class="number">{scene.step}</span>
-                  {card.note || BACK_WORDS.empty}
-                </p>
-              {:else if look.detail === "number"}
-                <span class="only">{scene.step}</span>
-              {/if}
+              </div>
             </div>
           </div>
         </div>
@@ -347,16 +356,22 @@
   .back {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: var(--pad);
     overflow: hidden;
     border: 1px solid var(--paper-line);
     border-radius: 4px;
     background: var(--paper);
     color: var(--paper-ink);
     box-shadow: var(--shadow-sm);
+  }
+
+  .sheet {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* Told from the frame's corner, and not from inside the card's line. */
+    margin: -1px;
+    padding: var(--pad);
   }
 
   header {
@@ -369,7 +384,7 @@
   }
 
   /* What the card is about, of one too small to be written on. */
-  [data-detail="words"] {
+  [data-detail="words"] .sheet {
     padding: 8px;
   }
 
@@ -391,8 +406,8 @@
     font-size: 12px;
   }
 
-  [data-detail="number"],
-  [data-detail="blank"] {
+  [data-detail="number"] .sheet,
+  [data-detail="blank"] .sheet {
     padding: 0;
   }
 

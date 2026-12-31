@@ -116,3 +116,35 @@ test.describe("a scene in a scene", () => {
     await expect(back(page, "Inner"), "as she left it").toBeVisible();
   });
 });
+
+test.describe("her words are where she sees them", () => {
+  for (const factor of [8, 30]) {
+    test(`with the scene gone close to, ${factor} times its size`, async ({ page }) => {
+      await openBoard(page, "e2e", { scene: board() });
+      await turner(page, "Intro").click();
+      await zoomTo(page, "one", factor);
+      await expect.poll(() => astray(page, "one")).toBeLessThan(1);
+      await expect.poll(() => firstLineOff(page, "Intro")).toBeLessThan(0);
+      await page.mouse.click(700, 420);
+      await expect(words(page, "Intro")).toBeFocused();
+      await page.keyboard.type(" Really?");
+      await expect.poll(() => firstLineOff(page, "Intro")).toBeLessThan(0);
+      await expect(words(page, "Intro")).toHaveValue(`${SAID} Really?`);
+      // Still where she was: nothing had to be gone to.
+      expect((await camera(page)).scale).toBeCloseTo(factor, 5);
+    });
+  }
+
+  test("with the card half off the window: a click brings it in", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    const at = await placeOf(page, "one");
+    await page.evaluate((by) => window.__drawEngine!.panBy(by, 0), -at.x - 160);
+    await expect.poll(async () => (await placeOf(page, "one")).x).toBeLessThan(-100);
+    await expect.poll(() => astray(page, "one")).toBeLessThan(1);
+    const now = await placeOf(page, "one");
+    await page.mouse.click(now.left + now.x + 290, now.top + now.y + 80);
+    await expect(words(page, "Intro")).toBeFocused();
+    await expect.poll(() => firstLineOff(page, "Intro")).toBeLessThan(0);
+  });
+});
