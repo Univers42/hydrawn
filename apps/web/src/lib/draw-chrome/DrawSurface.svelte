@@ -3980,6 +3980,18 @@
   /** What was selected when the board last said. */
   let selectedIds: readonly string[] = [];
 
+  /**
+   * The timeline takes the view to scene `frameId`: a flight to another ends here, and that
+   * scene is the one the next key means (`sceneNow`), selected or only looked at.
+   */
+  function goFromBand(frameId: string): void {
+    pathAnim?.cancel();
+    visiting = null;
+    const inHand = playScene?.frameId === frameId;
+    leftSelection = inHand ? null : (engine?.getSelection().join() ?? null);
+    bringIntoSight(frameId);
+  }
+
   function pickFromBand(frameId: string): void {
     if (!engine) return;
     stopPlayingHere();
@@ -3991,14 +4003,14 @@
       if (ids.length !== 1 || ids[0] !== frameId) engine.select([frameId]);
       refreshStyle();
     }
-    bringIntoSight(frameId);
+    goFromBand(frameId);
     broughtTo = theirs ? frameId : null;
   }
 
   function lookFromBand({ frameId, tMs }: Moment): void {
     const shown = (scrubbed ?? herePlayhead)?.frameId;
     if (takesView(frameId, { shown, selected: sceneAlone, brought: broughtTo })) {
-      bringIntoSight(frameId);
+      goFromBand(frameId);
       broughtTo = frameId;
     }
     scrubSceneHere(frameId, tMs);

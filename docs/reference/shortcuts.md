@@ -143,8 +143,9 @@ the bar over the board says for itself ("— Esc to cancel").
 - **The scene that is meant** is one answer for every key and command (`filmKeys.ts` ›
   `sceneMeant`): the one the camera is on its way to; else the selection's, until she goes to
   another scene with the first still selected; else the one being looked at, which the engine
-  says (`sceneInView`: the frame that fills most of the free part of the board). With no scene
-  on the board a line says so.
+  says (`sceneInView`: the frame that fills most of the free part of the board). A scene picked
+  or looked at in the timeline is gone to in the same sense (`goFromBand`). With no scene on the
+  board a line says so.
 - **M** is read by its letter, as it is printed beside the headings, and only on the board
   and in those two rows (`filmKeys.ts` › `animateKey`). It opens what is folded, and scenes that
   were listed come back once something else is selected. With nothing to animate a line says
