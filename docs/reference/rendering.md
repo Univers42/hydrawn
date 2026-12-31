@@ -25,8 +25,8 @@ paths up too: the gallery's small picture is taken three seconds after a board i
 each. Counted page-wide, those misses landed in whatever was being measured at the time —
 on a slow machine, in the middle of `e2e/motion.spec.ts`'s hundred moments. They are
 summed over frames now, as `elementsPaintedTotal` is (`wasm/mod.rs` › `FrameLog`), and that
-spec takes a thumbnail half-way through to hold it. `pathCacheLen` and the three `shape*`
-counters are still the page's.
+spec takes a thumbnail half-way through to hold it. `pathCacheLen` is this engine's too, the
+paths its exports made included; the three `shape*` counters are still the page's.
 
 **A `reuse` is not "nothing was painted".** While a gesture runs or a show is on, a frame
 that kept both its layers is a `reuse` too, and it replays every live element between them
@@ -47,6 +47,27 @@ This cost real time to work out. The first version of the instrumentation report
 `shapeCacheHits: 0, shapeCacheMisses: 6` and nothing else, which reads as "the cache is
 broken" and means the opposite. A metric that lies is worse than no metric, because it is
 believed.
+
+## The ruler
+
+**VERIFIED**, `render/ruler.rs` › `Ruler`, `wasm/mod.rs` › `paint_frame`,
+`tests/ci_ruler.rs`, `e2e/heavyBoard.spec.ts`. What the board's frames cost since
+`resetDebugCounters()`, in `debugSnapshot().rendering`. All but the first are counts, the same
+on every machine, so a browser that paints in software can hold them:
+
+| counter               | what it says                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it |
+| `mostElementsPainted` | the most elements one frame painted                                                                                       |
+| `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                            |
+| `clearStrokes`        | strokes issued in a colour that paints nothing                                                                            |
+| `pathsMade`           | paths handed to the browser to be made, kept or not                                                                       |
+| `boxesWorkedOut`      | boxes worked out from an element, seen or not (`render/bounds.rs` › `render_bounds`)                                      |
+
+They are one engine's, and its frames' alone. An export is not in them, nor the gallery's
+picture, nor an item's picture, which an engine of its own paints
+(`e2e/libraryPicture.spec.ts`). How to measure on a heavy board with them is in
+[`bench.md`](bench.md) › "The heavy board".
 
 ## A pan rebuilds nothing
 
@@ -112,6 +133,51 @@ it is clicked, played and erased wherever its page is seen, as in the oracle, "i
 elements are rendered as DOM overlays and are not visually clipped by their containing frames"
 (`App.tsx@1118751f:6749-6751`, `e2e/embed.spec.ts`). A picture of the board has the box and no
 page, cut.
+
+## What is not stroked
+
+**VERIFIED**, `render/ink.rs` › `stroke_is_painted`, `tests/ci_ink_calls.rs`. A line in no
+colour. An element without an outline has one all the same, stored as `transparent`, and a
+board of filled shapes is mostly those: 9,086 strokes in every repaint of the heavy board, and
+144 freehand inks, that left every pixel as it was. That function is the one place it is
+decided, for a frame, an export, the gallery's picture and a film: to paint files as they
+were before, it says how.
+
+Only the call is left out. The colour, the width and the dash are set on the context as
+before, because what is painted next may set less ("Canvas state is sticky", below).
+
+**Nobody can see it, and in Safari it is not nothing.** The old engine and the new one were
+given the same boards and their pictures compared value for value (2026-12-31: 12 made-up boards
+of every kind of element, and the heavy board, at rest, as a PNG, as the gallery's picture and
+as a picture of a film). In Chrome none of 460 million values differs, painted by the graphics
+card or in software. In WebKit about one in a million does, by 1 or 2 of 255. It is
+the browser's rounding: with no engine at all, a stroke in no colour between two fills moves a
+value there now and then, and with those strokes painted again the two engines agree, but for four values of the heavy board's small picture.
+
+What it does not do: a clear colour written `rgba(0, 0, 0, 0)` is still stroked
+(`scene/geometry.rs` › `is_transparent` reads the word and the hex forms).
+
+## How many paths are kept
+
+**VERIFIED**, `render/kept_paths.rs` › `PathRoom`, `tests/ci_kept_paths.rs`. Twice the board's
+shapes, and four times its freehand strokes, which have a path for each detail they are looked
+at in; never fewer than 64. Past that, a whole repaint keeps what it painted and lets go of
+the rest. It was twice what the repaint had painted, so zooming in on a corner let go of
+nearly every path, and the way out made 23,000 of them again, at each zoom out.
+
+They are **one engine's** (`wasm/paint.rs` › `with_paths_of`): whoever paints says whose paths
+it paints from, and an item's go with its picture. The rough geometry they are made from
+(`SHAPES`) is the page's, and still goes by what is on screen: an arrow's head is read from it
+at each repaint, so the heads are worked out again on the way out.
+
+**A path kept is not always bit for bit the path made again.** Both engines, the old one too,
+give a few hundred values of a picture differently in Chrome after a zoom in and out than
+without one, by up to 64 of 255 on the edge of a shape. So two pictures are compared exactly
+only when both engines have painted the same things before.
+
+**The grid's step is in the kept picture's key only while the grid is on**
+(`render/scroll.rs` › `digest`, `tests/ci_scroll.rs`): off, a zoom past a step used to paint
+the whole board again for a grid nobody sees.
 
 ## Kept layers round what is live
 
