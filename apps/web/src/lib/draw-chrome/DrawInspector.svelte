@@ -25,8 +25,11 @@
   import { voiceFor, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import { SOUND_WORDS } from "../sound/words.ts";
   import PanelChat from "./PanelChat.svelte";
+  import PanelLibrary from "./PanelLibrary.svelte";
   import type { ChatMessage } from "../chat/chat.ts";
   import type { ChatState } from "../chat/session.ts";
+  import type { LibraryHost } from "../library/boardLibrary.ts";
+  import { LIBRARY_WORDS } from "../library/words.ts";
   import type { RecordingFormat } from "../recording/recorder.ts";
   import type { RecordingState } from "../recording/session.ts";
   import type { DownloadHost } from "../export/filmChoice.ts";
@@ -155,6 +158,7 @@
     onNextFrame = () => {},
     onRecordVideo,
     download = null,
+    library = null,
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
@@ -279,6 +283,8 @@
     onRecordVideo?: (() => void) | undefined;
     /** The Download rows of the Video section; `null` with no scene to make a video of. */
     download?: DownloadHost | null;
+    /** The board tab's Library section; `null` where the host keeps none. */
+    library?: LibraryHost | null;
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
@@ -626,6 +632,16 @@
             {onRecordVideo}
             {download}
           />
+        </PanelSection>
+      {/if}
+      {#if library}
+        <PanelSection
+          id="library"
+          title={LIBRARY_WORDS.title}
+          collapsed={collapsed.includes("library")}
+          onToggle={onToggleSection}
+        >
+          <PanelLibrary {library} visible={!collapsed.includes("library")} />
         </PanelSection>
       {/if}
       {#if chat}

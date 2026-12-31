@@ -289,7 +289,13 @@ const FRONT_NUMBER_PATTERNS: ReadonlyArray<{ what: string; find: RegExp }> = [
 const KNOWN_FRONT_NUMBERS: readonly { path: string; find: RegExp; owner: string }[] = [];
 
 /** The two exports, which are about arithmetic. */
-const EXPORT_DOORS = ["exportPng(", "exportSvg(", "exportSceneSvg(", "exportThumbnail("];
+const EXPORT_DOORS = [
+  "exportPng(",
+  "exportSvg(",
+  "exportSceneSvg(",
+  "exportThumbnail(",
+  "itemThumbnail(",
+];
 
 /**
  * The doors a **file's bytes** come through, which are about the payload.

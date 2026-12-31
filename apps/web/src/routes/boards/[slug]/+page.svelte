@@ -16,6 +16,7 @@
   import { titleWhileAway } from "$lib/chat/away.ts";
   import { holdForSave } from "$lib/boards/holdForSave.ts";
   import { newBoardTitle } from "$lib/host/created.ts";
+  import { libraryStore } from "$lib/library/boardLibrary.ts";
   import { BROWSER_MODE, HOST_MODE } from "$lib/mode.ts";
   import { boards, secrets } from "$lib/store/index.ts";
 
@@ -77,6 +78,7 @@
     projectHref="https://github.com/Univers42/hydrawn"
     aiGuideHref={asset("/ai-guide.md")}
     {gate}
+    library={libraryStore()}
   />
 </div>
 

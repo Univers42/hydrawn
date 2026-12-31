@@ -62,8 +62,8 @@ const MAX_POINTS = 50;
 const MAX_STROKE_POINTS = 5_000;
 
 const BUSY =
-  "The board is busy: its owner is typing or in the middle of a gesture. Wait a moment " +
-  "and try again.";
+  "The board is busy: its owner is typing, in the middle of a gesture or making a video. " +
+  "Wait a moment and try again.";
 
 class BadArgs extends Error {}
 

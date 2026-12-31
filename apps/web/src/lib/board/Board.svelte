@@ -27,6 +27,7 @@
   import { isUnsent, markUnsent, sharedLine, type SharedLine } from "../sharing/status.ts";
   import { SHARE_WORDS } from "../sharing/words.ts";
   import { formatBytes } from "../recording/recorder.ts";
+  import type { LibraryStore } from "../library/libraryStore.ts";
   import type { VoiceEnd } from "../sound/boardVoice.ts";
   import { voicesWeight } from "../sound/voiceHost.ts";
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
@@ -65,6 +66,7 @@
     projectHref,
     aiGuideHref,
     gate,
+    library = null,
   }: {
     store: BoardStore;
     /** The public build's: where a shared drawing's secret is kept. */
@@ -105,6 +107,8 @@
      * board mounted in a host's page has no site of its own to be behind.
      */
     gate?: ReloadGate | undefined;
+    /** Where the library is kept; unset, the board has none. */
+    library?: LibraryStore | null;
   } = $props();
 
   // For the chrome deep in the tree that reaches the store itself (`DrawTemplatesModal`).
@@ -377,7 +381,7 @@
    * this is how a newcomer sees a drawing bigger than that.
    */
   async function onPeerJoined(): Promise<void> {
-    await online?.saveNow();
+    await online?.saveForNewcomer();
   }
 
   /**
@@ -775,6 +779,7 @@
         {onPeerJoined}
         {onStoreNow}
         {shared}
+        {library}
         ariaLabel="Board canvas"
       />
     {:else if engineFailed}

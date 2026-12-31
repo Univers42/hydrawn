@@ -137,6 +137,7 @@ export const PANEL_SECTIONS = [
   "scenes",
   "voice",
   "video",
+  "library",
   "chat",
 ] as const;
 

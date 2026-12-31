@@ -40,7 +40,11 @@ export interface AiBoard {
   screenToWorld(sx: number, sy: number): { x: number; y: number };
   /** The canvas's size on screen. */
   viewSize(): { width: number; height: number };
-  /** Whether the person is in the middle of something: a text open, a gesture in hand. */
+  /**
+   * Whether the person is in the middle of something: a text open, a gesture in hand, a
+   * video being made of the board — which has the camera a tool places by and brings its
+   * work into view with.
+   */
   busy(): boolean;
   /** The whole scene as a PNG at `scale`; null when there is nothing to draw. */
   exportPng(scale: number): Promise<Blob | null>;
@@ -75,6 +79,8 @@ export interface BoardDeps {
   viewSize(): { width: number; height: number };
   /** A pointer gesture in flight that the engine may not have turned into one yet. */
   gesturing(): boolean;
+  /** A video is being made, or the board made ready for one. */
+  filming(): boolean;
   /** Measures the chrome before the camera is asked to keep clear of it. */
   beforeReveal(): void;
   mermaidToElements(code: string): Promise<DrawElementDto[]>;
@@ -97,6 +103,7 @@ export function engineBoard(deps: BoardDeps): AiBoard {
     viewSize: () => deps.viewSize(),
     busy: () =>
       deps.gesturing() ||
+      deps.filming() ||
       engine().textEditLayout() !== null ||
       engine().gestureElements().length > 0,
     exportPng: (scale) => engine().exportPng({ scale }),

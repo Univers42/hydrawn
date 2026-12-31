@@ -39,6 +39,8 @@ export interface SlugDb<Row extends SlugRow> {
   /** Adds or replaces, all of `rows` or none. */
   put(rows: readonly Row[]): Promise<void>;
   remove(slug: string, id: string): Promise<void>;
+  /** Some rows of one drawing, all of `ids` or none. One that is not there is no error. */
+  removeMany(slug: string, ids: readonly string[]): Promise<void>;
   /** Every row of one drawing — what deleting the drawing takes with it. */
   removeAll(slug: string): Promise<void>;
 }
@@ -140,6 +142,12 @@ export function slugDb<Row extends SlugRow>(
     remove: (slug, id) =>
       transact("readwrite", (rows) => {
         rows.delete([slug, id]);
+        return () => undefined;
+      }),
+
+    removeMany: (slug, ids) =>
+      transact("readwrite", (rows) => {
+        for (const id of ids) rows.delete([slug, id]);
         return () => undefined;
       }),
 

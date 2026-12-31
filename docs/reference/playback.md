@@ -64,6 +64,7 @@ clock and nothing else, as it does for the presentation's flight.
 | having the plans read: when, and waiting for them                             | `apps/web/src/lib/draw-chrome/drawPlans.ts`                                                   |
 | a scene's step, and the moment a stepped scene shows                          | `engine/…/src/scene/playback.rs` › `scene_step_ms`, `on_step`                                 |
 | the moment on screen, and the two edits                                       | `engine/…/src/engine/playback.rs`                                                             |
+| which scenes are worked out for a picture, and the answer kept for it         | `engine/…/src/engine/seen.rs`                                                                 |
 | painting an element so far                                                    | `engine/…/src/wasm/paint.rs` › `REVEAL`, `replay_traced`                                      |
 | the fields on the wire                                                        | `packages/contract/src/element.ts` › `enter`, `scene`                                         |
 | Play and a moment of a scene, at the top of its rows                          | `ScenePlayRow.svelte`; `video/scrub.ts` (`make-a-video.md`)                                   |
@@ -543,6 +544,52 @@ corners and leap down the sides (`ci_reveal.rs`).
 Partial paths are built afresh and cached nowhere. The path cache holds a shape's whole
 geometry; a part of it is a different path every frame for the second an entrance lasts.
 
+### What a picture works out
+
+**The scenes that can be seen, however many have been told.** Everything a show moves is in
+a scene, and is cut at that scene's own frame wherever an act has taken it. So a scene
+whose frame is out of the window has nothing on screen, and what it moves is not worked out
+(`engine/seen.rs` › `scenes_seen`). What is:
+
+- the scene being played, and every scene told whose frame meets what is being painted: the
+  window, and while the camera moves the margin round it that the kept picture has;
+- every scene one of those is **pinned** to, to the end of the chain. The arm that carries
+  a hand on screen may be off it;
+- a scene with a thing on screen that lies wholly **outside** its own frame, or a label
+  reaching out of the frame its shape is inside: that frame cuts it only while the show
+  moves it;
+- a scene somebody else at the board is moving a thing of; and every scene told, while a
+  frame is in hand or something is changing frames, which takes the rest of its group with
+  it whatever scene that is of.
+
+Nothing else is left out: the scenes asked for are whole, and each matrix is the one it was
+with every scene asked. `ci_playback.rs` holds that on three hundred made-up films, against
+every scene told worked out. An export asks for its own picture's rect, not the screen's.
+
+**Once a picture.** What moves is wanted three times — to tell this picture from the last,
+for the live set ([`rendering.md`](rendering.md) › "While a show is on"), and to paint. The
+answer is kept by all it is worked out from: the scene's revision, the moment
+(`set_playback_at` writes the clocks and who has arrived, and nothing else does), and the
+scenes asked for. So a pan while paused asks again when it brings a scene into view, and
+only then. `debugSnapshot().show` counts it: `thingsWorkedOut` and `scenesWorkedOut` for the
+last answer, `timesWorkedOut` since the page opened.
+
+**A moment seen through another camera or window is another picture.** A moment is painted
+when what moves on screen is not what was moving there (`engine/playback.rs` ›
+`set_playback_at`), and there are two pictures it must differ from neither of: the last
+moment as it was told, and the canvas, which may have been painted since — of that moment,
+but after a pan while paused, a resize, an edit, or with a thing in a peer's hand
+(`moving_on_canvas`). Without the second, what a pan brought on screen and the next moment
+took off it stayed painted. And what a peer shows of a film, and lets go of, is another
+picture though nothing of the scene changed (`engine/peers.rs` › `set_peers`): a frame in
+their hand cuts what it holds somewhere else.
+
+Counted on 2026-12-31 on the film of `e2e/longFilm.spec.ts`, 34 scenes of five moving things
+apart on the board: a picture of the last scene worked out 170 things with every scene told
+asked, and 5 since, as one of the first does. Telling a moment of the last scene took 1.7 to
+2.1 times what one of the first did, and takes 0.4 to 0.6 (that film, the engine alone in
+headless Chrome on a developer's machine): fewer scenes are left to hold back as blank.
+
 ## How long a scene lasts
 
 A scene is its drawing — until its last child has arrived (`scene_cues`, `cues_end`) —
@@ -942,8 +989,18 @@ no moment of a play and in no picture of a film.
 - `engine/…/tests/ci_script.rs`, `apps/web/src/lib/video/*.test.ts`, `e2e/newVideo.spec.ts`
   — the length rule, the scenes a script makes, Play and the slider: listed in
   `docs/reference/make-a-video.md` › "Tests".
-- `engine/…/tests/ci_playback.rs` — the timeline, the reveal at a moment, the fields through
-  a scene document, playback writing nothing, the two edits as one step each; the four
+- `e2e/longFilm.spec.ts` — a film of 34 light scenes: the last works out for a picture what
+  the first does, and as many times, and a moment of it is told in no more time; one paused,
+  panned back over a scene told, and played on is pixel for pixel the one painted afresh,
+  and so is one the slider takes a thing out of that a pan had brought in.
+- `engine/…/tests/ci_playback.rs` — what a picture works out: one scene's things at the
+  thirty-fourth scene; the pictures of a film, its flights, its export and one zoomed out
+  over all of it the ones with every scene worked out, and so for three hundred films made
+  by dice; a chain of pins, a thing outside its frame, a label reaching out of it, a frame
+  in hand, a peer's drag, and a group's; the kept answer dropped for each thing it is kept
+  by. Whether a frame is owed: for what a pan, a wider window, an edit or a peer's hold
+  brought on screen and the next moment takes off it, and over three hundred films by dice.
+  And the timeline, the reveal at a moment, the fields through a scene document, playback writing nothing, the two edits as one step each; the four
   travelling entrances' durations, a built group member by member and never slower than its
   pieces, a group that slides or grows together; a scene's hold stretched to the end of an
   act that outlasts it and 400 ms, counted from the acting thing's own arrival, kept as

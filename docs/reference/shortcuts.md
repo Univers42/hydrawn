@@ -130,6 +130,7 @@ One step a press, the nearest thing first, in one list (`escapeOrder.ts` › `es
 | overlay   | a menu, a list, a picker or a dialog: it hears the key itself                 |
 | show      | a voice being recorded, a place being picked, a scene played or looked at     |
 | message   | what the board has said                                                       |
+| choice    | items of the library that are chosen, with the keys or the pointer over it    |
 | home      | the keys come back to the board from a button of the panel; nothing else goes |
 | selection | the engine's own Escape: a stroke, the tool, the selection                    |
 | panel     | the board tab                                                                 |

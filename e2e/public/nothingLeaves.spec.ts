@@ -2,6 +2,8 @@ import { expect, test } from "../fixtures.ts";
 import { fakeMicrophone, sceneSound } from "../voice.ts";
 import { drawAndSave, drawingReady, openApp, pictureStoredAt, saveLine } from "./drawing.ts";
 import { FORMAT_FILE, watch } from "./ownFiles.ts";
+import { sceneElements } from "../board.ts";
+import { openLibrary, plusTile, tiles } from "../library.ts";
 
 /**
  * A drawing never shared goes nowhere — the spec's scenario 5, and its anti-goal "an
@@ -75,6 +77,30 @@ test("a voice recorded on a drawing never shared goes nowhere either", async ({
   expect(await sceneSound(page, frameId), "the voice did not come back after a reload").toMatch(
     /^data:audio\//,
   );
+
+  expect.soft(left, "what the page asked for that is not one of the app's files").toEqual([]);
+  expect.soft(sockets, "the websockets the page opened").toEqual([]);
+});
+
+test("a library is this browser's: nothing is sent to keep, see or insert an item", async ({
+  page,
+  baseURL,
+}) => {
+  const { left, sockets } = watch(page, baseURL);
+
+  const { board, slug } = await openApp(page);
+  await drawAndSave(board);
+  await openLibrary(page);
+  await plusTile(page).click();
+  await expect(tiles(page).first().locator("img")).toBeVisible();
+  await tiles(page).first().click();
+  await expect.poll(async () => (await sceneElements(page)).length).toBe(2);
+  await expect(saveLine(page)).toHaveText("Saved");
+  await expect.poll(() => pictureStoredAt(page, slug), { timeout: 10_000 }).not.toBeNull();
+  await page.reload();
+  await drawingReady(page);
+  await openLibrary(page);
+  await expect(tiles(page).first().locator("img")).toBeVisible();
 
   expect.soft(left, "what the page asked for that is not one of the app's files").toEqual([]);
   expect.soft(sockets, "the websockets the page opened").toEqual([]);
