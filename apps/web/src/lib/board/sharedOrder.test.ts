@@ -79,8 +79,7 @@ function shared() {
         noteChange(change, origin, quiet, online);
       },
       undoes(scene: StampedElement[]) {
-        const { moved } = live.replace(scene);
-        noteChange(null, "local", quiet, online, moved);
+        noteChange(live.replace(scene), "local", quiet, online);
       },
     };
   }
@@ -279,14 +278,10 @@ describe.each(["online copy", "server"] as const)("the %s, after a restack she m
     const own = new SceneAutosaver({ ...from, send });
     own.tracker.reset(live.elements);
     online.resetKnown(live.elements);
-    const tell = (
-      change: MirrorDelta<StampedElement> | null,
-      by: "local" | "remote",
-      restacked?: boolean,
-    ) =>
+    const tell = (change: Parameters<typeof noteChange>[0], by: "local" | "remote") =>
       kind === "server"
-        ? noteChange(change, by, own.tracker, null, restacked)
-        : noteChange(change, by, quiet, online, restacked);
+        ? noteChange(change, by, own.tracker, null)
+        : noteChange(change, by, quiet, online);
     return {
       line,
       merge,
@@ -301,8 +296,7 @@ describe.each(["online copy", "server"] as const)("the %s, after a restack she m
       goesTo(change: (scene: StampedElement[]) => StampedElement[]) {
         const scene = change([...live.elements]);
         room.observe(JSON.stringify({ type: "osidraw", version: 1, elements: scene }));
-        const { moved } = live.replace(scene);
-        tell(null, "local", moved);
+        tell(live.replace(scene), "local");
       },
       catchesUp() {
         room.takePatch();

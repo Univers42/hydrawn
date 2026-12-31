@@ -195,14 +195,14 @@ describe("OnlineCopy", () => {
 
     // An undo or a reorder compares the whole board, on which theirs is not.
     edit(shape("ours", 3));
-    online.noteEverything();
+    online.noteEverything(true);
     await online.saveNow();
     expect(await heldOfTheirs(), "not on this board: not deleted").toEqual(theirs);
 
     // And on a board that did read it, it is here without what this build does not know.
     peer(shape("theirs", 4));
     edit(shape("ours", 4));
-    online.noteEverything();
+    online.noteEverything(true);
     await online.saveNow();
     expect(await heldOfTheirs(), "stripped here").toEqual(theirs);
     expect((await stored(net, raw)).find(({ id }) => id === "ours")?.version).toBe(4);
@@ -258,7 +258,7 @@ describe("OnlineCopy", () => {
     expect(net.sent.at(-1), "an edit").toMatchObject({ method: "PUT", keepalive: false });
 
     await online.leave();
-    online.noteEverything();
+    online.noteEverything(true);
     expect(copy.leaving, "an undo").toBe(false);
   });
 });

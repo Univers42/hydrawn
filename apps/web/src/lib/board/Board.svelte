@@ -337,7 +337,7 @@
     }
     useCopy(first);
     // The copy is the drawing as it was when the write began.
-    if (writing.drawnMeanwhile) first.saves.noteEverything();
+    if (writing.drawnMeanwhile) first.saves.noteEverything(true);
   }
 
   /**
@@ -715,13 +715,15 @@
       if (elements === null) return;
       // A whole scene — an undo, a peer's reorder. Only what it actually changed goes to the
       // draft: undo on a big board would otherwise rewrite every element.
-      const { changed, removed, moved } = live.replace(
+      const whole = live.replace(
         elements,
         (before, after) =>
           before.version === after.version && before.versionNonce === after.versionNonce,
       );
-      noteChange(null, origin, saver.tracker, online, moved);
-      drafts?.record(slug, changed, removed, { order: live.elements.map((element) => element.id) });
+      noteChange(whole, origin, saver.tracker, online);
+      drafts?.record(slug, whole.changed, whole.removed, {
+        order: live.elements.map((element) => element.id),
+      });
     }
 
     saver.notify();

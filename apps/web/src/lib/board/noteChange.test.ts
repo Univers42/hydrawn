@@ -46,8 +46,8 @@ function page() {
       return settle();
     },
     async whole(elements: StampedElement[], origin: "local" | "remote" = "local") {
-      live.replace(elements);
-      noteChange(null, origin, own.tracker, online);
+      // Taken for a move, whatever it is: what an undo of a colour does is `sharedOrder.test.ts`.
+      noteChange({ ...live.replace(elements), moved: true }, origin, own.tracker, online);
       return settle();
     },
   };
