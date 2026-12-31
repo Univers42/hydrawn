@@ -8,7 +8,7 @@ export type Rgba = readonly [red: number, green: number, blue: number, alpha: nu
 export function parseColor(text: string): Rgba {
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(text.trim());
   if (hex) {
-    const [red = 0, green = 0, blue = 0] = hex.slice(1).map((pair) => parseInt(pair, 16));
+    const [red = 0, green = 0, blue = 0] = hex.slice(1).map((pair) => Number.parseInt(pair, 16));
     return [red, green, blue, 1];
   }
   const parts = /^rgba?\(([^)]+)\)$/.exec(text.trim())?.[1]?.split(",").map(Number);
