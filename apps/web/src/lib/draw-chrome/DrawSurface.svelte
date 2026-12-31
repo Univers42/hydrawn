@@ -2385,9 +2385,12 @@
    */
   const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
 
-  /** What is read of the board as the window shows it, when the camera moves, when the
-   *  board comes in and when the window has a new size: whether anything on it is in sight, what the panel and the keys go by
-   *  (whether there is a tracing picture to hide), and where its pages go. */
+  /**
+   * What is read of the board as the window shows it: whether anything on it is in sight,
+   * what the panel and the keys go by (whether there is a tracing picture to hide), and
+   * where its pages go. Read when the camera moves, when the board comes in, when something
+   * on it changes, when the window has a new size and when a film is over.
+   */
   function readView(): void {
     contentVisible = engine?.contentInView() ?? true;
     // What a width counts goes by the scene in view until something has been made
@@ -2795,7 +2798,7 @@
     refreshStyle();
     planMaker?.nudge();
     onSceneChange?.(json, "local");
-    refreshEmbedFrames();
+    scheduleView();
     refreshPathStops();
     refreshVoices();
     // An undo, most often, under a moment that is up: the same moment of what it now is.

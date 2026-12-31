@@ -3,9 +3,12 @@ import { expect, test } from "./fixtures.ts";
 import {
   boardServer,
   invitation,
+  OPEN_CANVAS,
   openBoard,
+  pickTool,
   rectangleElement,
   relay,
+  type Board,
   type SceneElement,
 } from "./board.ts";
 import { SCENE_ID, sceneFrame, tracing } from "./traceCard.ts";
@@ -96,6 +99,29 @@ test("the way back goes as a larger window brings the board into sight, and retu
   await expect(back(page), "the board is in sight").toHaveCount(0);
   await page.setViewportSize(small);
   await expect(back(page), "the board is out of sight again").toBeVisible();
+});
+
+/** A rectangle, drawn where the board is in sight. */
+async function drawInSight({ page, box }: Board): Promise<void> {
+  await pickTool(page, "Rectangle");
+  await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + OPEN_CANVAS.left + 260, box.y + OPEN_CANVAS.top + 200, {
+    steps: 5,
+  });
+  await page.mouse.up();
+}
+
+test("the way back goes as something is drawn in sight, and returns as it is deleted", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "e2e", { scene: [FAR] });
+  await expect(back(page)).toBeVisible();
+
+  await drawInSight(board);
+  await expect(back(page), "what was drawn is in sight").toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await expect(back(page), "nothing is in sight again").toBeVisible();
 });
 
 test("the tracing picture of a board just opened is hidden by its key", async ({ page }) => {
