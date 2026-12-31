@@ -125,7 +125,8 @@ The camera travels van Wijk & Nuij's path, "Smooth and efficient zooming and pan
   - the flight between two sibling scenes pulls back past both.
 
 A resize refits the current slide instantly (no easing — a resize is not a gesture with a
-"before"). Every key but `Tab` is caught before it reaches the engine's own listener, so a
+"before"). Not in the show a video is made in, which nobody watches: the camera there is the
+film's (`export.md` › "Download"). Every key but `Tab` is caught before it reaches the engine's own listener, so a
 stray letter cannot swap tools or start editing mid-show; `Tab` is left alone so the
 presenter bar's own controls stay reachable from the keyboard. (Reached, and only the phone
 button is pressed there: Enter and Space on any other button of the bar step the slide.) The
@@ -161,7 +162,8 @@ exactly, which is what `setCameraExact` in `camera.ts` composes them into.
 ## Follow
 
 While someone presents, everyone else on the board sees "_name_ is presenting" with a
-**Follow** button (`DrawFollowNotice.svelte`). Following tracks their slide with the same
+**Follow** button (`DrawFollowNotice.svelte`) — once their own show is over, or the video
+they are making is. Following tracks their slide with the same
 fit and easing, until `Esc` or a pan of the follower's own — either lets go without
 fighting the gesture that caused it (`following` is cleared in `onCameraChange` unless the
 camera move was the follow's own, tracked by a `followDriving` flag around it).

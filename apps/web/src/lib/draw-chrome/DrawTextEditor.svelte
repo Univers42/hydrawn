@@ -130,9 +130,13 @@
     finish(true);
   }
 
-  /** Ends the edit from outside, keeping what was typed: the tab is about to stop editing. */
-  export function end(): void {
-    finish(true);
+  /**
+   * Ends the edit from outside, keeping what was typed: the tab is about to stop editing, or
+   * the library takes the drawing. `keepSelected` as a key that ends it: a press elsewhere
+   * lets go of what was written in.
+   */
+  export function end(keepSelected = false): void {
+    finish(true, keepSelected);
   }
 
   function typedIn(): void {

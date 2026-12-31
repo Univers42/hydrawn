@@ -3,15 +3,17 @@
  * (`docs/reference/shortcuts.md` › "What Escape does").
  *
  * The nearest thing goes first: what is open over the board, then what is being shown on
- * it, then what it was told — and only then does the key leave the panel, turn a scene back
- * to its drawing, and leave the selection and the panel itself, in that order. It was decided
- * in six places, and one press could be heard by two of them.
+ * it, then what it was told — and only then does the key let go of what is chosen in the
+ * library, leave the panel, turn a scene back to its drawing, and leave the selection and the
+ * panel itself, in that order. It was decided in six places, and one press could be heard by
+ * two of them.
  *
  * No oracle: Excalidraw has neither the panel's tabs nor anything that plays.
  */
 
 /** Whose Escape it is. `overlay` and `selection` hear the key themselves. */
-export type EscapeStep = "overlay" | "show" | "message" | "home" | "card" | "selection" | "panel";
+export type EscapeStep =
+  "overlay" | "show" | "message" | "choice" | "home" | "card" | "selection" | "panel";
 
 export interface EscapeState {
   /** A menu, a list, a picker or a dialog is open. */
@@ -20,6 +22,8 @@ export interface EscapeState {
   show: boolean;
   /** The board has said something, and it is still up. */
   message: boolean;
+  /** Items of the library are chosen, and the keys or the pointer are over the panel. */
+  choice: boolean;
   /** The keys are not the board's: on a button of the panel, or on nothing. */
   home: boolean;
   /** A scene is turned over, and it is the one meant (`sceneBacks.ts` › `cardToTurnBack`). */
@@ -34,6 +38,7 @@ const ORDER: readonly EscapeStep[] = [
   "overlay",
   "show",
   "message",
+  "choice",
   "home",
   "card",
   "selection",

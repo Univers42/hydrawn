@@ -78,6 +78,7 @@
     onDoneTracing,
     onTurnScene,
     sceneTurned,
+    onAddToLibrary,
     onPaletteRun,
     onPicturesRead,
   }: {
@@ -162,6 +163,8 @@
     /** The scene menu's row that turns it over, and whether scene `id` is. */
     onTurnScene: (id: string) => void;
     sceneTurned: (id: string) => boolean;
+    /** Keeps the selection in the library. Unset where the host keeps none. */
+    onAddToLibrary?: (() => void) | undefined;
     onPaletteRun: (id: string) => void;
   } = $props();
 
@@ -359,6 +362,11 @@
       menu = null;
       onDoneTracing();
     }}
+    onAddToLibrary={onAddToLibrary &&
+      (() => {
+        menu = null;
+        onAddToLibrary();
+      })}
     onClose={() => {
       menu = null;
     }}

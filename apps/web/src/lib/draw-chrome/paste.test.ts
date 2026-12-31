@@ -26,7 +26,11 @@ import { engineSrc, label, sourcesIn } from "../../../test/sources.ts";
  * one written in a `.svelte` file. Nothing in either tree trips the patterns today, so the
  * scan costs nothing until someone breaks law 3.
  */
-const SOURCES = [...sourcesIn(new URL(".", import.meta.url)), ...sourcesIn(engineSrc("src/"))];
+const SOURCES = [
+  ...sourcesIn(new URL(".", import.meta.url)),
+  ...sourcesIn(new URL("../library/", import.meta.url)),
+  ...sourcesIn(engineSrc("src/")),
+];
 
 const read = (path: URL) => readFileSync(path, "utf8");
 
@@ -40,7 +44,7 @@ const read = (path: URL) => readFileSync(path, "utf8");
  * those lines ever becomes an element.
  */
 const PASTE_SITES = SOURCES.filter((path) =>
-  /\.paste(Json|Text)\(|\.insertJson\(|paste_mermaid\(/.test(read(path)),
+  /\.paste(Json|Text)\(|\.insert(Json|Items)\(|paste_mermaid\(/.test(read(path)),
 );
 
 describe("law 3: a pasted text is built by the engine", () => {
@@ -59,6 +63,8 @@ describe("law 3: a pasted text is built by the engine", () => {
       "apps/web/src/lib/draw-chrome/DrawContextMenu.svelte",
       "apps/web/src/lib/draw-chrome/DrawMermaidModal.svelte",
       "apps/web/src/lib/draw-chrome/DrawSurface.svelte",
+      // The library puts its items on the board through the paste's own way in.
+      "apps/web/src/lib/library/boardLibrary.ts",
       "engine/src/engine.ts",
       "engine/src/host/keyboardInput.ts",
     ]);

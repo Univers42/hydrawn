@@ -179,6 +179,7 @@ export const ALSO: Readonly<Record<string, readonly string[]>> = {
   "editor:selectAll": ["tout sélectionner", "everything"],
   "editor:unlockAll": ["tout déverrouiller"],
 
+  "element:addToLibrary": ["bibliothèque", "réutiliser", "reuse", "keep for later"],
   "element:group": ["grouper", "groupe"],
   "element:ungroup": ["dégrouper"],
   "element:cut": ["couper"],

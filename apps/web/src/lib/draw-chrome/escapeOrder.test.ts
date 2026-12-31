@@ -5,6 +5,7 @@ const NOTHING: EscapeState = {
   overlay: false,
   show: false,
   message: false,
+  choice: false,
   home: false,
   card: false,
   selection: false,
@@ -17,6 +18,7 @@ describe("escapeStep", () => {
       overlay: true,
       show: true,
       message: true,
+      choice: true,
       home: true,
       card: true,
       selection: true,
@@ -27,7 +29,16 @@ describe("escapeStep", () => {
       left.push(step);
       state[step] = false;
     }
-    expect(left).toEqual(["overlay", "show", "message", "home", "card", "selection", "panel"]);
+    expect(left).toEqual([
+      "overlay",
+      "show",
+      "message",
+      "choice",
+      "home",
+      "card",
+      "selection",
+      "panel",
+    ]);
   });
 
   it("goes to the board before it lets the selection go", () => {
