@@ -4,7 +4,15 @@ import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 import { osidrawFileSchema } from "../../packages/contract/src/board.ts";
 import type { SceneElement } from "../board.ts";
-import { MOST_ELEMENTS, apart, asKept, faults, type Offered, type Scene } from "./boardRules.ts";
+import {
+  MOST_BYTES,
+  MOST_ELEMENTS,
+  apart,
+  asKept,
+  faults,
+  type Offered,
+  type Scene,
+} from "./boardRules.ts";
 import { board as draw, type Board, type Drawn, type Kit } from "./boards/kit.ts";
 import { openBoard } from "./helpers.ts";
 
@@ -389,6 +397,53 @@ test.describe("the rules refuse", () => {
     ]);
   });
 
+  test("every other value the panel does not offer, each by its name", async ({
+    desk,
+    offered,
+  }) => {
+    const { said, scene, drawn } = await wrongWith(desk, offered, (b) => {
+      const [one, two] = pair(b);
+      b.arrow(one!, two!, { from: "right", to: "left" });
+      b.figure("star", { x: 0, y: 400, w: 80, h: 80 });
+      b.note({ x: 200, y: 400, w: 160, h: 160, text: "Ask" });
+      b.text({ x: 0, y: 700, text: "Alone" });
+      b.frame("Monday", { x: 800, y: 0, w: 600, h: 400, scene: { enter: "pop" } });
+    });
+    expect(said).toEqual([]);
+    // Put in the export and not in the script: the engine would mend some of them on the way.
+    const wrong: [string, string, Record<string, unknown>][] = [
+      ["line colour", "rectangle", { strokeColor: "#123456" }],
+      ["line style", "rectangle", { strokeStyle: "wavy" }],
+      ["sloppiness", "rectangle", { roughness: 3 }],
+      ["fill style", "rectangle", { fillStyle: "dots" }],
+      ["edges", "rectangle", { roundness: 7 }],
+      ["opacity", "rectangle", { opacity: 55 }],
+      ["background", "stickynote", { backgroundColor: "#ffffff" }],
+      ["font", "text", { fontFamily: 99 }],
+      ["alignment", "text", { textAlign: "justify" }],
+      ["alignment up and down", "text", { verticalAlign: "under" }],
+      ["head", "arrow", { endArrowhead: "heart" }],
+      ["tail", "arrow", { startArrowhead: "heart" }],
+      ["shape", "figure", { figure: { kind: "blob" } }],
+      ["number of sides", "figure", { figure: { kind: "star", sides: 1 } }],
+      ["ratio", "figure", { figure: { kind: "star", ratio: 5 } }],
+      ["way in", "frame", { scene: { enter: "somersault" } }],
+      ["way to the next scene", "frame", { scene: { transition: "somersault" } }],
+    ];
+    for (const [what, type, value] of wrong) {
+      const spoilt = structuredClone(scene);
+      const one = spoilt.elements.find((element) => element.type === type)!;
+      Object.assign(one, value);
+      const [inner] = Object.values(value);
+      const seen = typeof inner === "object" ? Object.values(inner as object).at(-1) : inner;
+      expect
+        .soft(faults(spoilt, drawn, offered), what)
+        .toEqual([
+          `${drawn.called.get(one.id)}: the panel offers no ${what} of ${JSON.stringify(seen)}`,
+        ]);
+    }
+  });
+
   test("a label the engine made smaller, in a box it left as it was", async ({ desk, offered }) => {
     const text = "Order placed by the customer today";
     const { said, scene } = await wrongWith(
@@ -453,6 +508,10 @@ test.describe("the rules refuse", () => {
       delete elements.find((element) => element.type === "arrow")!["endBinding"];
     });
     expect(said).toEqual(['arrow from box "One" to box "Two": its end holds on to nothing']);
+    const { said: atStart } = await wrongWith(desk, offered, joined, ({ elements }) => {
+      delete elements.find((element) => element.type === "arrow")!["startBinding"];
+    });
+    expect(atStart).toEqual(['arrow from box "One" to box "Two": its start holds on to nothing']);
   });
 
   test("a thing that sticks out of its frame, or stands on one it is not in", async ({
@@ -491,5 +550,11 @@ test.describe("the rules refuse", () => {
       for (let n = 0; n <= MOST_ELEMENTS; n += 1) b.box({ x: n * 20, y: 0, w: 10, h: 10 });
     });
     expect(said).toEqual([`${MOST_ELEMENTS + 1} things on the board: at most ${MOST_ELEMENTS}`]);
+
+    const heavy = await wrongWith(desk, offered, (b) => void pair(b));
+    heavy.scene.elements[0]!.text = "x".repeat(MOST_BYTES);
+    expect(faults(heavy.scene, heavy.drawn, offered)).toEqual([
+      expect.stringMatching(new RegExp(`^\\d+ bytes: at most ${MOST_BYTES}$`)),
+    ]);
   });
 });
