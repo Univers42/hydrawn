@@ -19,12 +19,17 @@ test("an unshared drawing has no chat to open a socket for, and offers Share ins
   const sockets: string[] = [];
   page.on("websocket", (socket) => sockets.push(socket.url()));
 
+  // Nobody to talk with: no Chat button in the top bar.
+  await expect(page.locator(".draw-header").getByRole("button", { name: /^Chat/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^Board panel/ }).click();
   await expect(inspector(page).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(
     inspector(page).getByText("Chat is for the people drawing with you.", { exact: false }),
   ).toBeVisible();
   await expect(inspector(page).getByLabel("Write a message"), "no box with no room").toHaveCount(0);
+  // Its key goes to what the section offers, and connects to nothing either.
+  await page.keyboard.press("Alt+KeyC");
+  await expect(inspector(page).getByRole("button", { name: "Share this drawing" })).toBeFocused();
   expect(sockets, "the sockets looking at the chat opened").toEqual([]);
 
   // Share is one press away, and it is the Share dialog she already knows.

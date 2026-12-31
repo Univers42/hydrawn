@@ -25,6 +25,7 @@ import { KEY_WORDS } from "./keyWords.ts";
 import { chordsHere } from "./layoutKeys.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
 import { BAND_WORDS } from "./bandWords.ts";
+import { CHAT_WORDS } from "../chat/words.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
@@ -173,6 +174,8 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
 
   // Ours: the oracle has no tracing picture. Only while the board has one to show or hide.
   { id: "view.tracing", section: "View", label: TRACE_WORDS.shortcut, chords: ["Alt+T"] },
+  // Ours: the oracle has no chat (`docs/reference/chat.md`).
+  { id: "view.chat", section: "View", label: CHAT_WORDS.shortcut, chords: ["Alt+C"] },
 
   // --- Editor (HelpDialog.tsx's "Editor" island) --------------------------------------
   { id: "editor.delete", section: "Editor", label: "Delete", chords: ["Delete", "Backspace"] },

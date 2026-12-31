@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import MainMenuIcon from "./MainMenuIcon.svelte";
+  import { unreadBadge } from "../chat/chatButton.ts";
+  import { CHAT_WORDS } from "../chat/words.ts";
+  import { shortcutFor } from "./shortcutRegistry.ts";
   import { autosaveIsTrouble, autosaveLabel, type SaveLine } from "./status.ts";
   import { SHARED_LABELS, type SharedLine } from "../sharing/status.ts";
   import { TITLE_MAX, topBarPlan, type TopBarPlan } from "./topBar.ts";
@@ -16,7 +19,7 @@
     onOpenShare,
     onOpenBoard,
     boardOpen = false,
-    boardUnread = 0,
+    chat = null,
     onOpenShortcuts,
     onRename,
     menu,
@@ -49,8 +52,13 @@
      */
     onOpenBoard?: (() => void) | undefined;
     boardOpen?: boolean;
-    /** Chat messages not yet read: a mark on the button, and a count in its name. */
-    boardUnread?: number;
+    /** The room's chat, on a drawing that has a room; null, and no button, on one that has not. */
+    chat?: {
+      unread: number;
+      /** The panel is open on the chat. */
+      on: boolean;
+      onPress: () => void;
+    } | null;
     onOpenShortcuts: () => void;
     onRename?: (nextTitle: string) => void;
     /**
@@ -181,6 +189,7 @@
     void shared;
     void ai;
     void phoneRemote;
+    void (chat === null);
     void toolbarWidth;
     void phone;
     measure();
@@ -321,6 +330,40 @@
   </div>
 
   <div class="right-group" bind:this={rightGroup}>
+    {#if chat}
+      <!--
+        The press is kept from taking the focus, as the panel's buttons are: whether she is
+        writing in the chat is what a press is decided by (`chatButton.ts`).
+      -->
+      <button
+        type="button"
+        class="help-btn board-btn"
+        class:on={chat.on}
+        onmousedown={(event) => event.preventDefault()}
+        onclick={chat.onPress}
+        aria-label={CHAT_WORDS.button(chat.unread)}
+        aria-pressed={chat.on}
+        title={`${CHAT_WORDS.shortcut} (${shortcutFor("view.chat")})`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 1 1 21 12Z" />
+        </svg>
+        {#if chat.unread > 0}
+          <span class="count" aria-hidden="true">{unreadBadge(chat.unread)}</span>
+        {/if}
+      </button>
+    {/if}
+
     {#if onOpenShare}
       <button
         type="button"
@@ -353,9 +396,7 @@
         class="help-btn board-btn"
         class:on={boardOpen}
         onclick={onOpenBoard}
-        aria-label={boardUnread > 0
-          ? `Board panel, ${boardUnread} unread ${boardUnread === 1 ? "message" : "messages"}`
-          : "Board panel"}
+        aria-label="Board panel"
         aria-pressed={boardOpen}
         title="Board panel — scenes, video, chat"
       >
@@ -373,9 +414,6 @@
           <rect x="3" y="5" width="14" height="10" rx="2" />
           <path d="M7 19h12a2 2 0 0 0 2-2V9" />
         </svg>
-        {#if boardUnread > 0}
-          <span class="unread" aria-hidden="true"></span>
-        {/if}
       </button>
     {/if}
 
@@ -636,15 +674,21 @@
     padding: 0;
   }
 
-  .unread {
+  .count {
     position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: 1.5px solid var(--surface);
-    background: var(--danger);
+    top: -6px;
+    right: -6px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--danger-fill);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
 
   .board-btn.on {

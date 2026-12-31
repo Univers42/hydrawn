@@ -42,7 +42,13 @@
   import { FIND_WORDS } from "./findWords.ts";
   import { boardPalette, followLink, goToMenu } from "./paletteBoard.ts";
   import type { PaletteMore } from "./paletteMore.ts";
-  import { focusWhenThere, ofTheBoard, placeControl, placeHeading } from "./panelPlaces.ts";
+  import {
+    CHAT_PLACE,
+    focusWhenThere,
+    ofTheBoard,
+    placeControl,
+    placeHeading,
+  } from "./panelPlaces.ts";
   import type { PanelPlace } from "./panelPlaces.ts";
   import { reportFromHere } from "./reportIssue.ts";
   import { BOARD, boardTakesKeys, keysHome, overlayOpen } from "./keysHome.ts";
@@ -264,6 +270,7 @@
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
+  import { chatPress } from "../chat/chatButton.ts";
   import {
     ScenePlayer,
     scenesToPlay,
@@ -1257,6 +1264,23 @@
   function readingChat(reading: boolean): void {
     chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
     chatSession?.setReading(chatReaders > 0);
+  }
+
+  const chatShown = $derived(boardShown && !collapsedSections.includes("chat"));
+
+  /** Opens the one panel on the chat, with the keys in its box. */
+  function goToChat(): void {
+    // Zen mode has no panel to open it in (`zen.ts`): asking for the chat is asking out of it.
+    if (zenMode) toggleZenMode();
+    void goToPlace(CHAT_PLACE);
+  }
+
+  /** The Chat button and Alt+C (`chatButton.ts`). */
+  function pressChat(): void {
+    const has = rootOf(chromeRoot).activeElement;
+    const writing = has?.closest("#panel-section-chat") != null;
+    if (chatPress({ shown: chatShown, writing }) === "close") showPath = false;
+    else goToChat();
   }
 
   /** Puts the chat on the board as a box of its own, in the middle of the view. */
@@ -4998,6 +5022,9 @@
       case "band":
         toggleBand(true);
         break;
+      case "chat":
+        pressChat();
+        break;
       case "copyAsPng":
         // The oracle's own chord, C with Alt and Shift
         // (`actionClipboard.tsx@1118751f:250`), and its chord for the raster only —
@@ -5213,7 +5240,13 @@
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
       boardOpen={boardShown}
-      boardUnread={chat?.unread ?? 0}
+      chat={chat?.available
+        ? {
+            unread: chat.unread,
+            on: chatShown,
+            onPress: pressChat,
+          }
+        : null}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}

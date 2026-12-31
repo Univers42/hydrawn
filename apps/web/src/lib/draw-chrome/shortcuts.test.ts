@@ -291,6 +291,31 @@ describe("a surface with keys of its own", () => {
   });
 });
 
+describe("Alt+C, the room's chat", () => {
+  const altC = {
+    key: "ç",
+    code: "KeyC",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+  };
+
+  it("is Alt+C by its place, and leaves the chords beside it alone", () => {
+    expect(appShortcut(altC, false)).toBe("chat");
+    expect(appShortcut({ ...altC, shiftKey: true }, false)).toBe("copyAsPng");
+    expect(appShortcut({ ...altC, ctrlKey: true }, false)).toBeNull();
+    expect(appShortcut({ ...altC, metaKey: true }, false)).toBeNull();
+    expect(appShortcut({ ...altC, altKey: false }, false)).toBeNull();
+  });
+
+  it("is typing in a field, and is not heard while presenting", () => {
+    expect(appShortcut(altC, false, "field")).toBeNull();
+    expect(appShortcut(altC, false, "textEditor")).toBeNull();
+    expect(appShortcut(altC, true)).toBeNull();
+  });
+});
+
 describe("the timeline's key", () => {
   const altB = {
     key: "∫",
