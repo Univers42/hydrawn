@@ -246,7 +246,9 @@ reads from a board is data: inside JSON strings, cut to 200 characters an elemen
 a preface that says so. A drawing in a shared room may hold words written for the model to
 obey.
 
-Refused: any change while a text is open or a gesture is in hand; anything not in the
+Refused: any change while a text is open, a gesture is in hand or a video is being made
+(the engine then looks through the film's camera, which a tool would place by, and move to
+show its work); anything not in the
 list — `clear`, `loadScene`, embeds and remote pictures are not reachable; an `undo`,
 because the stack is the person's.
 
