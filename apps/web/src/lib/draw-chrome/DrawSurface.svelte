@@ -58,6 +58,7 @@
     turningNow,
     turnsAsOne,
     underCards,
+    type Part,
     type Turned,
   } from "./sceneBacks.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
@@ -2586,7 +2587,9 @@
     if (cardPress) {
       const press = cardPress;
       cardPress = null;
-      if (event?.type !== "pointercancel" && isCardClick(press, point)) void writeOn(press.id);
+      if (event?.type !== "pointercancel" && isCardClick(press, point)) {
+        void writeOn(press.id, partAt(press.id, point.y));
+      }
       return;
     }
     // The engine's host ends a gesture whose release never reached the canvas, on the
@@ -2672,7 +2675,8 @@
     clearNotice();
     // The last save has these bytes, and is the board's to try again.
     heldBack?.dispose();
-    return heldNotes.forget();
+    const [notes, abouts] = [heldNotes.forget(), heldAbouts.forget()];
+    return notes || abouts;
   }
 
   function closeWhatIsOpen(): void {
@@ -2911,9 +2915,12 @@
     );
     // Where a peer is taking a scene is in no scene change: it is a preview.
     if (sceneBoxes.length > 0) scheduleEmbedRefresh();
-    heldNotes.lost(noteOf).forEach(tellOfLostWords);
+    [...heldNotes.lost(noteOf), ...heldAbouts.lost(aboutOf)].forEach(tellOfLostWords);
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
+    }
+    for (const { frameId, note } of heldAbouts.due((id) => holderOf(id) !== undefined, aboutOf)) {
+      setSceneAbout(frameId, note);
     }
     waitingLooks += 1;
     // A sound that could not be put back on a scene somebody held (`onNotYet`).
@@ -3728,7 +3735,10 @@
         turned,
         {
           rows: scriptRows,
-          waiting: (id) => (void waitingLooks, heldNotes.waitingFor(id)),
+          waiting: (id, part) => (
+            void waitingLooks,
+            (part === "note" ? heldNotes : heldAbouts).waitingFor(id)
+          ),
           voiced: (id) => voiceFor(sceneVoices, id) !== null,
           holder: (id) => sceneHolders.get(id) ?? null,
         },
@@ -3757,17 +3767,18 @@
    * others it is taken, as it does for anything else here. A card too small to write on, or
    * whose words are not all in sight, is gone to, and written on as it comes.
    */
-  async function writeOn(id: string): Promise<void> {
+  async function writeOn(id: string, part: Part = "note"): Promise<void> {
     if (!engine || !sceneBoxes.some((each) => each.id === id)) return;
     if (tool !== "select") handleToolSelect("select");
     if (holderOf(id) === undefined) engine.select([id]);
     writingOn = id;
     await tick();
-    const field = chromeRoot?.querySelector<HTMLTextAreaElement>(
-      `[data-back="${CSS.escape(id)}"] textarea`,
+    const card = backOf(id);
+    const field = card?.querySelector<HTMLTextAreaElement>(
+      part === "about" ? "[data-shows] textarea" : "textarea",
     );
-    // Reached with Tab, the field has the keys already and its cursor where it was.
-    if (field && rootOf(field).activeElement !== field) {
+    // Reached with Tab, a field has the keys already and its cursor where it was.
+    if (field && !card?.contains(rootOf(field).activeElement)) {
       field.focus({ preventScroll: true });
       field.setSelectionRange(field.value.length, field.value.length);
     }
@@ -3775,6 +3786,16 @@
     readCardRoom();
     const box = sceneBoxes.find((each) => each.id === id);
     if (box && (!box.clear || backLook(box.sheet, 0).detail !== "whole")) void flyToScene(id);
+  }
+
+  const backOf = (id: string): HTMLElement | null =>
+    chromeRoot?.querySelector<HTMLElement>(`[data-back="${CSS.escape(id)}"]`) ?? null;
+
+  /** Which part of the card was clicked: the page's own, laid out by the browser. */
+  function partAt(id: string, y: number): Part {
+    const canvas = canvasHost?.querySelector("canvas")?.getBoundingClientRect();
+    const shows = backOf(id)?.querySelector("[data-shows]")?.getBoundingClientRect();
+    return canvas && shows && canvas.top + y >= shows.top ? "about" : "note";
   }
 
   /**
@@ -4092,6 +4113,24 @@
     refreshPathStops();
   }
 
+  /** What a scene shows, written on the back of its card: as a sentence is, but for its length
+   *  and its name, which go by what is said. */
+  function setSceneAbout(frameId: string, about: string): void {
+    if (!engine) return;
+    if (sayHeld(frameId)) {
+      heldAbouts.keep(frameId, about, aboutOf(frameId) ?? "");
+      waitingLooks += 1;
+      return;
+    }
+    heldAbouts.drop(frameId);
+    waitingLooks += 1;
+    if (!frameOf(frameId)) return tellOfLostWords(about);
+    stopPlayingHere();
+    engine.setSceneAbout(frameId, about);
+    refreshStyle();
+    refreshPathStops();
+  }
+
   /** Words whose scene is gone are on no board: she is told, and may have them all back. */
   function tellOfLostWords(words: string): void {
     if (words.trim() === "") return;
@@ -4104,9 +4143,10 @@
 
   /** Sentences typed for a scene someone else holds, for when they let go. */
   const heldNotes = new HeldNotes();
+  const heldAbouts = new HeldNotes();
 
   /** The scene `frameId` as it is on the board; `undefined` when there is no such scene. */
-  function frameOf(frameId: string): Reworded | undefined {
+  function frameOf(frameId: string): (SlideElement & Reworded) | undefined {
     const all = currentSlideElements() as (SlideElement & Reworded)[];
     return all.find((element) => element.id === frameId && !element.isDeleted);
   }
@@ -4115,6 +4155,12 @@
   function noteOf(frameId: string): string | undefined {
     const frame = frameOf(frameId);
     return frame && (frame.scene?.note ?? "");
+  }
+
+  /** What it shows, "" with nothing written of it. */
+  function aboutOf(frameId: string): string | undefined {
+    const frame = frameOf(frameId);
+    return frame && (frame.text ?? "");
   }
 
   /** How many words a sentence has, by the browser's own rules (`video/script.ts`). */
@@ -5928,6 +5974,7 @@
         else if (!on && writingOn === id) void stopWritingOn(id);
       }}
       onNote={setSceneNote}
+      onAbout={setSceneAbout}
       onHistory={(step) => runOnEngine((board) => board[step]())}
     />
   {/if}

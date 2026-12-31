@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   camera,
@@ -10,6 +11,8 @@ import {
 } from "./board.ts";
 import {
   SAID,
+  about,
+  aboutOf,
   astray,
   back,
   board,
@@ -172,6 +175,116 @@ test.describe("writing on it", () => {
     await turner(page, "Intro").click();
     await expect(back(page, "Intro")).toHaveCount(0);
     expect(await noteOf(page, "one")).toBe("Half a tho");
+  });
+});
+
+test.describe("what it shows", () => {
+  test("is written under what is said, on as many lines as she likes, and is one step", async ({
+    page,
+  }) => {
+    const opened = await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    const field = about(page, "Intro");
+    await expect(field).toHaveAttribute("placeholder", "What happens here? What is there to draw?");
+    const { x, y, width, height } = (await field.boundingBox())!;
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("The girl points.");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("A small boat.");
+    await page.keyboard.press("Escape");
+    await expect(field).not.toBeFocused();
+    expect(await aboutOf(page, "one")).toBe("The girl points.\nA small boat.");
+    // What is said is as it was, and so is how long it takes to say.
+    expect(await noteOf(page, "one")).toBe(SAID);
+    await expect(words(page, "Intro")).toHaveValue(SAID);
+
+    await focusBoard(opened);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(field).toHaveValue("");
+    expect(await aboutOf(page, "one")).toBe("");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(field).toHaveValue("The girl points.\nA small boat.");
+  });
+
+  test("is a Tab away from what is said, and is what a small card has when nothing is", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Beach").click();
+    await pressMiddle(page, "two");
+    await expect(words(page, "Beach")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(about(page, "Beach")).toBeFocused();
+    await page.keyboard.type("Two waves");
+    await expect(about(page, "Beach")).toHaveValue("Two waves");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.5));
+    await expect(page.locator('[data-back="two"]')).toHaveAttribute("data-detail", "words");
+    await expect(page.locator('[data-back="two"]')).toContainText("Two waves");
+  });
+
+  test("waits, as what is said does, while a colleague has the scene", async ({
+    page,
+    browser,
+  }) => {
+    const { host, colleague, close } = await together(page, browser);
+    await focusBoard(host);
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await turner(colleague.page, "Intro").click();
+    await expect(back(colleague.page, "Intro")).toContainText("Ana has this scene");
+    await about(colleague.page, "Intro").fill("Draw it blue");
+    await about(colleague.page, "Intro").press("Escape");
+    await expect(about(colleague.page, "Intro")).toHaveValue("Draw it blue");
+    expect(await aboutOf(colleague.page, "one")).toBe("");
+    await page.evaluate(() => window.__drawEngine!.clearSelection());
+    await expect.poll(() => aboutOf(page, "one")).toBe("Draw it blue");
+    await close();
+  });
+});
+
+test.describe("its look", () => {
+  const corner = (page: Page, id: string) =>
+    page
+      .locator(`[data-back="${id}"]`)
+      .evaluate((card) => parseFloat(getComputedStyle(card).borderTopLeftRadius));
+
+  test("has the corners of its frame, at any zoom", async ({ page }) => {
+    const [first, ...rest] = board();
+    await openBoard(page, "e2e", { scene: [{ ...first!, roundness: 8 }, ...rest] });
+    await turner(page, "Intro").click();
+    await turner(page, "Beach").click();
+    const { radius } = await placeOf(page, "one");
+    expect(radius).toBeGreaterThan(2);
+    expect(await corner(page, "one")).toBeCloseTo(radius, 1);
+    expect(await corner(page, "two"), "a square frame's").toBe(0);
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.5));
+    await expect.poll(() => corner(page, "one")).toBeCloseTo(radius / 2, 1);
+  });
+
+  test("has a small picture of its front, which follows the drawing", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    const small = page.locator('[data-back="one"] canvas[data-picture]');
+    await expect(small).toBeVisible();
+    await expect(page.locator(".card[data-way]"), "at rest").toHaveCount(0);
+    const middle = () =>
+      small.evaluate((canvas: HTMLCanvasElement) => {
+        const at = canvas.getContext("2d")!;
+        return [...at.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data];
+      });
+    expect(await middle()).toEqual([255, 0, 0, 255]);
+    const { width, height } = (await small.boundingBox())!;
+    expect(width / height).toBeCloseTo(320 / 200, 1);
+    expect(width).toBeLessThan(140);
+    // As it is now, and not as it was when the scene was turned.
+    await page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      engine.select(["drawing-one"]);
+      engine.applyStyle({ backgroundColor: "#0000ff" });
+      engine.clearSelection();
+    });
+    await expect.poll(middle).toEqual([0, 0, 255, 255]);
   });
 });
 
@@ -377,7 +490,7 @@ test.describe("nothing gets lost", () => {
       page
         .locator(`[data-back="one"] ${inside}`)
         .evaluate((node) => node.scrollWidth - node.clientWidth);
-    expect(await past("textarea")).toBeLessThanOrEqual(0);
+    expect(await past("textarea >> nth=0")).toBeLessThanOrEqual(0);
     await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.5));
     await expect(page.locator('[data-back="one"]')).toHaveAttribute("data-detail", "words");
     expect(await past(".first")).toBeLessThanOrEqual(0);

@@ -20,6 +20,10 @@ export interface BackWords {
   card: (name: string) => string;
   /** Where nothing is said yet: what the back is for, as a question. */
   empty: string;
+  /** The second part of the back, its field for a screen reader, and what it asks. */
+  shows: string;
+  showsIn: (scene: number) => string;
+  showsEmpty: string;
   voice: string;
   noVoice: string;
   /** Somebody else has the scene: words typed here are written once they let go. */
@@ -46,6 +50,9 @@ export const BACK_WORDS_EN: BackWords = {
   backAll: "Turn all scenes back",
   card: (name) => `The back of ${name}`,
   empty: "What is said here?",
+  shows: "What it shows",
+  showsIn: (scene) => `What scene ${scene} shows`,
+  showsEmpty: "What happens here? What is there to draw?",
   voice: "Voice recorded",
   noVoice: "No voice yet",
   held: (name) => `${name} has this scene. What you write waits until they let go.`,
@@ -67,6 +74,9 @@ export const BACK_WORDS_FR: BackWords = {
   backAll: "Remettre toutes les scènes côté dessin",
   card: (name) => `Le dos de ${name}`,
   empty: "Que dit-on ici ?",
+  shows: "Ce qu'on voit",
+  showsIn: (scene) => `Ce qu'on voit dans la scène ${scene}`,
+  showsEmpty: "Que se passe-t-il ici ? Que faut-il dessiner ?",
   voice: "Voix enregistrée",
   noVoice: "Pas encore de voix",
   held: (name) => `${name} tient cette scène. Vos mots attendent qu'elle soit libre.`,

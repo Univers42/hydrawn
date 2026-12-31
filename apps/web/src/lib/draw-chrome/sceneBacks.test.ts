@@ -110,7 +110,7 @@ describe("a scene in a scene", () => {
 });
 
 const facts = (more: Partial<CardFacts> = {}): CardFacts => ({
-  rows: [{ frameId: "a", note: "Said.", lengthMs: 2400 }],
+  rows: [{ frameId: "a", note: "Said.", about: "Waves.", lengthMs: 2400 }],
   waiting: () => undefined,
   voiced: () => false,
   holder: () => null,
@@ -124,12 +124,22 @@ describe("what a card says", () => {
     const boxes = [box("a"), box("b")];
     const [only, ...more] = cardsOf(boxes, turned, facts({ holder: () => "Ana" }));
     expect(more).toEqual([]);
-    expect(only).toMatchObject({ note: "Said.", lengthMs: 2400, voiced: false, holder: "Ana" });
+    expect(only).toMatchObject({
+      note: "Said.",
+      about: "Waves.",
+      lengthMs: 2400,
+      voiced: false,
+      holder: "Ana",
+    });
   });
 
   it("is what waits to be written, while somebody else has the scene", () => {
-    const [only] = cardsOf([box("a")], turned, facts({ waiting: () => "Mine." }));
-    expect(only?.note).toBe("Mine.");
+    const [only] = cardsOf(
+      [box("a")],
+      turned,
+      facts({ waiting: (_, part) => (part === "note" ? "Mine." : undefined) }),
+    );
+    expect(only).toMatchObject({ note: "Mine.", about: "Waves." });
   });
 
   it("is nothing for a scene off the screen, and empty for one nobody read yet", () => {
@@ -144,7 +154,7 @@ describe("how the back is set", () => {
 
   it("has less on it as the card gets smaller on the screen", () => {
     expect(at(640, 360).detail).toBe("whole");
-    expect(at(240, 130).detail).toBe("whole");
+    expect(at(240, 170).detail).toBe("whole");
     expect(at(160, 90).detail).toBe("words");
     expect(at(80, 45).detail).toBe("number");
     expect(at(30, 16).detail).toBe("blank");
@@ -210,6 +220,7 @@ describe("a press on a card", () => {
   const card = (id: string, more: Partial<SceneBox>): Card => ({
     box: box(id, more),
     note: "",
+    about: "",
     lengthMs: null,
     voiced: false,
     holder: null,

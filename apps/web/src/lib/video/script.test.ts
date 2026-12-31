@@ -179,7 +179,7 @@ describe("the board's scenes as the Script section lists them", () => {
   ];
   const elements = [
     { id: "a", scene: { note: "Un." } },
-    { id: "b", scene: { hold: 300 } },
+    { id: "b", text: "Two waves.", scene: { hold: 300 } },
     { id: "c" },
     { id: "text", scene: null },
   ];
@@ -188,11 +188,11 @@ describe("the board's scenes as the Script section lists them", () => {
     { frameId: "b", drawMs: 0, holdMs: 300 },
   ];
 
-  it("keeps the path's order, and gives each its sentence and the engine's length", () => {
+  it("keeps the path's order, and gives each its words and the engine's length", () => {
     expect(scriptRows(stops, elements, plan)).toEqual([
-      { frameId: "b", name: "Second", note: "", lengthMs: 300 },
-      { frameId: "a", name: "First", note: "Un.", lengthMs: 2000 },
-      { frameId: "c", name: "Frame", note: "", lengthMs: 0 },
+      { frameId: "b", name: "Second", note: "", about: "Two waves.", lengthMs: 300 },
+      { frameId: "a", name: "First", note: "Un.", about: "", lengthMs: 2000 },
+      { frameId: "c", name: "Frame", note: "", about: "", lengthMs: 0 },
     ]);
   });
 

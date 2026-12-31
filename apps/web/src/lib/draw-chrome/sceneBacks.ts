@@ -116,6 +116,8 @@ export interface Card {
   box: SceneBox;
   /** What is said over it; empty when nobody wrote anything yet. */
   note: string;
+  /** What it shows, in her words; empty like the note. */
+  about: string;
   /** How long it lasts by the engine's plan; `null` until that is read. */
   lengthMs: number | null;
   /** Whether it has a recorded voice. */
@@ -129,8 +131,10 @@ export type Detail = "whole" | "words" | "number" | "blank";
 
 export interface BackLook {
   detail: Detail;
-  /** In pixels, whatever the zoom: of the words, of the line over them, and round them. */
+  /** In pixels, whatever the zoom: of what is said, of what it shows, of the line over them,
+   *  and round them. */
   words: number;
+  aside: number;
   head: number;
   pad: number;
   /** Lines of words there is room for, where only the first are shown. */
@@ -140,12 +144,14 @@ export interface BackLook {
 /** Nothing on a card is written smaller than this. */
 export const SMALLEST_PX = 12;
 /** The room each asks for: to write on, for its first words, for its number. */
-const WHOLE = { width: 240, height: 130 } as const;
+const WHOLE = { width: 240, height: 170 } as const;
 const FIRST_WORDS = { width: 92, height: 36 } as const;
 const NUMBER = 20;
 /** The least and the most the words of a whole card are. */
 const WORDS = { least: 15, most: 72 } as const;
 const LINE = 1.4;
+/** How much of the height under its first line is for what is said (`SceneBacks.svelte`). */
+const SAID = 0.6;
 
 const between = (least: number, value: number, most: number): number =>
   Math.round(Math.max(least, Math.min(value, most)));
@@ -166,12 +172,18 @@ export function backLook(
 ): BackLook {
   const pad = between(10, width * 0.045, 40);
   const head = between(SMALLEST_PX, width / 30, 22);
-  const size = { head, pad, lines: 0 };
+  const aside = between(13, width / 34, 20);
+  const size = { head, pad, aside, lines: 0 };
   if (writing || (width >= WHOLE.width && height >= WHOLE.height)) {
-    const room = Math.max(0, width - 2 * pad) * Math.max(0, height - 2 * pad - 2 * head);
+    const high = Math.max(0, height - 2 * pad - 2 * head) * SAID;
+    const room = Math.max(0, width - 2 * pad) * high;
     const fits = Math.sqrt(room / (Math.max(letters, 20) * 0.5 * LINE * 1.5));
-    const most = Math.min(width / 10, height / 5, WORDS.most);
-    return { ...size, detail: "whole", words: between(WORDS.least, Math.min(fits, most), 72) };
+    const most = Math.min(width / 10, height / 7, WORDS.most);
+    return {
+      ...size,
+      detail: "whole",
+      words: between(WORDS.least, Math.min(fits, most), WORDS.most),
+    };
   }
   if (width >= FIRST_WORDS.width && height >= FIRST_WORDS.height) {
     const lines = Math.max(1, Math.floor((height - 16) / (13 * 1.3)));
@@ -182,11 +194,14 @@ export function backLook(
   return { ...size, detail: "number", words: between(SMALLEST_PX, least * 0.5, 40) };
 }
 
+/** The two parts of a back: what is said in the scene, and what it shows. */
+export type Part = "note" | "about";
+
 /** What a card says beside its place, by the scene's id. */
 export interface CardFacts {
-  rows: readonly { frameId: string; note: string; lengthMs: number }[];
-  /** Words typed for a scene somebody else has, which wait to be written. */
-  waiting: (id: string) => string | undefined;
+  rows: readonly { frameId: string; note: string; about: string; lengthMs: number }[];
+  /** Words typed for a scene somebody else has, which wait to be written: of either part. */
+  waiting: (id: string, part: Part) => string | undefined;
   voiced: (id: string) => boolean;
   holder: (id: string) => string | null;
 }
@@ -203,7 +218,8 @@ export function cardsOf(
     .filter((box) => box.visible && (isTurned(turned, box.id) || turning.has(box.id)))
     .map((box) => ({
       box,
-      note: waiting(box.id) ?? said.get(box.id)?.note ?? "",
+      note: waiting(box.id, "note") ?? said.get(box.id)?.note ?? "",
+      about: waiting(box.id, "about") ?? said.get(box.id)?.about ?? "",
       lengthMs: said.get(box.id)?.lengthMs ?? null,
       voiced: voiced(box.id),
       holder: holder(box.id),

@@ -4,10 +4,10 @@
   import { giveKeysBack } from "./textEditor.ts";
 
   /**
-   * What is said over a scene, on the back of it: the Script section's sentence
-   * (`PanelScript.svelte`), read and written in the same field.
+   * Words on the back of a scene, read and written in the same field: what is said over it,
+   * which is the Script section's sentence (`PanelScript.svelte`), or what it shows.
    *
-   * The same rules, but for two. Enter keeps the sentence and stays in it. Ctrl+Z is the
+   * The Script section's rules, but for two. Enter keeps the sentence and stays in it. Ctrl+Z is the
    * typing's until there is none left to take back, then the board's. Escape **keeps the
    * words** and leaves, as it does in a text on the board; the next one turns the card back.
    * And a card that is turned, or gone from the screen, keeps what was typed on it.
@@ -18,6 +18,7 @@
     label,
     placeholder,
     describedBy,
+    lines = false,
     writing,
     onWriting,
     onNote,
@@ -30,6 +31,8 @@
     label: string;
     placeholder: string;
     describedBy: string | undefined;
+    /** On as many lines as she likes: Enter is one more. */
+    lines?: boolean;
     /** The field has the pointer: until then a press on it is the board's to place. */
     writing: boolean;
     onWriting: (on: boolean) => void;
@@ -93,6 +96,8 @@
     if (step !== null && !(step === "redo" && typed)) {
       typed = false;
       onHistory(step);
+    } else if (event.key === "Enter" && lines) {
+      return;
     } else if (event.key === "Enter") {
       keep(field);
     } else if (event.key === "Escape") {
@@ -147,7 +152,7 @@
 
 <style>
   textarea {
-    flex: 1;
+    flex: 3 1 0;
     min-height: 0;
     width: 100%;
     margin: 0;

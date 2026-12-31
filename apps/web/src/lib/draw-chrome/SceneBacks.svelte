@@ -29,6 +29,7 @@
     onTurn,
     onWriting,
     onNote,
+    onAbout,
     onHistory,
   }: {
     /** The scenes in sight, in the film's order. */
@@ -50,13 +51,17 @@
     onTurn: (id: string) => void;
     onWriting: (id: string, on: boolean) => void;
     onNote: (id: string, note: string) => void;
+    onAbout: (id: string, about: string) => void;
     /** The board's own undo and redo, for words with nothing typed since they were kept. */
     onHistory: (step: "undo" | "redo") => void;
   } = $props();
 
+  const boardCanvas = (at: Node): HTMLCanvasElement | null =>
+    rootOf(at).querySelector<HTMLCanvasElement>(".canvas-host canvas");
+
   /** The drawing as the canvas has it now, for the front of a card while it turns. */
   function pictureOf(picture: HTMLCanvasElement, { x, y, width, height }: SceneBox): void {
-    const canvas = rootOf(picture).querySelector<HTMLCanvasElement>(".canvas-host canvas");
+    const canvas = boardCanvas(picture);
     if (!canvas || canvas.clientWidth === 0) return;
     const dots = canvas.width / canvas.clientWidth;
     // No more of it than the window shows: a scene gone close to is larger than the canvas.
@@ -88,11 +93,49 @@
   /** How long the cards have stood still when what is measured of them is. */
   const SETTLED_MS = 120;
 
+  /** The longer side of the small picture, in dots: sharp on a phone at the size it has. */
+  const PICTURE_DOTS = 320;
+
   /**
-   * What only a card at rest is asked: whether its words are longer than it. Measured, and
-   * of all the cards before any is changed: one reading of the page, and none in a pan.
+   * The small picture of a front: what the engine has painted under the card, taken as it is.
+   * Only of a scene that is all in the window; the picture taken last stays otherwise.
+   */
+  function takePicture(picture: HTMLCanvasElement, canvas: HTMLCanvasElement): void {
+    const { x, y, width, height } = scenes.find(({ id }) => id === picture.dataset.picture) ?? {};
+    if (x === undefined || y === undefined || !width || !height) return;
+    const { clientWidth, clientHeight } = canvas;
+    if (x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight) return;
+    const dots = canvas.width / clientWidth;
+    const small = Math.min(1, PICTURE_DOTS / (Math.max(width, height) * dots));
+    picture.width = Math.round(width * dots * small);
+    picture.height = Math.round(height * dots * small);
+    picture
+      .getContext("2d")
+      ?.drawImage(
+        canvas,
+        x * dots,
+        y * dots,
+        width * dots,
+        height * dots,
+        0,
+        0,
+        picture.width,
+        picture.height,
+      );
+    picture.hidden = false;
+  }
+
+  /**
+   * What only a card at rest has done: the picture of its front taken again, and whether its
+   * words are longer than it. That is measured, and of all the cards before any is changed:
+   * one reading of the page, and none in a pan.
    */
   function settle(cards: HTMLElement): void {
+    const canvas = boardCanvas(cards);
+    if (canvas) {
+      for (const picture of cards.querySelectorAll<HTMLCanvasElement>("[data-picture]"))
+        takePicture(picture, canvas);
+    }
     const fields = [...cards.querySelectorAll("textarea")];
     const longer = fields.map((field) => field.scrollHeight > field.clientHeight + 1);
     fields.forEach((field, i) => field.toggleAttribute("data-more", longer[i]));
@@ -156,9 +199,11 @@
               class="back"
               data-detail={look.detail}
               style:--words={`${look.words}px`}
+              style:--aside={`${look.aside}px`}
               style:--head={`${look.head}px`}
               style:--pad={`${look.pad}px`}
               style:--lines={look.lines}
+              style:border-radius={`${scene.radius}px`}
               role="group"
               aria-label={BACK_WORDS.card(scene.name)}
               data-back={scene.id}
@@ -194,13 +239,32 @@
                     onTurn={() => onTurn(scene.id)}
                     {onHistory}
                   />
+                  <div class="shows" data-shows>
+                    <div class="about">
+                      <span class="part">{BACK_WORDS.shows}</span>
+                      <BackWords
+                        id={scene.id}
+                        note={card.about}
+                        label={BACK_WORDS.showsIn(scene.step)}
+                        placeholder={BACK_WORDS.showsEmpty}
+                        describedBy={card.holder === null ? undefined : `held-${scene.id}`}
+                        lines
+                        writing={writing === scene.id}
+                        onWriting={(on) => onWriting(scene.id, on)}
+                        onNote={onAbout}
+                        onTurn={() => onTurn(scene.id)}
+                        {onHistory}
+                      />
+                    </div>
+                    <canvas hidden aria-hidden="true" data-picture={scene.id}></canvas>
+                  </div>
                   {#if card.holder !== null}
                     <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
                   {/if}
                 {:else if look.detail === "words"}
                   <p class="first" dir="auto">
                     <span class="number">{scene.step}</span>
-                    {card.note || BACK_WORDS.empty}
+                    {card.note || card.about || BACK_WORDS.empty}
                   </p>
                 {:else if look.detail === "number"}
                   <span class="only">{scene.step}</span>
@@ -379,7 +443,6 @@
     inset: 0;
     overflow: hidden;
     border: 1px solid var(--paper-line);
-    border-radius: 4px;
     background: var(--paper);
     color: var(--paper-ink);
     box-shadow: var(--shadow-sm);
@@ -402,6 +465,40 @@
     gap: 8px;
     font-size: var(--head);
     line-height: 1.3;
+  }
+
+  /* Under what is said, which has three fifths of the height (`sceneBacks.ts` › `SAID`). */
+  .shows {
+    flex: 2 1 0;
+    display: flex;
+    gap: 10px;
+    min-height: 0;
+    padding-top: 6px;
+    border-top: 1px solid var(--paper-line);
+    --words: var(--aside);
+  }
+
+  .about {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .part {
+    flex: none;
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--paper-muted);
+  }
+
+  .shows canvas {
+    flex: none;
+    align-self: center;
+    max-width: 40%;
+    max-height: 100%;
+    border: 1px solid var(--paper-line);
+    border-radius: 3px;
   }
 
   /* What the card is about, of one too small to be written on. */

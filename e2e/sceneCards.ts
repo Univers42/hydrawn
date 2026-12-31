@@ -64,6 +64,10 @@ export const back = (page: Page, name: string): Locator =>
 export const words = (page: Page, name: string): Locator =>
   back(page, name).getByRole("textbox", { name: /^What is said/ });
 
+/** What the scene shows, in her words: the second part of its back. */
+export const about = (page: Page, name: string): Locator =>
+  back(page, name).getByRole("textbox", { name: /^What scene \d+ shows/ });
+
 /** Presses the middle of scene `id`, where the engine has it now. */
 export async function pressMiddle(page: Page, id: string, options = {}): Promise<void> {
   const { x, y, width, height, left, top } = await placeOf(page, id);
@@ -103,6 +107,9 @@ export function astray(page: Page, id: string): Promise<number> {
 
 export const noteOf = async (page: Page, id: string) =>
   (await sceneElements(page)).find((element) => element.id === id)?.scene?.note ?? "";
+
+export const aboutOf = async (page: Page, id: string) =>
+  (await sceneElements(page)).find((element) => element.id === id)?.text ?? "";
 
 export const selection = (page: Page) => page.evaluate(() => window.__drawEngine!.getSelection());
 
