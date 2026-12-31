@@ -217,7 +217,7 @@ export class SceneDiffTracker<T extends StampedElement> {
   }
 
   /** Whether the other side is not known to hold `id`. As a tombstone it has its slot there. */
-  private isNew(id: string): boolean {
+  isNew(id: string): boolean {
     return !this.known.has(id);
   }
 
@@ -271,7 +271,8 @@ export class SceneDiffTracker<T extends StampedElement> {
     }
     // Nothing moved in the stack — the engine sends a delta only when nothing did — and
     // new elements went on top in the order they were noted, which is the order the
-    // server will append them in. So the prediction is the order, and none is sent.
+    // server will append them in. So the prediction is the order, and none is sent. A shared
+    // drawing's copy may have a peer's shape over them, and places them (`sharing/placeNew.ts`).
     return changed.length === 0 ? null : { elements: changed };
   }
 

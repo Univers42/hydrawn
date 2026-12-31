@@ -898,6 +898,8 @@
       return { width: rect?.width ?? 0, height: rect?.height ?? 0 };
     },
     gesturing: () => dragging || textEdit !== null,
+    // From the press to the file: a show nobody watches is there for nothing else.
+    filming: () => presentQuietly,
     beforeReveal: measureRoom,
     // The AI is told by the error, and the person by the board.
     mermaidToElements: async (code: string) => {
@@ -3755,11 +3757,20 @@
   ): Promise<FilmReady | null> {
     if (!engine || recording?.status !== "idle") return null;
     const board = engine;
+    // A press on the panel leaves a text open, and it would stay over the film. The camera
+    // is taken back from the label at once, which ends its flight there: the board is given
+    // back after the film where it is now.
+    textEditor?.end();
+    const back = focusAnim?.heading();
+    if (back) setCameraExact(board, back);
     if (!presenting) await enterPresent({ quietly: true });
     scenePlayer?.stop();
     wholeStep?.cancel();
     choicePreview?.forget();
     presentAnim?.cancel();
+    // A flight to a scene ends where it is, and the next key goes on from what is in view.
+    pathAnim?.cancel();
+    visiting = null;
     // A picture still waiting for its plan would be scribbled in on this machine and
     // drawn along its lines on the next, and a text whose face has not come would be in
     // another: the video waits for both, and only then asks how long each scene is.
@@ -4429,7 +4440,9 @@
   }
 
   function onWindowResize(): void {
-    if (!presenting) return;
+    // A film's show has no slide to fit: the camera is the film's, or is kept for after it;
+    // nor is anyone told of that show.
+    if (!presenting || presentQuietly) return;
     showSlide(slideIndex, { instant: true, played: filmOn });
     // That cancelled any flight the player was waiting on, and a cancelled flight never
     // lands: the camera is on the slide now, so the player is told.
@@ -4494,9 +4507,11 @@
       film: async (job) => {
         // A long film left alone must not die with the screen (`export/wakeLock.ts`).
         const letScreenGo = holdScreenOn(browserScreen());
+        cameraIsFilms = true;
         try {
           return await exportFilm(job);
         } finally {
+          cameraIsFilms = false;
           await letScreenGo();
         }
       },
@@ -4851,7 +4866,17 @@
     void letScreenGo?.();
   });
 
+  /**
+   * Whether the engine looks through a film's camera: from `beginFilm` to `endFilm`, which
+   * are the first and the last thing `exportFilm` does. Not `filming`, which goes on while
+   * the file is saved, with the board's camera back and hers to move.
+   */
+  let cameraIsFilms = false;
+
   function onCameraChange(camera: Camera): void {
+    // What moved is the film's. The board's is kept by the engine and given back without a
+    // word, so what the page has of it stays right for as long as nothing here replaces it.
+    if (cameraIsFilms) return;
     // A follower's own pan — not `following`'s own drive, which sets `followDriving`
     // around every camera change it makes — is the "pan" that ends following.
     if (following && !followDriving) following = false;
@@ -6088,7 +6113,7 @@
       onRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
       phone={remote.phone}
     />
-  {:else if presentingPeer}
+  {:else if presentingPeer && !presenting}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
   {/if}
 

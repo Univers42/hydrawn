@@ -378,7 +378,7 @@
    * this is how a newcomer sees a drawing bigger than that.
    */
   async function onPeerJoined(): Promise<void> {
-    await online?.saveNow();
+    await online?.saveForNewcomer();
   }
 
   /**
