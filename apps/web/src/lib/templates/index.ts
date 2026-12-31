@@ -163,6 +163,25 @@ const ALL: readonly Template[] = [
     words: ["gantt", "planning", "schedule", "project", "calendrier", "planification"],
     load: scene(() => import("./gantt-fair.osidraw.json")),
   },
+  {
+    id: "lesson-water",
+    name: "A lesson on one board",
+    description:
+      "Where rain comes from: one big drawing, four words, and three questions for the class.",
+    group: "Teaching and study",
+    useCase: "education",
+    board:
+      "Three frames to present in turn: a drawing of the sea, the hills and the rain with four numbered arrows, the four words explained, and three questions with room to answer and to draw.",
+    shows: [
+      "freehand with colour",
+      "curved arrows",
+      "sticky notes",
+      "frames to present",
+      "hand-drawn lettering",
+    ],
+    words: ["lesson", "school", "science", "water cycle", "leçon", "cours"],
+    load: scene(() => import("./lesson-water.osidraw.json")),
+  },
 ];
 
 /** Category by category, and in each the order written above. */
