@@ -445,4 +445,13 @@ describe("the view, as the mark goes from scene to scene", () => {
     expect(takesView("one", { shown: "three", selected: "one", brought: "three" })).toBe(true);
     expect(takesView("one", { ...picked, brought: "three" }), "and let go between").toBe(true);
   });
+
+  it("comes back to the one shown when the scene keys had gone to another", () => {
+    expect(takesView("two", { shown: "two", selected: "one", brought: "one" })).toBe(true);
+    expect(takesView("two", { shown: "two", selected: "two", brought: "one" })).toBe(true);
+  });
+
+  it("stays where the scene keys went", () => {
+    expect(takesView("one", { ...picked, brought: "one" })).toBe(false);
+  });
 });

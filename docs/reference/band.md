@@ -21,7 +21,8 @@ board it was.
   moment, as the slider beside "Play this scene" does, with the hand that draws it if the
   film has one ([`hand.md`](hand.md)). Escape lets it go. In another scene
   than the one selected, that scene is brought into sight; back in the selected one, it is
-  too, if a look had taken the view away — else the view of it is left as she has it.
+  too, if a look, Alt+Page Up or Down or the board tab had taken the view away — else the
+  view of it is left as she has it.
 - **Drags a block** past another: the scene changes places. A line says where it will land.
 - **Drags a block's end**: the scene lasts longer or shorter. A line says how long is being
   asked for. The scene stops at its drawing, or where the last thing in it stops moving, or

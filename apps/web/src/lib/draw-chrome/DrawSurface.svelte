@@ -3862,10 +3862,17 @@
     if (formFactor === "phone") showPath = false;
     pathAnim?.cancel();
     visiting = frameId;
-    leftSelection = engine?.getSelection().join() ?? null;
+    goneTo(frameId);
+    broughtTo = frameId;
     pathAnim = flyCamera(fitCamera(bounds, viewportSize(), PRESENT_MARGIN), {
       onDone: () => (visiting = null),
     });
+  }
+
+  /** She has gone to scene `frameId`: what is selected in another is no longer what is meant. */
+  function goneTo(frameId: string): void {
+    const inHand = playScene?.frameId === frameId;
+    leftSelection = inHand ? null : (engine?.getSelection().join() ?? null);
   }
 
   /** The scene meant when none is named, for every key and command (`filmKeys.ts`). */
@@ -3975,7 +3982,8 @@
     },
   });
 
-  /** The scene the timeline last brought the view to, since the one selected was picked. */
+  /** The scene the view was last brought to, by a look in the timeline or by `visitStop`,
+   *  since the one selected was picked. */
   let broughtTo: string | null = null;
   /** What was selected when the board last said. */
   let selectedIds: readonly string[] = [];
@@ -3987,8 +3995,7 @@
   function goFromBand(frameId: string): void {
     pathAnim?.cancel();
     visiting = null;
-    const inHand = playScene?.frameId === frameId;
-    leftSelection = inHand ? null : (engine?.getSelection().join() ?? null);
+    goneTo(frameId);
     bringIntoSight(frameId);
   }
 

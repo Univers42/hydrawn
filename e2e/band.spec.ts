@@ -1091,6 +1091,50 @@ test("Alt+P plays the scene picked here while the camera was on its way to anoth
   expect(await moments.last()).toMatch(/^scene-0 /);
 });
 
+test("a scene left by Alt+Page Down or Up is brought back by a look here, and is the one Alt+P plays", async ({
+  page,
+}) => {
+  await openBand(page);
+  await block(page, 1).click();
+  await expect.poll(() => selection(page)).toEqual(["scene-0"]);
+  await waitForCameraLanded(page);
+  const moments = await watchMoments(page);
+  const { y } = await middle(ruler(page));
+  const lookInto = async (number: number, along: number): Promise<void> => {
+    await page.mouse.click((await boxOf(block(page, number))).x + along, y);
+    await expect(mark(page)).toHaveAttribute(
+      "aria-valuetext",
+      new RegExp(`, scene ${number}: Scene ${number}$`),
+    );
+  };
+  const inSight = async (id: string): Promise<void> => {
+    const at = await across(page, id);
+    expect(at.left, `${id} is in sight`).toBeGreaterThanOrEqual(0);
+    expect(at.right, `${id} is in sight`).toBeLessThanOrEqual(1280);
+  };
+
+  // The scene still selected, from the one the keys went to.
+  await page.keyboard.press("Alt+PageDown");
+  expect((await across(page, "scene-0")).left, "gone from the first").toBeLessThan(0);
+  await lookInto(1, 40);
+  await inSight("scene-0");
+  await page.keyboard.press("Alt+KeyP");
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  await expect.poll(moments.last).toMatch(/^scene-0 /);
+  await page.keyboard.press("Alt+KeyP");
+  await expect.poll(moments.last).toBe("as drawn");
+
+  // The scene still shown, which is not the one selected.
+  await lookInto(2, 40);
+  await inSight("scene-1");
+  await page.keyboard.press("Alt+PageUp");
+  expect((await across(page, "scene-1")).right, "gone from the second").toBeGreaterThan(1280);
+  await lookInto(2, 60);
+  await inSight("scene-1");
+  await page.keyboard.press("Alt+KeyP");
+  await expect.poll(moments.last).toMatch(/^scene-1 /);
+});
+
 test("Tab passes through it: the mark, one scene, its seam, and out", async ({ page }) => {
   await openBand(page);
   await mark(page).focus();
