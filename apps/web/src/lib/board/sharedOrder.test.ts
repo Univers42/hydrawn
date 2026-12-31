@@ -52,6 +52,8 @@ function shared() {
       writes: 0,
       /** What happens while a picture is on its way. */
       sending: async (): Promise<void> => {},
+      /** What happens as her next write of the scene leaves, before the store has it. */
+      writing: async (): Promise<void> => {},
     };
     const live = new SceneMirror<StampedElement>();
     const copy = new StoredCopy<StampedElement>({
@@ -59,6 +61,11 @@ function shared() {
       secret,
       fetch: async (input, init) => {
         if (input.includes("/pictures/")) await line.sending();
+        else if (init?.method === "PUT") {
+          const { writing } = line;
+          line.writing = async () => {};
+          await writing();
+        }
         const answer = await network(input, init);
         if (init?.method === "PUT") line.writes += 1;
         if (init?.method !== "PUT" || !line.losesAnswer) return answer;
@@ -394,6 +401,22 @@ describe("a shape she drew under or over a peer's", () => {
     };
     await her.online.saveNow();
     expect(await found()).toEqual(["low", "photo", "over"]);
+  });
+
+  /** Her write is refused on its rev, and the stack she had when it left is not hers now. */
+  it("is under it when the peer drew it and saved as her own write was on its way", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    her.does(drawn("mine"));
+    peer.does(drawn("mine"), "remote");
+    her.line.writing = async () => {
+      peer.does(drawn("over"));
+      her.does(drawn("over"), "remote");
+      await peer.online.saveNow();
+      expect(await found()).toEqual(["low", "over"]);
+    };
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "mine", "over"]);
   });
 
   it("is under it, and a restack of the peer's she never heard stays", async () => {
