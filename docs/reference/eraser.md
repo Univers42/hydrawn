@@ -228,7 +228,9 @@ is none of the four is shown as none of them; the button then says its number.
 **A sweep that rubbed nothing out says why** (`erase-takes-no-part`): Part of a line and What
 sticks out leave a text, a picture and — trimming — a filled shape as they are, and nothing
 happened at all. The line names the kind that takes them. Said at the release, and only when
-the sweep took nothing and went over such a thing.
+the sweep took nothing and went over such a thing **where it is painted**: what its frame cuts
+off is bare paper to whoever looks at it, and nothing is said of it (`cut.rs` › `hits_in_sight`,
+by the painter's own rule, `clips_of`).
 
 **The button wears its kind** (`ERASER_ICONS`) and has kind and size as its description,
 "Part of a line, size M". Its name stays "Eraser (E)": voice control and the specs find it

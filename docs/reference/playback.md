@@ -735,7 +735,8 @@ goes after 4 s: left there it would be taken for the drawing.
 
 **The still moment of a big selection is a sample** (`STILL_POINTS` in
 `engine/animate_preview.rs`): past 4,000 points it is looked for on some of the ink and shown
-on all of it.
+on all of it. When nothing of that sample moves (a boil does nothing to a box) it is looked for
+on the next one, until something does or every thing has been looked at once.
 
 **The line** is two lines high whatever it says, so no choice moves under the pointer; on a
 phone or a tablet that asks for less motion it is a line of words over a line of buttons, 40
