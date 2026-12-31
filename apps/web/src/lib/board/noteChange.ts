@@ -43,7 +43,7 @@ export function noteChange(
   moved = true,
 ): void {
   const ids = idsOf(change);
-  const hers = origin === "local" && (change !== null || moved);
+  const hers = origin === "local" && moved;
   tell(own, ids, hers);
   if (origin === "local") {
     if (online) tell(online, ids, hers);

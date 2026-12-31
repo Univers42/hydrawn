@@ -203,6 +203,20 @@ describe("the online copy's order", () => {
     expect(await found()).toEqual(["b", "c", "a"]);
   });
 
+  it("has a shape on top that she drew, took away and brought back over one drawn since", async () => {
+    const { two, found } = shared();
+    const { her } = await two("a");
+    her.does(drawn("x"));
+    await her.online.saveNow();
+    her.does({ updated: [], removed: ["x"] });
+    await her.online.saveNow();
+    her.does(drawn("y"));
+    await her.online.saveNow();
+    her.undoes([shape("a"), shape("y"), shape("x", 5)]);
+    await her.online.saveNow();
+    expect(await found()).toEqual(["a", "y", "x"]);
+  });
+
   it("has the one she put back after a peer moved it and she saved something else", async () => {
     const { two, found } = shared();
     const { her, peer } = await two("a", "b");
@@ -336,6 +350,55 @@ describe.each(["online copy", "server"] as const)("the %s, after a restack she m
     her.catchesUp();
     await recoloursAndUndoes(her);
     expect(her.stored()).toEqual(["c", "a", "b", "n"]);
+  });
+
+  it("keeps it through her undo, when she had moved something and saved it before", async () => {
+    const her = board(c, b, a);
+    her.does(moved("a", "b", "c"));
+    await her.save();
+    her.merge({ ...restack, elements: [shape("b", 2), shape("y")] });
+    her.catchesUp();
+    await recoloursAndUndoes(her);
+    expect(her.stored()).toEqual(["c", "a", "b", "y"]);
+  });
+
+  it("keeps it when she moves something and back before a save", async () => {
+    const her = board(a, b, c, { ...shape("gone"), isDeleted: true });
+    her.merge(restack);
+    her.catchesUp();
+    her.does(moved("b", "a", "c"));
+    her.goesTo(([first, second, third]) => [second!, first!, third!]);
+    await her.save();
+    expect(her.stored()).toEqual(["c", "a", "b"]);
+  });
+
+  it("keeps it through her redo of a shape she drew", async () => {
+    const her = board(c, b, a);
+    her.does(moved("a", "b", "c"));
+    await her.save();
+    her.merge({ ...restack, elements: [shape("b", 2), shape("y")] });
+    her.catchesUp();
+    her.does({ updated: [shape("x")], removed: [] });
+    await her.save();
+    her.goesTo((scene) => scene.filter(({ id }) => id !== "x"));
+    await her.save();
+    her.goesTo((scene) => [...scene, shape("x", 5)]);
+    her.does(drawn("z"));
+    await her.save();
+    expect(her.stored()).toEqual(["c", "a", "b", "y", "x", "z"]);
+  });
+
+  it("keeps it through her redo of the last of two shapes she drew", async () => {
+    const her = board(a, b, c);
+    her.merge(restack);
+    her.catchesUp();
+    her.does({ updated: [shape("w"), shape("x")], removed: [] });
+    await her.save();
+    her.goesTo((scene) => scene.filter(({ id }) => id !== "x"));
+    await her.save();
+    her.goesTo((scene) => [...scene, shape("x", 5)]);
+    await her.save();
+    expect(her.stored()).toEqual(["c", "a", "b", "w", "x"]);
   });
 
   it("has her order once she moves something", async () => {

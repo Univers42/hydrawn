@@ -146,13 +146,12 @@ describe("the client's model of the server's z-order", () => {
   it("keeps the server's order when the patch goes out through diff", () => {
     // The production path, and the reason the case above is not corrupting anything: the
     // patch a save actually sends is built by `diff`, and `diffAll` sends an explicit
-    // `order` for an id it knows as a tombstone — so `acknowledge` runs THAT and the model
-    // the client keeps is the server's. The cost is a full-order PATCH on every undo of a
-    // delete, not a restacked board.
+    // `order` when the prediction is not the live stack — so `acknowledge` runs THAT and the model
+    // the client keeps is the server's. The cost is a full-order PATCH on this undo,
+    // not a restacked board.
     //
-    // Two things send it here: that rule, and the prediction not being the live stack. Only
-    // the rule does where the shape has since been sent to the front, which is where the
-    // prediction puts it (`board/sharedOrder.test.ts`).
+    // Where the shape has since been sent to the front, which is where the prediction puts it,
+    // the slot of its tombstone sends it instead (`board/sharedOrder.test.ts`).
     const board = [el("a"), el("b"), el("c")];
     const tracker = loaded(board);
 
