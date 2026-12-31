@@ -110,6 +110,11 @@ already, in the peer's place for it, and refuses hers as one it has, so only an 
 it. That save carries the peer's new shapes too: the copy may as well not have them yet, and an
 order places only what the copy holds.
 
+What a page has written for a peer it also takes out. Their page may never have saved the shape,
+and then has no deletion to send, or saved it older, and then stamps the deletion below what the
+copy has. So when a peer takes away a shape this page has written, this page writes that as well
+(`SceneDiffTracker.noteTaken`); the peer's page may write the same, and the merge keeps one.
+
 Not knowing the copy's order is a reason for a page to say its own when it has one to say, and
 no reason to say one. An undo of a colour hands over the whole scene as an undo of a reorder
 does, so the page looks whether anything in it changed places (`SceneMirror.replace`), and the
@@ -127,7 +132,14 @@ puts it over the peer's in the copy: a z-order command or an undo of one, a shap
 frame, the undo of a delete, unless the shape was on top, or any undo once she has drawn over a
 shape of the peer's. Any other undo leaves the peer's. The other side of it, and rare: a shape
 that she takes away and brings back, while a peer's page writes it as deleted and an order after
-that, can be on top in the copy until the next order is sent, though not on her screen.
+that, can be on top in the copy until the next order is sent, though not on her screen. And an
+order a peer's page writes for her unseen: she moves something and it is saved, she undoes it,
+the peer's page saves everything it has, and she does it again before her own next save. Her page
+finds the order it last wrote and sends none, and the copy keeps the undone one until the next.
+
+Known limit: a shape stays in the copy though everybody took it away, when nobody's page knows it
+is there: the one that wrote it has closed, or had no answer to the write and does not know that
+it landed. Whoever opens the link next finds it, and can delete it.
 
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
