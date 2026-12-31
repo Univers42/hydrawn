@@ -97,8 +97,9 @@ export class OnlineCopy<T extends StampedElement> {
   }
 
   /**
-   * What places a save's new shapes; nothing, and they go on top, while somebody joins. `known` because what the copy had can be on
-   * top here for a moment, brought back or edited by a peer, and is not drawn over hers.
+   * What places a save's new shapes; nothing, and they go on top, while somebody joins. `known`
+   * because what the copy had can be on top here for a moment, brought back or edited by a peer,
+   * and is not drawn over hers.
    */
   private stack(): Stacked[] {
     if (this.newcomers > 0) return [];
