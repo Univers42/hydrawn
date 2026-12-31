@@ -5220,6 +5220,7 @@
       placeShapeSwitch();
     },
     copyStyles,
+    addToLibrary: library ? () => void addToLibrary() : null,
     stepFontSize,
     vectorize: (id) => (vectorizeId = id),
     more: paletteMore(),
@@ -6148,6 +6149,7 @@
       onTracePicture={tracePicture}
       onUntrace={untrace}
       onDoneTracing={doneAdjusting}
+      onAddToLibrary={library ? () => void addToLibrary() : undefined}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };

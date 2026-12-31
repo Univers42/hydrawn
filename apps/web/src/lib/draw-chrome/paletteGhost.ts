@@ -151,6 +151,7 @@ export function paletteHost(overrides: Partial<PaletteHost> = {}): PaletteHost {
     openPicker: nothing,
     openShapeSwitch: nothing,
     copyStyles: nothing,
+    addToLibrary: nothing,
     stepFontSize: nothing,
     vectorize: nothing,
     more: emptyBoard(),
