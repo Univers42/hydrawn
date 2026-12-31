@@ -103,10 +103,15 @@ export class LibrarySession {
     this.set({ items: this.state.items.map((item) => this.tile(item)) });
   }
 
-  /** The section came on screen, or left it. Nothing is read before it first does. */
+  /**
+   * The section came on screen, or left it. Nothing is read before it first does, and what
+   * was chosen goes with it, as with the oracle's sidebar (`LibraryMenu.tsx@1118751f:270`):
+   * an Escape is not to be spent on a choice nobody sees.
+   */
   async setShown(shown: boolean): Promise<void> {
     this.shown = shown;
     if (shown) await this.refresh();
+    else this.letChoiceGo();
   }
 
   /** The tab is looked at again: another one may have changed the library meanwhile. */

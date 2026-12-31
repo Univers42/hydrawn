@@ -369,6 +369,17 @@ describe("several at once", () => {
     expect(picture).not.toHaveBeenCalled();
   });
 
+  it("chooses nothing any more once the section has left the screen", async () => {
+    const { session, placed } = await three();
+    session.choose("item-1");
+    session.choose("item-3");
+    await session.setShown(false);
+    expect(session.current.chosen).toEqual([]);
+    await session.setShown(true);
+    await session.insert("item-1");
+    expect(placed).toEqual(["one"]);
+  });
+
   it("removes what was named, and leaves what another tab added", async () => {
     const mine = await three();
     const theirs = library({ newId: () => "theirs", now: () => 9_000 }, mine.idb);
