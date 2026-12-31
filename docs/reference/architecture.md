@@ -452,6 +452,13 @@ covered by the browser specs. Follow that split when adding behaviour. (`DrawSur
 is already too long; a new behaviour that can be tested goes in a `.ts` module beside
 it, not in the orchestrator.)
 
+**The engine is handed to the page before the board is in it.** `DrawCanvas.svelte` calls
+`onReady`, then gives the engine the scene, and a scene the page hands in is not reported back.
+So a read of the board in `onReady` is of an empty one: what the page shows of the board
+belongs in `DrawSurface.svelte` › `readView`, read in the frame after the scene arrives and
+whenever the camera moves, something on the board changes, the window has a new size or a film
+is over.
+
 **A board page is one board's for its whole life.** SvelteKit keeps a page when only its
 params change, so `routes/boards/[slug]/+layout.svelte` keys it on the slug, and the page
 reads its slug once: going from one board to another — a template picked inside a board —
