@@ -17,6 +17,7 @@ import {
   turners,
   turningNow,
   turnsAsOne,
+  underCards,
   type Card,
   type CardFacts,
 } from "./sceneBacks.ts";
@@ -32,6 +33,10 @@ const box = (id: string, more: Partial<SceneBox> = {}): SceneBox => ({
   height: 200,
   nameWidth: 30,
   visible: true,
+  within: null,
+  radius: 0,
+  sheet: { x: 0, y: 0, width: 320, height: 200 },
+  clear: true,
   ...more,
 });
 const everywhere = () => true;
@@ -79,6 +84,28 @@ describe("all of them", () => {
     expect(isTurned(over, "new")).toBe(false);
     expect(allTurned(over, [...ids, "new"])).toBe(false);
     expect(allTurned(NONE_TURNED, [])).toBe(false);
+  });
+});
+
+describe("a scene in a scene", () => {
+  const boxes = [
+    box("outer"),
+    box("inner", { within: "outer" }),
+    box("innermost", { within: "inner" }),
+    box("beside"),
+  ];
+  const under = (...ids: string[]) => [...underCards(boxes, ids.reduce(turnOne, NONE_TURNED))];
+
+  it("is under the card of any it is in, and over the board when none is turned", () => {
+    expect(under("outer")).toEqual(["inner", "innermost"]);
+    expect(under("inner")).toEqual(["innermost"]);
+    expect(under("innermost", "beside")).toEqual([]);
+    expect(under()).toEqual([]);
+  });
+
+  it("is looked for once, in frames that say they are in each other", () => {
+    const round = [box("a", { within: "b" }), box("b", { within: "a" })];
+    expect([...underCards(round, turnOne(NONE_TURNED, "elsewhere"))]).toEqual([]);
   });
 });
 

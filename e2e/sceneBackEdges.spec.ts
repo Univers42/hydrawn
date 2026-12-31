@@ -81,3 +81,38 @@ test.describe("two fingers", () => {
     expect(await selection(page)).toEqual([]);
   });
 });
+
+test.describe("a scene in a scene", () => {
+  const nested = () => [
+    frame("outer", "Outer", 460, { width: 600, height: 380 }),
+    frame("inner", "Inner", 560, { y: 340, width: 260, height: 160, frameId: "outer" }),
+    { ...picture("inner", 600), id: "dot", y: 380, width: 80, height: 60 },
+  ];
+
+  test("is under the card of the one it is in, with what it holds: Delete takes none of it", async ({
+    page,
+  }) => {
+    const opened = await openBoard(page, "e2e", { scene: nested() });
+    await focusBoard(opened);
+    await page.evaluate(() => window.__drawEngine!.select(["dot"]));
+    await turner(page, "Outer").click();
+    await expect(back(page, "Outer")).toBeVisible();
+    expect(await selection(page)).toEqual([]);
+    await page.keyboard.press("Delete");
+    expect(await alive(page)).toEqual(["dot", "inner", "outer"]);
+  });
+
+  test("has no button on the back of the other, and its own card is under it too", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", { scene: nested() });
+    await turner(page, "Inner").click();
+    await expect(back(page, "Inner")).toBeVisible();
+    await turner(page, "Outer").click();
+    await expect(back(page, "Outer")).toBeVisible();
+    await expect(turner(page, "Inner")).toHaveCount(0);
+    await expect(back(page, "Inner")).toHaveCount(0);
+    await turner(page, "Outer").click();
+    await expect(back(page, "Inner"), "as she left it").toBeVisible();
+  });
+});

@@ -57,6 +57,7 @@
     turners,
     turningNow,
     turnsAsOne,
+    underCards,
     type Turned,
   } from "./sceneBacks.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
@@ -3715,7 +3716,10 @@
   let turnSaid = $state("");
   let turnEnds: ReturnType<typeof setTimeout> | undefined;
 
-  const scenesInSight = $derived(cardsUp ? sceneBoxes.filter((box) => box.visible) : []);
+  const covered = $derived(underCards(sceneBoxes, turned));
+  const scenesInSight = $derived(
+    cardsUp ? sceneBoxes.filter((box) => box.visible && !covered.has(box.id)) : [],
+  );
   const sceneCards = $derived(
     new Map(
       cardsOf(
@@ -3826,7 +3830,7 @@
       frameId?: string | null;
     }[];
     const seen = selected.filter(
-      (element) => element.frameId == null || !isTurned(turned, element.frameId),
+      ({ frameId }) => frameId == null || !(isTurned(turned, frameId) || covered.has(frameId)),
     );
     if (seen.length < selected.length) engine.select(seen.map((element) => element.id));
     activeEmbed = null;
@@ -3845,7 +3849,11 @@
     const pressed = target?.closest?.<HTMLElement>("[data-turn]")?.dataset.turn;
     if (pressed !== undefined && isTurned(turned, pressed)) return pressed;
     const there = new Set(sceneBoxes.map((box) => box.id));
-    return cardToTurnBack(turned, engine?.getSelection() ?? [], (id) => there.has(id));
+    return cardToTurnBack(
+      turned,
+      engine?.getSelection() ?? [],
+      (id) => there.has(id) && !covered.has(id),
+    );
   }
 
   /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */

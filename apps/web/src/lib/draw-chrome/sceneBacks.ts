@@ -28,6 +28,31 @@ export function anyTurned({ own, together }: Turned): boolean {
   return own.size + together.size > 0;
 }
 
+/**
+ * The scenes that lie, however deep, in one that is turned over: under its card with all
+ * they hold, whichever side of their own is up.
+ */
+export function underCards(
+  boxes: readonly Pick<SceneBox, "id" | "within">[],
+  turned: Turned,
+): ReadonlySet<string> {
+  const under = new Set<string>();
+  if (!anyTurned(turned)) return under;
+  const within = new Map(boxes.map((box) => [box.id, box.within]));
+  for (const { id } of boxes) {
+    // Each looked at once: frames that say they are in each other are no way out of here.
+    const seen = new Set([id]);
+    for (let outer = within.get(id); outer != null && !seen.has(outer); outer = within.get(outer)) {
+      if (isTurned(turned, outer)) {
+        under.add(id);
+        break;
+      }
+      seen.add(outer);
+    }
+  }
+  return under;
+}
+
 /** One scene, turned over or back. */
 export function turnOne(turned: Turned, id: string): Turned {
   const own = new Set(turned.own);
