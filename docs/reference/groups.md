@@ -177,8 +177,14 @@ is selected and dragged is judged where it is let go of (`landing_at`, `settle_d
 - an arrow the drag only re-routed is not judged, and keeps its frame.
 
 The same answer is asked for at each move and shown before the release: the drag is cut as it
-will be, and the frame is marked ([`rendering.md`](rendering.md)). A peer is sent it too. A drag
-ended by Escape, or by a release nobody saw, is judged as one let go of.
+will be, and the frame is marked ([`rendering.md`](rendering.md)). A peer is sent it too, in the
+frame and the groups it would be let go of in (`gesture_elements`). A frame a peer is moving counts
+where they have it at that moment, which is where it is seen. A drag ended by Escape, or by a
+release nobody saw, is judged as one let go of.
+
+A group is in one frame, so one of it that a peer holds is given the frame with the rest, though it
+does not move. The peer may let go of it with the frame it had before; the merge rule then keeps
+one of the two, and the next drag of the group settles it.
 
 **VERIFIED** — a line whose **point** is dragged stays in its frame while it overlaps it. Clear of
 it, the line leaves the frame and its groups; it never joins one that way
@@ -187,7 +193,11 @@ it, the line leaves the frame and its groups; it never joins one that way
 An unrelated click never rewrites membership elsewhere, so a child aligned out of its frame stays
 that frame's until it is itself dragged. What a commit creates — drawn, typed, pasted, duplicated, dropped in — is judged where it lands, as
 the oracle gives a new element the frame it is created in (`App.tsx@1118751f:10451-10474`,
-`App.duplicate.ts@1118751f:124-135`); a pasted or duplicated frame adopts nothing it lands on. A
+`App.duplicate.ts@1118751f:124-135`); a pasted or duplicated frame adopts nothing it lands on.
+What is made **in** a group that is there is not judged, nor is that group: a copy made inside an
+entered group is in the frame of what it is a copy of
+(`actionDuplicateSelection.tsx@1118751f:60-82`), and a label has no frame of its own
+(`App.tsx@1118751f:7060-7112`). A
 copied or duplicated frame takes its own children with it, so the copy is a frame with
 copies in it (`includeElementsInFrames`, `selection.ts@1118751f:196-209`), those that stick out
 of it too (`frame.ts@1118751f:50-73`). Paint and a trace are in the frame of the shape or the
@@ -233,8 +243,8 @@ member a peer holds keeps its groups.
 | frame, dragged    |                      | overlaps it                                      |
 | edited part moved | leaves the group     | stays in the group                               |
 | in its own frame  |                      |                                                  |
-| grouped member    | hidden, always       | hidden while some of its group is over the       |
-| wholly out        |                      | frame; painted whole when none is                |
+| grouped member    | hidden; one that is  | hidden while some of its group is over the       |
+| wholly out        | dragged, as ours     | frame; painted whole when none is                |
 | locked in a group | a drawn frame leaves | the group comes in whole, as into a frame that   |
 | wholly inside     | it out: group split  | is resized (`frame.ts@1118751f:351-373`)         |
 | locked child of a | let go, though       | kept                                             |

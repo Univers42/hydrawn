@@ -84,14 +84,19 @@ of a frame scrolled out of sight was painted whole. A frame a peer has hold of i
 shown, as what is in it is; a PNG export takes both as they are stored. An SVG export has no
 such clip (`export/svg.rs`). A grouped thing wholly outside its frame is out of sight while some
 of its group is over the frame, and painted whole when none of it is (`cut_with_its_group`); the
-oracle hides it in both (`frame.ts@1118751f:926-976`, [`groups.md`](groups.md)).
+oracle hides it in both, but for one that is itself dragged, of which it asks what overlaps as we
+do (`frame.ts@1118751f:845-908`, `:926-976`, [`groups.md`](groups.md)). Such a thing is live while another of its
+group is dragged (`engine/live.rs` › `clipped_with`): it does not change, but whether it is seen
+does. The groups are read once for a frame painted (`Sight`).
 
 **What is dragged is cut by the frame that would take it**, not by the one it is still in, so it
 looks before the release as it will after (`landing`, `engine/membership.rs`;
-`frame.ts@1118751f:807-842`). That frame has a blue line round its border as wide as the border
+`frame.ts@1118751f:807-842`). That frame has a blue line over its border
 (`PaintView::frame_highlight`, `paint_frame_highlight` in `wasm/paint.rs`;
-`renderer/interactiveScene.ts@1118751f:1009-1037`). With no such line, no frame would take it. It
-is on screen only: no export or film has it.
+`renderer/interactiveScene.ts@1118751f:1009-1037`): as wide as the border from 100% up, and two
+pixels of the screen below that. The oracle's is two pixels at every zoom, which zoomed in is a
+hairline within the border. With no such line, no frame would take it. It is on screen only: no
+export or film has it.
 
 A label is cut off with the shape it is on, by that shape's frame and only when the shape is:
 the oracle paints the two under one clip, and here a label carries no frame of its own. And

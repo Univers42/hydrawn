@@ -213,3 +213,58 @@ test("a box resized across the edge stays the frame's and is cut off", async ({ 
   expect(await pixelColor(page, 930, 350), "in sight").toEqual(FILL);
   expect(await regionInk(page, { left: 966, right: 1070, top: 320, bottom: 380 })).toBe(0);
 });
+
+/** Two filled boxes of one group: one across the scene's right edge, one past it. */
+const across: SceneElement = { ...box, id: "across", x: 860, groupIds: ["pair"] };
+const past: SceneElement = {
+  ...box,
+  id: "past",
+  x: 1000,
+  y: 450,
+  width: 80,
+  height: 60,
+  groupIds: ["pair"],
+};
+const IN_PAST = [1040, 480] as const;
+
+test("one of a group past the edge comes into sight as the other is dragged clear of it", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "membership-group", { scene: [past, across, theScene] });
+  await focusBoard(board);
+  expect(await pixelColor(page, 900, 350), "in sight").toEqual(FILL);
+  expect(await pixelColor(page, ...IN_PAST), "out of it, with its group").not.toEqual(FILL);
+
+  await page.mouse.dblclick(board.box.x + 900, board.box.y + 350);
+  await expect
+    .poll(() => selection(page), { message: "stepped into the group" })
+    .toEqual(["across"]);
+  // To 1010..1210 across, the pointer out of the scene: none of the group is in it any more.
+  await drag(page, board, [900, 350], [1050, 350]);
+  await expect.poll(() => pixelColor(page, ...IN_PAST), { message: "while held" }).toEqual(FILL);
+  await page.mouse.move(board.box.x + 900, board.box.y + 350, { steps: 8 });
+  await expect
+    .poll(() => pixelColor(page, ...IN_PAST), { message: "and gone again, still held" })
+    .not.toEqual(FILL);
+  await page.mouse.up();
+  expect((await named(page, "past"))?.frameId).toBe("scene");
+});
+
+test("a label typed on one of a group across the edge leaves the group in the frame", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "membership-label", { scene: [past, across, theScene] });
+  await focusBoard(board);
+  await page.mouse.dblclick(board.box.x + 900, board.box.y + 350);
+  await expect.poll(() => selection(page)).toEqual(["across"]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("hello");
+  await page.keyboard.press("Escape");
+
+  const text = async () => (await sceneElements(page)).find((element) => element.type === "text");
+  await expect.poll(async () => (await text())?.text).toBe("hello");
+  expect((await text())?.containerId).toBe("across");
+  expect((await named(page, "across"))?.frameId).toBe("scene");
+  expect((await named(page, "past"))?.frameId).toBe("scene");
+  expect(await pixelColor(page, ...IN_PAST), "still cut off").not.toEqual(FILL);
+});
