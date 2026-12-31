@@ -8,6 +8,7 @@ import {
   chatPreview,
   chatSection,
   colleagueOf,
+  memberOf,
   openChat,
   say,
 } from "./chatRoom.ts";
@@ -61,6 +62,21 @@ test("received by one of two, by both, and then seen", async ({ page, browser })
   await expect(chatLog(bea.page).locator(".receipt"), "only under one's own").toHaveCount(0);
   await cam.close();
   await bea.close();
+});
+
+test("who has it is all in sight, though there are several to name", async ({ page }) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const eve = await memberOf(page, live, { id: "user_eve", name: "Eve" });
+  for (const name of ["Alexandra", "Bartholomew"]) {
+    await eve.announce(eve.publicKey, { id: `user_${name}`, name });
+  }
+  await openChat(page);
+  await say(page, "Hello");
+  await receipt(page).focus();
+  const detail = receipt(page).locator(".detail");
+  await expect(detail).toContainText("No word from Eve, Alexandra, and Bartholomew yet.");
+  await expect(detail).toBeInViewport({ ratio: 1 });
 });
 
 test("she keeps to herself what she has seen, and it is remembered", async ({ page, browser }) => {

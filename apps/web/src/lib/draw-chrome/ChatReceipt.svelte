@@ -63,7 +63,7 @@
 
   .receipt:focus-visible .detail {
     outline: 2px solid var(--focus);
-    outline-offset: 1px;
+    outline-offset: -1px;
   }
 
   /*
@@ -76,7 +76,9 @@
     right: 0;
     bottom: 0;
     width: max-content;
-    max-width: 200px;
+    /* No wider than the panel's list, which cuts what is. */
+    box-sizing: border-box;
+    max-width: 176px;
     padding: 4px 6px;
     border: 1px solid var(--line);
     border-radius: 6px;
