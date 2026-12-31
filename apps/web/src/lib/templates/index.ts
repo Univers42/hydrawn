@@ -119,6 +119,25 @@ const ALL: readonly Template[] = [
     words: ["mind map", "ideas", "branches", "carte mentale"],
     load: scene(() => import("./mindmap.osidraw.json")),
   },
+  {
+    id: "uml-class",
+    name: "Class diagram",
+    description:
+      "A theatre's seats and shows, with two kinds of seat, what belongs to what, and how many of each.",
+    group: "Software",
+    useCase: "uml-diagram",
+    board:
+      "Six classes, each a title and two lists: a theatre, its rooms, their seats, two kinds of seat, and the performances a room hosts. How many of each stands at the ends of the lines, and a key names the lines and the colours.",
+    shows: [
+      "arrow ends (triangle, diamond)",
+      "elbow arrows",
+      "dashed lines",
+      "grouped boxes",
+      "code font",
+    ],
+    words: ["uml", "class", "object", "classe"],
+    load: scene(() => import("./uml-class.osidraw.json")),
+  },
 ];
 
 /** Category by category, and in each the order written above. */
