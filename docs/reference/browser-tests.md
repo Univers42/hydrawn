@@ -32,6 +32,9 @@ does the same, and on a page with no engine waits for what it is about (`locator
 - **Enter on a shape moves the camera**, and so does the Escape that ends its label (focus
   mode, 400 ms each way): wait for the camera before the next point on the board. Never
   judge it at rest by two reads from the test — inside one frame they always agree.
+- **Compare places read in one go.** Two `boundingBox()` are two moments, and a panel may move
+  between them: a tablet's popover is moved to its real height as its first frame is laid out,
+  before it is painted. Read both in one `evaluate` (`boxesOf` in `e2e/newVideo.spec.ts`).
 - **A take is shorter than its clock** — the sound comes in packets of 60 ms, and the last one or
   two are not in it. Compare its length with `leastTakeMs(seconds)` (`e2e/voice.ts`), never with
   the seconds the clock showed.
