@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { MAX_CHAT_TEXT, type ChatMessage } from "../chat/chat.ts";
+  import { draftFacts, type ChatMessage } from "../chat/chat.ts";
+  import { CHAT_WORDS } from "../chat/words.ts";
   import type { ChatState } from "../chat/session.ts";
 
   /**
@@ -8,8 +9,9 @@
    * view of `ChatSession`'s state — what a message may be, the order of the list and who
    * is told what are the session's and `chat/chat.ts`'s, so they are unit tests.
    *
-   * It says when it is on screen and when it is not (`onReading`) — mounted and unfolded —
-   * which is how the session knows what has been read.
+   * It says when it is on screen and when it is not (`onReading`), which is how the session
+   * knows what has been read. On screen is the browser's answer and not "unfolded": the
+   * section is the panel's last and is often rolled out of sight below the others.
    */
   let {
     chat,
@@ -17,7 +19,6 @@
     onSay,
     onShare,
     onReading,
-    visible,
     onPin,
   }: {
     chat: ChatState;
@@ -28,21 +29,48 @@
     /** Opens the Share dialog, from a drawing that has no room yet. Unset: no such button. */
     onShare?: (() => void) | undefined;
     onReading: (reading: boolean) => void;
-    /** Whether the section is unfolded: a folded chat is mounted, and not being read. */
-    visible: boolean;
     /** Puts the chat on the board as a box of its own. Unset where it already is one. */
     onPin?: (() => void) | undefined;
   } = $props();
 
   let draft = $state("");
   let list = $state<HTMLOListElement>();
+  let composer = $state<HTMLFormElement>();
+  let onScreen = $state(false);
+  const facts = $derived(draftFacts(draft));
 
   // Said only when it is true, and unsaid when it stops being: the chat can be on screen
   // twice — in the panel and pinned on the board — and each counts for itself.
   $effect(() => {
-    if (!visible) return;
+    if (!onScreen) return;
     onReading(true);
     return () => onReading(false);
+  });
+
+  /**
+   * The box is what is looked for: the newest message is right above it. A tab left for
+   * another one shows nothing to anybody, though everything in it is still "on screen".
+   */
+  $effect(() => {
+    if (!composer) return;
+    let within = false;
+    const look = (): void => {
+      onScreen = within && document.visibilityState === "visible";
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        within = entries.at(-1)?.isIntersecting ?? false;
+        look();
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(composer);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", look);
+      onScreen = false;
+    };
   });
 
   // A new message scrolls into view — unless she has scrolled up to read, which a list
@@ -62,7 +90,7 @@
   });
 
   function say(): void {
-    if (!onSay(draft)) return;
+    if (!facts.sendable || !onSay(draft)) return;
     draft = "";
     stuck = true;
   }
@@ -109,10 +137,10 @@
         <li class:own>
           <span class="who">
             <span class="dot" style:background={message.color} aria-hidden="true"></span>
-            <span class="name">{own ? "You" : message.name}</span>
+            <span class="name" dir="auto">{own ? "You" : message.name}</span>
             <time datetime={new Date(message.at).toISOString()}>{time.format(message.at)}</time>
           </span>
-          <span class="text">{message.text}</span>
+          <span class="text" dir="auto">{message.text}</span>
         </li>
       {/each}
     </ol>
@@ -120,6 +148,7 @@
 
   <form
     class="composer"
+    bind:this={composer}
     onsubmit={(event) => {
       event.preventDefault();
       say();
@@ -128,13 +157,15 @@
     <textarea
       bind:value={draft}
       rows="2"
-      maxlength={MAX_CHAT_TEXT}
       aria-label="Write a message"
       placeholder="Write a message…"
       onkeydown={onKeydown}
     ></textarea>
-    <button type="submit" aria-label="Send message" disabled={draft.trim() === ""}>Send</button>
+    <button type="submit" aria-label="Send message" disabled={!facts.sendable}>Send</button>
   </form>
+  {#if facts.over > 0}
+    <p class="too-long" role="status">{CHAT_WORDS.tooLong(facts.over)}</p>
+  {/if}
   <p class="hint small">
     Sealed for the people in this room. Kept in each browser, not on a server.
   </p>
@@ -157,6 +188,13 @@
   .hint.small {
     margin: 6px 0 0;
     font-size: 10px;
+  }
+
+  .too-long {
+    margin: 6px 0 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--danger);
   }
 
   .notice {

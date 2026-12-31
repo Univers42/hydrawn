@@ -5584,7 +5584,6 @@
               onSay={(text) => chatSession?.say(text) ?? false}
               onShare={collaboration ? openShare : undefined}
               onReading={readingChat}
-              visible={frame.visible !== false}
             />
           </div>
         {/if}

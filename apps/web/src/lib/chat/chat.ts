@@ -55,6 +55,16 @@ const FALLBACK_NAME = "Someone";
 const clip = (value: string, characters: number): string =>
   Array.from(value).slice(0, characters).join("");
 
+/**
+ * What is in the box, as far as sending it goes. Too long is said and not cut: a paste that
+ * lost its end without a word would be sent as if it were whole.
+ */
+export function draftFacts(draft: string): { sendable: boolean; over: number } {
+  const length = Array.from(draft.trim()).length;
+  const over = Math.max(0, length - MAX_CHAT_TEXT);
+  return { sendable: length > 0 && over === 0, over };
+}
+
 /** What she typed, as a message to send — or null when there is nothing to send. */
 export function composeChatMessage(
   typed: string,

@@ -635,7 +635,6 @@
             {onSay}
             {onShare}
             onReading={onChatReading}
-            visible={!collapsed.includes("chat")}
             onPin={chat.available ? onPinChat : undefined}
           />
         </PanelSection>

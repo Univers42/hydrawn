@@ -6,6 +6,7 @@ import {
   SYNC_MESSAGES,
   cleanChatMessage,
   composeChatMessage,
+  draftFacts,
   mergeChat,
   syncSlice,
   type ChatMessage,
@@ -47,6 +48,15 @@ describe("composeChatMessage", () => {
   it("cuts a message at the length a room can carry", () => {
     const long = "é".repeat(MAX_CHAT_TEXT + 50);
     expect(Array.from(composeChatMessage(long, who, 0, "x")!.text)).toHaveLength(MAX_CHAT_TEXT);
+  });
+});
+
+describe("draftFacts", () => {
+  it("says what can be sent, and how much of a draft is too much", () => {
+    expect(draftFacts("  \n ")).toEqual({ sendable: false, over: 0 });
+    expect(draftFacts("hello")).toEqual({ sendable: true, over: 0 });
+    expect(draftFacts(`  ${"é".repeat(MAX_CHAT_TEXT)} `)).toEqual({ sendable: true, over: 0 });
+    expect(draftFacts("👍".repeat(MAX_CHAT_TEXT + 7))).toEqual({ sendable: false, over: 7 });
   });
 });
 
