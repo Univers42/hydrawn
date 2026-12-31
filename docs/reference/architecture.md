@@ -157,6 +157,12 @@ her page next compares everything. So too for a shape of a kind her build cannot
 peer on a newer one: her page writes it with the rest, and once a peer has moved the stack her next
 comparison writes it as deleted.
 
+Known limit: it takes no full comparison when the two cross, she editing a shape as the peer
+deletes it. Where the deletion wins on her page, the shape is among what she changed, and her next
+save writes it as deleted if she had written it before. The peer's page can have taken her edit
+over its own deletion, and saves that: the stamps are level again and the higher nonce wins, so the
+copy can lack a shape the peer still sees. The screens disagree by then, whatever the copy holds.
+
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
 after all — a first write whose answer was lost, tried again — it is refused with a 409, then
