@@ -68,15 +68,23 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./flow-found.osidraw.json")),
   },
   {
-    id: "architecture",
-    name: "System architecture",
-    description: "Clients, services and data, each in its own frame, connected and labelled.",
+    id: "arch-services",
+    name: "Software architecture",
+    description:
+      "A weather app for sailors: where the numbers come from, what works them out, and who is told.",
     group: "Software",
     useCase: "software-architecture-diagram",
-    board: "Three frames, one a layer, and the arrows between what is in them.",
-    shows: ["frames", "arrows with labels"],
-    words: ["architecture", "system", "services", "backend"],
-    load: scene(() => import("./architecture.osidraw.json")),
+    board:
+      "Three sources on the left, a box that collects, a pipe that keeps everything in order, and what reads from it. On the right a bell, a phone and a harbour's screen. The red path is the alarm, and a dashed line goes round what is ours.",
+    shows: [
+      "elbow arrows",
+      "cylinder and other shapes",
+      "labels on arrows",
+      "freehand icons",
+      "dashed boundary",
+    ],
+    words: ["architecture", "system", "services", "events", "backend"],
+    load: scene(() => import("./arch-services.osidraw.json")),
   },
   {
     id: "retro",
