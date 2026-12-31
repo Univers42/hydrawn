@@ -110,10 +110,11 @@ already, in the peer's place for it, and refuses hers as one it has, so only an 
 it. That save carries the peer's new shapes too: the copy may as well not have them yet, and an
 order places only what the copy holds.
 
-What a page has written for a peer it also takes out. Their page may never have saved the shape,
-and then has no deletion to send, or saved it older, and then stamps the deletion below what the
-copy has. So when a peer takes away a shape this page has written, this page writes that as well
-(`SceneDiffTracker.noteTaken`); the peer's page may write the same, and the merge keeps one.
+A shape a peer takes away is theirs to write as deleted, though this page has written it for them.
+Written here as well, it took out of the copy shapes everybody still saw: stamped above what this
+page last wrote, it could tie with the peer's undo and win, and when that undo was never saved
+nobody put the shape back. A deleted shape left in the copy can be deleted again; one missing
+from it is lost.
 
 Not knowing the copy's order is a reason for a page to say its own when it has one to say, and
 no reason to say one. An undo of a colour hands over the whole scene as an undo of a reorder
@@ -137,9 +138,24 @@ order a peer's page writes for her unseen: she moves something and it is saved, 
 the peer's page saves everything it has, and she does it again before her own next save. Her page
 finds the order it last wrote and sends none, and the copy keeps the undone one until the next.
 
-Known limit: a shape stays in the copy though everybody took it away, when nobody's page knows it
-is there: the one that wrote it has closed, or had no answer to the write and does not know that
-it landed. Whoever opens the link next finds it, and can delete it.
+Known limit: a shape can stay in the copy though everybody took it away. A peer draws it; she
+restacks something, or undoes something, before their page has saved it, so her page writes it
+with the rest; the peer deletes it. Their page never saved the shape and has no deletion to send,
+or saved it older than hers did and may stamp the deletion below that. It goes when her page next
+compares everything (a z-order command, an undo). Not when her page has closed by then; nor when
+it had no answer to its write, and does not know that it landed; nor when it has read the copy
+again since and found something new in it, which puts the shape back in the page's record of the
+scene, though not on its screen. Whoever opens the link next finds it, and can delete it.
+
+Known limit: a page that compares everything also writes as deleted what the copy had, as far as
+it knows, and it has no more, whoever took it away: that is what clears the shape above. It can
+take out one that comes back. Her link was down and her last edit of the shape was saved unheard;
+the peer deletes it; back on, she restacks something and it is saved; the peer undoes the delete.
+Both stamps are then one above her edit, and the higher nonce wins. Or the peer's page goes before
+it has saved the undo. The shape is on the screens and not in the copy until it is next edited, or
+her page next compares everything. So too for a shape of a kind her build cannot read, drawn by a
+peer on a newer one: her page writes it with the rest, and once a peer has moved the stack her next
+comparison writes it as deleted.
 
 The first copy, the one Share live makes, is written without asking for one, on rev 0
 (`OnlineCopy.writeFirstCopy`). The store creates and never overwrites, so where a copy is there
