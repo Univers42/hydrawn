@@ -78,3 +78,95 @@ test("has nothing of the board it is made on, and is the same in the dark", asyn
   expect(await pictured(page, item(puppet()))).toBe(alone);
   expect(await pictured(page, "{ not a drawing")).toBe("unreadable");
 });
+
+interface Pictures {
+  itemThumbnail(item: string): Promise<Blob | null> | null | "unreadable";
+  picturesReady(): boolean;
+  exportThumbnail(): Promise<Blob | null>;
+  debugSnapshot(): { rendering: { redraws: number } };
+}
+
+/** One colour all over, in as many characters as any other. */
+const flat = (colour: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path fill="${colour}" d="M0 0h8v8H0z"/></svg>`,
+  )}`;
+
+const imageElement = (id: string, dataUrl: string, x = 560, y = 260): SceneElement =>
+  ({
+    ...rectangleElement(id, x, y),
+    type: "image",
+    width: 100,
+    height: 100,
+    dataUrl,
+  }) as SceneElement;
+
+test("two items whose pictures have one id and one length have each its own", async ({ page }) => {
+  // Ids are kept as they were drawn, so two files that began as one drawing give this.
+  const [red, blue] = [flat("#e03131"), flat("#1971c2")];
+  expect(red.length, "setup").toBe(blue.length);
+  const of = (dataUrl: string) => item([imageElement("pic", dataUrl)]);
+  await openBoard(page, "blue");
+  const alone = await pictured(page, of(blue));
+  await openBoard(page, "both", { scene: [imageElement("pic", red)] });
+  const first = await pictured(page, of(red));
+  const second = await pictured(page, of(blue));
+  expect(second, "it shows the other's").not.toBe(first);
+  expect(second).toBe(alone);
+  expect(await pictured(page, of(red)), "asked for again").toBe(first);
+});
+
+test("an item pictured meanwhile leaves the board the pictures it has ready", async ({ page }) => {
+  // Counted as they are handed to the browser: one handed over again was let go of. Whether
+  // it is then a faint box in the drawing's picture is the browser's: this one still has a
+  // small one at hand, and had 39 of 40 no more when they were 1 MB each.
+  await page.addInitScript(() => {
+    const counted = window as unknown as { handed: number };
+    counted.handed = 0;
+    window.Image = class extends Image {
+      constructor() {
+        super();
+        counted.handed += 1;
+      }
+    };
+  });
+  // More than are kept once out of sight (`paint.rs` › `MAX_CACHED_IMAGES`).
+  const PICTURES = 40;
+  const scene = Array.from({ length: PICTURES }, (_, at) =>
+    imageElement(`far-${at}`, flat("#e03131"), (at % 8) * 120, Math.floor(at / 8) * 120),
+  );
+  await openBoard(page, "far", { scene });
+  const seen = await page.evaluate(async (json) => {
+    const engine = window.__drawEngine as unknown as Pictures;
+    const handed = () => (window as unknown as { handed: number }).handed;
+    const redraws = () => engine.debugSnapshot().rendering.redraws;
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    while (!engine.picturesReady()) await frame();
+    const before = handed();
+    await engine.itemThumbnail(json);
+    // Out of sight and painted anew, which is when what nobody waits for is let go of.
+    const drawn = redraws();
+    window.__drawEngine!.panBy(-50_000, 0);
+    while (redraws() === drawn) await frame();
+    await engine.exportThumbnail();
+    return { before, after: handed() };
+  }, item(puppet()));
+  expect(seen).toEqual({ before: PICTURES, after: PICTURES });
+});
+
+test("a browser that gives no canvas has no picture of an item, and the item is sound", async ({
+  page,
+}) => {
+  await openBoard(page, "empty");
+  const answer = await page.evaluate(async (json) => {
+    const engine = window.__drawEngine as unknown as Pictures;
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = () => null;
+    try {
+      return await engine.itemThumbnail(json);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = real;
+    }
+  }, item(puppet()));
+  expect(answer).toBeNull();
+});

@@ -66,9 +66,14 @@ A PNG on light paper, at most 480 px, made by the engine from a board that holds
 nothing else (`item_board`): painted by the drawing's own engine it would take the name of any
 scene that lies in the same place. Made as the item is added, and kept with it.
 
-An item kept while a show ran, a film was made or the board recorded has none: the pictures the
-engine has decoded are one list for the page, and asking for another would take them from the
-show. Its picture is made while the section is looked at, and is not written back — a write
+The pictures in it are decoded for it alone, and let go of once it is painted. They go by their id
+and what is in them (`thumbnail_id`): an item keeps the ids it was drawn with, and two files that
+began as one drawing have one id for two pictures. What is kept ready for the open board stays
+(`wasm/pictures.rs` › `item_ready`). A browser with no canvas to give makes no picture, and that is
+no fault of the item: it is kept, and can be inserted.
+
+An item kept while a show ran, a film was made or the board recorded has none: decoding and painting
+one is time taken from them. Its picture is made while the section is looked at, and is not written back — a write
 could put back an item another tab has removed.
 
 ## Where it is kept
