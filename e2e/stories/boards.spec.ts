@@ -31,7 +31,7 @@ const PICTURES = new URL("../../apps/web/static/templates/", import.meta.url);
 const BOARDS = new URL("./boards/", import.meta.url);
 
 /** The templates of before the kit: no script, a file kept from an old story, and pictures. */
-const WITHOUT_A_SCRIPT = ["mindmap", "pitch", "retro"];
+const WITHOUT_A_SCRIPT = ["architecture", "mindmap", "pitch", "retro"];
 
 const ids = readdirSync(fileURLToPath(BOARDS))
   .filter((name) => name.endsWith(".ts") && name !== "kit.ts")
@@ -181,6 +181,30 @@ const CARD = { width: 640, most: 60_000 };
 const LARGE = { longest: 2400, most: 350_000 };
 const STEP = { width: 1280, most: 120_000 };
 
+/** How far above a frame its name reaches, in units: what a picture needs over the topmost. */
+const NAME_ABOVE = 18;
+
+/**
+ * Room at the top of a picture for the names of frames. The engine frames an export by what
+ * is drawn on the board, and a frame's name, written over its edge, is not counted: on a
+ * board with nothing above its frames the names lose their upper half. So a point nobody
+ * sees stands above them while the picture is made. It is in no file.
+ */
+async function roomForNames(page: Page, { elements }: Scene): Promise<void> {
+  const frames = elements.filter((element) => element.type === "frame");
+  if (frames.length === 0) return;
+  const top = frames.reduce((highest, frame) => (frame.y < highest.y ? frame : highest));
+  const { elements: point } = draw("room", (b) => {
+    b.box({ x: top.x + top.width / 2, y: top.y - NAME_ABOVE, w: 1, h: 1 });
+  }).draw();
+  const unseen = { ...point[0], strokeColor: "transparent", backgroundColor: "transparent" };
+  const taken = await page.evaluate(
+    (json) => window.__drawEngine!.applyRemotePatch(json),
+    JSON.stringify({ type: "osidraw", version: 1, elements: [unseen] }),
+  );
+  if (!taken) throw new Error("no room was made for the names of the frames");
+}
+
 /** Writes a template's pictures from the board that is open, and says what each weighs. */
 async function writePictures(page: Page, id: string, scene: Scene, steps: boolean) {
   const write = async (name: string, size: Size & { most: number }, frame?: string) => {
@@ -189,6 +213,7 @@ async function writePictures(page: Page, id: string, scene: Scene, steps: boolea
     const over = bytes.length > size.most ? `, OVER the ${size.most / 1000} kB meant` : "";
     console.log(`  ${name}: ${Math.round(bytes.length / 1000)} kB${over}`);
   };
+  await roomForNames(page, scene);
   await write(`${id}.webp`, CARD);
   if (!steps) return write(`${id}-large.webp`, LARGE);
   const frames = scene.elements.filter((element) => element.type === "frame");
