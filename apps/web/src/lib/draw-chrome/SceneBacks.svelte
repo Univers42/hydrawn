@@ -3,7 +3,8 @@
   import { VIDEO_WORDS } from "../video/words.ts";
   import BackWords from "./BackWords.svelte";
   import { BACK_WORDS } from "./backWords.ts";
-  import { backLook, type Card } from "./sceneBacks.ts";
+  import { backLook, isTurned, type Card, type Turned, type Turning } from "./sceneBacks.ts";
+  import { rootOf } from "./shadowRoot.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
 
   /**
@@ -19,6 +20,10 @@
     scenes,
     buttons,
     cards,
+    turned,
+    turning,
+    asOne,
+    board,
     quiet,
     writing,
     onTurn,
@@ -32,6 +37,12 @@
     buttons: ReadonlySet<string>;
     /** Those that are turned over, by their id. */
     cards: ReadonlyMap<string, Card>;
+    turned: Turned;
+    /** Those that are turning now, and that there are too many for each to turn: they fade. */
+    turning: Turning;
+    asOne: boolean;
+    /** The board's own colour: what is behind a card while it turns. */
+    board: string;
     /** Something is being dragged or drawn: the buttons are not in its way. */
     quiet: boolean;
     /** The scene whose words are being written on its back. */
@@ -42,6 +53,35 @@
     /** The board's own undo and redo, for words with nothing typed since they were kept. */
     onHistory: (step: "undo" | "redo") => void;
   } = $props();
+
+  /** The drawing as the canvas has it now, for the front of a card while it turns. */
+  function pictureOf(picture: HTMLCanvasElement, { x, y, width, height }: SceneBox): void {
+    const canvas = rootOf(picture).querySelector<HTMLCanvasElement>(".canvas-host canvas");
+    if (!canvas || canvas.clientWidth === 0) return;
+    const dots = canvas.width / canvas.clientWidth;
+    // No more of it than the window shows: a scene gone close to is larger than the canvas.
+    const left = Math.max(0, x);
+    const top = Math.max(0, y);
+    const wide = Math.min(canvas.clientWidth, x + width) - left;
+    const high = Math.min(canvas.clientHeight, y + height) - top;
+    if (wide <= 0 || high <= 0) return;
+    picture.width = Math.ceil(wide * dots);
+    picture.height = Math.ceil(high * dots);
+    picture.style.cssText = `left:${left - x}px;top:${top - y}px;width:${wide}px;height:${high}px`;
+    picture
+      .getContext("2d")
+      ?.drawImage(
+        canvas,
+        left * dots,
+        top * dots,
+        wide * dots,
+        high * dots,
+        0,
+        0,
+        picture.width,
+        picture.height,
+      );
+  }
 
   const tip = (label: string): string => `${label} (${shortcutFor("video.turnScene")})`;
 </script>
@@ -65,8 +105,8 @@
             class="turn"
             class:quiet
             aria-label={BACK_WORDS.button(scene.name)}
-            aria-pressed={card !== undefined}
-            title={tip(card ? BACK_WORDS.back : BACK_WORDS.over)}
+            aria-pressed={isTurned(turned, scene.id)}
+            title={tip(isTurned(turned, scene.id) ? BACK_WORDS.back : BACK_WORDS.over)}
             data-turn={scene.id}
             onmousedown={(event) => event.preventDefault()}
             onclick={() => onTurn(scene.id)}
@@ -81,51 +121,63 @@
       {/if}
       {#if card}
         {@const look = backLook(scene, card.note.length, writing === scene.id)}
-        <div
-          class="back"
-          data-detail={look.detail}
-          style:--words={`${look.words}px`}
-          style:--head={`${look.head}px`}
-          style:--pad={`${look.pad}px`}
-          style:--lines={look.lines}
-          role="group"
-          aria-label={BACK_WORDS.card(scene.name)}
-          data-back={scene.id}
-        >
-          {#if look.detail === "whole"}
-            <header>
-              <span class="number">{scene.step}</span>
-              <span class="name">{scene.name}</span>
-              <span class="facts">
-                {#if card.lengthMs !== null}
-                  <span>{VIDEO_WORDS.seconds(card.lengthMs / 1000)}</span>
-                {/if}
-                <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
-              </span>
-            </header>
-            <BackWords
-              id={scene.id}
-              note={card.note}
-              label={VIDEO_WORDS.script.sentence(scene.step)}
-              placeholder={BACK_WORDS.empty}
-              describedBy={card.holder === null ? undefined : `held-${scene.id}`}
-              writing={writing === scene.id}
-              onWriting={(on) => onWriting(scene.id, on)}
-              {onNote}
-              onTurn={() => onTurn(scene.id)}
-              {onHistory}
-            />
-            {#if card.holder !== null}
-              <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
-            {/if}
-          {:else if look.detail === "words"}
-            <p class="first">
-              <span class="number">{scene.step}</span>
-              {card.note || BACK_WORDS.empty}
-            </p>
-          {:else if look.detail === "number"}
-            <span class="only">{scene.step}</span>
+        {@const way = turning.get(scene.id)}
+        <div class="card" class:as-one={asOne} data-way={way}>
+          {#if way && !asOne}
+            <!-- The board where the drawing was, while a picture of it turns away. -->
+            <div class="bed" style:background={board}></div>
           {/if}
+          <div class="leaf">
+            {#if way && !asOne}
+              <canvas class="front" aria-hidden="true" use:pictureOf={scene}></canvas>
+            {/if}
+            <div
+              class="back"
+              data-detail={look.detail}
+              style:--words={`${look.words}px`}
+              style:--head={`${look.head}px`}
+              style:--pad={`${look.pad}px`}
+              style:--lines={look.lines}
+              role="group"
+              aria-label={BACK_WORDS.card(scene.name)}
+              data-back={scene.id}
+            >
+              {#if look.detail === "whole"}
+                <header>
+                  <span class="number">{scene.step}</span>
+                  <span class="name">{scene.name}</span>
+                  <span class="facts">
+                    {#if card.lengthMs !== null}
+                      <span>{VIDEO_WORDS.seconds(card.lengthMs / 1000)}</span>
+                    {/if}
+                    <span>{card.voiced ? BACK_WORDS.voice : BACK_WORDS.noVoice}</span>
+                  </span>
+                </header>
+                <BackWords
+                  id={scene.id}
+                  note={card.note}
+                  label={VIDEO_WORDS.script.sentence(scene.step)}
+                  placeholder={BACK_WORDS.empty}
+                  describedBy={card.holder === null ? undefined : `held-${scene.id}`}
+                  writing={writing === scene.id}
+                  onWriting={(on) => onWriting(scene.id, on)}
+                  {onNote}
+                  onTurn={() => onTurn(scene.id)}
+                  {onHistory}
+                />
+                {#if card.holder !== null}
+                  <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
+                {/if}
+              {:else if look.detail === "words"}
+                <p class="first">
+                  <span class="number">{scene.step}</span>
+                  {card.note || BACK_WORDS.empty}
+                </p>
+              {:else if look.detail === "number"}
+                <span class="only">{scene.step}</span>
+              {/if}
+            </div>
+          </div>
         </div>
       {/if}
     </div>
@@ -198,6 +250,98 @@
 
   .turn.quiet {
     pointer-events: none;
+  }
+
+  .card,
+  .bed,
+  .leaf {
+    position: absolute;
+    inset: 0;
+  }
+
+  .front {
+    position: absolute;
+    backface-visibility: hidden;
+  }
+
+  /*
+    The turn, about the card's upright (`sceneBacks.ts` › `TURN_MS`). Laid flat again once it
+    is over: nothing of a card at rest is turned, and its type is as sharp as the page's.
+  */
+  .card[data-way]:not(.as-one) {
+    perspective: 1400px;
+  }
+
+  .card[data-way]:not(.as-one) .leaf {
+    transform-style: preserve-3d;
+    animation: card-turn-over 250ms ease-in-out both;
+  }
+
+  .card[data-way="back"]:not(.as-one) .leaf {
+    animation-name: card-turn-back;
+  }
+
+  .card[data-way]:not(.as-one) .back {
+    backface-visibility: hidden;
+    transform: rotateY(180deg);
+  }
+
+  .card.as-one[data-way] .leaf {
+    animation: card-fade-in 250ms ease both;
+  }
+
+  .card.as-one[data-way="back"] .leaf {
+    animation-name: card-fade-out;
+  }
+
+  @keyframes card-turn-over {
+    from {
+      transform: rotateY(0deg);
+    }
+    to {
+      transform: rotateY(180deg);
+    }
+  }
+
+  @keyframes card-turn-back {
+    from {
+      transform: rotateY(180deg);
+    }
+    to {
+      transform: rotateY(0deg);
+    }
+  }
+
+  @keyframes card-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes card-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* Less motion: the one side fades over the other, and nothing turns. */
+  @media (prefers-reduced-motion: reduce) {
+    .bed,
+    .front {
+      display: none;
+    }
+
+    .card[data-way]:not(.as-one) .leaf {
+      animation: card-fade-in 250ms ease both;
+    }
+
+    .card[data-way="back"]:not(.as-one) .leaf {
+      animation-name: card-fade-out;
+    }
+
+    .card[data-way]:not(.as-one) .back {
+      transform: none;
+    }
   }
 
   .back {

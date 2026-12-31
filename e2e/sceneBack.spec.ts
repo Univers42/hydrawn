@@ -404,6 +404,52 @@ test.describe("it stays on its frame", () => {
   });
 });
 
+test.describe("the turn", () => {
+  test("goes about its upright, and is a fade for who wants less motion", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    const running = () =>
+      page.evaluate(() =>
+        document
+          .getAnimations()
+          .map((each) => (each as CSSAnimation).animationName ?? "")
+          .filter((name) => /turn|fade/.test(name))
+          .map((name) => (name.includes("turn") ? "turn" : "fade")),
+      );
+    await page.evaluate(() => {
+      // Read in the frame after the press: a quarter of a second is short for a test.
+      (window as { __seen?: string[] }).__seen = [];
+      const look = () => {
+        for (const each of document.getAnimations())
+          (window as { __seen?: string[] }).__seen!.push(
+            (each as CSSAnimation).animationName ?? "",
+          );
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    const seen = () =>
+      page.evaluate(() => [...new Set((window as { __seen?: string[] }).__seen!.splice(0))].join());
+    await turner(page, "Intro").click();
+    await expect.poll(seen).toMatch(/card-turn/);
+    await expect.poll(running).toEqual([]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seen();
+    await turner(page, "Intro").click();
+    let fade = "";
+    await expect.poll(async () => (fade += await seen())).toMatch(/card-fade/);
+    expect(fade).not.toMatch(/card-turn/);
+    await expect(back(page, "Intro")).toHaveCount(0);
+  });
+
+  test("is told to who hears the page", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await turner(page, "Intro").click();
+    await expect(page.locator("[data-turn-said]")).toHaveText("Intro: what is said");
+    await turner(page, "Intro").click();
+    await expect(page.locator("[data-turn-said]")).toHaveText("Intro: the drawing");
+  });
+});
+
 const HOST = { name: "Ana", color: "#e03131" };
 
 async function together(page: Page, browser: Browser) {

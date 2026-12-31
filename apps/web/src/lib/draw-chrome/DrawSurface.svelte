@@ -37,9 +37,12 @@
     type CameraLike,
   } from "./camera.ts";
   import { readLayout } from "./layoutKeys.ts";
+  import { BACK_WORDS } from "./backWords.ts";
   import { escapeStep } from "./escapeOrder.ts";
   import {
     NONE_TURNED,
+    NONE_TURNING,
+    TURN_MS,
     backLook,
     allTurned,
     anyTurned,
@@ -52,6 +55,9 @@
     turnAll,
     turnOne,
     turners,
+    turningNow,
+    turnsAsOne,
+    type Turned,
   } from "./sceneBacks.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import { animateKey, choiceRowOf, sceneMeant, sceneStep, type AnimateRow } from "./filmKeys.ts";
@@ -3696,15 +3702,25 @@
       voiceState.status !== "asking" &&
       voiceState.status !== "recording",
   );
+  /** The cards turning now, and what is said of the last that did. */
+  let turning = $state.raw(NONE_TURNING);
+  let turnSaid = $state("");
+  let turnEnds: ReturnType<typeof setTimeout> | undefined;
+
   const scenesInSight = $derived(cardsUp ? sceneBoxes.filter((box) => box.visible) : []);
   const sceneCards = $derived(
     new Map(
-      cardsOf(scenesInSight, turned, {
-        rows: scriptRows,
-        waiting: (id) => (void waitingLooks, heldNotes.waitingFor(id)),
-        voiced: (id) => voiceFor(sceneVoices, id) !== null,
-        holder: (id) => sceneHolders.get(id) ?? null,
-      }).map((card) => [card.box.id, card]),
+      cardsOf(
+        scenesInSight,
+        turned,
+        {
+          rows: scriptRows,
+          waiting: (id) => (void waitingLooks, heldNotes.waitingFor(id)),
+          voiced: (id) => voiceFor(sceneVoices, id) !== null,
+          holder: (id) => sceneHolders.get(id) ?? null,
+        },
+        turning,
+      ).map((card) => [card.box.id, card]),
     ),
   );
   const turnButtons = $derived(
@@ -3768,7 +3784,20 @@
 
   /** Turns scene `id` over to what is said, or back to its drawing. */
   function turnScene(id: string): void {
-    turned = turnOne(turned, id);
+    const name = sceneBoxes.find((box) => box.id === id)?.name ?? "";
+    turnTo(turnOne(turned, id), name, [id]);
+  }
+
+  function turnTo(next: Turned, what: string, ids: readonly string[]): void {
+    turning = turningNow(
+      turned,
+      next,
+      scenesInSight.map((box) => box.id),
+    );
+    clearTimeout(turnEnds);
+    turnEnds = setTimeout(() => (turning = NONE_TURNING), TURN_MS);
+    turned = next;
+    turnSaid = allTurned(next, ids) ? BACK_WORDS.saidBack(what) : BACK_WORDS.saidFront(what);
     putDownWhatIsUnder();
     refreshPathStops();
   }
@@ -3776,9 +3805,7 @@
   /** Every scene of the film at once, on the screen or not. */
   function turnScenes(): void {
     refreshSceneBoxes();
-    turned = turnAll(turned, sceneIds);
-    putDownWhatIsUnder();
-    refreshPathStops();
+    turnTo(turnAll(turned, sceneIds), BACK_WORDS.allScenes, sceneIds);
   }
   const sceneIds = $derived(sceneBoxes.map((box) => box.id));
   const scenesTurned = $derived(allTurned(turned, sceneIds));
@@ -4951,6 +4978,7 @@
     aiLink?.turnOff();
     aiPointer?.leave();
     webToolsGone = true;
+    clearTimeout(turnEnds);
     webToolsSwitch?.stop();
     remoteGone = true;
     remoteDesk?.dispose();
@@ -5827,11 +5855,16 @@
     {/if}
   {/each}
 
+  <p class="sr-only" aria-live="polite" data-turn-said>{turnSaid}</p>
   {#if scenesInSight.length > 0}
     <SceneBacks
       scenes={scenesInSight}
       buttons={turnButtons}
       cards={sceneCards}
+      {turned}
+      {turning}
+      asOne={turnsAsOne(turning)}
+      board={theme.background}
       quiet={dragging || isDrawingTool(tool)}
       writing={writingOn}
       onTurn={turnScene}

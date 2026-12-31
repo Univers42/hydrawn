@@ -15,6 +15,8 @@ import {
   turnAll,
   turnOne,
   turners,
+  turningNow,
+  turnsAsOne,
   type Card,
   type CardFacts,
 } from "./sceneBacks.ts";
@@ -147,6 +149,30 @@ describe("how the back is set", () => {
   it("has a line at least of first words, and as many as there is room for", () => {
     expect(at(120, 36).lines).toBe(1);
     expect(at(200, 110).lines).toBeGreaterThan(3);
+  });
+});
+
+describe("the turn", () => {
+  const ids = ["a", "b"];
+  const over = turnOne(NONE_TURNED, "a");
+
+  it("is of the cards that change sides, each its own way", () => {
+    expect([...turningNow(NONE_TURNED, over, ids)]).toEqual([["a", "over"]]);
+    expect([...turningNow(over, NONE_TURNED, ids)]).toEqual([["a", "back"]]);
+    expect([...turningNow(over, turnAll(over, ids), ids)]).toEqual([["b", "over"]]);
+    expect(turningNow(NONE_TURNED, over, ["b"]).size, "off the screen").toBe(0);
+  });
+
+  it("keeps a card up until it has turned to its front", () => {
+    const back = turningNow(over, NONE_TURNED, ids);
+    expect(cardsOf([box("a")], NONE_TURNED, facts(), back)).toHaveLength(1);
+    expect(cardsOf([box("a")], NONE_TURNED, facts())).toEqual([]);
+  });
+
+  it("is a fade for a crowd of them", () => {
+    const crowd = Array.from({ length: 25 }, (_, i) => `${i}`);
+    expect(turnsAsOne(turningNow(NONE_TURNED, turnAll(NONE_TURNED, crowd), crowd))).toBe(true);
+    expect(turnsAsOne(turningNow(NONE_TURNED, over, ids))).toBe(false);
   });
 });
 

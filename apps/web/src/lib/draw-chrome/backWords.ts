@@ -27,6 +27,8 @@ export interface BackWords {
   /** Said as a card turns: which of its sides is up. */
   saidBack: (name: string) => string;
   saidFront: (name: string) => string;
+  /** The same of all of them at once. */
+  allScenes: string;
   /** The key, in the list of shortcuts. */
   key: string;
 }
@@ -46,6 +48,7 @@ export const BACK_WORDS_EN: BackWords = {
   held: (name) => `${name} has this scene. What you write waits until they let go.`,
   saidBack: (name) => `${name}: what is said`,
   saidFront: (name) => `${name}: the drawing`,
+  allScenes: "All scenes",
   key: "Turn this scene over, or back",
 };
 
@@ -64,6 +67,7 @@ export const BACK_WORDS_FR: BackWords = {
   held: (name) => `${name} tient cette scène. Vos mots attendent qu'elle soit libre.`,
   saidBack: (name) => `${name} : ce qui est dit`,
   saidFront: (name) => `${name} : le dessin`,
+  allScenes: "Toutes les scènes",
   key: "Retourner cette scène, dans un sens ou dans l'autre",
 };
 

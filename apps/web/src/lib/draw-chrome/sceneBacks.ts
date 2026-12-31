@@ -56,6 +56,28 @@ export function turnAll(turned: Turned, ids: readonly string[]): Turned {
   return { own: turned.own, together: new Set() };
 }
 
+/** Which way each card that is turning now goes: to its back, or to its front. */
+export type Turning = ReadonlyMap<string, "over" | "back">;
+export const NONE_TURNING: Turning = new Map();
+
+/** How long a card takes to turn; `SceneBacks.svelte` turns it in the same time. */
+export const TURN_MS = 250;
+
+/** More cards than this at once fade: a picture of each front is one more to paint. */
+const TURNS_AT_MOST = 24;
+
+/** The cards in sight that change sides from `before` to `after`. */
+export function turningNow(before: Turned, after: Turned, inSight: readonly string[]): Turning {
+  return new Map(
+    inSight.flatMap((id) => {
+      const over = isTurned(after, id);
+      return over === isTurned(before, id) ? [] : [[id, over ? "over" : "back"] as const];
+    }),
+  );
+}
+
+export const turnsAsOne = (turning: Turning): boolean => turning.size > TURNS_AT_MOST;
+
 /** A frame narrower than this on the screen has no room over it for the button. */
 const ROOM_FOR_BUTTON = { mouse: 48, touch: 72 } as const;
 
@@ -144,15 +166,16 @@ export interface CardFacts {
   holder: (id: string) => string | null;
 }
 
-/** The cards to draw: every turned scene with some of it on the screen. */
+/** The cards to draw: every scene that is turned, or turning, with some of it on the screen. */
 export function cardsOf(
   boxes: readonly SceneBox[],
   turned: Turned,
   { rows, waiting, voiced, holder }: CardFacts,
+  turning: Turning = NONE_TURNING,
 ): Card[] {
   const said = new Map(rows.map((row) => [row.frameId, row]));
   return boxes
-    .filter((box) => box.visible && isTurned(turned, box.id))
+    .filter((box) => box.visible && (isTurned(turned, box.id) || turning.has(box.id)))
     .map((box) => ({
       box,
       note: waiting(box.id) ?? said.get(box.id)?.note ?? "",
