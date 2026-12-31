@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { liveElements } from "@drawnosaurus/contract";
+import { applyOrder, liveElements, reconcileElements } from "@drawnosaurus/contract";
 import { handle } from "@drawnosaurus/store/handlers";
 import { memoryStore } from "@drawnosaurus/store/memory";
 import { describe, expect, it } from "vitest";
+import { SceneAutosaver } from "../autosave/autosaver.ts";
 import type { StampedElement } from "../autosave/sceneDiff.ts";
 import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
 import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
@@ -49,7 +50,7 @@ function shared() {
       readScene: () => live.elements,
       lookup: live.lookup,
     });
-    const own = { noteChanged: () => {}, noteEverything: () => {} };
+    const own = { noteChanged: () => {}, noteEverything: () => {}, noteTheirs: () => {} };
     return {
       live,
       online,
@@ -119,5 +120,53 @@ describe("the online copy's order", () => {
     await her.online.saveNow();
     await peer.online.saveNow();
     expect(await found()).toEqual(["low", "second", "first"]);
+  });
+});
+
+/**
+ * The Docker build's board: everybody's page saves everybody's changes to one server, so what
+ * a peer drew may be there before this page's own save of it.
+ */
+describe("the server's order", () => {
+  async function after(...changes: [MirrorDelta<StampedElement>, "local" | "remote"][]) {
+    let board = [shape("a"), shape("b")];
+    const live = new SceneMirror<StampedElement>();
+    live.replace(board);
+    const saver = new SceneAutosaver<StampedElement>({
+      readScene: () => live.elements,
+      lookup: live.lookup,
+      send: async ({ elements, order }) => {
+        const kept = reconcileElements(board, elements).elements;
+        board = order ? applyOrder(kept, order) : kept;
+      },
+    });
+    saver.tracker.reset(board);
+    for (const [change, origin] of changes) {
+      live.apply(change);
+      noteChange(change, origin, saver.tracker, null);
+      if (origin === "local") continue;
+      // The peer's own page saved it first.
+      const kept = reconcileElements(board, [...change.updated]).elements;
+      board = change.order ? applyOrder(kept, change.order) : kept;
+    }
+    await saver.flush();
+    return ids(board);
+  }
+
+  it("is hers of shapes a peer drew and saved before her page did", async () => {
+    expect(
+      await after(
+        [drawn("first"), "remote"],
+        [drawn("second"), "remote"],
+        [moved("a", "b", "second", "first"), "local"],
+      ),
+    ).toEqual(["a", "b", "second", "first"]);
+  });
+
+  it("is hers when she puts back what a peer moved, before her page saved either", async () => {
+    expect(await after([moved("b", "a"), "remote"], [moved("a", "b"), "local"])).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });

@@ -104,6 +104,7 @@ describe("noteChange, her own change", () => {
     const own = {
       noteChanged: () => void told.push("changed"),
       noteEverything: () => void told.push("everything"),
+      noteTheirs: () => void told.push("theirs"),
     };
     noteChange({ updated: [], removed: [], order: ["a"] }, "local", own, null);
     expect(told.at(-1)).toBe("everything");
