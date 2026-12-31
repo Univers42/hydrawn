@@ -521,8 +521,9 @@
     const observer = new ResizeObserver(() => {
       formFactor = formFactorFor(root.clientWidth, root.clientHeight);
       // More of the board in view, with the camera and the scene as they were: the engine
-      // reports neither, and an embed that came into view was an empty box until a pan.
-      scheduleEmbedRefresh();
+      // reports neither, and an embed that came into view was an empty box until a pan,
+      // and the way back to the board stood there with the board in sight.
+      scheduleView();
     });
     observer.observe(root);
     return () => observer.disconnect();
@@ -2382,8 +2383,8 @@
    */
   const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
 
-  /** What is read of the board as the window shows it, when the camera moves and when the
-   *  board comes in: whether anything on it is in sight, what the panel and the keys go by
+  /** What is read of the board as the window shows it, when the camera moves, when the
+   *  board comes in and when the window has a new size: whether anything on it is in sight, what the panel and the keys go by
    *  (whether there is a tracing picture to hide), and where its pages go. */
   function readView(): void {
     contentVisible = engine?.contentInView() ?? true;

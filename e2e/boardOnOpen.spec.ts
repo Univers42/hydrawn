@@ -80,6 +80,24 @@ test("a board opened on what is on it offers no way back", async ({ page }) => {
   await expect(back(page)).toHaveCount(0);
 });
 
+/** A window made larger or smaller moves neither the camera nor anything on the board. */
+test("the way back goes as a larger window brings the board into sight, and returns", async ({
+  page,
+}) => {
+  const [small, large] = [
+    { width: 1100, height: 700 },
+    { width: 1500, height: 800 },
+  ];
+  await page.setViewportSize(small);
+  await openBoard(page, "e2e", { scene: [rectangleElement("edge", 1200, 300)] });
+  await expect(back(page)).toBeVisible();
+
+  await page.setViewportSize(large);
+  await expect(back(page), "the board is in sight").toHaveCount(0);
+  await page.setViewportSize(small);
+  await expect(back(page), "the board is out of sight again").toBeVisible();
+});
+
 test("the tracing picture of a board just opened is hidden by its key", async ({ page }) => {
   await openBoard(page, "e2e", { scene: TRACED });
   expect((await tracing(page)).shown).toBe(true);
