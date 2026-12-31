@@ -173,6 +173,12 @@ Known limit: a new shape can still be out of place in the copy until the next or
   hers on top. Where the copy has theirs over all that hers lies on, hers goes under it.
 - One person has drawn under or over another's and not both are saved as somebody joins: what that
   save adds is on top, though the two who drew have it lower.
+- A link that comes back counts as joining. So nobody new need come: one short drop of a third
+  person's link, while a shape she drew under a peer's saved one is not saved yet, and whoever opens
+  the link later finds hers over it, until somebody next moves something in the stack.
+- An ordinary save places nothing either when it is already under way as somebody joins, or waits
+  behind the save made for them: only the page's saves after those place again. What it adds is on
+  top for whoever opens the link later, until somebody next moves something in the stack.
 - Somebody opens the link, and before they join (the invitation is open) a page saves on its own
   timer a shape that goes under one they have read; or the save made as they join fails, and is
   tried again. Joined, they have it on top; if they then undo a deletion, every screen can take
@@ -183,6 +189,10 @@ Known limit: a new shape can still be out of place in the copy until the next or
 - She draws one, a peer draws over it, saves, deletes theirs and saves again; she saves, and the
   peer undoes the deletion. Hers went on top, there being nothing over it then, and theirs comes
   back in the slot its tombstone kept, under hers.
+- She draws a picture, a peer draws over it and saves, and while her picture is being sent she
+  deletes it, and undoes that before her next save. Every screen has the picture under theirs, and
+  whoever opens the link later finds it on top, until somebody next moves something in the stack.
+  Had the deletion been saved before the undo, it would be in its place.
 - A peer on a build from before 2026-12-31 adds what they drew on top.
 
 Known limit: a shape can stay in the copy though everybody took it away. A peer draws it; she
