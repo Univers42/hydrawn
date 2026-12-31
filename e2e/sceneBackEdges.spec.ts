@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { camera, focusBoard, openBoard, sceneElements, waitForCameraLanded } from "./board.ts";
 import {
   SAID,
+  about,
   astray,
   back,
   board,
@@ -225,11 +226,14 @@ test.describe("words with no scene", () => {
     await expect(back(page, "Intro")).toContainText("has this scene");
     await words(page, "Intro").fill("My whole sentence.");
     await words(page, "Intro").press("Enter");
+    await about(page, "Intro").fill("And a boat.");
+    await about(page, "Intro").press("Escape");
     // Still holding it.
     await colleague.page.keyboard.press("Delete");
     await expect(turner(page, "Intro")).toHaveCount(0);
     expect(await alive(page)).toEqual(await alive(colleague.page));
     await expect(notice(page)).toContainText("My whole sentence.");
+    await expect(notice(page), "both parts of what she wrote").toContainText("And a boat.");
     await expect(notice(page).getByRole("button", { name: "Copy them" })).toBeVisible();
     await expect(page.locator('[role="application"]')).toBeFocused();
     await close();
@@ -273,5 +277,34 @@ test.describe("words with no scene", () => {
     await turner(page, "Intro").click();
     await expect(back(page, "Intro")).toHaveCount(0);
     expect(await noteOf(page, "one")).toBe("Half a tho");
+  });
+});
+
+test.describe("a colleague's hand", () => {
+  test("moves the card while they drag its scene, and as they resize it", async ({
+    page,
+    browser,
+  }) => {
+    const { colleague, close } = await together(page, browser);
+    await turner(page, "Intro").click();
+    await expect(back(page, "Intro")).toBeVisible();
+    const mouse = colleague.page.mouse;
+    const from = await placeOf(colleague.page, "one");
+    await mouse.move(from.left + from.x - 1, from.top + from.y + 100);
+    await mouse.down();
+    await mouse.move(from.left + from.x + 60, from.top + from.y + 160, { steps: 6 });
+    await expect.poll(async () => (await placeOf(page, "one")).x - from.x).toBeGreaterThan(40);
+    await expect.poll(() => astray(page, "one")).toBeLessThan(1);
+    await mouse.up();
+    const at = await placeOf(colleague.page, "one");
+    await mouse.move(at.left + at.x + at.width + 8, at.top + at.y + at.height + 8);
+    await mouse.down();
+    await mouse.move(at.left + at.x + at.width + 60, at.top + at.y + at.height + 50, { steps: 6 });
+    await expect
+      .poll(async () => (await placeOf(page, "one")).width - at.width)
+      .toBeGreaterThan(30);
+    await expect.poll(() => astray(page, "one")).toBeLessThan(1);
+    await mouse.up();
+    await close();
   });
 });

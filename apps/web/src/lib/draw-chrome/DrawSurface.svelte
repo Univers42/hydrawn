@@ -2915,7 +2915,7 @@
     );
     // Where a peer is taking a scene is in no scene change: it is a preview.
     if (sceneBoxes.length > 0) scheduleEmbedRefresh();
-    [...heldNotes.lost(noteOf), ...heldAbouts.lost(aboutOf)].forEach(tellOfLostWords);
+    tellOfLostWords([...heldNotes.lost(noteOf), ...heldAbouts.lost(aboutOf)].join("\n"));
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
     }
@@ -3706,11 +3706,10 @@
     sceneBoxes = engine?.sceneBoxes() ?? [];
   }
 
-  /** Every show has the front: hers, somebody else's she follows, a film, a scene played here
-   *  or looked at, and a place being picked on the drawing. */
+  /** Every show has the front: hers, which a film is made in, somebody else's she follows, a
+   *  scene played here or looked at, a voice, and a place being picked on the drawing. */
   const cardsUp = $derived(
     !presenting &&
-      !filming &&
       !(following && presentingPeer !== null) &&
       !playingHere &&
       scrubbed === null &&
