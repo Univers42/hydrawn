@@ -2382,12 +2382,22 @@
    */
   const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
 
-  // A scene the page hands in is not reported back — the page already has it — so its
-  // embeds are placed here. In the next frame: the canvas has taken the scene by then, and
-  // has not yet when the engine arrives (`oncePerFrame`).
+  /** What is read of the board as the window shows it, when the camera moves and when the
+   *  board comes in: whether anything on it is in sight, and where its pages go. */
+  function readView(): void {
+    contentVisible = engine?.contentInView() ?? true;
+    // An `<iframe>` is a real element over the canvas; it has to keep up with the
+    // rectangle drawn under it or it slides away as soon as anyone pans.
+    refreshEmbedFrames();
+  }
+  const scheduleView = oncePerFrame(readView);
+
+  // A scene the page hands in is not reported back — the page already has it — so it is
+  // read here. In the next frame: the canvas has taken the scene by then, and has not yet
+  // when the engine arrives (`oncePerFrame`), so a read in `onReady` is of an empty board.
   $effect(() => {
     void scene;
-    if (engine) scheduleEmbedRefresh();
+    if (engine) scheduleView();
   });
 
   function insertEmbed(url: string): void {
@@ -4746,7 +4756,6 @@
       pending = null;
       if (!latest) return;
       zoom = zoomReadout(latest.scale);
-      contentVisible = engine?.contentInView() ?? true;
       // What a width counts goes by the scene in view until something has been made
       // (`selectionStyle().widthUnit`), and a pan is no scene change.
       styleRevision = engine?.styleRevision() ?? 0;
@@ -4756,9 +4765,7 @@
       ) {
         tracingLooks += 1;
       }
-      // An `<iframe>` is a real element over the canvas; it has to keep up with the
-      // rectangle drawn under it or it slides away as soon as anyone pans.
-      refreshEmbedFrames();
+      readView();
     });
   }
 
