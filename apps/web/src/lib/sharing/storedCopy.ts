@@ -340,12 +340,13 @@ export class StoredCopy<T extends StampedElement> {
   /**
    * Merges `patch` — this page's own edits — into the copy, its new big bytes sent first.
    * `first` is the page making the copy: a page that only has not read it yet must not say so.
-   * `stack` is this page's, bottom first. It places what the copy lacks and moves nothing it
-   * has (`placeNew.ts`). A patch with an `order` says every place itself.
+   * `stack` reads this page's, bottom first. It places what the copy lacks and moves nothing it
+   * has (`placeNew.ts`), and is read at each merge: a picture can take long to send, and a peer
+   * can draw and save meanwhile. A patch with an `order` says every place itself.
    */
   async save(
     patch: ScenePatch<T>,
-    { first = false, stack = [] }: { first?: boolean; stack?: readonly Stacked[] } = {},
+    { first = false, stack = () => [] }: { first?: boolean; stack?: () => readonly Stacked[] } = {},
   ): Promise<void> {
     const incoming: T[] = [];
     const sent = noRefs();
@@ -376,7 +377,7 @@ export class StoredCopy<T extends StampedElement> {
       const merged = reconcileElements(base.elements, incoming).elements;
       const elements =
         patch.order === undefined
-          ? placeNew(base.elements, merged, stack)
+          ? placeNew(base.elements, merged, stack())
           : applyOrder(merged, patch.order);
       const refs = refsFor(elements, sent, this.placed, base.refs);
       const written = await this.writeScene(await this.seal(elements, refs), base.rev);

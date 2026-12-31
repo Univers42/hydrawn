@@ -40,11 +40,11 @@ export interface OnlineCopyStore<T extends StampedElement> {
   leaving: boolean;
   /**
    * Merges the patch into the copy and writes it; `first` when it is what makes the copy.
-   * `stack` is this page's, bottom first. It places the shapes the copy lacks.
+   * `stack` reads this page's, bottom first. It places the shapes the copy lacks.
    */
   save(
     patch: ScenePatch<T>,
-    options?: { first?: boolean; stack?: readonly Stacked[] },
+    options?: { first?: boolean; stack?: () => readonly Stacked[] },
   ): Promise<void>;
 }
 
@@ -86,7 +86,7 @@ export class OnlineCopy<T extends StampedElement> {
       classify: classifyShared,
       send: async (patch) => {
         this.wrote = true;
-        await this.copy.save(patch, { stack: this.stack() });
+        await this.copy.save(patch, { stack: () => this.stack() });
         // The copy has it now: the doubt about the last seconds is over.
         forgetUnsent(this.storage, this.slug);
       },

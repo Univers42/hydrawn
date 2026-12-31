@@ -46,13 +46,19 @@ function shared() {
     handle(new Request(new URL(input, "https://hydrawn.test"), init), db);
 
   function person() {
-    /** `losesAnswer`: the next write lands and its answer does not come back. */
-    const line = { losesAnswer: false, writes: 0 };
+    const line = {
+      /** The next write lands and its answer does not come back. */
+      losesAnswer: false,
+      writes: 0,
+      /** What happens while a picture is on its way. */
+      sending: async (): Promise<void> => {},
+    };
     const live = new SceneMirror<StampedElement>();
     const copy = new StoredCopy<StampedElement>({
       slug: SLUG,
       secret,
       fetch: async (input, init) => {
+        if (input.includes("/pictures/")) await line.sending();
         const answer = await network(input, init);
         if (init?.method === "PUT") line.writes += 1;
         if (init?.method !== "PUT" || !line.losesAnswer) return answer;
@@ -373,6 +379,21 @@ describe("a shape she drew under or over a peer's", () => {
     await her.online.saveNow();
     await peer.online.saveNow();
     expect(await found()).toEqual(["low", "a", "b", "c"]);
+  });
+
+  it("is under it when the peer drew it and saved while her picture was being sent", async () => {
+    const { two, found } = shared();
+    const { her, peer } = await two("low");
+    const photo = { ...shape("photo"), dataUrl: "data:image/png;base64,AAAA" };
+    her.does({ updated: [photo], removed: [] });
+    peer.does({ updated: [photo], removed: [] }, "remote");
+    her.line.sending = async () => {
+      peer.does(drawn("over"));
+      her.does(drawn("over"), "remote");
+      await peer.online.saveNow();
+    };
+    await her.online.saveNow();
+    expect(await found()).toEqual(["low", "photo", "over"]);
   });
 
   it("is under it, and a restack of the peer's she never heard stays", async () => {
