@@ -282,6 +282,7 @@ describe("in French", () => {
       "script",
       "voice",
       "video",
+      "library",
       "chat",
     ]);
   });

@@ -12,6 +12,7 @@ import { FONT_WORDS } from "./fontWords.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
 import { SOUND_WORDS } from "../sound/words.ts";
+import { LIBRARY_WORDS } from "../library/words.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
 import type { PanelSectionId } from "./panelTabs.ts";
 import type { ShapeActions } from "./shapeActions.ts";
@@ -28,7 +29,14 @@ export interface PanelPlace {
 }
 
 /** The sections that are the board's and not the selection's. */
-const OF_THE_BOARD: readonly PanelSectionId[] = ["script", "scenes", "voice", "video", "chat"];
+const OF_THE_BOARD: readonly PanelSectionId[] = [
+  "script",
+  "scenes",
+  "voice",
+  "video",
+  "library",
+  "chat",
+];
 
 export const ofTheBoard = (place: Pick<PanelPlace, "section">): boolean =>
   OF_THE_BOARD.includes(place.section);
@@ -118,6 +126,7 @@ export function panelPlaces(facts: PlaceFacts): PanelPlace[] {
     ["script", VIDEO_WORDS.script.title],
     ["voice", SOUND_WORDS.title],
     ["video", "Video"],
+    ["library", LIBRARY_WORDS.title],
     ["chat", "Chat"],
   ];
   for (const [section, name] of board) {

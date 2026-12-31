@@ -154,9 +154,11 @@ describe("collapsed sections", () => {
   });
 
   it("keeps only the sections this panel has", () => {
-    const storage = memoryStorage({ [COLLAPSED_KEY]: '["arrange","nonsense",3,"eraser"]' });
+    const storage = memoryStorage({
+      [COLLAPSED_KEY]: '["arrange","nonsense",3,"eraser","library"]',
+    });
     // "eraser" was a section until its options went to a menu on its button.
-    expect(readCollapsed(storage)).toEqual(["arrange"]);
+    expect(readCollapsed(storage)).toEqual(["arrange", "library"]);
   });
 
   it("toggles a section and keeps the answer", () => {

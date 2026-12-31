@@ -15,6 +15,7 @@
   import { takeFocus } from "./focusHandback.ts";
   import DrawMenuExtremity from "./DrawMenuExtremity.svelte";
   import { TRACE_WORDS } from "./traceWords.ts";
+  import { LIBRARY_WORDS } from "../library/words.ts";
   import type { ClipboardFormatName } from "@osionos/draw-engine/types";
 
   let {
@@ -34,6 +35,7 @@
     onTrace,
     onUntrace,
     onDoneTracing,
+    onAddToLibrary,
     onClose,
     phone = false,
   }: {
@@ -64,6 +66,8 @@
     onTrace: (id: string) => void;
     onUntrace: (id: string) => void;
     onDoneTracing: () => void;
+    /** Keeps the selection in the library. Unset where the host keeps none: no such row. */
+    onAddToLibrary?: (() => void) | undefined;
     onClose: () => void;
     /** Opened by a long press, where there are no keys to print and the bars are below. */
     phone?: boolean;
@@ -308,6 +312,12 @@
         onclick={() => onRun((engine) => engine.ungroupSelection())}
       >
         <span>Ungroup</span>{@render hint(shortcutLabel("CtrlOrCmd+Shift+G"))}
+      </button>
+    {/if}
+    <!-- After the groups and before the lock (`App.tsx@1118751f:13778-13797`). -->
+    {#if onAddToLibrary}
+      <button type="button" role="menuitem" onclick={onAddToLibrary}>
+        <span>{LIBRARY_WORDS.add}</span>
       </button>
     {/if}
     <button
