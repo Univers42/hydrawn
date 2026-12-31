@@ -240,3 +240,66 @@ test("shapes one person draws and another restacks", async ({ page, browser }) =
 
   expect(await stackInCopy(browser, link)).toEqual(["low", second, first]);
 });
+
+/**
+ * She goes on drawing while the first copy is written, and the first save after it does not get
+ * through. By the time one does, the copy has what the newcomer drew over her shape, and a save
+ * that says only what is new puts hers on top (`Board.svelte` › `writeFirstCopy`).
+ */
+test("a shape drawn while the first copy is written stays under one drawn over it since", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  const { board, slug } = await openApp(page);
+  await load(page, [rectangleElement("low", 0, 0)]);
+
+  // The first write waits until she has drawn; what follows it fails until `online`.
+  let writes = 0;
+  let online = false;
+  let refused = 0;
+  let release = (): void => {};
+  const drawnMeanwhile = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/store/v1/drawings/${slug}`, async (route) => {
+    if (route.request().method() !== "PUT") return route.continue();
+    writes += 1;
+    if (writes === 1) await drawnMeanwhile;
+    else if (!online) {
+      refused += 1;
+      return route.abort();
+    }
+    return route.continue();
+  });
+
+  await page.getByRole("button", { name: "Share & collaborate" }).click();
+  await page.getByRole("button", { name: "Share live" }).click();
+  await expect.poll(() => writes).toBe(1);
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await draw(board, 240, 140);
+  const [mine] = await selection(page);
+  expect(await stack(page)).toEqual(["low", mine]);
+  release();
+  await expect(page).toHaveURL(/#room=/);
+  const link = page.url();
+
+  // Somebody joining has her save at once, and that save fails.
+  const { context, theirs, theirBoard } = await joins(browser, link, live);
+  await expect.poll(() => stack(theirs)).toEqual(["low", mine]);
+  await expect.poll(() => refused).toBeGreaterThan(0);
+  await draw(theirBoard, 280, 180);
+  const [over] = await selection(theirs);
+  await expect.poll(() => stack(page)).toEqual(["low", mine, over]);
+  await expect(copyLine(theirs)).toHaveText("Shared copy: unsaved changes");
+  await expect(copyLine(theirs)).toHaveText("Shared copy saved", WRITTEN);
+  expect(await stackInCopy(browser, link), "hers is not in it yet").toEqual(["low", over]);
+
+  online = true;
+  // A retry waits up to thirty seconds.
+  await expect(copyLine(page)).toHaveText("Shared copy saved", { timeout: 45_000 });
+  await context.close();
+  await page.close();
+
+  expect(await stackInCopy(browser, link)).toEqual(["low", mine, over]);
+});
