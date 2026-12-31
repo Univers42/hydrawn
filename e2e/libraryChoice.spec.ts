@@ -204,10 +204,13 @@ test("a finger has the checkbox in sight, and it is not the tile", async ({ brow
   await plusTile(page).tap();
   await expect(tiles(page)).toHaveCount(1);
   await expect(checkbox(page, 1)).toHaveCSS("opacity", "1");
-  const size = (await checkbox(page, 1).boundingBox())!;
-  expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24);
-  await checkbox(page, 1).tap();
+  // Wider for a finger than it is drawn: the room round it is the box's, not the tile's.
+  const room = (await checkbox(page, 1).locator("..").boundingBox())!;
+  expect(Math.min(room.width, room.height)).toBeGreaterThanOrEqual(24);
+  await page.touchscreen.tap(room.x + 2, room.y + room.height - 2);
   await expect(checkbox(page, 1)).toBeChecked();
+  await checkbox(page, 1).tap();
+  await expect(checkbox(page, 1)).not.toBeChecked();
   expect((await sceneElements(page)).length, "nothing was put in").toBe(1);
   await context.close();
 });

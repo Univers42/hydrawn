@@ -97,25 +97,30 @@
             <img use:pictureOf={item.picture} alt="" decoding="async" draggable="false" />
           {/if}
         </button>
-        <!-- `LibraryUnit.tsx@1118751f:81-88`: under the pointer, and always by a finger. -->
-        <input
-          type="checkbox"
-          aria-label={words.choose(at + 1, items.length)}
-          checked={isChosen}
-          onmousedown={(event) => event.preventDefault()}
-          onclick={(event) => library.onChoose(item.id, event.shiftKey)}
-        />
+        <!--
+          `LibraryUnit.tsx@1118751f:81-88`: under the pointer, and always by a finger. The
+          label is the room a finger has round it, clear, so that the picture shows.
+        -->
+        <label>
+          <input
+            type="checkbox"
+            aria-label={words.choose(at + 1, items.length)}
+            checked={isChosen}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={(event) => library.onChoose(item.id, event.shiftKey)}
+          />
+        </label>
       </li>
     {/each}
   </ul>
   {#if chosen.length > 0}
-    <div class="foot">
+    <div class="foot chosen">
       <span role="status">{words.chosen(chosen.length)}</span>
       <button type="button" onclick={library.onRemove}>{words.remove}</button>
       <button type="button" onclick={library.onLetGo}>{words.letGo}</button>
     </div>
   {:else if items.length > 0}
-    <div class="foot chosen">
+    <div class="foot">
       <button type="button" class="quiet" onclick={library.onRemove}>{words.reset}</button>
     </div>
   {/if}
@@ -195,13 +200,20 @@
     box-shadow: 0 0 0 1px var(--accent);
   }
 
-  input {
+  label {
     position: absolute;
-    top: 3px;
-    right: 3px;
+    top: 0;
+    right: 0;
+    padding: 3px 3px 0 0;
+  }
+
+  /* Light in both themes, as the paper it is on. */
+  input {
+    display: block;
     width: 16px;
     height: 16px;
     margin: 0;
+    color-scheme: light;
     accent-color: var(--fill);
     cursor: pointer;
     opacity: 0;
@@ -216,16 +228,24 @@
     outline-offset: 1px;
   }
 
+  :global(.draw-chrome:is(.phone, .tablet)) label {
+    padding: 3px 3px 8px 8px;
+  }
+
   :global(.draw-chrome:is(.phone, .tablet)) input {
-    width: 24px;
-    height: 24px;
+    width: 14px;
+    height: 14px;
     opacity: 1;
   }
 
   @media (any-pointer: coarse) {
+    label {
+      padding: 3px 3px 8px 8px;
+    }
+
     input {
-      width: 24px;
-      height: 24px;
+      width: 14px;
+      height: 14px;
       opacity: 1;
     }
   }
@@ -238,6 +258,24 @@
     margin-top: 8px;
     font-size: 12px;
     color: var(--muted);
+  }
+
+  /*
+    In sight for as long as something is chosen and the section is: at the end of two
+    hundred tiles nobody would find it. Out to the panel's edges, as its row of tabs is.
+  */
+  .foot.chosen {
+    position: sticky;
+    bottom: -14px;
+    z-index: 1;
+    margin: 0 -14px;
+    padding: 8px 14px 14px;
+    background: var(--surface);
+  }
+
+  /* And the tile the keys go to stops above it. */
+  :global(.draw-panel:has(.foot.chosen)) {
+    scroll-padding-bottom: 72px;
   }
 
   .foot span {
@@ -260,24 +298,6 @@
   }
 
   .foot button:hover {
-  /*
-    In sight for as long as something is chosen and the section is: at the end of two
-    hundred tiles nobody would find it. Out to the panel's edges, as its row of tabs is.
-  */
-  .foot.chosen {
-    position: sticky;
-    bottom: -14px;
-    z-index: 1;
-    margin: 0 -14px;
-    padding: 8px 14px 14px;
-    background: var(--surface);
-  }
-
-  /* And the tile the keys go to stops above it. */
-  :global(.draw-panel:has(.foot.chosen)) {
-    scroll-padding-bottom: 72px;
-  }
-
     background: var(--bg-hover);
     color: var(--fg-strong);
   }

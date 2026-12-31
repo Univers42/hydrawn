@@ -330,6 +330,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(tiles(page)).toHaveCount(1);
     await expect(tiles(page).locator("img")).toBeVisible();
     await tiles(page).first().scrollIntoViewIfNeeded();
+    // The box is a corner of the picture, and light, as the paper is, in both themes.
+    const mark = (await checkbox(page, 1).boundingBox())!;
+    expect(Math.max(mark.width, mark.height), "how much it hides").toBeLessThanOrEqual(16);
+    await expect(checkbox(page, 1)).toHaveCSS("color-scheme", "light");
     const size = (await tiles(page).first().boundingBox())!;
     expect(size.width, "wide enough for a finger").toBeGreaterThanOrEqual(44);
     expect(size.height).toBeGreaterThanOrEqual(44);
