@@ -129,13 +129,13 @@
   }
 
   .actions button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
   .actions .danger {
-    border-color: #e03131;
-    background: #e03131;
+    border-color: var(--danger-fill);
+    background: var(--danger-fill);
     color: #fff;
   }
 

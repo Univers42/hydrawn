@@ -684,7 +684,7 @@
 
   /* Which has the keys, the board or this: seen from across the screen. */
   .band:has(:focus-visible) {
-    border-color: var(--accent);
+    border-color: var(--focus);
   }
 
   .head {
@@ -866,7 +866,7 @@
 
   /* Inside its edge: the scroll cuts off what stands out of it. */
   .block:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: -4px;
   }
 
@@ -1084,7 +1084,7 @@
   }
 
   .knob:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 

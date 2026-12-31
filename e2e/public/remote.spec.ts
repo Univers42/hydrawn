@@ -1,6 +1,13 @@
 import type { Browser, BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
-import { acceptInvite, camera, invitation, type Board } from "../board.ts";
+import {
+  acceptInvite,
+  camera,
+  invitation,
+  selection,
+  type Board,
+  type SelectHandle,
+} from "../board.ts";
 import { qrSource } from "../../apps/web/src/lib/draw-chrome/qr.ts";
 import { REMOTE_WORDS_EN as WORDS } from "../../apps/web/src/lib/remote/remoteWords.ts";
 import { inClear, unsealed } from "../../apps/web/test/inClear.ts";
@@ -519,6 +526,41 @@ test("the number is typed wherever the focus is, and moves no slide", async ({ p
   await expectCameraOn(page, 0);
 });
 
+/** A press of the key `code`, on a French keyboard, where the row above types `& é " ' (`. */
+async function pressFrench(page: Page, digits: string): Promise<void> {
+  const ROW = `à&é"'(-è_ç`;
+  for (const digit of digits) {
+    await page.evaluate(
+      ([key, code]) =>
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true }),
+        ),
+      [ROW[Number(digit)]!, `Digit${digit}`] as const,
+    );
+  }
+}
+
+test("on a French keyboard the number is typed without Shift, in the box and out of it", async ({
+  page,
+  browser,
+}) => {
+  const relay = new RemoteRelay();
+  await openTalk(page, relay);
+  await shareLive(page);
+  await presentFromPhone(page);
+  const phone = await scan(browser, relay, await codeOn(page));
+  const own = await digitsOn(phone);
+  const wrong = own === "42" ? "43" : "42";
+  await expect(box(page)).toBeFocused();
+  await pressFrench(page, wrong);
+  await expect(card(page).getByText(WORDS.card.wrong(wrong))).toBeVisible();
+  await page.mouse.click(40, 400);
+  await expect(box(page)).not.toBeFocused();
+  await pressFrench(page, own);
+  await expect(next(phone)).toBeEnabled();
+  await expect(bar(page).getByText("1 / 3")).toBeVisible();
+});
+
 test("Tab stays in the card and the bar, and Escape closes the card before the show", async ({
   page,
 }) => {
@@ -778,6 +820,48 @@ test("begun from the timeline: the card has the digits, the phone the show, and 
   await expectCameraOn(page, 1);
 });
 
+test("with no show on, Escape closes the card from the board, and only then stops the scene", async ({
+  page,
+  browser,
+}) => {
+  await refuseFullScreen(page);
+  await talkWithPhone(page, browser);
+  await page.keyboard.press("Escape");
+  await expect(bar(page)).toBeHidden();
+  const board = page.getByRole("application");
+  await expect(board).toBeFocused();
+  const [first] = await frames(page);
+  await page.evaluate(
+    (id) => (window.__drawEngine as unknown as SelectHandle).select([id]),
+    first!.id,
+  );
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: WORDS.still }).click();
+  await expect(card(page)).toBeVisible();
+  await board.focus();
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as { clearPlayback(): void };
+    const clear = engine.clearPlayback.bind(engine);
+    const w = window as unknown as { __stopped: number };
+    w.__stopped = 0;
+    engine.clearPlayback = () => {
+      w.__stopped += 1;
+      clear();
+    };
+  });
+  const stopped = (): Promise<number> =>
+    page.evaluate(() => (window as unknown as { __stopped: number }).__stopped);
+  await page.keyboard.press("Alt+KeyP");
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toBeHidden();
+  expect(await selection(page), "what is selected stays").toEqual([first!.id]);
+  await expect(board).toBeFocused();
+  expect(await stopped(), "one step a press").toBe(0);
+  await page.keyboard.press("Escape");
+  await expect.poll(stopped, "then the scene").toBeGreaterThan(0);
+  expect(await selection(page)).toEqual([first!.id]);
+});
+
 test("in zen mode the show has its phone button, and the header says a phone is there", async ({
   page,
   browser,
@@ -841,7 +925,7 @@ test("a press while the hand is drawing leaves the board as the key does", async
   page,
   browser,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const relay = new RemoteRelay();
   await openTalk(page, relay);
   await drawnByHand(page);
@@ -869,8 +953,9 @@ test("a press while the hand is drawing leaves the board as the key does", async
   const drawn = await scene(page);
 
   const wholeSlide = async (at: number): Promise<{ picture: string; ink: number }> => {
-    await page.keyboard.press("Home");
-    for (let i = 0; i < at; i += 1) await page.keyboard.press("PageDown");
+    // A number typed takes the show back from the film; an arrow only moves the film.
+    await page.keyboard.type(String(at + 1));
+    await page.keyboard.press("Enter");
     await expectCameraOn(page, at);
     await expect(phone.getByText(`${at + 1} / 3`)).toBeVisible();
     await page.waitForTimeout(300);
@@ -882,19 +967,38 @@ test("a press while the hand is drawing leaves the board as the key does", async
     { from: 1, to: 0, key: "PageUp", tap: prev(phone) },
   ]) {
     const whole = await wholeSlide(way.to);
+    let asTheKeyLeftIt = "";
     for (const press of [() => page.keyboard.press(way.key), () => way.tap.tap()]) {
       const rest = await wholeSlide(way.from);
       await bar(page).getByRole("button", { name: "Play the video" }).click();
       await expect.poll(inkUnder, "the arm is over the slide").toBeGreaterThan(rest.ink + 300);
+      // Playing, the film goes to that scene and plays on (`playback.md` › `filmStep`).
+      await press();
+      await expect(bar(page).getByText(`${way.to + 1} / 3`)).toBeVisible();
+      await expect(bar(page).getByRole("button", { name: "Pause the video" })).toBeVisible();
+      await expectCameraOn(page, way.to);
+      await expect(phone.getByText(`${way.to + 1} / 3`)).toBeVisible();
+
+      // Paused with the arm over the slide, it goes there and stays paused: the phone as the key.
+      await wholeSlide(way.from);
+      await bar(page).getByRole("button", { name: "Play the video" }).click();
+      await expect.poll(inkUnder, "the arm is over the slide").toBeGreaterThan(rest.ink + 300);
+      await bar(page).getByRole("button", { name: "Pause the video" }).click();
       await press();
       await expect(bar(page).getByText(`${way.to + 1} / 3`)).toBeVisible();
       await expect(bar(page).getByRole("button", { name: "Play the video" })).toBeVisible();
       await expectCameraOn(page, way.to);
-      await expect.poll(async () => (await picture()) === whole.picture).toBe(true);
-      // The player is stopped, not late: it goes nowhere after.
+      await page.waitForTimeout(300);
+      const left = await picture();
+      asTheKeyLeftIt ||= left;
+      expect(left === asTheKeyLeftIt, "the phone's press leaves what the key's did").toBe(true);
+      // The player stands still, and is not late: it goes nowhere after.
       await page.waitForTimeout(600);
-      expect((await picture()) === whole.picture).toBe(true);
-      await expect(phone.getByText(`${way.to + 1} / 3`)).toBeVisible();
+      expect((await picture()) === left, "it stands still").toBe(true);
+
+      // The show taken back, the slide is whole and the arm is gone from it.
+      const after = await wholeSlide(way.to);
+      expect(after.picture === whole.picture, "whole, and no arm").toBe(true);
     }
   }
   expect(await scene(page)).toBe(drawn);

@@ -7,6 +7,7 @@ import {
   rectangleElement,
   regionInk,
   sceneElements,
+  selection,
   type SceneElement,
   pickWay,
   wayChoice,
@@ -350,6 +351,79 @@ test("pointing shows it and writes nothing", async ({ page }) => {
     "within a few frames",
   ).toBeLessThan(20);
   expect(await boardJson(page), "nothing was written").toBe(before);
+});
+
+test("looking at a choice leaves her view where she put it, by the mouse and by the arrows", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "play", { scene: [FRAME, filled("a", 460)] });
+  await clickElement(board, 1);
+  // Close up on a part of it: it is not all in sight.
+  await page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    engine.zoomAt(700, 400, 6);
+  });
+  const camera = () => page.evaluate(() => window.__drawEngine!.camera);
+  const put = await camera();
+  const enter = wayRow(inspector(page), "enter");
+  await wayChoice(enter, "pop").hover();
+  await expect(line(page)).toHaveText("Trying Pops up. Click to keep it.");
+  await page.waitForTimeout(400);
+  expect(await camera(), "the mouse only rested there").toEqual(put);
+  await wayChoice(enter, "draw").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(line(page)).toContainText("Enter keeps it.");
+  await page.waitForTimeout(400);
+  expect(await camera(), "nor did an arrow move it").toEqual(put);
+});
+
+/** The ink of each of the board's two colours: how much, and from where to where, in CSS px. */
+const inkOf = (page: Page) =>
+  page.evaluate(() => {
+    const canvas = document.querySelector("canvas")!;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const { data, width } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const dpr = width / canvas.getBoundingClientRect().width;
+    const { x, y, scale } = window.__drawEngine!.camera;
+    return ["224,49,49", "25,113,194"].map((colour) => {
+      let [count, left, top, right, bottom] = [0, Infinity, Infinity, -1, -1];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data.slice(i, i + 3).join() !== colour) continue;
+        const [px, py] = [(i / 4) % width, Math.floor(i / 4 / width)];
+        count += 1;
+        [left, right] = [Math.min(left, px), Math.max(right, px + 1)];
+        [top, bottom] = [Math.min(top, py), Math.max(bottom, py + 1)];
+      }
+      const world = (edge: number, from: number) => Math.round((edge / dpr - from) / scale);
+      const edges = [world(left, x), world(top, y), world(right, x), world(bottom, y)];
+      return { edges, count };
+    });
+  });
+
+test("a board with none of the new things is painted as it was, a look at a choice between or not", async ({
+  page,
+}) => {
+  const old = {
+    ...filled("old", 500),
+    ...{ x: 500, y: 300, width: 200, height: 100, frameId: null, roughness: 0, roundness: 0 },
+    ...{ strokeColor: "#e03131", strokeWidth: 8, backgroundColor: "#1971c2" },
+  };
+  const board = await openBoard(page, "play", { scene: [old] });
+  const before = await inkOf(page);
+  // The line is 8 wide, half of it each side of the shape's edge; the paint is what it leaves.
+  expect(before.map((each) => each.edges)).toEqual([
+    [496, 296, 704, 404],
+    [504, 304, 696, 396],
+  ]);
+  await clickElement(board, 0);
+  await wayChoice(wayRow(inspector(page), "enter"), "pop").hover();
+  await expect(line(page)).toContainText("Trying Pops up.");
+  await page.mouse.move(board.box.x + 900, board.box.y + 600);
+  await expect(line(page)).not.toContainText("Trying");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  expect(await selection(page)).toEqual([]);
+  await expect.poll(() => inkOf(page)).toEqual(before);
 });
 
 test("arrows try, Enter keeps", async ({ page }) => {
@@ -775,6 +849,132 @@ test("the show has one clock: a cloud of the first scene drifts on through the f
     [last[1], last[2], last[3]!] as const,
   );
   expect(Math.abs((await cloudNow(page))! - heldAt!), "back where it was paused").toBeLessThan(0.5);
+});
+
+/** Which scene the engine was last told to show, and how far into it. */
+const shownNow = async (page: Page): Promise<{ frameId: string; tMs: number; calls: number }> => {
+  const { calls } = await watched(page);
+  const last = calls.at(-1);
+  return { frameId: last?.[1] ?? "", tMs: last?.[2] ?? 0, calls: calls.length };
+};
+
+/** Plays the two scenes from the panel, and waits until the first is under way. */
+async function playTwo(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openBoard(page, "play", { scene: twoScenes(9000, 9000) });
+  await watchTheClock(page);
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await inspector(page).getByRole("button", { name: "▶ Play" }).click();
+  await expect.poll(async () => (await shownNow(page)).tMs).toBeGreaterThan(200);
+}
+
+test("Space stops the clock and starts it again on the same scene", async ({ page }) => {
+  await playTwo(page);
+  const pause = bar(page).getByRole("button", { name: "Pause the video" });
+  await expect(pause, "the key is said where the button is").toHaveAttribute(
+    "title",
+    "Pause: Space",
+  );
+  await page.keyboard.press("Space");
+  const play = bar(page).getByRole("button", { name: "Play the video" });
+  await expect(play).toBeVisible();
+  await expect(bar(page)).toContainText("1 / 2");
+  const held = await shownNow(page);
+  await page.waitForTimeout(400);
+  expect(await shownNow(page), "paused: the engine is told nothing more").toEqual(held);
+
+  await page.keyboard.press("Space");
+  await expect(pause).toBeVisible();
+  await expect.poll(async () => (await shownNow(page)).tMs).toBeGreaterThan(held.tMs);
+  const on = await shownNow(page);
+  expect(on.frameId, "the same scene, from where it was").toBe("one");
+  expect(on.tMs).toBeLessThan(held.tMs + 2000);
+
+  // Pressed with the mouse, the button does not keep the keys: Space is still the film's.
+  await pause.click();
+  await expect(play).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(pause).toBeVisible();
+});
+
+test("the arrows go to the scene before or after and the film plays on, or stays paused", async ({
+  page,
+}) => {
+  await playTwo(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(bar(page)).toContainText("2 / 2");
+  await expect(bar(page).getByRole("button", { name: "Pause the video" })).toBeVisible();
+  await expect
+    .poll(async () => shownNow(page), "the second scene is playing")
+    .toMatchObject({ frameId: "two" });
+  await expect.poll(async () => (await shownNow(page)).tMs).toBeGreaterThan(200);
+
+  // Nothing after the last: it plays on, from where it is.
+  const before = (await shownNow(page)).tMs;
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await shownNow(page)).tMs).toBeGreaterThan(before);
+
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowLeft");
+  await expect(bar(page)).toContainText("1 / 2");
+  await expect(
+    bar(page).getByRole("button", { name: "Play the video" }),
+    "still paused",
+  ).toBeVisible();
+  const still = await shownNow(page);
+  expect(still).toMatchObject({ frameId: "one", tMs: 0 });
+  await page.waitForTimeout(300);
+  expect((await shownNow(page)).calls).toBe(still.calls);
+
+  // The buttons a finger has do what the arrows do.
+  await page.keyboard.press("Space");
+  await bar(page).getByRole("button", { name: "Next slide" }).click();
+  await expect(bar(page)).toContainText("2 / 2");
+  await expect(bar(page).getByRole("button", { name: "Pause the video" })).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(bar(page)).toContainText("1 / 2");
+  await expect(bar(page).getByRole("button", { name: "Pause the video" })).toBeVisible();
+});
+
+test("paused, a scene gone to is seen drawn, and not as empty paper; Space draws it from its start", async ({
+  page,
+}) => {
+  await playTwo(page);
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await expect(bar(page)).toContainText("2 / 2");
+  const later = await middleOf(page, "later");
+  await expect
+    .poll(() => regionInk(page, later), "what the scene has is there")
+    .toBeGreaterThan(0.9);
+  const still = await shownNow(page);
+  const drawMs = await page.evaluate(() => window.__drawEngine!.scenePlan()[1]!.drawMs);
+  expect(drawMs, "setup: it takes a while to draw").toBeGreaterThan(200);
+  expect(still).toMatchObject({ frameId: "two", tMs: drawMs });
+  await page.waitForTimeout(300);
+  expect((await shownNow(page)).calls, "and it stands still").toBe(still.calls);
+  await page.keyboard.press("Space");
+  await expect
+    .poll(async () => (await watched(page)).calls.at(still.calls)?.[2] ?? drawMs)
+    .toBeLessThan(200);
+});
+
+test("at the end of the film, Space plays it again from the start", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openBoard(page, "play", { scene: twoScenes(300, 300) });
+  await watchTheClock(page);
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await inspector(page).getByRole("button", { name: "▶ Play" }).click();
+  const play = bar(page).getByRole("button", { name: "Play the video" });
+  await expect(bar(page)).toContainText("2 / 2");
+  await expect(play).toBeVisible();
+  const told = (await shownNow(page)).calls;
+  await page.keyboard.press("Space");
+  await expect
+    .poll(async () => (await watched(page)).calls.slice(told).some((call) => call[1] === "one"))
+    .toBe(true);
+  await expect(play, "and it ends again").toBeVisible();
+  await expect(bar(page)).toContainText("2 / 2");
 });
 
 test("a show is not stranded: a window resized while the camera flies lands it, and a slide asked for by its number takes it back", async ({

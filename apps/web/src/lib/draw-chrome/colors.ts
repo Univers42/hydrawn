@@ -6,6 +6,7 @@
  * at the SHA pinned in `scripts/oracle-sha.txt` (1118751f). Pure, so the popover in
  * `InspectorColorPicker.svelte` is thin glue and every rule here is unit-tested.
  */
+import { digitByPlace } from "@osionos/draw-engine/host/keys";
 
 /** `COLOR_PALETTE` (`colors.ts@1118751f:193-212`). */
 export const COLOR_PALETTE = {
@@ -277,6 +278,7 @@ export interface PickerKey {
   key: string;
   code: string;
   shiftKey: boolean;
+  altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
 }
@@ -354,8 +356,10 @@ export function pickerKeyAction(event: PickerKey, state: PickerKeyState): Picker
         section: "shades",
       };
   }
-  if (/^[1-5]$/.test(event.key)) {
-    const custom = state.customColors[Number(event.key) - 1];
+  // By its place too: the French row types `& é " ' (` there (`digitByPlace`).
+  const digit = /^[1-5]$/.test(event.key) ? event.key : digitByPlace(event);
+  if (digit !== null) {
+    const custom = state.customColors[Number(digit) - 1];
     if (custom) return { kind: "pick", color: custom, section: "custom" };
   }
   const hotkey = COLOR_HOTKEYS.indexOf(event.key);

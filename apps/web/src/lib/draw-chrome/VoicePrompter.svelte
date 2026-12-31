@@ -194,8 +194,8 @@
 
   button.keep {
     flex: 2;
-    border-color: var(--danger);
-    background: var(--danger);
+    border-color: var(--danger-fill);
+    background: var(--danger-fill);
     color: #fff;
   }
 
@@ -204,7 +204,7 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 

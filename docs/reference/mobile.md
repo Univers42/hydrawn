@@ -110,7 +110,7 @@ reachable: only the second button's slot goes.
 
 The strip appears when a shape is selected or a drawing tool is in hand — the oracle's own
 rule (`shouldRenderSelectedShapeActions`, the same predicate the desktop's panel uses, and
-`shapeActions.visible` here). With neither, there is nothing for it to act on, and it
+`shapeActions.visible` here) — but not under the board panel, which covers it. With neither, there is nothing for it to act on, and it
 holds undo and redo alone ("Undo and redo"). With a drawing tool in hand and nothing selected, the two
 colour rows act on the _next_ shape — the engine's own next style, the way Excalidraw's
 canvas properties work — so a thumb can pick a look before it draws one.
@@ -124,9 +124,10 @@ always are (`mobileActions.ts` › `EMPTY_STRIP`). The eraser is the tool whose 
 taken back the most, and undoing it took three taps: another tool, Undo, the eraser again.
 Neither changes the tool.
 
-The board panel covers the strip, so it has the two in its own head, beside its close
-button (`DrawInspector.svelte` › `onHistory`, given on a phone alone), and that row stays
-where it is however far the panel is rolled. Their names are in
+The board panel covers the strip, which is not drawn then: the panel has the two in its own
+head, beside its close button (`DrawInspector.svelte` › `onHistory`, given on a phone alone),
+and that row stays where it is however far the panel is rolled. So there is one of each on
+the screen, always. Their names are in
 `historyWords.ts`.
 
 **The eraser's menu** (`EraserMenu.svelte`) opens over the strip and the bar, as wide as the
@@ -134,8 +135,8 @@ bar, from a tap on the eraser or a finger held on it and slid up to a row. It is
 the dock and not of the button's slot, so that it never covers what the strip holds, and the
 finger's first stroke on the board shuts it and rubs out. `eraser.md`.
 
-**The board panel is shut** by taking a tool that draws and by going to a scene: it covers
-the drawing. Its button brings it back, rolled where it was (`panelTabs.ts` › `Look`).
+**The board panel is shut** by taking any tool but Select, by going to a scene and by "Go to"
+a row of the sheet: it covers the drawing. Its button brings it back, rolled where it was (`panelTabs.ts` › `Look`).
 
 ## Animate and Scene
 

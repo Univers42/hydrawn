@@ -33,6 +33,34 @@ duplicated by hand:
 stylePresets.md`), each its own command;
 - one command per font family, and **Vectorize image…** — below.
 
+## Words that find a command
+
+A command is found by its label, and by words nobody sees (`findWords.ts`): each command's
+other names, **in English and in French**, whichever the interface is written in. So "crayon"
+and "papier" find something. The labels are still English.
+
+- Accents and capitals do not count (`fold`).
+- A label is matched whole, then from the start of a word, then inside one; letters
+  scattered over a label count only for a query of three letters or fewer, where they are an
+  abbreviation. **Another name is matched whole or from the start of a word, never inside
+  one**: "enter" is inside "présenter".
+- What cannot be done now is not listed, **and a line says why** (`paletteGhost.ts` ›
+  `whyNothing`): with nothing selected, "fade" finds nothing and says "Select a drawing first,
+  then look for it again." It is the registry asked a second time with everything selected on
+  a board with scenes, so no list of names is kept twice. Said too under what was found, when
+  the word is the missing command's own name and not that of any found ("red" finds "Redo").
+- `paletteMore.test.ts` holds sixty-seven words a beginner tried, on an empty board and on
+  one with a selection. A word that finds nothing on purpose is written there as nothing.
+
+**Go to …** (`panelPlaces.ts`) leads to every heading and row the panel has for what is
+selected, by opening what is folded and putting the focus there. The places are read off the
+panel as it is drawn (`data-label`), so a row added to the panel is in the list by itself.
+A command that ends in a permission or a file (**Record my voice…**, **Bring in a sound…**,
+**Download the video…**) puts the focus on its button and goes no further.
+
+**A mouse at rest chooses nothing.** The list is redrawn under the pointer at each letter;
+the row under it is taken only when the mouse has moved (the row's `onmousemove`).
+
 ## What it remembers
 
 `paletteGroups(commands, query, lastUsedId)` takes **one** id, not a history, and the
@@ -149,10 +177,8 @@ dialog of its own, which then keeps the focus.
 
 ## Known limits
 
-- Fuzzy matching is a small substring/subsequence scorer
-  (`matchScore` in `commandPalette.ts`), not the oracle's own matching library — it ranks
-  an exact substring above a scattered one and an earlier match above a later one, which
-  covers a command palette's usual queries without a new dependency for it.
+- Matching is a small scorer of our own (`commandPalette.ts`, "Words that find a command"
+  above), not the oracle's library. It does not forgive a letter typed wrong.
 - **The remembered command is not persisted** — a reload forgets it, as it does in the
   oracle. It is also _hidden_ while the command is not offered (it was selection-dependent
   and the selection changed), and back if it returns. **That is a divergence from the

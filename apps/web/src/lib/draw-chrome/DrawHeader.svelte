@@ -606,7 +606,7 @@
     padding: 0 14px;
     border-radius: var(--radius);
     border: none;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
@@ -616,7 +616,7 @@
   }
 
   .share-btn:hover {
-    filter: brightness(1.08);
+    filter: brightness(0.92);
     transform: translateY(-1px);
     box-shadow: var(--shadow-md);
   }
@@ -648,7 +648,7 @@
   }
 
   .board-btn.on {
-    color: var(--accent);
+    color: var(--accent-text);
     border-color: var(--accent);
     background: var(--accent-subtle);
   }

@@ -23,7 +23,12 @@
  * (`giveKeysBack`). The oracle calls `.focus()` on a `lastActiveElement` it never checks
  * is still in the document, which in a browser is a call on a detached node and no focus
  * at all.
+ *
+ * And a second: a button pressed with the mouse by somebody whose keys were the board's
+ * had the focus for that press only, so what it opened goes back to the board and not to
+ * it (`keysHome.ts` › `goesHome`).
  */
+import { goesHome } from "./keysHome.ts";
 import { rootOf } from "./shadowRoot.ts";
 import { giveKeysBack } from "./textEditor.ts";
 
@@ -35,16 +40,17 @@ import { giveKeysBack } from "./textEditor.ts";
  * unmounted by its own `{#if}`.
  */
 export function takeFocus(into?: HTMLElement | null): () => void {
-  const handBack = keepFocus(rootOf(into));
+  const handBack = keepFocus(rootOf(into), into);
   into?.focus();
   return handBack;
 }
 
 /** The hand-back alone, to where the focus is now: for what opens without taking it. */
-export function keepFocus(root: ReturnType<typeof rootOf>): () => void {
+export function keepFocus(root: ReturnType<typeof rootOf>, into?: HTMLElement | null): () => void {
   const returnTo = root.activeElement as HTMLElement | null;
+  const home = goesHome(returnTo, into);
   return () => {
-    if (returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus();
+    if (!home && returnTo && returnTo !== document.body && returnTo.isConnected) returnTo.focus();
     else giveKeysBack(root);
   };
 }
@@ -61,13 +67,17 @@ export function giveKeysIfNobodys(root: ReturnType<typeof rootOf>): void {
  * before any click went nowhere, and the drag after it drew nothing.
  *
  * Not on a board that is part of somebody else's page, `mounted` in it or `framed` by it:
- * the focus there is that page's to give.
+ * the focus there is that page's to give. Asked once the chrome is drawn, so that a dialog
+ * opened with the board is seen.
  */
 export function keysOnOpening(
   root: ReturnType<typeof rootOf>,
   { mounted, framed }: { mounted: boolean; framed: boolean },
 ): void {
-  if (!mounted && !framed) giveKeysIfNobodys(root);
+  if (mounted || framed) return;
+  // A dialog that holds the page is up already: the keys are its, wherever the focus is.
+  if (root.querySelector('[aria-modal="true"]') !== null) return;
+  giveKeysIfNobodys(root);
 }
 
 /** The panel, on every form: the desktop's, a tablet's popover and a phone's sheet. */
@@ -115,11 +125,13 @@ let letGo = false;
 /**
  * A press on a slider of the panel: when it is let go, the keys go back to the board. A
  * slider keeps the focus a press gave it, and there Ctrl+Z, Delete and the arrows did
- * nothing to the drawing she had just changed. One she had come to by Tab keeps it: she is
- * working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
+ * nothing to the drawing she had just changed. Whoever had come to the panel by Tab, to the
+ * slider or to any other of its controls, keeps it: she is working the panel by its keys (`ux/DESIGN.md` › Where the focus goes).
  *
  * Heard on the window, which hears a release wherever it lands, and a moment later: the
- * browser fires the slider's `change` after the release, and that writes the value.
+ * browser fires the slider's `change` after the release, and that writes the value. Not once
+ * she has begun something else, which a page busy drawing may hear first: another press, or
+ * a key when the keys were home already. A slider she had since come to by Tab lost them.
  */
 export function sliderPressed(
   event: Pick<Event, "target">,
@@ -127,12 +139,28 @@ export function sliderPressed(
 ): void {
   const pressed = slider(event.target);
   if (!pressed) return;
-  const tabbedTo = root.activeElement === pressed;
+  const had = root.activeElement;
+  const tabbedTo = Boolean(had?.closest?.(PANEL)) && !typedField(had);
   const released = (): void => {
     window.removeEventListener("pointerup", released, true);
     window.removeEventListener("pointercancel", released, true);
     letGo = true;
-    if (!tabbedTo) setTimeout(() => giveKeysBack(root));
+    if (tabbedTo) return;
+    const home = setTimeout(() => {
+      forget();
+      giveKeysBack(root);
+    });
+    const next = (event: Event): void => {
+      if (event.type === "keydown" && root.activeElement === pressed) return;
+      clearTimeout(home);
+      forget();
+    };
+    const forget = (): void => {
+      window.removeEventListener("pointerdown", next, true);
+      window.removeEventListener("keydown", next, true);
+    };
+    window.addEventListener("pointerdown", next, true);
+    window.addEventListener("keydown", next, true);
   };
   window.addEventListener("pointerup", released, true);
   window.addEventListener("pointercancel", released, true);

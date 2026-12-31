@@ -338,14 +338,15 @@ export const filmAsIs = (blocks: readonly BandBlock[]): string =>
 /**
  * Whether a look into scene `frameId` takes the view to it. Not again while it is the scene
  * `shown`; and the one `selected` is left as she has it, for she may be close by on a corner
- * of it — unless a look has `brought` the view to another scene since it was picked.
+ * of it — unless the view has been `brought` to another scene since: by a look, by the scene
+ * keys, or by a press on one in the board tab.
  */
 export function takesView(
   frameId: string,
   now: { shown: string | undefined; selected: string | null; brought: string | null },
 ): boolean {
-  if (frameId === now.shown) return false;
-  return frameId !== now.selected || now.brought !== null;
+  const elsewhere = now.brought !== null && now.brought !== frameId;
+  return elsewhere || (frameId !== now.shown && frameId !== now.selected);
 }
 
 /** A moment of the film as it is written: `0:07.4`. The words say what the point is. */

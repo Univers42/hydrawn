@@ -80,12 +80,8 @@
     z-index: 1;
     pointer-events: none;
     font-family: "Excalifont", "Comic Sans MS", cursive;
-    color: #b8b8b8;
+    color: var(--muted);
     user-select: none;
-  }
-
-  :global(.dark) .welcome {
-    color: #7a7a7a;
   }
 
   .hint {

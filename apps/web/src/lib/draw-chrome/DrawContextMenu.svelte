@@ -3,6 +3,7 @@
   import type { Arrowhead } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import {
+    MENU_PADDING,
     SCENES_LABEL,
     WRAP_FRAME_LABEL,
     clampMenuPosition,
@@ -34,6 +35,7 @@
     onUntrace,
     onDoneTracing,
     onClose,
+    phone = false,
   }: {
     x: number;
     y: number;
@@ -63,10 +65,14 @@
     onUntrace: (id: string) => void;
     onDoneTracing: () => void;
     onClose: () => void;
+    /** Opened by a long press, where there are no keys to print and the bars are below. */
+    phone?: boolean;
   } = $props();
 
   let menuEl: HTMLDivElement | undefined;
   let pos = $state({ left: 0, top: 0 });
+  /** How tall it may be: past that it scrolls, and nothing of it is out of reach. */
+  let room = $state<number | null>(null);
 
   /** The Vectorize row, from the declaration the palette reads too (`menu.ts`). */
   const vectorize = $derived(vectorizeAction(element));
@@ -88,15 +94,25 @@
       const menu = menuEl;
       const host = menu?.offsetParent as HTMLElement | null;
       if (!menu || !host) return;
+      // A phone's bars lie over the board's foot, and over a menu that went that far.
+      const bars = phone ? host.querySelector(".mobile-dock") : null;
+      const height = bars
+        ? bars.getBoundingClientRect().top - host.getBoundingClientRect().top
+        : host.clientHeight;
+      room = height - 2 * MENU_PADDING;
       pos = clampMenuPosition(
         x,
         y,
-        { width: menu.offsetWidth, height: menu.offsetHeight },
-        { width: host.clientWidth, height: host.clientHeight },
+        { width: menu.offsetWidth, height: Math.min(menu.offsetHeight, room) },
+        { width: host.clientWidth, height },
       );
     });
   });
 </script>
+
+{#snippet hint(keys: string)}
+  {#if !phone}<span class="hint">{keys}</span>{/if}
+{/snippet}
 
 <button
   type="button"
@@ -112,11 +128,13 @@
 <div
   bind:this={menuEl}
   class="draw-panel menu"
+  class:phone
   role="menu"
   tabindex="-1"
   aria-label="Canvas menu"
   style:left={`${pos.left}px`}
   style:top={`${pos.top}px`}
+  style:max-height={room === null ? undefined : `${room}px`}
   onkeydown={(event) => {
     if (event.key === "Escape") onClose();
   }}
@@ -162,14 +180,14 @@
       role="menuitem"
       onclick={() => onRun((engine) => engine.duplicateSelection())}
     >
-      <span>Duplicate</span><span class="hint">{shortcutLabel("CtrlOrCmd+D")}</span>
+      <span>Duplicate</span>{@render hint(shortcutLabel("CtrlOrCmd+D"))}
     </button>
     <button
       type="button"
       role="menuitem"
       onclick={() => onRun((engine) => shapesToClipboard(engine, "copy"))}
     >
-      <span>Copy</span><span class="hint">{shortcutLabel("CtrlOrCmd+C")}</span>
+      <span>Copy</span>{@render hint(shortcutLabel("CtrlOrCmd+C"))}
     </button>
     <div class="rule" aria-hidden="true"></div>
     <!-- The oracle's copy-as pair, in its place: `actionCopyAsPng` and `actionCopyAsSvg`
@@ -179,7 +197,7 @@
          `actionCopyAsSvg` declares no `keyTest` (`actionClipboard.tsx@1118751f:124-190`)
          while `actionCopyAsPng` does (`:250`). -->
     <button type="button" role="menuitem" onclick={() => onCopyToClipboard("png")}>
-      <span>Copy to clipboard as PNG</span><span class="hint">{shortcutLabel("Alt+Shift+C")}</span>
+      <span>Copy to clipboard as PNG</span>{@render hint(shortcutLabel("Alt+Shift+C"))}
     </button>
     <button type="button" role="menuitem" onclick={() => onCopyToClipboard("svg")}>
       <span>Copy to clipboard as SVG</span>
@@ -187,10 +205,10 @@
     <div class="rule" aria-hidden="true"></div>
     <!-- Excalidraw's copy/paste styles (`actions/actionStyles.ts@1118751f:51-236`). -->
     <button type="button" role="menuitem" onclick={onCopyStyles}>
-      <span>Copy styles</span><span class="hint">{shortcutLabel("CtrlOrCmd+Alt+C")}</span>
+      <span>Copy styles</span>{@render hint(shortcutLabel("CtrlOrCmd+Alt+C"))}
     </button>
     <button type="button" role="menuitem" onclick={() => onRun((engine) => engine.pasteStyles())}>
-      <span>Paste styles</span><span class="hint">{shortcutLabel("CtrlOrCmd+Alt+V")}</span>
+      <span>Paste styles</span>{@render hint(shortcutLabel("CtrlOrCmd+Alt+V"))}
     </button>
     <div class="rule" aria-hidden="true"></div>
     <button
@@ -198,28 +216,28 @@
       role="menuitem"
       onclick={() => onRun((engine) => engine.reorderSelection("front"))}
     >
-      <span>Bring to front</span><span class="hint">{zOrderShortcut("front")}</span>
+      <span>Bring to front</span>{@render hint(zOrderShortcut("front"))}
     </button>
     <button
       type="button"
       role="menuitem"
       onclick={() => onRun((engine) => engine.reorderSelection("forward"))}
     >
-      <span>Bring forward</span><span class="hint">{zOrderShortcut("forward")}</span>
+      <span>Bring forward</span>{@render hint(zOrderShortcut("forward"))}
     </button>
     <button
       type="button"
       role="menuitem"
       onclick={() => onRun((engine) => engine.reorderSelection("backward"))}
     >
-      <span>Send backward</span><span class="hint">{zOrderShortcut("backward")}</span>
+      <span>Send backward</span>{@render hint(zOrderShortcut("backward"))}
     </button>
     <button
       type="button"
       role="menuitem"
       onclick={() => onRun((engine) => engine.reorderSelection("back"))}
     >
-      <span>Send to back</span><span class="hint">{zOrderShortcut("back")}</span>
+      <span>Send to back</span>{@render hint(zOrderShortcut("back"))}
     </button>
     <div class="rule" aria-hidden="true"></div>
     <button
@@ -227,14 +245,14 @@
       role="menuitem"
       onclick={() => onRun((engine) => engine.flipSelection("horizontal"))}
     >
-      <span>Flip horizontal</span><span class="hint">⇧H</span>
+      <span>Flip horizontal</span>{@render hint(shortcutLabel("Shift+H"))}
     </button>
     <button
       type="button"
       role="menuitem"
       onclick={() => onRun((engine) => engine.flipSelection("vertical"))}
     >
-      <span>Flip vertical</span><span class="hint">⇧V</span>
+      <span>Flip vertical</span>{@render hint(shortcutLabel("Shift+V"))}
     </button>
     {#if element.multi && !element.grouped}
       <button
@@ -242,7 +260,7 @@
         role="menuitem"
         onclick={() => onRun((engine) => engine.groupSelection())}
       >
-        <span>Group</span><span class="hint">{shortcutLabel("CtrlOrCmd+G")}</span>
+        <span>Group</span>{@render hint(shortcutLabel("CtrlOrCmd+G"))}
       </button>
     {/if}
     {#if element.wrapFrame}
@@ -289,7 +307,7 @@
         role="menuitem"
         onclick={() => onRun((engine) => engine.ungroupSelection())}
       >
-        <span>Ungroup</span><span class="hint">{shortcutLabel("CtrlOrCmd+Shift+G")}</span>
+        <span>Ungroup</span>{@render hint(shortcutLabel("CtrlOrCmd+Shift+G"))}
       </button>
     {/if}
     <button
@@ -298,7 +316,7 @@
       onclick={() => onRun((engine) => engine.toggleLockSelection())}
     >
       <span>{element.locked ? "Unlock" : "Lock"}</span>
-      <span class="hint">{shortcutLabel("CtrlOrCmd+Shift+L")}</span>
+      {@render hint(shortcutLabel("CtrlOrCmd+Shift+L"))}
     </button>
     <div class="rule" aria-hidden="true"></div>
     <button
@@ -307,7 +325,7 @@
       role="menuitem"
       onclick={() => onRun((engine) => engine.deleteSelection())}
     >
-      <span>Delete</span><span class="hint">⌫</span>
+      <span>Delete</span>{@render hint("⌫")}
     </button>
   {:else}
     {#if tracing}
@@ -342,7 +360,7 @@
       role="menuitem"
       onclick={() => onRun((engine, at) => engine.pasteJson(null, at))}
     >
-      <span>Paste</span><span class="hint">{shortcutLabel("CtrlOrCmd+V")}</span>
+      <span>Paste</span>{@render hint(shortcutLabel("CtrlOrCmd+V"))}
     </button>
     <!-- The oracle's canvas menu lists the same pair right here, after Paste and before
          Select all (`components/App.tsx@1118751f:13718-13722`) — and it is the branch that
@@ -351,13 +369,13 @@
          these copy the whole scene, which is the oracle's `prepareElementsForExport` with
          nothing selected (`data/index.ts@1118751f:56-58`). -->
     <button type="button" role="menuitem" onclick={() => onCopyToClipboard("png")}>
-      <span>Copy to clipboard as PNG</span><span class="hint">{shortcutLabel("Alt+Shift+C")}</span>
+      <span>Copy to clipboard as PNG</span>{@render hint(shortcutLabel("Alt+Shift+C"))}
     </button>
     <button type="button" role="menuitem" onclick={() => onCopyToClipboard("svg")}>
       <span>Copy to clipboard as SVG</span>
     </button>
     <button type="button" role="menuitem" onclick={() => onRun((engine) => engine.selectAll())}>
-      <span>Select all</span><span class="hint">{shortcutLabel("CtrlOrCmd+A")}</span>
+      <span>Select all</span>{@render hint(shortcutLabel("CtrlOrCmd+A"))}
     </button>
     <!-- Beside Select all, which passes locked elements by, as the oracle lists it
          (`App.tsx@1118751f:13724-13726`). -->
@@ -367,7 +385,7 @@
       </button>
     {/if}
     <button type="button" role="menuitem" onclick={onFit}>
-      <span>Zoom to fit</span><span class="hint">⇧1</span>
+      <span>Zoom to fit</span>{@render hint(shortcutLabel("Shift+1"))}
     </button>
     <!-- Ours: the board's own settings open from the board's own menu. The oracle's canvas
          menu ends at its view toggles (`App.tsx@1118751f:13727-13733`). -->
@@ -392,8 +410,21 @@
     position: absolute;
     z-index: 5;
     width: 14rem;
+    box-sizing: border-box;
     border-radius: 8px;
     padding: 4px 0;
+    overflow-y: auto;
+  }
+
+  /* From the top of a phone's screen to its bars: over the header and the card with one's
+     name, which lay over its first rows. A dialog (100) still goes over it. */
+  .menu.phone {
+    z-index: 92;
+  }
+
+  /* Focused only so that the menu has the keys: the ring is a row's, once one is reached. */
+  .menu:focus {
+    outline: none;
   }
 
   .menu > button {

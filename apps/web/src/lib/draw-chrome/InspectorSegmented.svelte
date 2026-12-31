@@ -73,7 +73,8 @@
   }
 
   button.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    border-color: var(--accent);
   }
 </style>

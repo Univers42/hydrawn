@@ -1,3 +1,4 @@
+import { digitByPlace } from "@osionos/draw-engine/host/keys";
 import { elementBounds, sceneBounds, type WorldBounds } from "@drawnosaurus/contract";
 
 /**
@@ -106,7 +107,20 @@ const PREV_KEYS: ReadonlySet<string> = new Set(["ArrowLeft", "ArrowUp", "PageUp"
 /** A blanked screen, as a presentation clicker's blank key and PowerPoint's B / W give. */
 export type Blank = "black" | "white";
 
-export type PresentAction = SlideStep | "exit" | Blank | { goto: number };
+/** Whether the scenes are being played as a film (`scenePlayer.ts` › `PlayerState`). */
+export type FilmStatus = "idle" | "playing" | "paused" | "ended";
+
+export type PresentAction = SlideStep | "exit" | "pause" | Blank | { goto: number };
+
+/**
+ * The scene a step goes to while a film is on, or null for none. As `stepSlideIndex`, but
+ * for its end: after the last scene there is nothing to go to, and the film plays on to
+ * its own end — where the first scene asked for again starts again, as on any player.
+ */
+export function filmStep(step: SlideStep, current: number, count: number): number | null {
+  if (count <= 0 || (step === "next" && current >= count - 1)) return null;
+  return stepSlideIndex(step, current, count);
+}
 
 /**
  * What a keydown does while presenting: a slide step, leaving Present, blanking the
@@ -117,8 +131,15 @@ export type PresentAction = SlideStep | "exit" | Blank | { goto: number };
  *
  * `B` and `.` blank the screen black and `W` and `,` white, PowerPoint's keys — and what a
  * clicker's blank button sends, beside Page Up / Page Down.
+ *
+ * While a **film** is on, Space is what it is on every player: it pauses, and goes on.
+ * Presented by hand there is nothing to pause, and Space is Next.
  */
-export function presentKeyAction(key: string): SlideStep | "exit" | Blank | null {
+export function presentKeyAction(
+  key: string,
+  film: FilmStatus = "idle",
+): SlideStep | "exit" | "pause" | Blank | null {
+  if (key === " " && film !== "idle") return "pause";
   if (key === "Escape") return "exit";
   if (key === "Home") return "home";
   if (key === "End") return "end";
@@ -133,14 +154,20 @@ export function presentKeyAction(key: string): SlideStep | "exit" | Blank | null
  * A keydown while presenting, with the digits typed before it: what it does, and the
  * digits after it. A number then Enter goes to that slide, as in PowerPoint; Enter alone
  * is Next, and any other key forgets the digits.
+ *
+ * A digit is one by its place too, as a tool's is: the row above the letters types
+ * `& é " ' (` on a French keyboard.
  */
 export function presentKey(
-  key: string,
+  event: Pick<KeyboardEvent, "key" | "code" | "shiftKey" | "altKey">,
   typed: string,
+  film: FilmStatus = "idle",
 ): { action: PresentAction | null; typed: string } {
-  if (/^[0-9]$/.test(key)) return { action: null, typed: (typed + key).slice(-4) };
+  const { key } = event;
+  const digit = /^[0-9]$/.test(key) ? key : digitByPlace(event);
+  if (digit !== null) return { action: null, typed: (typed + digit).slice(-4) };
   if (key === "Enter" && typed !== "") return { action: { goto: Number(typed) - 1 }, typed: "" };
-  return { action: presentKeyAction(key), typed: "" };
+  return { action: presentKeyAction(key, film), typed: "" };
 }
 
 /** "3 / 7" — `index` is 0-based, the text is 1-based. */

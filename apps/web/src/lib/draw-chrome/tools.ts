@@ -10,20 +10,31 @@ export interface ToolDef {
   label: string;
   /** The bare key, without a modifier. `shift` carries the modifier separately. */
   hotkey: string;
+  /**
+   * The tool's letter, where `hotkey` is a digit: what the bar prints, because a letter is
+   * a key on every keyboard and a digit is Shift and a key on a French one. The digit works
+   * there too, by its place (`engine/src/host/keys.ts`).
+   */
+  letter?: string;
   /** Set only for autoshape, the one tool Excalidraw reaches with a chord. */
   shift?: boolean;
   icon: IconName;
 }
 
 /**
- * The shortcut as a person reads it: `⇧X`, or just the key.
+ * The shortcut as a person reads it on a button: `⇧X`, the letter, or just the key.
  *
  * Kept apart from `hotkey` because the badge and the keymap want different things — the
  * keymap needs the key and the modifier as separate values, and printing `⇧X` into a
  * lookup would find nothing.
  */
 export function hotkeyLabel(entry: ToolDef): string {
-  return entry.shift ? `⇧${entry.hotkey}` : entry.hotkey;
+  return entry.shift ? `⇧${entry.hotkey}` : (entry.letter ?? entry.hotkey);
+}
+
+/** Every key of a tool, the one the bar prints first: what its tip names. */
+export function toolKeys(entry: ToolDef): string[] {
+  return entry.letter ? [entry.letter, entry.hotkey] : [hotkeyLabel(entry)];
 }
 
 /**
@@ -37,16 +48,16 @@ export function hotkeyLabel(entry: ToolDef): string {
  * Excalidraw's split, and for the same reason.
  */
 export const DRAW_TOOLS: readonly ToolDef[] = [
-  { tool: "select", label: "Select", hotkey: "1", icon: "select" },
+  { tool: "select", label: "Select", hotkey: "1", letter: "V", icon: "select" },
   { tool: "hand", label: "Pan", hotkey: "H", icon: "hand" },
-  { tool: "rectangle", label: "Rectangle", hotkey: "2", icon: "rectangle" },
-  { tool: "diamond", label: "Diamond", hotkey: "3", icon: "diamond" },
-  { tool: "ellipse", label: "Ellipse", hotkey: "4", icon: "ellipse" },
-  { tool: "arrow", label: "Arrow", hotkey: "5", icon: "arrow" },
-  { tool: "line", label: "Line", hotkey: "6", icon: "line" },
-  { tool: "freedraw", label: "Draw", hotkey: "7", icon: "freedraw" },
-  { tool: "text", label: "Text", hotkey: "8", icon: "text" },
-  { tool: "eraser", label: "Eraser", hotkey: "0", icon: "eraser" },
+  { tool: "rectangle", label: "Rectangle", hotkey: "2", letter: "R", icon: "rectangle" },
+  { tool: "diamond", label: "Diamond", hotkey: "3", letter: "D", icon: "diamond" },
+  { tool: "ellipse", label: "Ellipse", hotkey: "4", letter: "O", icon: "ellipse" },
+  { tool: "arrow", label: "Arrow", hotkey: "5", letter: "A", icon: "arrow" },
+  { tool: "line", label: "Line", hotkey: "6", letter: "L", icon: "line" },
+  { tool: "freedraw", label: "Draw", hotkey: "7", letter: "P", icon: "freedraw" },
+  { tool: "text", label: "Text", hotkey: "8", letter: "T", icon: "text" },
+  { tool: "eraser", label: "Eraser", hotkey: "0", letter: "E", icon: "eraser" },
 ];
 
 /**

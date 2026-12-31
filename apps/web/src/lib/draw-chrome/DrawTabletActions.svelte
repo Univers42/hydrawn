@@ -358,6 +358,7 @@
             aria-label={slotLabel[item]}
             aria-haspopup="dialog"
             aria-expanded={open === item}
+            data-opens={item}
             title={slotLabel[item]}
             disabled={item === "piece pause" && !can.piecePause}
             onclick={(event) => togglePopover(item, event.currentTarget)}
@@ -491,8 +492,9 @@
   }
 
   .tool.on {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-subtle);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   /*

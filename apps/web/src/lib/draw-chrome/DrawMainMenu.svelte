@@ -1,14 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { BUILD, describeBuild } from "../build.ts";
-  import { reportIssueUrl } from "./reportIssue.ts";
+  import { reportFromHere } from "./reportIssue.ts";
   import { getBoardHost } from "../board/host.ts";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
   import { AI_CONNECT_LABEL } from "./aiConnect.ts";
+  import { FIND_WORDS } from "./findWords.ts";
   import MainMenuIcon from "./MainMenuIcon.svelte";
   import { AI_LABEL, SCENES_LABEL } from "./menu.ts";
+  import { colorSaid } from "./colorWords.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
   import { openDrawing } from "./openFile.ts";
   import { OPEN_FILE_TYPES, menuShortcuts } from "./mainMenu.ts";
@@ -60,6 +62,7 @@
     onTraceOver,
     onOpenShare,
     onOpenAiConnect,
+    onOpenPalette,
     onOpenShortcuts,
     onOpenPresent,
     onOpenRemote,
@@ -99,6 +102,8 @@
     onOpenShare?: (() => void) | undefined;
     /** Opens the dialog that connects the person's own AI. Without it there is no such item. */
     onOpenAiConnect?: (() => void) | undefined;
+    /** "Find a command…", the only way to it where there is no keyboard. */
+    onOpenPalette: () => void;
     onOpenShortcuts: () => void;
     onOpenPresent: () => void;
     /** "Present from your phone". Without it there is no such item (`remoteOffered`). */
@@ -116,18 +121,7 @@
 
   const { galleryHref } = getBoardHost();
   /** Worked out as the menu opens: the window may have been resized since the page loaded. */
-  const reportHref = reportIssueUrl({
-    build: BUILD,
-    userAgent: typeof navigator === "undefined" ? "" : navigator.userAgent,
-    screen:
-      typeof window === "undefined"
-        ? { width: 0, height: 0, pixelRatio: 1 }
-        : {
-            width: window.innerWidth,
-            height: window.innerHeight,
-            pixelRatio: window.devicePixelRatio,
-          },
-  });
+  const reportHref = reportFromHere();
 
   let fileInput: HTMLInputElement;
   let root: HTMLDivElement | undefined;
@@ -141,11 +135,10 @@
    * as keyboard-navigable and is not. Without the second, dismissing leaves focus
    * nowhere, and the next Tab restarts from the top of the document.
    *
-   * Where it lands is the trigger button, and that is deliberate — it is where the menu
-   * came from, and the oracle's dialog hands the focus back to the element it captured on
-   * mount the same way (`Dialog.tsx@1118751f:52`, `:99-104`). The cost is that this app
-   * has no roving-focus model: the board then holds no focus, so `R` does not reach it
-   * until the board is clicked. `docs/reference/shortcuts.md` › Known limits.
+   * Where it goes is where it came from: the trigger button, for whoever opened the menu
+   * from the keyboard, as the oracle's dialog hands it back to the element it captured on
+   * mount (`Dialog.tsx@1118751f:52`, `:99-104`); and the board, for whoever pressed that
+   * button with the mouse while the keys were the board's (`keysHome.ts` › `goesHome`).
    */
   onMount(() => takeFocus(root));
 
@@ -417,6 +410,19 @@
       type="button"
       role="menuitem"
       class="dropdown-menu-item"
+      onclick={() => pick(onOpenPalette)}
+    >
+      <MainMenuIcon name="find" />
+      <span class="dropdown-menu-item__text">{FIND_WORDS.open}</span>
+      {#if shortcuts.find}
+        <span class="dropdown-menu-item__shortcut">{shortcuts.find}</span>
+      {/if}
+    </button>
+
+    <button
+      type="button"
+      role="menuitem"
+      class="dropdown-menu-item"
       onclick={() => pick(onOpenShortcuts)}
     >
       <MainMenuIcon name="help" />
@@ -583,7 +589,7 @@
             class="swatch"
             class:active={canvasBackground === color}
             aria-checked={canvasBackground === color}
-            aria-label={color}
+            aria-label={colorSaid(color)}
             title={color}
             style:--swatch-color={color}
             onclick={() => onPickCanvasBackground(color)}
@@ -659,7 +665,12 @@
   .dropdown-menu-item:hover,
   .dropdown-menu-item:focus-visible {
     background: var(--bg);
-    outline: none;
+  }
+
+  /* Inside: the menu scrolls, and would cut a ring off at its edge. */
+  .dropdown-menu-item:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 
   .dropdown-menu-item:active {
@@ -675,7 +686,7 @@
 
   .dropdown-menu-item__shortcut {
     margin-inline-start: auto;
-    opacity: 0.5;
+    color: var(--muted);
     font-size: 0.75rem;
     white-space: nowrap;
   }
@@ -712,12 +723,12 @@
     border: none;
     border-radius: 8px;
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-text);
     cursor: pointer;
   }
 
   .RadioGroup__choice.active {
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
   }
 
@@ -758,10 +769,22 @@
     border: 1px solid var(--line);
     background: var(--swatch-color);
     cursor: pointer;
+    forced-color-adjust: none;
   }
 
   .swatch.active {
     box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .swatch.active:focus-visible {
+    outline-offset: 4px;
+  }
+
+  @media (forced-colors: active) {
+    .swatch.active {
+      outline: 3px solid Highlight;
+      outline-offset: 2px;
+    }
   }
 
   /* A switch, not a checkbox: these are modes that take effect immediately. */

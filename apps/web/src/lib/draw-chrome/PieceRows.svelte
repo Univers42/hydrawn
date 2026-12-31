@@ -159,8 +159,8 @@
 
   button:focus-visible,
   input:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* No wider than the panel, whatever a slider would have by itself. */

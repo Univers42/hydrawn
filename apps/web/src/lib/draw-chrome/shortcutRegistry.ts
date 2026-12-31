@@ -6,7 +6,7 @@
  *
  * Sections and labels for "Tools" / "View" / "Editor" follow the oracle's own help dialog
  * (`HelpDialog.tsx@1118751f`, labels from `packages/excalidraw/locales/en.json`) for every
- * chord this app actually has. "Timeline", "Presentation" and "Flowchart" are ours: features or chords
+ * chord this app actually has. "Video", "Timeline", "Presentation" and "Flowchart" are ours: features or chords
  * the oracle does not have, kept out of the oracle-derived sections so the two are never
  * mixed under one label.
  *
@@ -18,15 +18,24 @@
 
 import type { DrawTool } from "@osionos/draw-engine/types";
 import { EYE_DROP_WORDS } from "./colors.ts";
-import { toolDef } from "./tools.ts";
+import { toolDef, toolKeys } from "./tools.ts";
 import { ERASER_WORDS } from "./eraserWords.ts";
+import { FIND_WORDS } from "./findWords.ts";
+import { KEY_WORDS } from "./keyWords.ts";
+import { chordsHere } from "./layoutKeys.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
 import { BAND_WORDS } from "./bandWords.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
 export type ShortcutSection =
-  "Tools" | "View" | "Editor" | "Timeline" | "Presentation" | "Flowchart";
+  "Tools" | "View" | "Editor" | "Video" | "Timeline" | "Presentation" | "Flowchart";
+
+/** What a section is headed with in the list: those of ours that have their words so far. */
+export const sectionTitle = (section: ShortcutSection): string => {
+  if (section === "Video") return FIND_WORDS.keys.section;
+  return section === "Timeline" ? BAND_WORDS.title : section;
+};
 
 export interface ShortcutEntry {
   id: string;
@@ -38,35 +47,34 @@ export interface ShortcutEntry {
   chords: string[];
 }
 
-/** A tool's own chord, from `tools.ts` — the toolbar's single source for what key each
- *  tool answers to, so this registry never re-types a hotkey `tools.ts` could drift from. */
-function toolChord(tool: DrawTool): string {
+/** A tool's own chords, from `tools.ts` — the toolbar's single source for what keys each
+ *  tool answers to, so this registry never re-types one `tools.ts` could drift from. The
+ *  letter comes first, as the bar prints it. */
+function toolChords(tool: DrawTool): string[] {
   const def = toolDef(tool);
   if (!def) throw new Error(`shortcutRegistry: no ToolDef for "${tool}"`);
-  return def.shift ? `Shift+${def.hotkey}` : def.hotkey;
+  return def.shift ? [`Shift+${def.hotkey}`] : toolKeys(def);
 }
 
 /**
- * Oracle tools this app also has, `toolBar.*` labels (`en.json`), in the oracle's order.
- * `letter` is the oracle's second chord for a tool the toolbar badge only shows a digit
- * for (`HelpDialog.tsx@1118751f`'s `shortcuts={[KEYS.V, KEYS["1"]]}` and the rest of the
- * shape row) — checked against this app's own chord table (`engine/src/tools.ts`'s
- * `HOTKEYS`), not guessed, and proven real by `shortcutRegistry.test.ts` dispatching it.
+ * Oracle tools this app also has, `toolBar.*` labels (`en.json`), in the oracle's order,
+ * each with its letter and its digit as there (`HelpDialog.tsx@1118751f`'s
+ * `shortcuts={[KEYS.V, KEYS["1"]]}` and the rest of the shape row).
  */
-const ORACLE_TOOLS: readonly { tool: DrawTool; label: string; letter?: string }[] = [
-  { tool: "select", label: "Selection", letter: "V" },
+const ORACLE_TOOLS: readonly { tool: DrawTool; label: string }[] = [
+  { tool: "select", label: "Selection" },
   { tool: "hand", label: "Hand (panning tool)" },
-  { tool: "rectangle", label: "Rectangle", letter: "R" },
-  { tool: "diamond", label: "Diamond", letter: "D" },
-  { tool: "ellipse", label: "Ellipse", letter: "O" },
-  { tool: "arrow", label: "Arrow", letter: "A" },
-  { tool: "line", label: "Line", letter: "L" },
-  { tool: "freedraw", label: "Draw", letter: "P" },
-  { tool: "text", label: "Text", letter: "T" },
+  { tool: "rectangle", label: "Rectangle" },
+  { tool: "diamond", label: "Diamond" },
+  { tool: "ellipse", label: "Ellipse" },
+  { tool: "arrow", label: "Arrow" },
+  { tool: "line", label: "Line" },
+  { tool: "freedraw", label: "Draw" },
+  { tool: "text", label: "Text" },
   // The oracle grew a sticky note tool of its own (`toolBar.stickynote`, also N) — no
   // longer ours alone, so it sits here rather than in an "ours" section.
   { tool: "stickynote", label: "Sticky note" },
-  { tool: "eraser", label: "Eraser", letter: "E" },
+  { tool: "eraser", label: "Eraser" },
   { tool: "image", label: "Insert image" },
   { tool: "frame", label: "Frame tool" },
   { tool: "bucketfill", label: "Bucket fill" },
@@ -75,11 +83,11 @@ const ORACLE_TOOLS: readonly { tool: DrawTool; label: string; letter?: string }[
 
 export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
   // --- Tools (HelpDialog.tsx's "Tools" island) ---------------------------------------
-  ...ORACLE_TOOLS.map(({ tool, label, letter }): ShortcutEntry => ({
+  ...ORACLE_TOOLS.map(({ tool, label }): ShortcutEntry => ({
     id: `tool.${tool}`,
     section: "Tools",
     label,
-    chords: letter ? [toolChord(tool), letter] : [toolChord(tool)],
+    chords: toolChords(tool),
   })),
   // Ours: the oracle's eraser has no kinds and no size. The chrome's own keys
   // (`shortcuts.ts` › `eraserKey`), ahead of the engine, which reads Shift+E as E.
@@ -331,6 +339,31 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     chords: ["CtrlOrCmd+Shift+>"],
   },
 
+  // --- Video (ours: the oracle animates and plays nothing) -----------------------------
+  // M is `filmKeys.ts`'s, in the chrome's own capture phase; the Alt keys are the app's
+  // (`shortcuts.ts` › `appShortcut`), read by the place of the key.
+  { id: "video.animate", section: "Video", label: FIND_WORDS.keys.animate, chords: ["M"] },
+  { id: "video.playScene", section: "Video", label: FIND_WORDS.keys.playScene, chords: ["Alt+P"] },
+  {
+    id: "video.playVideo",
+    section: "Video",
+    label: FIND_WORDS.film.playVideo,
+    chords: ["Alt+Shift+P"],
+  },
+  { id: "video.pause", section: "Video", label: FIND_WORDS.keys.pause, chords: ["Space"] },
+  {
+    id: "video.sceneBefore",
+    section: "Video",
+    label: FIND_WORDS.keys.before,
+    chords: ["Alt+PageUp"],
+  },
+  {
+    id: "video.sceneNext",
+    section: "Video",
+    label: FIND_WORDS.keys.next,
+    chords: ["Alt+PageDown"],
+  },
+
   // --- Timeline (ours: the oracle makes no film) --------------------------------------
   { id: "band.toggle", section: "Timeline", label: BAND_WORDS.shortcut, chords: ["Alt+B"] },
   // On a scene of the timeline, which has the focus then: `band.ts` › `bandKey`. The same
@@ -359,7 +392,14 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     id: "presentation.next",
     section: "Presentation",
     label: "Next slide",
-    chords: ["ArrowRight", "ArrowDown", "Space", "PageDown", "Enter"],
+    chords: ["ArrowRight", "ArrowDown", "PageDown", "Enter"],
+  },
+  {
+    // Space is the film's while one plays (`video.pause`).
+    id: "presentation.nextSpace",
+    section: "Presentation",
+    label: "Next slide, when no video is playing",
+    chords: ["Space"],
   },
   {
     id: "presentation.prev",
@@ -438,13 +478,15 @@ export function groupedShortcuts(
 
 /**
  * What the help dialog and the palette both print for a registry entry: every chord it
- * takes, `shortcutLabel`-formatted for this platform and joined with " or ". Throws on an
+ * takes on this keyboard (`layoutKeys.ts`), written for this platform, joined with "or". Throws on an
  * unknown id so a typo in `commandPalette.ts` fails loudly instead of showing no shortcut.
  */
 export function shortcutFor(id: string, mac: boolean = IS_MAC): string {
   const entry = SHORTCUT_REGISTRY.find((candidate) => candidate.id === id);
   if (!entry) throw new Error(`shortcutRegistry: no entry "${id}"`);
-  return entry.chords.map((chord) => shortcutLabel(chord, mac)).join(" or ");
+  return chordsHere(entry.chords)
+    .map((chord) => shortcutLabel(chord, mac))
+    .join(` ${KEY_WORDS.or} `);
 }
 
 /** Keys that read better as the glyph printed on them than as the name a browser gives them. */
@@ -464,8 +506,8 @@ const KEY_CAPS: Readonly<Record<string, string>> = {
 export function shortcutCaps(id: string, mac: boolean = IS_MAC): string[][] {
   const entry = SHORTCUT_REGISTRY.find((candidate) => candidate.id === id);
   if (!entry) throw new Error(`shortcutRegistry: no entry "${id}"`);
-  return entry.chords.map((chord) =>
-    chord.split("+").map((key) => {
+  return chordsHere(entry.chords).map((chord) =>
+    chord.split(/\+(?=.)/).map((key) => {
       const label = shortcutLabel(key, mac);
       return KEY_CAPS[label] ?? label;
     }),
@@ -479,6 +521,8 @@ export function shortcutCaps(id: string, mac: boolean = IS_MAC): string[][] {
 export function shortcutMatches(entry: ShortcutEntry, filter: string): boolean {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const text = [entry.label, entry.section, ...entry.chords].join(" ").toLowerCase();
+  const text = [entry.label, entry.section, ...entry.chords, shortcutFor(entry.id)]
+    .join(" ")
+    .toLowerCase();
   return words.every((word) => text.includes(word));
 }

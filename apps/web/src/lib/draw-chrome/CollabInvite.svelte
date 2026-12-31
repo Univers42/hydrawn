@@ -193,14 +193,14 @@
     padding: 10px 16px;
     border: none;
     border-radius: 10px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 14px;
     font-weight: 600;
   }
 
   .join:hover {
-    filter: brightness(1.06);
+    filter: brightness(0.92);
   }
 
   .join:active {
@@ -214,7 +214,7 @@
   }
 
   .join:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 

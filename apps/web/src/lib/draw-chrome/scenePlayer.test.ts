@@ -470,6 +470,123 @@ describe("ScenePlayer", () => {
   });
 });
 
+describe("ScenePlayer › goTo, a scene asked for by its key", () => {
+  it("goes there and goes on playing: the show's clock is the one it had", () => {
+    const { player, shown, moves, last, land, tick } = setup();
+    player.play(SCENES);
+    land();
+    tick(300);
+    player.goTo(2);
+    expect(last()).toEqual({ status: "playing", index: 2 });
+    expect(moves.at(-1), "flown there, as a step by hand is").toMatchObject({
+      index: 2,
+      cut: false,
+    });
+    expect(shown.at(-1), "nothing of it yet, and the show has not begun again").toEqual([
+      "three",
+      0,
+      300,
+    ]);
+    land();
+    tick(100);
+    expect(shown.at(-1)).toEqual(["three", 100, 400]);
+  });
+
+  it("stays paused when it was paused, on the scene asked for, and Play goes on from there", () => {
+    const { player, shown, last, land, tick, pending } = setup({ atOnce: true });
+    player.play(SCENES);
+    tick(300);
+    player.pause();
+    player.goTo(1);
+    expect(last()).toEqual({ status: "paused", index: 1 });
+    expect(shown.at(-1), "seen drawn, and not as empty paper").toEqual(["two", 400, 300]);
+    expect(pending(), "paused: nothing ticks").toBe(0);
+    tick(5000);
+    player.resume();
+    tick(50);
+    expect(shown.at(-1), "from its start").toEqual(["two", 50, 350]);
+    land();
+  });
+
+  it("asked for the scene on screen, plays it from its start", () => {
+    const { player, shown, last, tick } = setup({ atOnce: true });
+    player.play(SCENES);
+    tick(700);
+    player.goTo(0);
+    expect(last()).toEqual({ status: "playing", index: 0 });
+    expect(shown.at(-1)).toEqual(["one", 0, 700]);
+  });
+
+  it("waits for a scene that is not whole, keeping on screen where the one before had got to", () => {
+    let whole = false;
+    const { player, shown, last, tick } = setup({
+      atOnce: true,
+      ready: (frameId) => frameId !== "three" || whole,
+    });
+    player.play(SCENES);
+    tick(300);
+    player.goTo(2);
+    tick(100);
+    expect(last().index).toBe(0);
+    expect(shown.at(-1), "not the end of it, which nobody has seen yet").toEqual(["one", 300, 400]);
+    whole = true;
+    tick(100);
+    expect(last()).toEqual({ status: "playing", index: 2 });
+  });
+
+  it("paused, goes to a scene that is not whole all the same, and shows it again once it is", () => {
+    let whole = false;
+    const { player, shown, last, tick, pending } = setup({
+      atOnce: true,
+      ready: (frameId) => frameId !== "two" || whole,
+    });
+    player.play(SCENES);
+    tick(300);
+    player.pause();
+    player.goTo(1);
+    expect(last()).toEqual({ status: "paused", index: 1 });
+    // Its pictures are asked for until they are there; no clock runs meanwhile.
+    tick(1000);
+    expect(pending()).toBe(1);
+    const before = shown.length;
+    whole = true;
+    tick(1000);
+    expect(shown.slice(before)).toEqual([["two", 400, 300]]);
+    expect(pending()).toBe(0);
+    player.resume();
+    tick(50);
+    expect(shown.at(-1)).toEqual(["two", 50, 350]);
+  });
+
+  it("asks no more for a paused scene's pictures once it plays, or is left", () => {
+    const { player, tick, pending, last } = setup({ atOnce: true, ready: (id) => id !== "two" });
+    player.play(SCENES);
+    player.pause();
+    player.goTo(1);
+    expect(pending()).toBe(1);
+    player.resume();
+    expect(pending(), "one loop").toBe(1);
+    player.pause();
+    player.goTo(1);
+    player.stop();
+    expect(pending()).toBe(0);
+    tick(100);
+    expect(last().status).toBe("idle");
+  });
+
+  it("does nothing with no film on, and nothing for a scene there is not", () => {
+    const { player, moves, states } = setup({ atOnce: true });
+    player.goTo(1);
+    expect(moves).toEqual([]);
+    player.play(SCENES);
+    const said = states.length;
+    player.goTo(3);
+    player.goTo(-1);
+    expect(moves).toHaveLength(1);
+    expect(states).toHaveLength(said);
+  });
+});
+
 describe("ScenePlayer keeps time across a cut", () => {
   it("starts the next scene's clock from when the one before ran out, not from the frame that noticed", () => {
     const { player, shown, tick } = setup({ atOnce: true });

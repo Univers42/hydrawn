@@ -271,13 +271,13 @@
   }
 
   .remote-card .actions .main {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--fill);
+    background: var(--fill);
     color: #ffffff;
   }
 
   .remote-card .actions .main:hover:not(:disabled) {
-    background: var(--accent);
-    filter: brightness(1.08);
+    background: var(--fill);
+    filter: brightness(0.92);
   }
 </style>

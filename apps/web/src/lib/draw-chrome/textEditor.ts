@@ -4,6 +4,7 @@
  * the text it replaces, what its keys do, and which presses leave it open. The engine lays
  * the text out and grows its shape (`engine/text_session.rs`); the editor only shows it.
  */
+import { digitByPlace } from "@osionos/draw-engine/host/keys";
 import type { TextEditLayout } from "@osionos/draw-engine/types";
 
 export interface EditorBox {
@@ -122,7 +123,7 @@ type KeyLike = Pick<
  * Escape and Ctrl/Cmd+Enter end the edit; Ctrl/Cmd+S ends it and saves, as the oracle's
  * does (`:683-686`); Tab, Shift+Tab and Ctrl/Cmd+] / [ indent and outdent the lines the
  * selection touches; Ctrl/Cmd with + − 0 and no Shift zoom the board, by the printed key
- * as the board's own shortcuts are. `hold` is a key to swallow and ignore — one an input
+ * as the board's own shortcuts are, the zero by its place too (`digitByPlace`). `hold` is a key to swallow and ignore — one an input
  * method is still composing: Enter, Tab and Escape all confirm or cancel a composition of
  * their own, and none of the three may reach past it to submit, indent or end the edit
  * (Escape diverges from the oracle here, which lets it through unguarded, `:627-629`).
@@ -134,7 +135,7 @@ export function editorKey(event: KeyLike): EditorKey | null {
   if (mod && !event.shiftKey) {
     if (event.key === "=" || event.key === "+") return "zoomIn";
     if (event.key === "-") return "zoomOut";
-    if (event.key === "0") return "zoomReset";
+    if (event.key === "0" || digitByPlace(event) === "0") return "zoomReset";
     if (event.key.toLowerCase() === "s") {
       return event.isComposing || event.keyCode === 229 ? "hold" : "save";
     }

@@ -12,6 +12,7 @@ import {
 } from "./commandPalette.ts";
 import { VECTORIZE_LABEL, menuElementFromSelection, vectorizeAction } from "./menu.ts";
 import { FONT_CHOICES } from "./fonts.ts";
+import { emptyBoard } from "./paletteGhost.ts";
 import type { DrawEngine } from "@osionos/draw-engine/engine";
 import type { DrawElement } from "@osionos/draw-engine/types";
 import type { ShapeActions } from "./shapeActions.ts";
@@ -297,6 +298,7 @@ describe("buildCommands", () => {
       copyStyles: vi.fn(),
       stepFontSize: vi.fn(),
       vectorize: vi.fn(),
+      more: emptyBoard(),
       ...overrides,
     };
   }

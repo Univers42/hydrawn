@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { moveStop, type Slide } from "./presentation.ts";
+  import { rootOf } from "./shadowRoot.ts";
 
   /**
    * The scenes of a board: every frame, in the order Present visits them. Prezi's path
@@ -30,13 +31,18 @@
 
   const ids = $derived(stops.flatMap((stop) => (stop.frameId ? [stop.frameId] : [])));
 
-  /** Moves the scene at `from` to `to`, then keeps the focus on it at its new place. */
+  /**
+   * Moves the scene at `from` to `to`; a focus that was in the list goes with it to its new
+   * place. Dragged there by somebody whose keys are the board's, it takes none.
+   */
   async function move(from: number, to: number): Promise<void> {
     const next = moveStop(ids, from, to);
     if (next.every((id, i) => id === ids[i])) return;
     const moved = ids[from]!;
+    const held = list?.contains(rootOf(list).activeElement) === true;
     onReorder(next);
     await tick();
+    if (!held) return;
     list?.querySelectorAll<HTMLButtonElement>(".stop")[next.indexOf(moved)]?.focus();
   }
 
@@ -170,8 +176,8 @@
   }
 
   button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   button:disabled {
@@ -197,7 +203,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--fill);
     color: #fff;
     font-size: 11px;
     font-weight: 700;
@@ -238,12 +244,12 @@
     width: 100%;
     font-size: 12px;
     font-weight: 600;
-    background: var(--accent);
+    background: var(--fill);
     color: #fff;
   }
 
   .present:hover:not(:disabled) {
-    background: var(--accent);
+    background: var(--fill);
     filter: brightness(0.92);
   }
 </style>

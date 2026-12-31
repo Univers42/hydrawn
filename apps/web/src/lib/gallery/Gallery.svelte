@@ -289,14 +289,14 @@
     flex: 1;
   }
   .create-btn {
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     border: none;
     font-weight: 600;
     white-space: nowrap;
   }
   .create-btn:hover:not(:disabled) {
-    filter: brightness(1.08);
+    filter: brightness(0.92);
   }
   .alert.error {
     background: rgba(224, 49, 49, 0.1);
@@ -350,7 +350,7 @@
     opacity: 0.7;
   }
   .story-card:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
   /*

@@ -306,7 +306,7 @@
   }
 
   .answer:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
@@ -434,7 +434,7 @@
   }
 
   .btn-primary {
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     border: none;
   }
@@ -467,7 +467,7 @@
   .btn-secondary:focus-visible,
   .close-btn:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 </style>

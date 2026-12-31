@@ -374,7 +374,7 @@
     padding: 0 14px;
     border-radius: var(--radius);
     border: none;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
@@ -384,7 +384,7 @@
 
   .primary:hover,
   .copy-btn:hover {
-    filter: brightness(1.08);
+    filter: brightness(0.92);
   }
 
   .primary:disabled,
@@ -456,8 +456,8 @@
   }
 
   .switch[aria-checked="true"] {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--fill);
+    background: var(--fill);
     color: #ffffff;
   }
 
@@ -498,7 +498,7 @@
   }
 
   .steps a {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .clients {
@@ -523,8 +523,8 @@
   }
 
   .client[aria-pressed="true"] {
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--fill);
+    background: var(--fill);
     color: #ffffff;
   }
 

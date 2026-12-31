@@ -3,11 +3,13 @@
  * remote's card may be up. Pure answers; `DrawSurface.svelte` carries them out, for the
  * keys and for the phone alike, so the two cannot drift apart.
  */
+import { digitByPlace } from "@osionos/draw-engine/host/keys";
 import type { Blank, PresentAction, SlideStep } from "./presentation.ts";
 
 export type PresentRun =
   | { do: "exit" }
   | { do: "blank"; to: Blank | null }
+  | { do: "pause" }
   | { do: "goto"; index: number }
   | { do: "step"; step: SlideStep };
 
@@ -19,6 +21,7 @@ export function presentRun(action: PresentAction | null, blank: Blank | null): P
     return { do: "blank", to: blank === action ? null : action };
   }
   if (blank) return { do: "blank", to: null };
+  if (action === "pause") return { do: "pause" };
   return typeof action === "object"
     ? { do: "goto", index: action.goto }
     : { do: "step", step: action };
@@ -65,6 +68,16 @@ export function remoteKey(
   }
   // Enter after the number, out of habit: in the box, and on the card once it was right.
   return presses && on !== "elsewhere" ? "nothing" : "show";
+}
+
+/**
+ * The key as the remote's box reads it: a digit by its place too, since the row above the
+ * letters types `& é " ' (` on a French keyboard, and the phone's number is typed with it.
+ */
+export function keyForRemote(
+  event: Pick<KeyboardEvent, "key" | "code" | "shiftKey" | "altKey">,
+): string {
+  return digitByPlace(event) ?? event.key;
 }
 
 /**

@@ -164,8 +164,8 @@
   }
 
   .hold:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   /* « La caméra glisse » is three times « Coupe »: each as wide as its words. */

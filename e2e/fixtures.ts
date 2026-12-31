@@ -11,8 +11,21 @@ import { test as base, expect } from "@playwright/test";
  *
  * An uncaught error in the page is never acceptable here, so it is worth failing on
  * without a spec having to ask.
+ *
+ * And one thing it does for every spec: a context a test opened of its own — a phone, a
+ * second person — is closed when the test is over. The browser is the worker's, and so they
+ * lived on to the end of the file, each with a board or a remote that went on trying to
+ * reach a relay that was gone.
  */
-export const test = base.extend<{ pageMustNotThrow: void }>({
+export const test = base.extend<{ pageMustNotThrow: void; secondPeopleLeave: void }>({
+  secondPeopleLeave: [
+    async ({ browser, context }, use) => {
+      await use();
+      const others = browser.contexts().filter((each) => each !== context);
+      await Promise.all(others.map((each) => each.close()));
+    },
+    { auto: true },
+  ],
   pageMustNotThrow: [
     async ({ page }, use) => {
       const thrown: string[] = [];

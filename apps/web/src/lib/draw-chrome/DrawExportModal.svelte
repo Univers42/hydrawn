@@ -358,9 +358,9 @@
   }
 
   .scale-chip.active {
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
-    border-color: var(--accent);
+    border-color: var(--fill);
   }
 
   .actions-grid {
@@ -429,7 +429,7 @@
     height: 44px;
     border-radius: 10px;
     background: var(--accent-subtle);
-    color: var(--accent);
+    color: var(--accent-text);
     display: grid;
     place-items: center;
     font-size: 12px;
@@ -439,12 +439,12 @@
 
   .card-icon.svg-badge {
     background: rgba(47, 158, 68, 0.14);
-    color: #2f9e44;
+    color: var(--good);
   }
 
   .card-icon.json-badge {
     background: rgba(240, 140, 0, 0.14);
-    color: #f08c00;
+    color: var(--warn);
   }
 
   .card-text {

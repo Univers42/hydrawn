@@ -1042,6 +1042,123 @@ test("by its keys alone: open, choose, move, lengthen, and back to the board", a
   expect(await selection(page), "with what was selected").toEqual(["scene-1"]);
 });
 
+test("a press on it, M and Alt+P leave the keys in it, and only Escape takes them home", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "film", { scene: filmed(FILM) });
+  await focusBoard(board);
+  await page.keyboard.press("Alt+KeyB");
+  await expect(block(page, 1)).toBeFocused();
+
+  await band(page).getByRole("button", { name: "Zoom in on the timeline" }).click();
+  await expect(block(page, 1), "a press beside it").toBeFocused();
+  // On the board M goes to how the selection appears, or says that nothing is selected.
+  await page.keyboard.press("m");
+  await expect(page.locator(".image-notice")).toHaveCount(0);
+  await expect(block(page, 1)).toBeFocused();
+
+  const moments = await watchMoments(page);
+  await select(page, ["scene-1"]);
+  await page.keyboard.press("Alt+KeyP");
+  await expect.poll(moments.last).toMatch(/^scene-1 /);
+  await page.keyboard.press("Escape");
+  await expect.poll(moments.last, "first the scene being played").toBe("as drawn");
+  await expect(band(page).locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("application")).toBeFocused();
+  await expect(band(page)).toBeVisible();
+  await page.keyboard.press("Alt+KeyB");
+  await expect(band(page), "from the board, the same key closes it").toHaveCount(0);
+  await expect(page.getByRole("application")).toBeFocused();
+});
+
+test("Alt+P plays the scene picked here while the camera was on its way to another", async ({
+  page,
+}) => {
+  await openBand(page);
+  await block(page, 1).click();
+  await expect.poll(() => selection(page)).toEqual(["scene-0"]);
+  await waitForCameraLanded(page);
+  const moments = await watchMoments(page);
+  const first = await middle(block(page, 1));
+  await page.mouse.move(first.x, first.y);
+  // To scene 2, with scene 1 still selected; and back to scene 1 before the camera is there.
+  await page.keyboard.press("Alt+PageDown");
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.press("Alt+KeyP");
+  await expect.poll(moments.last).toMatch(/^scene-/);
+  expect(await moments.last()).toMatch(/^scene-0 /);
+});
+
+test("a scene left by Alt+Page Down or Up is brought back by a look here, and is the one Alt+P plays", async ({
+  page,
+}) => {
+  await openBand(page);
+  await block(page, 1).click();
+  await expect.poll(() => selection(page)).toEqual(["scene-0"]);
+  await waitForCameraLanded(page);
+  const moments = await watchMoments(page);
+  const { y } = await middle(ruler(page));
+  const lookInto = async (number: number, along: number): Promise<void> => {
+    await page.mouse.click((await boxOf(block(page, number))).x + along, y);
+    await expect(mark(page)).toHaveAttribute(
+      "aria-valuetext",
+      new RegExp(`, scene ${number}: Scene ${number}$`),
+    );
+  };
+  const inSight = async (id: string): Promise<void> => {
+    const at = await across(page, id);
+    expect(at.left, `${id} is in sight`).toBeGreaterThanOrEqual(0);
+    expect(at.right, `${id} is in sight`).toBeLessThanOrEqual(1280);
+  };
+
+  // The scene still selected, from the one the keys went to.
+  await page.keyboard.press("Alt+PageDown");
+  expect((await across(page, "scene-0")).left, "gone from the first").toBeLessThan(0);
+  await lookInto(1, 40);
+  await inSight("scene-0");
+  await page.keyboard.press("Alt+KeyP");
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  await expect.poll(moments.last).toMatch(/^scene-0 /);
+  await page.keyboard.press("Alt+KeyP");
+  await expect.poll(moments.last).toBe("as drawn");
+
+  // The scene still shown, which is not the one selected.
+  await lookInto(2, 40);
+  await inSight("scene-1");
+  await page.keyboard.press("Alt+PageUp");
+  expect((await across(page, "scene-1")).right, "gone from the second").toBeGreaterThan(1280);
+  await lookInto(2, 60);
+  await inSight("scene-1");
+  await page.keyboard.press("Alt+KeyP");
+  await expect.poll(moments.last).toMatch(/^scene-1 /);
+});
+
+test("Escape lets a moment go from a sentence the cursor was left in, which keeps it", async ({
+  page,
+}) => {
+  const said = filmed(FILM).map((element) =>
+    element.id === "scene-0"
+      ? ({ ...element, scene: { holdMs: 4000, note: "Once there was a map." } } as SceneElement)
+      : element,
+  );
+  await openBoard(page, "film", { scene: said });
+  await button(page).click();
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  const sentence = inspector(page).getByRole("textbox", { name: "What is said in scene 1" });
+  await sentence.click();
+  await expect(sentence).toBeFocused();
+  const moments = await watchMoments(page);
+  const { x } = await boxOf(block(page, 1));
+  await page.mouse.click(x + 40, (await middle(ruler(page))).y);
+  await expect(band(page).locator(".mark.up")).toBeVisible();
+  await expect(sentence, "the timeline takes no focus").toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect.poll(moments.last).toBe("as drawn");
+  await expect(sentence, "one step a press").toBeFocused();
+});
+
 test("Tab passes through it: the mark, one scene, its seam, and out", async ({ page }) => {
   await openBand(page);
   await mark(page).focus();

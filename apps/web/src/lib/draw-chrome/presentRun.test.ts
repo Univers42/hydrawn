@@ -28,6 +28,8 @@ describe("presentRun", () => {
     ["prev", "white", { do: "blank", to: null }],
     ["home", "black", { do: "blank", to: null }],
     ["end", "black", { do: "blank", to: null }],
+    ["pause", null, { do: "pause" }],
+    ["pause", "black", { do: "blank", to: null }],
     [{ goto: 4 }, null, { do: "goto", index: 4 }],
     [{ goto: 0 }, null, { do: "goto", index: 0 }],
     [{ goto: 4 }, "black", { do: "blank", to: null }],

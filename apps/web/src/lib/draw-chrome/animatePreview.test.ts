@@ -45,6 +45,8 @@ function board() {
     length: 400,
     ready: true,
     flight: 0,
+    /** How often the view was moved to it. */
+    brought: 0,
     lessMotion: false,
     revision: 1,
     /** How long the engine takes over its first picture. */
@@ -69,7 +71,10 @@ function board() {
     },
     clear: () => log.push("clear"),
     ready: () => facts.ready,
-    bring: () => facts.flight,
+    bring: () => {
+      facts.brought += 1;
+      return facts.flight;
+    },
     lessMotion: () => facts.lessMotion,
     revision: () => facts.revision,
     onChange: (state) => states.push(state),
@@ -219,14 +224,27 @@ describe("before it can be seen", () => {
     expect(log[1]).toBe(`10 ${pop}`);
   });
 
-  it("waits for the view to get there", () => {
-    const { preview, log, frame, facts } = board();
+  it("waits for the view to get there, once it is kept or asked for", () => {
+    const { preview, log, frame, facts, write } = board();
     facts.flight = 250;
-    preview.try(POP, "mouse");
+    preview.keep(POP, write);
     for (let i = 0; i < 24; i += 1) frame();
     expect(log).toEqual([]);
     frame();
-    expect(log).toEqual([`0 ${pop}`]);
+    expect(log).toEqual([`0 ${kept}`]);
+    expect(facts.brought).toBe(1);
+    preview.try(SLIDE, "mouse");
+    preview.showIt();
+    expect(facts.brought).toBe(2);
+  });
+
+  it("leaves the view where it is while a choice is only looked at", () => {
+    const { preview, log, facts } = board();
+    facts.flight = 250;
+    preview.try(POP, "mouse");
+    expect(log, "shown at once, where it is").toEqual([`0 ${pop}`]);
+    preview.try(SLIDE, "keys");
+    expect(facts.brought).toBe(0);
   });
 
   it("does not play when it was left meanwhile", () => {

@@ -109,9 +109,9 @@
 
   .reload-notice button {
     padding: 6px 14px;
-    border: 1px solid var(--accent);
+    border: 1px solid var(--fill);
     border-radius: 6px;
-    background: var(--accent);
+    background: var(--fill);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
@@ -119,7 +119,7 @@
 
   .reload-notice button.second {
     background: transparent;
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .reload-notice button:hover:enabled {

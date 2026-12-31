@@ -9,6 +9,7 @@ import {
   regionInk,
   sceneElements,
   type SceneElement,
+  waitForCameraLanded,
   wayChoice,
   wayRow,
 } from "./board.ts";
@@ -50,20 +51,25 @@ const section = (page: Page, name: string) =>
   boardTab(page).getByRole("heading", { name, exact: true }).getByRole("button");
 
 /** Opens "New video" from the main menu and writes the script and the shape in. */
-async function writeVideo(page: Page, shape: Shape, tap = false): Promise<Locator> {
+async function writeVideo(
+  page: Page,
+  shape: Shape,
+  tap = false,
+  script = SCRIPT,
+): Promise<Locator> {
   const press = (target: Locator) => (tap ? target.tap() : target.click());
   await press(page.getByRole("button", { name: "Open main menu" }));
   await press(page.getByRole("menuitem", { name: "New video…" }));
   const dialog = page.getByRole("dialog", { name: "New video" });
-  await dialog.getByRole("textbox", { name: "Your script" }).fill(SCRIPT);
+  await dialog.getByRole("textbox", { name: "Your script" }).fill(script);
   // The card is the control a person presses; the radio under it is what is checked.
   await press(dialog.getByText(shape, { exact: true }));
   await expect(dialog.getByRole("radio", { name: new RegExp(`^${shape}`) })).toBeChecked();
   return dialog;
 }
 
-async function makeVideo(page: Page, shape: Shape, tap = false): Promise<void> {
-  const dialog = await writeVideo(page, shape, tap);
+async function makeVideo(page: Page, shape: Shape, tap = false, script = SCRIPT): Promise<void> {
+  const dialog = await writeVideo(page, shape, tap, script);
   const make = dialog.getByRole("button", { name: "Make the scenes" });
   await (tap ? make.tap() : make.click());
   await expect(dialog).toBeHidden();
@@ -340,6 +346,66 @@ test("a sentence reworded in the Script section changes its scene's length, and 
   await expect(panel.getByText("Lasts 3.2 s")).toBeVisible();
 });
 
+test("Ctrl+Z after Enter takes a kept sentence back on the board, and before it only the typing", async ({
+  page,
+}) => {
+  await openBoard(page, "new-video");
+  await makeVideo(page, "Square");
+  const field = boardTab(page).getByLabel("What is said in scene 4");
+  const note = async () => (await frames(page))[3]!.scene?.note;
+  await field.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Encore.");
+  await page.keyboard.press("Enter");
+  await expect.poll(note).toBe("Ensuite, on dessine. Encore.");
+
+  await page.keyboard.press("Control+z");
+  await expect.poll(note, "the board's own undo").toBe(SENTENCES[3]);
+  await expect(field, "and the field says what is kept").toHaveValue(SENTENCES[3]!);
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Control+Shift+z");
+  await expect.poll(note).toBe("Ensuite, on dessine. Encore.");
+  await expect(field).toHaveValue("Ensuite, on dessine. Encore.");
+
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Oui");
+  await page.keyboard.press("Control+z");
+  await expect(field, "what was being typed is the field's to undo").not.toHaveValue(/Oui/);
+  expect(await note(), "and nothing of the board").toBe("Ensuite, on dessine. Encore.");
+});
+
+/** Whether every scene is clear of the panel and on the screen. */
+const scenesInSight = (page: Page) =>
+  page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+    const panel = document.querySelector(".panel")!.getBoundingClientRect();
+    const { x, y, scale } = engine.camera;
+    const scenes = (JSON.parse(engine.exportJson()).elements as SceneElement[]).filter(
+      (each) => each.type === "frame",
+    );
+    return scenes.filter((frame) => {
+      const left = canvas.left + frame.x * scale + x;
+      const top = canvas.top + frame.y * scale + y;
+      const right = left + frame.width * scale;
+      const bottom = top + frame.height * scale;
+      const under =
+        left < panel.right && right > panel.left && top < panel.bottom && bottom > panel.top;
+      return !under && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+    }).length;
+  });
+
+test.describe("laptop 1366×768", () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test("the scenes New video made are beside the panel, and not under it", async ({ page }) => {
+    await openBoard(page, "new-video");
+    await makeVideo(page, "Landscape", false, SENTENCES.slice(0, 3).join(" "));
+    await waitForCameraLanded(page);
+    expect(await scenesInSight(page)).toBe(3);
+  });
+});
+
 test("a board of frames nobody scripted keeps a quiet Script section, until she writes what a scene says", async ({
   page,
 }) => {
@@ -354,8 +420,10 @@ test("a board of frames nobody scripted keeps a quiet Script section, until she 
   await openBoard(page, "new-video", { scene: [plain("Intro", 0), plain("Outro", 600)] });
   await page.getByRole("button", { name: "Board panel", exact: true }).click();
 
-  // Its scenes are listed once, in the Scenes section; the Script section is one line.
-  await expect(boardTab(page).getByRole("button", { name: "Scene 1: Intro" })).toBeFocused();
+  // Its scenes are listed once, in the Scenes section; the Script section is one line. The
+  // panel was opened with the mouse, so the keys are still the board's.
+  await expect(boardTab(page).getByRole("button", { name: "Scene 1: Intro" })).toBeVisible();
+  await expect(page.getByRole("application")).toBeFocused();
   await expect(boardTab(page).getByText(/^No script yet\./)).toBeVisible();
   await expect(boardTab(page).getByLabel(/^What is said in scene/)).toHaveCount(0);
   await expect(boardTab(page).getByRole("button", { name: "New video…" })).toBeVisible();
@@ -590,6 +658,9 @@ test.describe("phone 390×844", () => {
     }
     await steps(page).getByRole("button", { name: "Pictures" }).tap();
     await expect(boardTab(page).getByRole("button", { name: /^Scene 7:/ })).toBeVisible();
+    // One step a press: the scenes just made are let go, then the panel is shut.
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => window.__drawEngine!.getSelection())).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(boardTab(page)).toBeHidden();
 
@@ -682,6 +753,8 @@ test.describe("tablet 820×1180", () => {
     for (const frame of made) expect([frame.width, frame.height]).toEqual([1080, 1920]);
 
     await expect(steps(page).getByRole("button")).toHaveCount(4);
+    await waitForCameraLanded(page);
+    expect(await scenesInSight(page), "beside the panel").toBe(7);
     await steps(page).getByRole("button", { name: "Download" }).tap();
     await expect(section(page, "Video")).toHaveAttribute("aria-expanded", "true");
     await expect(section(page, "Script")).toHaveAttribute("aria-expanded", "false");

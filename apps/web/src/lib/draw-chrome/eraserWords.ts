@@ -7,6 +7,7 @@
  * read `ERASER_WORDS`, which is the English until there is a switch.
  */
 import type { EraserMode } from "@osionos/draw-engine/types";
+import { wordsFor } from "./wordsFor.ts";
 
 export interface EraserKindWords {
   /** What goes. */
@@ -37,13 +38,13 @@ const lower = (word: string): string => word.charAt(0).toLowerCase() + word.slic
 const EN_KINDS: Record<EraserMode, EraserKindWords> = {
   object: { name: "Whole things", line: "Each thing you touch" },
   cut: { name: "Part of a line", line: "Only what the ring covers" },
-  trim: { name: "What sticks out", line: "That end, up to the line it crosses" },
+  trim: { name: "What sticks out", line: "Up to the line it crosses, or all of it" },
 };
 
 const FR_KINDS: Record<EraserMode, EraserKindWords> = {
   object: { name: "Des objets entiers", line: "Chaque chose touchée" },
   cut: { name: "Un bout de trait", line: "Seulement sous le rond" },
-  trim: { name: "Ce qui dépasse", line: "Ce bout, jusqu'au trait qu'il croise" },
+  trim: { name: "Ce qui dépasse", line: "Jusqu'au trait qu'il croise, sinon tout" },
 };
 
 export const ERASER_WORDS_EN: EraserWords = {
@@ -70,7 +71,7 @@ export const ERASER_WORDS_FR: EraserWords = {
   changeSize: "Taille de la gomme, gomme en main",
 };
 
-export const ERASER_WORDS: EraserWords = ERASER_WORDS_EN;
+export const ERASER_WORDS: EraserWords = wordsFor(ERASER_WORDS_EN, ERASER_WORDS_FR);
 
 /**
  * What else finds each kind in Find a command, in both languages: the names they had, and

@@ -421,8 +421,8 @@
 
   .remote-page .next {
     grid-area: next;
-    border-color: var(--accent);
-    background: var(--accent);
+    border-color: var(--fill);
+    background: var(--fill);
     color: #ffffff;
     font-size: 30px;
   }

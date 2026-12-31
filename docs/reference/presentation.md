@@ -86,6 +86,16 @@ style shortcuts (Ctrl/Cmd+Alt+C/V). Entering:
 | `W` or `,`                          | Blank white        |
 | `Esc`                               | Exit               |
 
+**While the scenes are played as a film, Space is what it is on every player**: it pauses,
+and goes on. The other keys go to a scene and the film goes on from there (`filmStep`), or
+waits there drawn if it was paused; after the last there is no next. The list of shortcuts
+has the two under two names: "Pause the video, and go on" with the video's keys, "Next slide,
+when no video is playing" with these. Presented by hand there is nothing to pause, and Space is
+Next as before. After the end, Space plays the film again. The bar's button does the same.
+
+A digit is read by what it types or by its place (`digitByPlace`), so a number is typed on a
+French keyboard with or without Shift.
+
 These are PowerPoint's keys, which are also what a presentation clicker sends: Page
 Up/Down, and `B` or `.` for its blank button. A blanked screen covers everything. The
 next key, or a click, brings the slide back as it was, without stepping.

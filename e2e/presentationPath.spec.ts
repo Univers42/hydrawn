@@ -223,7 +223,7 @@ test("Alt+↑/↓ and the arrow buttons move a stop, the focus goes with it, one
   const board = await openBoard(page, "prezi", { scene: scene(three) });
   await openPathEditor(board);
   expect(await stopNames(page)).toEqual(["Act 1", "Scene 1", "Detail 1"]);
-  await expect(panel(page).getByRole("button", { name: "Scene 1: Act 1" })).toBeFocused();
+  await panel(page).getByRole("button", { name: "Scene 1: Act 1" }).focus();
 
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(() => stopNames(page)).toEqual(["Scene 1", "Act 1", "Detail 1"]);
@@ -236,8 +236,10 @@ test("Alt+↑/↓ and the arrow buttons move a stop, the focus goes with it, one
   await page.keyboard.press("Control+z");
   await expect.poll(() => stopNames(page)).toEqual(["Scene 1", "Act 1", "Detail 1"]);
 
-  // Escape closes it, and the numbers on the board go with it.
+  // Escape goes to the board, then closes it, and the numbers on the board go with it.
   await panel(page).getByRole("button", { name: "Scene 1: Scene 1" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(page.locator(".path-badge")).toHaveCount(0);

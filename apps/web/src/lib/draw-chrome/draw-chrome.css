@@ -338,7 +338,7 @@
   place-items: center;
   transform: translate(6px, 6px);
   border-radius: 11px;
-  background: var(--accent, #6965db);
+  background: var(--fill, #6965db);
   color: #fff;
   font:
     700 12px/1 system-ui,
@@ -394,7 +394,7 @@
 }
 
 .image-notice button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -411,7 +411,7 @@
   padding: 0.25rem 0.625rem;
   border-radius: 0.375rem;
   background: var(--accent-subtle);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   pointer-events: auto;
 }
@@ -468,6 +468,18 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--fg-strong);
+}
+
+/*
+  The board has the keys and Tab brought them (`keysHome.ts`): a thin ring just inside its
+  edge, in the text's colour like every other. Drawn over the canvas, which fills the board.
+*/
+.draw-chrome [data-by-tab]:focus::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--focus);
+  pointer-events: none;
 }
 
 /* Which page has the pointer. Divided by the zoom, so it is two pixels on screen. */

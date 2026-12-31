@@ -161,21 +161,22 @@ describe("a press somewhere else", () => {
 });
 
 describe("a slider of the panel let go of", () => {
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, (event?: Event) => void>();
   beforeAll(() => {
     vi.useFakeTimers();
     vi.stubGlobal("window", {
-      addEventListener: (type: string, heard: () => void) => listeners.set(type, heard),
+      addEventListener: (type: string, heard: (event?: Event) => void) =>
+        listeners.set(type, heard),
       removeEventListener: (type: string) => listeners.delete(type),
     });
   });
   afterAll(() => vi.useRealTimers());
 
-  const pressAndLetGo = (where: Where, tabbedTo = false) => {
+  const pressAndLetGo = (where: Where, tabbedTo: boolean | HTMLElement = false) => {
     const { node } = field(where);
     const keys: string[] = [];
     const root = {
-      activeElement: tabbedTo ? node : null,
+      activeElement: tabbedTo === true ? node : tabbedTo || null,
       querySelector: (selector: string) =>
         selector.includes('role="application"') ? { focus: () => keys.push("board") } : null,
     };
@@ -194,9 +195,37 @@ describe("a slider of the panel let go of", () => {
   it("gives the keys back to the board, but not to one who came to it by Tab", () => {
     expect(pressAndLetGo({ type: "range" })).toEqual(["board"]);
     expect(pressAndLetGo({ type: "range" }, true)).toEqual([]);
+    const { node: button } = field({ type: "button", tagName: "BUTTON" });
+    expect(pressAndLetGo({ type: "range" }, button), "to another row of the panel").toEqual([]);
+    expect(pressAndLetGo({ type: "range" }, field().node), "from a field").toEqual(["board"]);
     expect(pressAndLetGo({ type: "range", inside: [] }), "one outside the panel").toEqual([]);
     expect(pressAndLetGo({ type: "number" }), "a field").toEqual([]);
     expect(listeners.size, "nothing is left listening").toBe(0);
+  });
+
+  // A page busy drawing hears the next act before the timer of the release: the keys had
+  // gone home already, and a slider she had since come to by Tab lost them.
+  it("takes nothing back once she has begun something else", () => {
+    const later = (next: "keydown" | "pointerdown", stillThere: boolean): string[] => {
+      const { node } = field({ type: "range" });
+      const keys: string[] = [];
+      const root = {
+        activeElement: null as Element | null,
+        querySelector: () => ({ focus: () => keys.push("board") }),
+      };
+      sliderPressed({ target: node }, root);
+      root.activeElement = node;
+      listeners.get("pointerup")?.();
+      if (!stillThere) root.activeElement = null;
+      listeners.get(next)?.({ type: next } as Event);
+      root.activeElement = node;
+      vi.runAllTimers();
+      expect(listeners.size, "nothing is left listening").toBe(0);
+      return keys;
+    };
+    expect(later("keydown", false), "a key, the keys being home").toEqual([]);
+    expect(later("pointerdown", true), "the slider taken again").toEqual([]);
+    expect(later("keydown", true), "a key the slider still got").toEqual(["board"]);
   });
 
   it("makes the next press on the board the one that is done with it, and only that one", () => {
@@ -254,6 +283,19 @@ describe("the keys when nobody has them", () => {
       keysOnOpening(opened.root, own);
       expect(opened.said, `just opened: ${held?.tagName}`).toEqual(given);
     }
+  });
+
+  it("are not taken as the board opens under a dialog that holds the page", () => {
+    const said: string[] = [];
+    const root = {
+      activeElement: body,
+      querySelector: (selector: string) => {
+        if (selector.includes("aria-modal")) return {};
+        return selector.includes('role="application"') ? { focus: () => said.push("board") } : null;
+      },
+    };
+    keysOnOpening(root as unknown as Document, own);
+    expect(said).toEqual([]);
   });
 
   it("are not taken as the board opens inside somebody else's page", () => {
