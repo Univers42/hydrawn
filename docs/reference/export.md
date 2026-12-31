@@ -908,10 +908,10 @@ camera is never "moving", so there is no quick picture to wait past.
 The engine gives the board's camera back **without reporting it**, so the page must never
 have been told of another: from `beginFilm` to `endFilm` nothing in the page moves the
 camera. The film's own pictures move it and report nothing, a window resized meanwhile
-fits no slide (`DrawSurface.svelte` › `onWindowResize`), and a flight under way when the
-film is asked for ends there (`readyToFilm`). What did move it was reported as the board's,
-and the zoom, the scenes' numbers and the others' cursors stayed where the film had them
-(`e2e/filmCamera.spec.ts`).
+fits no slide (`DrawSurface.svelte` › `onWindowResize`), and a text being typed and a flight
+under way when the film is asked for end there (`readyToFilm`). What did move it was
+reported as the board's, and the zoom, the scenes' numbers and the others' cursors stayed
+where the film had them (`e2e/filmCamera.spec.ts`).
 
 ### The sound
 

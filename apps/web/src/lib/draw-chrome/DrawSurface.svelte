@@ -3682,15 +3682,19 @@
   ): Promise<FilmReady | null> {
     if (!engine || recording?.status !== "idle") return null;
     const board = engine;
+    // A press on the panel leaves a text open: it stayed over the film, and the press on
+    // Cancel ended it there, which sent the film's camera back from the label.
+    textEditor?.end();
     if (!presenting) await enterPresent({ quietly: true });
     scenePlayer?.stop();
     wholeStep?.cancel();
     choicePreview?.forget();
     presentAnim?.cancel();
-    // A flight to a scene still going when the film has the engine's camera moves that, and
-    // reports it as the board's.
+    // Flights the page had begun, to a scene or back from a label: one still going when the
+    // film has the engine's camera moves that, and reports it as the board's.
     pathAnim?.cancel();
     visiting = null;
+    focusAnim?.cancel();
     // A picture still waiting for its plan would be scribbled in on this machine and
     // drawn along its lines on the next, and a text whose face has not come would be in
     // another: the video waits for both, and only then asks how long each scene is.
