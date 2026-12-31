@@ -32,6 +32,10 @@ export interface LibraryDeps {
   store: LibraryStore;
   /** The selection as an item (`DrawEngine.selectionItem`). */
   take: () => SelectionItem | null;
+  /** What is selected, to tell whether it still is after a wait. */
+  selected: () => string;
+  /** Lets go of the selection. */
+  letGo: () => void;
   /** Puts an item on the board; false, and nothing done, when it cannot be read. */
   place: (item: string) => boolean;
   /** An item's picture (`DrawEngine.itemThumbnail`): `null` is "not yet, ask again". */
@@ -120,9 +124,14 @@ export class LibrarySession {
   /**
    * Adds the selection, and says so. False, with the reason said, when it was not: an item
    * the browser did not keep is never shown as added.
+   *
+   * `letGo`: the tile with a plus lets go of what it added
+   * (`LibraryMenu.tsx@1118751f:327-333`), and the menu keeps it selected. Only of that:
+   * what she selected while the picture was made is left alone.
    */
-  async add(): Promise<boolean> {
+  async add({ letGo = false } = {}): Promise<boolean> {
     const taken = this.deps.take();
+    const selected = this.deps.selected();
     if (!taken || "refused" in taken) {
       this.deps.say(taken ? LIBRARY_WORDS.embed : LIBRARY_WORDS.nothing);
       return false;
@@ -150,6 +159,7 @@ export class LibrarySession {
       this.set({ items: [this.tile(entry), ...this.state.items] });
     }
     this.deps.say(LIBRARY_WORDS.added);
+    if (letGo && this.deps.selected() === selected) this.deps.letGo();
     if (this.state.status === "failed" && this.shown) await this.refresh();
     return true;
   }

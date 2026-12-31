@@ -18,6 +18,8 @@ function library(over: Partial<LibraryDeps> = {}, idb = new FakeIDBFactory()) {
   const deps: LibraryDeps = {
     store: idbLibraryStore(idb),
     take: () => selection.now,
+    selected: () => JSON.stringify(selection.now),
+    letGo: () => (selection.now = null),
     place: (item) => (item === "junk" ? false : (placed.push(item), true)),
     picture: (item) => (item === "junk" ? "unreadable" : Promise.resolve(png(item))),
     busy: () => false,
@@ -53,6 +55,18 @@ describe("adding", () => {
     expect(await session.current.items[0]?.picture?.text()).toBe("tree");
     expect((await deps.store.list()).map((item) => item.id)).toEqual(["item-2", "item-1"]);
     expect(await deps.store.item("item-1")).toBe("puppet");
+  });
+
+  it("lets go of what the tile added, and of nothing selected since", async () => {
+    const { session, selection } = library();
+    await session.add();
+    expect(selection.now).toEqual({ item: "puppet" });
+    const adding = session.add({ letGo: true });
+    selection.now = { item: "tree" };
+    await adding;
+    expect(selection.now).toEqual({ item: "tree" });
+    await session.add({ letGo: true });
+    expect(selection.now).toBeNull();
   });
 
   it("asks once for the browser to keep this site's data", async () => {

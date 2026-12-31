@@ -43,7 +43,7 @@ export const NOT_ANIMATED = {
   motionMixed: false,
 } as unknown as EnterFacts;
 
-const BOARD_SECTIONS = ["script", "scenes", "voice", "video", "chat"] as const;
+const BOARD_SECTIONS = ["script", "scenes", "voice", "video", "library", "chat"] as const;
 
 /** A board with no scene and nothing selected: what is there the first time. */
 export function emptyBoard(): PaletteMore {
