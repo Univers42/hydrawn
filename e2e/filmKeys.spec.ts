@@ -356,6 +356,7 @@ function expectedPlace(name: string): RegExp {
     Script: "\\|script$",
     Voice: "\\|voice$",
     Video: "\\|video$",
+    Library: "\\|library$",
     Chat: "\\|chat$",
   };
   const said = row[name] ?? name;

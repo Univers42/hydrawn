@@ -264,6 +264,10 @@
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
   import { browserChatSession } from "../chat/boardChat.ts";
+  import { browserLibrarySession, type LibraryHost } from "../library/boardLibrary.ts";
+  import { LIBRARY_WORDS } from "../library/words.ts";
+  import type { LibraryStore } from "../library/libraryStore.ts";
+  import type { LibrarySession, LibraryState } from "../library/session.ts";
   import {
     ScenePlayer,
     scenesToPlay,
@@ -341,6 +345,7 @@
   import { loadTextFaces, watchFonts } from "./fonts.ts";
   import "./fonts.css";
   import DrawModals from "./DrawModals.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
   import PeerCursors from "./PeerCursors.svelte";
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
@@ -385,6 +390,7 @@
     stopped = false,
     presenting = $bindable(false),
     onNewerPeer,
+    library = null,
   }: {
     scene: Scene;
     title?: string;
@@ -467,6 +473,11 @@
      * all the same (`ReloadGate.hear`). Unset, there is no site to ask, and it is.
      */
     onNewerPeer?: (() => Promise<boolean>) | undefined;
+    /**
+     * Where the library is kept (`docs/reference/library.md`). Passed in: a host whose page
+     * the board is mounted in owns that page's storage, and gives none unless it wants one.
+     */
+    library?: LibraryStore | null;
   } = $props();
 
   let engine = $state.raw<DrawEngine | null>(null);
@@ -1268,6 +1279,66 @@
     if (engine.insertEmbed(CHAT_PANEL_URL, centre.x, centre.y) === null) return;
     refreshEmbedFrames();
     refreshStyle();
+  }
+
+  /**
+   * The library (`docs/reference/library.md`): the same in every drawing of this browser.
+   * The session decides everything; this holds its last state for the panel to draw.
+   */
+  let librarySession: LibrarySession | null = null;
+  let libraryState = $state.raw<LibraryState | null>(null);
+  // One function for good: the section says it is shown again whenever it is given another.
+  const showLibrary = (shown: boolean): void => void librarySession?.setShown(shown);
+  const libraryHost = $derived<LibraryHost | null>(
+    libraryState && {
+      state: libraryState,
+      canAdd: selectedCount > 0,
+      onAdd: () => void addToLibrary({ letGo: true }),
+      onInsert: (id) => void insertFromLibrary(id),
+      onChoose: (id, range) => librarySession?.choose(id, range),
+      onLetGo: () => librarySession?.letChoiceGo(),
+      onRemove: () => {
+        const chosen = libraryState?.chosen ?? [];
+        leavingLibrary = chosen.length > 0 ? chosen : "all";
+      },
+      onShown: showLibrary,
+      onRetry: () => void librarySession?.refresh(),
+    },
+  );
+
+  /** What is to leave the library, while she is asked whether it is. */
+  let leavingLibrary = $state.raw<readonly string[] | "all" | null>(null);
+
+  function removeFromLibrary(): void {
+    const which = leavingLibrary;
+    leavingLibrary = null;
+    if (which !== null) void librarySession?.remove(which);
+    // The button that asked goes with what it was about.
+    void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
+  }
+
+  /** Escape lets go of the chosen items from anywhere in the panel, and with the pointer over
+   *  it from the board too (`LibraryMenu.tsx@1118751f:274-317`). */
+  const libraryHears = (target: Element | null): boolean =>
+    (libraryState?.chosen.length ?? 0) > 0 &&
+    (target?.closest(".draw-panel") != null ||
+      chromeRoot?.querySelector(".draw-panel:hover #panel-section-library") != null);
+
+  async function addToLibrary(how: { letGo?: boolean } = {}): Promise<void> {
+    // A label begun and not ended is in it all the same.
+    textEditor?.end(true);
+    const added = await librarySession?.add(how);
+    // The tile with a plus goes with the selection, and the keys would go with it.
+    if (added && how.letGo && chromeRoot) giveKeysBack(chromeRoot);
+  }
+
+  async function insertFromLibrary(id: string): Promise<void> {
+    textEditor?.end();
+    if (!(await librarySession?.insert(id))) return;
+    // A phone's panel lies over the drawing: what was inserted is under it.
+    if (formFactor === "phone") showPath = false;
+    await tick();
+    if (chromeRoot) giveKeysBack(chromeRoot);
   }
 
   async function downloadRecording(id: string): Promise<void> {
@@ -3585,16 +3656,18 @@
   }
 
   /** The page above is told when the board is shown, recorded or exported, and when not. */
+  const busyShowing = $derived.by(() =>
+    showBusy({
+      presenting,
+      // A moment looked at from the slider is a show too: the board is not as drawn.
+      playingHere: playingHere || scrubbed !== null,
+      exporting: filming,
+      recording: recording?.status ?? null,
+    }),
+  );
   $effect(() => {
-    onBusy?.(
-      showBusy({
-        presenting,
-        // A moment looked at from the slider is a show too: the board is not as drawn.
-        playingHere: playingHere || scrubbed !== null,
-        exporting: filming,
-        recording: recording?.status ?? null,
-      }),
-    );
+    onBusy?.(busyShowing);
+    if (!busyShowing) void librarySession?.free();
   });
 
   /**
@@ -4256,6 +4329,7 @@
       overlay: chromeRoot !== undefined && overlayOpen(chromeRoot),
       show: speaking || pick.picking !== null || playing,
       message: imageNotice !== null,
+      choice: libraryHears(target),
       home: target?.matches?.(BOARD) !== true,
       selection:
         selectedCount > 0 ||
@@ -4270,6 +4344,7 @@
     event.stopPropagation();
     if (step !== "home") choicePreview?.stop();
     if (step === "message") clearNotice();
+    else if (step === "choice") librarySession?.letChoiceGo();
     else if (step === "home") giveKeysBack(rootOf(chromeRoot));
     else if (step === "panel") showPath = false;
     // What is said over a scene is kept: only Cancel throws a take away.
@@ -4408,6 +4483,21 @@
       sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
       onChange: (state) => (chat = state),
     });
+    if (library) {
+      librarySession = browserLibrarySession({
+        store: library,
+        engine: () => engine,
+        run: runOnEngine,
+        centre: (board) => {
+          const at = viewportCentre();
+          return board.screenToWorld(at.x, at.y);
+        },
+        busy: () => busyShowing,
+        say: notify,
+        onChange: (state) => (libraryState = state),
+      });
+      libraryState = librarySession.current;
+    }
     chat = chatSession.current;
     void chatSession.load();
     filmDownload = new FilmDownload({
@@ -4763,6 +4853,7 @@
     realtime?.disconnect();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.finish();
+    librarySession?.end();
     planMaker?.stop();
     boardVoice?.dispose();
     boardVoice = null;
@@ -5099,7 +5190,11 @@
         turned: summary.angle !== null,
         count: summary.count,
         group: summary.isGroup,
-        board: [...stepSections, ...(chat ? (["chat"] as const) : [])],
+        board: [
+          ...stepSections,
+          ...(libraryHost ? (["library"] as const) : []),
+          ...(chat ? (["chat"] as const) : []),
+        ],
       },
       {
         playScene: playOrStop,
@@ -5181,6 +5276,7 @@
       placeShapeSwitch();
     },
     copyStyles,
+    addToLibrary: library ? () => void addToLibrary() : null,
     stepFontSize,
     vectorize: (id) => (vectorizeId = id),
     more: paletteMore(),
@@ -5191,8 +5287,19 @@
   });
 </script>
 
-<svelte:window onkeydown={onAppShortcut} onresize={onWindowResize} />
-<svelte:document onfullscreenchange={onFullscreenChange} />
+<!-- Of two windows side by side neither is ever hidden: the focus tells which is looked at
+  (`excalidraw-app/App.tsx@1118751f:660-676`). -->
+<svelte:window
+  onkeydown={onAppShortcut}
+  onresize={onWindowResize}
+  onfocus={() => void librarySession?.lookedAt()}
+/>
+<svelte:document
+  onfullscreenchange={onFullscreenChange}
+  onvisibilitychange={() => {
+    if (document.visibilityState === "visible") void librarySession?.lookedAt();
+  }}
+/>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -5650,6 +5757,17 @@
     </p>
   {/if}
 
+  {#if leavingLibrary !== null}
+    {@const which = leavingLibrary}
+    <!-- `LibraryMenuHeaderContent.tsx@1118751f:62-99`. -->
+    <ConfirmDialog
+      title={which === "all" ? LIBRARY_WORDS.resetTitle : LIBRARY_WORDS.removeTitle}
+      message={which === "all" ? LIBRARY_WORDS.resetAsk : LIBRARY_WORDS.removeAsk(which.length)}
+      onCancel={() => (leavingLibrary = null)}
+      onConfirm={removeFromLibrary}
+    />
+  {/if}
+
   {#if editingEmbed}
     {@const { id, url } = editingEmbed}
     <DrawEmbedModal
@@ -5844,6 +5962,7 @@
         onRecordingDownload={(id) => void downloadRecording(id)}
         onRecordingRemove={(id) => void recordingSession?.remove(id)}
         onRecordingSeen={() => recordingSession?.seen()}
+        library={libraryHost}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
         onSay={(text) => chatSession?.say(text) ?? false}
@@ -6103,6 +6222,7 @@
       onTracePicture={tracePicture}
       onUntrace={untrace}
       onDoneTracing={doneAdjusting}
+      onAddToLibrary={library ? () => void addToLibrary() : undefined}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };
