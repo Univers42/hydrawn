@@ -21,6 +21,12 @@ fact is why an open overlay that takes the focus keeps the board's keys on the b
 why an overlay that takes it and never gives it back leaves the board unreachable from the
 keyboard.
 
+**A board that has just opened holds the focus** (`focusHandback.ts` › `keysOnOpening`), as
+the oracle's app does: a tool's key works before any click. Not when something has taken it
+already, as an invitation's name box does, and not when the board is part of another page —
+mounted in it (`packages/board`) or framed by it — whose focus is that page's to give. There
+the board has the keys from the first click on it, or the first tool picked on its bar.
+
 The chrome's own chords are not on that footing, and the difference matters when reading
 the guard below: `onAppShortcut` rides on the window (`DrawSurface.svelte:1946`), so it
 sees a key wherever the focus is and is kept off an overlay by the guard rather than by the

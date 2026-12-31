@@ -329,6 +329,8 @@
     fieldDone,
     fieldEntered,
     fieldSpoke,
+    giveKeysIfNobodys,
+    keysOnOpening,
     pressedAway,
     sliderPressed,
   } from "./focusHandback.ts";
@@ -2361,16 +2363,14 @@
   }
 
   /**
-   * A tool picked on the bar, whose buttons take no focus. On a board just opened nothing had
-   * it, and the next key — Enter for the next piece — went nowhere. The oracle gives its board
+   * A tool picked on the bar, whose buttons take no focus. Where nothing has it — a board in
+   * somebody else's page, just opened — the next key went nowhere. The oracle gives its board
    * the focus on a tool's pick too (`components/App.tsx@1118751f:6180-6182`). A field she is
    * typing in keeps it.
    */
   function pickFromBar(next: DrawTool): void {
     handleToolSelect(next);
-    const root = rootOf(chromeRoot);
-    const active = root.activeElement;
-    if (active === null || active === document.body) giveKeysBack(root);
+    giveKeysIfNobodys(rootOf(chromeRoot));
   }
 
   /** Returning `true` claims the gesture, so the engine does not also act on it. */
@@ -5029,6 +5029,10 @@
         voiceReady = boardVoice !== null;
         refreshVoices();
         onReady?.(next);
+        keysOnOpening(rootOf(chromeRoot), {
+          mounted: themeRoot !== undefined,
+          framed: window.parent !== window,
+        });
       }}
       onToolChange={(next: DrawTool) => {
         tool = next;

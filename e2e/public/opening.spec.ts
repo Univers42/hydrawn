@@ -1,6 +1,6 @@
 import { expect, test } from "../fixtures.ts";
-import { sceneElements } from "../board.ts";
-import { card, drawAndSave, drawingReady, openApp, openMyDrawings } from "./drawing.ts";
+import { invitation, OPEN_CANVAS, relay, sceneElements } from "../board.ts";
+import { card, drawAndSave, drawingReady, openApp, openMyDrawings, shareLive } from "./drawing.ts";
 
 /**
  * Opening the public build — the spec's scenario 1 and its Goal 1.
@@ -61,4 +61,46 @@ test("a drawing not shared shows no live status, and offers the Share of a live 
   await page.getByRole("button", { name: "Open main menu" }).click();
   await expect(page.getByRole("menuitem", { name: "My drawings" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Live collaboration…" })).toBeVisible();
+});
+
+/**
+ * No click and no tool picked on the bar before the key: either gives the board the focus, and
+ * that is what it lacked. The key went nowhere and the drag was a selection's.
+ */
+for (const [key, made] of [
+  ["r", "rectangle"],
+  ["f", "frame"],
+] as const) {
+  test(`a drawing just opened hears a tool's key: ${key}, and a drag`, async ({ page }) => {
+    const { box } = (await openApp(page)).board;
+
+    await page.keyboard.press(key);
+    await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + OPEN_CANVAS.left + 300, box.y + OPEN_CANVAS.top + 220, {
+      steps: 8,
+    });
+    await page.mouse.up();
+
+    await expect.poll(() => types(page)).toEqual([made]);
+  });
+}
+
+test("someone invited has the focus in the name they are asked for, not on the board", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await page.routeWebSocket(/\/ws$/, live.join);
+  await openApp(page);
+  const link = await shareLive(page);
+  const context = await browser.newContext();
+  const theirs = await context.newPage();
+  await theirs.routeWebSocket(/\/ws$/, live.join);
+
+  await theirs.goto(link);
+  await drawingReady(theirs);
+
+  await expect(invitation(theirs).getByRole("textbox", { name: "Name" })).toBeFocused();
+  await context.close();
 });
