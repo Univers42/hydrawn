@@ -1049,6 +1049,8 @@
               at={scenePlay.at}
               onPlay={scenePlay.onPlay}
               onScrub={scenePlay.onScrub}
+              turned={scenePlay.turned}
+              onTurn={scenePlay.onTurn}
             />
           {/if}
           <SceneLengthRow scene={summary.scene} {run} />

@@ -7,6 +7,7 @@ import {
   patchedElements,
   relay,
   sceneElements,
+  waitForCameraLanded,
   wheelAt,
   type Board,
   type SceneElement,
@@ -449,6 +450,60 @@ test.describe("the turn", () => {
     await expect(page.locator("[data-turn-said]")).toHaveText("Intro: the drawing");
   });
 });
+
+for (const [form, viewport] of [
+  ["phone", { width: 390, height: 844 }],
+  ["tablet", { width: 820, height: 1180 }],
+] as const) {
+  test.describe(`on a ${form}`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test("a finger turns a scene, writes on it, and finds the same in its menu and rows", async ({
+      page,
+    }) => {
+      await openBoard(page, "e2e", { scene: board() });
+      await page.evaluate(() => window.__drawEngine!.zoomToFitScene("one"));
+      await waitForCameraLanded(page);
+      await expect(turner(page, "Intro")).toBeInViewport();
+      // A finger's size: 44 px of it answer, whatever is seen of it.
+      const hit = await turner(page, "Intro").evaluate((button) => {
+        const { left, top, width, height } = button.getBoundingClientRect();
+        const mine = (dx: number, dy: number) =>
+          document.elementFromPoint(left + width / 2 + dx, top + height / 2 + dy) === button;
+        return [mine(-21, 0), mine(21, 0), mine(0, -21), mine(0, 21)];
+      });
+      expect(hit).toEqual([true, true, true, true]);
+      await turner(page, "Intro").tap();
+      await expect(words(page, "Intro")).toHaveValue(SAID);
+
+      const place = await placeOf(page, "one");
+      const x = place.left + place.x + place.width / 2;
+      const y = place.top + place.y + place.height / 2;
+      await page.touchscreen.tap(x, y);
+      await expect(words(page, "Intro")).toBeFocused();
+      await words(page, "Intro").fill("With a finger.");
+      await words(page, "Intro").press("Escape");
+      expect(await noteOf(page, "one")).toBe("With a finger.");
+
+      // Held down, it is the scene's menu and writes nothing.
+      const finger = await page.context().newCDPSession(page);
+      await finger.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      await expect(page.getByRole("menu", { name: "Canvas menu" })).toBeVisible();
+      await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect(words(page, "Intro")).not.toBeFocused();
+      await page.getByRole("menuitem", { name: "Turn back to the drawing" }).tap();
+      await expect(back(page, "Intro")).toHaveCount(0);
+      await expect(words(page, "Intro")).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Scene", exact: true }).tap();
+      await page.getByRole("button", { name: "Turn over to what is said", exact: true }).tap();
+      await expect(back(page, "Intro")).toBeVisible();
+    });
+  });
+}
 
 const HOST = { name: "Ana", color: "#e03131" };
 

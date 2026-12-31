@@ -1544,6 +1544,8 @@
       at: moment !== null && moment.frameId === playScene?.frameId ? moment.tMs : null,
       onPlay: playSceneHere,
       onScrub: scrubSceneHere,
+      turned: playScene !== null && isTurned(turned, playScene.frameId),
+      onTurn: turnScene,
     };
   });
 
@@ -2526,6 +2528,9 @@
     if (card !== null) {
       embedPress = null;
       cardPress = { id: card, ...point };
+      // A tap is followed by a mouse's press of its own, which would take the keys back from
+      // the words while the card is still turning.
+      if (event?.pointerType === "touch") event.preventDefault();
       return true;
     }
     const plain =
