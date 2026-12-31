@@ -38,6 +38,7 @@ import {
 import { moreCommands, type PaletteMore } from "./paletteMore.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
+import { LIBRARY_WORDS } from "../library/words.ts";
 import { VIDEO_WORDS } from "../video/words.ts";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
@@ -287,6 +288,8 @@ export interface PaletteHost {
   openPicker: (kind: "stroke" | "background") => void;
   openShapeSwitch: () => void;
   copyStyles: () => void;
+  /** Adds the selection to the library; `null` where the host keeps none. */
+  addToLibrary: (() => void) | null;
   stepFontSize: (increase: boolean) => void;
   /** Opens the Vectorize dialog on the image the context menu names — the same row, the
    *  same id (`menu.ts` › `vectorizeAction`). */
@@ -333,6 +336,13 @@ function elementCommands(host: PaletteHost, { can, element, switchable }: Palett
       shortcut: shortcutFor("editor.ungroup"),
       when: element.grouped,
       run: engineRun(host, (e) => e.ungroupSelection()),
+    },
+    // Ours: the oracle has it in the canvas menu alone (`App.tsx@1118751f:13778-13797`).
+    {
+      id: "element:addToLibrary",
+      label: LIBRARY_WORDS.add,
+      when: host.addToLibrary !== null,
+      run: () => host.addToLibrary?.(),
     },
     {
       id: "element:wrapInFrame",

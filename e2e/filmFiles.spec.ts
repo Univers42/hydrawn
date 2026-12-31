@@ -582,7 +582,7 @@ test.describe("on a phone", () => {
       if (height < 40 || width < 36) small.push(`${said}: ${width} × ${height}`);
     }
     // Not the headings that fold a section, nor the chat's: those are the whole panel's.
-    const others = /^(Selection|Board|Close|Script|Scenes|Voice|Video|Chat|Send|Pin)/;
+    const others = /^(Selection|Board|Close|Script|Scenes|Voice|Video|Library|Chat|Send|Pin)/;
     expect(small.filter((each) => !others.test(each))).toEqual([]);
     // And the panel is out of the way with its own button, which the name chip sat on.
     await boardPanel(page).getByRole("button", { name: "Close the board panel" }).click();

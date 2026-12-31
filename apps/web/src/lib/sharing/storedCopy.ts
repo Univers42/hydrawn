@@ -13,6 +13,7 @@ import {
   type RoomKey,
 } from "../realtime/roomCrypto.ts";
 import { compress, decompress, gzipAsIs } from "./compress.ts";
+import { placeNew, type Stacked } from "./placeNew.ts";
 
 /**
  * A shared drawing's online copy: what someone opening the link finds after the sharer has
@@ -27,8 +28,9 @@ import { compress, decompress, gzipAsIs } from "./compress.ts";
  *   scene that still names that take: a voice can be recorded again or taken away, and
  *   the sound of the take before is then nobody's.
  * - A save merges what this page changed into the copy as the API merges a patch
- *   (`reconcileElements`, then `applyOrder`), and writes it back on the rev it read; when
- *   another save landed first, it reads again and merges again, at most ATTEMPTS times.
+ *   (`reconcileElements`, then `applyOrder`), but for a shape the copy lacks: that goes where
+ *   this page has it (`placeNew.ts`). It writes the copy back on the rev it read; when another
+ *   save landed first, it reads again and merges again, at most ATTEMPTS times.
  * - The drawing's first copy is written without a read: there is none to read, and the store
  *   refuses to create one over another. Refused, it is read and merged as any save is.
  * - While the page is leaving, a copy that fits a `keepalive` request as it is goes at once:
@@ -338,8 +340,14 @@ export class StoredCopy<T extends StampedElement> {
   /**
    * Merges `patch` — this page's own edits — into the copy, its new big bytes sent first.
    * `first` is the page making the copy: a page that only has not read it yet must not say so.
+   * `stack` reads this page's, bottom first. It places what the copy lacks and moves nothing it
+   * has (`placeNew.ts`), and is read at each merge: a picture can take long to send, and a peer
+   * can draw and save meanwhile. A patch with an `order` says every place itself.
    */
-  async save(patch: ScenePatch<T>, { first = false } = {}): Promise<void> {
+  async save(
+    patch: ScenePatch<T>,
+    { first = false, stack = () => [] }: { first?: boolean; stack?: () => readonly Stacked[] } = {},
+  ): Promise<void> {
     const incoming: T[] = [];
     const sent = noRefs();
     for (const element of this.held.strip(patch.elements)) {
@@ -367,7 +375,10 @@ export class StoredCopy<T extends StampedElement> {
       const read = first && attempt === 0 ? null : (this.current ?? (await this.readScene()));
       const base = read ?? { rev: named, elements: [], refs: noRefs() };
       const merged = reconcileElements(base.elements, incoming).elements;
-      const elements = patch.order === undefined ? merged : applyOrder(merged, patch.order);
+      const elements =
+        patch.order === undefined
+          ? placeNew(base.elements, merged, stack())
+          : applyOrder(merged, patch.order);
       const refs = refsFor(elements, sent, this.placed, base.refs);
       const written = await this.writeScene(await this.seal(elements, refs), base.rev);
       if (written.landed) {

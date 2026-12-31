@@ -9,7 +9,7 @@ const facts = (patch: Partial<PlaceFacts> = {}): PlaceFacts => ({
   turned: true,
   count: 2,
   group: false,
-  board: ["script", "scenes", "voice", "video", "chat"],
+  board: ["script", "scenes", "voice", "video", "library", "chat"],
   ...patch,
 });
 const ids = (patch: Partial<PlaceFacts> = {}): string[] =>
@@ -49,6 +49,16 @@ describe("panelPlaces", () => {
     expect(piece([])).toBe("style");
     expect(piece(["nextPiece"])).toBe("animate");
     expect(piece(["nextPiece", "pieceOf"])).toBeUndefined();
+  });
+
+  it("goes to the library where the host keeps one", () => {
+    expect(panelPlaces(facts()).find((place) => place.id === "library")).toEqual({
+      id: "library",
+      name: "Library",
+      section: "library",
+    });
+    expect(ofTheBoard({ section: "library" })).toBe(true);
+    expect(ids({ board: ["video", "chat"] })).not.toContain("library");
   });
 
   it("knows which tab each is on, and names each once", () => {

@@ -905,6 +905,20 @@ frame, and taken before anything else can happen. In a film the engine's viewpor
 picture, one to one; nothing of the editor or of anyone else in the room is in it; and the
 camera is never "moving", so there is no quick picture to wait past.
 
+The engine gives the board's camera back **without reporting it**, so the page must never
+have taken another for it: from `beginFilm` to `endFilm`, which is `exportFilm`, no camera
+that is reported is stored (`DrawSurface.svelte` › `onCameraChange`), whatever moved it. The
+zoom, the scenes' numbers and the others' cursors stay by the board's, behind the film and
+after it. A stored one kept them where the film had them until the next pan
+(`e2e/filmCamera.spec.ts`).
+
+Nor is anything offered that would move it: a window resized meanwhile fits no slide
+(`onWindowResize`), someone else's presentation is offered once the film is over, and a
+connected AI is told to wait (`ai/aiBoard.ts` › `busy`). When the film is asked for
+(`readyToFilm`), a text being typed ends, with the camera back where it was before the
+label; a flight to a scene ends where it is. **Known limit:** that is part way, at neither
+scene, and it is where the board is left.
+
 ### The sound
 
 A voice is one scene's and is cut with it, so no two are ever heard at once and there is

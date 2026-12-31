@@ -101,14 +101,34 @@ no stamp, so nothing compares two of them. Each write carries the stack as that 
 it writes, and in the room that already holds what the other did, so the two agree; apart, the
 one written later replaces the other's, and what it does not name (a shape its page never saw)
 goes on top, in the order the copy had. A write refused on its rev is merged again and puts its
-own order on the newer copy. A save with no `order` leaves the copy's as it is and adds new
-shapes on top. A page sends an order when its stack is not the one it last knew the copy to
+own order on the newer copy. A save with no `order` leaves the copy's as it is and adds what the
+copy lacks (below). A page sends an order when its stack is not the one it last knew the copy to
 hold, and, once a peer has moved the stack, at its own next reorder, or undo of one, whatever
 the order is (`SceneDiffTracker.noteTheirs`): bringing back the order it came in on is a change
 to a copy that has the peer's. The same once a peer has drawn something: the copy may have it
 already, in the peer's place for it, and refuses hers as one it has, so only an `order` moves
 it. That save carries the peer's new shapes too: the copy may as well not have them yet, and an
 order places only what the copy holds.
+
+A shape the copy lacks goes on top of it, unless a peer has drawn over it since. Each page saves
+on a timer of its own, so theirs can be in the copy first, and hers, added on top, would cover it
+for whoever opens the link later. So a save with no `order` carries this page's stack, and what in
+it this page knew the copy to have (`OnlineCopy.stack`). Each shape the copy lacks goes directly
+under the nearest one above it there that a peer drew, that the copy has, and that the copy has
+over everything this shape lies on (`sharing/placeNew.ts`). So a new shape is never put under what
+its writer drew it over: a peer's shape read back after a link drop comes without its place, on top
+of her screen, and may be at the very bottom of the copy. It is decided where the copy is merged,
+with the stack as it is then, again if the write is refused on its rev, and nothing the copy has
+changes places: an `order` here would put her whole stack over a restack she has not heard. Nothing
+goes under what the copy was known to have: brought back by a peer, that is on top of her screen
+until its order is heard, and was not drawn over hers. The Docker build needs none of this: there
+each page saves everybody's shapes, in the order it heard them.
+
+A save made because somebody joined places nothing: what it adds goes on top
+(`OnlineCopy.saveForNewcomer`). They opened the copy without it, and hear it now without its place,
+on top of their screen. Their page takes the copy to have it there too, so an undo of a deletion of
+theirs can send the room their stack and the copy no order: with the shape put under what they had
+read, every screen would then have one stack and the copy another.
 
 A shape a peer takes away is theirs to write as deleted, though this page has written it for them.
 Written here as well, it took out of the copy shapes everybody still saw: stamped above what this
@@ -137,6 +157,43 @@ that, can be on top in the copy until the next order is sent, though not on her 
 order a peer's page writes for her unseen: she moves something and it is saved, she undoes it,
 the peer's page saves everything it has, and she does it again before her own next save. Her page
 finds the order it last wrote and sends none, and the copy keeps the undone one until the next.
+
+Known limit: a new shape can still be out of place in the copy until the next order is sent.
+
+- A peer draws one, she draws over it, and hers is saved; she then edits theirs, and her page saves
+  that before theirs has. It goes on top, since hers is by then one the copy was known to have.
+- A peer brings back a shape of their own that her page never wrote, and she saves a new one after
+  hearing the shape and before hearing its order. Hers goes under it, though no screen shows that
+  once the order is heard. An undo sends the two in one frame, so this takes a frame that brought
+  the shape alone; it was only ever made by splitting one by hand.
+- Two people draw at the same moment, neither having heard the other: each has the other's on top,
+  and the screens differ until the next order. The one saved second goes under the first, as on its
+  own drawer's screen; on top, it would be as on the other's. The same after a link drop: a peer's
+  shape read from the copy is on top of her screen, over what she drew meanwhile, and the peer has
+  hers on top. Where the copy has theirs over all that hers lies on, hers goes under it.
+- One person has drawn under or over another's and not both are saved as somebody joins: what that
+  save adds is on top, though the two who drew have it lower.
+- A link that comes back counts as joining. So nobody new need come: one short drop of a third
+  person's link, while a shape she drew under a peer's saved one is not saved yet, and whoever opens
+  the link later finds hers over it, until somebody next moves something in the stack.
+- An ordinary save places nothing either when it is already under way as somebody joins, or waits
+  behind the save made for them: only the page's saves after those place again. What it adds is on
+  top for whoever opens the link later, until somebody next moves something in the stack.
+- Somebody opens the link, and before they join (the invitation is open) a page saves on its own
+  timer a shape that goes under one they have read; or the save made as they join fails, and is
+  tried again. Joined, they have it on top; if they then undo a deletion, every screen can take
+  their stack while the copy keeps the other. No page knows of somebody who has not joined.
+- A page that compares everything writes a peer's new shape for them, at its place; the peer then
+  moves it to the top before their own first save. Their page takes it to be on top already, and
+  sends no order.
+- She draws one, a peer draws over it, saves, deletes theirs and saves again; she saves, and the
+  peer undoes the deletion. Hers went on top, there being nothing over it then, and theirs comes
+  back in the slot its tombstone kept, under hers.
+- She draws a picture, a peer draws over it and saves, and while her picture is being sent she
+  deletes it, and undoes that before her next save. Every screen has the picture under theirs, and
+  whoever opens the link later finds it on top, until somebody next moves something in the stack.
+  Had the deletion been saved before the undo, it would be in its place.
+- A peer on a build from before 2026-12-31 adds what they drew on top.
 
 Known limit: a shape can stay in the copy though everybody took it away. A peer draws it; she
 restacks something, or undoes something, before their page has saved it, so her page writes it
@@ -422,6 +479,11 @@ copy when the server cannot be reached, and the sticky-note migration. The publi
 no draft, so an in-app navigation away from an unsaved edit waits for the save there, and
 does not happen if it failed; once the save line shows the failure, the next one goes through
 (`lib/boards/holdForSave.ts`).
+
+**What a browser keeps beside its drawings** is in databases of its own, in both builds and
+never sent: the recordings, `hydrawn-voices` (`recording.md`), `hydrawn-chat` (`chat.md`), each
+by drawing, and `hydrawn-library` (`library.md`), one for every drawing opened here. All are
+`idb/slugDb.ts`, which says why they are not the drawings'.
 
 **The public build opens a drawing, and connects it to nothing.** Its `/` goes to the drawing
 last open in this browser, or to a new one (`lib/boards/lastDrawing.ts`; the gallery's delete
