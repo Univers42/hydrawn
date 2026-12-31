@@ -83,10 +83,31 @@
       );
   }
 
+  let layer = $state<HTMLDivElement>();
+
+  /** How long the cards have stood still when what is measured of them is. */
+  const SETTLED_MS = 120;
+
+  /**
+   * What only a card at rest is asked: whether its words are longer than it. Measured, and
+   * of all the cards before any is changed: one reading of the page, and none in a pan.
+   */
+  function settle(cards: HTMLElement): void {
+    const fields = [...cards.querySelectorAll("textarea")];
+    const longer = fields.map((field) => field.scrollHeight > field.clientHeight + 1);
+    fields.forEach((field, i) => field.toggleAttribute("data-more", longer[i]));
+  }
+
+  $effect(() => {
+    void [scenes, cards, writing];
+    const still = setTimeout(() => layer && settle(layer), SETTLED_MS);
+    return () => clearTimeout(still);
+  });
+
   const tip = (label: string): string => `${label} (${shortcutFor("video.turnScene")})`;
 </script>
 
-<div class="scene-backs">
+<div class="scene-backs" bind:this={layer}>
   {#each scenes as scene (scene.id)}
     {@const card = cards.get(scene.id)}
     <div
@@ -177,7 +198,7 @@
                     <p class="held" id={`held-${scene.id}`}>{BACK_WORDS.held(card.holder)}</p>
                   {/if}
                 {:else if look.detail === "words"}
-                  <p class="first">
+                  <p class="first" dir="auto">
                     <span class="number">{scene.step}</span>
                     {card.note || BACK_WORDS.empty}
                   </p>

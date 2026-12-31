@@ -148,3 +148,40 @@ test.describe("her words are where she sees them", () => {
     await expect.poll(() => firstLineOff(page, "Intro")).toBeLessThan(0);
   });
 });
+
+test.describe("words with no room", () => {
+  test("a long sentence says that there is more of it, and a short one does not", async ({
+    page,
+  }) => {
+    const [first, ...rest] = board();
+    const note = "The sea is blue because of light. ".repeat(147);
+    await openBoard(page, "e2e", { scene: [{ ...first!, scene: { note } }, ...rest] });
+    await turner(page, "Intro").click();
+    await turner(page, "Beach").click();
+    const more = (id: string) => page.locator(`[data-back="${id}"] textarea[data-more]`);
+    await expect(more("one")).toHaveCount(1);
+    await expect(more("two")).toHaveCount(0);
+    expect(await more("one").evaluate((field) => getComputedStyle(field).maskImage)).toContain(
+      "gradient",
+    );
+    // Writing on it she scrolls, and sees all of it.
+    await pressMiddle(page, "one");
+    expect(await words(page, "Intro").evaluate((f) => getComputedStyle(f).maskImage)).toBe("none");
+  });
+
+  test("words that are read from the right are set from the right, on a small card too", async ({
+    page,
+  }) => {
+    const [first, ...rest] = board();
+    const note = "لماذا البحر أزرق؟ (why?)";
+    await openBoard(page, "e2e", { scene: [{ ...first!, scene: { note } }, ...rest] });
+    await turner(page, "Intro").click();
+    await expect(words(page, "Intro")).toHaveCSS("direction", "rtl");
+    // As they are typed, too, where a question stood until then.
+    await turner(page, "Beach").click();
+    await words(page, "Beach").fill("لماذا");
+    await expect(words(page, "Beach")).toHaveCSS("direction", "rtl");
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 300, 0.5));
+    await expect(page.locator('[data-back="one"] .first')).toHaveCSS("direction", "rtl");
+  });
+});

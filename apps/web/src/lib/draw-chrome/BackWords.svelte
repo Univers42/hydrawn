@@ -41,6 +41,12 @@
   /** The engine cuts a sentence there (`MAX_NOTE_UNITS`). */
   const LONGEST = 10_000;
 
+  /**
+   * Nothing in the field. The question that asks for words is there only then: Chromium sets
+   * a field that has one from the left, `dir="auto"` or not, whatever is written in it.
+   */
+  let blank = $state(true);
+
   /** Something typed since the sentence was last kept. */
   let typed = false;
 
@@ -61,11 +67,13 @@
   /** The field says what the scene says, except while something is being typed in it. */
   function says(field: HTMLTextAreaElement, shown: string) {
     field.value = shown;
+    blank = shown === "";
     last = { id, note: shown, onNote };
     return {
       update(next: string) {
         last = { id, note: next, onNote };
         if (!typed && field.value !== next) field.value = next;
+        blank = field.value === "";
       },
       // Turned, zoomed away or panned out of sight with words in it: they are kept.
       destroy: () => keep(field),
@@ -106,18 +114,24 @@
 </script>
 
 <textarea
+  dir="auto"
   class:writing
   maxlength={LONGEST}
   aria-label={label}
   aria-describedby={describedBy}
-  {placeholder}
+  placeholder={blank ? placeholder : undefined}
   use:says={note}
   onfocus={() => onWriting(true)}
   onblur={(event) => {
     keep(event.currentTarget);
+    // Read again from its beginning, wherever in it she was.
+    event.currentTarget.scrollTop = 0;
     onWriting(false);
   }}
-  oninput={() => (typed = true)}
+  oninput={(event) => {
+    typed = true;
+    blank = event.currentTarget.value === "";
+  }}
   onkeydown={onKeydown}
   onwheel={onWheel}
 ></textarea>
@@ -145,6 +159,11 @@
   textarea.writing {
     overflow-y: auto;
     pointer-events: auto;
+  }
+
+  /* Longer than its card (`SceneBacks.svelte` › `settle`): the last line goes out of sight. */
+  textarea:global([data-more]):not(.writing) {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 2.6em), transparent);
   }
 
   textarea::placeholder {
