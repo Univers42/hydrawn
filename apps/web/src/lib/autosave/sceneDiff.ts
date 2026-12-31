@@ -220,7 +220,7 @@ export class SceneDiffTracker<T extends StampedElement> {
   private landsElsewhere(changed: readonly T[], actual: readonly string[]): boolean {
     if (this.room) return false;
     // Nothing brought back is nearly every comparison, and then this is not worth its cost.
-    if (!changed.some((e) => !e.isDeleted && this.known.get(e.id)?.isDeleted)) return false;
+    if (!changed.some(({ id }) => this.known.get(id)?.isDeleted)) return false;
     const live = new Set(actual);
     const held = new Set([...this.slots, ...changed.map((element) => element.id)]);
     return !sameSequence(

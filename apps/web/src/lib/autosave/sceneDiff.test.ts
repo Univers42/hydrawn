@@ -285,9 +285,37 @@ describe("SceneDiffTracker told that somebody else moved the stack", () => {
     sendB();
     expect(tracker.noteTaken(["a", "b"])).toBe(true);
     expect(without()).toMatchObject([{ id: "b", isDeleted: true, version: 3 }]);
+    // She took it away as well: said once.
+    tracker.noteChanged(["b"]);
+    expect(without()).toHaveLength(1);
     tracker.reset(known);
     expect(without()).toBeUndefined();
     expect(tracker.noteTaken(["b"])).toBe(false);
+  });
+
+  it("says no order when they bring back what was deleted: its place is where it was", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset([...known, el("x", 2, { isDeleted: true })]);
+    tracker.noteTheirs(["x"]);
+    expect(send(tracker, [...known, el("x", 3)])).toEqual({ elements: [el("x", 3)] });
+  });
+
+  it("says no order for a shape brought back on top, whatever else was deleted", () => {
+    const tracker = new SceneDiffTracker();
+    const gone = (id: string) => el(id, 2, { isDeleted: true });
+    tracker.reset([gone("w"), ...known, gone("x")]);
+    expect(send(tracker, [...known, el("x", 3)])).toEqual({ elements: [el("x", 3)] });
+  });
+
+  it("says no order when they drew two and turned them, and she undid a colour", () => {
+    const tracker = new SceneDiffTracker();
+    tracker.reset(known);
+    tracker.noteTheirs(["y", "z"]);
+    tracker.noteTheirs(null);
+    tracker.noteEverything(false);
+    expect(tracker.diff([el("a", 2), el("b"), el("z"), el("y")], 1, nonce)).toEqual({
+      elements: [el("a", 2), el("z"), el("y")],
+    });
   });
 
   it("still says an order put back while the save of another was on its way", () => {

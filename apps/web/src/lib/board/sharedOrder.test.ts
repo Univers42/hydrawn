@@ -221,6 +221,37 @@ describe("the online copy's order", () => {
     expect(await found()).toEqual(["a", "y", "x"]);
   });
 
+  /** The order does not name x, which is deleted: the copy leaves it above what it names. */
+  it("has a shape on top that she took away before a z-order command and brought back after", async () => {
+    const { two, found } = shared();
+    const { her } = await two("a", "x", "b");
+    her.does({ updated: [], removed: ["x"] });
+    await her.online.saveNow();
+    her.does(moved("b", "a"));
+    await her.online.saveNow();
+    her.does(drawn("y"));
+    await her.online.saveNow();
+    her.undoes([shape("b"), shape("a"), shape("y"), shape("x", 5)]);
+    await her.online.saveNow();
+    expect(await found()).toEqual(["b", "a", "y", "x"]);
+  });
+
+  it("has a shape on top that was deleted before she came, brought back and sent there", async () => {
+    const { person, two, found } = shared();
+    const { her: peer } = await two("a", "x", "b");
+    peer.does({ updated: [], removed: ["x"] });
+    await peer.online.saveNow();
+    const her = person();
+    await her.open();
+
+    peer.undoes([shape("a"), shape("x", 5), shape("b")]);
+    await peer.online.saveNow();
+    her.does({ updated: [shape("x", 5)], removed: [] }, "remote");
+    her.does(moved("a", "b", "x"));
+    await her.online.saveNow();
+    expect(await found()).toEqual(["a", "b", "x"]);
+  });
+
   it("has the one she put back after a peer moved it and she saved something else", async () => {
     const { two, found } = shared();
     const { her, peer } = await two("a", "b");
@@ -501,6 +532,18 @@ describe.each(["online copy", "server"] as const)("the %s, after a restack she m
     her.merge({ ...restack, elements: [shape("b", 2), shape("y")] });
     her.catchesUp();
     await recoloursAndUndoes(her);
+    expect(her.stored()).toEqual(["c", "a", "b", "y"]);
+  });
+
+  it("keeps it through her undo, saved with what it undoes, when she had moved something", async () => {
+    const her = board(c, b, a);
+    her.does(moved("a", "b", "c"));
+    await her.save();
+    her.merge({ ...restack, elements: [shape("b", 2), shape("y")] });
+    her.catchesUp();
+    her.does({ updated: [shape("a", 2)], removed: [] });
+    her.goesTo((scene) => scene.map((element) => (element.id === "a" ? shape("a", 3) : element)));
+    await her.save();
     expect(her.stored()).toEqual(["c", "a", "b", "y"]);
   });
 
