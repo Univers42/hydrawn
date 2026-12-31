@@ -15,6 +15,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { refusedFile, watchLeaving } from "./webkit-refusal.mjs";
 
 const { chromium, firefox, webkit } = createRequire(import.meta.url)("@playwright/test");
 // The one build this repository makes, and no argument: a path taken from the command line or
@@ -128,19 +129,6 @@ async function looksOnceForItsStyles(page) {
   await opened(page);
   same("pages loaded", documents(), 2);
   same("the sentence is gone", await page.getByText(ARRIVING).count(), 0);
-}
-
-/**
- * The file of this site that WebKit says it refused, or null for any other error. Once a page
- * is on its way out WebKit starts no fetch of it, and writes "Fetch API cannot load <address>
- * due to access control checks." to the console. The promise is refused as well, and the app
- * handles that; it is the console's line that Playwright reports as an error of the page, cut
- * in two at the first colon.
- */
-function refusedFile({ name, message }) {
-  const [, path] = /^\/[^/]+(\/\S*) due to access control checks\.$/.exec(message) ?? [];
-  const own = message.startsWith(`/${new URL(url).host}/`);
-  return name === "Fetch API cannot load http" && own && path ? path : null;
 }
 
 /** What is checked, each in a browser context of its own. */
@@ -343,17 +331,11 @@ for (const [name, browser] of Object.entries({ chromium, firefox, webkit })) {
     page.setDefaultTimeout(10_000);
     const thrown = [];
     const refused = [];
-    // From the moment a page is asked for until it has been read, the one before it is on its
-    // way out. Not "framenavigated": the app going to a drawing's address is that too.
-    let leaving = false;
-    page.on("request", (request) => {
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaving = true;
-    });
-    page.on("domcontentloaded", () => (leaving = false));
+    const leaving = watchLeaving(page);
     page.on("pageerror", (error) => {
-      const file = refusedFile(error);
+      const file = refusedFile(error, url);
       if (file !== null) refused.push(file);
-      if (file !== null && leaving) return;
+      if (file !== null && leaving()) return;
       thrown.push(error.message.split("\n")[0]);
     });
     try {
