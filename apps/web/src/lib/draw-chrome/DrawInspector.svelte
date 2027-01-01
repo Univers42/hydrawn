@@ -1283,7 +1283,8 @@
     width: 216px;
     padding: 14px;
     border-radius: 12px;
-    max-height: calc(100% - 120px - var(--chrome-bottom, 0px));
+    /* Down to the zoom bar, which stands on the board's lower edge: 54px to its top. */
+    max-height: calc(100% - 54px - var(--chrome-panel-top, 66px) - var(--chrome-bottom, 0px));
     overflow-y: auto;
     z-index: 15;
     box-shadow: var(--shadow-md);
@@ -1295,6 +1296,7 @@
     top: 64px;
     left: auto;
     right: 12px;
+    max-height: calc(100% - 120px - var(--chrome-bottom, 0px));
   }
 
   /* What is brought into sight stops under the row that stays. */
