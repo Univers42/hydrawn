@@ -4097,7 +4097,8 @@
       giveKeysBack(rootOf(chromeRoot));
     }
     if (dragging) backAfterPress = true;
-    else leaveWritingView();
+    // In a task of its own: with Tab, this field has lost the keys before the next has them.
+    else setTimeout(leaveWritingView);
   }
 
   /** Where the words of a card go keeps clear of the chrome, as it is now. */

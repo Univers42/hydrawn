@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { camera, focusBoard, openBoard, waitForCameraLanded } from "./board.ts";
 import {
+  about,
   back,
   frame,
   noteOf,
@@ -94,6 +95,26 @@ test.describe("on a desktop", () => {
     expect(after.y).toBeCloseTo(before.y, 1);
     expect(await noteOf(page, "one")).toBe(TYPED);
     await expect(page.locator('[data-back="one"]')).toBeVisible();
+  });
+
+  test("Tab to what it shows is still writing: the view stays close, and goes back after", async ({
+    page,
+  }) => {
+    await turned(page, 80, 120, 460);
+    const before = await camera(page);
+    await writes(page);
+    const close = await camera(page);
+    await page.keyboard.press("Tab");
+    await expect(about(page, "Intro")).toBeFocused();
+    // Nothing typed yet: a letter brings the view close by itself.
+    await page.waitForTimeout(700);
+    expect(await camera(page)).toEqual(close);
+    await page.keyboard.press("Shift+Tab");
+    await expect(words(page, "Intro")).toBeFocused();
+    await page.waitForTimeout(700);
+    expect(await camera(page)).toEqual(close);
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(before.scale, 4);
   });
 
   test("a click on the board is done too; a drag there keeps the view", async ({ page }) => {
