@@ -31,6 +31,10 @@ import { placeNew, type Stacked } from "./placeNew.ts";
  *   (`reconcileElements`, then `applyOrder`), but for a shape the copy lacks: that goes where
  *   this page has it (`placeNew.ts`). It writes the copy back on the rev it read; when another
  *   save landed first, it reads again and merges again, at most ATTEMPTS times.
+ * - A read names the rev this page has (`if-none-match`), and a copy that has not moved is
+ *   answered with no body: nothing is fetched, opened or parsed for a "the copy has it" this
+ *   page already knew. A save of a copy larger than one part asks the same before it seals
+ *   and sends megabytes the store would refuse; a smaller one is its own question.
  * - The drawing's first copy is written without a read: there is none to read, and the store
  *   refuses to create one over another. Refused, it is read and merged as any save is.
  * - While the page is leaving, a copy that fits a `keepalive` request as it is goes at once:
@@ -88,6 +92,8 @@ interface Stored<T> {
   rev: number;
   elements: T[];
   refs: Refs;
+  /** Whether it took more than one part: worth a question before it is sealed again. */
+  large: boolean;
 }
 
 interface Pictured {
@@ -108,6 +114,9 @@ export interface StoredCopyOptions {
 
 /** Part 1 of an item moved while it was read: read it again from part 0. */
 const MOVED = Symbol("moved");
+
+/** The item is the one the reader said it has: no body was read. */
+const SAME = Symbol("same");
 
 const pictured = (element: object): Pictured => element as Pictured;
 
@@ -136,6 +145,8 @@ function revOf(etag: string | null): number {
   if (rev === undefined) throw badAnswer(`the ETag ${String(etag)}`);
   return Number(rev);
 }
+
+const isLarge = (sealed: Uint8Array): boolean => sealed.byteLength > PART_BYTES;
 
 function partsOf(header: string | null): number {
   const total = Number(header ?? "1");
@@ -372,7 +383,14 @@ export class StoredCopy<T extends StampedElement> {
     // which the store answers as a 404 until a write sweeps it.
     let named = 0;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const read = first && attempt === 0 ? null : (this.current ?? (await this.readScene()));
+      const known = this.current;
+      let read = known;
+      if (first && attempt === 0) read = null;
+      // Nothing there any more, by what the store says: what this page knows of the copy is
+      // all there is of it, so it is still what the patch is merged into.
+      else if (known === null || (known.large && !this.leaving)) {
+        read = (await this.readScene()) ?? known;
+      }
       const base = read ?? { rev: named, elements: [], refs: noRefs() };
       const merged = reconcileElements(base.elements, incoming).elements;
       const elements =
@@ -380,9 +398,10 @@ export class StoredCopy<T extends StampedElement> {
           ? placeNew(base.elements, merged, stack())
           : applyOrder(merged, patch.order);
       const refs = refsFor(elements, sent, this.placed, base.refs);
-      const written = await this.writeScene(await this.seal(elements, refs), base.rev);
+      const sealed = await this.seal(elements, refs);
+      const written = await this.writeScene(sealed, base.rev);
       if (written.landed) {
-        this.current = { rev: written.rev, elements, refs };
+        this.current = { rev: written.rev, elements, refs, large: isLarge(sealed) };
         this.held.note(patch.elements);
         return;
       }
@@ -423,15 +442,24 @@ export class StoredCopy<T extends StampedElement> {
 
   /**
    * An item's bytes, every part: part 0 says how many there are. MOVED when a later part
-   * is not part 0's write — gone, or another ETag — and null when nothing is stored.
+   * is not part 0's write — gone, or another ETag — and null when nothing is stored. SAME
+   * when it is still `known`, the ETag of what the caller has.
    */
   private async readItem(
     path: string,
-  ): Promise<{ bytes: Uint8Array; etag: string | null } | null | typeof MOVED> {
-    const first = await this.send(path, { method: "GET" });
+    known?: string,
+  ): Promise<{ bytes: Uint8Array; etag: string | null } | null | typeof MOVED | typeof SAME> {
+    const ask = known === undefined ? {} : { headers: { "if-none-match": known } };
+    const first = await this.send(path, { method: "GET", ...ask });
     if (first.status === 404) return null;
+    if (first.status === 304 && known !== undefined) return SAME;
     if (!first.ok) throw await failed(first);
     const etag = first.headers.get("etag");
+    if (known !== undefined && etag === known) {
+      // Answered whole all the same: a proxy took the question off, or the store is older.
+      await first.body?.cancel().catch(() => undefined);
+      return SAME;
+    }
     const total = partsOf(first.headers.get("x-parts"));
     const parts = [new Uint8Array(await first.arrayBuffer())];
     for (let n = 1; n < total; n++) {
@@ -445,15 +473,22 @@ export class StoredCopy<T extends StampedElement> {
 
   private async readScene(): Promise<Stored<T> | null> {
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const item = await this.readItem("");
+      const known = this.current;
+      const item = await this.readItem("", known ? `"${known.rev}"` : undefined);
       if (item === MOVED) continue;
-      if (item === null) return null;
+      if (item === SAME) return known;
+      if (item === null) {
+        // Unless a save made one meanwhile.
+        if (this.current === known) this.current = null;
+        return null;
+      }
       const rev = revOf(item.etag);
       const doc = await this.open(item.bytes);
       const found = {
         rev,
         elements: doc.elements,
         refs: { pictures: new Map(Object.entries(doc.pictures)), sounds: soundsOf(doc) },
+        large: isLarge(item.bytes),
       };
       // A read slower than a save that followed it must not take the copy back.
       if (this.current === null || rev >= this.current.rev) this.current = found;
@@ -563,7 +598,7 @@ export class StoredCopy<T extends StampedElement> {
     const known = this.stored.get(pid);
     if (known !== undefined) return known;
     const item = await this.readItem(`/pictures/${pid}`);
-    if (item === null || item === MOVED) return undefined;
+    if (item === null || item === MOVED || item === SAME) return undefined;
     const opened = await openBytes(await this.key(), item.bytes);
     const dataUrl = opened === null ? null : pictureUrl(opened);
     if (dataUrl === null) throw unreadable();

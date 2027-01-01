@@ -369,6 +369,131 @@ describe("StoredCopy", () => {
     expect(read?.rev).toBe(2);
   });
 
+  /** What the store answered each scene read with, and how many bytes of it. */
+  function answers(net: ReturnType<typeof network>) {
+    const reads: { path: string; status: number; bytes: number }[] = [];
+    return {
+      reads,
+      fetch: async (input: string, init: RequestInit = {}): Promise<Response> => {
+        const answer = await net.fetch(input, init);
+        if ((init.method ?? "GET") === "GET") {
+          const { byteLength: bytes } = await answer.clone().arrayBuffer();
+          reads.push({
+            path: new URL(input, "https://x.test").pathname,
+            status: answer.status,
+            bytes,
+          });
+        }
+        return answer;
+      },
+    };
+  }
+
+  const bigText = () => randomBytes(1.5 * PART_BYTES).toString("base64");
+
+  it("reads no body of a copy that has not moved, and still answers all of it", async () => {
+    const net = network();
+    const raw = secret();
+    const big = shape("big", 1, { text: bigText() });
+    await copyOf(net, raw).save({ elements: [big, shape("a")] });
+    const { reads, fetch } = answers(net);
+    const reader = new StoredCopy<Shape>({ slug: SLUG, secret: raw, fetch });
+    const first = await reader.read();
+    reads.length = 0;
+
+    const second = await reader.read();
+
+    expect(second).toEqual(first);
+    expect(reads.reduce((sum, { bytes }) => sum + bytes, 0)).toBe(0);
+    expect(reads.map(({ status }) => status)).toEqual([304]);
+
+    // And the one after somebody else's save is read whole.
+    await copyOf(net, raw).save({ elements: [shape("b")] });
+    expect(ids((await reader.read())!.elements)).toEqual(["a", "b", "big"]);
+  });
+
+  it("takes no body from a store that does not know the question, when its revision is the same", async () => {
+    // A site's functions one deploy behind, or a proxy that drops the header: a 200 with
+    // the revision this page has. Its body is not read, nor its other parts asked for.
+    const net = network();
+    const raw = secret();
+    await copyOf(net, raw).save({ elements: [shape("big", 1, { text: bigText() })] });
+    let cancelled = 0;
+    const reader = new StoredCopy<Shape>({
+      slug: SLUG,
+      secret: raw,
+      fetch: async (input, init = {}) => {
+        const headers = new Headers(init.headers);
+        headers.delete("if-none-match");
+        const answer = await net.fetch(input, { ...init, headers });
+        const cancel = answer.body?.cancel.bind(answer.body);
+        if (answer.body && cancel) {
+          answer.body.cancel = async (why) => {
+            cancelled += 1;
+            await cancel(why);
+          };
+        }
+        return answer;
+      },
+    });
+    const first = await reader.read();
+    net.sent.length = 0;
+
+    expect(await reader.read()).toEqual(first);
+    expect(net.sent.map(({ path }) => path)).toEqual([`/store/v1/drawings/${SLUG}`]);
+    expect(cancelled).toBe(1);
+  });
+
+  it("seals a large copy once when somebody else's save landed first", async () => {
+    const net = network();
+    const raw = secret();
+    const ana = copyOf(net, raw);
+    await ana.save({ elements: [shape("big", 1, { text: bigText() })] });
+    await copyOf(net, raw).save({ elements: [shape("ben")] });
+    net.sent.length = 0;
+
+    await ana.save({ elements: [shape("ana")] });
+
+    const writes = net.sent.filter(({ method }) => method !== "GET");
+    expect(writes.filter(({ method }) => method === "PUT")).toHaveLength(2);
+    const asked = net.sent.findIndex(({ method }) => method === "GET");
+    const staged = net.sent.findIndex(({ method }) => method === "PUT");
+    expect(asked, "it asked before it staged").toBeLessThan(staged);
+    expect(ids((await ana.read())!.elements)).toEqual(["ana", "ben", "big"]);
+    expect(ids((await copyOf(net, raw).read())!.elements)).toEqual(["ana", "ben", "big"]);
+  });
+
+  it("asks nothing before a small copy's save, nor while the page is leaving", async () => {
+    const net = network();
+    const small = copyOf(net, secret());
+    await small.save({ elements: [shape("a")] });
+    net.sent.length = 0;
+    await small.save({ elements: [shape("b")] });
+    expect(net.sent.map(({ method }) => method)).toEqual(["PUT"]);
+
+    const other = network();
+    const big = copyOf(other, secret());
+    await big.save({ elements: [shape("big", 1, { text: bigText() })] });
+    other.sent.length = 0;
+    big.leaving = true;
+    await big.save({ elements: [shape("c")] });
+    expect(other.sent.filter(({ method }) => method === "GET")).toEqual([]);
+  });
+
+  it("writes a large copy back whole when the store let it go a year unwritten", async () => {
+    // The question before the save is answered 404. What this page knows of the copy is
+    // then all there is of it, and a save of the patch alone would be the whole drawing.
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    await copy.save({ elements: [shape("big", 1, { text: bigText() })] });
+    net.later(EXPIRY_MS + 1);
+
+    await copy.save({ elements: [shape("new")] });
+
+    expect(ids((await copyOf(net, raw).read())!.elements)).toEqual(["big", "new"]);
+  });
+
   it("reads again on a conflict at most five times, then gives up for a later retry", async () => {
     const net = network();
     const copy = copyOf(net, secret());

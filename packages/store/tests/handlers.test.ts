@@ -174,6 +174,28 @@ const stores: [string, () => Opened][] = [
 ];
 
 describe.each(stores)("the store, over %s", (_name, open) => {
+  it("answers a scene read that names the current rev with 304 and no body", async () => {
+    const { db } = open();
+    await putScene(db, "drawing1", bytes(100));
+    const ask = (ifNoneMatch: string, now = T0, path = "drawing1"): Promise<Response> =>
+      handle(new Request(at(path), { headers: { "if-none-match": ifNoneMatch } }), db, now);
+
+    const same = await ask('"1"');
+    expect(same.status).toBe(304);
+    expect(same.headers.get("etag")).toBe('"1"');
+    expect((await read(same)).byteLength).toBe(0);
+
+    await putScene(db, "drawing1", bytes(200), { rev: 1 });
+    const moved = await ask('"1"');
+    expect(moved.status).toBe(200);
+    expect(moved.headers.get("etag")).toBe('"2"');
+    expect((await read(moved)).byteLength).toBe(200);
+
+    // Gone is gone, whatever the reader has.
+    expect((await ask('"2"', T0 + EXPIRY_MS + 1)).status).toBe(404);
+    expect((await ask('"2"', T0, "drawing2")).status).toBe(404);
+  });
+
   it("answers a stale if-match with 409, carrying the current rev", async () => {
     const { db } = open();
     expect((await putScene(db, "drawing1", bytes(100))).status).toBe(204);
