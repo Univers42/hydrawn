@@ -29,7 +29,7 @@ const willNotOpen = (error: Reason): IDBFactory =>
 const willNotCommit = (error: Reason): IDBFactory =>
   ({
     open() {
-      const rows = { put: () => ({}), delete: () => ({}) };
+      const rows = { put: () => ({}), delete: () => ({}), get: () => ({}) };
       const transaction = () => {
         const tx = { error, onabort: () => {}, objectStore: () => rows };
         queueMicrotask(() => tx.onabort());
