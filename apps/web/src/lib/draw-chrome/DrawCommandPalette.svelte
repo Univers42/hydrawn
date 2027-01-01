@@ -171,7 +171,7 @@
   on a press outside (`CommandPalette.tsx@1118751f:882-884`, `Modal.tsx@1118751f:58-61`).
   On the ground alone: a press that began on the card and ended beside it is not one.
 -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (its key is Escape) -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus (its key is Escape, and the keys are in its field) -->
 <div
   bind:this={root}
   class="modal-backdrop"
