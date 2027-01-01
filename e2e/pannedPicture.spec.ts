@@ -175,7 +175,13 @@ for (const dpr of [1, 2]) {
         ["with everything in sight", ALL],
         ["nearer, over a grid", NEARER],
       ] as const) {
-        test(`a long ${way} pan ${view} paints the board whole ${asItStarts} times and once at rest, and ends exact`, async ({
+        // With everything in sight the picture the pan began with holds the whole board, and
+        // a board of 3,000 keeps it however far it is moved (`Reach::HEAVY`): it is never
+        // carried, and where the pan ends, which is where it began, it is the exact one.
+        // Above one device pixel a pixel the board at rest is another size, and is painted.
+        const kept = scale === ALL;
+        const atRest = kept && dpr === 1 ? 0 : 1;
+        test(`a long ${way} pan ${view} paints the board whole ${asItStarts} times and ${atRest} at rest, and ends exact`, async ({
           page,
         }) => {
           const board = await open(page);
@@ -193,9 +199,9 @@ for (const dpr of [1, 2]) {
           const late = moved.late * dpr;
           expect(moved.first, "as it starts").toBe(asItStarts);
           expect(moved.whole, "on the way").toBeLessThanOrEqual(asItStarts + late);
-          expect(rest.wholeRepaints - moved.whole, "the picture at rest").toBe(1);
+          expect(rest.wholeRepaints - moved.whole, "the picture at rest").toBe(atRest);
           expect(moved.scrolls, "frames that moved the picture").toBeGreaterThan(100);
-          expect(moved.keptLayers, "canvases while it moves").toBe(2);
+          expect(moved.keptLayers, "canvases while it moves").toBe(kept ? 1 : 2);
           expect(rest.keptLayers, "canvases at rest").toBe(1);
           await isExact(board);
         });
