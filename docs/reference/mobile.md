@@ -122,6 +122,12 @@ holds undo and redo alone ("Undo and redo"). With a drawing tool in hand and not
 colour rows act on the _next_ shape — the engine's own next style, the way Excalidraw's
 canvas properties work — so a thumb can pick a look before it draws one.
 
+A selection of several kinds asks for more buttons than a narrow phone has room for: the
+strip is then rolled sideways, and no button of it is squeezed to fit (squeezed, undo and
+redo were half a thumb wide). The two colours are drops smaller than a finger; what
+answers for each is as tall as the buttons beside it and reaches halfway to the other
+drop. Both are held by `e2e/mobile.spec.ts`.
+
 ### Undo and redo
 
 **DESIGN, ours** (2026-12-30) — undo and redo are **always one tap away**, whatever is in
@@ -420,6 +426,16 @@ than twice a phone's height, and the Mermaid dialog's two panels are 360px each.
 canvas menu, the main menu and the command palette were already clamped to the screen;
 the dialogs were not, and a dialog that grows past the screen is a dialog whose close
 button is a scroll away.
+
+The command palette has no button that closes it, and a phone has no Escape: a press
+beside its card closes it, as the oracle's does (`CommandPalette.tsx@1118751f:882-884`,
+`Modal.tsx@1118751f:58-61`; `e2e/palettePointer.spec.ts`). What a finger has to reach in
+each window — its button on the screen as it opens, its controls a finger tall — is
+`e2e/dialogsPhone.spec.ts`.
+
+A heading of the board panel that folds its section is a line 24px tall; under a finger
+what answers for it reaches 8px over and under it, into room that is nothing's
+(`PanelSection.svelte`, `e2e/mobile.spec.ts`).
 
 ## The touch
 

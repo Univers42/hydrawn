@@ -412,6 +412,117 @@ test.describe("phone portrait 390×844", () => {
     expect(stroke, "the shape's stroke is the colour that was picked").toBe("#e03131");
   });
 
+  test("a strip with more than it has room for is rolled, and none of its buttons is squeezed", async ({
+    page,
+  }) => {
+    // A box, an arrow and a line of words, all selected: the strip has the rows of each.
+    const arrow = {
+      ...rectangleElement("arrow", 60, 420),
+      type: "arrow",
+      width: 200,
+      height: 0,
+      points: [
+        [0, 0],
+        [200, 0],
+      ],
+    } as unknown as SceneElement;
+    const words = {
+      ...rectangleElement("words", 90, 500),
+      type: "text",
+      width: 120,
+      height: 25,
+      text: "A line",
+      originalText: "A line",
+      fontSize: 20,
+      fontFamily: 5,
+      textAlign: "left",
+      verticalAlign: "top",
+    } as unknown as SceneElement;
+    await openBoard(page, "e2e", { scene: [rectangleElement("box", 80, 260), arrow, words] });
+    await page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      engine.select(
+        (JSON.parse(engine.exportJson()).elements as { id: string }[]).map(({ id }) => id),
+      );
+    });
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    await expect(strip).toBeVisible();
+
+    const read = await strip.evaluate((row) => ({
+      holds: row.scrollWidth,
+      shows: row.clientWidth,
+      buttons: [...row.querySelectorAll<HTMLElement>(":scope > button, :scope > .slot button")]
+        .filter((button) => !button.closest(".swatches"))
+        .map((button) => ({
+          name: button.getAttribute("aria-label") ?? button.title,
+          wide: button.getBoundingClientRect().width,
+          high: button.getBoundingClientRect().height,
+        })),
+    }));
+    expect(read.buttons.length, "the buttons of the strip").toBeGreaterThan(6);
+    for (const { name, wide, high } of read.buttons) {
+      expect(wide, `${name} is as wide as a slot of the plan`).toBeGreaterThanOrEqual(32);
+      expect(high, `${name} is a finger tall`).toBeGreaterThanOrEqual(40);
+    }
+    // Squeezed, they all fitted, and the last two were too narrow for a thumb: what does
+    // not fit is rolled to (`.mobile-strip-row` › `overflow-x`).
+    expect(read.holds, "this selection asks for more than the strip shows").toBeGreaterThan(
+      read.shows,
+    );
+  });
+
+  test("a colour of the strip answers a finger beside its drop", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: [rectangleElement("box", 80, 260)] });
+    await page.evaluate(() => window.__drawEngine!.select(["box"]));
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    for (const name of ["Stroke", "Background"]) {
+      const drop = strip.getByRole("button", { name });
+      const box = await drop.boundingBox();
+      if (!box) throw new Error(`no ${name} in the strip`);
+      // The drop is smaller than a finger; what answers for it is not: a finger tall, and
+      // wide up to halfway to the drop beside it.
+      const reached = await drop.evaluate(
+        (button, { x, y }) => {
+          const at = (dx: number, dy: number) => {
+            const hit = document.elementFromPoint(x + dx, y + dy);
+            return hit !== null && button.contains(hit);
+          };
+          return { over: at(0, -18), under: at(0, 18), before: at(-12, 0), after: at(12, 0) };
+        },
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      );
+      expect(reached, `${name}: a finger 18px over or under, 12px beside`).toEqual({
+        over: true,
+        under: true,
+        before: true,
+        after: true,
+      });
+    }
+  });
+
+  test("a fold of the board panel answers a finger over and under its words", async ({ page }) => {
+    await openBoard(page);
+    await page.locator(".draw-header").getByRole("button", { name: "Board panel" }).click();
+    const folds = page.locator("#panel-board h3 > button");
+    await expect(folds.first()).toBeVisible();
+    const reached = await folds.evaluateAll((all) =>
+      all.map((fold) => {
+        fold.scrollIntoView({ block: "center" });
+        const box = fold.getBoundingClientRect();
+        const at = (dy: number) => {
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + dy);
+          return hit !== null && fold.contains(hit);
+        };
+        // A finger's height about the words: 40px, of which the line itself is 24.
+        return { name: fold.textContent?.trim(), over: at(-18), under: at(18) };
+      }),
+    );
+    expect(reached.length, "the folds of the panel").toBeGreaterThan(3);
+    for (const fold of reached) {
+      expect(fold, `the fold "${fold.name}"`).toMatchObject({ over: true, under: true });
+    }
+  });
+
   /** What the button of a colour says it is: `Background: #ffc9c9`. */
   const colourOf = (page: Page, name: string) =>
     page

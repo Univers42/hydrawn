@@ -165,12 +165,22 @@
   }
 </script>
 
+<!--
+  A press beside the card closes the palette, as Escape does: a phone has no Escape, and the
+  palette had no other way out than running a command. The oracle's is a dialog that closes
+  on a press outside (`CommandPalette.tsx@1118751f:882-884`, `Modal.tsx@1118751f:58-61`).
+  On the ground alone: a press that began on the card and ended beside it is not one.
+-->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (its key is Escape) -->
 <div
   bind:this={root}
   class="modal-backdrop"
   role="dialog"
   aria-modal="true"
   aria-label="Command palette"
+  onclick={(event) => {
+    if (event.target === event.currentTarget) onClose();
+  }}
 >
   <div class="palette-card">
     <svg class="palette-glass" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
