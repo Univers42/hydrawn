@@ -15,6 +15,8 @@ const [PICK, BUS, LETTER, SIGNED, COUNT, RIDE, WELCOME] = [
 // Where the lanes begin, where each stretch of time begins, and where it all ends.
 const [TOP, SIX, TWO, DAY, END] = [80, 255, 545, 1025, 1450] as const;
 const RIGHT = LEFT + 4 * LANE;
+/** The line of the weeks: far enough from the lanes for a longer word beside it. */
+const WEEKS = -30;
 
 const about = (x: number, y: number, w: number, h: number) => ({
   x: x - w / 2,
@@ -24,7 +26,7 @@ const about = (x: number, y: number, w: number, h: number) => ({
 });
 
 export default board("flow-lanes", (b) => {
-  b.text({ x: 0, y: 0, text: "A class goes to the museum", size: 36 });
+  b.text({ x: WEEKS - 10, y: 0, text: "A class goes to the museum", size: 36 });
   key(b);
   lanes(b);
   time(b);
@@ -79,14 +81,14 @@ export default board("flow-lanes", (b) => {
 /** What the colours say, at the end of the title's line. */
 function key(b: Kit): void {
   const said = [
-    [1040, "yellow", "a question"],
-    [1215, "blue", "something to do"],
-    [1440, "green", "the end of it"],
+    [1040, 117, "yellow", "a question"],
+    [1215, 167, "blue", "something to do"],
+    [1440, 167, "green", "the end of it"],
   ] as const;
   b.group(() => {
-    for (const [x, fill, text] of said) {
+    for (const [x, w, fill, text] of said) {
       b.box({ x, y: 12, w: 36, h: 26, fill });
-      b.text({ x: x + 48, y: 12, text });
+      b.text({ x: x + 48, y: 12, w, text });
     }
   });
 }
@@ -100,25 +102,27 @@ function lanes(b: Kit): void {
   });
   b.line([[LEFT, SIX], [RIGHT, SIX]], { line: "gray-4" }); // prettier-ignore
   for (const y of [TWO, DAY]) {
-    b.line([[0, y], [RIGHT, y]], { line: "gray-3", dash: "dashed" }); // prettier-ignore
+    b.line([[WEEKS, y], [RIGHT, y]], { line: "gray-3", dash: "dashed" }); // prettier-ignore
   }
 
   const y = TOP + 18;
-  const person = (x: number, name?: string) =>
-    b.person({ x, y, h: 108, fill: "white", ...(name === undefined ? {} : { name }) });
+  const person = (x: number) => b.person({ x, y, h: 108, fill: "white" });
+  // Beside the drawings and in no group with them, so that each opens at the first double press.
+  WHO.forEach((text, at) => {
+    const w = 320;
+    b.text({ x: LEFT + (at + 0.5) * LANE - w / 2, y: y + 116, w, text, align: "center" });
+  });
   b.group(() => {
-    person(TEACHER, WHO[0]);
+    person(TEACHER);
     // A book, held out.
     b.box({ x: TEACHER + 26, y: y + 34, w: 24, h: 32, fill: "red", edges: "sharp" });
   });
   b.group(() => {
     person(PARENTS - 32);
     person(PARENTS + 32);
-    const w = 120;
-    b.text({ x: PARENTS - w / 2, y: y + 116, w, text: WHO[1], align: "center" });
   });
   b.group(() => {
-    person(OFFICE, WHO[2]);
+    person(OFFICE);
     // A sheet with two lines on it.
     b.box({ x: OFFICE + 26, y: y + 30, w: 28, h: 36, fill: "white", edges: "sharp" });
     for (const line of [y + 42, y + 53]) {
@@ -126,7 +130,7 @@ function lanes(b: Kit): void {
     }
   });
   b.group(() => {
-    person(MUSEUM, WHO[3]);
+    person(MUSEUM);
     // The flag a guide is followed by.
     b.line([[MUSEUM + 24, y + 62], [MUSEUM + 24, y + 2]]); // prettier-ignore
     b.closed([[MUSEUM + 24, y + 2], [MUSEUM + 54, y + 13], [MUSEUM + 24, y + 24]], { fill: "red" }); // prettier-ignore
@@ -135,15 +139,15 @@ function lanes(b: Kit): void {
 
 /** The weeks, down the left side. */
 function time(b: Kit): void {
-  b.arrow([12, SIX], [12, END], { loose: true });
+  b.arrow([WEEKS, SIX], [WEEKS, END], { loose: true });
   const when = [
     [SIX, "6 weeks\nbefore"],
     [TWO, "2 weeks\nbefore"],
     [DAY, "The day"],
   ] as const;
   for (const [y, text] of when) {
-    b.ellipse({ ...about(12, y, 20, 20), fill: "white" });
-    b.text({ x: 40, y: y + 16, text, size: 28 });
+    b.ellipse({ ...about(WEEKS, y, 20, 20), fill: "white" });
+    b.text({ x: WEEKS + 28, y: y + 16, w: 170, text, size: 28 });
   }
 }
 

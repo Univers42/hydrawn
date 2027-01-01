@@ -24,7 +24,7 @@ function pythagoras(b: Kit): void {
   const [cx, cy] = [306, 530];
   const at = (across: number, down: number): Pt => [cx + across * unit, cy + down * unit];
 
-  b.text({ x: 40, y: 28, text: "Three squares on one triangle", size: 36 });
+  b.text({ x: 40, y: 28, w: 780, text: "Three squares on one triangle", size: 36 });
 
   /** A piece cut into small squares: `to` turns a count along and a count down into a place. */
   const cut = (to: (along: number, down: number) => Pt, side: number, fills: () => void) =>
@@ -80,7 +80,7 @@ function thrown(b: Kit): void {
   const at = (along: number, up: number): Pt => [x0 + along * metre, y0 - up * metre];
   const height = (along: number) => 4 - (along - 2) ** 2;
 
-  b.text({ x: BALL.x + 40, y: 28, text: "How high does the ball go?", size: 36 });
+  b.text({ x: BALL.x + 40, y: 28, w: 900, text: "How high does the ball go?", size: 36 });
 
   b.group(() => {
     const ruled = { line: "blue-2", width: "S", hand: "fine" } as const;
@@ -99,7 +99,7 @@ function thrown(b: Kit): void {
   b.text({ x: right - 300, y: y0 + 40, w: 300, text: "How far, in metres", size: 16, align: "right" }); // prettier-ignore
 
   b.line([at(2, 4), at(2, 0)], { dash: "dashed" });
-  b.text({ x: x0 + 2 * metre + 14, y: y0 - 2.2 * metre, text: "4 metres", size: 20 });
+  b.text({ x: x0 + 2 * metre + 14, y: y0 - 2.2 * metre, w: 110, text: "4 metres", size: 20 });
   const path = Array.from({ length: 17 }, (_, step) => at(step / 4, height(step / 4)));
   b.line(path, { line: "red", width: "L", hand: "fine", curved: true });
   child(b, x0, y0);
@@ -125,6 +125,7 @@ function thrown(b: Kit): void {
   b.text({
     x: left + 70,
     y: 822,
+    w: 810,
     text: "Where will it land if she throws harder?",
     size: 28,
     ink: "gray-5",

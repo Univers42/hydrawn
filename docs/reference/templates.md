@@ -56,6 +56,11 @@ and `boards.spec.ts` › `laidOut`:
   alone would see nothing;
 - no box grew to hold its words, no two texts lie on one another, every arrow holds at both
   ends unless its script says `loose`, and what is in a frame is inside it;
+- **its words can be written over.** Each free word that grows is written twice as long through the
+  engine, and each name that lines hold on to with 24 letters and then with 3. After it, no line
+  may go through a word, turn back on itself, or let go of what it holds; the word may not run
+  over another thing, over a line or out of its frame (`boardRules.ts` › `otherWords`,
+  `brokenBy`);
 - at most 250 elements and 200 kB. `storyboard-six` is at both edges (249, and 199 kB): a pen
   stroke leaves a place every six units, so what is large and flat is a closed line instead.
 
@@ -67,7 +72,13 @@ Each rule, and each value the panel is asked about, is shown a board that breaks
 same file. `index.test.ts` holds the index,
 the scripts, the scenes and the pictures to be one and the same set.
 
-**What it does not see**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
+**What writing over does not see**: a word with a width of its own (`w` and not `grows`), which
+goes on below and may reach what is under it; the words in a box, which the box grows for; a
+number with no letter in it (`3`, `0..*`), which is written over with another number. It writes
+one word at a time, and repeats the board's own words, so a name of 24 very wide letters may be
+longer than any it tried.
+
+**What nothing sees**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
 Somebody has to look at the picture. Nor does anything see that **a picture is still of its
 scene**: `index.test.ts` asks only that the files are there. Draw the scene and its pictures in
 one run, as below, and commit them together.
@@ -81,6 +92,35 @@ in a test. What is left of the guarantee is that every value is one the panel of
 the engine opens the file unchanged. The five stories stay, as tests of the interface.
 
 Every template has a script now, and no story writes one.
+
+## Words that can be written over
+
+Whoever opens a template writes over it, so a script says for each word what a longer one does:
+
+- **`w`**: it goes on below, in the same column. For anything with a neighbour at its side: the key
+  of a diagram, a cell of a table, a label beside a drawing. Leave a line's room under it.
+- **`grows`**: it stays on one line and grows away from the side it is set to. Give it an `align`
+  away from the line that comes in, and nothing to run into. A line that holds on to it is anchored
+  on its edge, so that the engine leaves the same six units at any width: the anchor is kept as a
+  share of the width, and one a little outside went further off as the word got longer.
+- **neither**: as wide as its words, to the right. For a title with nothing beside it.
+
+**The names of `mindmap-trip` hold 24 letters** on one line. What decides it is the one place each
+twig goes through between its two ends: the engine moves only the end that is held when a word
+grows, as the oracle does (`updateBoundElements`, `binding.ts@1118751f:1321-1428`: the end at
+`:1403`, and the places between only when both ends are on one thing, `:1415-1419`). A name that
+reaches past that place has twigs that curl back, so the place is past the longest name. That is
+why the twigs are long, and the board is wider than it is for the words it has. Past 24 they curl.
+
+**A word is in a group only with the drawing it is part of.** A double press on a thing in a group
+opens the group first, and the word only at the next one: that is the oracle
+(`App.tsx@1118751f:7178-7395`, the group at `:7313-7338`). So these stay, each because moving the
+one must move the other: the keys of the diagrams, the cards of `arch-services`, the classes of
+`uml-class`, the rider of `sequence-bicycle` and the
+heads beside it, the stations of `wireframe-tablet`'s line, its
+crossed-out time, the poster and the map of `wireframe-phone`, the flag of `gantt-fair`, the
+"one month" of `flow-found` with its clock, the table of `maths-triangle`, the coin's 10. The minutes, the times and the remarks of the two
+screens, and the four heads of `flow-lanes`, are in none, and open at the first double press.
 
 ## Adding one
 
@@ -175,6 +215,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
     it brings no notice. **None of the fourteen has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
     bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
+- A longer title goes on over what is under it: that of `lesson-water` over its cloud, of the third
+  slide of `deck-idea` over the cupboard's doors, of `maths-triangle`'s right half over the words at
+  the top of its chart. Each stays in its frame.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the
@@ -191,6 +234,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`:
   the set, the search, the two choices, the first look at a new drawing, when black ink is said.
 - `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
+- `e2e/templateWords.spec.ts`: words written over as a person does it: the mind map's names at 3, 12
+  and 24 letters and after a reload, what hangs on them at 40, the words of the bus stop's screen.
+- `e2e/emptyBoard.spec.ts`: nothing of an empty board is read through a menu or a panel over it.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the
   notice under the dark one.

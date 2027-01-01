@@ -61,17 +61,26 @@ export default board("retro-board", (b) => {
   }
 
   const tried = column(b, 2, "We will try", TRY, "blue", seedling);
-  b.inside(tried, () => who(b, tried.x + NOTE.gap, FIRST + 2 * (NOTE.h + NOTE.gap) + 8));
+  b.inside(tried, () => who(b, tried.x + NOTE.gap, FIRST + 2 * (NOTE.h + NOTE.gap)));
 });
 
-/** Who does what, and by when. */
+/** Who does what, and by when. A row has room for two lines: each of its words keeps its column. */
 function who(b: Kit, x: number, top: number): void {
-  const columns = [x, x + 90, x + 370] as const;
+  const columns = [
+    [x, 80],
+    [x + 90, 270],
+    [x + 370, 112],
+  ] as const;
+  const [head, each] = [34, 60];
   NEXT.forEach((row, at) => {
-    const y = top + at * 50;
-    row.forEach((text, cell) => b.text({ x: columns[cell]!, y, text, size: at === 0 ? 16 : 20 }));
+    const y = at === 0 ? top : top + head + (at - 1) * each;
+    row.forEach((text, cell) => {
+      const [left, w] = columns[cell]!;
+      b.text({ x: left, y, w, text, size: at === 0 ? 16 : 20 });
+    });
     if (at < NEXT.length - 1) {
-      b.line([[x, y + 36], [x + COLUMN.w - 2 * NOTE.gap, y + 36]], { line: "gray-3", width: "S" }); // prettier-ignore
+      const under = top + head + at * each - 8;
+      b.line([[x, under], [x + COLUMN.w - 2 * NOTE.gap, under]], { line: "gray-3", width: "S" }); // prettier-ignore
     }
   });
 }
