@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { engineSrc, label, sourcesIn } from "../../../test/sources.ts";
+import { engineSrc, label, sourcesIn, webSrc } from "../../../test/sources.ts";
 
 /**
  * Law 3, as a test: what a pasted plain text *becomes* is the engine's to decide
@@ -28,7 +28,8 @@ import { engineSrc, label, sourcesIn } from "../../../test/sources.ts";
  */
 const SOURCES = [
   ...sourcesIn(new URL(".", import.meta.url)),
-  ...sourcesIn(new URL("../library/", import.meta.url)),
+  ...sourcesIn(webSrc("lib/library/")),
+  ...sourcesIn(webSrc("lib/templates/")),
   ...sourcesIn(engineSrc("src/")),
 ];
 
@@ -65,6 +66,8 @@ describe("law 3: a pasted text is built by the engine", () => {
       "apps/web/src/lib/draw-chrome/DrawSurface.svelte",
       // The library puts its items on the board through the paste's own way in.
       "apps/web/src/lib/library/boardLibrary.ts",
+      // "Add to this drawing": a template, a scene the engine laid out before, by `insertJson`.
+      "apps/web/src/lib/templates/open.ts",
       "engine/src/engine.ts",
       "engine/src/host/keyboardInput.ts",
     ]);

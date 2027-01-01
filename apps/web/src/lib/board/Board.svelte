@@ -65,6 +65,7 @@
     galleryHref,
     projectHref,
     aiGuideHref,
+    templatePicturesHref,
     gate,
     library = null,
   }: {
@@ -94,7 +95,7 @@
     keptInk?: readonly string[];
     /** Nothing is written to the store: no save, no draft, no picture. */
     readOnly?: boolean;
-    /** Opens another board — a template picked here. Unset, a template is drawn into this one. */
+    /** Opens another board — a template picked here. Unset, a template is added to this one. */
     openBoard?: ((slug: string) => Promise<void>) | undefined;
     /** Where the main menu's "My drawings" goes; unset hides it. */
     galleryHref?: string | undefined;
@@ -102,6 +103,8 @@
     projectHref?: string | undefined;
     /** Where the AI guide is served, for the prompt the AI dialog hands out; unset names none. */
     aiGuideHref?: string | undefined;
+    /** The folder the templates' pictures are served from; unset shows them without. */
+    templatePicturesHref?: string | undefined;
     /**
      * Whether this tab is older than the app the site serves now; unset, nobody asks — a
      * board mounted in a host's page has no site of its own to be behind.
@@ -127,6 +130,9 @@
     },
     get aiGuideHref() {
       return aiGuideHref;
+    },
+    get templatePicturesHref() {
+      return templatePicturesHref;
     },
     get reload() {
       return gate && reloadKept;

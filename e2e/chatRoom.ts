@@ -146,13 +146,26 @@ export async function everythingStored(page: Page): Promise<string> {
     ];
     for (const { name } of await indexedDB.databases()) {
       if (!name) continue;
-      out.push(`database ${name}`);
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      // Opening a database that is not there makes it. One deleted since it was listed (the
+      // app deletes what an earlier version kept) must not come back by being looked at, and
+      // then be found: its making is given up, and nothing is said of it.
+      const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
         const request = indexedDB.open(name);
+        let made = false;
+        request.onupgradeneeded = (event) => {
+          if (event.oldVersion !== 0) return;
+          made = true;
+          request.transaction?.abort();
+        };
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () =>
-          reject(new Error(`${name} would not open: ${request.error?.message}`));
+        request.onerror = (event) => {
+          if (!made) return reject(new Error(`${name} would not open: ${request.error?.message}`));
+          event.preventDefault();
+          resolve(null);
+        };
       });
+      if (db === null) continue;
+      out.push(`database ${name}`);
       for (const store of Array.from(db.objectStoreNames)) {
         const rows = await new Promise<unknown[]>((resolve, reject) => {
           const request = db.transaction(store).objectStore(store).getAll();

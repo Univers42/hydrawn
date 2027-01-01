@@ -68,7 +68,20 @@ const aiHost = await chunkWith((code) => /export\{[^}]*\bas startAiHost\b/.test(
 const mermaid = await chunkWith((code) => /Syntax error in text/.test(code));
 const engine = [...files.keys()].find((path) => /\/draw_engine_bg\.[^/]+\.wasm$/.test(path));
 if (!engine) throw new Error(`${root} holds no engine`);
-const story = await chunkWith((code) => code.startsWith('const e="osidraw"'));
+/**
+ * The chunk the build made of one scene file. Every scene kept in the app starts the same way
+ * (the story's, and each template's: nine more chunks like it stopped the release of
+ * 2027-01-01), so one is known by what is in it: the id of every element of its source.
+ */
+async function sceneChunk(source) {
+  const file = fileURLToPath(new URL(source, import.meta.url));
+  const { elements } = JSON.parse(await readFile(file, "utf8"));
+  const ids = elements.map(({ id }) => JSON.stringify(id));
+  return chunkWith(
+    (code) => code.startsWith('const e="osidraw"') && ids.every((id) => code.includes(id)),
+  );
+}
+const story = await sceneChunk("../apps/web/src/lib/stories/worldTour.osidraw.json");
 
 /** Which files are answered with the page now, or not at all, and every GET of a check. */
 let missed = (_path) => false;

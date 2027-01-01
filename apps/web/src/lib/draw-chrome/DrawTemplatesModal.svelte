@@ -1,115 +1,104 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { ApiClientError } from "../api/client.ts";
+  import type { OsidrawFile } from "@drawnosaurus/contract";
   import { getBoardHost } from "../board/host.ts";
-  import { TEMPLATES } from "../templates/index.ts";
-  import { takeFocus } from "./focusHandback.ts";
+  import type { Look } from "../templates/find.ts";
+  import { TEMPLATES, type Template } from "../templates/index.ts";
+  import { openAsNew } from "../templates/open.ts";
+  import { openWhole } from "../templates/whole.ts";
+  import { tabStaysIn, takeFocus } from "./focusHandback.ts";
+  import TemplateGallery from "./TemplateGallery.svelte";
+  import { TEMPLATE_WORDS as words } from "./templateWords.ts";
 
   /**
-   * Lists the five starter boards (`$lib/templates`) and puts the one picked wherever
-   * this viewer is allowed to put it.
-   *
-   * The gateway, not a role flag threaded down from the page, decides that: a host can
-   * create and delete boards, a network or internet guest cannot
-   * (`docker/gateway/Caddyfile`, `apps/api/src/share.ts::roleOf`). Rather than duplicate
-   * that rule here, this just tries the host's path — create a board, then fill it — and
-   * only on the 403 that answers a guest falls back to the other one, inserting into the
-   * board already open. Either way the template's ids are never reused verbatim into a
-   * *running* scene: a fresh board gets the file as it is (nothing there to collide
-   * with); an insert goes through `engine.pasteJson`, which mints its own. A host that
-   * cannot open another board (`mountBoard`) always inserts.
+   * The window round the templates' gallery, and what its two choices do here: a new drawing,
+   * which is then gone to, or into the one that is open. Somebody who may not make a drawing
+   * (a guest of the Docker build) has it added instead, and is told. A page that has no other
+   * drawing to open (`mountBoard`) offers only the second.
    */
   let {
     onInsert,
     onClose,
   }: {
-    onInsert: (json: string) => void;
+    /** Puts a template's scene into the open drawing; false when it did not go in. */
+    onInsert: (file: OsidrawFile, template: Template) => boolean;
     onClose: () => void;
   } = $props();
 
-  const { store: boards, openBoard } = getBoardHost();
+  const host = getBoardHost();
 
-  let busyId = $state<string | null>(null);
-  let error = $state<string | null>(null);
-
+  let looking = $state<Look | null>(null);
   let card: HTMLDivElement | undefined;
 
   /**
    * An open dialog takes the focus and hands it back on close — `takeFocus`, and why it
-   * is two things and not one, in `focusHandback.ts`. Opened from the main menu, so the
-   * hand-back lands on that menu and not on the board: both are still there, and the menu
-   * is the one on top.
+   * is two things and not one, in `focusHandback.ts`. The card and not the search box: on a
+   * phone that would bring up the keyboard, over the templates.
    */
   onMount(() => takeFocus(card));
 
-  async function use(template: (typeof TEMPLATES)[number]): Promise<void> {
-    if (busyId) return;
-    busyId = template.id;
-    error = null;
-    if (openBoard === undefined) {
-      onInsert(JSON.stringify(template.file));
-      onClose();
-      return;
+  /** Escape: from a large template to the cards. False when there is nothing to go back from. */
+  export function back(): boolean {
+    if (looking === null) return false;
+    looking = null;
+    return true;
+  }
+
+  /** A press beside the card keeps the keys in it: with the focus on nothing, the next chord
+   *  is the board's, and opens the chat behind this window. */
+  function pressedBeside(event: MouseEvent): void {
+    if (event.target === event.currentTarget) event.preventDefault();
+  }
+
+  async function openNew(template: Template, stands: () => boolean): Promise<string | void> {
+    const { openBoard } = host;
+    if (!openBoard) return;
+    const made = await openAsNew(host.store, template);
+    // She has gone back or shut the window while it was being made: it is among her drawings,
+    // and she is not taken away from this one.
+    if (!stands()) return;
+    if (made === null) {
+      return onInsert(await template.load(), template) ? words.addedInstead : words.notAdded;
     }
-    try {
-      const summary = await boards.create(template.name);
-      await boards.replace(summary.slug, template.file, summary.rev);
-      onClose();
-      await openBoard(summary.slug);
-    } catch (cause) {
-      if (cause instanceof ApiClientError && cause.status === 403) {
-        onInsert(JSON.stringify(template.file));
-        onClose();
-        return;
-      }
-      error = cause instanceof Error ? cause.message : "Could not use that template.";
-      busyId = null;
-    }
+    onClose();
+    openWhole(made.slug, template);
+    await openBoard(made.slug);
+  }
+
+  async function add(template: Template): Promise<string | void> {
+    if (!onInsert(await template.load(), template)) return words.notAdded;
+    onClose();
   }
 </script>
 
-<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="templates-title">
-  <div class="modal-card" tabindex="-1" bind:this={card}>
+<!-- svelte-ignore a11y_interactive_supports_focus -->
+<div
+  class="modal-backdrop"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="templates-title"
+  onmousedown={pressedBeside}
+>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="modal-card"
+    class:large={looking}
+    tabindex="-1"
+    bind:this={card}
+    onkeydown={(event) => card && tabStaysIn(card, event)}
+  >
     <div class="modal-header">
-      <h3 id="templates-title">Templates</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <h3 id="templates-title">{words.title}</h3>
+      <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>✕</button>
     </div>
-
-    <p class="hint">
-      Starts a new board if you can create one here, or drops it into this board otherwise.
-    </p>
-
-    <ul class="template-list">
-      {#each TEMPLATES as template (template.id)}
-        <li>
-          <button
-            type="button"
-            class="template-row"
-            disabled={busyId !== null}
-            onclick={() => use(template)}
-          >
-            <span class="template-preview">
-              <img src={`/templates/${template.id}.png`} alt="" loading="lazy" />
-            </span>
-            <span class="template-text">
-              <span class="template-name">{template.name}</span>
-              <span class="template-description">{template.description}</span>
-            </span>
-            {#if busyId === template.id}
-              <span class="template-status">Adding…</span>
-            {/if}
-          </button>
-        </li>
-      {/each}
-    </ul>
-
-    {#if error}
-      <p class="error-msg" role="alert">{error}</p>
-    {/if}
-
-    <div class="actions">
-      <button type="button" class="btn-cancel" onclick={onClose}>Cancel</button>
-    </div>
+    <TemplateGallery
+      templates={TEMPLATES}
+      pictures={host.templatePicturesHref}
+      reload={host.reload}
+      bind:looking
+      onOpenNew={host.openBoard && openNew}
+      onAdd={add}
+    />
   </div>
 </div>
 
@@ -125,14 +114,22 @@
   }
 
   .modal-card {
+    display: flex;
+    flex-direction: column;
+    width: min(1040px, 94vw);
+    max-height: 90dvh;
+    padding: 20px 24px 24px;
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 14px;
-    padding: 24px;
-    width: 480px;
-    max-width: 92vw;
     box-shadow: var(--shadow-lg);
+  }
+
+  .modal-card.large {
+    width: min(1240px, 96vw);
+    height: 94dvh;
+    max-height: none;
   }
 
   /* The card is focused only so the dialog keeps the keys; a ring round the whole card
@@ -142,10 +139,11 @@
   }
 
   .modal-header {
+    flex: none;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 4px;
+    margin-bottom: 12px;
   }
 
   .modal-header h3 {
@@ -155,121 +153,39 @@
   }
 
   .close-btn {
+    min-width: 32px;
+    min-height: 32px;
     border: none;
     background: transparent;
     font-size: 16px;
-    cursor: pointer;
     color: var(--muted);
     padding: 4px 8px;
     border-radius: 6px;
   }
 
-  .hint {
-    margin: 0 0 14px;
-    font-size: 12px;
-    color: var(--muted);
+  @media (pointer: coarse) {
+    .close-btn {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
 
-  .template-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    max-height: 60vh;
-    overflow-y: auto;
-  }
+  /* A phone, upright or on its side: the whole screen. */
+  @media (max-width: 599px), (max-height: 500px) {
+    .modal-card,
+    .modal-card.large {
+      width: 100%;
+      /* The least as well: a dialog on a phone has a most (`draw-chrome.css`), and gives way. */
+      height: 100%;
+      min-height: 100%;
+      padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      border: none;
+      border-radius: 0;
+    }
 
-  .template-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--bg);
-    color: var(--ink);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .template-row:hover:not(:disabled),
-  .template-row:focus-visible {
-    border-color: var(--accent);
-  }
-
-  .template-row:disabled {
-    cursor: default;
-    opacity: 0.6;
-  }
-
-  .template-preview {
-    flex: 0 0 auto;
-    display: block;
-    width: 96px;
-    aspect-ratio: 8 / 5;
-    border-radius: 8px;
-    background: #fff;
-    border: 1px solid var(--line);
-    overflow: hidden;
-  }
-
-  .template-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .template-text {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .template-name {
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  .template-description {
-    font-size: 12px;
-    color: var(--muted);
-    text-overflow: ellipsis;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-
-  .template-status {
-    flex: 0 0 auto;
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .error-msg {
-    color: var(--danger);
-    font-size: 12px;
-    margin: 10px 0 0;
-  }
-
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 16px;
-  }
-
-  .btn-cancel {
-    padding: 8px 16px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--ink);
-    border-radius: 8px;
-    font-size: 13px;
-    cursor: pointer;
+    .modal-header {
+      margin-bottom: 6px;
+    }
   }
 </style>

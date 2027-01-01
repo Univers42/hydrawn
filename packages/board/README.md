@@ -34,6 +34,13 @@ That is `e2e/fixture/fixture.js`, which the browser test drives.
 - **`dist/index.js` is not minified** (Vite's library mode keeps ES output readable so a
   host's bundler can tree-shake it). The host's own build minifies it.
 
+## Templates in a host's page
+
+**Templates…** shows the app's boards by category, with a search, in words alone: the library
+ships no picture of them, so none is asked for. Their scenes are files of the library, beside
+`dist/index.js`, each fetched when it is added and not before. "Add to this drawing" is the
+only choice, since there is no other drawing to open (`docs/reference/templates.md`).
+
 ## The host's look
 
 A host restyles the board by setting `--hydrawn-*` properties on the element it mounts into:

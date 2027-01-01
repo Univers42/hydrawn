@@ -380,6 +380,11 @@
   import { chromeVisible } from "./zen.ts";
   import { heldNotice, NOTICE_OFFER, NOTICE_TEXT, reloadWords } from "./notices.ts";
   import { peerAhead } from "../reloadGate.ts";
+  import { hardToRead } from "../templates/darkSheet.ts";
+  import type { Template } from "../templates/index.ts";
+  import { addTo } from "../templates/open.ts";
+  import { wholeIfNew } from "../templates/whole.ts";
+  import { TEMPLATE_WORDS } from "./templateWords.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
   import DrawTextEditor from "./DrawTextEditor.svelte";
   import FrameRenameEditor from "./FrameRenameEditor.svelte";
@@ -1177,6 +1182,8 @@
     }),
   );
   const boardShown = $derived(panel.visible && panel.tab === "board");
+  /** The panel is drawn (the markup's own condition): on the left on a desktop, else the right. */
+  const inspectorShown = $derived(panel.visible && chromeVisible("inspector", zenMode));
 
   /**
    * A tool was taken: one that draws shows its look, whatever tab was up. On a phone the
@@ -2070,6 +2077,11 @@
   interface NoticeOffer {
     label: string;
     run: () => void;
+    /** Whether it still has something to do: the notice goes as soon as it has not. */
+    stands?: () => boolean;
+    /** Said beside the open panel and not over it: it is no answer to what was done there, and
+     *  its button would take the presses meant for the chat's box. */
+    besidePanel?: boolean;
   }
 
   function notify(text: string, offer?: NoticeOffer, forMs = offer ? 12_000 : 5_000): void {
@@ -2116,6 +2128,9 @@
     clearTimeout(imageNoticeTimer);
     imageNotice = null;
   }
+  $effect(() => {
+    if (imageNotice?.offer?.stands?.() === false) clearNotice();
+  });
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
 
@@ -2589,6 +2604,31 @@
     refreshDrawnBeside();
   }
   const scheduleView = oncePerFrame(readView);
+  // Clear of the zoom bar as well: it is a first look at something nobody has seen yet.
+  const scheduleWhole = oncePerFrame(() => {
+    const made = engine && wholeIfNew(slug, engine, () => measureRoom(true));
+    if (made) sayHardToRead(made);
+  });
+
+  /** The template just added, until its window is shut: what is said is said over the board. */
+  let templateAdded = $state.raw<Template | null>(null);
+  $effect(() => {
+    if (showTemplates || templateAdded === null) return;
+    const added = templateAdded;
+    templateAdded = null;
+    untrack(() => sayHardToRead(added));
+  });
+
+  /** Under the dark theme, that a template has black ink, with the light theme a press away. */
+  function sayHardToRead(template: Template): void {
+    const stands = (): boolean =>
+      hardToRead(template, { mode: themeMode, paper: canvasBackground, oneInk });
+    if (!stands()) return;
+    // The notice goes with the dark sheet, whoever changes it: this button, the menu, the system.
+    const run = (): void => pickTheme("light");
+    const label = TEMPLATE_WORDS.lightTheme;
+    notify(TEMPLATE_WORDS.hardToRead, { label, run, stands, besidePanel: true });
+  }
 
   // A scene the page hands in is not reported back — the page already has it — so it is
   // read here. In the next frame: the canvas has taken the scene by then, and has not yet
@@ -2599,6 +2639,7 @@
     void scene;
     drawingChanged = true;
     if (engine && !filming) scheduleView();
+    if (engine) scheduleWhole();
   });
 
   function insertEmbed(url: string): void {
@@ -3119,9 +3160,9 @@
   // What a flowchart reveal or a fit keeps clear of, measured the oracle's way at the
   // keypress or click that moves the camera (`App.viewport.ts@1118751f:502`) — the chrome
   // may have moved since the last one. The engine eases the camera itself.
-  function measureRoom(): void {
+  function measureRoom(corners = false): void {
     if (!engine || !canvasHost || !chromeRoot) return;
-    engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost));
+    engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost, corners));
   }
 
   /** Rows have opened over the board: what they are about is moved out from under them. */
@@ -6242,7 +6283,11 @@
   {/if}
 
   {#if imageNotice}
-    <p class="image-notice" role="status">
+    <p
+      class="image-notice"
+      class:beside={imageNotice.offer?.besidePanel && inspectorShown}
+      role="status"
+    >
       {imageNotice.text}
       {#if imageNotice.offer}
         <button
@@ -6749,10 +6794,10 @@
         measureRoom();
         engine.zoomToFitSelectionInViewport();
       }}
-      onInsertTemplate={(json) => {
-        if (!engine) return;
-        const screen = viewportCentre();
-        engine.pasteJson(json, engine.screenToWorld(screen.x, screen.y));
+      onInsertTemplate={(file, template) => {
+        if (!engine || !addTo(engine, file, viewportCentre(), measureRoom)) return false;
+        templateAdded = template;
+        return true;
       }}
     />
   {/if}

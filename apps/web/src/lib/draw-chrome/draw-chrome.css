@@ -427,6 +427,31 @@
   padding: 0 0.875rem;
 }
 
+/* Beside the open panel (`DrawInspector.svelte` › `.panel`): in the middle where there is room,
+   and moved over, then narrowed, where there is not. */
+.image-notice.beside {
+  /* The panel's 216px, its 14px from the edge, and a gap. */
+  --panel-room: 238px;
+  --widest: min(32rem, calc(100% - var(--panel-room) - 8px));
+  max-width: var(--widest);
+  left: max(50%, calc(var(--panel-room) + var(--widest) / 2));
+}
+
+.draw-chrome:is(.phone, .tablet) .image-notice.beside {
+  left: min(50%, calc(100% - var(--panel-room) - var(--widest) / 2));
+}
+
+/* A column on a phone: what is left beside the panel is under 80px on the narrowest. */
+.draw-chrome.phone .image-notice.beside {
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.draw-chrome.phone .image-notice.beside button {
+  padding: 0.25rem;
+}
+
 /* A live page framed on the board. Positioned and scaled by the engine's numbers (see
    `frameStyle`), so it tracks the rectangle drawn under it through every pan and zoom.
    The board keeps the pointer until the frame is activated: until then a press on it
