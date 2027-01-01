@@ -34,10 +34,11 @@ import {
  *                                                         part n of a larger picture
  *
  * A part read answers `x-parts: <count>`: a reader takes part 0, then the others, and starts
- * again when a scene part's ETag is not part 0's. A write sends `authorization: Bearer <write
- * token>`; a scene, a staged part and a commit send `if-match: <rev>`, 0 to create; a staged
- * or uploaded part sends `x-parts: <count>`, 2 to MAX_PARTS. Numbers are plain decimals: no
- * sign, no leading zero, no exponent.
+ * again when a scene part's ETag is not part 0's. A scene read may send `if-none-match:
+ * "<rev>"`, and is a 304 without a body while that is the current rev. A write sends
+ * `authorization: Bearer <write token>`; a scene, a staged part and a commit send `if-match:
+ * <rev>`, 0 to create; a staged or uploaded part sends `x-parts: <count>`, 2 to MAX_PARTS.
+ * Numbers are plain decimals: no sign, no leading zero, no exponent.
  *
  * An upload — a staged scene, or a picture of more than one part — sends its parts in order,
  * each but the last a whole PART_BYTES, under an id the browser picks (`:sid`, `:uid`); a
@@ -183,10 +184,22 @@ async function sha256Hex(text: string): Promise<string> {
 
 const expired = (found: Read, now: number): boolean => found.writtenAt < now - EXPIRY_MS;
 
-async function getScene(db: StoreDb, id: string, n: number, now: number): Promise<Response> {
+async function getScene(
+  request: Request,
+  db: StoreDb,
+  id: string,
+  n: number,
+  now: number,
+): Promise<Response> {
   const found = await db.read(id, SCENE, n);
   if (found === null || expired(found, now) || found.rev === 0 || found.part === null) {
     return failure(404, "not_found", "no copy of this drawing, or no such part, is stored");
+  }
+  if (request.headers.get("if-none-match") === etag(found.rev)) {
+    return new Response(null, {
+      status: 304,
+      headers: { "cache-control": "no-store", etag: etag(found.rev) },
+    });
   }
   return bytesResponse(found.part.bytes, {
     etag: etag(found.rev),
@@ -571,10 +584,10 @@ function routeMethods(
   if (kind !== undefined) return null;
   return n === undefined
     ? new Map([
-        ["GET", () => getScene(db, id, 0, now)],
+        ["GET", () => getScene(request, db, id, 0, now)],
         ["PUT", writing({ kind: "scene" })],
       ])
-    : new Map([["GET", () => getScene(db, id, n, now)]]);
+    : new Map([["GET", () => getScene(request, db, id, n, now)]]);
 }
 
 /** Answers one request to `/store/*`. `now` is the clock, in milliseconds. */

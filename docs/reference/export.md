@@ -68,8 +68,9 @@ what the oracle does, and `what_is_inside_a_frame_does_not_widen_the_export` pin
 `viewBackgroundColor: null` when `exportBackground` is false (`export.ts:263`), and
 `bootstrapCanvas` skips its whole paint-the-background block unless that value is a
 string (`renderer/helpers.ts:96-107`). A fresh canvas is already fully transparent, so
-leaving it alone _is_ the feature. Here that is the `background: bool` parameter on
-`paint_static` (`wasm/paint.rs`): skip the fill. The `clear_rect` above it still runs, and
+leaving it alone _is_ the feature. Here that is the `sheet: Sheet` parameter of
+`paint_static` (`wasm/paint.rs`), which `paint_board` reads: `Sheet::None` skips the fill.
+The `clear_rect` above it still runs, and
 that is deliberate rather than a divergence — on a canvas that was just made the clear is a
 no-op, and the oracle clears too for any background it is not certain is opaque
 (`helpers.ts:105-107`).

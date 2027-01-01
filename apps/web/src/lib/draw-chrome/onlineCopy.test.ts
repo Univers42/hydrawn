@@ -258,6 +258,52 @@ describe("OnlineCopy", () => {
     expect(ONLINE_COPY_THROTTLE_MS).toBe(20_000);
   });
 
+  /**
+   * A large board's save lets the page draw while it is made, so what she does then is no longer
+   * only done while it is sent. What is written is the board as it was when the save began.
+   */
+  it("writes an edit made while a save is being made with the next one", async () => {
+    const net = network();
+    const raw = secret();
+    const scene = Array.from({ length: 1_000 }, (_, i) =>
+      shape(`s${i}`, 1, { text: "words ".repeat(200) }),
+    );
+    let clock = 0;
+    let between: (() => void) | null = null;
+    const copy = new Copy<Shape>({
+      slug: SLUG,
+      secret: raw,
+      fetch: net.fetch,
+      // Each look at it is four milliseconds later: a rest after every block.
+      now: () => (clock += 4),
+      breathe: async () => {
+        between?.();
+        between = null;
+      },
+    });
+    const { online, edit, scene: now } = page(copy, scene);
+    await online.writeFirstCopy();
+
+    edit(shape("s0", 2));
+    // One already written out by then, one not yet, one new: none is half in.
+    between = () => {
+      edit(shape("s0", 3));
+      edit(shape("s999", 2));
+      edit(shape("new"));
+    };
+    await online.saveNow();
+    expect(between, "the save never let the page draw").toBeNull();
+    const held = await stored(net, raw);
+    expect(held).toHaveLength(1_000);
+    expect(held[0]?.version).toBe(2);
+    expect(held[999]?.version).toBe(1);
+
+    // By the throttle, and not by anything the page has to ask for.
+    await vi.advanceTimersByTimeAsync(ONLINE_COPY_THROTTLE_MS);
+    vi.useRealTimers();
+    await vi.waitFor(async () => expect(await stored(net, raw)).toEqual(now()), 4_000);
+  });
+
   it("sends what is left when the page is hidden, on a keepalive request", async () => {
     const net = network();
     const raw = secret();
