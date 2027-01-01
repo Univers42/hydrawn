@@ -1,7 +1,14 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { camera, focusBoard, openBoard, waitForCameraLanded } from "./board.ts";
-import { back, frame, noteOf, placeOf, pressMiddle, words } from "./sceneCards.ts";
+import {
+  back,
+  frame,
+  noteOf,
+  placeOf,
+  pressMiddle,
+  words,
+} from "./sceneCards.ts";
 
 /**
  * Writing on a card too small to be read (`docs/reference/flip.md` › "Coming close to
@@ -52,15 +59,20 @@ async function writes(page: Page) {
 }
 
 test.describe("on a desktop", () => {
-  for (const [width, height] of [
-    [80, 120],
-    [200, 130],
-    [40, 900],
-    [1600, 60],
+  for (const [width, height, close] of [
+    // No nearer than it takes: 320 wide, or 240 high.
+    [80, 120, { width: 320 }],
+    [200, 130, { height: 240 }],
+    [40, 900, { width: 320 }],
+    [1600, 60, { height: 240 }],
   ] as const) {
     test(`a scene of ${width} by ${height} is come close to`, async ({ page }) => {
       await turned(page, width, height, 460);
       await writes(page);
+      const place = await placeOf(page, "one");
+      for (const [side, size] of Object.entries(close)) {
+        expect(place[side as "width" | "height"]).toBeCloseTo(size, 0);
+      }
     });
   }
 
@@ -138,6 +150,22 @@ test.describe("on a desktop", () => {
     expect(await noteOf(page, "one")).toBe(`${TYPED}!`);
   });
 
+  test("a letter typed as she zooms out, before the page has looked again, does too", async ({
+    page,
+  }) => {
+    await turned(page, 80, 120, 460);
+    await writes(page);
+    await page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      const { x, y, width, height } = engine.sceneBoxes()[0]!;
+      engine.zoomAt(x + width / 2, y + height / 2, 0.2);
+      const field = document.activeElement as HTMLTextAreaElement;
+      field.value += "!";
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+    await expect.poll(async () => (await field(page)).width).toBeGreaterThanOrEqual(280);
+  });
+
   test("one with room enough is written on where it is", async ({ page }) => {
     await turned(page, 320, 200, 460);
     const before = await camera(page);
@@ -145,6 +173,75 @@ test.describe("on a desktop", () => {
     await expect(words(page, "Intro")).toBeFocused();
     await page.waitForTimeout(400);
     expect(await camera(page)).toEqual(before);
+  });
+});
+
+type View = Awaited<ReturnType<typeof camera>>;
+
+function isThe(view: View, other: View) {
+  expect(view.scale).toBeCloseTo(other.scale, 4);
+  expect(view.x).toBeCloseTo(other.x, 1);
+  expect(view.y).toBeCloseTo(other.y, 1);
+}
+
+/** The view is the one she had. */
+async function isBack(page: Page, before: View) {
+  await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(before.scale, 4);
+  isThe(await waitForCameraLanded(page), before);
+}
+
+test.describe("the way back", () => {
+  test("is not taken while another window has the keys", async ({ page }) => {
+    await turned(page, 80, 120, 460);
+    const before = await camera(page);
+    await writes(page);
+    const close = await camera(page);
+    // What the browser tells a field whose window is left: it is the page's field still.
+    await words(page, "Intro").evaluate((field) => field.dispatchEvent(new FocusEvent("blur")));
+    await page.waitForTimeout(600);
+    expect(await camera(page)).toEqual(close);
+    await words(page, "Intro").evaluate((field) => field.dispatchEvent(new FocusEvent("focus")));
+    await page.keyboard.press("Escape");
+    await isBack(page, before);
+  });
+
+  test("is to where she was from a second card, pressed on the way back from the first", async ({
+    page,
+  }) => {
+    await openBoard(page, "e2e", {
+      scene: [scene(80, 120, 460), { ...scene(80, 120, 560), id: "two", name: "Beach" }],
+    });
+    for (const id of ["one", "two"]) {
+      await page.evaluate((id) => window.__drawEngine!.select([id]), id);
+      await page.keyboard.press("Alt+r");
+      await expect(page.locator(`[data-back="${id}"]`)).toBeVisible();
+    }
+    await expect(page.locator(".card[data-way]")).toHaveCount(0);
+    const before = await camera(page);
+    await writes(page);
+    const near = await camera(page);
+    // In the page: the way back is over in less than half a second.
+    await page.evaluate(async () => {
+      const key = (key: string) =>
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
+      const engine = window.__drawEngine!;
+      const { scale } = engine.camera;
+      key("Escape");
+      await new Promise<void>((done) => {
+        const look = () => (engine.camera.scale === scale ? void setTimeout(look) : done());
+        look();
+      });
+      engine.select(["two"]);
+      key("Enter");
+    });
+    await expect(words(page, "Beach")).toBeFocused();
+    await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(near.scale, 4);
+    await waitForCameraLanded(page);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await isBack(page, before);
   });
 });
 

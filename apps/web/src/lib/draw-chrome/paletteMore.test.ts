@@ -153,6 +153,15 @@ describe("Find a command, by the words people type", () => {
     }
   });
 
+  it("finds what turns a scene, and what turns them all, by the names they had", () => {
+    for (const typed of ["turn this scene over", "turn over", "flip this scene", "flip the card"]) {
+      expect(first(working, typed), typed).toBe("film:turnScene");
+    }
+    for (const typed of ["turn all scenes over", "flip all", "flip the cards"]) {
+      expect(first(working, typed), typed).toBe("film:turnScenes");
+    }
+  });
+
   it("says what to select first, when that is what is missing, whatever else it finds", () => {
     const why = (host: PaletteHost, typed: string) => whyNothing(buildCommands(host), typed);
     for (const typed of ["animate", "appear", "slow", "duplicate", "group", "red", "font"]) {

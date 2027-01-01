@@ -22,6 +22,11 @@ describe("the view that came close to be written in", () => {
     expect(viewToGoBackTo(cameClose(held, moved, near), near)).toEqual(moved);
   });
 
+  it("is hers when only its zoom is another", () => {
+    const held = cameClose(null, far, near);
+    expect(viewToGoBackTo(held, { ...near, scale: 2 })).toBeNull();
+  });
+
   it("goes nowhere when it never came close", () => {
     expect(viewToGoBackTo(null, far)).toBeNull();
   });

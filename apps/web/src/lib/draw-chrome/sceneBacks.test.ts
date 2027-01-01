@@ -255,6 +255,7 @@ describe("a card that is written on", () => {
 
   it("is come close to until there is, with some to spare", () => {
     expect(room(WRITING.width, WRITING.height)).toBe(true);
+    expect(room(WRITING.width * 0.9, WRITING.height * 0.9)).toBe(true);
   });
 });
 
