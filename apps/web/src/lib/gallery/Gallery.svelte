@@ -278,14 +278,17 @@
     color: var(--muted);
     margin: 0;
   }
+  /* Both may be narrower than the field's own twenty letters: on a phone it pushed the button off. */
   .create-form {
     display: flex;
     gap: 0.5rem;
     flex-grow: 1;
+    min-width: 0;
     max-width: 26rem;
   }
   .create-form input {
     flex: 1;
+    min-width: 0;
   }
   .create-btn {
     background: var(--fill);
