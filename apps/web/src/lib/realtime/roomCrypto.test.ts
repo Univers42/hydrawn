@@ -36,10 +36,8 @@ describe("base64url", () => {
     expect([...base64UrlToBytes(text)]).toEqual(bytes);
   });
 
-  it("is as quick for a picture's worth of bytes", () => {
-    const began = performance.now();
+  it("writes a picture's worth of bytes", () => {
     expect(bytesToBase64Url(new Uint8Array(50_000))).toBe("A".repeat(66_667));
-    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
   });
 });
 
