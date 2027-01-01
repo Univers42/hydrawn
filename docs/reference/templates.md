@@ -315,7 +315,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   behind, a template added in front of somebody else.
 - `e2e/libraryTemplates.spec.ts`: the row in the Library: fourteen by their names beside a list
   that is hers alone, a press that opens the window on that one and makes, keeps and fetches
-  nothing, pictures asked for when they come on screen, a finger's size on a phone.
+  nothing, pictures asked for when they come on screen, a finger's size on a phone, a row that
+  reaches the panel's edges and makes neither the panel nor the board tab wider, and on a phone
+  the panel ending over the tool bar.
 - `e2e/boardSwitch.spec.ts`: a drawing left for a template's is still saved into itself.
 - `e2e/public/templates.spec.ts` and `packages/board/e2e/templates.spec.ts`: the public build,
   and somebody else's page.

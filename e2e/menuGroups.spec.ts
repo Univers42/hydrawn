@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { clickElement, focusBoard, openBoard, rectangleElement } from "./board.ts";
+import {
+  clickElement,
+  focusBoard,
+  openBoard,
+  rectangleElement,
+  type SceneElement,
+} from "./board.ts";
 import { fingers } from "./hands.ts";
 
 /**
@@ -120,7 +126,23 @@ const sheetAndZoomBar = (page: Page) =>
       bottom: sheet.getBoundingClientRect().bottom,
       zoomTop: bar.getBoundingClientRect().top,
       headerBottom: header.getBoundingClientRect().bottom,
-      scrolls: sheet.scrollHeight > sheet.clientHeight + 1,
+      // More in it than its box holds: as true of a sheet that is only cut off. Whether it
+      // moves is asked of it apart, with a row under its fold.
+      holdsMore: sheet.scrollHeight > sheet.clientHeight + 1,
+      scrolled: sheet.scrollTop,
+    };
+  });
+
+/** Where a row of the main menu is, against the sheet it is in. */
+const rowInSheet = (row: Locator) =>
+  row.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const sheet = node.closest(".dropdown-menu-container")!.getBoundingClientRect();
+    const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return {
+      underTheFold: box.top >= sheet.bottom,
+      inside: box.top >= sheet.top - 0.5 && box.bottom <= sheet.bottom + 0.5,
+      onTop: over === node || node.contains(over),
     };
   });
 
@@ -132,7 +154,7 @@ test("the menu ends over the zoom bar, and in a short window scrolls inside itse
   const roomy = await sheetAndZoomBar(page);
   expect(roomy.top, "under the header").toBeGreaterThanOrEqual(roomy.headerBottom);
   expect(roomy.bottom, "over the zoom bar, at 1280 by 800").toBeLessThanOrEqual(roomy.zoomTop);
-  expect(roomy.scrolls, "all of it is on the screen at 1280 by 800").toBe(false);
+  expect(roomy.holdsMore, "all of it is on the screen at 1280 by 800").toBe(false);
   await page.keyboard.press("Escape");
 
   // Short, and still a desktop: a phone is narrower than 1000 as well as lower than 500.
@@ -140,22 +162,41 @@ test("the menu ends over the zoom bar, and in a short window scrolls inside itse
   const menu = await openMainMenu(page);
   const short = await sheetAndZoomBar(page);
   expect(short.bottom, "over the zoom bar, at 1280 by 520").toBeLessThanOrEqual(short.zoomTop);
-  expect(short.scrolls, "what does not fit is scrolled to").toBe(true);
+  expect(short.holdsMore, "there is more of it than fits at 1280 by 520").toBe(true);
+  expect(short.scrolled, "and it opens at its top").toBe(0);
 
-  // The last row is reached with the keys, and is then on the screen and on top.
+  // The row to reach is one that is under the fold. `End` does not go to one: the menu's
+  // last row, "Reset the canvas", is near the top of the second column, on the screen as
+  // the menu opens. The first column's last row is the lowest of the sheet.
+  const lowest = "Scenes…";
+  const foot = menu.getByRole("menuitem", { name: lowest, exact: true });
+  expect(
+    (await rowInSheet(foot)).underTheFold,
+    `"${lowest}" is under the fold before a key is pressed`,
+  ).toBe(true);
+
+  // With the keys: the sheet moves, and the row is then inside it and on top.
   await page.keyboard.press("End");
-  const last = menu.getByRole("menuitem", { name: "Reset the canvas" });
-  await expect(last).toBeFocused();
-  const seen = await last.evaluate((row) => {
-    const box = row.getBoundingClientRect();
-    const sheet = row.closest(".dropdown-menu-container")!.getBoundingClientRect();
-    const over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    return {
-      inside: box.top >= sheet.top - 0.5 && box.bottom <= sheet.bottom + 0.5,
-      onTop: over === row || row.contains(over),
-    };
+  await expect(menu.getByRole("menuitem", { name: "Reset the canvas" })).toBeFocused();
+  for (let at = ROWS.length - 1; at > ROWS.indexOf(lowest); at -= 1) {
+    await page.keyboard.press("ArrowUp");
+  }
+  await expect(foot).toBeFocused();
+  const reached = (await sheetAndZoomBar(page)).scrolled;
+  expect(reached, "the sheet moved to the row the keys are on").toBeGreaterThan(0);
+  expect(await rowInSheet(foot), "the row the keys are on").toEqual({
+    underTheFold: false,
+    inside: true,
+    onTop: true,
   });
-  expect(seen, "the last row, scrolled to").toEqual({ inside: true, onTop: true });
+
+  // With the wheel: back to its top. A sheet that is only cut off follows the keys, and
+  // does not follow a wheel.
+  await menu.locator(".dropdown-menu-container").hover();
+  await page.mouse.wheel(0, -2 * reached);
+  await expect
+    .poll(async () => (await sheetAndZoomBar(page)).scrolled, "a wheel over it brings its top back")
+    .toBe(0);
 });
 
 /** The keys a row draws, cap by cap, and the line they read as. */
@@ -194,11 +235,57 @@ test("a chord is drawn key by key, and reads as the line it always was", async (
   expect(await capsOf(styles)).toEqual({ caps: ["Ctrl", "Alt", "C"], line: "Ctrl+Alt+C" });
   const front = canvas.getByRole("menuitem", { name: /^Bring to front/ });
   expect(await capsOf(front)).toEqual({ caps: ["Ctrl", "Shift", "]"], line: "Ctrl+Shift+]" });
-  // One line a row, however long its name and its chord are together.
-  const heights = await canvas
-    .getByRole("menuitem")
-    .evaluateAll((rows) => rows.map((row) => Math.round(row.getBoundingClientRect().height)));
-  expect(new Set(heights).size, `every row as high as the next (${heights.join(" ")})`).toBe(1);
+});
+
+/**
+ * How the name of each row of a menu is written: on how many lines, and whether it is cut
+ * short. A row is as high as the next whatever is in it — its height is fixed — so its
+ * height says nothing of this. And the name is an item of the row's flex line, one box
+ * however many lines are in it: the lines are counted off its words.
+ */
+const namesAsWritten = (menu: Locator) =>
+  menu.getByRole("menuitem").evaluateAll((rows) =>
+    rows.map((row) => {
+      const name = row.querySelector("span")!;
+      const words = document.createRange();
+      words.selectNodeContents(name);
+      const lines = new Set([...words.getClientRects()].map((line) => Math.round(line.top)));
+      return {
+        name: name.textContent ?? "",
+        lines: lines.size,
+        cut: name.scrollWidth > name.clientWidth,
+      };
+    }),
+  );
+
+test("a row of the board's menu is one line, however long its name and its chord are", async ({
+  page,
+}) => {
+  const board = await openBoard(page, "e2e", { scene: [rectangleElement("box", 500, 300)] });
+  await clickElement(board, 0, { button: "right" });
+  const canvas = canvasMenu(page);
+  await expect(canvas).toBeVisible();
+
+  // The menu is as wide as its longest row, and there nothing has to give: a name and its
+  // chord are on one line whatever the rule for them is. The rule is for a menu narrower
+  // than its rows — it is never wider than the board (`max-width`) — and no window this
+  // suite can open a board with chords in is that narrow. So the menu is made narrower
+  // here, which is what a narrower board does to it: a name is then cut short, and is on
+  // one line still.
+  await canvas.evaluate((menu: HTMLElement) => {
+    menu.style.minWidth = "0";
+    menu.style.maxWidth = `${Math.round(menu.offsetWidth * 0.7)}px`;
+  });
+  const tight = await namesAsWritten(canvas);
+  expect(tight.length).toBeGreaterThan(3);
+  expect(
+    tight.filter((row) => row.lines !== 1),
+    "a name on more than one line, in a menu narrower than its rows",
+  ).toEqual([]);
+  expect(
+    tight.filter((row) => row.cut).length,
+    "the names the narrow menu cuts short: without one, it was not narrow enough to say",
+  ).toBeGreaterThan(0);
 });
 
 test.describe("on a phone", () => {
@@ -296,5 +383,54 @@ test.describe("on a phone", () => {
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, "inside the screen's width").toBeLessThanOrEqual(size.width);
+  });
+});
+
+/**
+ * A phone's form is the board's own box, not the pointer (`formFactor.ts`): a narrow
+ * window on a desktop has a phone's menu and a mouse. What is a finger's size in that menu
+ * is so by the menu's class, then, and not only where the pointer is said to be coarse.
+ */
+test.describe("in a phone's form, under a mouse", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  /** An arrow as a stored scene has it, lying flat where a phone's board shows it. */
+  const arrow: SceneElement = {
+    ...rectangleElement("arrow", 80, 300),
+    type: "arrow",
+    width: 200,
+    height: 0,
+    points: [
+      [0, 0],
+      [200, 0],
+    ],
+  };
+
+  test("the heads of an arrow are a finger high in the board's menu", async ({ page }) => {
+    const board = await openBoard(page, "e2e", { scene: [arrow] });
+    await clickElement(board, 0, { button: "right" });
+    const menu = canvasMenu(page);
+    await expect(menu).toBeVisible();
+    await expect(menu, "the menu is a phone's").toHaveClass(/\bphone\b/);
+    expect(
+      await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
+      "and the pointer is not a finger",
+    ).toBe(false);
+
+    const heads = await menu.getByRole("button", { name: /^(Start|End): / }).evaluateAll((all) =>
+      all.map((head) => {
+        const box = head.getBoundingClientRect();
+        return { wide: box.width, high: box.height };
+      }),
+    );
+    expect(heads.length, "the heads of both ends").toBeGreaterThan(2);
+    expect(Math.min(...heads.map((head) => head.high)), "the lowest head").toBeGreaterThanOrEqual(
+      40,
+    );
+    // Five to a line of the phone's menu, and not the eight of a pointer's, which are 28px.
+    expect(
+      Math.min(...heads.map((head) => head.wide)),
+      "the narrowest head",
+    ).toBeGreaterThanOrEqual(35);
   });
 });

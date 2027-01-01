@@ -549,8 +549,11 @@
       height: 44px;
     }
 
+    /* A row to open: a line of sixteen and twelve each side of it, forty in all. */
     summary {
-      padding: 10px 0;
+      min-height: 40px;
+      padding: 12px 0;
+      line-height: 16px;
     }
 
     .hint {

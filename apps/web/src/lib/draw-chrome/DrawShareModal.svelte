@@ -730,13 +730,25 @@
       height: 44px;
     }
 
+    /* A row to open: a line of sixteen and twelve each side of it, forty in all. */
     details summary {
-      padding: 10px 0;
+      min-height: 40px;
+      padding: 12px 0;
       margin-bottom: 0;
+      line-height: 16px;
     }
 
+    /* Words to press keep their look, and are a finger tall round it. */
+    .text-btn {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+    }
+
+    /* The row is as tall as the button in it, and no taller for its own padding. */
     .peer-item {
       min-height: 40px;
+      padding-block: 0;
     }
   }
 

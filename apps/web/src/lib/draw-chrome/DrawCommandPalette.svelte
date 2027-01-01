@@ -1,9 +1,16 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { paletteGroups, type Command } from "./commandPalette.ts";
+  import {
+    RECENT_CATEGORY,
+    paletteGroups,
+    type Command,
+    type CommandGroup,
+  } from "./commandPalette.ts";
+  import { FIND_WORDS_EN, FIND_WORDS_FR, type FindWords } from "./findWords.ts";
   import { whyNothing } from "./paletteGhost.ts";
   import { takeFocus } from "./focusHandback.ts";
   import { KEY_WORDS } from "./keyWords.ts";
+  import { chordCaps } from "./mainMenu.ts";
   import { rootOf } from "./shadowRoot.ts";
 
   let {
@@ -37,9 +44,10 @@
 
   /**
    * The small picture at the head of a row: what kind of command it is, by the group it was
-   * declared in, each one path on a 16-unit square. Caveat: it is the group's picture and
-   * not the command's own — a command carries no picture — and a group this does not know
-   * (a host's, or one added since) gets the plain arrow.
+   * declared in — or the clock, for the one last run — each one path on a 16-unit square.
+   * Caveat: it is the group's picture and not the command's own — a command carries no
+   * picture — and a group this does not know (a host's, or one added since) gets the plain
+   * arrow.
    */
   const KIND = {
     recent: "M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 0 0 0-11M8 5v3.2l2 1.3",
@@ -60,9 +68,27 @@
     other: "M5.5 4l4 4l-4 4",
   } as const;
 
-  /** Each group's kind, by the name its commands are filed under — the French ones too. */
-  const KIND_OF: Readonly<Record<string, keyof typeof KIND>> = {
-    Recents: "recent",
+  type Kind = keyof typeof KIND;
+
+  /**
+   * The groups whose names are words (`findWords.ts` › `groups`), each with its picture, by
+   * what the group is and not by what it is called: a group added there has no picture until
+   * it is given one here, and that does not compile.
+   */
+  const WORDED: Readonly<Record<keyof FindWords["groups"], Kind>> = {
+    film: "film",
+    animate: "motion",
+    goTo: "goTo",
+    help: "help",
+  };
+
+  /**
+   * Each group's kind, by the name its commands are filed under. The names that are words
+   * are read from where they are written, in English and in French, so that one reworded
+   * there is reworded here. The others are `commandPalette.ts`'s own: it writes each where it
+   * files a command and gives none a name to read it by, so those are said again here.
+   */
+  const KIND_OF: Readonly<Record<string, Kind>> = {
     Elements: "shapes",
     Style: "style",
     "Style presets": "style",
@@ -72,24 +98,27 @@
     View: "view",
     Theme: "theme",
     File: "file",
-    Video: "film",
-    Vidéo: "film",
-    Animate: "motion",
-    Animer: "motion",
-    "Go to": "goTo",
-    "Aller à": "goTo",
-    Help: "help",
-    Aide: "help",
+    ...Object.fromEntries(
+      [FIND_WORDS_EN, FIND_WORDS_FR].flatMap(({ groups }) =>
+        (Object.keys(WORDED) as (keyof typeof WORDED)[]).map((group): [string, Kind] => [
+          groups[group],
+          WORDED[group],
+        ]),
+      ),
+    ),
   };
 
-  const pictureOf = (command: Command): string => KIND[KIND_OF[command.category] ?? "other"];
-
   /**
-   * What stands between two ways to press the same command, and the ways themselves: each
-   * is drawn as its own key. `shortcutFor` writes the line with this very word between.
+   * The picture of a row in the group it is listed under. The command last run is lifted
+   * into a group of its own and keeps the category it was declared in (`paletteGroups`), so
+   * the clock is asked of the group; every other row, a search's results among them, has the
+   * picture of where it was declared.
    */
+  const pictureOf = (group: CommandGroup, command: Command): string =>
+    KIND[group.category === RECENT_CATEGORY ? "recent" : (KIND_OF[command.category] ?? "other")];
+
+  /** What stands between two ways to press the same command: `shortcutFor`'s own word. */
   const OR = ` ${KEY_WORDS.or} `;
-  const waysOf = (shortcut: string): string[] => shortcut.split(OR);
 
   onMount(() => {
     // A real widget, not a click target: whatever had focus — the board, most often —
@@ -189,14 +218,17 @@
               }}
             >
               <svg class="palette-item__icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d={pictureOf(command)} />
+                <path d={pictureOf(group, command)} />
               </svg>
               <span class="palette-item__label">{command.label}</span>
               {#if command.shortcut}
-                <!-- One `kbd` round the lot and no white space inside it: it reads as the
-                     line the menus print, `Delete or Backspace`. -->
+                <!-- One `kbd` round the lot and a `kbd` for each key in it, as the menus
+                     draw a chord (`mainMenu.ts` › `chordCaps`). No white space between two,
+                     and nothing but `inline` inside: the row is named by what is in it, and
+                     it is named as it was before there were caps — `Redo Ctrl+Shift+Z or
+                     Ctrl+Y`, not `Ctrl + Shift + Z`. -->
                 <!-- prettier-ignore -->
-                <kbd class="palette-item__shortcut">{#each waysOf(command.shortcut) as way, at (at)}{#if at > 0}<span class="or">{OR}</span>{/if}<span class="cap">{way}</span>{/each}</kbd>
+                <kbd class="palette-item__shortcut">{#each chordCaps(command.shortcut) as chord, at (at)}{#if at > 0}<span class="or">{OR}</span>{/if}{#each chord.keys as key, index (index)}{#if index > 0 && chord.plus}<span class="plus">+</span>{/if}<kbd>{key}</kbd>{/each}{/each}</kbd>
               {/if}
             </button>
           {/each}
@@ -334,37 +366,41 @@
     white-space: nowrap;
   }
 
+  /*
+    A chord, at the row's far edge. `inline` all the way down, as the menus have it
+    (`DrawMainMenu.svelte`): a cap is padding, an edge and a ground round a letter. A cap
+    that was a box of its own would put a space each side of it in the row's name.
+  */
   .palette-item__shortcut {
     flex: none;
-    display: inline-flex;
-    align-items: center;
     margin-inline-start: auto;
-    font: inherit;
-    white-space: nowrap;
-  }
-
-  /* A key, drawn as a key (`DrawShortcutsDialog.svelte`). */
-  .cap {
-    display: inline-grid;
-    place-items: center;
-    box-sizing: border-box;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 6px;
-    border: 1px solid var(--keycap-edge);
-    border-radius: 5px;
-    background: var(--keycap);
-    box-shadow: 0 1px 0 var(--keycap-edge);
+    color: var(--muted);
     font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
-    line-height: 1;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+
+  /* A key, drawn as a key: one cap to a key of the chord. */
+  .palette-item__shortcut kbd {
+    padding: 2px 5px;
+    border: 1px solid var(--keycap-edge);
+    border-radius: 5px;
+    background: var(--keycap);
     color: var(--fg-strong);
+    font: inherit;
+  }
+
+  .palette-item__shortcut kbd + kbd {
+    margin-inline-start: 3px;
+  }
+
+  .plus {
+    margin: 0 2px;
   }
 
   .or {
-    font-size: 11px;
-    color: var(--muted);
     white-space: pre;
   }
 

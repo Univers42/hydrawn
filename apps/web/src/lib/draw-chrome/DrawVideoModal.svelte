@@ -509,6 +509,12 @@
       min-width: 44px;
       min-height: 44px;
     }
+
+    /* An answer of one word is a card as tall as a finger, its word in the middle of it. */
+    .answer {
+      min-height: 44px;
+      align-content: center;
+    }
   }
 
   .btn-primary:focus-visible,

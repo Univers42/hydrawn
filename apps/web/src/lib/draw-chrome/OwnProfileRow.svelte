@@ -102,7 +102,7 @@
       idPrefix="share-profile"
     />
     <div class="me-actions">
-      <button type="button" class="text-btn" onclick={() => (editing = false)}>Cancel</button>
+      <button type="button" class="cancel-btn" onclick={() => (editing = false)}>Cancel</button>
       <button type="submit" class="save-btn">Save</button>
     </div>
   </form>
@@ -144,6 +144,7 @@
     font-weight: 400;
   }
 
+  /* Words to press, in the row: the way to the form (`DrawShareModal.svelte` has the same). */
   .text-btn {
     border: none;
     background: none;
@@ -153,6 +154,7 @@
     font-weight: 600;
     cursor: pointer;
     text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .peer-item .edit {
@@ -182,21 +184,59 @@
     display: flex;
     justify-content: flex-end;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
   }
 
-  .me-actions .text-btn {
-    font-size: 12px;
-  }
-
+  /* The two ways out of the form, as every window of the board draws its own: capsules. */
+  .cancel-btn,
   .save-btn {
-    padding: 6px 14px;
+    flex: none;
+    height: 32px;
+    padding: 0 16px;
     border: none;
-    border-radius: 8px;
-    background: var(--fill);
-    color: #ffffff;
-    font-size: 12px;
+    border-radius: var(--r-full);
+    color: var(--ink);
+    font-size: 13px;
     font-weight: 600;
-    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* A quiet one, and not the filled one: the window it is in is for sending a link, and
+     the button that copies it is the one filled button there. */
+  .save-btn {
+    background: var(--track);
+  }
+
+  /* Words alone, with a ground only under a pointer. */
+  .cancel-btn {
+    padding: 0 12px;
+    background: transparent;
+  }
+
+  @media (hover: hover) {
+    .cancel-btn:hover,
+    .save-btn:hover {
+      background: var(--bg-hover);
+    }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    /* The row is as tall as the button in it, and no taller for its own padding. */
+    .peer-item {
+      min-height: 40px;
+      padding-block: 0;
+    }
+
+    .text-btn {
+      display: inline-flex;
+      align-items: center;
+      min-height: 40px;
+    }
+
+    .cancel-btn,
+    .save-btn {
+      height: 40px;
+    }
   }
 </style>

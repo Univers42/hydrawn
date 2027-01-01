@@ -38,6 +38,11 @@
     said what that is.
   */
   .extremity {
+    /* How many heads to a line, how tall each is, and the room between two: for a
+       pointer here, and said again below for a finger. */
+    --heads: 8;
+    --head: 28px;
+    --head-gap: 3px;
     width: 0;
     min-width: 100%;
     box-sizing: border-box;
@@ -56,19 +61,20 @@
   }
 
   /*
-    Eight to a line, so the fifteen take two lines and not three: a line's menu has two of
-    these and a screen is only so tall. Each as wide as an eighth of the menu.
+    Eight to a line under a pointer (`--heads`), so the fifteen take two lines and not
+    three: a line's menu has two of these and a screen is only so tall. Each as wide as its
+    share of the menu.
   */
   .kinds {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 3px;
+    grid-template-columns: repeat(var(--heads), minmax(0, 1fr));
+    gap: var(--head-gap);
     padding: 0 4px;
   }
 
   /* A quiet button on its sunk ground; the head in force is tinted and edged. */
   .kinds button {
-    height: 28px;
+    height: var(--head);
     padding: 0;
     border: 1px solid transparent;
     border-radius: var(--r-sm);
@@ -99,15 +105,29 @@
     outline-offset: 2px;
   }
 
-  /* A finger's: five to a line, each forty tall and wider than that. */
-  @media (pointer: coarse) {
-    .kinds {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 4px;
-    }
+  /*
+    A finger's: five to a line, each forty tall and as wide as its fifth of the line. That
+    is wider than it is tall where the rows carry their chords, and a little narrower on a
+    phone, whose menu prints none and is at its least width (`DrawContextMenu.svelte` ›
+    `.menu`, `min-width`).
 
-    .kinds button {
-      height: 40px;
+    Said twice, as the menu says its rows twice (`DrawContextMenu.svelte` › `--row`): where
+    the pointer is a finger, and where the menu is a phone's whatever the pointer is. A
+    phone's form is the board's own box (`formFactor.ts`), so a narrow window on a desktop
+    has a phone's rows under a mouse, and these stand beside them
+    (`e2e/menuGroups.spec.ts`).
+  */
+  @media (pointer: coarse) {
+    .extremity {
+      --heads: 5;
+      --head: 40px;
+      --head-gap: 4px;
     }
+  }
+
+  :global(.menu.phone) .extremity {
+    --heads: 5;
+    --head: 40px;
+    --head-gap: 4px;
   }
 </style>

@@ -460,8 +460,14 @@
 
   /* ---- the templates, under her own ---- */
 
+  /*
+    Its row goes out to the panel's edges, over the panel's own padding. That is paint, and
+    not something to scroll to: the board tab is no wider for it, and nothing in here can
+    make the panel roll sideways (`e2e/voice.spec.ts` measures the tab).
+  */
   .shipped {
     margin-top: 12px;
+    contain: layout;
   }
 
   /* Under a finger its heading is a button's height, which is room enough above it. */

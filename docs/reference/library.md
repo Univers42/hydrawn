@@ -57,6 +57,13 @@ templates' window on its cards.
 - **Not before her own are read.** Until the first read of the store the row has its room and no
   button: "Go to Library" gives the keys to the first button of the section, which is to be her
   first tile (`panelPlaces.ts` › `placeControl`).
+- **It makes nothing wider.** The row goes out to the panel's two edges, over the panel's own
+  padding, and rolls inside itself. That reach is paint, and not something to scroll to
+  (`PanelLibrary.svelte` › `.shipped`, `contain: layout`): the board tab is no wider for it and
+  the panel does not roll sideways, on a desktop or on the narrowest phone
+  (`e2e/libraryTemplates.spec.ts`; `e2e/voice.spec.ts` measures the tab on a phone). The foot
+  that stays in sight while something is chosen goes out to the same edges without that line:
+  the tab then measures wider than it shows, though the panel does not roll either.
 - **Where there is no library there are no templates in it**: the row is a part of the section.
   Nor is it there in a page that has no pictures of them (`templatePicturesHref` unset): the
   window's gallery already is the list of their names.

@@ -706,9 +706,10 @@
   }
 
   /*
-    On a phone the card with one's name stands under the header at the far side, over this
-    sheet (`CollabProfile.svelte` › `z-index`): the sheet stops short of a card of the usual
-    length, 126px from the far edge. Caveat: a name long enough still reaches over its corner.
+    On a phone the card with one's name stands under the header at the far side: the sheet
+    is 126px narrower than the screen, which clears a card of the usual length. Where a card
+    reaches it all the same, the open sheet is over the card (`draw-chrome.css` ›
+    `.draw-header:has(.main-menu)`).
   */
   .dropdown-menu.phone {
     --row: 44px;

@@ -1311,6 +1311,15 @@
     max-height: calc(100% - 120px - var(--chrome-bottom, 0px));
   }
 
+  /*
+    A phone's ends over its dock (`draw-chrome.css` › `.mobile-dock`), as far from the tool
+    bar as it starts under the header, 12px: the bar is 54px tall and stands 6px off the
+    bottom of the screen, and off what the screen keeps for itself there.
+  */
+  :global(.draw-chrome.phone) .panel.right {
+    max-height: calc(100% - 64px - 72px - env(safe-area-inset-bottom));
+  }
+
   /* What is brought into sight stops under the row that stays. */
   .panel:has(> .tabs.finger) {
     scroll-padding-top: 70px;

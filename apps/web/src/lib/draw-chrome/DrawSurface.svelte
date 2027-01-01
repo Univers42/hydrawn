@@ -567,7 +567,7 @@
   let tool = $state<DrawTool>("select");
   /**
    * Something has been drawn on this board since it opened, here or by a peer: the welcome
-   * hints go for good (`welcomeHints.ts`).
+   * goes for good (`welcomeHints.ts`).
    */
   let touched = $state(false);
   /** The project's page, when the host is Hydrawn itself: `board/host.ts`. */
@@ -859,7 +859,7 @@
   // `presenting` is a prop, for the host to read — see the block above `onMount` for the
   // functions that drive it.
 
-  /** The empty board's hand-written hints: `welcomeHints.ts`. */
+  /** The empty board's welcome is up (`welcomeHints.ts`): typeset, `WelcomeHints.svelte`. */
   const welcome = $derived(
     welcomeVisible({
       ready: engine !== null,

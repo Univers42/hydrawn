@@ -34,6 +34,73 @@ const templates = (page: Page): Locator => shelf(page).getByRole("button");
 const seeAll = (page: Page): Locator =>
   libraryBody(page).getByRole("button", { name: "See all 14" });
 
+/** Where each of `targets` lies, read in one go: a panel may move between two reads. */
+async function boxesOf(page: Page, targets: Locator[]) {
+  const nodes = await Promise.all(targets.map((target) => target.elementHandle()));
+  return page.evaluate(
+    (all) =>
+      all.map((node) => {
+        const { x, y, width, height } = node!.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    nodes,
+  );
+}
+
+/**
+ * What the library is as wide as, read in one go. `past` names what of the section lies past
+ * the panel's inside, `short` is what the row lacks of reaching its two edges, over the
+ * panel's own padding, and `rolled` is how far the row went when it was turned to its end.
+ */
+const widths = (page: Page) =>
+  page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>('[aria-label="Style inspector"]')!;
+    const tab = document.querySelector<HTMLElement>("#panel-board")!;
+    const section = document.querySelector<HTMLElement>("#panel-section-library")!;
+    const row = section.querySelector<HTMLElement>('[role="group"]')!;
+    const from = panel.getBoundingClientRect().left + panel.clientLeft;
+    const to = from + panel.clientWidth;
+    const past: string[] = [];
+    for (const each of section.querySelectorAll<HTMLElement>("*")) {
+      // What is in the row rolls with it: the row is what is measured.
+      if (each !== row && row.contains(each)) continue;
+      const at = each.getBoundingClientRect();
+      if (at.width > 0 && (at.left < from - 0.5 || at.right > to + 0.5)) {
+        past.push(`${each.tagName.toLowerCase()}.${each.className}: ${at.left} to ${at.right}`);
+      }
+    }
+    const at = row.getBoundingClientRect();
+    row.scrollLeft = row.scrollWidth;
+    const rolled = row.scrollLeft;
+    row.scrollLeft = 0;
+    const of = (node: HTMLElement) => ({ holds: node.scrollWidth, shows: node.clientWidth });
+    return {
+      panel: of(panel),
+      tab: of(tab),
+      section: of(section),
+      past,
+      short: [at.left - from, to - at.right],
+      rolled,
+    };
+  });
+
+/** Holds that the library is no wider than the panel, and that only the row rolls sideways. */
+async function expectNoWider(page: Page, when: string): Promise<void> {
+  const lies = await widths(page);
+  expect(lies.past, `${when}: nothing of the library lies past the panel's edges`).toEqual([]);
+  for (const short of lies.short) {
+    expect(short, `${when}: and the row reaches them`).toBeCloseTo(0, 0);
+  }
+  expect(lies.panel.holds, `${when}: the panel does not roll sideways`).toBeLessThanOrEqual(
+    lies.panel.shows,
+  );
+  expect(lies.tab.holds, `${when}: the board tab is no wider for the row`).toBeLessThanOrEqual(
+    lies.tab.shows,
+  );
+  expect(lies.section.holds, `${when}: nor is the section`).toBeLessThanOrEqual(lies.section.shows);
+  expect(lies.rolled, `${when}: the row rolls inside itself`).toBeGreaterThan(0);
+}
+
 /** Every file of the templates that is asked for from now on: pictures, and scenes. */
 function watch(page: Page): string[] {
   const asked: string[] = [];
@@ -86,9 +153,8 @@ test("the library has the fourteen templates in it, each by its name, and her ow
   await expect(tiles(page)).toHaveCount(3);
   await expect(tiles(page).first()).toHaveAccessibleName("Library item 1 of 3 cannot be read");
   await expect(templates(page)).toHaveCount(14);
-  const first = (await tiles(page).first().boundingBox())!;
-  const shelfAt = (await shelf(page).boundingBox())!;
-  expect(shelfAt.y, "her own come first").toBeGreaterThan(first.y + first.height);
+  const [first, shelfAt] = await boxesOf(page, [tiles(page).first(), shelf(page)]);
+  expect(shelfAt!.y, "her own come first").toBeGreaterThan(first!.y + first!.height);
   await checkbox(page, 1).click();
   await checkbox(page, 2).click();
   await expect(libraryBody(page).getByRole("status")).toHaveText("2 chosen");
@@ -222,6 +288,66 @@ test("a folded library asks for no picture", async ({ page }) => {
   await expect(templates(page).first().locator("img")).toHaveJSProperty("complete", true);
   expect(asked).toContain("arch-services.webp");
 });
+
+test("the row reaches the panel's edges and no further, and the board tab is no wider for it", async ({
+  page,
+}) => {
+  await openBoard(page);
+  await openLibrary(page);
+  await expect(templates(page)).toHaveCount(14);
+  await expectNoWider(page, "with nothing kept");
+  await fillLibrary(page, 3);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(tiles(page)).toHaveCount(3);
+  await expectNoWider(page, "with three of her own");
+});
+
+for (const [width, height] of [
+  [390, 844],
+  [320, 640],
+] as const) {
+  test(`on a phone ${width} wide the library is no wider than the panel, which ends over the tool bar`, async ({
+    browser,
+    browserName,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: true,
+      // Firefox has no such switch, and a phone is one by its width (`formFactor.ts`).
+      isMobile: browserName !== "firefox",
+    });
+    const page = await context.newPage();
+    await openBoard(page);
+    await openLibrary(page);
+    await expect(templates(page)).toHaveCount(14);
+    await expectNoWider(page, "with nothing kept");
+    await fillLibrary(page, 3);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(tiles(page)).toHaveCount(3);
+    await expectNoWider(page, "with three of her own");
+
+    // The panel it is in, as tall as it gets: it ends over the dock, and as far from the
+    // tool bar as it starts under the header.
+    const panel = page.getByRole("complementary", { name: "Style inspector" });
+    expect(
+      await panel.evaluate((node) => node.scrollHeight > node.clientHeight),
+      "there is more in the panel than it shows",
+    ).toBe(true);
+    const [head, lies, bar, dock] = await boxesOf(page, [
+      page.locator('[aria-label="Canvas header"]'),
+      panel,
+      page.getByRole("toolbar", { name: "Drawing tools" }),
+      page.locator(".mobile-dock"),
+    ]);
+    const end = lies!.y + lies!.height;
+    expect(end, "the panel ends over the dock").toBeLessThanOrEqual(dock!.y);
+    expect(bar!.y - end, "as far from the tool bar as from the header").toBeCloseTo(
+      lies!.y - (head!.y + head!.height),
+      0,
+    );
+    await context.close();
+  });
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`on a phone, in the ${theme} theme, each is a finger's size, on white, and opens the window`, async ({

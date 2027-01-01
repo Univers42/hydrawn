@@ -77,4 +77,15 @@
   .follow-notice button:hover {
     filter: brightness(0.94);
   }
+
+  /* A finger needs more than a pointer does: the capsule grows round its button. */
+  @media (pointer: coarse) {
+    .follow-notice button {
+      height: 40px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .follow-notice button {
+    height: 40px;
+  }
 </style>
