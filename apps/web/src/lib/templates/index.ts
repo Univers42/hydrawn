@@ -169,13 +169,21 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./retro.osidraw.json")),
   },
   {
-    id: "pitch",
-    name: "Pitch deck",
-    description: "Four slides as frames, ready to step through in Present mode.",
+    id: "deck-idea",
+    name: "Pitch an idea",
+    description:
+      "Six slides to change and present: a title, the problem, the idea, how it works, the plan, the ask.",
     group: "Slides and film",
     useCase: "presentations",
-    board: "Four slides: the problem, the solution, the market and what is asked.",
-    shows: ["frames as slides", "Present"],
+    board:
+      "Six slides for a cupboard of tools that a whole street shares: a lamp, a queue for the only ladder, the open cupboard, three steps, a line with four dates, and what it costs. Yellow is the only colour.",
+    shows: [
+      "frames as slides in order",
+      "Present",
+      "freehand drawing",
+      "curved arrows",
+      "phone remote",
+    ],
     words: [
       "slides",
       "presentation",
@@ -185,8 +193,11 @@ const ALL: readonly Template[] = [
       "présentations",
       "exposés",
       "projets",
+      "idées",
+      "réunions",
     ],
-    load: scene(() => import("./pitch.osidraw.json")),
+    steps: 6,
+    load: scene(() => import("./deck-idea.osidraw.json")),
   },
   {
     id: "storyboard-six",

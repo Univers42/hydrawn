@@ -9,7 +9,7 @@ import { GROUPS, TEMPLATES } from "./index.ts";
  * The templates of before the kit (`e2e/stories/boards/kit.ts`): a scene kept from an old
  * story, and no script. Each goes in the commit that registers its replacement.
  */
-const WITHOUT_A_SCRIPT = ["mindmap", "pitch", "retro"];
+const WITHOUT_A_SCRIPT = ["mindmap", "retro"];
 
 const names = (dir: string, ending: string): string[] =>
   readdirSync(fileURLToPath(new URL(dir, import.meta.url)))
