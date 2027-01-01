@@ -67,6 +67,12 @@ two popovers and More — and text, image and frame joining the row as the width
 
 Text is promoted from 316px, image from 356, frame from 396 — the oracle's own
 thresholds (`MIN_WIDTH + 1/2/3 * ADDITIONAL_WIDTH`, `MobileToolbar.tsx@1118751f:112-114`).
+The widths are the oracle's and the heights are ours: a tool is 44px tall in its 36px
+slot, a button of the style strip 40px in its 32px slot, and the header's round buttons
+are 44px. Both rows are opaque sheets with a round end, with no blur behind them: on a
+phone nothing is glass ([`theme.md`](theme.md)), because a blur is computed again on
+every frame the drawing under it changes.
+
 What does not fit is behind **More**, whose trigger wears the active extra tool's own
 icon (`MobileToolbar.tsx@1118751f:135-154`): a row of identical squares is a scanning
 problem, and a trigger that keeps its face is the difference between reaching for the

@@ -13,7 +13,7 @@ const names = (dir: string, ending: string): string[] =>
     .sort();
 
 /** The sheet of the dark theme (`board.css` › `--surface`). */
-const DARK_SHEET = parseColor("#232329");
+const DARK_SHEET = parseColor("#151917");
 
 /**
  * The words and lines that are lost on the dark sheet: a dark ink, and no light fill under it.

@@ -140,21 +140,22 @@
     bottom: auto;
   }
 
-  .chip,
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow-md);
-  }
-
+  /* Who she is here: a capsule of glass, level with the zoom bar across the board. */
   .chip {
     display: flex;
     align-items: center;
     gap: 7px;
     max-width: 200px;
-    height: 36px;
-    padding: 0 12px 0 10px;
-    border-radius: var(--radius);
+    height: 40px;
+    padding: 0 14px 0 12px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-full);
+    background: var(--glass-clear);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
     color: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -165,8 +166,13 @@
   }
 
   .chip:hover {
-    background: var(--bg-hover);
-    border-color: var(--line);
+    background: var(--chrome);
+  }
+
+  /* Her card is a sheet: there are words to read on it. */
+  .card {
+    background: var(--chrome);
+    border: 1px solid var(--glass-ring);
   }
 
   .chip-name {
@@ -181,8 +187,8 @@
     gap: 14px;
     width: min(280px, calc(100vw - 32px));
     padding: 16px;
-    border-radius: 14px;
-    box-shadow: var(--shadow-lg);
+    border-radius: var(--r-lg);
+    box-shadow: var(--glass-shadow-float);
   }
 
   .card-head {

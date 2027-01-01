@@ -314,7 +314,7 @@
     cursor: pointer;
     color: var(--muted);
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     transition: background var(--transition);
   }
 
@@ -347,7 +347,7 @@
 
   .scale-chip {
     padding: 4px 12px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--surface);
     color: var(--ink);
@@ -409,7 +409,7 @@
     min-width: 0;
     max-width: 14rem;
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--surface);
     color: var(--ink);

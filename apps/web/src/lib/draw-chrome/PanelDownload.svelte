@@ -173,7 +173,7 @@
     height: 28px;
     padding: 0;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     color: var(--fg-strong);
     font: inherit;
     font-size: 11px;
@@ -220,7 +220,7 @@
   .says:not([hidden]) {
     padding: 6px 8px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--bg);
     color: var(--fg-strong);
   }
@@ -238,7 +238,7 @@
     margin-bottom: 8px;
     padding: 4px 8px;
     border: 1px solid var(--fill);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--fill);
     color: #fff;
     font: inherit;

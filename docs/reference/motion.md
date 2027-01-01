@@ -431,7 +431,8 @@ row writes its own motion and no other (`setMotionAt`): the first row's speed se
 more under it leaves both. The ready-made ones — Steps, Walks, Sways, Breathes, Talks, Blinks and the rest —
 are in `rig.md` › "Presets"; what Bends shows and when is in `rig.md` › "The panel".
 The choices stand in two columns, so that no word is cut or broken in two in either
-language at the panel's 216 pixels; every word is in `animateWords.ts` (`playback.md`).
+language at the panel's narrowest, 216 pixels; every word is in `animateWords.ts`
+(`playback.md`).
 
 **A pick in these rows while the scene is played from the panel is seen in the show**: it
 is written and the show plays on, the scene held again from the start of its hold

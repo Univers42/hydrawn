@@ -56,20 +56,27 @@
 </div>
 
 <style>
+  /* The same sunk track as a choice of words (`InspectorSegmented.svelte`). */
   .choice {
     display: flex;
-    gap: 4px;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--track);
   }
 
   button {
     flex: 1;
-    height: 30px;
+    height: 26px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: 8px;
     color: var(--ink);
+  }
+
+  button:hover:not(.on) {
+    background: var(--raised);
   }
 
   button.on {

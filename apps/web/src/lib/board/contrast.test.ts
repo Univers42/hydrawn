@@ -66,7 +66,7 @@ describe.each(Object.entries(THEMES))("in the %s theme", (_, token) => {
 });
 
 /**
- * Each component's own rules, by the same two promises: one ring, and no purple too light to
+ * Each component's own rules, by the same two promises: one ring, and no accent too light to
  * be read as a word or to carry white. Caveat: a rule at a time, by its text — a colour that
  * is inherited, or put together from two rules, is not seen here.
  */
@@ -92,18 +92,18 @@ describe("every component's own styles", () => {
     expect(rules.length).toBeGreaterThan(500);
   });
 
-  it("the ring of the focus is never the purple of a choice", () => {
+  it("the ring of the focus is never the accent of a choice", () => {
     expect(which(/outline(-color)?:[^;]*var\(--accent/, /:focus/)).toEqual([]);
   });
 
-  it("a word is never in the purple that is too light to read", () => {
+  it("a word is never in the accent that is too light to read", () => {
     expect(which(/(^|[\s;])color:\s*var\(--accent[,)]/)).toEqual([]);
   });
 
-  it("white is never on that purple", () => {
+  it("white is never on that accent", () => {
     const white = /(^|[\s;])color:\s*(#fff(fff)?|white)\b/;
-    const purple = /background(-color)?:\s*var\(--accent[,)]/;
-    const both = rules.filter(({ body }) => white.test(body) && purple.test(body));
+    const accent = /background(-color)?:\s*var\(--accent[,)]/;
+    const both = rules.filter(({ body }) => white.test(body) && accent.test(body));
     expect(both.map(({ at }) => at)).toEqual([]);
   });
 });

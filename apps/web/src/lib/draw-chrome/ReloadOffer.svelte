@@ -40,7 +40,7 @@
     margin-left: 8px;
     padding: 4px 12px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--ink);
     font:

@@ -2000,6 +2000,8 @@
         themeMode,
         canvasBackground,
         themeRoot ? getComputedStyle(themeRoot) : undefined,
+        // Read after the class above was set: the accent is the mode's.
+        themeRoot || typeof document === "undefined" ? undefined : getComputedStyle(themeHost()),
       ),
     );
     theme = chrome.theme;

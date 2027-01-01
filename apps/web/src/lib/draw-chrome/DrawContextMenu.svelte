@@ -433,20 +433,17 @@
     border-radius: 0;
   }
 
+  /* Over the bars, the header and the card with one's name (90), which lay on its last rows
+     where it opened beside it: a row under a card is one nobody can press. A dialog (100)
+     still goes over it. */
   .menu {
     position: absolute;
-    z-index: 5;
+    z-index: 92;
     width: 14rem;
     box-sizing: border-box;
     border-radius: 8px;
     padding: 4px 0;
     overflow-y: auto;
-  }
-
-  /* From the top of a phone's screen to its bars: over the header and the card with one's
-     name, which lay over its first rows. A dialog (100) still goes over it. */
-  .menu.phone {
-    z-index: 92;
   }
 
   /* Focused only so that the menu has the keys: the ring is a row's, once one is reached. */

@@ -514,10 +514,11 @@
 <style>
   .draw-header {
     position: absolute;
-    top: 12px;
+    /* The tool bar's own row and height: the two are one line across the top. */
+    top: 14px;
     left: 14px;
     right: 14px;
-    height: 44px;
+    height: var(--h-bar);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -564,61 +565,73 @@
     min-width: 0;
   }
 
+  /* A round button of glass, standing alone on the board: the menu, the chat, the panel, help. */
   .menu-btn,
   .help-btn {
-    height: 38px;
-    min-width: 38px;
-    padding: 0 10px;
-    border-radius: var(--radius);
-    border: 1px solid var(--line);
-    background: var(--surface);
+    flex: none;
+    box-sizing: border-box;
+    width: var(--h-bar);
+    height: var(--h-bar);
+    padding: 0;
+    border-radius: var(--r-full);
+    border: 1px solid var(--glass-ring);
+    background: var(--glass-clear);
     color: var(--ink);
     display: grid;
     place-items: center;
     cursor: pointer;
-    box-shadow: var(--shadow-sm);
-    backdrop-filter: blur(8px);
-    transition: all var(--transition);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    transition:
+      background var(--transition),
+      border-color var(--transition),
+      color var(--transition),
+      transform 0.1s ease;
   }
 
   .menu-btn:hover,
   .help-btn:hover {
-    background: var(--bg-hover);
-    border-color: var(--accent);
+    background: var(--chrome);
   }
 
-  /* It stands over the board, and the board's words are not to be read through it: covered, as
-     the save status beside it is. */
+  .menu-btn:active,
+  .help-btn:active {
+    transform: scale(0.96);
+  }
+
+  /*
+    The drawing's name, on a chip of its own that nothing is read through: a drawing under
+    the header would otherwise be read through the words of its own name.
+  */
   .board-title-btn,
   .board-title-plain {
-    background: var(--surface);
-  }
-
-  .board-title-btn {
-    border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 3px 6px;
-    cursor: pointer;
+    box-sizing: border-box;
+    height: var(--h-item);
     display: flex;
     align-items: center;
     min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--glass-ring);
+    /* A card's corners and not a capsule's: words begin 10px in, and the round end of a
+       capsule is cut away under their first letter, where the drawing was seen again
+       (`e2e/renameBoard.spec.ts` reads the chip 4px inside its box). */
+    border-radius: var(--r-md);
+    background: var(--chrome);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .board-title-btn {
+    cursor: pointer;
     transition:
       border-color var(--transition),
       background var(--transition);
   }
 
-  /* The same place and the same room, where there is nothing to press. */
-  .board-title-plain {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    padding: 4px 7px;
-    border-radius: 6px;
-  }
-
   .board-title-btn:hover {
     background: var(--bg);
-    border-color: var(--line);
   }
 
   .board-title {
@@ -635,8 +648,9 @@
     font-size: 13px;
     font-weight: 600;
     max-width: 180px;
-    padding: 3px 6px;
-    height: 28px;
+    padding: 0 12px;
+    height: var(--h-item);
+    border-radius: var(--r-md);
   }
 
   /* The chips, in a row of their own: the plan measures them together. */
@@ -659,17 +673,20 @@
   }
 
   .save-status {
+    box-sizing: border-box;
+    height: 26px;
     font-size: 11px;
+    font-weight: 500;
     color: var(--muted);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    padding: 3px 8px;
-    border-radius: 6px;
-    box-shadow: var(--shadow-sm);
+    background: var(--chrome);
+    border: 1px solid var(--glass-ring);
+    /* Two of them stand beside the title at 1280px, with the tool bar in the row: every
+       pixel of a chip's frame is one the plan (`topBar.ts`) cannot give the title. */
+    padding: 0 8px;
+    border-radius: var(--r-full);
     display: flex;
     align-items: center;
     gap: 6px;
-    backdrop-filter: blur(8px);
     white-space: nowrap;
   }
 
@@ -677,9 +694,11 @@
     color: var(--danger);
   }
 
-  /* The folded chip: one icon, and the words as its name. */
+  /* The folded chip: one icon, and the words as its name. As wide as the plan counts it. */
   .folded-status {
-    padding: 3px 8px;
+    width: 28px;
+    padding: 0;
+    justify-content: center;
   }
 
   /* As wide as a dot and its room: the plan gives the folded chip `FOLDED_CHIPS`. */
@@ -733,37 +752,42 @@
     }
   }
 
+  /* The one filled button of the chrome: a capsule in the accent, under white. */
   .share-btn {
-    height: 38px;
+    flex: none;
+    height: var(--h-bar);
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 14px;
-    border-radius: var(--radius);
+    gap: 8px;
+    padding: 0 18px 0 15px;
+    border-radius: var(--r-full);
     border: none;
     background: var(--fill);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: var(--shadow-sm);
-    transition: all var(--transition);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.3),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+      0 1px 2px rgba(0, 0, 0, 0.18),
+      0 8px 18px -8px rgba(0, 0, 0, 0.35);
+    transition:
+      filter var(--transition),
+      transform 0.1s ease;
   }
 
   .share-btn:hover {
-    filter: brightness(0.92);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-md);
+    filter: brightness(0.94);
   }
 
   .share-btn:active {
-    transform: translateY(0);
+    transform: scale(0.97);
   }
 
   .help-btn {
-    font-size: 14px;
-    font-weight: 700;
-    width: 38px;
+    font-size: 15px;
+    font-weight: 600;
   }
 
   .board-btn {
@@ -804,12 +828,12 @@
     display: grid;
     gap: 2px;
     width: 100%;
-    padding: 8px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
+    padding: 10px 14px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-md);
+    background: var(--chrome);
     color: var(--ink);
-    box-shadow: var(--shadow-md);
+    box-shadow: var(--glass-shadow-float);
     font-size: 12px;
     line-height: 1.4;
     text-align: start;
@@ -874,5 +898,7 @@
     color: var(--accent-text);
     border-color: var(--accent);
     background: var(--accent-subtle);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 </style>

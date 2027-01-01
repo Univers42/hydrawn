@@ -161,7 +161,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     border-top: 2px solid transparent;
   }
 
@@ -176,7 +176,7 @@
   button {
     height: 28px;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--ink);
     font: inherit;
@@ -241,8 +241,8 @@
   }
 
   .present.quiet {
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border: 1px solid transparent;
+    background: var(--track);
     color: var(--fg-strong);
   }
 
@@ -268,8 +268,8 @@
   .turn-all {
     width: 100%;
     margin-top: 4px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border: 1px solid transparent;
+    background: var(--track);
     color: var(--fg-strong);
     font-size: 12px;
     font-weight: 600;

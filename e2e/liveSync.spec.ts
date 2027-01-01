@@ -503,14 +503,17 @@ test("a name typed for a scene somebody took meanwhile is not written, and that 
   browser,
 }) => {
   const live = relay();
-  const [frame] = pictureScene("", SCENE_BOX, PICTURE_BOX);
+  // Clear of the panel, which opens over the board's left 278px once the scene is chosen:
+  // the name is pressed twice, and the second press is the name's and not the panel's.
+  const clear = { ...SCENE_BOX, x: 300 };
+  const [frame] = pictureScene("", clear, PICTURE_BOX);
   const board = await openBoard(page, "e2e", { live: live.join, scene: [frame!] });
   const other = await colleague(browser, live, new URL(page.url()).hash);
   const theirs = other.board.page;
   await expect.poll(async () => (await sceneElements(theirs)).length).toBe(1);
   const nameOf = async (target: Page) => (await sceneElements(target))[0]?.name;
   const typeName = async (name: string) => {
-    await page.mouse.dblclick(board.box.x + SCENE_BOX.x + 10, board.box.y + SCENE_BOX.y - 10);
+    await page.mouse.dblclick(board.box.x + clear.x + 10, board.box.y + clear.y - 10);
     await page.getByLabel("Frame name", { exact: true }).fill(name);
   };
 

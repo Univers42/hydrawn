@@ -83,6 +83,35 @@ Share dialog. The public build's Share dialog lists nobody.
 - **Somebody called otherwise** since it began is said to be: "Ann is now called Mum". A member
   can send a name in anybody's place; the key stays the one it was.
 
+## How a conversation is drawn
+
+The same in the panel and in the pinned box (`PanelChat.svelte`): the list of what was said,
+which rolls in itself and shows its newest line, and under it the field she writes in. All of
+it is CSS; nothing is measured as a line arrives.
+
+- **Hers are on the trailing side**, tinted, and **the others' on the leading side**. Neither
+  takes the whole width of the list, so a side is told without reading a name.
+- **What one person adds in one breath is one group** (`chat/groups.ts` › `goesOn`): the name
+  and the time are drawn once, over its first line, and the lines after it stand close under
+  it. A group ends when somebody else speaks, after five minutes of silence, when her name or
+  her colour changes, and when she is another page of the room — who reloads is a new person
+  to write to privately, and the name over a group is the button that does it. The name and
+  the time of a line that goes on are still in the list, out of sight: a screen reader has
+  them, and a line that arrives is announced with who said it.
+- **"You" is not drawn** over her own lines, which their side tells. It is in the list for who
+  does not see it.
+- **The list is bounded**: 280 px in the panel, and never over two fifths of the window, so the
+  field under it is not pushed out of a low panel. Pinned, it has what the box leaves it.
+- **The field is one rounded edge round the box and Send.** The box is as tall as what is
+  written in it, up to five lines, where the browser can size a field by what is in it
+  (`field-sizing`); two lines where it cannot. Send is inside the edge and beside the box,
+  never over it: every point of the box is the box's to a press (`e2e/chatLook.spec.ts`).
+- **What is said under the field** is grey while she only has to wait — "Connecting", "Looking
+  for Bea", "Bea has left" — and in the colour of an error when something is wrong: the link
+  down, somebody who cannot take private messages, a message too long.
+- **What is set once and left** — the pin and the two switches — is under a line at the
+  section's foot, apart from the conversation.
+
 ## Pinned on the board: a host panel
 
 A pinned chat is not a new kind of element. It is an **embed** whose address is
@@ -139,6 +168,7 @@ sight.
 | the private conversations: who, their state, the first key heard      | `chat/privateTalks.ts`                |
 | the key two pages share, the nonces, the digits compared              | `chat/pairKey.ts`                     |
 | receipts: what is owed, what is known, and the line that says it      | `chat/receipts.ts`, `receiptLine.ts`  |
+| which lines are drawn as one group under one name                     | `chat/groups.ts`                      |
 | the tab's title, the notifications, the two switches as they are kept | `chat/away.ts`, `chat/preferences.ts` |
 | what a press of the button does, whose Alt+C is, when a preview shows | `chat/chatButton.ts`                  |
 | whether a window lies over the board                                  | `draw-chrome/modalWatch.ts`           |
@@ -265,7 +295,7 @@ Who a message is from is whose key opened it. The name inside it is not believed
 
 ## How far a message got
 
-Under her newest message, one line; under older ones, a small mark with the same words.
+Under her newest message, one line; before each older one, a small mark with the same words.
 
 | it says                              | it means                                                |
 | ------------------------------------ | ------------------------------------------------------- |
@@ -333,6 +363,7 @@ Beside [what a private message does not protect](#what-it-does-not-protect):
 - `chat/boardChat.test.ts` — where the author id is kept, and what a pressed notification does.
 - `chat/chat.test.ts`, `session.test.ts`, `leftovers.test.ts`, `chatButton.test.ts`,
   `olderBuild.test.ts`.
+- `chat/groups.test.ts` — which lines go on the one over them, and what ends a group.
 - `engine/…/tests/ci_embed.rs` — what may be a host panel's address, and that nothing else is.
 - `e2e/chat.spec.ts` (nothing kept, nothing readable on the relay), `e2e/chatFound.spec.ts` (the
   button, the key, the preview), `e2e/chatPrivate.spec.ts`, `e2e/chatReceipts.spec.ts`,

@@ -183,7 +183,7 @@ test("closed, nothing of the board's chrome has moved", async ({ page }) => {
   expect([bar.x, bar.bottom]).toEqual([14, 786]);
   const link = await boxOf(page.getByRole("link", { name: "Hydrawn on GitHub" }));
   expect([link.right, link.bottom]).toEqual([1258, 736]);
-  await expect(inspector(page)).toHaveCSS("max-height", "calc(100% - 120px)");
+  await expect(inspector(page)).toHaveCSS("max-height", "calc(100% - 134px)");
 });
 
 test("Alt+B and its button open it and close it, and the keys come back to the board", async ({

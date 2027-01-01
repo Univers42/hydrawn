@@ -82,9 +82,9 @@
     width: 100%;
     min-height: 28px;
     padding: 0 8px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: 999px;
-    background: var(--surface);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 11px;
