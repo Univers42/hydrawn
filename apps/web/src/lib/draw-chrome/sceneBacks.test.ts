@@ -12,6 +12,7 @@ import {
   isCardClick,
   isSecondPress,
   isTurned,
+  mayMoveScenes,
   roomToWrite,
   turnAll,
   turnOne,
@@ -298,5 +299,13 @@ describe("the card Escape turns back", () => {
     expect(cardToTurnBack(turned, [], everywhere)).toBe("b");
     expect(cardToTurnBack(turned, [], (id) => id !== "b")).toBe("a");
     expect(cardToTurnBack(NONE_TURNED, [], everywhere)).toBeNull();
+  });
+});
+
+describe("which presses may move a scene", () => {
+  it("one with a tool that takes hold, or that nobody has looked at, and no other", () => {
+    const takes = ["select", "frame", "embed", "hand", "a tool made tomorrow"];
+    const draws = ["freedraw", "autoshape", "eraser", "laser", "lasso"];
+    expect([...takes, ...draws].filter(mayMoveScenes)).toEqual(takes);
   });
 });

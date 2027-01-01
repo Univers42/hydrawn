@@ -31,6 +31,7 @@
   import type { LibraryStore } from "../library/libraryStore.ts";
   import type { VoiceEnd } from "../sound/boardVoice.ts";
   import { voicesWeight } from "../sound/voiceHost.ts";
+  import { handsOn } from "../thumbnail/handsOn.ts";
   import { browserIdle, idleThumbnail } from "../thumbnail/idleThumbnail.ts";
   import { ThumbnailUploader } from "../thumbnail/thumbnailUploader.ts";
   import { LastVoice } from "./lastVoice.ts";
@@ -234,23 +235,41 @@
   /** Whether the board is being shown, recorded or exported: `DrawSurface` says. */
   let surfaceBusy = false;
 
+  // Not state: nothing on the page is drawn from it, and it is told at every pointer move.
+  const hands = handsOn(() => performance.now());
+  $effect(() => {
+    // Captured: what the canvas or a panel keeps to itself is the person's doing too.
+    const listening = { capture: true, passive: true };
+    const signs = ["pointerdown", "pointermove", "pointerup", "wheel", "keydown"] as const;
+    for (const sign of signs) window.addEventListener(sign, hands.touched, listening);
+    return () => {
+      for (const sign of signs) window.removeEventListener(sign, hands.touched, listening);
+    };
+  });
+
+  /** No time for the gallery's picture. A hidden tab has no hands on it. */
+  const busyForPicture = (): boolean => surfaceBusy || (!document.hidden && hands.on());
+
+  let picturesAsked = 0;
   /**
    * The gallery's picture. In idle time and a step at a time, and never while a show, a
-   * recording or an export runs (`idleThumbnail.ts`): made in one call it stopped a heavy
-   * board for seconds, three seconds after it opened. `urgent` — the tab is being hidden
-   * — makes it at once, and only if every picture on the board is already decoded: a
-   * thumbnail with a picture's faint box in it is worse than the one before.
+   * recording or an export runs, nor under the person's hands (`idleThumbnail.ts`): made in
+   * one call it stopped a heavy board for seconds, three seconds after it opened. `urgent` —
+   * the tab is being hidden — makes it at once, and only if every picture on the board is
+   * already decoded: a thumbnail with a picture's faint box in it is worse than the one
+   * before. One that is asked for ends the one before it, which may still be waiting.
    */
   function renderThumbnail(urgent: boolean): Promise<Blob | null> {
     const from = engine;
+    const asked = ++picturesAsked;
     if (from === null) return Promise.resolve(null);
     if (urgent) return from.picturesReady() ? from.exportThumbnail() : Promise.resolve(null);
     return idleThumbnail({
       step: (budgetMs) => from.thumbnailStep(budgetMs),
-      busy: () => surfaceBusy,
+      busy: busyForPicture,
       idle: browserIdle(window),
       later: (ms, work) => void setTimeout(work, ms),
-      abandoned: () => destroyed || engine !== from,
+      abandoned: () => destroyed || engine !== from || asked !== picturesAsked,
     });
   }
 
@@ -263,6 +282,7 @@
     render: renderThumbnail,
     upload: (blob) => store.putThumbnail(slug, blob),
     now: () => Date.now(),
+    busy: busyForPicture,
   });
 
   const saver = new SceneAutosaver<DrawElement>({

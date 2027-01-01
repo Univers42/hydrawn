@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_THUMBNAIL_BYTES } from "@drawnosaurus/contract";
+import { BUSY_WAIT_MS } from "./idleThumbnail.ts";
 import { ThumbnailUploader } from "./thumbnailUploader.ts";
 
 const png = (size = 100): Blob => new Blob([new Uint8Array(size)], { type: "image/png" });
@@ -8,11 +9,18 @@ function setup(
   overrides: {
     render?: (urgent: boolean) => Promise<Blob | null>;
     upload?: () => Promise<void>;
+    busy?: () => boolean;
   } = {},
 ) {
   const render = vi.fn(overrides.render ?? (async () => png()));
   const upload = vi.fn(overrides.upload ?? (async () => undefined));
-  const uploader = new ThumbnailUploader({ render, upload, now: () => Date.now() });
+  const { busy } = overrides;
+  const uploader = new ThumbnailUploader({
+    render,
+    upload,
+    now: () => Date.now(),
+    ...(busy && { busy }),
+  });
   return { render, upload, uploader };
 }
 
@@ -170,6 +178,96 @@ describe("ThumbnailUploader", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(render).toHaveBeenLastCalledWith(false);
     expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("begins no picture while the person's hands are on the board, and one once they are off", async () => {
+    let busy = true;
+    const { render, upload, uploader } = setup({ busy: () => busy });
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(render).toHaveBeenCalledTimes(0);
+
+    busy = false;
+    await vi.advanceTimersByTimeAsync(BUSY_WAIT_MS);
+    expect(render.mock.calls).toEqual([[false]]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tab hidden while the picture waits for the hands has it made at once", async () => {
+    // The picture made in idle time waits for the hands too (`idleThumbnail`), so none is
+    // begun under them: the urgent one is the only one asked for.
+    const { render, upload, uploader } = setup({
+      busy: () => true,
+      render: (urgent) => (urgent ? Promise.resolve(png()) : new Promise(() => undefined)),
+    });
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await uploader.flushNow();
+    expect(render.mock.calls).toEqual([[true]]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("a flush takes the place of a picture that was begun and waits, though nothing changed since", async () => {
+    // Begun with the hands off the board, then held up by them: it was never delivered.
+    const late: ((blob: Blob | null) => void)[] = [];
+    const { render, upload, uploader } = setup({
+      busy: () => false,
+      render: (urgent) =>
+        urgent ? Promise.resolve(png(7)) : new Promise((resolve) => late.push(resolve)),
+    });
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await uploader.flushNow();
+    expect(render.mock.calls).toEqual([[false], [true]]);
+    expect(upload).toHaveBeenCalledTimes(1);
+
+    // The one it replaced comes to nothing, whole or not, and no third is made.
+    late[0]!(png());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a begun picture a flush could not replace at once is made in idle time after", async () => {
+    let begun = 0;
+    const { render, upload, uploader } = setup({
+      render: (urgent) => {
+        if (urgent) return Promise.resolve(null);
+        begun += 1;
+        return begun === 1 ? new Promise(() => undefined) : Promise.resolve(png());
+      },
+    });
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await uploader.flushNow();
+    expect(upload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(render.mock.calls).toEqual([[false], [true], [false]]);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a flush replaces neither a picture on its way to the store nor one made at once", async () => {
+    let made: (blob: Blob) => void = () => undefined;
+    let sent: () => void = () => undefined;
+    const { render, upload, uploader } = setup({
+      render: () => new Promise((resolve) => (made = resolve)),
+      upload: () => new Promise((resolve) => (sent = resolve)),
+    });
+    uploader.noteChanged();
+    void uploader.flushNow();
+    await uploader.flushNow();
+    expect(render).toHaveBeenCalledTimes(1);
+    made(png());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await uploader.flushNow();
+    sent();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(render).toHaveBeenCalledTimes(1);
   });
 
   it("backfill uploads once for a board that has none", async () => {

@@ -293,6 +293,24 @@ export function isSecondPress(
   return first !== null && now - first.at <= DOUBLE_CLICK_MS && isCardClick(first, point);
 }
 
+/** Draw, erase, point or select with a loop: a press of theirs takes hold of nothing. */
+const MOVES_NO_SCENE: ReadonlySet<string> = new Set([
+  "freedraw",
+  "autoshape",
+  "eraser",
+  "laser",
+  "lasso",
+]);
+
+/**
+ * Whether a press made with this tool can move a scene or a page on the board, so that where
+ * they are is read again at its every move. Yes for a tool that is not on the list: one that
+ * was forgotten costs a little time, and not a card left behind by its scene.
+ */
+export function mayMoveScenes(pressedWith: string): boolean {
+  return !MOVES_NO_SCENE.has(pressedWith);
+}
+
 /**
  * The card Escape turns back: the scene that is selected, or with nothing selected the last
  * she turned by itself. `null` leaves the key to whatever is next.

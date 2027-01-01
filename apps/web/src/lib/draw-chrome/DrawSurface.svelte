@@ -54,6 +54,7 @@
     isCardClick,
     isSecondPress,
     isTurned,
+    mayMoveScenes,
     turnAll,
     turnOne,
     BUTTON,
@@ -2779,6 +2780,7 @@
     pick = picked.state;
     cardPress = null;
     pressFrom = point;
+    pressTool = tool;
     if (picked.claim) {
       activeEmbed = null;
       embedPress = null;
@@ -2831,7 +2833,9 @@
   }
 
   function handleCanvasPointerMove(point: { x: number; y: number }): void {
-    if (embedFrames.length > 0 || sceneBoxes.length > 0) scheduleEmbedRefresh();
+    if (mayMoveScenes(pressTool) && (embedFrames.length > 0 || sceneBoxes.length > 0)) {
+      scheduleEmbedRefresh();
+    }
     if (tool !== "eraser") return;
     eraserTrail.addPoint(point.x, point.y);
   }
@@ -3192,8 +3196,8 @@
     sceneHolders = new Map(
       resolved.flatMap((peer) => peer.holds.map((id) => [id, peer.name] as const)),
     );
-    // Where a peer is taking a scene is in no scene change: it is a preview.
-    if (sceneBoxes.length > 0) scheduleEmbedRefresh();
+    // Where a peer is taking a scene or a page is in no scene change: it is a preview.
+    if (sceneBoxes.length > 0 || embedFrames.length > 0) scheduleEmbedRefresh();
     tellOfLostWords([...heldNotes.lost(noteOf), ...heldAbouts.lost(aboutOf)].join("\n"));
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
@@ -4102,6 +4106,8 @@
   /** The view the writing took her from (`writingView.ts`), and the press it may end with. */
   let writingView: WritingView | null = null;
   let pressFrom: { x: number; y: number } | null = null;
+  /** The tool of the press under way: a key can pick another while a scene is dragged. */
+  let pressTool: DrawTool = "select";
   let backAfterPress = false;
 
   /** Goes near enough to scene `id` to write on its card. How near is the engine's. */
