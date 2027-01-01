@@ -82,6 +82,7 @@ async function sceneChunk(source) {
   );
 }
 const story = await sceneChunk("../apps/web/src/lib/stories/worldTour.osidraw.json");
+const template = await sceneChunk("../apps/web/src/lib/templates/flow-found.osidraw.json");
 
 /** Which files are answered with the page now, or not at all, and every GET of a check. */
 let missed = (_path) => false;
@@ -129,6 +130,24 @@ async function choose(page, item) {
 /** A button of the dialog that is open: the board under it has an "Insert image" of its own. */
 const inDialog = (page, name) =>
   page.getByRole("dialog").getByRole("button", { name, disabled: false });
+
+/** How many drawings this browser keeps (`lib/autosave/draftDb.ts`). */
+const drawings = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done, fail) => {
+        const open = indexedDB.open("drawnosaurus-drafts");
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const rows = open.result.transaction("drawings").objectStore("drawings").count();
+          rows.onerror = () => fail(rows.error);
+          rows.onsuccess = () => {
+            open.result.close();
+            done(rows.result);
+          };
+        };
+      }),
+  );
 
 /** The page looks once more for a stylesheet it did not get, gets it, and opens with it. */
 async function looksOnceForItsStyles(page) {
@@ -329,6 +348,32 @@ const CHECKS = {
     missed = () => false;
     await card.click();
     await opened(page);
+    same("pages loaded", documents(), 1);
+  },
+  "a missed template says so in its window, makes no drawing, and opens once it is back": async (
+    page,
+  ) => {
+    await page.goto(url);
+    await opened(page);
+    const before = { address: page.url(), drawings: await drawings(page) };
+    await choose(page, "Templates…");
+    await inDialog(page, /^Flowchart: something is found/).click();
+    missed = (path) => path === template;
+    for (const choice of ["Open as a new drawing", "Add to this drawing"]) {
+      await inDialog(page, choice).click();
+      await said(page.getByRole("dialog").getByRole("alert"), NEW_VERSION);
+      await inDialog(page, "Reload").waitFor();
+      same("the window stays", await inDialog(page, choice).isVisible(), true);
+    }
+    same("the template was asked for", asked.includes(template), true);
+    same("where she is", page.url(), before.address);
+    same("drawings kept", await drawings(page), before.drawings);
+    missed = () => false;
+    await inDialog(page, "Open as a new drawing").click();
+    await page.waitForURL((to) => to.href !== before.address);
+    await opened(page);
+    // Without this, a count that never moves would say that none was made.
+    same("drawings kept, with this one", await drawings(page), before.drawings + 1);
     same("pages loaded", documents(), 1);
   },
 };
