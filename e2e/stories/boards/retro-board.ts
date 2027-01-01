@@ -33,7 +33,7 @@ const HARD = [
 const TRY = [
   "One meeting a week, on Monday",
   "Ask for photos on the first day",
-  "Agree on a drawing before we build",
+  "Agree on the menu before we build",
   "One person checks all the words",
 ] as const;
 

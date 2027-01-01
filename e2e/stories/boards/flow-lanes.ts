@@ -68,7 +68,6 @@ export default board("flow-lanes", (b) => {
     kind: "elbow",
     dash: "dashed",
     text: "No:\nremind",
-    size: 16,
   });
   b.arrow(signed, count, { from: "bottom", to: "left", kind: "elbow", text: "Yes", textAt: 0.6 });
   across(count, guide);
@@ -80,14 +79,14 @@ export default board("flow-lanes", (b) => {
 /** What the colours say, at the end of the title's line. */
 function key(b: Kit): void {
   const said = [
-    [1070, "yellow", "a question"],
-    [1240, "blue", "something to do"],
-    [1460, "green", "the end of it"],
+    [1040, "yellow", "a question"],
+    [1215, "blue", "something to do"],
+    [1440, "green", "the end of it"],
   ] as const;
   b.group(() => {
     for (const [x, fill, text] of said) {
       b.box({ x, y: 12, w: 36, h: 26, fill });
-      b.text({ x: x + 48, y: 15, text, size: 16 });
+      b.text({ x: x + 48, y: 12, text });
     }
   });
 }
