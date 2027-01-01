@@ -69,7 +69,13 @@
   import { FIND_WORDS } from "./findWords.ts";
   import { boardPalette, followLink, goToMenu } from "./paletteBoard.ts";
   import type { PaletteMore } from "./paletteMore.ts";
-  import { focusWhenThere, ofTheBoard, placeControl, placeHeading } from "./panelPlaces.ts";
+  import {
+    CHAT_PLACE,
+    focusWhenThere,
+    ofTheBoard,
+    placeControl,
+    placeHeading,
+  } from "./panelPlaces.ts";
   import type { PanelPlace } from "./panelPlaces.ts";
   import { reportFromHere } from "./reportIssue.ts";
   import { BOARD, boardTakesKeys, keysHome, overlayOpen } from "./keysHome.ts";
@@ -226,6 +232,7 @@
   import {
     EVERYONE,
     RealtimeChannel,
+    peopleOf,
     type ConnectionStatus,
     type Peer,
     type PeerCursor,
@@ -290,7 +297,16 @@
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
-  import { browserChatSession } from "../chat/boardChat.ts";
+  import {
+    browserChatSession,
+    browserNotices,
+    forgetEarlierChats,
+    tellSeen,
+  } from "../chat/boardChat.ts";
+  import type { AwayNotices, NoticeSwitch } from "../chat/away.ts";
+  import { chatPress, showsPreview } from "../chat/chatButton.ts";
+  import { makePageKeys } from "../chat/pairKey.ts";
+  import { CHAT_WORDS } from "../chat/words.ts";
   import { browserLibrarySession, type LibraryHost } from "../library/boardLibrary.ts";
   import { LIBRARY_WORDS } from "../library/words.ts";
   import type { LibraryStore } from "../library/libraryStore.ts";
@@ -331,7 +347,7 @@
   import { WholeStep } from "./wholeStep.ts";
   import { browserScreen, holdScreenOn } from "../export/wakeLock.ts";
   import { PlanMaker } from "./drawPlans.ts";
-  import type { ChatSession, ChatState } from "../chat/session.ts";
+  import { ROOM, type ChatSession, type ChatState } from "../chat/session.ts";
   import {
     LOOK_OF_TOOL,
     keepCollapsed,
@@ -402,6 +418,7 @@
     onSceneChange,
     onReady,
     onBusy,
+    onUnreadAway,
     fetchLatest,
     browser = false,
     collaboration = true,
@@ -486,6 +503,8 @@
     onReady?: (engine: DrawEngine) => void;
     /** Whether the board is being shown, recorded or exported (`showBusy.ts`). */
     onBusy?: (busy: boolean) => void;
+    /** How many messages of the chat are unread while the tab is hidden; 0 once it is not. */
+    onUnreadAway?: (unread: number) => void;
     /**
      * The board as the server has it now, deleted elements included — read after the
      * live connection comes back, to catch up on what peers did while it was down. The
@@ -1291,6 +1310,17 @@
    */
   let chatSession: ChatSession | null = null;
   let chat = $state<ChatState | null>(null);
+  /** The system's notifications of what she is told while in another tab (`chat/away.ts`). */
+  let chatNotices: AwayNotices | null = null;
+  let noticeSwitch = $state<NoticeSwitch>("impossible");
+  /** This tab is not the one in front: the unread go into its title. */
+  let tabHidden = $state(false);
+  $effect(() => onUnreadAway?.(tabHidden ? (chat?.unread ?? 0) : 0));
+
+  async function turnNotices(on: boolean): Promise<void> {
+    await chatNotices?.turn(on);
+    noticeSwitch = chatNotices?.state ?? "impossible";
+  }
 
   /**
    * How many places the chat is on screen: the panel's section, and each box of it pinned
@@ -1301,6 +1331,49 @@
     chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
     chatSession?.setReading(chatReaders > 0);
   }
+
+  const chatShown = $derived(boardShown && !collapsedSections.includes("chat"));
+
+  /** Opens the one panel on the chat, with the keys in its box. */
+  function goToChat(): void {
+    // Zen mode has no panel to open it in (`zen.ts`): asking for the chat is asking out of it.
+    if (zenMode) toggleZenMode();
+    void goToPlace(CHAT_PLACE);
+  }
+
+  /** The Chat button and Alt+C (`chatButton.ts`). */
+  function pressChat(): void {
+    const has = rootOf(chromeRoot).activeElement;
+    const writing = has?.closest("#panel-section-chat") != null;
+    if (chatPress({ shown: chatShown, writing }) === "close") showPath = false;
+    else {
+      chatSession?.openUnread();
+      goToChat();
+    }
+  }
+
+  /** The word of a message by the button: to the conversation it is in. */
+  function pressChatPreview(): void {
+    if (chat?.preview) chatSession?.openTalk(chat.preview.talk);
+    goToChat();
+  }
+
+  /** From the people in the Share dialog, which it leaves. */
+  function writePrivately(id: string): void {
+    showShare = false;
+    chatSession?.openTalk(id);
+    goToChat();
+  }
+
+  // A chat pinned to the board is part of the show: the room's, and nothing private.
+  $effect(() => {
+    const audience = presenting;
+    untrack(() => chatSession?.setAudience(audience));
+  });
+
+  const chatPreviewShown = $derived.by(() =>
+    showsPreview({ presenting, filming, zen: zenMode, stopped }) ? (chat?.preview ?? null) : null,
+  );
 
   /** Puts the chat on the board as a box of its own, in the middle of the view. */
   function pinChat(): void {
@@ -4902,7 +4975,6 @@
     void recordingSession.load();
     void readLayout();
     chatSession = browserChatSession({
-      slug: () => slug,
       who: () => {
         const mine = realtime?.profile ?? ownProfile;
         return { name: mine?.name ?? "", color: mine?.color ?? "" };
@@ -4910,6 +4982,16 @@
       send: (message) => realtime?.sendChat(message),
       sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
       onChange: (state) => (chat = state),
+      onUnread: (talk, message) => {
+        if (!document.hidden || presenting || filming) return;
+        chatNotices?.tell(talk, message, talk !== ROOM);
+        noticeSwitch = chatNotices?.state ?? "impossible";
+      },
+      // Not over a show: its audience is not to read whom she writes to. The conversation
+      // itself goes on saying it.
+      onKeyAlarm: (name, alarm) => {
+        if (!presenting) notify(CHAT_WORDS.keyNotice[alarm](name), undefined, 15_000);
+      },
     });
     if (library) {
       librarySession = browserLibrarySession({
@@ -4927,7 +5009,13 @@
       libraryState = librarySession.current;
     }
     chat = chatSession.current;
-    void chatSession.load();
+    chatNotices = browserNotices(slug, (talk) => {
+      chatSession?.openTalk(talk);
+      goToChat();
+    });
+    noticeSwitch = chatNotices.state;
+    tabHidden = document.hidden;
+    void forgetEarlierChats();
     filmDownload = new FilmDownload({
       can: filmCan,
       ready: readyToFilm,
@@ -5130,7 +5218,8 @@
     // Someone invited joins once they have said who they are (`CollabInvite.svelte`).
     if (admitted) await admitted;
     if (liveCancelled) return;
-    const roomKey = await importRoomKey(raw);
+    // Made before the room is joined, so that the join itself says it can be written to.
+    const [roomKey, chatKeys] = await Promise.all([importRoomKey(raw), makePageKeys()]);
     if (liveCancelled) return;
     // Seeded again from the board as it is now. With no link, scene changes are not
     // folded into the broadcaster (`handleSceneChange`), so on the public build — whose
@@ -5141,6 +5230,8 @@
       liveBroadcast.reset(elements);
     }
     realtime = new RealtimeChannel(slug, roomKey);
+    realtime.announceChat(chatKeys?.publicKey ?? null);
+    chatSession?.begin({ id: realtime.profile.clientId, keys: chatKeys, slug, secret: raw });
     // Said again rather than read back from the store: a browser that keeps nothing
     // would otherwise join under a made-up name.
     if (invitedAs) realtime.setProfile(invitedAs);
@@ -5156,6 +5247,7 @@
     });
     unsubPeerState = realtime.onPeerState((list) => {
       peerStates = list;
+      chatSession?.setPeople(peopleOf(list));
       syncPeers();
       syncPresence(list);
     });
@@ -5190,6 +5282,7 @@
       }
       if (next === "connected") liveHistory.everConnected = true;
       liveStatus = next;
+      chatSession?.setLink(next === "connected");
       if (next === "connected") {
         // Ours first — what was drawn offline — then theirs, from the server.
         flushLive();
@@ -5240,7 +5333,7 @@
     });
     // The chat rides the same link: what the room says, what a newcomer is told.
     unsubChat = [
-      realtime.onChat((message) => chatSession?.hear(message)),
+      realtime.onChat((message, from) => chatSession?.hear(message, from)),
       realtime.onChatSync((messages) => chatSession?.hearSync(messages)),
       realtime.onJoin((clientId, answers) => chatSession?.joined(clientId, answers)),
     ];
@@ -5279,6 +5372,7 @@
     pathAnim?.cancel();
     eraserTrail.clear();
     realtime?.disconnect();
+    chatSession?.dispose();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.finish();
     librarySession?.end();
@@ -5548,6 +5642,9 @@
       case "band":
         toggleBand(true);
         break;
+      case "chat":
+        pressChat();
+        break;
       case "copyAsPng":
         // The oracle's own chord, C with Alt and Shift
         // (`actionClipboard.tsx@1118751f:250`), and its chord for the raster only —
@@ -5738,7 +5835,8 @@
 <svelte:document
   onfullscreenchange={onFullscreenChange}
   onvisibilitychange={() => {
-    if (document.visibilityState === "visible") void librarySession?.lookedAt();
+    tabHidden = document.hidden;
+    if (!tabHidden) void librarySession?.lookedAt();
   }}
 />
 
@@ -5787,7 +5885,15 @@
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
       boardOpen={boardShown}
-      boardUnread={chat?.unread ?? 0}
+      chat={chat?.available
+        ? {
+            unread: chat.unread,
+            on: chatShown,
+            preview: chatPreviewShown,
+            onPress: pressChat,
+            onPreview: pressChatPreview,
+          }
+        : null}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}
@@ -6165,10 +6271,10 @@
             <PanelChat
               {chat}
               isOwn={(message) => chatSession?.isOwn(message) ?? false}
-              onSay={(text) => chatSession?.say(text) ?? false}
+              onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
+              onOpenTalk={(talk) => chatSession?.openTalk(talk)}
               onShare={collaboration ? openShare : undefined}
               onReading={readingChat}
-              visible={frame.visible !== false}
             />
           </div>
         {/if}
@@ -6445,10 +6551,18 @@
         library={libraryHost}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
-        onSay={(text) => chatSession?.say(text) ?? false}
+        onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
+        onOpenTalk={(talk) => chatSession?.openTalk(talk)}
         onShare={collaboration ? openShare : undefined}
         onChatReading={readingChat}
         onPinChat={pinChat}
+        chatSwitches={{
+          notify: noticeSwitch,
+          onTellSeen: (on) => {
+            if (chatSession) tellSeen(chatSession, on);
+          },
+          onNotify: (on) => void turnNotices(on),
+        }}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(presetPatch(preset.style))}
@@ -6658,6 +6772,8 @@
       onDark={themeMode === "dark" && theme.darkInk !== true}
       {slug}
       {peers}
+      writable={(chat?.people ?? []).filter((p) => p.privately === "yes").map((p) => p.id)}
+      onWritePrivately={writePrivately}
       connectionStatus={liveStatus}
       secret={roomSecret}
       profile={ownProfile}

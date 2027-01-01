@@ -784,6 +784,32 @@ describe("Space while a film is on", () => {
   });
 });
 
+describe("the chat's chord", () => {
+  it("Alt+C goes to the room's chat, and no other handler in the app answers it", () => {
+    const { chords } = entry("view.chat");
+    expect(chords).toEqual(["Alt+C"]);
+    const parsed = parseChord(chords[0]!);
+    expect(appShortcut(parsed, false)).toBe("chat");
+
+    const { engine, calls } = recording();
+    expect(dispatchKeyDown(session(engine), keyEvent(chords[0]!))).toBe("pass");
+    expect(calls).toEqual([]);
+    expect(
+      styleShortcut(parsed, {
+        selected: 1,
+        tool: "select",
+        strokeRow: true,
+        backgroundRow: true,
+        fontRow: true,
+        tracing: true,
+      }),
+    ).toBeNull();
+    expect(switchKey(parsed, { open: false, switchable: true, onBoard: true })).toBeNull();
+    const taken = SHORTCUT_REGISTRY.filter((each) => each.chords.includes("Alt+C"));
+    expect(taken.map((each) => each.id)).toEqual(["view.chat"]);
+  });
+});
+
 describe("the timeline's chords", () => {
   const inBand = (chord: string) => ({ ...parseChord(chord), repeat: false });
 
@@ -927,6 +953,7 @@ describe("the command palette prints this registry's own text", () => {
     "film:before": "video.sceneBefore",
     "film:next": "video.sceneNext",
     "view:band": "band.toggle",
+    "go:chat": "view.chat",
   };
 
   for (const [commandId, registryId] of Object.entries(VIEW_AND_PRESENT_IDS)) {

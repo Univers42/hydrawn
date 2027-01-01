@@ -31,6 +31,7 @@ describe("the chrome's chords on three keyboards", () => {
       appShortcut(pressAt(name, code, { altKey: true, shiftKey }), false);
     expect(alt("KeyB")).toBe("band");
     expect(alt("KeyB", true), "with Shift it is nobody's").toBeNull();
+    expect([alt("KeyC"), alt("KeyC", true)]).toEqual(["chat", "copyAsPng"]);
     expect([alt("KeyP"), alt("KeyP", true)]).toEqual(["playScene", "playVideo"]);
     expect(appShortcut(pressFor(name, "b", { altKey: true }), false)).toBe("band");
   });

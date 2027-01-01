@@ -26,6 +26,8 @@ import {
   publishFrame,
   subscribeFrame,
 } from "./realtimeProtocol.ts";
+import { cleanPublicKey } from "../chat/pairKey.ts";
+import type { Person } from "../chat/privateTalks.ts";
 import { isSealedEnvelope, open, seal, type RoomKey, type SealedEnvelope } from "./roomCrypto.ts";
 
 export { liveSocketUrl } from "./realtimeProtocol.ts";
@@ -45,6 +47,15 @@ export function guestId(owner: string, what: string): string {
 /** Whether `id` is a guest's and not a person's: a person's id has no mark in it. */
 function isGuest(id: string): boolean {
   return id.includes(GUEST_MARK);
+}
+
+/** The people among `peers`: a guest — somebody's own AI — is a cursor, and nobody to talk to. */
+export function peopleOf(
+  peers: readonly Pick<PeerCursor, "clientId" | "name" | "color" | "chatKey" | "tells">[],
+): Person[] {
+  return peers
+    .filter(({ clientId }) => !isGuest(clientId))
+    .map(({ clientId: id, name, color, chatKey, tells }) => ({ id, name, color, chatKey, tells }));
 }
 
 export interface PeerCursor {
@@ -71,6 +82,14 @@ export interface PeerCursor {
   down?: boolean;
   /** The server's name for their connection, so its `gone` can be matched to them. */
   socket?: string;
+  /**
+   * The public key they can be written to privately under (`chat/pairKey.ts`). Null: their
+   * page has none — an older one, or one not opened over https. Missing: they are known
+   * only from a cursor yet, which says nothing of it.
+   */
+  chatKey?: string | null;
+  /** Whether their page sends receipts (`chat/receipts.ts`): an older one does not. */
+  tells?: boolean;
   lastActive: number;
 }
 
@@ -120,6 +139,20 @@ function formatOf(message: Numbered): number {
     : FORMAT_BEFORE_THE_GATE;
 }
 
+/**
+ * What a page can do in the room's chat: be told what others have received, which is said by
+ * its being here at all, and be written to privately under `key`, if it has one.
+ */
+interface ChatAnnounced {
+  key: string | null;
+}
+
+/** What a peer announced of its chat, read off the wire. */
+function chatOf(raw: unknown): { chatKey: string | null; tells: boolean } {
+  const tells = typeof raw === "object" && raw !== null;
+  return { chatKey: tells ? cleanPublicKey((raw as { key?: unknown }).key) : null, tells };
+}
+
 export type RealtimeMessage<T extends StampedElement> =
   /**
    * `tool`/`down` are additive: an old peer's frame carries neither, and reads as
@@ -148,6 +181,8 @@ export type RealtimeMessage<T extends StampedElement> =
       shape?: CursorShape;
       socket?: string;
       have?: Inventory;
+      /** Additive, like `shape`: an older build ignores it, and is known by having none. */
+      chat?: ChatAnnounced;
     } & Numbered)
   | { type: "leave"; clientId: string }
   /** What the sender holds: their selection, with when they took each element. */
@@ -159,6 +194,8 @@ export type RealtimeMessage<T extends StampedElement> =
       shape?: CursorShape;
       claims: Claims;
       socket?: string;
+      /** As on `join`: whoever joined later hears it here. */
+      chat?: ChatAnnounced;
     } & Numbered)
   /**
    * The answer to a join, for the one who joined: what they lack, and what the sender
@@ -192,7 +229,9 @@ export type RealtimeMessage<T extends StampedElement> =
   /**
    * A chat message for the room (`chat/chat.ts`). Additive, like `present`: an old peer
    * never sends it, and ignores it. `message` is read as untrusted where it lands
-   * (`cleanChatMessage`), so its shape is not this file's to know.
+   * (`cleanChatMessage`), so its shape is not this file's to know. One sealed for a single
+   * person is of the same kind, so the relay cannot tell it from the others
+   * (`chat/pairKey.ts` › `PrivateBody`): whoever it is not for drops it.
    */
   | { type: "chat"; clientId: string; message: unknown }
   /** For `to`, who joined: what was said before they came — see `ChatSession.joined`. */
@@ -339,7 +378,9 @@ export class RealtimeChannel<T extends StampedElement> {
   private statusListeners: ((status: ConnectionStatus) => void)[] = [];
   private joinListeners: ((clientId: string, answers: boolean) => void)[] = [];
   private storedListeners: ((from: string) => void)[] = [];
-  private chatListeners: ((message: unknown) => void)[] = [];
+  private chatListeners: ((message: unknown, from: string) => void)[] = [];
+  /** What this page can do in the chat, said with every join and presence. */
+  private chat: ChatAnnounced | null = null;
   private chatSyncListeners: ((messages: unknown) => void)[] = [];
   private newerListeners: (() => void)[] = [];
   private olderListeners: (() => void)[] = [];
@@ -499,6 +540,7 @@ export class RealtimeChannel<T extends StampedElement> {
         name: this.profile.name,
         color: this.profile.color,
         ...shapeField(this.profile.shape),
+        ...(this.chat === null ? {} : { chat: this.chat }),
       };
       if (this.sync) join.have = this.sync.inventory();
       void this.send(join);
@@ -647,6 +689,14 @@ export class RealtimeChannel<T extends StampedElement> {
     void this.send({ type: "stored", clientId: this.profile.clientId, to });
   }
 
+  /**
+   * This page has a chat, and can be written to privately under `key` — or, with null, not at
+   * all. Before `connect`, so that the join itself says it.
+   */
+  announceChat(key: string | null): void {
+    this.chat = { key };
+  }
+
   /** Says `message` to the room. Sealed like every frame; the relay sees only its kind. */
   sendChat(message: unknown): void {
     void this.send({ type: "chat", clientId: this.profile.clientId, message });
@@ -702,6 +752,7 @@ export class RealtimeChannel<T extends StampedElement> {
       color: this.profile.color,
       ...shapeField(this.profile.shape),
       claims: this.claims,
+      ...(this.chat === null ? {} : { chat: this.chat }),
     };
     if (this.socketId) presence.socket = this.socketId;
     void this.send(presence);
@@ -956,7 +1007,10 @@ export class RealtimeChannel<T extends StampedElement> {
       // it made a small room a crowded one in which nobody thought it their turn.
       const people = [...this.peers.keys()].filter((id) => !isGuest(id));
       const answers = answersJoin(this.profile.clientId, msg.clientId, people);
-      this.upsertPeer(msg.clientId, withSocket(identity(msg), msg.socket));
+      this.upsertPeer(
+        msg.clientId,
+        withSocket({ ...identity(msg), ...chatOf(msg.chat) }, msg.socket),
+      );
       this.notifyPeers();
       this.notifyState();
       // Existing members answer so the newcomer sees them without waiting for a cursor —
@@ -995,7 +1049,7 @@ export class RealtimeChannel<T extends StampedElement> {
     } else if (msg.type === "presence") {
       this.upsertPeer(
         msg.clientId,
-        withSocket({ ...identity(msg), claims: msg.claims ?? {} }, msg.socket),
+        withSocket({ ...identity(msg), claims: msg.claims ?? {}, ...chatOf(msg.chat) }, msg.socket),
       );
       this.notifyPeers();
       this.notifyState();
@@ -1028,7 +1082,8 @@ export class RealtimeChannel<T extends StampedElement> {
         this.storedListeners.forEach((fn) => fn(msg.clientId));
       }
     } else if (msg.type === "chat") {
-      this.chatListeners.forEach((fn) => fn(msg.message));
+      if (isGuest(msg.clientId)) return;
+      this.chatListeners.forEach((fn) => fn(msg.message, msg.clientId));
     } else if (msg.type === "chat-sync") {
       if (msg.to === this.profile.clientId)
         this.chatSyncListeners.forEach((fn) => fn(msg.messages));
@@ -1153,8 +1208,8 @@ export class RealtimeChannel<T extends StampedElement> {
     };
   }
 
-  /** A chat message from the room, as it arrived: untrusted, for `cleanChatMessage`. */
-  onChat(callback: (message: unknown) => void): () => void {
+  /** A chat message from `from` in the room, as it arrived: untrusted, for `ChatSession.hear`. */
+  onChat(callback: (message: unknown, from: string) => void): () => void {
     this.chatListeners.push(callback);
     return () => {
       this.chatListeners = this.chatListeners.filter((l) => l !== callback);

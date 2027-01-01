@@ -113,11 +113,11 @@ export interface BoardRoll {
  * The tab an arrow key moves to — the WAI-ARIA tabs pattern, without wrapping: two tabs
  * that wrap make Left and Right the same key. `null` for a key that is not the tab row's.
  */
-export function nextTab(
-  tabs: readonly PanelTab[],
-  current: PanelTab,
+export function nextTab<Tab extends string>(
+  tabs: readonly Tab[],
+  current: Tab,
   key: string,
-): PanelTab | null {
+): Tab | null {
   const at = tabs.indexOf(current);
   if (at < 0) return null;
   if (key === "ArrowRight") return tabs[Math.min(at + 1, tabs.length - 1)] ?? null;

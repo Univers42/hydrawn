@@ -48,6 +48,16 @@ export function presenceReplyDelay(peers: number, random: () => number = Math.ra
   return Math.floor(random() * Math.min(3_000, peers * 30));
 }
 
+/**
+ * How often a browser says which chat messages it has received (`chat/receipts.ts`), at
+ * most: once a second, and in a crowded room more seldom the more there are — every one of
+ * them says it, to every one — up to ten seconds, past which it would look lost.
+ */
+export function receiptPace(peers: number): number {
+  if (peers <= SMALL_ROOM) return 1_000;
+  return Math.min(10_000, peers * 125);
+}
+
 /** How many of those already here bring a newcomer up to date, in a crowded room. */
 export const JOIN_RESPONDERS = 3;
 
