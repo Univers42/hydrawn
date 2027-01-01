@@ -1,6 +1,8 @@
 import { expect, test } from "../fixtures.ts";
-import { sceneElements } from "../board.ts";
-import { DRAWING_URL, drawAndSave, drawingReady, openApp } from "./drawing.ts";
+import { relay, sceneElements } from "../board.ts";
+import { chatButton } from "../chatRoom.ts";
+import { card, openNew, openTemplates } from "../templatesWindow.ts";
+import { DRAWING_URL, drawAndSave, drawingReady, openApp, shareLive } from "./drawing.ts";
 import { watch } from "./ownFiles.ts";
 
 /**
@@ -44,4 +46,31 @@ test("a template opened as a new drawing is kept in this browser, and nothing le
 
   expect.soft(left, "what the page asked for that is not one of the app's files").toEqual([]);
   expect.soft(sockets, "the websockets the page opened").toEqual([]);
+});
+
+test("opened from a shared drawing, a template is nobody's but hers: no room, and no chat", async ({
+  page,
+}) => {
+  const live = relay({ payloadCap: 64 * 1024 });
+  await page.routeWebSocket(/\/ws$/, live.join);
+  const { board, slug } = await openApp(page);
+  await drawAndSave(board);
+  await shareLive(page);
+  await expect(chatButton(page)).toBeVisible();
+
+  const sockets: string[] = [];
+  page.on("websocket", (socket) => sockets.push(socket.url()));
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).click();
+  await expect(page).not.toHaveURL(new RegExp(slug));
+  // `DRAWING_URL` ends at the drawing's id: no room's key is carried over to it.
+  await expect(page).toHaveURL(DRAWING_URL);
+  await drawingReady(page);
+  await expect.poll(async () => (await sceneElements(page)).length).toBeGreaterThan(5);
+  await expect(chatButton(page)).toHaveCount(0);
+  const said = live.frames.length;
+  await page.waitForTimeout(1_000);
+  expect(live.frames.length, "something was still said to the room she left").toBe(said);
+  expect(sockets, "the new drawing is not shared").toEqual([]);
 });

@@ -167,6 +167,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - `e2e/stories/boards.spec.ts`: the boards, and the rules.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the keyboard, five sizes of screen in both themes, the notice under the dark one.
+- `e2e/templatesChat.spec.ts`: the window and the room's chat together: whose `Alt+C` is, a message
+  that arrives while she looks, a new drawing that leaves the room
+  behind, a template added in front of somebody else.
 - `e2e/boardSwitch.spec.ts`: a drawing left for a template's is still saved into itself.
 - `e2e/public/templates.spec.ts` and `packages/board/e2e/templates.spec.ts`: the public build,
   and somebody else's page.
