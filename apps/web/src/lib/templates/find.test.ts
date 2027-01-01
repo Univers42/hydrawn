@@ -111,6 +111,16 @@ const IN_FRENCH: Record<string, string[]> = {
   scénario: ["storyboard-six"],
   vidéo: ["storyboard-six"],
   "dessin animé": ["storyboard-six"],
+  "bande dessinée": ["storyboard-six"],
+  brainstorming: ["retro-board", "mindmap-trip"],
+  mindmap: ["mindmap-trip"],
+  diaporama: ["deck-idea"],
+  powerpoint: ["deck-idea"],
+  échéancier: ["gantt-fair"],
+  chronologie: ["gantt-fair"],
+  sciences: ["lesson-water"],
+  workflow: ["flow-found", "flow-lanes"],
+  "chat perdu": ["wireframe-phone"],
 };
 
 describe("the templates, asked for in French", () => {
