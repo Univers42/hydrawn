@@ -176,7 +176,7 @@
   {#if element?.sceneId}
     {@const id = element.sceneId}
     <button type="button" role="menuitem" onclick={() => onTurnScene(id)}>
-      <span>{sceneTurned ? BACK_WORDS.back : BACK_WORDS.over}</span>
+      <span>{sceneTurned ? BACK_WORDS.front : BACK_WORDS.back}</span>
       {@render hint(shortcutFor("video.turnScene"))}
     </button>
     <div class="rule" aria-hidden="true"></div>

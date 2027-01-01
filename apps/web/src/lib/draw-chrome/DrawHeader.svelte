@@ -1,13 +1,17 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
+  import { MAX_TITLE_LENGTH } from "@drawnosaurus/contract";
   import MainMenuIcon from "./MainMenuIcon.svelte";
   import { unreadBadge } from "../chat/chatButton.ts";
   import { ROOM, type ChatPreview } from "../chat/session.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
+  import { nameFrom } from "./renameTitle.ts";
+  import { rootOf } from "./shadowRoot.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
   import { autosaveIsTrouble, autosaveLabel, type SaveLine } from "./status.ts";
   import { SHARED_LABELS, type SharedLine } from "../sharing/status.ts";
   import { TITLE_MAX, topBarPlan, type TopBarPlan } from "./topBar.ts";
+  import { giveKeysBack } from "./textEditor.ts";
 
   let {
     title = "Untitled",
@@ -65,7 +69,8 @@
       onPreview: () => void;
     } | null;
     onOpenShortcuts: () => void;
-    onRename?: (nextTitle: string) => void;
+    /** Gives the drawing another name. Unset, the title is plain text. */
+    onRename?: ((nextTitle: string) => void) | undefined;
     /**
      * The main menu, rendered here rather than at the page level so it can be positioned
      * against its own trigger. A dropdown that lives elsewhere has to be told where the
@@ -80,23 +85,58 @@
   let isEditing = $state(false);
   let editValue = $state("");
 
-  function startEdit(): void {
+  /** The keys go to the board when the field is left, and not to the title. */
+  let toBoard = false;
+
+  /**
+   * A mouse's press has put the focus on the title by the time of its click, as Tab does, so
+   * the focus alone does not tell them apart: a click that counts no presses is a key's.
+   */
+  function startEdit(event: MouseEvent): void {
+    toBoard = event.detail > 0 || rootOf(root).activeElement !== titleButton;
     editValue = title;
     isEditing = true;
+  }
+
+  /**
+   * What takes the page away with the field open, and the focus from nowhere, so that no blur
+   * says it in time. `beforeunload` comes while there is still time to write; `pagehide` is for
+   * the browsers that leave it out. Captured, so that a Back is heard before the router, whose
+   * list of drawings would read the old name.
+   */
+  const LEAVING = ["beforeunload", "pagehide", "popstate"] as const;
+
+  /** The field on opening: the focus, and the whole name chosen, to be typed over. */
+  function takeKeys(field: HTMLInputElement): () => void {
+    field.focus();
+    field.select();
+    for (const type of LEAVING) window.addEventListener(type, commitEdit, true);
+    return () => {
+      for (const type of LEAVING) window.removeEventListener(type, commitEdit, true);
+    };
   }
 
   function commitEdit(): void {
     if (!isEditing) return;
     isEditing = false;
-    const trimmed = editValue.trim();
-    if (trimmed && trimmed !== title) {
-      onRename?.(trimmed);
-    }
+    const name = nameFrom(editValue, title);
+    if (name !== null) onRename?.(name);
   }
 
-  function handleKeyDown(e: KeyboardEvent): void {
+  /**
+   * Enter keeps the name and Escape the old one, and the field is left by either: back to the
+   * title for whoever came to it by Tab, to the board for everybody else. The keys go no
+   * further. Nor is an Enter that ends a word being composed the end of the name.
+   */
+  async function handleKeyDown(e: KeyboardEvent): Promise<void> {
+    if (e.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
+    e.preventDefault();
+    e.stopPropagation();
     if (e.key === "Enter") commitEdit();
-    else if (e.key === "Escape") isEditing = false;
+    else isEditing = false;
+    await tick();
+    if (toBoard) giveKeysBack(rootOf(root));
+    else titleButton?.focus();
   }
 
   // The one wording, from `status.ts`. This used to keep its own, in which every state it
@@ -122,7 +162,7 @@
   let root: HTMLElement | undefined = $state();
   let leftGroup: HTMLElement | undefined = $state();
   let menuAnchor: HTMLElement | undefined = $state();
-  let titleButton: HTMLButtonElement | undefined = $state();
+  let titleButton: HTMLElement | undefined = $state();
   let titleSpan: HTMLElement | undefined = $state();
   let chipsBox: HTMLElement | undefined = $state();
   let rightGroup: HTMLElement | undefined = $state();
@@ -208,6 +248,14 @@
   );
 </script>
 
+{#snippet name()}
+  <span
+    class="board-title"
+    bind:this={titleSpan}
+    style:max-width={phone ? undefined : `${plan.titleMaxWidth}px`}>{title}</span
+  >
+{/snippet}
+
 <!-- On a phone it is all there is across the top; elsewhere the tool bar is measured. -->
 <header
   class="draw-header"
@@ -243,7 +291,6 @@
     </div>
 
     {#if isEditing}
-      <!-- svelte-ignore a11y_autofocus -->
       <input
         type="text"
         class="title-input"
@@ -251,10 +298,13 @@
         onblur={commitEdit}
         onkeydown={handleKeyDown}
         aria-label="Edit board title"
-        autofocus
+        maxlength={MAX_TITLE_LENGTH}
+        enterkeyhint="done"
+        autocomplete="off"
+        {@attach takeKeys}
         style:max-width={phone ? undefined : `${plan.titleMaxWidth}px`}
       />
-    {:else}
+    {:else if onRename}
       <button
         type="button"
         class="board-title-btn"
@@ -262,12 +312,10 @@
         onclick={startEdit}
         title="Click to rename"
       >
-        <span
-          class="board-title"
-          bind:this={titleSpan}
-          style:max-width={phone ? undefined : `${plan.titleMaxWidth}px`}>{title}</span
-        >
+        {@render name()}
       </button>
+    {:else}
+      <div class="board-title-plain" bind:this={titleButton} {title}>{@render name()}</div>
     {/if}
 
     <!--
@@ -551,6 +599,14 @@
     transition:
       border-color var(--transition),
       background var(--transition);
+  }
+
+  /* The same place and the same room, where there is nothing to press. */
+  .board-title-plain {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 4px 7px;
   }
 
   .board-title-btn:hover {

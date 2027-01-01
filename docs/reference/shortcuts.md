@@ -190,7 +190,7 @@ the bar over the board says for itself ("— Esc to cancel").
 | Alt+P                       | plays the scene that is meant and stops it, wherever the focus is but in a text |
 | Alt+Shift+P                 | plays the whole film from its first scene                                       |
 | Alt+Page Up, Alt+Page Down  | the scene before and after                                                      |
-| Alt+R                       | turns the scene that is meant over to what is said, and back (`flip.md`)        |
+| Alt+R                       | shows the back of the scene that is meant, and its front again (`flip.md`)      |
 | Space, while the film plays | pauses it, and goes on (`presentation.md`)                                      |
 
 - **The scene that is meant** is one answer for every key and command (`filmKeys.ts` ›
@@ -435,6 +435,16 @@ Nineteen overlays in this app. Seventeen focus themselves on open and hand it ba
 | `CollabInvite`         | the name field                       | the board — and it keeps the focus inside itself until it is answered           |
 | `DrawRemoteCard`       | the digits' box, or its first button | the presenting bar — see "The phone remote's card"                              |
 | `ConfirmDialog`        | Cancel                               | the board — Escape and the backdrop are Cancel; keys pressed in it stop there   |
+
+The drawing's name in the header is no overlay, and follows the same rule. The press or the
+Enter that opens its field puts the focus in it with the whole name chosen; Enter keeps the name
+and Escape the old one, and then the keys are the board's again, or the name's button's for
+whoever opened it there with a key (`DrawHeader.svelte`; `e2e/renameBoard.spec.ts`). Which it was
+is read from the click, not from the focus: a mouse's press puts the focus on the button too, and
+in a host's page, where the board does not take the focus on opening, nothing else tells them
+apart (`packages/board/e2e/mount.spec.ts`). Left by a press
+elsewhere or by Tab, what was typed is kept and the focus is where it was put. While it is open
+it is a field, and no key of the board's is heard.
 
 Either Share dialog puts the focus in its name field instead, for someone who has never
 chosen a name (`OwnProfileRow.svelte`). The board tab lands on its first scene that is on

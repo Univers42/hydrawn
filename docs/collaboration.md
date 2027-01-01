@@ -101,6 +101,12 @@ heavily.
 - **Whoever arrives gets everything on the board**, including what the others drew a
   moment ago and has not been saved yet: the people already there send it. A picture or a
   video is sent once; moving it afterwards sends only where it went.
+- **A new name for the drawing is not told to the room.** Press the name at the top, type, and
+  Enter keeps it. On a board kept by a server the others read it when they next open the board.
+  On the public site a shared link carries no name: whoever opens one keeps the name their own
+  browser gave the drawing ("Drawing" and the day), and can give it another, for themselves.
+  A second tab of the same browser goes on showing the old name until it is reloaded; what is
+  drawn in it is saved under the new one.
 - **When someone leaves** — closes the tab, reloads, loses their connection — what they
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.

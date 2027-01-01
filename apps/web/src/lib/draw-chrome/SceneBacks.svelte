@@ -27,10 +27,13 @@
     quiet,
     writing,
     onTurn,
+    drawing,
     onWriting,
+    onTyped,
     onNote,
     onAbout,
     onHistory,
+    onPicture,
   }: {
     /** The scenes in sight, in the film's order. */
     scenes: readonly SceneBox[];
@@ -49,11 +52,23 @@
     /** The scene whose words are being written on its back. */
     writing: string | null;
     onTurn: (id: string) => void;
+    /** Which drawing this is: it goes up with every change of the board. */
+    drawing: number;
     onWriting: (id: string, on: boolean) => void;
+    /** Something was typed on the back of a scene. */
+    onTyped: (id: string) => void;
     onNote: (id: string, note: string) => void;
     onAbout: (id: string, about: string) => void;
     /** The board's own undo and redo, for words with nothing typed since they were kept. */
     onHistory: (step: "undo" | "redo") => void;
+    /** Paints what is drawn in a scene, so many dots on its longer side, unless that is the
+     *  picture `was` which is there; and says which it is. The engine does. */
+    onPicture: (
+      id: string,
+      canvas: HTMLCanvasElement,
+      longest: number,
+      was: string,
+    ) => string | undefined;
   } = $props();
 
   const boardCanvas = (at: Node): HTMLCanvasElement | null =>
@@ -97,32 +112,21 @@
   const PICTURE_DOTS = 320;
 
   /**
-   * The small picture of a front: what the engine has painted under the card, taken as it is.
-   * Only of a scene that is all in the window; the picture taken last stays otherwise.
+   * The small pictures of the fronts, one a frame: one of thousands of shapes takes as long as
+   * all of a frame has. The engine paints again only what has changed.
    */
-  function takePicture(picture: HTMLCanvasElement, canvas: HTMLCanvasElement): void {
-    const { x, y, width, height } = scenes.find(({ id }) => id === picture.dataset.picture) ?? {};
-    if (x === undefined || y === undefined || !width || !height) return;
-    const { clientWidth, clientHeight } = canvas;
-    if (x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight) return;
-    const dots = canvas.width / clientWidth;
-    const small = Math.min(1, PICTURE_DOTS / (Math.max(width, height) * dots));
-    picture.width = Math.round(width * dots * small);
-    picture.height = Math.round(height * dots * small);
-    picture
-      .getContext("2d")
-      ?.drawImage(
-        canvas,
-        x * dots,
-        y * dots,
-        width * dots,
-        height * dots,
-        0,
-        0,
-        picture.width,
-        picture.height,
-      );
-    picture.hidden = false;
+  let pictureWait = 0;
+  function takePictures(pictures: HTMLCanvasElement[]): void {
+    const of = `${drawing} ${board}`;
+    const next = pictures.findIndex((picture) => picture.dataset.of !== of);
+    if (next < 0) return;
+    const picture = pictures[next]!;
+    picture.dataset.of = of;
+    const { picture: id = "", stamp = "" } = picture.dataset;
+    const now = onPicture(id, picture, PICTURE_DOTS, stamp);
+    picture.hidden = now === undefined;
+    picture.dataset.stamp = now ?? "";
+    pictureWait = requestAnimationFrame(() => takePictures(pictures.slice(next + 1)));
   }
 
   /**
@@ -131,20 +135,19 @@
    * one reading of the page, and none in a pan.
    */
   function settle(cards: HTMLElement): void {
-    const canvas = boardCanvas(cards);
-    if (canvas) {
-      for (const picture of cards.querySelectorAll<HTMLCanvasElement>("[data-picture]"))
-        takePicture(picture, canvas);
-    }
+    takePictures([...cards.querySelectorAll<HTMLCanvasElement>("[data-picture]")]);
     const fields = [...cards.querySelectorAll("textarea")];
     const longer = fields.map((field) => field.scrollHeight > field.clientHeight + 1);
     fields.forEach((field, i) => field.toggleAttribute("data-more", longer[i]));
   }
 
   $effect(() => {
-    void [scenes, cards, writing];
+    void [scenes, cards, writing, drawing, board];
     const still = setTimeout(() => layer && settle(layer), SETTLED_MS);
-    return () => clearTimeout(still);
+    return () => {
+      clearTimeout(still);
+      cancelAnimationFrame(pictureWait);
+    };
   });
 
   const tip = (label: string): string => `${label} (${shortcutFor("video.turnScene")})`;
@@ -170,15 +173,18 @@
             class:quiet
             aria-label={BACK_WORDS.button(scene.name)}
             aria-pressed={isTurned(turned, scene.id)}
-            title={tip(isTurned(turned, scene.id) ? BACK_WORDS.back : BACK_WORDS.over)}
+            title={tip(isTurned(turned, scene.id) ? BACK_WORDS.front : BACK_WORDS.back)}
             data-turn={scene.id}
             onmousedown={(event) => event.preventDefault()}
             onclick={() => onTurn(scene.id)}
           >
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <path d="M8 1.5v13" stroke-dasharray="1.6 1.6" />
-              <path d="M5.5 4H3.2A1.2 1.2 0 0 0 2 5.2v5.6A1.2 1.2 0 0 0 3.2 12h2.3" />
-              <path d="M10.5 4h2.3A1.2 1.2 0 0 1 14 5.2v5.6a1.2 1.2 0 0 1-1.2 1.2h-2.3" />
+              <!-- A sheet with words, its corner turned up. -->
+              <path
+                d="M9.5 13.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5"
+              />
+              <path d="M9.5 13.5v-2.5a1.5 1.5 0 0 1 1.5-1.5h2.5z" />
+              <path d="M5.3 5.8h5.4M5.3 8.6h2.6" />
             </svg>
           </button>
         </div>
@@ -235,6 +241,7 @@
                     describedBy={card.holder === null ? undefined : `held-${scene.id}`}
                     writing={writing === scene.id}
                     onWriting={(on) => onWriting(scene.id, on)}
+                    onTyped={() => onTyped(scene.id)}
                     {onNote}
                     onTurn={() => onTurn(scene.id)}
                     {onHistory}
@@ -251,6 +258,7 @@
                         lines
                         writing={writing === scene.id}
                         onWriting={(on) => onWriting(scene.id, on)}
+                        onTyped={() => onTyped(scene.id)}
                         onNote={onAbout}
                         onTurn={() => onTurn(scene.id)}
                         {onHistory}
@@ -330,6 +338,7 @@
     stroke: currentColor;
     stroke-width: 1.4;
     stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .turn:hover {

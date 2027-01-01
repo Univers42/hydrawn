@@ -166,7 +166,7 @@ on every screen (`docs/reference/playback.md`, `motion.md`, `rig.md` › "The pa
 | a gesture: the Move numbers, Size, Seen, a bounce                       | not shown                                               |
 | "Reach for…", "Again and again, every"                                  | not shown                                               |
 | "Play this scene", and its slider                                       | the same, first in the sheet and in the popover         |
-| Scene: Turn over to what is said, Turn back to the drawing (`flip.md`)  | the same, and the button beside the scene's name        |
+| Scene: Show the back of this scene, Show the front of it (`flip.md`)    | the same, and the button beside the scene's name        |
 | Scene: how long it lasts, and what from                                 | the same                                                |
 | Scene: Stays for, To go to the next scene, Shows what it holds          | the same three; the flipbook buttons stay the desktop's |
 | Scene: Rhythm, a step's pictures, Everything here appears               | the same                                                |
@@ -309,7 +309,7 @@ What a finger presses in it, under a coarse pointer, on a phone and a tablet ali
 | New video's Make the scenes, Cancel and close; the prompter's two buttons               | 44 px |
 | the button that turns a scene over (seen at 32 px), 72 px of frame and up               | 44 px |
 | the steps; Download and every answer under it, the papers; Record the board, the video  | 40 px |
-| Turn all scenes over                                                                    | 40 px |
+| Show the back of all scenes                                                             | 40 px |
 | download and delete on a kept file (as wide, 6 px apart); OK on what went wrong         | 40 px |
 | the chat's Send, Pin and Share, its names and tabs, "Is it really …?", the pinned menus | 40 px |
 | a voice row's buttons and each of its two trim sliders; a scene's number in the lists   | 36 px |

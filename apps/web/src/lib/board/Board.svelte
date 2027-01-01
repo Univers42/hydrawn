@@ -17,6 +17,7 @@
   import { SceneMirror } from "../autosave/sceneMirror.ts";
   import { splitPatch } from "../autosave/split.ts";
   import DrawSurface from "../draw-chrome/DrawSurface.svelte";
+  import { renamer } from "../draw-chrome/renameTitle.ts";
   import { OnlineCopy } from "../draw-chrome/onlineCopy.ts";
   import { saveLine } from "../draw-chrome/status.ts";
   import { reloadAfresh, siteAnswers, theWindow } from "../host/startAgain.ts";
@@ -252,6 +253,11 @@
       abandoned: () => destroyed || engine !== from,
     });
   }
+
+  const rename = renamer({
+    show: (next) => (title = next),
+    write: async (next) => store.rename?.(slug, next),
+  });
 
   const thumbnails = new ThumbnailUploader({
     render: renderThumbnail,
@@ -769,6 +775,7 @@
         onNewerPeer={gate && (() => gate.hear())}
         {scene}
         {title}
+        onRename={store.rename && !readOnly ? (next) => rename(next, title) : undefined}
         {slug}
         status={saveLine(status, unread)}
         {onSceneChange}

@@ -6,19 +6,19 @@ import {
   SMALLEST_PX,
   anyTurned,
   backLook,
-  cardAt,
   cardTakes,
   cardToTurnBack,
   cardsOf,
   isCardClick,
   isTurned,
+  roomToWrite,
   turnAll,
   turnOne,
   turners,
   turningNow,
   turnsAsOne,
   underCards,
-  type Card,
+  WRITING,
   type CardFacts,
 } from "./sceneBacks.ts";
 
@@ -223,26 +223,6 @@ describe("the turn", () => {
 });
 
 describe("a press on a card", () => {
-  const card = (id: string, more: Partial<SceneBox>): Card => ({
-    box: box(id, more),
-    note: "",
-    about: "",
-    lengthMs: null,
-    voiced: false,
-    holder: null,
-  });
-  const under = card("under", { layer: 1 });
-  const over = card("over", { x: 200, layer: 5 });
-
-  it("is on the one on top, over the whole of its frame and nowhere else", () => {
-    expect(cardAt([over, under], 250, 100)?.box.id).toBe("over");
-    expect(cardAt([under, over], 250, 100)?.box.id).toBe("over");
-    expect(cardAt([under, over], 0, 200)?.box.id).toBe("under");
-    expect(cardAt([under, over], -1, 100)).toBeNull();
-    expect(cardAt([under, over], 100, 201)).toBeNull();
-    expect(cardAt([under], 321, 100), "past its right edge").toBeNull();
-  });
-
   it("is not the card's with the hand or the laser, nor where the scene is resized", () => {
     expect(cardTakes("select", "move")).toBe(true);
     expect(cardTakes("freedraw", "crosshair"), "nothing is drawn under a card").toBe(true);
@@ -254,6 +234,28 @@ describe("a press on a card", () => {
   it("writes when it ends where it began, however long it took", () => {
     expect(isCardClick({ x: 10, y: 10 }, { x: 13, y: 12 })).toBe(true);
     expect(isCardClick({ x: 10, y: 10 }, { x: 40, y: 10 })).toBe(false);
+  });
+});
+
+describe("a card that is written on", () => {
+  const room = (width: number, height: number, clear = true) =>
+    roomToWrite({ clear, sheet: { x: 0, y: 0, width, height } });
+
+  it("is written on where it is once there is room on it, and all of that is in sight", () => {
+    expect(room(240, 170)).toBe(true);
+    expect(room(239, 170)).toBe(false);
+    expect(room(240, 169)).toBe(false);
+    expect(room(900, 600, false), "half off the window").toBe(false);
+  });
+
+  it("has as much of its height for words when it is long and low", () => {
+    const { pad, head } = backLook({ width: 1000, height: 240 }, 40);
+    expect(2 * pad + 2 * head).toBeLessThan(240 / 3);
+  });
+
+  it("is come close to until there is, with some to spare", () => {
+    expect(room(WRITING.width, WRITING.height)).toBe(true);
+    expect(room(WRITING.width * 0.9, WRITING.height * 0.9)).toBe(true);
   });
 });
 

@@ -69,6 +69,7 @@ export {
   boardQuerySchema,
   osidrawFileSchema,
   patchElementsSchema,
+  renameBoardSchema,
   replaceBoardSchema,
   slugSchema,
   type ApiError,

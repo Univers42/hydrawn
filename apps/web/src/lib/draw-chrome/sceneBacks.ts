@@ -186,8 +186,9 @@ export function backLook(
   letters: number,
   writing = false,
 ): BackLook {
-  const pad = between(10, width * 0.045, 40);
-  const head = between(SMALLEST_PX, width / 30, 22);
+  // By its height too: on one long and low they are not to take the place of the words.
+  const pad = between(10, Math.min(width * 0.045, height * 0.08), 40);
+  const head = between(SMALLEST_PX, Math.min(width / 30, height / 14), 22);
   const aside = between(13, width / 34, 20);
   const size = { head, pad, aside, lines: 0 };
   if (writing || (width >= WHOLE.width && height >= WHOLE.height)) {
@@ -208,6 +209,18 @@ export function backLook(
   const least = Math.min(width, height);
   if (least < NUMBER) return { ...size, detail: "blank", words: 0 };
   return { ...size, detail: "number", words: between(SMALLEST_PX, least * 0.5, 40) };
+}
+
+/**
+ * How much of a card the view comes close for, when it is too small to be written on: what is
+ * said then has five lines, and what it shows two. Under a card that has room (`WHOLE`) there is
+ * no coming close, so it is more than that: come close to, it is not at the limit.
+ */
+export const WRITING = { width: 320, height: 240 } as const;
+
+/** Whether she can write on the card where it is, and see what she writes. */
+export function roomToWrite({ clear, sheet }: Pick<SceneBox, "clear" | "sheet">): boolean {
+  return clear && backLook(sheet, 0).detail === "whole";
 }
 
 /** The two parts of a back: what is said in the scene, and what it shows. */
@@ -240,24 +253,6 @@ export function cardsOf(
       voiced: voiced(box.id),
       holder: holder(box.id),
     }));
-}
-
-/**
- * The card at a point of the screen, the one on top where two lie over each other. The back
- * covers its whole frame, so a press there is on the card and on nothing drawn under it.
- *
- * Looked for here and not in the engine, whose hit testing is of what it paints: it has no
- * back, and is not to have one (every show, export and picture is its own). The boxes and
- * which is on top are what it says.
- */
-export function cardAt(cards: Iterable<Card>, x: number, y: number): Card | null {
-  let top: Card | null = null;
-  for (const card of cards) {
-    const { box } = card;
-    const inside = x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
-    if (inside && (top === null || box.layer > top.box.layer)) top = card;
-  }
-  return top;
 }
 
 /**

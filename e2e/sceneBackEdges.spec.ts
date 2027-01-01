@@ -9,6 +9,7 @@ import {
   type SceneElement,
 } from "./board.ts";
 import { checkbox, openLibrary, plusTile, tiles } from "./library.ts";
+import { drawnPicture } from "./pictures.ts";
 import {
   SAID,
   about,
@@ -288,6 +289,106 @@ test.describe("words with no scene", () => {
   });
 });
 
+test.describe("the small picture of the front", () => {
+  /** How many of its dots are mostly of one colour, in tenths of it. */
+  const share = (page: Page, colour: "red" | "green") =>
+    page.locator('[data-picture="one"]').evaluate((picture: HTMLCanvasElement, colour) => {
+      if (picture.hidden || picture.width === 0) return -1;
+      const { data } = picture.getContext("2d")!.getImageData(0, 0, picture.width, picture.height);
+      let dots = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [red, green] = [data[i]!, data[i + 1]!];
+        if (colour === "red" ? red > 200 && green < 80 : green > 150 && red < 80) dots += 1;
+      }
+      return Math.round((dots * 40) / data.length);
+    }, colour);
+
+  const overlapping = () => [
+    frame("one", "Intro", 460),
+    { ...picture("one", 460), width: 160, backgroundColor: "#00c000", strokeColor: "#00c000" },
+    // As an item of the library lands: over the scene it was made from.
+    frame("two", "Beach", 540, { y: 260 }),
+    { ...picture("two", 540), y: 260 },
+  ];
+
+  test("has what is drawn in it, and nothing of a scene that lies over it", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: overlapping() });
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Alt+r");
+    await expect.poll(() => share(page, "green")).toBe(5);
+    expect(await share(page, "red")).toBe(0);
+  });
+
+  test("is there for a scene turned over while part of it is off the window", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: overlapping() });
+    await page.evaluate(() => {
+      window.__drawEngine!.select(["one"]);
+      window.__drawEngine!.panBy(0, -300);
+    });
+    await page.keyboard.press("Alt+r");
+    await expect.poll(() => share(page, "green")).toBe(5);
+    // And it is the drawing as it is now.
+    await page.evaluate(() => {
+      window.__drawEngine!.select(["drawing-one"]);
+      window.__drawEngine!.deleteSelection();
+    });
+    await expect.poll(() => share(page, "green")).toBe(0);
+  });
+
+  test("has an image in it that is off the window", async ({ page }) => {
+    const dataUrl = await drawnPicture(page, { width: 1600, height: 2000 }, [], [], "#00c000");
+    const image = { ...picture("one", -200), type: "image", width: 160, dataUrl } as SceneElement;
+    await openBoard(page, "e2e", { scene: [frame("one", "Intro", -200), image] });
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Alt+r");
+    await expect.poll(() => share(page, "green")).toBe(5);
+  });
+
+  test("is painted again when the typeface of its words arrives", async ({ page }) => {
+    let arrives = (): void => {};
+    const sent = new Promise<void>((done) => (arrives = done));
+    await page.route("**/fonts/Oswald/*.woff2", async (route) => {
+      await sent;
+      await route.continue();
+    });
+    const title = {
+      ...picture("one", 470),
+      type: "text",
+      y: 300,
+      width: 280,
+      height: 60,
+      text: "WIDE WORDS",
+      fontSize: 48,
+      fontFamily: 2,
+      lineHeight: 1.15,
+      textAlign: "left",
+      verticalAlign: "top",
+    } as SceneElement;
+    await openBoard(page, "e2e", { scene: [frame("one", "Intro", 460), title] });
+    await page.evaluate(() => {
+      window.__drawEngine!.select(["drawing-one"]);
+      window.__drawEngine!.setFontFamily(60);
+      window.__drawEngine!.select(["one"]);
+    });
+    await page.keyboard.press("Alt+r");
+    const small = page.locator('[data-picture="one"]');
+    const painted = () => small.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    await expect(small).toBeVisible();
+    await page.waitForTimeout(600);
+    const without = await painted();
+    const face = () =>
+      page.evaluate(() =>
+        [...document.fonts].some(
+          (face) => face.family.includes("Oswald") && face.status === "loaded",
+        ),
+      );
+    expect(await face()).toBe(false);
+    arrives();
+    await expect.poll(face).toBe(true);
+    await expect.poll(painted).not.toBe(without);
+  });
+});
+
 test.describe("a line drawn beside a scene's name", () => {
   test("is where it was to a press: the button is not in its way, until it is gone", async ({
     page,
@@ -377,6 +478,27 @@ test.describe("beside the library", () => {
     await field.fill("Half a tho");
     // The tile leaves the keys where they are: nothing has told the field to keep its words.
     await plusTile(page).click();
+    await expect(tiles(page)).toHaveCount(1);
+    await tiles(page).first().click();
+    const notes = async () =>
+      (await sceneElements(page))
+        .filter((element) => element.type === "frame" && element.id !== "two")
+        .map((element) => element.scene?.note);
+    await expect.poll(notes).toEqual(["Half a tho", "Half a tho"]);
+  });
+
+  test("they are in it when the scene's own menu keeps it, too", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await openLibrary(page);
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    const field = words(page, "Intro");
+    await expect(field).toBeFocused();
+    await field.fill("Half a tho");
+    // On the line over the field, which is the card's and not a field's.
+    const { x, y, left, top } = await placeOf(page, "one");
+    await page.mouse.click(left + x + 160, top + y + 20, { button: "right" });
+    await page.getByRole("menuitem", { name: "Add to library" }).click();
     await expect(tiles(page)).toHaveCount(1);
     await tiles(page).first().click();
     const notes = async () =>

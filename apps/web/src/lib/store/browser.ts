@@ -13,6 +13,7 @@ import {
 import { ApiClientError, type PatchAck } from "../api/client.ts";
 import { BOARDS, DRAWINGS, ELEMENTS, openDraftDb } from "../autosave/draftDb.ts";
 import { fillPictures } from "../autosave/pictures.ts";
+import { givenNames, type NameNotes } from "./givenNames.ts";
 import type { BoardStore, SecretStore } from "./types.ts";
 
 /**
@@ -58,6 +59,8 @@ export interface BrowserStoreOptions {
   idb: IDBFactory;
   /** When a save, a creation or a picture happens. */
   now?: () => Date;
+  /** Where a name waits while it is written: `localStorage`. */
+  notes?: NameNotes | undefined;
 }
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -77,8 +80,8 @@ export function mintSlug(): string {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * There is no rename, so a drawing saved before anyone named it is titled by its day. Also
- * the title a board page shows for a drawing not saved yet (`boards/openBoard.ts`).
+ * A drawing saved before anyone named it is titled by its day. Also the title a board page
+ * shows for a drawing not saved yet (`boards/openBoard.ts`).
  */
 export const untitled = (at: Date): string => `Drawing — ${at.getDate()} ${MONTHS[at.getMonth()]}`;
 
@@ -210,15 +213,43 @@ function readDrawing(tx: IDBTransaction, slug: string) {
 export function browserStore({
   idb,
   now = () => new Date(),
+  notes,
 }: BrowserStoreOptions): BoardStore & SecretStore {
   let opened: Promise<IDBDatabase> | null = null;
+  const names = givenNames(notes);
+
+  const naming =
+    (slug: string, title: string) =>
+    (tx: IDBTransaction, step: Step): (() => void) => {
+      const stored = tx.objectStore(DRAWINGS).get(slug) as IDBRequest<DrawingRow | undefined>;
+      stored.onsuccess = step(() => {
+        // Neither `rev` nor `updatedAt`, as on the API. One named before anything was drawn
+        // on it gets its row here, as in `keepSecret`: a name is someone's wish to find it.
+        const row = stored.result ?? newRow(slug, title, now());
+        tx.objectStore(DRAWINGS).put({ ...row, title } satisfies DrawingRow);
+      });
+      return () => undefined;
+    };
+
+  /** The database, once the names a page did not live to write are in it. */
+  async function open(): Promise<IDBDatabase> {
+    const database = await openDraftDb(idb);
+    for (const [slug, title] of names.left()) {
+      // One that is refused stays noted for the next visit, and keeps nobody from her drawings.
+      await transact(database, "readwrite", naming(slug, title)).then(
+        () => names.forget(slug),
+        () => undefined,
+      );
+    }
+    return database;
+  }
 
   async function run<T>(
     mode: IDBTransactionMode,
     body: (tx: IDBTransaction, step: Step) => () => T,
   ): Promise<T> {
     try {
-      return await transact(await (opened ??= openDraftDb(idb)), mode, body);
+      return await transact(await (opened ??= open()), mode, body);
     } catch (error) {
       throw reported(error);
     }
@@ -341,6 +372,15 @@ export function browserStore({
         });
         return () => undefined;
       }),
+
+    rename: async (slug, title) => {
+      names.note(slug, title);
+      try {
+        await run("readwrite", naming(slug, title));
+      } finally {
+        names.forget(slug);
+      }
+    },
 
     putThumbnail: (slug, blob) =>
       run("readwrite", (tx, step) => {

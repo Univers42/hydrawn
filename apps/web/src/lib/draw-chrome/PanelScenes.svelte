@@ -135,7 +135,7 @@
     type="button"
     class="turn-all"
     onmousedown={(event) => event.preventDefault()}
-    onclick={onTurnAll}>{allTurned ? BACK_WORDS.backAll : BACK_WORDS.overAll}</button
+    onclick={onTurnAll}>{allTurned ? BACK_WORDS.allFronts : BACK_WORDS.allBacks}</button
   >
 {/if}
 

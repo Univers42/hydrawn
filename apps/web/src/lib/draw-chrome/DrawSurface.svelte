@@ -17,6 +17,7 @@
     StylePatch,
     TextEditRequest,
     SceneBox,
+    TurnedScene,
     VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -45,10 +46,8 @@
     NONE_TURNED,
     NONE_TURNING,
     TURN_MS,
-    backLook,
     allTurned,
     anyTurned,
-    cardAt,
     cardTakes,
     cardToTurnBack,
     cardsOf,
@@ -61,9 +60,12 @@
     turningNow,
     turnsAsOne,
     underCards,
+    roomToWrite,
+    WRITING,
     type Part,
     type Turned,
   } from "./sceneBacks.ts";
+  import { cameClose, viewToGoBackTo, type WritingView } from "./writingView.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import { animateKey, choiceRowOf, sceneMeant, sceneStep, type AnimateRow } from "./filmKeys.ts";
   import { FIND_WORDS } from "./findWords.ts";
@@ -104,6 +106,7 @@
   } from "./presentRun.ts";
   import { remoteOffered, remoteShow } from "../remote/remoteRules.ts";
   import { REMOTE_WORDS } from "../remote/remoteSays.ts";
+  import { RENAME_WORDS } from "./renameTitle.ts";
   import type { DeskState, RemoteDesk } from "../remote/remoteDesk.ts";
   import type { ShowView } from "../remote/remoteHost.ts";
   import DrawRemoteCard from "./DrawRemoteCard.svelte";
@@ -420,6 +423,7 @@
   let {
     scene,
     title = "Untitled",
+    onRename,
     slug = "",
     status = "idle",
     ariaLabel = "Drawing canvas",
@@ -448,6 +452,8 @@
   }: {
     scene: Scene;
     title?: string;
+    /** Gives the drawing another name, and says whether it was kept. Unset, it has the one. */
+    onRename?: ((title: string) => Promise<boolean>) | undefined;
     slug?: string;
     status?: SaveLine;
     ariaLabel?: string;
@@ -736,6 +742,8 @@
     if (!current) return;
     return watchFonts(document.fonts, () => {
       current.fontsLoaded();
+      // No edit, but the small pictures on the cards are of other letters now.
+      drawings += 1;
       editorRevision += 1;
     });
   });
@@ -2127,6 +2135,10 @@
     besidePanel?: boolean;
   }
 
+  async function rename(next: string): Promise<void> {
+    if (!(await onRename?.(next))) notify(RENAME_WORDS.refused);
+  }
+
   function notify(text: string, offer?: NoticeOffer, forMs = offer ? 12_000 : 5_000): void {
     imageNotice = { text, offer };
     if (typeof window === "undefined") return;
@@ -2681,7 +2693,9 @@
 
   /** Under the dark theme, that a template has black ink, with the light theme a press away. */
   function sayHardToRead(template: Template): void {
+    // Nor while she writes on the back of a scene, which comes close under where it is said.
     const stands = (): boolean =>
+      writingOn === null &&
       hardToRead(template, { mode: themeMode, paper: canvasBackground, oneInk });
     if (!stands()) return;
     // The notice goes with the dark sheet, whoever changes it: this button, the menu, the system.
@@ -2762,6 +2776,7 @@
     const picked = pressPick(pick, { button: event?.button ?? 0 });
     pick = picked.state;
     cardPress = null;
+    pressFrom = point;
     if (picked.claim) {
       activeEmbed = null;
       embedPress = null;
@@ -2778,11 +2793,12 @@
     // page's own frame never reaches the canvas at all.
     activeEmbed = null;
     // On the back of a scene the press is the card's, whatever is drawn under it: a click
-    // writes, and a drag does nothing.
+    // writes, and a drag does nothing. On its edge it takes the scene, as on the front.
     const card = cardUnder(point);
-    if (card !== null) {
+    if (card?.edge) engine?.pressScene(card.id);
+    else if (card) {
       embedPress = null;
-      cardPress = { id: card, ...point };
+      cardPress = { id: card.id, ...point };
       // A tap is followed by a mouse's press of its own, which would take the keys back from
       // the words while the card is still turning.
       if (event?.pointerType === "touch") event.preventDefault();
@@ -2791,11 +2807,11 @@
     const plain =
       !event ||
       (event.button === 0 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey);
-    embedPress = plain ? { x: point.x, y: point.y, at: performance.now() } : null;
+    embedPress = plain && card === null ? { x: point.x, y: point.y, at: performance.now() } : null;
     if (realtime && engine) {
       // A press on something another person holds does nothing to it; say why, rather
       // than leave it looking like the board stopped responding.
-      if (tool === "select" || tool === "eraser") {
+      if (card === null && (tool === "select" || tool === "eraser")) {
         const holder = engine.peerAt(point.x, point.y);
         if (holder) notify(heldNotice(peerStates.find((p) => p.clientId === holder)?.name));
       }
@@ -2818,6 +2834,7 @@
   }
 
   function handleCanvasPointerUp(point: { x: number; y: number }, event?: PointerEvent): void {
+    settleWritingView(point, event);
     const released = releasePick(pick, { type: event?.type ?? "pointerup", ...point });
     pick = released.state;
     if (released.click && engine) {
@@ -2840,6 +2857,9 @@
       const press = cardPress;
       cardPress = null;
       if (event?.type !== "pointercancel" && isCardClick(press, point)) {
+        // The press is over, though the canvas host hears of it only after this: the style
+        // panel opens for the scene now, so how near to come is asked with it in the way.
+        dragging = false;
         void writeOn(press.id, partAt(press.id, point.y));
       }
       return;
@@ -3108,6 +3128,7 @@
     planMaker?.nudge();
     onSceneChange?.(json, "local");
     drawingChanged = true;
+    drawings += 1;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3425,6 +3446,7 @@
       "remote",
     );
     drawingChanged = true;
+    drawings += 1;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3974,6 +3996,8 @@
    *  changed, and when the camera has come to rest: it is a look at every element. */
   let drawnBeside = $state.raw<ReadonlySet<string>>(new Set());
   let drawingChanged = true;
+  /** Counted up with it: a picture taken of the drawing is of one of these. */
+  let drawings = $state(0);
   let besideWait: ReturnType<typeof setTimeout> | undefined;
   const turnPointer = $derived(formFactor === "desktop" ? "mouse" : "touch");
 
@@ -4065,7 +4089,76 @@
     // Asked now: the panel may have opened for the scene, over its card.
     readCardRoom();
     const box = sceneBoxes.find((each) => each.id === id);
-    if (box && (!box.clear || backLook(box.sheet, 0).detail !== "whole")) void flyToScene(id);
+    if (box && !roomToWrite(box)) comeCloseToWrite(id);
+  }
+
+  /** The view the writing took her from (`writingView.ts`), and the press it may end with. */
+  let writingView: WritingView | null = null;
+  let pressFrom: { x: number; y: number } | null = null;
+  let backAfterPress = false;
+
+  /** Goes near enough to scene `id` to write on its card. How near is the engine's. */
+  function comeCloseToWrite(id: string): void {
+    if (!engine) return;
+    const from = pathAnim?.heading() ?? engine.cameraTarget;
+    pathAnim?.cancel();
+    visiting = null;
+    measureRoom();
+    engine.zoomToWriteOn(id, WRITING.width, WRITING.height);
+    writingView = cameClose(writingView, from, engine.cameraTarget);
+  }
+
+  /** A letter typed where it cannot be seen, on a card she has zoomed or panned away from. */
+  function typedOn(id: string): void {
+    // As they are now: she may have zoomed since they were read.
+    refreshSceneBoxes();
+    const box = sceneBoxes.find((each) => each.id === id);
+    if (box && !roomToWrite(box)) comeCloseToWrite(id);
+  }
+
+  /** She is done writing: the view that came close for it goes back, if it is still that one. */
+  function leaveWritingView(): void {
+    if (!engine || writingOn !== null) return;
+    // Another window has the keys, and the field has them again when she is back.
+    if (rootOf(chromeRoot).activeElement?.closest("[data-back]")) return;
+    const back = viewToGoBackTo(writingView, engine.cameraTarget);
+    writingView = null;
+    if (back === null) return;
+    pathAnim?.cancel();
+    pathAnim = animateCamera(engine.camera, back, (camera) => setCameraExact(engine!, camera), {
+      reducedMotion: prefersReducedMotion(),
+      source: engine,
+    });
+  }
+
+  /**
+   * Ends what the page is doing with the view, for a show that borrows it: the writing it came
+   * close for, the way back from it, and a flight to a scene. Coming close and going back are
+   * finished for her: the view is where that was going. A flight to a scene is cut short and
+   * is over where it is (`docs/reference/export.md`, `e2e/filmCamera.spec.ts`): the next key
+   * goes on from the scene in view.
+   */
+  function takeHerView(board: DrawEngine): Camera {
+    const flight = pathAnim?.heading() ?? null;
+    const going = flight ?? board.cameraTarget;
+    const toScene = flight !== null && visiting !== null;
+    const hers = viewToGoBackTo(writingView, going) ?? (toScene ? board.camera : going);
+    writingView = null;
+    pathAnim?.cancel();
+    visiting = null;
+    return hers;
+  }
+
+  /** The press that ended the writing is over. A click was only that; with a drag, or a
+   *  right-click, she has gone on working here, and the board is not to move under it. */
+  function settleWritingView(point?: { x: number; y: number }, event?: PointerEvent): void {
+    const from = pressFrom;
+    pressFrom = null;
+    if (!backAfterPress) return;
+    backAfterPress = false;
+    const click = event?.type === "pointerup" && from && point && isCardClick(from, point);
+    if (click && tool === "select") void tick().then(leaveWritingView);
+    else writingView = null;
   }
 
   const backOf = (id: string): HTMLElement | null =>
@@ -4089,6 +4182,9 @@
     if (!sceneCards.has(id) && (active === null || active === document.body)) {
       giveKeysBack(rootOf(chromeRoot));
     }
+    if (dragging) backAfterPress = true;
+    // In a task of its own: with Tab, this field has lost the keys before the next has them.
+    else setTimeout(leaveWritingView);
   }
 
   /** Where the words of a card go keeps clear of the chrome, as it is now. */
@@ -4102,12 +4198,12 @@
     void tick().then(readCardRoom);
   });
 
-  /** The card under a point of the canvas, when a press there is the card's. */
-  function cardUnder(point: { x: number; y: number }): string | null {
+  /** The card a point of the canvas is on, by its back or its edge, when a press there is its. */
+  function cardUnder(point: { x: number; y: number }): TurnedScene | null {
     if (sceneCards.size === 0 || !engine) return null;
-    const card = cardAt(sceneCards.values(), point.x, point.y);
+    const card = engine.turnedSceneAt([...sceneCards.keys()], point.x, point.y);
     if (card === null || !cardTakes(tool, engine.hoverCursor(point.x, point.y))) return null;
-    return card.box.id;
+    return card;
   }
 
   /** Enter on the board, with one scene selected and turned over: her next words are on it. */
@@ -4691,7 +4787,7 @@
     presentId += 1;
     presentedAt = Date.now();
     presentRestore = {
-      camera: engine.camera,
+      camera: takeHerView(engine),
       tool,
       toolLocked: engine.getToolLocked(),
       boardOpen: showPath,
@@ -4799,6 +4895,9 @@
     const slide = slidesFromScene(currentSlideElements()).find((s) => s.frameId === frameId);
     if (!slide?.bounds) return;
     followAnim?.cancel();
+    // Left running, a way back from a card she wrote on moves first, and this one yields to it.
+    pathAnim?.cancel();
+    visiting = null;
     followDriving = true;
     followAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
       onDone: () => {
@@ -5528,7 +5627,8 @@
       hoverPending = null;
       if (at && engine) {
         const card = cardUnder(at);
-        hoverCursor = card === null ? engine.hoverCursor(at.x, at.y) : "text";
+        if (card === null) hoverCursor = engine.hoverCursor(at.x, at.y);
+        else hoverCursor = card.edge ? "move" : "text";
         const over =
           card === null && !hoverButtons && tool === "select" && embedFrames.length > 0
             ? embedAt(at.x, at.y)
@@ -5968,6 +6068,7 @@
       {toolbarWidth}
       phone={formFactor === "phone"}
       onPlan={(plan) => (topBarPlan = plan)}
+      onRename={onRename && rename}
     >
       {#snippet menu()}
         {#if showMainMenu}
@@ -6023,10 +6124,13 @@
     }}
     onpointerup={(e) => {
       dragging = false;
+      // A right or a middle one the canvas kept to itself: its own has been settled by now.
+      settleWritingView();
       sendLaserCursorEdge(e, false);
     }}
     onpointercancel={(e) => {
       dragging = false;
+      settleWritingView();
       sendLaserCursorEdge(e, false);
     }}
     ondblclickcapture={(e) => {
@@ -6156,8 +6260,8 @@
         if (!engine) return;
         // On the back of a scene the menu is the scene's, not that of what is drawn under it.
         const card = cardUnder(point);
-        if (card !== null) engine.select([card]);
-        const kind = card !== null && engine.getSelection().includes(card) ? "element" : hit;
+        if (card !== null) engine.select([card.id]);
+        const kind = card !== null && engine.getSelection().includes(card.id) ? "element" : hit;
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
@@ -6388,6 +6492,8 @@
       {turning}
       asOne={turnsAsOne(turning)}
       board={theme.background}
+      drawing={drawings}
+      onPicture={(...asked) => engine?.paintScenePicture(...asked)}
       quiet={dragging || isDrawingTool(tool)}
       writing={writingOn}
       onTurn={turnScene}
@@ -6395,6 +6501,7 @@
         if (on && writingOn !== id) void writeOn(id);
         else if (!on && writingOn === id) void stopWritingOn(id);
       }}
+      onTyped={typedOn}
       onNote={setSceneNote}
       onAbout={setSceneAbout}
       onHistory={(step) => runOnEngine((board) => board[step]())}
