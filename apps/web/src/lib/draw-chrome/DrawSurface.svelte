@@ -2906,11 +2906,21 @@
    * forget what was selected. Nor to put the pencil down, which Escape does with the
    * stroke it drops: the tool is put back too, and before the selection, since taking a
    * tool lets go of what is selected.
+   *
+   * `selected` is what was selected as the first finger landed (`touchGesture.ts` ›
+   * `beforePress`), and not what is now: the press that finger made has since taken what
+   * was under it, or let go of everything on the open board. Read here, a pinch left the
+   * one selected and forgot the other. The oracle does both, its second finger ending the
+   * first one's press as a release (`App.tsx@1118751f:8574`, `:9014-9016`, `:11420-11424`);
+   * here that press is no click.
+   *
+   * What the first finger had dragged is not put back: the engine's Escape keeps a drag
+   * where it was left (`engine/crates/draw-engine/src/engine/pointer_end.rs` ›
+   * `cancel_pointer_step`), and it is the only way out of a gesture the engine gives.
    */
-  function cancelEngineGesture(): void {
+  function cancelEngineGesture(selected: readonly string[]): void {
     if (!engine) return;
     const held = engine.getTool();
-    const selected = engine.getSelectedElements().map((element) => element.id);
     // The press a second finger interrupts is no click, and the selection dropped and
     // put back below is no change of selection.
     pick = holdPick(pick);
@@ -2922,8 +2932,8 @@
       engine.setTool(held);
       keepingTool = false;
     }
-    if (selected.length > 0 && engine.getSelectedElements().length === 0) {
-      engine.select(selected);
+    if (selected.length > 0 && engine.getSelection().length === 0) {
+      engine.select([...selected]);
     }
     pick = resumePick(pick, engine.getSelection());
   }
@@ -3067,6 +3077,8 @@
     const controller = createTouchController({
       zoomAt: (x, y, factor) => engine?.zoomAt(x, y, factor),
       panBy: (dx, dy) => engine?.panBy(dx, dy),
+      // The ids alone, and none of the elements: this is asked at every touch.
+      beforePress: () => engine?.getSelection() ?? [],
       cancelGesture: cancelEngineGesture,
       openContextMenu: openCanvasMenuAt,
       mayOpenMenu,

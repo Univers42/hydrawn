@@ -452,19 +452,51 @@ and the board's own zoom-to-fit and follow-the-presenter keep working.
 
 The listeners sit on the **capture** phase of the canvas host, so a touch the gesture
 claims is stopped before the engine's own pointer handling sees it: the board draws
-nothing under two fingers, and the stroke the first finger began is dropped rather than
+nothing under two fingers, and what the first finger was drawing is dropped rather than
 committed.
 
 **DESIGN** — the second finger's arrival drops the first finger's stroke, as the oracle
 does (`App.tsx@1118751f:8618-8630`), but the _engine_ decides what to drop: the front end
-surrogate-reports the arrival and the engine's own Escape-equivalent throws the gesture
-away. That is wider than the oracle's rule, which keeps a stroke of ten points or more,
-and it also clears the selection — the engine's Escape does — so the selection is put
-back afterwards. A pinch is not a reason to forget what was selected. **Nor is it a reason
-to put the pen down**: the engine's Escape goes back to Select too, so the tool that was in
-hand is taken again at once (`DrawSurface.svelte` › `cancelEngineGesture`, `keepingTool`,
-which keeps the change from being read as one of hers). Two fingers to see closer, and the
-next stroke is a stroke.
+surrogate-reports the arrival and the engine's own Escape (`cancelPointer`) ends the
+gesture. A shape, a stroke or a line the finger was drawing is thrown away, which is wider
+than the oracle's rule: it keeps a stroke of ten points or more. Escape also clears the
+selection and goes back to Select, and a pinch is a reason for neither:
+
+- **The selection is put back as the first finger found it.** It is read as that finger
+  lands (`touchGesture.ts` › `beforePress`: the ids alone, since it is asked at every
+  touch), which is before the board has heard of its press, and handed to
+  `DrawSurface.svelte` › `cancelEngineGesture` when the second arrives, which selects it
+  again once Escape has left nothing selected. Read any later it is the press's own: a
+  first finger on a shape has taken it by then, and one on the open board has let go of
+  what was selected. In the oracle both stay so — its second finger ends the first one's
+  press as a release (`App.tsx@1118751f:8574`, `:9014-9016`, `:11420-11424`), and that
+  press took what was under it and let go of the rest (`:9580-9589`, `:9646-9775`). Here
+  the press a second finger interrupts is no click: two fingers are the camera's, and what
+  is selected after them is what was before.
+- **The tool that was in hand is taken again at once** (`keepingTool`, which keeps the
+  change from being read as one of hers). Two fingers to see closer, and the next stroke is
+  a stroke.
+
+**VERIFIED, and a defect** (2027-01-02) — **what the first finger had dragged is kept.**
+One finger's moves are the board's as they come, with no wait for a second, so with Select
+a finger that lands on a shape and creeps before the other lands has dragged it; and the
+engine's Escape settles a drag where it was left, as a step of undo that is saved and sent
+(`engine/crates/draw-engine/src/engine/pointer_end.rs` › `cancel_pointer_step`). A finger
+that slid 6 px by 3 in the 140 ms before the other landed — made ones, in Android's Chrome
+and in the Playwright image — moved what it was on by as much, and the pinch that followed
+left it there, no longer selected. As read in its source, the oracle keeps that drag too,
+by the release above. The web app has nothing to call that puts it back — `undo()` after
+it would leave the move as a step to redo and drop what was there to redo. It needs the
+engine's own `abandon_gesture` (`engine/crates/draw-engine/src/engine/peers.rs`, which a
+peer taking what is dragged reaches) behind a binding; `e2e/mobile.spec.ts` holds the test,
+as a `fixme`.
+
+**INFERRED** — read in `cancel_pointer_step` and not run in a browser: a sweep of the
+eraser rubs nothing out; a handle taken by the first finger is settled as a drag is (a
+resize, a rotation, a point of a line, a corner's radius); a line being placed point by
+point is ended and kept; and inside a group being edited Escape steps out of the group and
+does nothing else, so the press stays open until the last finger lifts. What Escape leaves
+selected in those last two is left selected.
 
 **A slow start is a stroke.** The long press is for a tool that selects (`mayOpenMenu`): a
 finger that rests before it draws, writes or rubs out opens no menu, as in the oracle, whose
