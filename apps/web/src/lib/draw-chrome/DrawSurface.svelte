@@ -6979,11 +6979,18 @@
         measureRoom();
         engine.zoomToFitSelectionInViewport();
       }}
-      onInsertTemplate={(file, template) => {
-        // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
-        // `scheduleWhole` is.
-        const room = (): Promise<void> => tick().then(() => measureRoom(true));
-        if (!engine || !addTo(engine, file, viewportCentre(), room)) return false;
+      onInsertTemplate={async (file, template, stands) => {
+        if (!engine) return false;
+        const board = engine;
+        const added = await addTo(board, file, {
+          faces: () => loadTextFaces(document.fonts, file.elements, (id) => board.fontFamily(id)),
+          middle: viewportCentre,
+          // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
+          // `scheduleWhole` is.
+          measureRoom: () => tick().then(() => measureRoom(true)),
+          stands,
+        });
+        if (!added) return false;
         templateAdded = template;
         return true;
       }}

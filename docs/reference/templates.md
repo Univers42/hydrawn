@@ -190,6 +190,14 @@ buttons is pressed, and a large picture is asked for when its card is opened.
   step of undo. What is added is selected and the style panel opens for it, so the room is
   measured once the panel is there, and clear of the zoom bar (`open.ts` › `addTo`). It goes through `insertJson` and not `pasteJson`, which would put the template in
   place of what the person had copied.
+  - **Its typefaces are there first**, or three seconds have gone by. Its words are laid out as it
+    goes in and its arrows run to them, and a face that comes later lays out the words again and not
+    the arrows: twigs began inside a name, and a drag of the whole bent each of them further at
+    every move, through the words. An empty board's own words bring the hand's face, so only a
+    drawing that held something showed it.
+  - **It is moved, or written over, as it landed**, with no click beside it first: a press in the
+    box round a selection is on the selection ([`selection.md`](selection.md)), so a drag from a
+    word or from a gap carries all of it, and a double press on a word in no group opens the word.
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.
 - **The slides of a board made of frames** come after those the drawing has, in their own order,
@@ -238,6 +246,14 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   in the stand-in's width until it comes or fails (`fonts.ts` › `watchFonts` waits for all that is
   loading, as Chromium's own `loadingdone` does). Waiting for each alone would lay every text out
   again once a file, and a typeface is several files.
+- **A drawing opened where its words are of another width bends its bent arrows when all of it is
+  dragged**: in WebKit, whose letters are not as wide as those the files were written with, and with
+  any typeface that came after the arrows were laid. The engine lays the words out again and leaves
+  the arrows (`fonts_loaded`, `engine/text.rs`), and a drag of an arrow with what it holds on to puts
+  its first point back at each move but not the places between (`move_selection`,
+  `engine/pointer_move.rs`), so they go further off with every move. A template **added** is laid out
+  anew and has none of it. A name opened and left puts its own lines back. It is the engine's to put
+  right.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the
@@ -258,6 +274,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   and 24 letters and after a reload, what hangs on them at 40, the words of the bus stop's screen;
   each word in no group, on every board, opened at the first double press; the names by two taps
   on a tablet. Run it with `-b webkit,chromium`: how far a press reaches differs by a hair.
+- `e2e/templateAdded.spec.ts`: each board added to a drawing that holds shapes, and its word opened
+  as it landed; the mind map dragged by a word and by a gap; two taps on a tablet, and with a second
+  finger at rest. With `-b webkit,chromium` as well.
 - `e2e/emptyBoard.spec.ts`: nothing of an empty board is read through a menu or a panel over it.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the

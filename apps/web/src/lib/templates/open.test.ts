@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { BoardSummary, OsidrawFile } from "@drawnosaurus/contract";
 import { ApiClientError } from "../api/client.ts";
-import { addTo, openAsNew } from "./open.ts";
+import { FACES_WAIT_MS, addTo, openAsNew } from "./open.ts";
 
 const file: OsidrawFile = {
   type: "osidraw",
@@ -69,22 +69,71 @@ describe("a template into this drawing", () => {
       zoomToFitSelectionInViewport: () => void calls.push(["fit"]),
     };
   };
+  const how = {
+    faces: async () => {},
+    middle: () => ({ x: 400, y: 300 }),
+    measureRoom: async () => {},
+    stands: () => true,
+  };
+  /** Something to wait for, and what lets it come. */
+  const held = () => {
+    let come = (): void => {};
+    const it = new Promise<void>((resolve) => (come = resolve));
+    return { it, come: () => come() };
+  };
 
   it("goes about the middle of the view, fitted once the panel it opens is measured", async () => {
     const board = engine(true);
-    let opened = (): void => {};
-    const panel = new Promise<void>((resolve) => (opened = resolve));
-    const room = () => panel.then(() => void board.calls.push(["measure"]));
-    expect(addTo(board, file, { x: 400, y: 300 }, room)).toBe(true);
-    await Promise.resolve();
+    const panel = held();
+    const measureRoom = () => panel.it.then(() => void board.calls.push(["measure"]));
+    expect(await addTo(board, file, { ...how, measureRoom })).toBe(true);
     expect(board.calls, "not before").toEqual([["insert", file, { x: 800, y: 600 }]]);
-    opened();
+    panel.come();
     await expect.poll(() => board.calls.slice(1)).toEqual([["measure"], ["fit"]]);
   });
 
-  it("moves nothing when the engine does not take it", () => {
+  it("waits for the typefaces its words are in, and then asks where the middle is", async () => {
+    const board = engine(true);
+    const faces = held();
+    let middle = { x: 0, y: 0 };
+    const added = addTo(board, file, { ...how, faces: () => faces.it, middle: () => middle });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(board.calls, "its words would be laid out in a stand-in").toEqual([]);
+    middle = { x: 50, y: 60 };
+    faces.come();
+    expect(await added).toBe(true);
+    expect(board.calls[0]).toEqual(["insert", file, { x: 100, y: 120 }]);
+  });
+
+  it("is not kept away by a typeface that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const board = engine(true);
+      const added = addTo(board, file, { ...how, faces: () => new Promise(() => {}) });
+      await vi.advanceTimersByTimeAsync(FACES_WAIT_MS - 1);
+      expect(board.calls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await added).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not go in once she has gone elsewhere", async () => {
+    const board = engine(true);
+    const faces = held();
+    let stands = true;
+    const added = addTo(board, file, { ...how, faces: () => faces.it, stands: () => stands });
+    stands = false;
+    faces.come();
+    expect(await added).toBe(false);
+    expect(board.calls).toEqual([]);
+  });
+
+  it("moves nothing when the engine does not take it", async () => {
     const board = engine(false);
-    expect(addTo(board, file, { x: 0, y: 0 }, () => expect.fail("measured"))).toBe(false);
+    const measureRoom = () => expect.fail("measured");
+    expect(await addTo(board, file, { ...how, measureRoom })).toBe(false);
     expect(board.calls).toHaveLength(1);
   });
 });
