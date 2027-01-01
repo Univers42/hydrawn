@@ -165,7 +165,8 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   - Until then there is **a notice, not a cure**: a template opened as a new drawing or added
     under the dark theme says so over the board, for twelve seconds, with one button that switches
     to the light theme (`darkSheet.ts`). It goes at once when the sheet is no longer dark, however
-    that came about, but stays its time when the template is undone. While the panel is open it
+    that came about, and when she begins to write on the back of a scene ([`flip.md`](flip.md)),
+    but stays its time when the template is undone. While the panel is open it
     stands beside it, never over it (`draw-chrome.css` › `.image-notice.beside`): over it, its
     button took the presses meant for the chat's box. Nothing is said under the light theme, on a
     canvas colour she chose (they are all light), or where the host has one ink. The drawing
