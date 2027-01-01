@@ -8,21 +8,27 @@ The gallery (`apps/web/src/lib/gallery/Gallery.svelte`) shows a picture of each 
 1. A board page finishes an autosave (`saving` to `idle`). Only the client that saved gets
    here, so a board open in three tabs uploads from the tab that was drawn in.
 2. `ThumbnailUploader` (`apps/web/src/lib/thumbnail/thumbnailUploader.ts`) waits 3 s for
-   quiet, keeps uploads at least 10 s apart, and runs one at a time.
+   quiet, keeps uploads at least 10 s apart, and runs one at a time. If the board is being
+   shown, recorded or exported by then, or **the person's hands are on it**
+   (`thumbnail/handsOn.ts`: a press, a move, a scroll or a key less than half a second ago),
+   no picture is begun: it looks again every half a second.
 3. It asks the engine for the picture **in idle time, a step at a time**
    (`thumbnail/idleThumbnail.ts` › `idleThumbnail`, the engine's `thumbnailStep`): each
    idle moment the browser offers, the engine decodes a few more of the board's pictures
    or paints a few more elements, for at most 12 ms, and says "not yet" until the picture
    is whole. **Never while the board is shown, recorded or exported**
-   (`draw-chrome/showBusy.ts`, told to the page by `DrawSurface`'s `onBusy`): it looks
-   again half a second later. The engine owns the size (at most 480 px on the long side,
-   never enlarged) and leaves the scene out of the PNG; the front passes no number but
-   how long a step may take (`exportParity.test.ts` enforces the rest).
+   (`draw-chrome/showBusy.ts`, told to the page by `DrawSurface`'s `onBusy`), **and never
+   under the person's hands**: a picture begun before they came back waits for them, and it
+   looks again half a second later. In a hidden tab only the first of the two counts. The
+   engine owns the size (at most 480 px on the long side, never enlarged) and leaves the
+   scene out of the PNG; the front passes no number but how long a step may take
+   (`exportParity.test.ts` enforces the rest).
 4. `PUT /v1/boards/:slug/thumbnail` with `Content-Type: image/png`. A tab being hidden
-   asks for the picture at once, in one call (`engine.exportThumbnail()`), **and only if
-   every picture on the board is already decoded** (`engine.picturesReady()`): otherwise
-   nothing is sent, the stored picture stays, and it is made the ordinary way afterwards. A
-   board with elements and no picture uploads once when it opens (backfill).
+   asks for the picture at once, however lately it was drawn in, in one call
+   (`engine.exportThumbnail()`), **and only if every picture on the board is already
+   decoded** (`engine.picturesReady()`): otherwise nothing is sent, the stored picture
+   stays, and it is made the ordinary way afterwards. A board with elements and no picture
+   uploads once when it opens (backfill).
 5. The list and the board carry `thumbnailAt`; the card shows
    `GET /v1/boards/:slug/thumbnail?v=<thumbnailAt>`. It asks the store for that address
    (`BoardStore.thumbnail`) through `lib/gallery/cardPicture.ts`, which releases every
@@ -78,17 +84,20 @@ Leaving a board by any in-app navigation saves what is pending: the board page's
 ## Caveat
 
 Pictures are best effort and can be stale: a tab closed within 3 s of the last save leaves
-the previous picture; edits inside the 10 s spacing wait for it; a scene whose PNG exceeds
-512 KiB keeps its old picture (or none) because the upload is skipped. A board of many
+the previous picture; edits inside the 10 s spacing wait for it, and a person who never
+pauses for half a second gets no new picture until they do or the tab is hidden; a scene
+whose PNG exceeds 512 KiB keeps its old picture (or none) because the upload is skipped. A board of many
 pictures takes seconds of idle time to make one (3.1 s for 490, in the test browser), and
-an edit, a font's arrival or another theme part-way starts it again; a tab hidden before then keeps the picture it had. Idle
-time is the browser's word: a hidden tab is given a step about once a second, and Safari,
+an edit, a font's arrival or another theme part-way starts it again; a tab hidden before
+then keeps the picture it had. What moves without the person is not waited for: a camera in
+flight or following a colleague, and a colleague's edits. Idle time is the browser's word: a hidden tab is given a step about once a second, and Safari,
 which has no `requestIdleCallback`, takes a 6 ms step every 50 ms whether idle or not. The gallery falls
 back to the badge alone when the image fails to load (`onerror`).
 
 Tests: `packages/contract/tests/thumbnail.test.ts`,
 `apps/api/tests/integration/thumbnails.test.ts`,
 `apps/web/src/lib/thumbnail/thumbnailUploader.test.ts`,
+`apps/web/src/lib/thumbnail/handsOn.test.ts`, `e2e/thumbnailHands.spec.ts`,
 `apps/web/src/lib/thumbnail/idleThumbnail.test.ts`, `e2e/thumbnailStep.spec.ts`,
 `e2e/filmBudget.spec.ts`,
 `apps/web/src/lib/gallery/cardPicture.test.ts`, `e2e/galleryThumbnail.spec.ts`.

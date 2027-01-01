@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_THUMBNAIL_BYTES } from "@drawnosaurus/contract";
+import { BUSY_WAIT_MS } from "./idleThumbnail.ts";
 import { ThumbnailUploader } from "./thumbnailUploader.ts";
 
 const png = (size = 100): Blob => new Blob([new Uint8Array(size)], { type: "image/png" });
@@ -8,11 +9,18 @@ function setup(
   overrides: {
     render?: (urgent: boolean) => Promise<Blob | null>;
     upload?: () => Promise<void>;
+    busy?: () => boolean;
   } = {},
 ) {
   const render = vi.fn(overrides.render ?? (async () => png()));
   const upload = vi.fn(overrides.upload ?? (async () => undefined));
-  const uploader = new ThumbnailUploader({ render, upload, now: () => Date.now() });
+  const { busy } = overrides;
+  const uploader = new ThumbnailUploader({
+    render,
+    upload,
+    now: () => Date.now(),
+    ...(busy && { busy }),
+  });
   return { render, upload, uploader };
 }
 
@@ -170,6 +178,37 @@ describe("ThumbnailUploader", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(render).toHaveBeenLastCalledWith(false);
     expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("begins no picture while the person's hands are on the board, and one once they are off", async () => {
+    let busy = true;
+    const { render, upload, uploader } = setup({ busy: () => busy });
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(render).toHaveBeenCalledTimes(0);
+
+    busy = false;
+    await vi.advanceTimersByTimeAsync(BUSY_WAIT_MS);
+    expect(render.mock.calls).toEqual([[false]]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tab hidden while the picture waits for the hands has it made at once", async () => {
+    // The picture made in idle time waits for the hands too (`idleThumbnail`): begun under
+    // them it would be in flight for as long as they work, and keep the urgent one out.
+    const { render, upload, uploader } = setup({
+      busy: () => true,
+      render: (urgent) => (urgent ? Promise.resolve(png()) : new Promise(() => undefined)),
+    });
+    saved(uploader);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await uploader.flushNow();
+    expect(render.mock.calls).toEqual([[true]]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(render).toHaveBeenCalledTimes(1);
   });
 
   it("backfill uploads once for a board that has none", async () => {

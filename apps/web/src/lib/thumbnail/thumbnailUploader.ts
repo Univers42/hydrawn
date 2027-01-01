@@ -1,19 +1,24 @@
 import { MAX_THUMBNAIL_BYTES } from "@drawnosaurus/contract";
 import type { AutosaveStatus } from "../autosave/autosaver.ts";
+import { BUSY_WAIT_MS } from "./idleThumbnail.ts";
 
 /**
  * Keeps the board's gallery picture current: after an autosave lands, a few seconds
  * later, the engine renders a thumbnail and it is uploaded.
  *
  * **When** it is rendered is `idleThumbnail.ts`: in idle time, a step at a time, and never
- * while a show, a recording or an export runs. Only a tab being hidden asks for it at
- * once (`urgent`), and then only if it can be made whole at once: a board whose pictures
- * are not all decoded keeps its old picture until the tab is back.
+ * while a show, a recording or an export runs, nor while the person's hands are on the
+ * board (`handsOn.ts`). Nor is it *begun* then (`busy`): a picture that was begun and waits
+ * is in flight, and the one asked for as the tab is hidden would be turned away for it.
+ * Only a tab being hidden asks for it at once (`urgent`), and then only if it can be made
+ * whole at once: a board whose pictures are not all decoded keeps its old picture until the
+ * tab is back.
  *
  * Caveat: best effort, and stale in three known ways. A tab closed within 3s of the last
  * save leaves the previous picture (the `visibilitychange` flush covers a hide, not a
  * killed tab). Edits made inside the 10s spacing wait for it, so the picture can trail the
- * board by that long. A board whose PNG is over `MAX_THUMBNAIL_BYTES` is skipped and keeps
+ * board by that long, and by as long as the person goes on without half a second's pause.
+ * A board whose PNG is over `MAX_THUMBNAIL_BYTES` is skipped and keeps
  * its old picture, or none. A failed upload is not retried on a timer: the next save or
  * hide retries it. Only the client that saved uploads, so a board edited by peers only
  * shows the picture of whoever saved last.
@@ -33,6 +38,11 @@ export interface ThumbnailUploaderDeps {
   render: (urgent: boolean) => Promise<Blob | null>;
   upload: (blob: Blob) => Promise<void>;
   now: () => number;
+  /**
+   * Whether now is no time to begin a picture, by the clock: a show runs, or the person's
+   * hands are on the board. Not asked when the tab is hidden (`flushNow`).
+   */
+  busy?: () => boolean;
 }
 
 export class ThumbnailUploader {
@@ -77,10 +87,14 @@ export class ThumbnailUploader {
   private schedule(): void {
     if (this.disposed) return;
     this.cancelTimer();
-    const wait = Math.max(DEBOUNCE_MS, this.lastAttemptAt + MIN_GAP_MS - this.deps.now());
+    this.arm(Math.max(DEBOUNCE_MS, this.lastAttemptAt + MIN_GAP_MS - this.deps.now()));
+  }
+
+  private arm(wait: number): void {
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.run();
+      if (this.deps.busy?.()) this.arm(BUSY_WAIT_MS);
+      else void this.run();
     }, wait);
   }
 
