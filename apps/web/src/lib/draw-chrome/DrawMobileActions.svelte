@@ -565,13 +565,14 @@
     justify-content: safe center;
     gap: 6px;
     max-width: 100%;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow-md);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    padding: 4px 6px;
+    /* A sheet, not glass: see the tool bar under it (`DrawMobileToolbar.svelte`). */
+    border-radius: 24px;
+    background: var(--chrome);
+    border: 1px solid var(--glass-ring);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow);
     /* A row that does not fit scrolls rather than running off the screen. */
     overflow-x: auto;
     scrollbar-width: none;
@@ -587,12 +588,13 @@
     flex: 0 0 auto;
   }
 
+  /* As wide as the plan counts it (`mobileActions.ts`), and a finger tall. */
   .tool {
     width: 32px;
-    height: 32px;
+    height: 40px;
     display: grid;
     place-items: center;
-    border-radius: 8px;
+    border-radius: 16px;
     color: var(--ink);
   }
 
@@ -622,7 +624,7 @@
     max-height: min(55vh, 24rem);
     overflow-y: auto;
     padding: 12px;
-    border-radius: 12px;
+    border-radius: var(--r-lg);
     z-index: 40;
   }
 
@@ -643,12 +645,13 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 10px;
-    border: 1px solid var(--line);
+    height: 40px;
+    padding: 0 12px;
+    border: none;
     border-radius: var(--r-sm);
-    background: var(--surface);
+    background: var(--track);
     color: var(--ink);
     font-size: 12px;
+    font-weight: 500;
   }
 </style>

@@ -281,32 +281,40 @@
     gap: 4px;
     max-width: 100%;
     padding: 4px;
-    border-radius: 12px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow-md);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    /*
+      A capsule, as the tool bar of a wider screen is, but a sheet and not glass: a phone
+      repaints the drawing under its bars on every frame of a stroke, and a blur of what
+      is under them is paid for on each one. (It had one, behind an opaque ground where
+      nobody could see it.)
+    */
+    border-radius: 26px;
+    background: var(--chrome);
+    border: 1px solid var(--glass-ring);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow);
     /* No scrolling here: the row's own menus open above it, and a scroll container
        would clip them. The plan keeps the row inside the screen instead — the tools
        that do not fit are the ones behind More. */
   }
 
+  /* As wide as the plan counts it (`mobileToolbar.ts`), and a finger tall. */
   .tool {
     position: relative;
     width: 36px;
-    height: 36px;
+    height: 44px;
     display: grid;
     place-items: center;
-    border-radius: 8px;
+    border-radius: 18px;
     color: var(--ink);
     flex: 0 0 auto;
   }
 
+  /* The tool in hand is filled, as on the bar of a wider screen. */
   .tool.active {
-    color: var(--accent-text);
-    background: var(--accent-subtle);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    color: #fff;
+    background: var(--fill);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 
   /* The sign that a button opens something, as on the bar of a wider screen. */
@@ -345,8 +353,8 @@
     max-width: min(15rem, calc(100vw - 1.5rem));
     max-height: min(60vh, 22rem);
     overflow-y: auto;
-    padding: 4px;
-    border-radius: 10px;
+    padding: 6px;
+    border-radius: var(--r-lg);
     z-index: 40;
     display: flex;
     flex-direction: column;
@@ -362,7 +370,7 @@
 
   .menu-item {
     width: 100%;
-    min-height: 2rem;
+    min-height: 2.75rem;
     display: flex;
     align-items: center;
     gap: 0.625rem;

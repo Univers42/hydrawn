@@ -193,6 +193,17 @@
 }
 
 /*
+  On a phone nothing is glass. A blur of the drawing under a bar is computed again on every
+  frame the drawing changes, and a phone is where a frame is dearest: the round buttons of
+  its header and the chip with her name are the same sheet the bars of its dock are. Every
+  rule that asks for glass reads these two, so this is the whole of it.
+*/
+.draw-chrome.phone {
+  --glass-clear: var(--chrome);
+  --glass-blur: none;
+}
+
+/*
   The timeline along the bottom (`DrawBand.svelte`), while it is open. What stands at the
   bottom of the screen stands on it: each of those rules reads
   `var(--chrome-bottom, 0px)`, so with no timeline each is what it always was.
@@ -253,7 +264,7 @@
   top: max(8px, env(safe-area-inset-top));
   left: max(8px, env(safe-area-inset-left));
   right: max(8px, env(safe-area-inset-right));
-  height: 40px;
+  height: 44px;
   gap: 8px;
 }
 
@@ -276,8 +287,11 @@
   white-space: nowrap;
 }
 
+/* Its icon alone, in a round button the size of its neighbours. */
 .draw-chrome.phone .draw-header .share-btn {
-  padding: 0 10px;
+  width: var(--h-bar);
+  padding: 0;
+  justify-content: center;
 }
 
 .draw-chrome.phone .draw-header .share-btn span {
@@ -287,12 +301,12 @@
 /* The way out of zen mode, and the notice about a refused image: both sit at the
    bottom of the desktop chrome, which on a phone is the dock. They move above it. */
 .draw-chrome.phone .exit-zen-mode {
-  bottom: calc(7.5rem + env(safe-area-inset-bottom));
+  bottom: calc(8.5rem + env(safe-area-inset-bottom));
   right: max(8px, env(safe-area-inset-right));
 }
 
 .draw-chrome.phone .image-notice {
-  bottom: calc(9rem + env(safe-area-inset-bottom));
+  bottom: calc(10rem + env(safe-area-inset-bottom));
 }
 
 /*
