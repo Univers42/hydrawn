@@ -75,6 +75,7 @@
     placeHeading,
   } from "./panelPlaces.ts";
   import type { PanelPlace } from "./panelPlaces.ts";
+  import { modalOpen, watchModal } from "./modalWatch.ts";
   import { reportFromHere } from "./reportIssue.ts";
   import { BOARD, boardTakesKeys, keysHome, overlayOpen } from "./keysHome.ts";
   import { giveKeysBack } from "./textEditor.ts";
@@ -303,7 +304,7 @@
     tellSeen,
   } from "../chat/boardChat.ts";
   import type { AwayNotices, NoticeSwitch } from "../chat/away.ts";
-  import { chatPress, showsPreview } from "../chat/chatButton.ts";
+  import { CHAT_BOX, chatChord, chatPress, showsPreview } from "../chat/chatButton.ts";
   import { makePageKeys } from "../chat/pairKey.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
   import { browserLibrarySession, type LibraryHost } from "../library/boardLibrary.ts";
@@ -1328,18 +1329,46 @@
 
   /**
    * How many places the chat is on screen: the panel's section, and each box of it pinned
-   * on the board. It is being read while there is at least one.
+   * on the board. It is being read while there is at least one, and no window lies over it.
    */
   let chatReaders = 0;
+  let underWindow = false;
   function readingChat(reading: boolean): void {
     chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
-    chatSession?.setReading(chatReaders > 0);
+    sayReading();
+  }
+  function sayReading(): void {
+    chatSession?.setReading(chatReaders > 0 && !underWindow);
+  }
+
+  $effect(() => {
+    if (!chromeRoot || !chatOnOffer) return;
+    return watchModal(chromeRoot, (open) => {
+      underWindow = open;
+      sayReading();
+      // A frame later: one window may have been shut to open another.
+      if (!open) requestAnimationFrame(goToNoticed);
+    });
+  });
+  const chatOnOffer = $derived(chat?.available === true);
+
+  /** The conversation of a notification she pressed while it could not be shown. */
+  let noticed: string | null = null;
+  /**
+   * To the conversation of a pressed notification: now, or once the window over the board is
+   * shut or the show is over. Until then it is unread, and the button counts it.
+   */
+  function goToNoticed(): void {
+    if (noticed === null || presenting || modalOpen(chromeRoot)) return;
+    chatSession?.openTalk(noticed);
+    goToChat();
   }
 
   const chatShown = $derived(boardShown && !collapsedSections.includes("chat"));
 
   /** Opens the one panel on the chat, with the keys in its box. */
   function goToChat(): void {
+    noticed = null;
     // Zen mode has no panel to open it in (`zen.ts`): asking for the chat is asking out of it.
     if (zenMode) toggleZenMode();
     void goToPlace(CHAT_PLACE);
@@ -1373,6 +1402,7 @@
   $effect(() => {
     const audience = presenting;
     untrack(() => chatSession?.setAudience(audience));
+    if (!audience) requestAnimationFrame(goToNoticed);
   });
 
   const chatPreviewShown = $derived.by(() =>
@@ -4981,8 +5011,8 @@
     }
     chat = chatSession.current;
     chatNotices = browserNotices(slug, (talk) => {
-      chatSession?.openTalk(talk);
-      goToChat();
+      noticed = talk;
+      goToNoticed();
     });
     noticeSwitch = chatNotices.state;
     tabHidden = document.hidden;
@@ -5530,6 +5560,10 @@
     // it: the window is the host's, and so are the keys typed anywhere else on it.
     if (themeRoot && !themeRoot.contains(target)) return;
     if (undoFromOutside(event, target)) return;
+    if (appShortcut(event, false) === "chat") {
+      onChatChord(event, target);
+      return;
+    }
     if (isTyping(target)) return;
 
     const mod = event.metaKey || event.ctrlKey;
@@ -5569,13 +5603,28 @@
     }
   }
 
+  /** Alt+C, wherever it was pressed (`chatButton.ts` › `chatChord`). */
+  function onChatChord(event: KeyboardEvent, target: Element | null): void {
+    const inChat = target?.closest?.(CHAT_BOX) != null;
+    const answer = chatChord({
+      typing: isTyping(target),
+      inChat,
+      composing: event.isComposing,
+      repeat: event.repeat,
+      window: modalOpen(chromeRoot) || insideDialog(target),
+      presenting,
+    });
+    if (answer === "press") runAppShortcut("chat", event);
+    else if (answer === "nothing" && inChat) event.preventDefault();
+  }
+
   /**
    * The undo and redo keys, pressed anywhere but on the board, which has had its own by now
    * (`historyShortcut`). Whether the key was one of them, and was answered.
    */
   function undoFromOutside(event: KeyboardEvent, target: EventTarget | null): boolean {
     if (event.defaultPrevented || presenting || !engine) return false;
-    if (chromeRoot?.querySelector('[aria-modal="true"]')) return false;
+    if (modalOpen(chromeRoot)) return false;
     const step = historyShortcut(event, target);
     if (step === null) return false;
     // The browser's own undo would go to the last text box she typed in.
