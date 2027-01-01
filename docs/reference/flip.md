@@ -152,6 +152,12 @@ same machine). An edit in a scene of thousands of shapes also paints that scene'
   down what was selected in it, so that Delete takes nothing out of sight.
 - The type is sized by **counting** letters and not by measuring them: long words can put the end of
   a sentence past the foot of a card. It fades there, and writing on it reaches it.
+- A card with room enough to be written on is not come close to, so its place to write can be
+  lower than 90 px: on a scene of 320×200 it is 79, about two lines, and on a phone held
+  sideways 70 to 100.
+- On a phone upright, the button with her name lies over the top right corner of the place to
+  write, when the scene is tall. The room the chrome leaves is measured without it, for every
+  visit to a scene.
 - The small picture has none of the scene's frame, and of an image the browser had not decoded yet
   its faint box, until something in the scene changes.
 - What it shows is on the back only, for everyone on the board: the Script section, an export and the AI's tools have
