@@ -12,6 +12,8 @@
   } from "./menu.ts";
   import { shapesToClipboard } from "./clipboard.ts";
   import { BACK_WORDS } from "./backWords.ts";
+  import { KEY_WORDS } from "./keyWords.ts";
+  import { chordCaps } from "./mainMenu.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
   import { shortcutLabel, zOrderShortcut } from "./shortcuts.ts";
   import { takeFocus } from "./focusHandback.ts";
@@ -122,8 +124,16 @@
   });
 </script>
 
+<!--
+  A row's chord, each of its keys on a cap, as the main menu draws them (`mainMenu.ts` ›
+  `chordCaps`). No white space between two, and nothing but `inline`: the line reads as it
+  did before there were caps, and it is read off the row and pressed (`e2e/console.spec.ts`).
+-->
 {#snippet hint(keys: string)}
-  {#if !phone}<span class="hint">{keys}</span>{/if}
+  {#if !phone}
+    <!-- prettier-ignore -->
+    <span class="hint">{#each chordCaps(keys) as chord, at (at)}{#if at > 0}<span class="or">{` ${KEY_WORDS.or} `}</span>{/if}{#each chord.keys as key, index (index)}{#if index > 0 && chord.plus}<span class="plus">+</span>{/if}<kbd>{key}</kbd>{/each}{/each}</span>
+  {/if}
 {/snippet}
 
 <button
@@ -433,20 +443,41 @@
     border-radius: 0;
   }
 
+  /*
+    A sheet of the chrome (`draw-chrome.css` › `.draw-panel`), and a menu of the one family
+    the main menu is the head of: the same row, the same corners, the same caps. As wide as
+    its longest row — a name and its chord on one line — and never wider than the board.
+  */
   .menu {
+    --row: 32px;
     position: absolute;
     z-index: 5;
-    width: 14rem;
+    width: max-content;
+    min-width: 14rem;
+    max-width: calc(100% - 8px);
     box-sizing: border-box;
-    border-radius: 8px;
-    padding: 4px 0;
+    border-radius: var(--r-lg);
+    padding: 6px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  /* A finger's, where the board is a tablet's or is touched. */
+  @media (pointer: coarse) {
+    .menu {
+      --row: 40px;
+    }
   }
 
   /* From the top of a phone's screen to its bars: over the header and the card with one's
      name, which lay over its first rows. A dialog (100) still goes over it. */
   .menu.phone {
+    --row: 44px;
     z-index: 92;
+    font-size: 15px;
   }
 
   /* Focused only so that the menu has the keys: the ring is a row's, once one is reached. */
@@ -456,33 +487,93 @@
 
   .menu > button {
     display: flex;
-    height: 32px;
+    height: var(--row);
     width: 100%;
     align-items: center;
     justify-content: space-between;
-    gap: 1.5rem;
-    padding: 0 12px;
-    font-size: 13px;
+    gap: 24px;
+    padding: 0 10px;
+    font-size: inherit;
     text-align: left;
-    border-radius: 0;
+    white-space: nowrap;
+    border-radius: var(--r-sm);
   }
 
-  .menu > button:hover {
+  /* A name longer than the board is wide is cut short, and its chord is not. */
+  .menu > button > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /*
+    Under a pointer only. A finger has none, and the row it lifted from would stay lit: a
+    menu opened by a long press opens under that finger, and a lit row reads as a chosen one.
+  */
+  @media (hover: hover) {
+    .menu > button:hover {
+      background: var(--bg-hover);
+    }
+  }
+
+  .menu > button:focus-visible,
+  .menu > button:active {
     background: var(--bg-hover);
   }
 
+  /* Inside: the menu scrolls, and would cut a ring off at its edge. */
+  .menu > button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  /* As the main menu's "Reset the canvas": the red mixed with the ink under the pointer,
+     where the red alone is too light to read on a ground. */
   .danger {
     color: var(--danger);
   }
 
+  @media (hover: hover) {
+    .menu > button.danger:hover {
+      color: color-mix(in srgb, var(--danger) 85%, var(--ink));
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+    }
+  }
+
+  .menu > button.danger:focus-visible,
+  .menu > button.danger:active {
+    color: color-mix(in srgb, var(--danger) 85%, var(--ink));
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+  }
+
   .hint {
-    font-size: 11px;
+    flex: none;
     color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+
+  .hint kbd {
+    padding: 2px 5px;
+    border: 1px solid var(--keycap-edge);
+    border-radius: 5px;
+    background: var(--keycap);
+    font: inherit;
+  }
+
+  .hint kbd + kbd {
+    margin-inline-start: 3px;
+  }
+
+  .hint .plus {
+    margin: 0 2px;
   }
 
   .rule {
     height: 1px;
-    margin: 4px 0;
+    margin: 4px 10px;
     background: var(--line);
   }
 </style>

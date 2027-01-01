@@ -13,7 +13,8 @@
   import { colorSaid } from "./colorWords.ts";
   import { CANVAS_BACKGROUNDS, GRID_SIZES } from "./inspector.ts";
   import { openDrawing } from "./openFile.ts";
-  import { OPEN_FILE_TYPES, menuShortcuts } from "./mainMenu.ts";
+  import { KEY_WORDS } from "./keyWords.ts";
+  import { MENU_WORDS, OPEN_FILE_TYPES, chordCaps, menuShortcuts } from "./mainMenu.ts";
   import type { FormFactor } from "./formFactor.ts";
   import type { GridPreference, ThemePreference } from "./theme.ts";
   import { eventOrigin, rootOf } from "./shadowRoot.ts";
@@ -23,21 +24,27 @@
   import { REMOTE_WORDS } from "../remote/remoteSays.ts";
 
   /**
-   * The main menu, rebuilt to Excalidraw's shape.
+   * The main menu: a sheet hung under its button, with no backdrop behind it.
    *
    * What it replaced was a full-viewport backdrop with `backdrop-filter: blur(4px)`
    * behind a 280px side drawer. Blurring the whole viewport forces the compositor to
    * re-filter everything underneath on every frame it is open, over a canvas that is
    * already the expensive part of the page — which is why it felt slow — and a drawer
-   * is the wrong shape for a menu hanging off a toolbar button.
+   * is the wrong shape for a menu hanging off a toolbar button. So the sheet is opaque
+   * (`board.css` › `--chrome`): words are not read through a blur, and no frame pays for one.
    *
-   * This is a compact dropdown anchored under its trigger, with no backdrop at all. The
-   * metrics are Excalidraw's, taken from `dropdownMenu/DropdownMenu.scss` at the SHA in
-   * `scripts/oracle-sha.txt`: 2rem rows, 0.875rem text, 1rem icons, a 0.625rem gap
-   * between icon and label, 0.5rem of horizontal padding, and the shortcut pushed right
-   * at half opacity.
+   * The oracle's are: a dropdown anchored under its trigger, which scrolls inside the
+   * screen (`dropdownMenu/DropdownMenu.scss@1118751f:59-68`); what a row is called, the
+   * order the rows come in, and no chord on a phone (`mainMenu.ts`). Their social links
+   * are deliberately not here. The feature items are.
    *
-   * Their social links are deliberately not here. The feature items are.
+   * Ours, by the owner's word, is how it looks. The oracle's menu is one list, and ours had
+   * grown to seventeen rows of it with the settings stapled under them, taller than the
+   * window. The rows stand in groups with a name each (`mainMenu.ts` › `MENU_WORDS`), in
+   * two columns where the board is wide enough to be a tablet's or a desktop's and in one
+   * on a phone; a chord is drawn as its keys; and the sheet is never longer than the room
+   * between the header and the zoom bar. The order of the rows in the document is the
+   * order it always was, which is the order the arrow keys walk and a screen reader reads.
    */
   let {
     engine,
@@ -220,7 +227,23 @@
    * where the row's name should be (`mainMenu.ts`, the oracle's own rule).
    */
   const shortcuts = $derived(menuShortcuts(formFactor));
+
+  const words = MENU_WORDS;
 </script>
+
+<!--
+  A chord, each of its keys on a cap. No white space between them, so that the line reads
+  as it did before there were caps (`Ctrl+Shift+E`, `⌘⇧E`): it is read off the row and
+  pressed (`e2e/keysMenus.spec.ts`, `e2e/shortcuts.spec.ts`). The caps are `inline`, not
+  boxes of their own, for the same reason — a row's name is "Open Ctrl+O" to a screen
+  reader, and a box between two keys would be a pause in the middle of it.
+-->
+{#snippet keys(line: string | undefined)}
+  {#if line}
+    <!-- prettier-ignore -->
+    <span class="dropdown-menu-item__shortcut">{#each chordCaps(line) as chord, at (at)}{#if at > 0}<span class="or">{` ${KEY_WORDS.or} `}</span>{/if}{#each chord.keys as key, index (index)}{#if index > 0 && chord.plus}<span class="plus">+</span>{/if}<kbd>{key}</kbd>{/each}{/each}</span>
+  {/if}
+{/snippet}
 
 <svelte:window
   onpointerdown={(event) => {
@@ -243,6 +266,8 @@
 
 <div
   class="dropdown-menu main-menu"
+  class:phone={formFactor === "phone"}
+  class:finger={formFactor !== "desktop"}
   bind:this={root}
   role="menu"
   aria-orientation="vertical"
@@ -251,420 +276,595 @@
   onkeydown={onKeyDown}
 >
   <div class="dropdown-menu-container">
-    <!-- An anchor, not a button: it is navigation, so middle-click and open-in-new-tab work.
-         The board saves what is pending on the way out (`beforeNavigate`). A host with no
-         gallery (`mountBoard`) has no such item. The href is spread in, already resolved by
-         the route (`resolve("/gallery")`), which no-navigation-without-resolve cannot see
-         through the board's context. -->
-    {#if galleryHref !== undefined}
-      <a role="menuitem" class="dropdown-menu-item" {...{ href: galleryHref }}>
-        <MainMenuIcon name="gallery" />
-        <span class="dropdown-menu-item__text">My drawings</span>
-      </a>
-    {/if}
+    <div class="menu-col">
+      <div class="menu-group" role="group" aria-label={words.groups.file}>
+        <div class="menu-h" aria-hidden="true">{words.groups.file}</div>
 
-    <button type="button" role="menuitem" class="dropdown-menu-item" onclick={openFile}>
-      <MainMenuIcon name="folder" />
-      <span class="dropdown-menu-item__text">Open</span>
-      {#if shortcuts.open}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.open}</span>
-      {/if}
-    </button>
+        <!-- An anchor, not a button: it is navigation, so middle-click and open-in-new-tab work.
+             The board saves what is pending on the way out (`beforeNavigate`). A host with no
+             gallery (`mountBoard`) has no such item. The href is spread in, already resolved by
+             the route (`resolve("/gallery")`), which no-navigation-without-resolve cannot see
+             through the board's context. -->
+        {#if galleryHref !== undefined}
+          <a role="menuitem" class="dropdown-menu-item" {...{ href: galleryHref }}>
+            <MainMenuIcon name="gallery" />
+            <span class="dropdown-menu-item__text">My drawings</span>
+          </a>
+        {/if}
 
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenTemplates)}
-    >
-      <MainMenuIcon name="diagram" />
-      <span class="dropdown-menu-item__text">Templates…</span>
-    </button>
+        <button type="button" role="menuitem" class="dropdown-menu-item" onclick={openFile}>
+          <MainMenuIcon name="folder" />
+          <span class="dropdown-menu-item__text">Open</span>
+          {@render keys(shortcuts.open)}
+        </button>
 
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(saveToDisk)}
-    >
-      <MainMenuIcon name="disk" />
-      <span class="dropdown-menu-item__text">Save to disk</span>
-      {#if shortcuts.save}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.save}</span>
-      {/if}
-    </button>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenExport)}
-    >
-      <MainMenuIcon name="image" />
-      <span class="dropdown-menu-item__text">Export image…</span>
-      {#if shortcuts.export}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.export}</span>
-      {/if}
-    </button>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenMermaid)}
-    >
-      <MainMenuIcon name="diagram" />
-      <span class="dropdown-menu-item__text">Mermaid to diagram…</span>
-    </button>
-
-    <button type="button" role="menuitem" class="dropdown-menu-item" onclick={() => pick(onOpenAi)}>
-      <MainMenuIcon name="spark" />
-      <span class="dropdown-menu-item__text">{AI_LABEL}</span>
-    </button>
-
-    {#if onOpenAiConnect}
-      {@const openAiConnect = onOpenAiConnect}
-      <button
-        type="button"
-        role="menuitem"
-        class="dropdown-menu-item"
-        onclick={() => pick(openAiConnect)}
-      >
-        <MainMenuIcon name="plug" />
-        <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
-      </button>
-    {/if}
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenVideo)}
-    >
-      <MainMenuIcon name="film" />
-      <span class="dropdown-menu-item__text">{VIDEO_WORDS.newVideo.menu}</span>
-    </button>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onTraceOver)}
-    >
-      <MainMenuIcon name="trace" />
-      <span class="dropdown-menu-item__text">{TRACE_WORDS.choose}</span>
-    </button>
-
-    {#if onOpenShare}
-      {@const openShare = onOpenShare}
-      <button
-        type="button"
-        role="menuitem"
-        class="dropdown-menu-item"
-        onclick={() => pick(openShare)}
-      >
-        <MainMenuIcon name="collab" />
-        <span class="dropdown-menu-item__text">Live collaboration…</span>
-      </button>
-    {/if}
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenPresent)}
-    >
-      <MainMenuIcon name="play" />
-      <span class="dropdown-menu-item__text">Present</span>
-      {#if shortcuts.present}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.present}</span>
-      {/if}
-    </button>
-
-    {#if onOpenRemote}
-      {@const openRemote = onOpenRemote}
-      <button
-        type="button"
-        role="menuitem"
-        class="dropdown-menu-item"
-        onclick={() => pick(openRemote)}
-      >
-        <MainMenuIcon name="phone" />
-        <span class="dropdown-menu-item__text">
-          {phoneConnected ? REMOTE_WORDS.still : REMOTE_WORDS.open}
-        </span>
-      </button>
-    {/if}
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenPath)}
-    >
-      <MainMenuIcon name="route" />
-      <span class="dropdown-menu-item__text">{SCENES_LABEL}</span>
-    </button>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenPalette)}
-    >
-      <MainMenuIcon name="find" />
-      <span class="dropdown-menu-item__text">{FIND_WORDS.open}</span>
-      {#if shortcuts.find}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.find}</span>
-      {/if}
-    </button>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenShortcuts)}
-    >
-      <MainMenuIcon name="help" />
-      <span class="dropdown-menu-item__text">Keyboard shortcuts</span>
-      {#if shortcuts.help}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.help}</span>
-      {/if}
-    </button>
-
-    <!-- The bug form, with this build and this browser filled in (`reportIssue.ts`). Spread:
-         an address outside the app, which no-navigation-without-resolve cannot tell from a
-         route without resolve(). -->
-    <a
-      role="menuitem"
-      class="dropdown-menu-item"
-      {...{ href: reportHref }}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      <MainMenuIcon name="help" />
-      <span class="dropdown-menu-item__text">Report an issue</span>
-    </a>
-
-    <button
-      type="button"
-      role="menuitem"
-      class="dropdown-menu-item"
-      onclick={() => pick(onOpenClear)}
-    >
-      <MainMenuIcon name="trash" />
-      <span class="dropdown-menu-item__text">Reset the canvas</span>
-    </button>
-
-    <div class="dropdown-menu-separator" role="separator"></div>
-
-    <div class="dropdown-menu-item-bare">
-      <span class="dropdown-menu-item__text">Theme</span>
-      <div class="RadioGroup" role="radiogroup" aria-label="Theme">
-        {#each THEMES as choice (choice.value)}
-          <button
-            type="button"
-            role="radio"
-            class="RadioGroup__choice"
-            class:active={themePreference === choice.value}
-            aria-checked={themePreference === choice.value}
-            aria-label={choice.label}
-            title={choice.label}
-            onclick={() => onPickTheme(choice.value)}
-          >
-            <MainMenuIcon name={choice.icon} />
-          </button>
-        {/each}
-      </div>
-    </div>
-
-    <div class="dropdown-menu-item-bare">
-      <span class="dropdown-menu-item__text">Snap to objects</span>
-      {#if shortcuts.snap}
-        <span class="dropdown-menu-item__shortcut">{shortcuts.snap}</span>
-      {/if}
-      <button
-        type="button"
-        role="switch"
-        class="switch"
-        class:on={objectsSnap}
-        aria-checked={objectsSnap}
-        aria-label="Snap to objects"
-        onclick={onToggleObjectsSnap}
-      >
-        <span class="knob"></span>
-      </button>
-    </div>
-
-    <div class="dropdown-menu-item-bare">
-      <span class="dropdown-menu-item__text">Focus while typing</span>
-      <button
-        type="button"
-        role="switch"
-        class="switch"
-        class:on={focusModeEnabled}
-        aria-checked={focusModeEnabled}
-        aria-label="Focus while typing"
-        onclick={onToggleFocusMode}
-      >
-        <span class="knob"></span>
-      </button>
-    </div>
-
-    <div class="dropdown-menu-item-bare">
-      <span class="dropdown-menu-item__text">Dynamic size</span>
-      <button
-        type="button"
-        role="switch"
-        class="switch"
-        class:on={dynamicSize}
-        aria-checked={dynamicSize}
-        aria-label="Dynamic size"
-        onclick={onToggleDynamicSize}
-      >
-        <span class="knob"></span>
-      </button>
-    </div>
-
-    <div class="dropdown-menu-item-bare">
-      <span class="dropdown-menu-item__text">Show grid</span>
-      <button
-        type="button"
-        role="switch"
-        class="switch"
-        class:on={grid.enabled}
-        aria-checked={grid.enabled}
-        aria-label="Show grid"
-        onclick={() => onPickGrid({ enabled: !grid.enabled })}
-      >
-        <span class="knob"></span>
-      </button>
-    </div>
-
-    {#if grid.enabled}
-      <div class="dropdown-menu-item-bare">
-        <span class="dropdown-menu-item__text">Snap to grid</span>
         <button
           type="button"
-          role="switch"
-          class="switch"
-          class:on={grid.snap}
-          aria-checked={grid.snap}
-          aria-label="Snap to grid"
-          onclick={() => onPickGrid({ snap: !grid.snap })}
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenTemplates)}
         >
-          <span class="knob"></span>
+          <MainMenuIcon name="template" />
+          <span class="dropdown-menu-item__text">Templates…</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(saveToDisk)}
+        >
+          <MainMenuIcon name="disk" />
+          <span class="dropdown-menu-item__text">Save to disk</span>
+          {@render keys(shortcuts.save)}
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenExport)}
+        >
+          <MainMenuIcon name="image" />
+          <span class="dropdown-menu-item__text">Export image…</span>
+          {@render keys(shortcuts.export)}
         </button>
       </div>
 
-      <div class="dropdown-menu-item-bare">
-        <span class="dropdown-menu-item__text">Grid size</span>
-        <div class="RadioGroup" role="radiogroup" aria-label="Grid size">
-          {#each GRID_SIZES as option (option.value)}
-            <button
-              type="button"
-              role="radio"
-              class="RadioGroup__choice text"
-              class:active={grid.size === option.value}
-              aria-checked={grid.size === option.value}
-              aria-label={`Grid size ${option.label}`}
-              onclick={() => onPickGrid({ size: option.value })}
-            >
-              {option.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-    {/if}
+      <div class="dropdown-menu-separator" role="separator"></div>
 
-    <div class="dropdown-menu-separator" role="separator"></div>
+      <div class="menu-group" role="group" aria-label={words.groups.create}>
+        <div class="menu-h" aria-hidden="true">{words.groups.create}</div>
 
-    <div class="dropdown-menu-item-custom">
-      <div class="menu-section-label">Canvas background</div>
-      <div class="swatches" role="radiogroup" aria-label="Canvas background">
-        {#each CANVAS_BACKGROUNDS as color (color)}
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenMermaid)}
+        >
+          <MainMenuIcon name="diagram" />
+          <span class="dropdown-menu-item__text">Mermaid to diagram…</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenAi)}
+        >
+          <MainMenuIcon name="spark" />
+          <span class="dropdown-menu-item__text">{AI_LABEL}</span>
+        </button>
+
+        {#if onOpenAiConnect}
+          {@const openAiConnect = onOpenAiConnect}
           <button
             type="button"
-            role="radio"
-            class="swatch"
-            class:active={canvasBackground === color}
-            aria-checked={canvasBackground === color}
-            aria-label={colorSaid(color)}
-            title={color}
-            style:--swatch-color={color}
-            onclick={() => onPickCanvasBackground(color)}
-          ></button>
-        {/each}
+            role="menuitem"
+            class="dropdown-menu-item"
+            onclick={() => pick(openAiConnect)}
+          >
+            <MainMenuIcon name="plug" />
+            <span class="dropdown-menu-item__text">{AI_CONNECT_LABEL}…</span>
+          </button>
+        {/if}
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenVideo)}
+        >
+          <MainMenuIcon name="film" />
+          <span class="dropdown-menu-item__text">{VIDEO_WORDS.newVideo.menu}</span>
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onTraceOver)}
+        >
+          <MainMenuIcon name="trace" />
+          <span class="dropdown-menu-item__text">{TRACE_WORDS.choose}</span>
+        </button>
+      </div>
+
+      <div class="dropdown-menu-separator" role="separator"></div>
+
+      <div class="menu-group" role="group" aria-label={words.groups.together}>
+        <div class="menu-h" aria-hidden="true">{words.groups.together}</div>
+
+        {#if onOpenShare}
+          {@const openShare = onOpenShare}
+          <button
+            type="button"
+            role="menuitem"
+            class="dropdown-menu-item"
+            onclick={() => pick(openShare)}
+          >
+            <MainMenuIcon name="collab" />
+            <span class="dropdown-menu-item__text">Live collaboration…</span>
+          </button>
+        {/if}
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenPresent)}
+        >
+          <MainMenuIcon name="play" />
+          <span class="dropdown-menu-item__text">Present</span>
+          {@render keys(shortcuts.present)}
+        </button>
+
+        {#if onOpenRemote}
+          {@const openRemote = onOpenRemote}
+          <button
+            type="button"
+            role="menuitem"
+            class="dropdown-menu-item"
+            onclick={() => pick(openRemote)}
+          >
+            <MainMenuIcon name="phone" />
+            <span class="dropdown-menu-item__text">
+              {phoneConnected ? REMOTE_WORDS.still : REMOTE_WORDS.open}
+            </span>
+          </button>
+        {/if}
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenPath)}
+        >
+          <MainMenuIcon name="route" />
+          <span class="dropdown-menu-item__text">{SCENES_LABEL}</span>
+        </button>
       </div>
     </div>
 
-    <div class="dropdown-menu-separator" role="separator"></div>
-    <!-- Which build this is. Without it, a stack left running while commits landed looks
-         exactly like a fix that did not work. `make stale` compares it with the checkout. -->
-    <div class="build-stamp" data-testid="build-stamp">{describeBuild(BUILD)}</div>
+    <div class="menu-col">
+      <!-- Between the two columns where they are one: on a phone. -->
+      <div class="dropdown-menu-separator between" role="separator"></div>
+
+      <div class="menu-group" role="group" aria-label={words.groups.help}>
+        <div class="menu-h" aria-hidden="true">{words.groups.help}</div>
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenPalette)}
+        >
+          <MainMenuIcon name="find" />
+          <span class="dropdown-menu-item__text">{FIND_WORDS.open}</span>
+          {@render keys(shortcuts.find)}
+        </button>
+
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item"
+          onclick={() => pick(onOpenShortcuts)}
+        >
+          <MainMenuIcon name="keyboard" />
+          <span class="dropdown-menu-item__text">Keyboard shortcuts</span>
+          {@render keys(shortcuts.help)}
+        </button>
+
+        <!-- The bug form, with this build and this browser filled in (`reportIssue.ts`). Spread:
+             an address outside the app, which no-navigation-without-resolve cannot tell from a
+             route without resolve(). -->
+        <a
+          role="menuitem"
+          class="dropdown-menu-item"
+          {...{ href: reportHref }}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <MainMenuIcon name="report" />
+          <span class="dropdown-menu-item__text">Report an issue</span>
+        </a>
+      </div>
+
+      <div class="dropdown-menu-separator" role="separator"></div>
+
+      <!-- Alone between two lines, and in the colour of what cannot be taken back lightly:
+           it asks first (`ConfirmDialog.svelte`), and says what it is by itself. -->
+      <div class="menu-group">
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-menu-item danger"
+          onclick={() => pick(onOpenClear)}
+        >
+          <MainMenuIcon name="trash" />
+          <span class="dropdown-menu-item__text">Reset the canvas</span>
+        </button>
+      </div>
+
+      <div class="dropdown-menu-separator" role="separator"></div>
+
+      <!-- What is set, and not done: none of these is a row of the menu, so the arrow keys
+           pass them by and Tab goes to them. -->
+      <div class="menu-group" role="group" aria-label={words.groups.preferences}>
+        <div class="menu-h" aria-hidden="true">{words.groups.preferences}</div>
+
+        <div class="dropdown-menu-item-bare">
+          <span class="dropdown-menu-item__text">Theme</span>
+          <div class="RadioGroup" role="radiogroup" aria-label="Theme">
+            {#each THEMES as choice (choice.value)}
+              <button
+                type="button"
+                role="radio"
+                class="RadioGroup__choice"
+                class:active={themePreference === choice.value}
+                aria-checked={themePreference === choice.value}
+                aria-label={choice.label}
+                title={choice.label}
+                onclick={() => onPickTheme(choice.value)}
+              >
+                <MainMenuIcon name={choice.icon} />
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="dropdown-menu-item-bare">
+          <span class="dropdown-menu-item__text">Snap to objects</span>
+          {@render keys(shortcuts.snap)}
+          <button
+            type="button"
+            role="switch"
+            class="switch"
+            class:on={objectsSnap}
+            aria-checked={objectsSnap}
+            aria-label="Snap to objects"
+            onclick={onToggleObjectsSnap}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        <div class="dropdown-menu-item-bare">
+          <span class="dropdown-menu-item__text">Focus while typing</span>
+          <button
+            type="button"
+            role="switch"
+            class="switch"
+            class:on={focusModeEnabled}
+            aria-checked={focusModeEnabled}
+            aria-label="Focus while typing"
+            onclick={onToggleFocusMode}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        <div class="dropdown-menu-item-bare">
+          <span class="dropdown-menu-item__text">Dynamic size</span>
+          <button
+            type="button"
+            role="switch"
+            class="switch"
+            class:on={dynamicSize}
+            aria-checked={dynamicSize}
+            aria-label="Dynamic size"
+            onclick={onToggleDynamicSize}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        <div class="dropdown-menu-item-bare">
+          <span class="dropdown-menu-item__text">Show grid</span>
+          <button
+            type="button"
+            role="switch"
+            class="switch"
+            class:on={grid.enabled}
+            aria-checked={grid.enabled}
+            aria-label="Show grid"
+            onclick={() => onPickGrid({ enabled: !grid.enabled })}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        {#if grid.enabled}
+          <div class="dropdown-menu-item-bare">
+            <span class="dropdown-menu-item__text">Snap to grid</span>
+            <button
+              type="button"
+              role="switch"
+              class="switch"
+              class:on={grid.snap}
+              aria-checked={grid.snap}
+              aria-label="Snap to grid"
+              onclick={() => onPickGrid({ snap: !grid.snap })}
+            >
+              <span class="knob"></span>
+            </button>
+          </div>
+
+          <div class="dropdown-menu-item-bare sizes">
+            <span class="dropdown-menu-item__text">Grid size</span>
+            <div class="RadioGroup" role="radiogroup" aria-label="Grid size">
+              {#each GRID_SIZES as option (option.value)}
+                <button
+                  type="button"
+                  role="radio"
+                  class="RadioGroup__choice text"
+                  class:active={grid.size === option.value}
+                  aria-checked={grid.size === option.value}
+                  aria-label={`Grid size ${option.label}`}
+                  onclick={() => onPickGrid({ size: option.value })}
+                >
+                  {option.label}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        <div class="dropdown-menu-item-bare paper">
+          <span class="dropdown-menu-item__text">Canvas background</span>
+          <div class="swatches" role="radiogroup" aria-label="Canvas background">
+            {#each CANVAS_BACKGROUNDS as color (color)}
+              <button
+                type="button"
+                role="radio"
+                class="swatch"
+                class:active={canvasBackground === color}
+                aria-checked={canvasBackground === color}
+                aria-label={colorSaid(color)}
+                title={color}
+                style:--swatch-color={color}
+                onclick={() => onPickCanvasBackground(color)}
+              ></button>
+            {/each}
+          </div>
+        </div>
+      </div>
+
+      <!-- Whose menu this is, and which build of it. Without the second, a stack left running
+           while commits landed looks exactly like a fix that did not work. `make stale`
+           compares it with the checkout, and the bug form sends it (`reportIssue.ts`). -->
+      <div class="foot">
+        <span class="brand">Hydrawn</span>
+        <span class="build-stamp" data-testid="build-stamp">{describeBuild(BUILD)}</span>
+      </div>
+    </div>
   </div>
 </div>
 
 <style>
-  /* Anchored under the trigger, the way Excalidraw's popper places it. */
+  /*
+    Anchored under the trigger, the way Excalidraw's popper places it. The sizes of a row
+    and of what is set in one are said once here, for a pointer, and again below for a
+    finger: every rule under this one reads them.
+  */
   .dropdown-menu {
+    --row: 32px;
+    /* One of a few, in its track. */
+    --choice: 24px;
+    --choice-width: 32px;
+    /* How far past its own edge a switch answers, over and under it. */
+    --reach: 0px;
+    /* A colour of the paper, the room between two, and how far past its edge one answers. */
+    --dot: 20px;
+    --dot-gap: 6px;
+    --dot-reach: 0px;
     position: absolute;
     top: 100%;
     left: 0;
-    margin-top: 6px;
-    min-width: 232px;
-    max-width: 20rem;
+    margin-top: 8px;
+    width: max-content;
     z-index: 110;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.2;
   }
 
+  /* Focused only so that the menu has the keys: the ring is a row's, once one is reached. */
+  .dropdown-menu:focus {
+    outline: none;
+  }
+
+  /* A finger's: 40px at the least wherever it lands, and 44px for a row on a phone. */
+  .dropdown-menu.finger {
+    --row: 40px;
+    --choice: 40px;
+    --choice-width: 44px;
+    --reach: 10px;
+    --dot: 28px;
+    --dot-gap: 14px;
+    --dot-reach: 7px;
+  }
+
+  /*
+    On a phone the card with one's name stands under the header at the far side, over this
+    sheet (`CollabProfile.svelte` › `z-index`): the sheet stops short of a card of the usual
+    length, 126px from the far edge. Caveat: a name long enough still reaches over its corner.
+  */
+  .dropdown-menu.phone {
+    --row: 44px;
+    --reach: 12px;
+    --menu-icon: 18px;
+    width: clamp(232px, calc(100vw - 126px), 280px);
+    font-size: 15px;
+  }
+
+  /* A touch screen the board takes for a desktop: a wide tablet, a laptop that is touched. */
+  @media (pointer: coarse) {
+    .dropdown-menu {
+      --row: 40px;
+      --choice: 40px;
+      --choice-width: 44px;
+      --reach: 10px;
+      --dot: 28px;
+      --dot-gap: 14px;
+      --dot-reach: 7px;
+    }
+
+    .dropdown-menu.phone {
+      --row: 44px;
+      --reach: 12px;
+    }
+  }
+
+  /*
+    The sheet. Opaque, with the edge, the lit lip and the shadow of every sheet of the
+    chrome (`draw-chrome.css` › `.draw-panel`, whose class it does not take: a few rules of
+    the board read that class as "the style panel").
+
+    Two columns, each as wide as its longest row and never narrower than its least. They
+    give way by what is between the two when a scroll bar takes room of its own.
+  */
   .dropdown-menu-container {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 2px;
+    display: grid;
+    grid-template-columns: minmax(232px, max-content) minmax(256px, max-content);
     box-sizing: border-box;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    box-shadow: var(--shadow-md);
+    padding: 6px;
+    background: var(--chrome);
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-lg);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow-float);
     /*
-      The menu scrolls inside the screen rather than running past it: the oracle's own
+      The menu scrolls inside itself rather than running past the screen: the oracle's own
       rule (`DropdownMenu.scss@1118751f:59-68`, `overflow-y: auto` and a `max-height`).
+      Here it ends over the zoom bar as well: 66px from the top of the board to the sheet
+      (the header's 14 and 44, and 8 of air), and as much again for the zoom bar under it,
+      which stands on the timeline when that is open (`--chrome-bottom`).
       `dvh`, not `vh`: `100vh` is the page with the browser's bars hidden, and on a phone
       the bottom of that page is under them (`e2e/public/phoneViewport.spec.ts`).
+      Caveat: `dvh` is the window's. On a board mounted in part of a page (`mountBoard`)
+      the sheet may be longer than the board, as it always could.
     */
     overflow-y: auto;
-    max-height: calc(100dvh - 6rem);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    max-height: calc(100dvh - 132px - var(--chrome-bottom, 0px));
+  }
+
+  /*
+    One column on a phone, as wide as the menu, from under the header to the screen's foot:
+    over the dock, which the header is above (`DrawHeader.svelte` › `z-index`).
+  */
+  .phone .dropdown-menu-container {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: calc(
+      100dvh - 52px - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom))
+    );
+  }
+
+  .menu-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .menu-col + .menu-col {
+    margin-inline-start: 6px;
+    padding-inline-start: 6px;
+    border-inline-start: 1px solid var(--line);
+  }
+
+  .phone .menu-col + .menu-col {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: none;
+  }
+
+  /* The name of a group: small, quiet, and no row — nothing stops on it. */
+  .menu-h {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .phone .menu-h {
+    height: 28px;
+    font-size: 13px;
+  }
+
+  .dropdown-menu-separator {
+    flex: none;
+    height: 1px;
+    margin: 6px 8px;
+    background: var(--line);
+  }
+
+  .dropdown-menu-separator.between {
+    display: none;
+  }
+
+  .phone .dropdown-menu-separator.between {
+    display: block;
   }
 
   .dropdown-menu-item,
   .dropdown-menu-item-bare {
     display: flex;
     align-items: center;
-    column-gap: 0.625rem;
-    padding: 0 0.5rem;
-    height: 2rem;
-    font-size: 0.875rem;
-    font-weight: 400;
-    font-family: inherit;
-    color: var(--fg-strong);
     width: 100%;
+    min-height: var(--row);
     box-sizing: border-box;
+    padding: 0 8px;
+    font-size: inherit;
+    font-weight: 400;
   }
 
   .dropdown-menu-item {
-    background: transparent;
-    border: none;
+    gap: 10px;
+    height: var(--row);
     border-radius: var(--r-sm);
+    color: var(--ink);
     cursor: pointer;
     text-align: left;
     text-decoration: none;
-    flex: 1 0 auto;
   }
 
-  .dropdown-menu-item:hover,
-  .dropdown-menu-item:focus-visible {
-    background: var(--bg);
+  /* Under a pointer only: a finger has none, and the row it lifted from would stay lit. */
+  @media (hover: hover) {
+    .dropdown-menu-item:hover {
+      background: var(--bg-hover);
+    }
+  }
+
+  .dropdown-menu-item:focus-visible,
+  .dropdown-menu-item:active {
+    background: var(--bg-hover);
   }
 
   /* Inside: the menu scrolls, and would cut a ring off at its edge. */
@@ -673,157 +873,312 @@
     outline-offset: -2px;
   }
 
-  .dropdown-menu-item:active {
-    box-shadow: 0 0 0 1px var(--accent);
+  /*
+    What cannot be taken back lightly. Under the pointer its red is mixed with the ink, on
+    a ground of its own red thinned: the red alone is 4.5 to 1 on the sheet and no more,
+    and less than that on any ground that is darker.
+  */
+  .dropdown-menu-item.danger {
+    color: var(--danger);
+  }
+
+  @media (hover: hover) {
+    .dropdown-menu-item.danger:hover {
+      color: color-mix(in srgb, var(--danger) 85%, var(--ink));
+      background: color-mix(in srgb, var(--danger) 10%, transparent);
+    }
+  }
+
+  .dropdown-menu-item.danger:focus-visible,
+  .dropdown-menu-item.danger:active {
+    color: color-mix(in srgb, var(--danger) 85%, var(--ink));
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
   }
 
   .dropdown-menu-item__text {
     flex: 1 1 auto;
+    min-width: 0;
     text-overflow: ellipsis;
     overflow: hidden;
     white-space: nowrap;
   }
 
+  /*
+    A chord, at the row's far edge. `inline` all the way down — see the snippet — so a cap
+    is padding, an edge and a ground round a letter, and takes no room of the line's height.
+  */
   .dropdown-menu-item__shortcut {
+    flex: none;
     margin-inline-start: auto;
+    padding-inline-start: 12px;
     color: var(--muted);
-    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
     white-space: nowrap;
   }
 
+  .dropdown-menu-item__shortcut kbd {
+    padding: 2px 5px;
+    border: 1px solid var(--keycap-edge);
+    border-radius: 5px;
+    background: var(--keycap);
+    font: inherit;
+  }
+
+  .dropdown-menu-item__shortcut kbd + kbd {
+    margin-inline-start: 3px;
+  }
+
+  .dropdown-menu-item__shortcut .plus {
+    margin: 0 2px;
+  }
+
+  /* What is set: its name, the chord that flips it if it has one, and the control at the
+     far edge. No ground under the pointer: the row does nothing, the control does. */
   .dropdown-menu-item-bare {
-    justify-content: space-between;
+    gap: 8px;
   }
 
-  .dropdown-menu-separator {
-    height: 1px;
-    background: var(--line);
-    margin: 6px 0;
-    flex: 0 0 auto;
+  .dropdown-menu-item-bare .dropdown-menu-item__text {
+    flex: 0 1 auto;
   }
 
+  .dropdown-menu-item-bare .dropdown-menu-item__shortcut {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+  }
+
+  .dropdown-menu-item-bare > :last-child {
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  /* A choice of a few: a sunk track, and the chosen one tinted and edged in it
+     (`InspectorSegmented.svelte`). */
   .RadioGroup {
     display: flex;
-    flex-direction: row;
-    align-items: center;
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
     border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--line);
+    background: var(--track);
   }
 
   .RadioGroup__choice {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 20px;
-    height: 24px;
-    padding: 0 0.375rem;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--accent-text);
+    display: grid;
+    place-items: center;
+    min-width: var(--choice-width);
+    height: var(--choice);
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    color: var(--ink);
     cursor: pointer;
   }
 
-  .RadioGroup__choice.active {
-    background: var(--fill);
-    color: #ffffff;
+  .RadioGroup__choice.text {
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
 
-  .RadioGroup__choice:not(.active):hover {
-    background: var(--bg);
-  }
-
-  .dropdown-menu-item-custom {
-    margin-top: 0.5rem;
-    padding: 0 0.5rem 0.25rem;
-  }
-
-  .build-stamp {
-    padding: 4px 12px 6px;
-    font-size: 11px;
-    font-family: ui-monospace, monospace;
-    color: var(--muted);
-    user-select: text;
-  }
-
-  .menu-section-label {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    margin-bottom: 0.375rem;
-  }
-
-  .swatches {
-    display: flex;
-    gap: 6px;
-  }
-
-  .swatch {
-    width: 1.35rem;
-    height: 1.35rem;
-    padding: 0;
-    border-radius: 5px;
-    border: 1px solid var(--line);
-    background: var(--swatch-color);
-    cursor: pointer;
-    forced-color-adjust: none;
-  }
-
-  .swatch.active {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-
-  .swatch.active:focus-visible {
-    outline-offset: 4px;
-  }
-
-  @media (forced-colors: active) {
-    .swatch.active {
-      outline: 3px solid Highlight;
-      outline-offset: 2px;
+  @media (hover: hover) {
+    .RadioGroup__choice:not(.active):hover {
+      background: var(--raised);
     }
   }
 
-  /* A switch, not a checkbox: these are modes that take effect immediately. */
+  .RadioGroup__choice.active {
+    color: var(--accent-text);
+    font-weight: 600;
+    background: var(--accent-subtle);
+    border-color: var(--accent);
+  }
+
+  /*
+    A switch, not a checkbox: these are modes that take effect immediately. Filled when
+    it is on; off, a track a shade into the ink, so that it is seen on the sheet.
+  */
   .switch {
     position: relative;
-    width: 32px;
-    height: 18px;
+    flex: none;
+    width: 34px;
+    height: 20px;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--bg);
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
     cursor: pointer;
-    flex: 0 0 auto;
-    transition: background var(--transition, 120ms);
+  }
+
+  /* The room round it that is its own, under a finger: the row's height, and no more. */
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--reach)) -6px;
   }
 
   .switch.on {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--fill);
   }
 
   .knob {
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
-    background: var(--surface);
-    transition: transform var(--transition, 120ms);
+    background: #ffffff;
+    box-shadow:
+      0 0 0 0.5px rgba(0, 0, 0, 0.12),
+      0 1px 2px rgba(0, 0, 0, 0.3);
+    transition: transform var(--transition, 150ms);
   }
 
   .switch.on .knob {
     transform: translateX(14px);
   }
 
-  .RadioGroup__choice.text {
-    font-size: 0.75rem;
+  /* The colours of the paper: round drops, and a ring of the accent round the chosen one. */
+  .swatches {
+    display: flex;
+    gap: var(--dot-gap);
+  }
+
+  .swatch {
+    position: relative;
+    width: var(--dot);
+    height: var(--dot);
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--glass-ring);
+    background: var(--swatch-color);
+    cursor: pointer;
+    forced-color-adjust: none;
+  }
+
+  .swatch::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--dot-reach));
+    border-radius: 50%;
+  }
+
+  .swatch.active {
+    box-shadow:
+      0 0 0 2px var(--chrome),
+      0 0 0 4px var(--accent);
+  }
+
+  /* Outside the ring of the chosen one: where she is and what is chosen are two rings. */
+  .swatch.active:focus-visible {
+    outline-offset: 5px;
+  }
+
+  /* Under a finger the colours are as wide as the menu: under their name, not beside it. */
+  .finger .paper {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding-block: 10px 12px;
+  }
+
+  /* And on a phone the four sizes of the grid, which are as wide as its one column. */
+  .phone .sizes {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding-block: 8px;
+  }
+
+  .phone .sizes > :last-child {
+    margin-inline-start: 0;
+  }
+
+  .finger .paper > :last-child {
+    margin-inline-start: calc(var(--dot-reach) - 3px);
+  }
+
+  @media (pointer: coarse) {
+    .paper {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding-block: 10px 12px;
+    }
+
+    .paper > :last-child {
+      margin-inline-start: calc(var(--dot-reach) - 3px);
+    }
+  }
+
+  /* The foot: whose menu this is, and which build of it. Quiet, and at the column's end. */
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin: auto 8px 0;
+    padding: 8px 0 3px;
+    border-top: 1px solid var(--line);
+  }
+
+  .menu-col > .menu-group:last-of-type {
+    margin-bottom: 6px;
+  }
+
+  .brand {
+    font-size: 12px;
     font-weight: 600;
-    font-family: inherit;
+    letter-spacing: -0.005em;
+    color: var(--ink);
+  }
+
+  .build-stamp {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .knob {
+      transition: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    .dropdown-menu-container {
+      border-color: var(--ink);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .dropdown-menu-container {
+      background: Canvas;
+      border-color: CanvasText;
+      box-shadow: none;
+    }
+
+    .switch {
+      border: 1px solid ButtonText;
+      background: Canvas;
+    }
+
+    .switch.on {
+      background: Highlight;
+    }
+
+    .knob {
+      background: ButtonText;
+      box-shadow: none;
+    }
+
+    .swatch.active {
+      outline: 3px solid Highlight;
+      outline-offset: 2px;
+    }
   }
 </style>
