@@ -91,8 +91,11 @@ drawing in the gallery deletes its view (`Gallery.svelte`). A tab that still has
 again if she pans there: one line of storage, which nothing reads.
 
 **Not hers, and not kept**: the camera of a presentation or a film while it plays, where following
-somebody takes her, and the zoom of focus mode, which is taken back when the label is left — what
-is kept during each is the view she had before. The library's small engine has no
+somebody takes her, the zoom of focus mode, which is taken back when the label is left, and how
+close a small card comes to be written on ([`flip.md`](flip.md) › "Coming close to write"), which
+is taken back as she is done — what is kept during each is the view she had before. A view she
+moved herself meanwhile is hers, and so is the close one once she goes on working there. The
+library's small engine has no
 `DrawSurface`, and no view. Nor is one kept for a board in somebody else's page (`mountBoard`):
 the oracle's package keeps nothing either, its app does. `Board.svelte` › `keepsView` is the switch.
 

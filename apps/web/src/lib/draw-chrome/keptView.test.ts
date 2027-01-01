@@ -26,6 +26,9 @@ function refusing() {
 function engineAt(camera: CameraLike = { x: 0, y: 0, scale: 1 }) {
   return {
     camera,
+    get cameraTarget() {
+      return this.camera;
+    },
     panBy(dx: number, dy: number) {
       this.camera = { ...this.camera, x: this.camera.x + dx, y: this.camera.y + dy };
     },
@@ -117,6 +120,16 @@ describe("the keeper", () => {
     views.write();
     vi.advanceTimersByTime(KEEP_AFTER_MS);
     expect(held.setItem).toHaveBeenCalledOnce();
+  });
+
+  it("writes the view a show will give back, and only when one was still to be written", () => {
+    const held = storage();
+    const views = keeper(held, () => view(900));
+    views.write(view(3));
+    expect(held.setItem, "nothing moved").not.toHaveBeenCalled();
+    views.moved(view(5));
+    views.write(view(3));
+    expect(readKeptView(held, "one")).toEqual(view(3));
   });
 
   it("does not write again the view that is there", () => {

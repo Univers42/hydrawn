@@ -4106,6 +4106,8 @@
     measureRoom();
     engine.zoomToWriteOn(id, WRITING.width, WRITING.height);
     writingView = cameClose(writingView, from, engine.cameraTarget);
+    // There already, for who asks for less motion: what was heard of it was not hers.
+    keepHerView(engine.camera);
   }
 
   /** A letter typed where it cannot be seen, on a card she has zoomed or panned away from. */
@@ -4158,7 +4160,11 @@
     backAfterPress = false;
     const click = event?.type === "pointerup" && from && point && isCardClick(from, point);
     if (click && tool === "select") void tick().then(leaveWritingView);
-    else writingView = null;
+    else if (writingView) {
+      writingView = null;
+      // The one that came close is hers now, and nothing will move to say so.
+      if (engine) keepHerView(engine.camera);
+    }
   }
 
   const backOf = (id: string): HTMLElement | null =>
@@ -4786,8 +4792,10 @@
     presentQuietly = quietly;
     presentId += 1;
     presentedAt = Date.now();
+    const hers = takeHerView(engine);
+    viewKeeper?.write(hers);
     presentRestore = {
-      camera: takeHerView(engine),
+      camera: hers,
       tool,
       toolLocked: engine.getToolLocked(),
       boardOpen: showPath,
@@ -5525,21 +5533,33 @@
    */
   let cameraIsFilms = false;
 
-  /** Her view of this drawing, kept in this browser: the camera while it is hers, and the one
-   *  from before a label zoomed in on, for a show's and a followed one are not. A film being
-   *  played or made is a show. */
+  /**
+   * Her view, where it is not the engine's camera: the one from before a label zoomed in or a
+   * card came close to be written on, and where an eased move of the page's is going. Null when
+   * it is the camera. A pan asks at every frame: the engine is asked where it is going only
+   * while a card's view is there to compare.
+   */
+  function herViewElsewhere(): Camera | null {
+    if (cameraBeforeFocus) return cameraBeforeFocus;
+    const going = focusAnim?.heading() ?? pathAnim?.heading() ?? null;
+    if (!writingView || !engine) return going;
+    return viewToGoBackTo(writingView, going ?? engine.cameraTarget) ?? going;
+  }
+
+  /** The camera is at `camera`, or what it is for has changed: her view is to be kept. Not a
+   *  show's nor a followed one. A film being played or made is a show. */
+  function keepHerView(camera: Camera): void {
+    if (!presenting && !following) viewKeeper?.moved(herViewElsewhere() ?? camera);
+  }
+
+  /** Her view of this drawing, kept in this browser. */
   const viewKeeper = untrack(() =>
     keepsView && slug
       ? new ViewKeeper({
           slug,
           storage: typeof localStorage === "undefined" ? undefined : localStorage,
           heading: () =>
-            !engine || presenting || following
-              ? null
-              : (cameraBeforeFocus ??
-                focusAnim?.heading() ??
-                pathAnim?.heading() ??
-                engine.cameraTarget),
+            !engine || presenting || following ? null : (herViewElsewhere() ?? engine.cameraTarget),
         })
       : null,
   );
@@ -5552,7 +5572,7 @@
     // A follower's own pan — not `following`'s own drive, which sets `followDriving`
     // around every camera change it makes — is the "pan" that ends following.
     if (following && !followDriving) following = false;
-    if (!presenting && !following) viewKeeper?.moved(camera);
+    keepHerView(camera);
     if (textEdit) editorRevision += 1;
     pending = camera;
     currentCamera = camera;

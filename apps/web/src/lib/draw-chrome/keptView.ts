@@ -82,9 +82,12 @@ export class ViewKeeper {
     this.#timer = setTimeout(() => this.write(), KEEP_AFTER_MS);
   }
 
-  /** Writes what is still to be written: the page is being hidden, or goes. */
-  write(): void {
-    if (this.#moved) this.#keep(this.#options.heading() ?? this.#moved);
+  /**
+   * Writes what is still to be written: the page is being hidden, or goes. Or a show takes the
+   * camera, and `hers` is the view it gives back after.
+   */
+  write(hers: CameraLike | null = null): void {
+    if (this.#moved) this.#keep(hers ?? this.#options.heading() ?? this.#moved);
   }
 
   /** The board is going, and its engine has gone: what was last heard of it is kept. */

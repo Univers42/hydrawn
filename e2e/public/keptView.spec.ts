@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures.ts";
 import { camera, relay, waitForCameraStable, wheelAt, type Board, type Camera } from "../board.ts";
+import { back as backOf, frame, pressMiddle } from "../sceneCards.ts";
 import { card as template, openNew, openTemplates } from "../templatesWindow.ts";
 import {
   card,
@@ -69,6 +70,48 @@ test("a drawing left for the list in the middle of a pan is kept where the pan h
   await drawingReady(page);
   expect(await camera(page)).toEqual({ x: 70, y: 20, scale: 1 });
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`a drawing left for the list as a card comes close to be written on is found as it was before, motion: ${reducedMotion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    const { board, slug } = await openApp(page);
+    await drawAndSave(board);
+    await openMyDrawings(page);
+    await card(page, slug).click();
+    await drawingReady(page);
+    await page.evaluate(
+      (scene) => {
+        const engine = window.__drawEngine!;
+        engine.loadScene(JSON.stringify({ type: "osidraw", version: 1, elements: [scene] }));
+        engine.select(["one"]);
+      },
+      frame("one", "Intro", 460, { y: 300, width: 80, height: 120 }),
+    );
+    await board.canvas.focus();
+    await page.keyboard.press("Alt+r");
+    await expect(backOf(page, "Intro")).toBeVisible();
+    await page.evaluate(() => window.__drawEngine!.panBy(-40, -30));
+    const gone = page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const look = (): void => {
+            if (window.__drawEngine!.camera.scale === 1) return void requestAnimationFrame(look);
+            history.back();
+            done();
+          };
+          look();
+        }),
+    );
+    await pressMiddle(page, "one");
+    await gone;
+    await expect(page).toHaveURL(/\/gallery$/);
+    await card(page, slug).click();
+    await drawingReady(page);
+    expect(await camera(page)).toEqual({ x: -40, y: -30, scale: 1 });
+  });
+}
 
 test("a template opened as a new drawing is whole in sight again after a reload", async ({
   page,

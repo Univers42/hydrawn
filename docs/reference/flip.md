@@ -132,6 +132,9 @@ the cursor in its words (`engine.zoomToWriteOn`).
   before the first (`writingView.ts`). Done before it has come all the way, it goes back from
   there. It stays when she has moved it herself, and when she goes on with a drag on the
   board, with another tool or with a right-click, whose menu is of that place.
+- **Reloaded, or left, as she writes**, the drawing is found as it was before she wrote: a card
+  being written on is not where she left the board, as a label is not
+  ([`camera.md`](camera.md) › "The view is kept, in this browser").
 - **A show begun meanwhile**, hers or one she follows, has the view at once, and hers gives back
   the one from before she wrote (`takeHerView`). That holds on the way there and on the way
   back. A flight to a scene is another matter and is as it was: cut short by a show, it is over

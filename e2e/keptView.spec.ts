@@ -16,6 +16,7 @@ import {
 } from "./board.ts";
 import { colleagueOf, goAway, reopen } from "./chatRoom.ts";
 import { openLibrary, plusTile, select, tiles } from "./library.ts";
+import { back, frame, openScenes, placeOf, pressMiddle, words } from "./sceneCards.ts";
 
 /**
  * The view of a drawing is kept in this browser, and found again
@@ -322,6 +323,175 @@ test("a label being written is not where she left the board", async ({ page }) =
   expect(back, "on the way back from it").toEqual({ x: -40, y: -30, scale: 1 });
   await reopen(page);
   expect(await camera(page)).toEqual({ x: -40, y: -30, scale: 1 });
+});
+
+/**
+ * A scene too small to be written on, turned over, and the board panned a little: pressed, its
+ * card comes close (`docs/reference/flip.md` › "Coming close to write"). The view she had.
+ */
+async function smallCard(page: Page, live?: ReturnType<typeof relay>): Promise<Camera> {
+  const scene = [frame("one", "Intro", 460, { y: 300, width: 80, height: 120 }), ...SLIDE];
+  const board = await openBoard(page, "e2e", { scene, ...(live && { live: live.join }) });
+  await focusBoard(board);
+  await select(page, ["one"]);
+  await page.keyboard.press("Alt+r");
+  await expect(back(page, "Intro")).toBeVisible();
+  await wheelAt(board, MIDDLE, { x: 40, y: 30 });
+  const hers = { x: -40, y: -30, scale: 1 };
+  await expect.poll(() => keptIn(page)).toEqual(hers);
+  return hers;
+}
+
+/** Presses the card and waits until it has come close, and a view would have been written. */
+async function writeClose(page: Page): Promise<Camera> {
+  await pressMiddle(page, "one");
+  await expect(words(page, "Intro")).toBeFocused();
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(2);
+  const close = await waitForCameraLanded(page);
+  await page.waitForTimeout(600);
+  return close;
+}
+
+test("a small card being written on is not where she left the board", async ({ page }) => {
+  const hers = await smallCard(page);
+  expect(await keptMidway(page, () => pressMiddle(page, "one")), "on the way there").toEqual(hers);
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(2);
+  await waitForCameraLanded(page);
+  await page.waitForTimeout(600);
+  await expect(words(page, "Intro")).toBeFocused();
+  // Read here: as the page goes it is written again, and by then it could be right by that.
+  expect(await keptIn(page), "while it is written").toEqual(hers);
+  expect(await keptMidway(page, () => page.keyboard.press("Escape")), "on the way back").toEqual(
+    hers,
+  );
+  await waitForCameraStable(page);
+  await writeClose(page);
+  await reopen(page);
+  expect(await camera(page), "reloaded as she wrote").toEqual(hers);
+});
+
+test("a view she chose herself while she writes on a card is kept, and so is the close one once she goes on there", async ({
+  page,
+}) => {
+  await smallCard(page);
+  const close = await writeClose(page);
+  // A drag on the board beside it: she has gone on working here, and the view stays.
+  const { x, y, left, top } = await placeOf(page, "one");
+  const at = { x: left + x - 60, y: top + y + 200 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 40, at.y + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(words(page, "Intro")).not.toBeFocused();
+  await expect.poll(() => keptIn(page), "gone on there").toEqual(close);
+  await pressMiddle(page, "one");
+  await expect(words(page, "Intro")).toBeFocused();
+  await page.evaluate(() => window.__drawEngine!.panBy(30, 0));
+  const moved = await camera(page);
+  await expect.poll(() => keptIn(page), "panned as she writes").toEqual(moved);
+  await reopen(page);
+  expect(await camera(page)).toEqual(moved);
+});
+
+test("a show begun from a card being written on keeps the view from before she wrote", async ({
+  page,
+}) => {
+  const hers = await smallCard(page);
+  await openScenes(page);
+  await waitForCameraStable(page);
+  const leave = page.getByRole("button", { name: "Exit presentation" });
+  // As the phone remote begins one: no press that takes the keys from the words first.
+  const present = page.getByRole("button", { name: "Present", exact: true });
+  const begin = () => present.evaluate((button: HTMLElement) => button.click());
+
+  // On the first frame that has moved, and told by the page itself: nothing is written yet.
+  const begun = present.evaluate(
+    (button: HTMLElement) =>
+      new Promise<void>((done) => {
+        const look = (): void => {
+          if (window.__drawEngine!.camera.scale === 1) return void requestAnimationFrame(look);
+          button.click();
+          done();
+        };
+        look();
+      }),
+  );
+  await pressMiddle(page, "one");
+  await begun;
+  await expect(leave).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await keptIn(page), "during a show begun on the way there").toEqual(hers);
+  await leave.click();
+  await page.waitForTimeout(600);
+  expect(await keptIn(page), "after it").toEqual(hers);
+
+  await writeClose(page);
+  await begin();
+  await expect(leave).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await keptIn(page), "during a show begun as she wrote").toEqual(hers);
+  await leave.click();
+  await page.waitForTimeout(600);
+  expect(await keptIn(page), "after it").toEqual(hers);
+  await reopen(page);
+  expect(await camera(page)).toEqual(hers);
+});
+
+test("a show begun on the way to a scene keeps the view it gives back: where the flight was cut", async ({
+  page,
+}) => {
+  const far = { ...SLIDE[0]!, id: "f2", name: "Two", x: 1900, y: 1300 } as SceneElement;
+  const board = await openBoard(page, "e2e", { scene: [...SLIDE, far] });
+  await wander(board);
+  await focusBoard(board);
+  const from = await waitForCameraStable(page);
+  const begun = page.evaluate(
+    (x) =>
+      new Promise<void>((done) => {
+        const look = (): void => {
+          if (window.__drawEngine!.camera.x === x) return void requestAnimationFrame(look);
+          const key = { key: "p", code: "KeyP", ctrlKey: true, altKey: true };
+          document.activeElement!.dispatchEvent(
+            new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }),
+          );
+          done();
+        };
+        look();
+      }),
+    from.x,
+  );
+  await page.keyboard.press("Alt+PageDown");
+  await begun;
+  const leave = page.getByRole("button", { name: "Exit presentation" });
+  await expect(leave).toBeVisible();
+  await page.waitForTimeout(600);
+  const during = await keptIn(page);
+  await leave.click();
+  await page.waitForTimeout(600);
+  expect(during).toEqual(await camera(page));
+  expect(await keptIn(page)).toEqual(during);
+});
+
+test("a show she follows right after writing on a card keeps the view from before she wrote", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  const hers = await smallCard(page, live);
+  const other = await colleagueOf(page, browser, live);
+  await expect.poll(async () => (await sceneElements(other.page)).length).toBe(3);
+  await writeClose(page);
+  await other.page.keyboard.press("Control+Alt+p");
+  const follow = page.getByRole("button", { name: "Follow", exact: true });
+  await expect(follow).toBeVisible();
+  // The press takes the keys from the words, and the view is on its way back as it is let go.
+  await follow.click({ delay: 120 });
+  await page.waitForTimeout(1500);
+  expect(await camera(page), "not followed").not.toEqual(hers);
+  expect(await keptIn(page)).toEqual(hers);
+  await reopen(page);
+  expect(await camera(page)).toEqual(hers);
+  await other.close();
 });
 
 for (const [what, kept] of [
