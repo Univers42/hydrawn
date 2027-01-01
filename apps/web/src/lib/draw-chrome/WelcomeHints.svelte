@@ -12,6 +12,8 @@
    * the templates (`WelcomeTemplates.svelte`) and whatever stands at the bottom. What that
    * room is too low for is not there at all — never cut, and never over a bar.
    */
+  import { onMount } from "svelte";
+  import { loadFontFamily } from "./fonts.ts";
   import Icon from "./Icon.svelte";
   import { shortcutLabel } from "./shortcuts.ts";
   import { WELCOME_WORDS as words } from "./welcomeHints.ts";
@@ -28,6 +30,17 @@
 
   /** The key that zooms with the wheel, as this machine prints it. */
   const zoomKey = shortcutLabel("CtrlOrCmd");
+
+  /*
+    The face a new board's first words are written in, asked for while this is read. The
+    welcome was once written in it, and that is what fetched it; set in the chrome's type,
+    it fetched nothing, and the first words were laid out in a fallback until the face came
+    (`fonts.ts` › `loadFontFamily`: a shape that grew round them keeps the growth). Off the
+    first paint, and a face that does not come is no fault of the welcome.
+  */
+  onMount(() => {
+    void loadFontFamily(document.fonts, "Excalifont");
+  });
 </script>
 
 <div class="welcome" class:phone aria-hidden="true" data-testid="welcome">
