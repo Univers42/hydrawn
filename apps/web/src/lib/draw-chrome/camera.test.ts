@@ -184,13 +184,18 @@ describe("lerpCamera", () => {
 });
 
 describe("setCameraExact", () => {
-  function fakeEngine(initial: { x: number; y: number; scale: number }): CameraSetter {
+  function fakeEngine(initial: { x: number; y: number; scale: number }, easingTo = initial) {
     let camera = { ...initial };
+    let easing: typeof camera | null = easingTo === initial ? null : easingTo;
     return {
       get camera() {
         return camera;
       },
+      get cameraTarget() {
+        return easing ?? camera;
+      },
       panBy(dx, dy) {
+        easing = null;
         camera = { ...camera, x: camera.x + dx, y: camera.y + dy };
       },
       zoomAt(sx, sy, factor) {
@@ -198,8 +203,16 @@ describe("setCameraExact", () => {
         const ratio = scale / camera.scale;
         camera = { scale, x: sx - (sx - camera.x) * ratio, y: sy - (sy - camera.y) * ratio };
       },
-    };
+    } satisfies CameraSetter;
   }
+
+  it("ends an ease of the engine's own, with nowhere to go too", () => {
+    const here = { x: 5, y: 5, scale: 1 };
+    const engine = fakeEngine(here, { x: -900, y: -400, scale: 4 });
+    setCameraExact(engine, here);
+    expect(engine.camera).toEqual(here);
+    expect(engine.cameraTarget).toEqual(here);
+  });
 
   it("lands exactly on the target camera, through panBy then zoomAt alone", () => {
     const engine = fakeEngine({ x: 10, y: -20, scale: 2 });

@@ -166,6 +166,7 @@ declare global {
       /** Flies to a scene's frame. */
       zoomToFitScene(id: string): void;
       /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
+      zoomToWriteOn(id: string, width: number, height: number): boolean;
       sceneBoxes(): {
         id: string;
         name: string;

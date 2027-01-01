@@ -121,8 +121,9 @@ the cursor in its words (`engine.zoomToWriteOn`).
   keys. The next letter brings it close again, as a text editor goes back to its cursor.
 - **Done** — Escape, or a click somewhere else — the view goes back to where it was, as it does
   after a label written from the keyboard; from the last of several cards, to where it was
-  before the first (`writingView.ts`). It stays when she has moved it herself, and when she goes
-  on with a drag on the board or with another tool.
+  before the first (`writingView.ts`). Done before it has come all the way, it goes back from
+  there. It stays when she has moved it herself, and when she goes on with a drag on the
+  board or with another tool.
 
 A card that has the room is written on where it is, and nothing moves.
 
