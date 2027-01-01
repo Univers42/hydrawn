@@ -54,7 +54,12 @@ and `boards.spec.ts` › `laidOut`:
   alone would see nothing;
 - no box grew to hold its words, no two texts lie on one another, every arrow holds at both
   ends unless its script says `loose`, and what is in a frame is inside it;
-- at most 250 elements and 200 kB.
+- at most 250 elements and 200 kB. `storyboard-six` is at both edges (249, and 199 kB): a pen
+  stroke leaves a place every six units, so what is large and flat is a closed line instead.
+
+Of `storyboard-six` it also holds that its six scenes play in order, and that each lasts as
+long as is written above it: that is the time the engine takes to draw the scene, which no script
+knows, and the scene's `hold`.
 
 Each rule, and each value the panel is asked about, is shown a board that breaks it, in the
 same file. `index.test.ts` holds the index,
@@ -73,10 +78,7 @@ not prove that. It was given up because it kept the boards small: every shape co
 in a test. What is left of the guarantee is that every value is one the panel offers and that
 the engine opens the file unchanged. The five stories stay, as tests of the interface.
 
-`mindmap`, `pitch` and `retro` still come from their stories, through `maybeWriteTemplate`
-(`e2e/stories/helpers.ts`), and have no script. They are named as exceptions in
-`index.test.ts` and `boards.spec.ts`. An old one goes in the commit that registers its
-replacement.
+Every template has a script now, and no story writes one.
 
 ## Adding one
 
@@ -126,13 +128,13 @@ buttons is pressed, and a large picture is asked for when its card is opened.
   place of what the person had copied.
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.
+- **The slides of a board made of frames** come after those the drawing has, in their own order,
+  presented as well as played.
 - **A scene that is gone from the site**, in a tab left open across a release, is said with a
   Reload, and the window stays (`lib/host/feature.ts`).
 
 **The day on a note.** In a new drawing the file is loaded as it is, and its notes show no
 date. Added to a drawing, they are dated today, as anything put there is. Both are meant.
-Sprint retro is the exception until it is replaced: its old file carries `created`, so in a new
-drawing its notes show the day it was drawn, 26 September.
 
 **In somebody else's page** (`packages/board`) there is no `/templates/` to ask:
 `templatePicturesHref` is unset, so the gallery is words alone and no picture is requested.
@@ -157,12 +159,14 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
     canvas colour she chose (they are all light), or where the host has one ink. The drawing
     opened again later says nothing.
   - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
-    it brings no notice. **None of the nine has it.** `lesson-water` and `wireframe-tablet` look
+    it brings no notice. **None of the fourteen has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
     bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
-- An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`.
+- An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the
+  messages of the sequence diagram hold on to the narrow bars that stand on its lifelines.
+- The kit turns nothing: the notes of `retro-board` stand straight.
 - **The window over an open chat does not stop it being read**, as no window does: a message that
   arrives then is not counted, and its sender is told it was seen (`PanelChat.svelte` asks whether
   the box is on screen, not whether something lies on it). With the chat shut it is counted.
@@ -173,9 +177,10 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 
 - `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`:
   the set, the search, the two choices, the first look at a new drawing, when black ink is said.
-- `e2e/stories/boards.spec.ts`: the boards, and the rules.
+- `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
-  the keyboard, five sizes of screen in both themes, the notice under the dark one.
+  the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the
+  notice under the dark one.
 - `e2e/templatesChat.spec.ts`: the window and the room's chat together: whose `Alt+C` is, a message
   that arrives while she looks, the notice beside the chat, a new drawing that leaves the room
   behind, a template added in front of somebody else.

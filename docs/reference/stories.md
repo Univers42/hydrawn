@@ -209,11 +209,10 @@ the panel shows and nothing ever plays.
 | `cast.ts`  | Mia and Pip, drawn what-is-behind first and pinned part to part, and what each can do: `walks`, `waves`, `points`, `cheers`, `bows`, `speaks`, `nods`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `story.ts` | the sheet, the seven scenes, the words, what moves in each, and when each thing happens                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-The order things are drawn in the script is the order they are drawn in on screen. The
-templates (`docs/reference/templates.md`) are built by a story spec through the toolbar;
-three hundred freehand strokes are not something a spec draws with a mouse, so this one
-differs, and says so: the script's elements are loaded through the app's own load path,
-laid out by the engine, and what the engine exports for that board is the story's file.
+The order things are drawn in the script is the order they are drawn in on screen. Three
+hundred freehand strokes are not something a spec draws with a mouse, so, as for the templates
+(`docs/reference/templates.md`), no gesture is made: the script's elements are loaded through
+the app's own load path, laid out by the engine, and what the engine exports for that board is the story's file.
 `e2e/stories/worldTour.spec.ts` holds what a script cannot be trusted with: the scenes in
 order, nothing outside a scene told to move or given a joint, every coloured stroke a closed
 loop, a group's motion the same on every member of it, a held Brazil that is another picture
