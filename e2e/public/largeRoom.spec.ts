@@ -175,3 +175,56 @@ test("everything selected and dragged on a large board sends nothing the relay d
   expect(heaviest, "a frame the relay drops was sent").toBeLessThanOrEqual(RELAY_PAYLOAD_BYTES);
   await theirs.context().close();
 });
+
+test("a stroke no frame carries, saved while the link was down, reaches the room when it is back", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const relay = new RemoteRelay();
+  await relay.join(page, "sharer");
+  await openApp(page);
+  await draw(page, "Ellipse", 80);
+  const link = await shareLive(page);
+  const theirs = await (await browser.newContext()).newPage();
+  await relay.join(theirs, "newcomer");
+  await theirs.goto(link);
+  await drawingReady(theirs);
+  await acceptInvite(theirs, "Newcomer");
+  await draw(theirs, "Diamond", 200);
+  await expect.poll(() => count(page)).toBe(2);
+
+  relay.cut("sharer");
+  await page.evaluate(() => {
+    const scene = JSON.parse(window.__drawEngine!.exportJson()) as {
+      elements: Record<string, unknown>[];
+    };
+    const points = Array.from({ length: 6_000 }, (_, i) => [i / 20, 40 * Math.sin(i / 90)]);
+    scene.elements.push({
+      ...scene.elements[0],
+      id: "long-stroke",
+      type: "freedraw",
+      x: 200,
+      y: 400,
+      width: 300,
+      height: 80,
+      points,
+      index: undefined,
+    });
+    window.__drawEngine!.loadScene(JSON.stringify(scene));
+  });
+  await expect.poll(() => count(page)).toBe(3);
+  const stroke = (await sceneElements(page)).find(({ id }) => id === "long-stroke");
+  expect(JSON.stringify(stroke).length, "a frame carries it").toBeGreaterThan(RELAY_PAYLOAD_BYTES);
+  // Saved before the link is back: nothing is left for a later save to tell the room of.
+  const copy = page.getByLabel("Shared copy", { exact: true });
+  await expect(copy).toHaveText("Shared copy: unsaved changes");
+  await expect(copy).toHaveText("Shared copy saved", { timeout: 40_000 });
+  expect(await count(theirs)).toBe(2);
+
+  relay.mend("sharer");
+  await expect
+    .poll(() => count(theirs), { timeout: 40_000, message: "the room was not told" })
+    .toBe(3);
+  await theirs.context().close();
+});

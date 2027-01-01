@@ -414,19 +414,19 @@ against it as it is sealed (`RealtimeChannel.encodePayload`). Nothing tells a se
 relay dropped a frame, so what would be dropped is not sent: it is counted (`notCarried`), and
 the first is a warning in the console. What may be that large is made to fit before:
 
-| Message                         | When it is over what a frame carries                                                                                                                                  |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `join`                          | goes without `have`, and is heard: the newcomer is told to read the copy. A list of over `MAX_INVENTORY` elements is not made at all                                  |
-| `sync`, the answer to a join    | as many of the elements as fit, and the sender's own `have` only if it fits beside them: the copy brings the rest                                                     |
-| `presence`                      | as many of the claims as fit, with `partial: true`: whoever hears it adds them to what they knew. An older build takes the part for all of it                         |
-| `preview`                       | not sent, and what was shown of the gesture before it grew is taken away (`preview-end`): its commit is patches, and arrives                                          |
-| `chat-sync`                     | bounded where it is made (`chat.ts` › `syncSlice`)                                                                                                                    |
-| one element larger than a frame | alone in its `patch`, which is kept back. The room is **owed** it: after the next save that comes in its own time, everyone is told to read the copy (`onOwedToCopy`) |
+| Message                         | When it is over what a frame carries                                                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join`                          | goes without `have`, and is heard: the newcomer is told to read the copy. A list of over `MAX_INVENTORY` elements is not made at all                                        |
+| `sync`, the answer to a join    | as many of the elements as fit, and the sender's own `have` only if it fits beside them: the copy brings the rest                                                           |
+| `presence`                      | as many of the claims as fit, with `partial: true`: whoever hears it adds them to what they knew. An older build takes the part for all of it                               |
+| `preview`                       | not sent, and what was shown of the gesture before it grew is taken away (`preview-end`): its commit is patches, and arrives                                                |
+| `chat-sync`                     | bounded where it is made (`chat.ts` › `syncSlice`)                                                                                                                          |
+| one element larger than a frame | alone in its `patch`, which is kept back. The room is **owed** it: once the copy has it, by a save that comes in its own time, everyone is told to read it (`onOwedToCopy`) |
 
 A client back from a drop with no room for its `have` cannot be told what the others missed
 of its work while the link was going, so the room is owed the copy then too. No save is made
-for any of this (`DrawSurface.svelte` › `copySaved`): the board is large, and its own save is
-seconds away.
+for any of this (`realtime/owedToCopy.ts`): the board is large, and either its own save is
+seconds away, or it landed while the link was down, and the room is told at once.
 
 ## Two builds of the app: the reload gate
 

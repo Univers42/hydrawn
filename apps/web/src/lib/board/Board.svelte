@@ -436,6 +436,13 @@
     if (status !== "idle") throw new Error(`the save is ${status}`);
   }
 
+  /**
+   * Whether the stored copy has all that was done here. An edit is noted with its saver before
+   * the live link is handed it, so an idle one has nothing of ours left to save.
+   */
+  const isStored = (): boolean =>
+    browser ? online !== null && sharedStatus === "idle" : status === "idle";
+
   /** What the header says about the online copy, or nothing when there is none. */
   const shared = $derived<SharedLine | null>(
     online ? sharedLine(sharedStatus, { unread, unsent }) : null,
@@ -813,6 +820,7 @@
         onShareLive={shareLive}
         {onPeerJoined}
         {onStoreNow}
+        {isStored}
         {shared}
         {library}
         ariaLabel="Board canvas"

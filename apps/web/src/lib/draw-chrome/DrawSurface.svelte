@@ -263,6 +263,7 @@
   import { liveKeyFor } from "../realtime/liveRoom.ts";
   import { importRoomKey } from "../realtime/roomCrypto.ts";
   import { HeldBackBytes } from "../realtime/heldBack.ts";
+  import { OwedToCopy } from "../realtime/owedToCopy.ts";
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
   import type { StampedElement, ScenePatch } from "../autosave/sceneDiff.ts";
   import { liveLabel, type SaveLine } from "./status.ts";
@@ -438,6 +439,7 @@
     onShareLive,
     onPeerJoined,
     onStoreNow,
+    isStored = () => false,
     shared = null,
     theme: hostTheme,
     themeRoot,
@@ -485,6 +487,8 @@
      * held back from the room because no frame carries them (`realtime/heldBack.ts`).
      */
     onStoreNow?: () => Promise<void>;
+    /** Whether that copy has all that was done here: its last save landed, and no edit since. */
+    isStored?: () => boolean;
     /** What to say about the shared copy, or null when the drawing is not shared. */
     shared?: SharedLine | null;
     /**
@@ -3164,18 +3168,15 @@
     if (liveBroadcast.takeHeldBack()) heldBack?.note();
   }
 
-  /** Whether the room lacks something of ours that only the stored copy will bring it. */
-  let owedToCopy = false;
+  /** What the room lacks of ours that only the stored copy brings it (`realtime/owedToCopy.ts`). */
+  const owedToCopy = new OwedToCopy({
+    isSaved: () => isStored(),
+    announce: () => realtime?.sendStored(EVERYONE),
+  });
 
-  /**
-   * Everything done here is in the stored copy, by a save that came in its own time: the room
-   * is told to read it if it is owed something. No save is made for this, unlike what
-   * `heldBack` is for: an edit lost as the link went is rare, and the board it is on large.
-   */
+  /** Everything done here is in the stored copy, by a save that came in its own time. */
   export function copySaved(): void {
-    if (!owedToCopy || !realtime) return;
-    owedToCopy = false;
-    realtime.sendStored(EVERYONE);
+    owedToCopy.saved();
   }
 
   /**
@@ -5432,7 +5433,7 @@
         }
       }
     });
-    unsubOwed = realtime.onOwedToCopy(() => (owedToCopy = true));
+    unsubOwed = realtime.onOwedToCopy(() => owedToCopy.note());
     unsubPatch = realtime.onRemotePatch(applyRemote);
     // Someone joined: the online copy is written with what this client had, and the
     // newcomer is told to read it. A sync brings no more than one frame carries, so

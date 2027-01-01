@@ -1289,7 +1289,7 @@ export class RealtimeChannel<T extends StampedElement> {
 
   /**
    * The room lacks something of ours that no frame will bring it, and the stored copy can:
-   * once that is next written, tell everyone to read it (`sendStored`).
+   * once that has it, tell everyone to read it (`sendStored`) — see `owedToCopy.ts`.
    */
   onOwedToCopy(callback: () => void): () => void {
     this.owedListeners.push(callback);
