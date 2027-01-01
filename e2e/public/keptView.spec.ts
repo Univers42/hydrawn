@@ -9,6 +9,7 @@ import {
   drawingReady,
   openApp,
   openMyDrawings,
+  saveLine,
   shareLive,
   stored,
 } from "./drawing.ts";
@@ -93,6 +94,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.keyboard.press("Alt+r");
     await expect(backOf(page, "Intro")).toBeVisible();
     await page.evaluate(() => window.__drawEngine!.panBy(-40, -30));
+    // Going back while a save is out is held for it (`holdForSave.ts`), which is not this test's.
+    await expect(saveLine(page)).toHaveText("Saved");
     const gone = page.evaluate(
       () =>
         new Promise<void>((done) => {
