@@ -242,6 +242,61 @@ test("a notification pressed under a window waits for the window to be shut", as
   await bea.close();
 });
 
+test("a notification pressed during a show waits for its end", async ({ page, browser }) => {
+  const live = relay();
+  const notices = await fakeNotices(page);
+  await openBoard(page, "e2e", { live: live.join });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(page);
+  await chatSection(page).getByRole("switch", { name: "Notify me when I am away" }).click();
+  await chatBox(page).focus();
+  await chatButton(page).click();
+  await expect(chatSection(page)).toHaveCount(0);
+  await goAway(page, true);
+  await openChat(bea.page);
+  // Private: a show has only the room's conversation, so it could not be opened there.
+  await chatSection(bea.page)
+    .getByRole("button", { name: /^Message .* privately$/ })
+    .click();
+  await say(bea.page, "Come and look");
+  await expect.poll(async () => (await notices.read()).shown.length).toBe(1);
+  await goAway(page, false);
+
+  await page.getByRole("application").focus();
+  await page.keyboard.press("Control+Alt+KeyP");
+  await expect(page.locator(".draw-header")).toHaveCount(0);
+  await notices.press();
+  await page.waitForTimeout(400);
+  await expect(chatSection(page)).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(chatBox(page)).toBeFocused();
+  await expect(chatLog(page)).toContainText("Come and look");
+  await expect(chatButton(page)).toHaveAccessibleName("Chat");
+  await bea.close();
+});
+
+test("during a show Alt+C does nothing, and after it all is as the show found it", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { live: relay().join });
+  await page.keyboard.press("Alt+KeyZ");
+  const zen = page.getByRole("button", { name: "Exit zen mode" });
+  await expect(zen).toBeVisible();
+  await page.keyboard.press("Control+Alt+KeyP");
+  await expect(zen).toHaveCount(0);
+  // The show hears the keys of the board itself: this one is pressed with the focus on nothing.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Alt+KeyC");
+  await page.waitForTimeout(300);
+  await page.getByRole("application").focus();
+  await page.keyboard.press("Escape");
+  // The panel is put back by the show's end whatever was done to it; zen mode is not, and the
+  // chat asked for would have ended it.
+  await expect(zen).toBeVisible();
+  await expect(chatSection(page)).toHaveCount(0);
+});
+
 test("what arrives while a window lies over the chat is not seen until it is shut", async ({
   page,
   browser,
