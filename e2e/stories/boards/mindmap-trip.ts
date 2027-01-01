@@ -56,7 +56,7 @@ const BRANCHES: readonly Branch[] = [
     side: "right",
     y: LOW,
     leaves: ["bottom", 0.62],
-    twigs: ["The bus costs 280", "10 for each child", "Ice creams: the school pays"],
+    twigs: ["The bus costs 280", "Ice creams: the school pays", "10 for each child"],
     draw: coin,
   },
   {
@@ -105,7 +105,16 @@ function grow(b: Kit, bus: Thing, branch: Branch): void {
 
   const h = text.split("\n").length * 45;
   const x = out(NAMES, w);
-  const name = b.text({ x, y: y - h / 2, w, text, size: 36, ink: line, align: "center" });
+  const name = b.text({
+    x,
+    y: y - h / 2,
+    w,
+    text,
+    size: 36,
+    ink: line,
+    align: "center",
+    grows: true,
+  });
   branch.draw(b, x + w / 2, y - h / 2 - 62);
   const foot: Pt = [side === "right" ? x : x + w, y];
   const [edge, along] = leaves;

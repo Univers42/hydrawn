@@ -162,10 +162,16 @@ export interface NoteOptions extends Place, Words, Held {
  * Words on their own. With no `w` they are as wide as they come out, from `x` on. With a
  * `w` they are wrapped in it — and to be centred or set right they need one, since how wide
  * they come out is the engine's to say and a script cannot centre what it cannot measure.
+ *
+ * `grows`: `w` is how wide these words come out, and says only where they stand. Whoever writes
+ * longer ones there has them on one line. A word in a `w` cut to itself breaks a longer one.
  */
 export type TextOptions = { x: number; y: number; text: string } & Held &
   Pick<Words, "size" | "font" | "ink"> &
-  ({ w?: undefined; align?: "left" } | { w: number; align?: "left" | "center" | "right" });
+  (
+    | { w?: undefined; align?: "left"; grows?: undefined }
+    | { w: number; align?: "left" | "center" | "right"; grows?: true }
+  );
 
 export interface LineOptions extends Omit<Look, "edges">, Held {
   /** A curve through its points, and not straight runs between them. */
@@ -476,7 +482,7 @@ export class Kit {
       {
         ...this.worded(text, options),
         textAlign: align,
-        ...(w === undefined ? {} : { autoResize: false }),
+        ...(w === undefined || options.grows ? {} : { autoResize: false }),
         ...this.held(options),
       },
     );

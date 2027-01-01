@@ -67,7 +67,7 @@ function nextBus(b: Kit): void {
     b.text({ x: 204, y: 111, text: "to the\nHarbour", size: 28, font: "plain" });
   });
   b.group(() => {
-    b.text({ ...middle, y: 292, text: "4 min", size: "sceneTitle" });
+    b.text({ ...middle, y: 292, text: "4 min", size: "sceneTitle", grows: true });
     b.text({ ...middle, y: 456, text: "at 10:46", size: 28 });
   });
 }

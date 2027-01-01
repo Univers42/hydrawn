@@ -865,6 +865,47 @@ test.describe("an empty board's button", () => {
   }
 });
 
+test("a branch of the mind map takes a longer word on one line, and keeps its lines", async ({
+  page,
+}) => {
+  const scene = await sceneOf("mindmap-trip");
+  await openBoard(page, "e2e", { scene });
+  const branches = scene.filter((one) => one.type === "text" && one.fontSize === 36);
+  expect(branches).toHaveLength(6);
+  await page.evaluate(() => window.__drawEngine!.zoomToFit());
+  await waitForCameraStable(page);
+  const now = async (id: string) => (await sceneElements(page)).find((one) => one.id === id)!;
+  const held = async (id: string) =>
+    (await sceneElements(page)).filter((one) => one.startBinding === id || one.endBinding === id)
+      .length;
+  for (const { id, text } of branches) {
+    await test.step(text!, async () => {
+      const lines = await held(id);
+      expect(lines, "one from the bus, and its twigs").toBeGreaterThan(2);
+      const { x, y, width, height } = await now(id);
+      const at = await page.evaluate(
+        ([wx, wy]) => {
+          const { x: left, y: top, scale } = window.__drawEngine!.camera;
+          const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+          return { x: canvas.left + left + wx! * scale, y: canvas.top + top + wy! * scale };
+        },
+        [x + width / 2, y + height / 2],
+      );
+      await page.mouse.dblclick(at.x, at.y);
+      const editor = page.locator("textarea[aria-label='Text editor']");
+      await expect(editor).toBeVisible();
+      await editor.fill("Transportation");
+      await page.keyboard.press("Escape");
+      await expect.poll(async () => (await now(id)).text).toBe("Transportation");
+      const after = await now(id);
+      expect(after.height, "one line of 36").toBeCloseTo(45, 0);
+      expect(after.x + after.width / 2, "about its own middle").toBeCloseTo(x + width / 2, 0);
+      expect(await held(id)).toBe(lines);
+      await page.keyboard.press("Escape");
+    });
+  }
+});
+
 /** The boards that are shown a frame at a time, and their frames in order. */
 const SHOWN = {
   "Pitch an idea": [
