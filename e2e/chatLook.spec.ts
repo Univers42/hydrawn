@@ -1,7 +1,17 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { relay } from "./board.ts";
-import { chatBox, chatSection, colleagueOf, openBoard, openChat, say } from "./chatRoom.ts";
+import {
+  chatBox,
+  chatSection,
+  colleagueOf,
+  openBoard,
+  openChat,
+  pinChat,
+  pinnedChat,
+  say,
+  sizePinned,
+} from "./chatRoom.ts";
 
 /** What of the chat is in sight in the panel, and large enough to press. */
 
@@ -73,6 +83,30 @@ test.describe("under a finger", () => {
     await name.click();
     const check = section.getByText("Is it really Bea?");
     expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    for (const tab of await section.getByRole("tab").all())
+      expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await expect(section.getByRole("tab")).toHaveCount(2);
+    await bea.close();
+  });
+
+  test("and so are the menus and the tabs of the box on the board", async ({ page, browser }) => {
+    const live = relay();
+    await openBoard(page, "e2e", { live: live.join });
+    const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+    await openChat(page);
+    await pinChat(page);
+    const box = pinnedChat(page);
+    const tall = async (role: "combobox" | "tab", name: string): Promise<number> => {
+      const part = box.getByRole(role, { name });
+      await expect(part).toBeVisible();
+      return (await part.boundingBox())!.height;
+    };
+    await sizePinned(page, { width: 180, height: 200 });
+    expect(await tall("combobox", "Conversations")).toBeGreaterThanOrEqual(40);
+    await sizePinned(page, { width: 320, height: 380 });
+    expect(await tall("combobox", "Write privately to")).toBeGreaterThanOrEqual(40);
+    await box.getByRole("combobox", { name: "Write privately to" }).selectOption({ label: "Bea" });
+    expect(await tall("tab", "Bea")).toBeGreaterThanOrEqual(40);
     await bea.close();
   });
 });
