@@ -156,7 +156,7 @@
     box-sizing: border-box;
     padding: 0 8px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--fg-strong);
     font: inherit;
@@ -183,7 +183,7 @@
   /* What stands in the way of everything below it: said first, and not in grey. */
   .note {
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--accent-subtle);
     color: var(--ink);
   }

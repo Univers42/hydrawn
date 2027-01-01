@@ -393,26 +393,38 @@
     gap: 4px;
   }
 
+  /* A quick pick is a drop of the colour; the one after the rule, which opens the whole
+     palette, is a well of it. */
   .dot {
     width: 1.375rem;
     height: 1.375rem;
     flex: 0 0 auto;
     padding: 0;
-    border-radius: 4px;
-    border: 1px solid var(--line);
+    border-radius: 50%;
+    border: 1px solid var(--keycap-edge);
     cursor: pointer;
+  }
+
+  .dot.current {
+    width: 1.875rem;
+    border-radius: 7px;
+  }
+
+  .compact .dot.current {
+    width: 1.375rem;
+    border-radius: 50%;
   }
 
   .dot.on {
     box-shadow:
-      0 0 0 1px var(--surface),
-      0 0 0 3px var(--accent);
+      0 0 0 2px var(--chrome),
+      0 0 0 4px var(--accent);
   }
 
-  /* Outside the purple of the chosen one: which it is, and where the keys are, are two rings. */
+  /* Outside the accent of the chosen one: which it is, and where the keys are, are two rings. */
   .dot.on:focus-visible,
   .cell.active:focus-visible {
-    outline-offset: 4px;
+    outline-offset: 5px;
   }
 
   .dot,
@@ -469,15 +481,14 @@
     overflow: visible;
     width: 13.5rem;
     padding: 12px;
-    border-radius: 10px;
-    box-shadow: var(--shadow-md);
+    border-radius: var(--r-md);
     outline: none;
   }
 
   .heading {
-    margin: 10px 0 6px;
-    font-size: 11px;
-    font-weight: 600;
+    margin: 12px 0 6px;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--muted);
   }
 
@@ -497,15 +508,15 @@
     width: 1.875rem;
     height: 1.875rem;
     padding: 0;
-    border-radius: 6px;
-    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    border: 1px solid var(--keycap-edge);
     cursor: pointer;
   }
 
   .cell.active {
     box-shadow:
-      0 0 0 1px var(--surface),
-      0 0 0 3px var(--accent);
+      0 0 0 2px var(--chrome),
+      0 0 0 4px var(--accent);
   }
 
   .hotkey {
@@ -529,8 +540,8 @@
     height: 30px;
     padding: 0 8px;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
   }
 
   .hex:focus-within {

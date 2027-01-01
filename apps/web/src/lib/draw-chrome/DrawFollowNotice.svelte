@@ -47,7 +47,7 @@
 
   .follow-notice button {
     padding: 4px 10px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--fill);
     color: #ffffff;
     font-size: 12px;

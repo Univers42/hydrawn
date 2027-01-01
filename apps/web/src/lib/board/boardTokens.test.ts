@@ -46,7 +46,7 @@ describe("the board's tokens", () => {
 
   it("keeps the app's own colours when the host set nothing", () => {
     expect(declared(light, "surface")).toBe("var(--hydrawn-surface, #ffffff)");
-    expect(declared(dark, "surface")).toBe("var(--hydrawn-surface, #232329)");
+    expect(declared(dark, "surface")).toBe("var(--hydrawn-surface, #151917)");
     expect(declared(light, "ink")).toBe("var(--hydrawn-ink, #1e1e1e)");
     expect(declared(dark, "ink")).toBe("var(--hydrawn-ink, #e8eaed)");
   });

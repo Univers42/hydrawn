@@ -286,7 +286,10 @@ export const DEFAULT_INK: Record<ThemeMode, string> = { light: "#1e1e1e", dark: 
 /**
  * The engine's chrome after the theme changed.
  *
- * In the app it is the engine's own palette for the mode. Mounted in a host's page
+ * In the app it is the engine's own palette for the mode, in the app's own accent
+ * (`appTokens` is the computed style of the page's root): the frame round a selection is
+ * the colour of a chosen button, before a theme change and after it. The engine's palette
+ * carries Excalidraw's violet, which is not the app's. Mounted in a host's page
  * (`hostTokens` is the computed style of the board's root), it is read off the tokens again,
  * as at first paint, so a host that restyled the board keeps its colours when the mode flips
  * or when it changes its own palette (`BoardHandle.refreshTheme`). What a token does not
@@ -296,11 +299,13 @@ export function chromeForMode(
   mode: ThemeMode,
   canvasBackground: string | null,
   hostTokens?: CssVars,
+  appTokens?: CssVars,
 ): DrawChromeTheme {
   const base = mode === "dark" ? DARK_THEME : LIGHT_THEME;
   if (hostTokens === undefined) {
+    const accent = appTokens?.getPropertyValue("--accent").trim() || base.accent;
     return {
-      theme: { ...base, background: canvasBackground ?? base.background },
+      theme: { ...base, accent, background: canvasBackground ?? base.background },
       ink: DEFAULT_INK[mode],
     };
   }

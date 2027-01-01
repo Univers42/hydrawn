@@ -419,7 +419,7 @@
     cursor: pointer;
     color: var(--muted);
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     transition: background var(--transition);
   }
 

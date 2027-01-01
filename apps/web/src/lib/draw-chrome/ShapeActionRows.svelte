@@ -561,7 +561,7 @@
     flex: 1 1 22px;
     min-width: 22px;
     height: 26px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--fg-strong);
     font-size: 13px;

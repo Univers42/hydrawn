@@ -269,7 +269,7 @@
     min-width: 22px;
     height: 22px;
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--bg);
     border: 1px solid var(--line);
     border-bottom-width: 2px;

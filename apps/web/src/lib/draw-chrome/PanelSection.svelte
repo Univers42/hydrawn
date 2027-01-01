@@ -50,6 +50,7 @@
 
 <style>
   .section + :global(.section) {
+    margin-top: 2px;
     border-top: 1px solid var(--line);
     padding-top: 10px;
   }
@@ -62,22 +63,25 @@
     margin-bottom: 8px;
   }
 
+  /* A heading in the panel's own voice: the sentence as written, with its fold mark at the
+     far edge where it is out of the way of the words. */
   button {
     display: flex;
+    flex-direction: row-reverse;
     align-items: center;
+    justify-content: space-between;
     gap: 6px;
     width: 100%;
-    height: 22px;
+    height: 24px;
     padding: 0;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--fg-strong);
     font: inherit;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
     text-align: left;
     cursor: pointer;
   }
@@ -94,10 +98,15 @@
   .chevron {
     width: 6px;
     height: 6px;
-    border-right: 1.5px solid currentColor;
-    border-bottom: 1.5px solid currentColor;
+    margin-right: 5px;
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
     transform: rotate(45deg) translate(-1px, -1px);
     transition: transform var(--transition);
+  }
+
+  button:hover .chevron {
+    border-color: currentColor;
   }
 
   .collapsed .chevron {

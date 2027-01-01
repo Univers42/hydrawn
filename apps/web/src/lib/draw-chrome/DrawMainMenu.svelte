@@ -655,7 +655,7 @@
   .dropdown-menu-item {
     background: transparent;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     cursor: pointer;
     text-align: left;
     text-decoration: none;

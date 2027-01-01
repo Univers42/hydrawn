@@ -163,7 +163,7 @@
     border: 1px solid var(--line);
     border-radius: 0.5rem;
     background: var(--surface);
-    color: var(--text);
+    color: var(--ink);
     font-size: 0.875rem;
   }
 
@@ -202,7 +202,7 @@
     border-radius: 0.5rem;
     border: 1px solid var(--line);
     background: var(--surface);
-    color: var(--text);
+    color: var(--ink);
     font-size: 0.8125rem;
     cursor: pointer;
   }
