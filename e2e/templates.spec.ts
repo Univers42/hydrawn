@@ -663,21 +663,26 @@ test("a note has no date in a new drawing, and today's when it is added to one",
   );
   const note = async () =>
     (await sceneElements(page)).find(({ type }) => type === "stickynote") as
-      { created?: number | null } | undefined;
+      { id: string; created?: number | null } | undefined;
 
   await openTemplates(page);
   await card(page).click();
   await add(page).click();
   await expect.poll(note).toBeDefined();
-  const { created } = (await note())!;
-  expect(new Date(created!).toDateString()).toBe(new Date().toDateString());
+  const added = (await note())!;
+  expect(new Date(added.created!).toDateString()).toBe(new Date().toDateString());
 
   await openTemplates(page);
   await card(page).click();
   await openNew(page).click();
   await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
-  expect(made.filled.find(({ type }) => type === "stickynote")).not.toHaveProperty("created");
-  await expect.poll(note).toBeDefined();
+  const kept = made.filled.find(({ type }) => type === "stickynote")!;
+  expect(kept).not.toHaveProperty("created");
+  // The address changes before the canvas does, and the drawing she left has a note with
+  // today's date: "a note is there" would be true of that one. The new drawing's note is known
+  // by its id, the file's own, which the one added above was not given.
+  expect(added.id).not.toBe(kept.id);
+  await expect.poll(async () => (await note())?.id).toBe(kept.id);
   expect((await note())!.created ?? null).toBeNull();
 });
 
