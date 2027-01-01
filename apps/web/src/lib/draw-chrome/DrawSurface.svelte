@@ -2625,7 +2625,9 @@
 
   /** Under the dark theme, that a template has black ink, with the light theme a press away. */
   function sayHardToRead(template: Template): void {
+    // Nor while she writes on the back of a scene, which comes close under where it is said.
     const stands = (): boolean =>
+      writingOn === null &&
       hardToRead(template, { mode: themeMode, paper: canvasBackground, oneInk });
     if (!stands()) return;
     // The notice goes with the dark sheet, whoever changes it: this button, the menu, the system.

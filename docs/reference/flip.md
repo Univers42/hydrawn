@@ -123,6 +123,8 @@ the cursor in its words (`engine.zoomToWriteOn`).
 - **Zoomed out, or moved half away, while she writes**, the view is hers and the field keeps the
   keys. The next letter brings it close again, as a text editor goes back to its cursor.
 - **Tab**, from what is said to what it shows or back, is still writing: the view stays.
+- **The notice of a template's black ink** ([`templates.md`](templates.md)) goes when she begins to
+  write on a card, which it would lie over on a phone held sideways. The light theme is in the menu.
 - **Done** — Escape, or a click somewhere else — the view goes back to where it was, as it does
   after a label written from the keyboard; from the last of several cards, to where it was
   before the first (`writingView.ts`). Done before it has come all the way, it goes back from
