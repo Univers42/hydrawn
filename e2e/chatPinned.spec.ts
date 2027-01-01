@@ -306,3 +306,31 @@ test("a box that leaves the view under her hand keeps the keys until she leaves 
   await page.keyboard.press("Tab");
   await expect(page.getByRole("application")).toBeFocused();
 });
+
+test("her window goes behind another as she writes in a box out of sight: the keys are still its", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openBoard(page, "e2e", { live: relay().join });
+  await openChat(page);
+  await pinChat(page);
+  const field = pinnedChat(page).locator("textarea");
+  await field.focus();
+  await page.keyboard.type("half a");
+  await page.evaluate(() => window.__drawEngine!.panBy(1_600, 1_200));
+  await expect(pinnedFrame(page)).not.toBeInViewport();
+  // Playwright's pages never lose the focus. What a browser says when its window does: the
+  // element has lost it, though it is still the document's active one.
+  await field.evaluate((node) => {
+    node.dispatchEvent(new FocusEvent("blur"));
+    node.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  await page.waitForTimeout(200);
+  await expect(field).toBeFocused();
+  await page.keyboard.type(" sentence");
+  await expect(field, "the rest of it went to the board").toHaveValue("half a sentence");
+
+  // Left for good, it is out of reach again.
+  await page.getByRole("application").focus();
+  await expect(pinnedFrame(page)).toHaveAttribute("inert");
+});

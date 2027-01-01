@@ -97,7 +97,8 @@ and saves it like any embed. What is in it is the web app's: where an embed gets
 - **Out of the view it is out of reach**: `inert` while the engine says that none of it is in
   sight (`EmbedFrame.visible`), like every embed. Who is writing in it as it leaves the view keeps
   the keys, for the rest of her sentence would be the board's shortcuts; Tab then goes to the
-  board. And nothing round the canvas can be rolled (`overflow: clip` on `.draw-chrome`, on the
+  board. Her window going behind another is not her leaving (`onEmbedLeft`): the browser says
+  `focusout` of both, and only the second changes what is active in the page. And nothing round the canvas can be rolled (`overflow: clip` on `.draw-chrome`, on the
   box and on `Board.svelte`): `hidden` only hides, and a focus off-screen rolled the whole app
   out of the window, with nothing to roll it back.
 

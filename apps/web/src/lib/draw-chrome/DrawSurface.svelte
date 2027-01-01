@@ -2557,6 +2557,14 @@
   /** The embed the focus is in: it keeps it, in the view or out of it, until she leaves it. */
   let heldEmbed = $state<string | null>(null);
 
+  /**
+   * The focus has left an embed. Not when it is the window that lost it, to another one or to
+   * another tab: the browser says the same of it, and what was active in the page still is.
+   */
+  function onEmbedLeft(event: FocusEvent & { currentTarget: HTMLElement }): void {
+    if (!event.currentTarget.contains(rootOf(chromeRoot).activeElement)) heldEmbed = null;
+  }
+
   /** Tab from a box that is out of sight goes to the board, and not on through the box. */
   function onEmbedKey(event: KeyboardEvent, frame: EmbedFrame): void {
     if (event.key !== "Tab" || frame.visible !== false) return;
@@ -6280,7 +6288,7 @@
       class:active={frame.id === activeEmbed}
       inert={frame.visible === false && heldEmbed !== frame.id}
       onfocusin={() => (heldEmbed = frame.id)}
-      onfocusout={() => (heldEmbed = null)}
+      onfocusout={onEmbedLeft}
       onkeydown={(event) => onEmbedKey(event, frame)}
       style={`${frameStyle(frame)};--embed-scale:${frame.scale}`}
     >
