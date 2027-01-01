@@ -56,11 +56,14 @@ and `boards.spec.ts` › `laidOut`:
   alone would see nothing;
 - no box grew to hold its words, no two texts lie on one another, every arrow holds at both
   ends unless its script says `loose`, and what is in a frame is inside it;
-- **its words can be written over.** Each free word that grows is written twice as long through the
-  engine, and each name that lines hold on to with 24 letters and then with 3. After it, no line
-  may go through a word, turn back on itself, or let go of what it holds; the word may not run
-  over another thing, over a line or out of its frame (`boardRules.ts` › `otherWords`,
-  `brokenBy`);
+- **no arrow goes through words or turns back on itself**, as the board is drawn
+  (`boardRules.ts` › `arrowsAstray`);
+- **its words can be written over.** Each free word is written twice as long through the engine, and
+  each name that lines hold on to with 24 letters and then with 3. After it, no arrow may go
+  through a word, turn back, or let go of what it holds; the word may not run over another thing,
+  over a line or out of its frame (`boardRules.ts` › `otherWords`, `brokenBy`). The words with a
+  width that do go over what is below them are named one by one (`boards.spec.ts` › `GOES_OVER`, and
+  the limits here): another is refused, and so is one of these that no longer does;
 - at most 250 elements and 200 kB. `storyboard-six` is at both edges (249, and 199 kB): a pen
   stroke leaves a place every six units, so what is large and flat is a closed line instead.
 
@@ -72,11 +75,11 @@ Each rule, and each value the panel is asked about, is shown a board that breaks
 same file. `index.test.ts` holds the index,
 the scripts, the scenes and the pictures to be one and the same set.
 
-**What writing over does not see**: a word with a width of its own (`w` and not `grows`), which
-goes on below and may reach what is under it; the words in a box, which the box grows for; a
-number with no letter in it (`3`, `0..*`), which is written over with another number. It writes
-one word at a time, and repeats the board's own words, so a name of 24 very wide letters may be
-longer than any it tried.
+**What writing over does not see**: the words in a box, which the box grows for; a number with no
+letter in it (`3`, `0..*`), which is written over with another number; and what was wrong before a
+word was written over, such as a line on purpose through the time that is crossed out: it says what
+writing over breaks. It writes one word at a time, and repeats the board's own words, so a name of
+24 very wide letters may be longer than any it tried.
 
 **What nothing sees**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
 Somebody has to look at the picture. Nor does anything see that **a picture is still of its
@@ -110,7 +113,9 @@ twig goes through between its two ends: the engine moves only the end that is he
 grows, as the oracle does (`updateBoundElements`, `binding.ts@1118751f:1321-1428`: the end at
 `:1403`, and the places between only when both ends are on one thing, `:1415-1419`). A name that
 reaches past that place has twigs that curl back, so the place is past the longest name. That is
-why the twigs are long, and the board is wider than it is for the words it has. Past 24 they curl.
+why the twigs are long, and the board is wider than it is for the words it has. Past 24 they curl,
+and it is the width that counts: about 544 units, which is 24 letters as they are mostly written and
+about 22 in capitals ("WHERE WE ALL GO TOGETHER", 576 wide, is crossed by its own twigs).
 
 **A word is in a group only with the drawing it is part of.** A double press on a thing in a group
 opens the group first, and the word only at the next one: that is the oracle
@@ -222,9 +227,17 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
     it brings no notice. **None of the fourteen has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
     bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
-- A longer title goes on over what is under it: that of `lesson-water` over its cloud, of the third
-  slide of `deck-idea` over the cupboard's doors, of `maths-triangle`'s right half over the words at
-  the top of its chart. Each stays in its frame.
+- **Some words written twice as long go on over what is under them** (`boards.spec.ts` › `GOES_OVER`
+  has them all): the titles of `deck-idea`'s first three slides, of `lesson-water` and of both halves
+  of `maths-triangle`; in `deck-idea`, the heads of the three steps and "300 euros", already when
+  they are longer by half, and the dates of the plan; the question on two screens of
+  `wireframe-phone` and the words of its poster; "We are here" and "The fair" in `gantt-fair`; a
+  station's name; "Evaporation". The four explanations of `lesson-water` and the sentence under the
+  triangle go out of their frame. Room for a second line would part each from what it belongs to.
+- **A typeface that never answers holds back the others that are loading with it**: the words wait
+  in the stand-in's width until it comes or fails (`fonts.ts` › `watchFonts` waits for all that is
+  loading, as Chromium's own `loadingdone` does). Waiting for each alone would lay every text out
+  again once a file, and a typeface is several files.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the

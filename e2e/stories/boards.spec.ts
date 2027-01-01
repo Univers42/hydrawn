@@ -151,6 +151,58 @@ async function opened(page: Page, id: string, scene: Scene): Promise<Scene> {
 }
 
 /**
+ * The words that have a width and, written twice as long, go on below over what is there or out of
+ * their frame. Each was left so: room for a second line would part a title from what it is over.
+ * Nothing else may, and one that no longer does is to be taken out (`docs/reference/templates.md`).
+ */
+const GOES_OVER: Record<string, readonly string[]> = {
+  "deck-idea": [
+    "A tool cupboard for our street",
+    "Only one house has a long ladder, and every Saturday we queue for it.",
+    "One cupboard, open to us all",
+    "Write your name",
+    "Take the tool",
+    "Bring it back",
+    "3 March",
+    "24 March",
+    "14 April",
+    "300 euros",
+  ],
+  "gantt-fair": ["We are here", "The fair"],
+  "lesson-water": [
+    "Where does rain come from?",
+    "Evaporation",
+    "The sun warms the sea. Some water rises into the air as vapour.",
+    "High up it is cold. The vapour turns into tiny drops. They make a cloud.",
+    "The drops join and grow. When they are too heavy, they fall.",
+    "Streams and rivers carry the water down, and it all starts again.",
+  ],
+  "maths-triangle": [
+    "Three squares on one triangle",
+    "When one angle is a right angle, the two smaller squares fill the large one exactly: 9 + 16 = 25.",
+    "How high does the ball go?",
+  ],
+  "wireframe-phone": [
+    "Where was she last seen?",
+    "LOST",
+    "Last seen today, by the pond",
+    "Seen her? Answer this message.",
+  ],
+  "wireframe-tablet": ["Station"],
+};
+
+/** What is left of `broken` without what {@link GOES_OVER} says, and what it says that is not so. */
+function notKnown(id: string, broken: readonly string[]): string[] {
+  const known = GOES_OVER[id] ?? [];
+  const isOf = (word: string) => (fault: string) =>
+    fault.startsWith(`text "${word}" written over with`) && /": it (runs over|sticks out) /.test(fault); // prettier-ignore
+  return [
+    ...broken.filter((fault) => !known.some((word) => isOf(word)(fault))),
+    ...known.filter((word) => !broken.some(isOf(word))).map((word) => `${word}: it has room now`),
+  ];
+}
+
+/**
  * What breaks on the open board when its words are written over, one after another, through the
  * engine and as the text field does it. Each is undone before the next.
  */
@@ -304,7 +356,10 @@ test.describe("a template's board", () => {
       expect.soft(faults(today, drawn, offered), "what is wrong with the board").toEqual([]);
       await opened(page, id, file);
       expect
-        .soft(await writtenOver(page, drawn), "what breaks when its words are written over")
+        .soft(
+          notKnown(id, await writtenOver(page, drawn)),
+          "what breaks when its words are written over",
+        )
         .toEqual([]);
     });
   }
@@ -597,6 +652,22 @@ test.describe("the rules refuse", () => {
     expect(atStart).toEqual(['arrow from box "One" to box "Two": its start holds on to nothing']);
   });
 
+  test("an arrow straight through a word, or one that turns back, as it is drawn", async ({
+    desk,
+    offered,
+  }) => {
+    const { said } = await wrongWith(desk, offered, (b) => {
+      const [one, two] = pair(b);
+      b.text({ x: 230, y: 122, text: "Later" });
+      b.arrow(one!, two!, { from: "right", to: "left" });
+      b.arrow(one!, two!, { from: "bottom", to: "bottom", via: [[70, 400], [600, 400]] }); // prettier-ignore
+    });
+    expect(said).toEqual([
+      'arrow from box "One" to box "Two" goes through text "Later"',
+      'arrow from box "One" to box "Two" turns back on itself',
+    ]);
+  });
+
   test("a thing that sticks out of its frame, or stands on one it is not in", async ({
     desk,
     offered,
@@ -664,15 +735,18 @@ test.describe("the rules refuse", () => {
       b.text({ x: 0, y: 500, text: "Where" });
       b.text({ x: 80, y: 500, text: "When" });
       b.line([[170, 480], [170, 560]]); // prettier-ignore
-      // It has a width, and goes on below: and a number is a number.
+      // It has a width and goes on below, where there is room or not: and a number is a number.
       b.text({ x: 0, y: 600, w: 70, text: "Who" });
       b.text({ x: 80, y: 600, text: "1..*" });
       b.text({ x: 120, y: 600, text: "2" });
+      b.text({ x: 0, y: 700, w: 90, text: "By when" });
+      b.text({ x: 0, y: 730, w: 90, text: "Today" });
     });
     expect(said).toEqual([
       'text "Half past nine" written over with "Half past nine Half past nine": it sticks out of frame "Monday"',
       'text "Where" written over with "Where Where": it runs over text "When"',
       'text "When" written over with "When When": it runs over line at 170, 480',
+      'text "By when" written over with "By when By when": it runs over text "Today"',
     ]);
   });
 

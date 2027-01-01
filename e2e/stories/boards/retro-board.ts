@@ -64,22 +64,23 @@ export default board("retro-board", (b) => {
   b.inside(tried, () => who(b, tried.x + NOTE.gap, FIRST + 2 * (NOTE.h + NOTE.gap)));
 });
 
-/** Who does what, and by when. A row has room for two lines: each of its words keeps its column. */
+/** Who does what, and by when. A row, the heads' too, has room for two lines in each column. */
 function who(b: Kit, x: number, top: number): void {
   const columns = [
     [x, 80],
     [x + 90, 270],
     [x + 370, 112],
   ] as const;
-  const [head, each] = [34, 60];
+  const [head, each] = [50, 60];
+  const first = top - 8;
   NEXT.forEach((row, at) => {
-    const y = at === 0 ? top : top + head + (at - 1) * each;
+    const y = at === 0 ? first : first + head + (at - 1) * each;
     row.forEach((text, cell) => {
       const [left, w] = columns[cell]!;
       b.text({ x: left, y, w, text, size: at === 0 ? 16 : 20 });
     });
     if (at < NEXT.length - 1) {
-      const under = top + head + at * each - 8;
+      const under = first + head + at * each - 8;
       b.line([[x, under], [x + COLUMN.w - 2 * NOTE.gap, under]], { line: "gray-3", width: "S" }); // prettier-ignore
     }
   });

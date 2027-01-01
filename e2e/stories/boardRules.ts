@@ -326,9 +326,8 @@ export const asLongAs = (text: string, length: number): string =>
     .trimEnd();
 
 /**
- * The words a board is tried with: for each text that stands by itself and is as wide as what is
- * written in it, or that a line holds on to, the ones to write in its place. Twice as long, and
- * for a name with lines on it as long as a name may get, and a short one.
+ * The words a board is tried with: for each text that stands by itself, the ones to write in its
+ * place. Twice as long, and for a name with lines on it as long as a name may get, and a short one.
  */
 export function otherWords({ elements }: Scene): { id: string; text: string }[] {
   return (
@@ -338,12 +337,11 @@ export function otherWords({ elements }: Scene): { id: string; text: string }[] 
       .filter(({ text }) => /\p{L}/u.test(text!))
       .flatMap(({ id, text, autoResize }) => {
         const held = elements.some((one) => one.startBinding === id || one.endBinding === id);
-        const grows = autoResize !== false;
-        if (!grows && !held) return [];
         const lines = text!.split("\n");
         const twice = lines.map((line) => asLongAs(line, line.length * 2 + 1)).join("\n");
         const flat = lines.join(" ");
-        const tries = held && grows ? [asLongAs(flat, LONGEST_NAME), flat.slice(0, 3)] : [twice];
+        const name = held && autoResize !== false;
+        const tries = name ? [asLongAs(flat, LONGEST_NAME), flat.slice(0, 3)] : [twice];
         return tries.map((words) => ({ id, text: words }));
       })
   );
@@ -402,44 +400,55 @@ const REACH = 12;
 const offBox = ([x, y]: Pt, { left, top, right, bottom }: Bounds): number =>
   Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
 
-/** What is wrong round the word `id`: with the lines on the board, and where the word stands. */
-function roundTheWord({ elements }: Scene, id: string, { called }: Drawn): string[] {
+/** An arrow that goes through words, turns back on itself, or ends away from what it holds. */
+function arrowsAstray({ elements }: Scene, { called, loose }: Drawn): string[] {
   const byId = new Map(elements.map((element) => [element.id, element]));
-  const word = byId.get(id);
-  if (!word) return ["the word is gone"];
-  const at = bounds(word);
-  const faults: string[] = [];
-  const say = (fault: string) => faults.push(fault);
-  for (const one of elements) {
-    const name = called.get(one.id);
-    if (one.id === id || one.containerId === id) continue;
-    if (one.type === "arrow") {
+  const texts = elements.filter((element) => element.type === "text");
+  return elements
+    .filter((element) => element.type === "arrow")
+    .flatMap((one) => {
+      const name = called.get(one.id);
       const way = wayOf(one);
-      for (const text of elements) {
-        if (text.type !== "text" || text.containerId === one.id) continue;
-        if (enters(way, bounds(text))) say(`${name} goes through ${called.get(text.id)}`);
-      }
-      if (!one.elbowed && goesBack(way) > HAIR) say(`${name} turns back on itself`);
+      const faults = texts
+        .filter((text) => text.containerId !== one.id && enters(way, bounds(text)))
+        .map((text) => `${name} goes through ${called.get(text.id)}`);
+      if (!one.elbowed && goesBack(way) > HAIR) faults.push(`${name} turns back on itself`);
+      if (loose.has(one.id)) return faults;
       for (const [end, place] of [
         ["startBinding", way[0]!],
         ["endBinding", way.at(-1)!],
       ] as const) {
-        // prettier-ignore
+        const which = end === "startBinding" ? "start" : "end";
         const holder = byId.get(one[end] ?? "");
-        if (!holder) say(`${name}: its ${end.slice(0, -7)} holds on to nothing`);
+        if (!holder) faults.push(`${name}: its ${which} holds on to nothing`);
         else if (offBox(place, bounds(holder)) > REACH) {
-          say(`${name}: its ${end.slice(0, -7)} stands in the air`);
+          faults.push(`${name}: its ${which} stands in the air`);
         }
       }
-    } else if (one.type === "line") {
-      if (enters(wayOf(one), at)) say(`it runs over ${name}`);
-    } else if (one.type === "frame" || (one.type !== "text" && within(at, bounds(one)))) {
-      // On a shape, or on a slide: it may be, and has to stay there (below).
-      continue;
-    } else if (overlap(at, bounds(one))) say(`it runs over ${name}`);
+      return faults;
+    });
+}
+
+/** What is wrong once the word `id` is written over: with the arrows, and where the word stands. */
+function roundTheWord(scene: Scene, id: string, drawn: Drawn): string[] {
+  const { elements } = scene;
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const word = byId.get(id);
+  if (!word) return ["the word is gone"];
+  const at = bounds(word);
+  const faults = arrowsAstray(scene, drawn);
+  for (const one of elements) {
+    if (one.id === id || one.type === "arrow") continue;
+    const line = one.type === "line";
+    // On a shape, or on a slide: it may be, and has to stay there (below).
+    if (one.type === "frame" || (!line && one.type !== "text" && within(at, bounds(one)))) continue;
+    const over = line ? enters(wayOf(one), at) : overlap(at, bounds(one));
+    if (over) faults.push(`it runs over ${drawn.called.get(one.id)}`);
   }
   const frame = byId.get(word.frameId ?? "");
-  if (frame && !within(at, bounds(frame))) say(`it sticks out of ${called.get(frame.id)}`);
+  if (frame && !within(at, bounds(frame))) {
+    faults.push(`it sticks out of ${drawn.called.get(frame.id)}`);
+  }
   return faults;
 }
 
@@ -461,13 +470,16 @@ export function brokenBy(
 
 /** Everything wrong with a board, all at once, so that it is corrected all at once. */
 export function faults(scene: Scene, drawn: Drawn, offered: Offered): string[] {
-  return [
+  const all = [
     ...notOffered(scene, drawn, offered),
     ...asGiven(scene, drawn),
     ...onOneAnother(scene, drawn),
     ...letGo(scene, drawn),
+    ...arrowsAstray(scene, drawn),
     ...offTheSlide(scene, drawn),
     ...outOfOrder(scene, drawn),
     ...tooMuch(scene),
   ];
+  // An arrow that lost what it held breaks two rules, in the same words.
+  return [...new Set(all)];
 }
