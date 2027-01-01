@@ -1,4 +1,5 @@
 import { test as base, expect } from "@playwright/test";
+import { refusedFile, watchLeaving } from "../scripts/webkit-refusal.mjs";
 
 /**
  * The base test, plus one rule: a spec fails if the page threw.
@@ -11,6 +12,10 @@ import { test as base, expect } from "@playwright/test";
  *
  * An uncaught error in the page is never acceptable here, so it is worth failing on
  * without a spec having to ask.
+ *
+ * One line is let go, by the definition the checks around a release have: what WebKit writes
+ * of a request cut short because the page is being left, the gallery's picture on its way out
+ * when a spec reloads. Nothing was thrown, and a spec that reloads was red there for it.
  *
  * And one thing it does for every spec: a context a test opened of its own — a phone, a
  * second person — is closed when the test is over. The browser is the worker's, and so they
@@ -27,9 +32,13 @@ export const test = base.extend<{ pageMustNotThrow: void; secondPeopleLeave: voi
     { auto: true },
   ],
   pageMustNotThrow: [
-    async ({ page }, use) => {
+    async ({ page, baseURL }, use) => {
       const thrown: string[] = [];
-      page.on("pageerror", (error) => thrown.push(error.message.split("\n")[0] ?? String(error)));
+      const leaving = watchLeaving(page);
+      page.on("pageerror", (error) => {
+        if (leaving() && baseURL && refusedFile(error, baseURL) !== null) return;
+        thrown.push(error.message.split("\n")[0] ?? String(error));
+      });
       await use();
       expect(thrown, "the page threw — look here before the assertion below it").toEqual([]);
     },

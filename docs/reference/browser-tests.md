@@ -123,7 +123,9 @@ of either may reload in the middle of a test ("Execution context was destroyed")
 `e2e/fixtures.ts` **fails any spec where the page threw.** That matters more than it looks: a
 `todo!()` in the engine aborts the WASM module, and every later call fails with
 `already mutably borrowed`, twenty lines from the actual cause. **That error message means
-"an earlier call panicked the module", not "a borrow is wrong here".**
+"an earlier call panicked the module", not "a borrow is wrong here".** One line is let go: what
+WebKit writes of a request it drops because the page is being left
+(`scripts/webkit-refusal.mjs`).
 
 The specs read the engine through `window.__drawEngine`, set by `DrawSurface` only under
 `import.meta.env.DEV`. It is a debugging affordance, not an API — and it is why the config

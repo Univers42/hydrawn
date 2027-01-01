@@ -553,7 +553,8 @@ load … due to access control checks" to the console, which Playwright reports 
 page though nothing was thrown (it stopped the release of 2026-12-31). It is let go for a file of
 the site itself, and only from the moment the next page is asked for until that page is parsed.
 What that gets wrong: the same line from the next page, before it is parsed, is let go too.
-Both checks around a release let it go, by the one definition in `scripts/webkit-refusal.mjs`.
+Both checks around a release let it go, and so do the browser specs (`e2e/fixtures.ts`), by the one
+definition in `scripts/webkit-refusal.mjs`.
 
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way
