@@ -760,6 +760,111 @@ test.describe("on a small phone", () => {
   });
 });
 
+test.describe("an empty board's button", () => {
+  const start = (page: Page) => page.getByRole("button", { name: "Start from a template" });
+
+  test("opens the gallery, goes with a tool and for good with the first stroke", async ({
+    page,
+  }) => {
+    const { box } = await openBoard(page, "e2e");
+    await expect(start(page)).toBeVisible();
+    // Only the button takes the pointer: beside it is the board, to draw on.
+    const at = (await start(page).boundingBox())!;
+    expect(at.y, "below where a drawing is begun").toBeGreaterThanOrEqual(
+      box.y + OPEN_CANVAS.bottom,
+    );
+    for (const x of [at.x - 6, at.x + at.width + 6]) {
+      const under = await page.evaluate(
+        ([left, top]) => document.elementFromPoint(left!, top!)?.tagName,
+        [x, at.y + at.height / 2],
+      );
+      expect(under).toBe("CANVAS");
+    }
+
+    await start(page).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(start(page), "nothing was chosen").toBeVisible();
+
+    await page.keyboard.press("r");
+    await expect.poll(() => activeTool(page), "the keys are the board's again").toBe("rectangle");
+    await expect(start(page)).toHaveCount(0);
+    await page.keyboard.press("v");
+    await expect(start(page)).toBeVisible();
+
+    await pickTool(page, "Rectangle");
+    await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + OPEN_CANVAS.left + 200, box.y + OPEN_CANVAS.top + 160);
+    await page.mouse.up();
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(1);
+    await page.keyboard.press("v");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+    await expect(start(page)).toHaveCount(0);
+  });
+
+  test("is pressed by key, and what is added takes it away", async ({ page }) => {
+    await openBoard(page, "e2e");
+    await start(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(start(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await card(page).click();
+    await add(page).click();
+    await expect.poll(async () => (await sceneElements(page)).length).toBeGreaterThan(5);
+    await expect(start(page)).toHaveCount(0);
+    await page.keyboard.press("r");
+    await expect.poll(() => activeTool(page), "the keys are the board's").toBe("rectangle");
+  });
+
+  test("is not on a board that has a drawing", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: [rectangleElement("mine")] });
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(1);
+    await expect(start(page)).toHaveCount(0);
+  });
+
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [768, 1024],
+    [1024, 768],
+    [1280, 800],
+    [1440, 900],
+  ] as const) {
+    test.describe(`on ${width} by ${height}`, () => {
+      const touch = width < 1100;
+      test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+      test("stands clear of the bars and of the words in the middle", async ({ page }) => {
+        await openBoard(page, "e2e");
+        await expect(start(page)).toBeVisible();
+        const box = (await start(page).boundingBox())!;
+        if (touch) expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        const over = await start(page).evaluate((button) => {
+          const at = button.getBoundingClientRect();
+          return [
+            ...document.querySelectorAll(
+              '[data-viewport-ui], .welcome .tips li, .welcome .wordmark, [aria-label="Hydrawn on GitHub"]',
+            ),
+          ]
+            .filter((other) => {
+              const { left, right, top, bottom } = other.getBoundingClientRect();
+              return at.left < right && at.right > left && at.top < bottom && at.bottom > top;
+            })
+            .map((other) => other.getAttribute("aria-label") ?? other.textContent?.trim());
+        });
+        expect(over).toEqual([]);
+      });
+    });
+  }
+});
+
 /** The boards that are shown a frame at a time, and their frames in order. */
 const SHOWN = {
   "Pitch an idea": [

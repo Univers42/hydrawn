@@ -1,7 +1,7 @@
 # Templates
 
-Boards worth opening, looked through in a gallery: **Templates…** in the main menu, or Find a
-command. This page says how one is made, what is guaranteed about it, how to add one, and
+Boards worth opening, looked through in a gallery: **Templates…** in the main menu, Find a
+command, or **Start from a template** on an empty board. This page says how one is made, what is guaranteed about it, how to add one, and
 what the window does.
 
 ## Where things are
@@ -17,6 +17,7 @@ what the window does.
 | `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet                |
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                                 |
 | `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                         |
+| `draw-chrome/WelcomeTemplates.svelte`                    | the button on an empty board, shown by the hints' rule (`welcomeHints.ts`)    |
 | `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                             |
 | `e2e/stories/boards/kit.ts`                              | what a script draws with                                                      |
 | `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                        |
@@ -111,6 +112,11 @@ frame: the engine frames an export by what is drawn, does not count a frame's na
 would cut it in half (`roomForNames`).
 
 ## Using one
+
+**The button on an empty board** comes and goes with the grey hints: away while a tool is in
+hand, and for good once something is drawn or added. It is under the words in the middle, below
+where a drawing is begun, and only it takes the pointer. In a window lower than 560 px it is not
+there.
 
 **Looking makes nothing.** No drawing is created and no scene is fetched until one of the two
 buttons is pressed, and a large picture is asked for when its card is opened.

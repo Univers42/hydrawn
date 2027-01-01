@@ -6,6 +6,8 @@ import type { Group } from "../templates/index.ts";
 import { wordsFor } from "./wordsFor.ts";
 
 export interface TemplateWords {
+  /** The button on an empty board. */
+  start: string;
   title: string;
   close: string;
   search: string;
@@ -39,6 +41,7 @@ export interface TemplateWords {
 }
 
 const EN: TemplateWords = {
+  start: "Start from a template",
   title: "Templates",
   close: "Close dialog",
   search: "Search templates",
@@ -76,6 +79,7 @@ const EN: TemplateWords = {
 };
 
 const FR: TemplateWords = {
+  start: "Partir d'un modèle",
   title: "Modèles",
   close: "Fermer",
   search: "Chercher un modèle",
