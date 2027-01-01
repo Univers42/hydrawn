@@ -118,7 +118,29 @@ test("what an earlier version kept of a chat is deleted when a board opens", asy
   });
   expect(await everythingStored(page)).toContain("said last week");
   await page.reload();
+  // How long the app takes to come back is the machine's: the five seconds below are for the
+  // deleting, and begin when the app is there.
+  await page.waitForFunction(() => window.__drawEngine !== undefined);
   await expect.poll(() => everythingStored(page)).not.toMatch(/hydrawn-chat|an-older-id/);
+});
+
+test("looking at what is stored brings back no database deleted since it was listed", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { live: relay().join });
+  // The moment the test above met on a slow machine: the list still names a database the app
+  // has just deleted. Opening a database that is not there makes it, and it was then found.
+  const names = () =>
+    page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name));
+  await page.evaluate(() => {
+    const listed = indexedDB.databases.bind(indexedDB);
+    indexedDB.databases = async () => [...(await listed()), { name: "deleted-since", version: 1 }];
+  });
+  expect(await names()).toContain("deleted-since");
+  const before = await everythingStored(page);
+  await page.evaluate(() => Reflect.deleteProperty(indexedDB, "databases"));
+  expect(before).not.toContain("deleted-since");
+  expect(await names()).not.toContain("deleted-since");
 });
 
 test("Shift+Enter is a new line, and an empty message is not sent", async ({ page }) => {
