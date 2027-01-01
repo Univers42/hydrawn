@@ -36,6 +36,7 @@ import {
   say,
   type ToolResult,
 } from "@hydrawn/ai-link";
+import { slidesFromScene } from "../draw-chrome/presentation.ts";
 import { isMissingFile } from "../host/startAgain.ts";
 import { sceneJson } from "../mermaid/importMermaid.ts";
 import { SkeletonError, skeletonToElements, type Skeleton } from "../mermaid/skeleton.ts";
@@ -117,6 +118,14 @@ function sceneOf(board: AiBoard): DrawElementDto[] {
   return (scene.elements ?? []).filter((element) => !element.isDeleted);
 }
 
+/** Where each scene plays, from 1: the numbers the Scenes list and the frames' corners show. */
+function placesOf(scene: readonly DrawElementDto[]): Map<string | null, number> {
+  const frames = scene.filter((element) => element.type === "frame");
+  // None, and the board is one slide that is no scene.
+  if (frames.length === 0) return new Map();
+  return new Map(slidesFromScene(frames).map(({ frameId }, index) => [frameId, index + 1]));
+}
+
 /**
  * Elements as a model reads them: one line each, a shape's label on the shape. The label's
  * own text element is left out — it is the shape's, and listing it invites a model to
@@ -124,6 +133,7 @@ function sceneOf(board: AiBoard): DrawElementDto[] {
  */
 function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
   const byId = new Map(scene.map((element) => [element.id, element]));
+  const places = placesOf(scene);
   const out: Json[] = [];
   for (const element of scene) {
     if (only && !only.has(element.id)) continue;
@@ -148,11 +158,14 @@ function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
     if (element.groupIds?.length) line.group = element.groupIds.at(-1);
     if (element.frameId) line.frame = element.frameId;
     if (element.locked) line.locked = true;
+    // What a new scene says to play beside it, where its `place` is what the show makes of it.
+    if (element.pathStep !== undefined) line.pathStep = element.pathStep;
     // How it is played, as it is stored: what `animate_elements` changes.
     if (element.enter) line.enter = element.enter;
     if (element.leave) line.leave = element.leave;
     const { step, enter, hold, transition, pen } = element.scene ?? {};
-    const scene = Object.entries({ step, enter, hold, transition, pen }).filter(
+    const place = places.get(element.id);
+    const scene = Object.entries({ place, step, enter, hold, transition, pen }).filter(
       ([, said]) => said !== undefined,
     );
     if (scene.length > 0) line.scene = Object.fromEntries(scene);
@@ -339,8 +352,9 @@ function place(
   board: AiBoard,
   elements: readonly DrawElementDto[],
   at: { x: number; y: number },
+  insert: "insertJson" | "insertScenes" = "insertJson",
 ): { added: Json[]; total: number } | null {
-  if (!board.insertJson(sceneJson(elements), at)) return null;
+  if (!board[insert](sceneJson(elements), at)) return null;
   // What was placed is the selection, under the ids the engine gave it.
   const made = listed(sceneOf(board), new Set(board.getSelection()));
   return { added: made.slice(0, LISTED_ADDED), total: made.length };
@@ -539,10 +553,48 @@ function documentElement(value: unknown, index: number): DrawElementDto {
     const where = [what, ...(first?.path ?? [])].join(".");
     throw new BadArgs(`${where}: ${first?.message ?? "it is not an element"}`);
   }
+  if (read.data.isDeleted) {
+    throw new BadArgs(`${what}.isDeleted is true: what is deleted is not added`);
+  }
   if (read.data.scene?.voice) throw new BadArgs(`${what}.scene.voice is not yours to write`);
   const unknown = unknownField(el, read.data, what);
   if (unknown) throw new BadArgs(`${unknown} is a field the board does not know`);
+  // A cel names the one it was made after by an id that an insert does not carry over.
+  if (read.data.scene?.after) throw new BadArgs(`${what}.scene.after is not yours to write`);
+  const idle = outOfPlace(read.data);
+  if (idle) throw new BadArgs(`${what}.${idle}`);
   return read.data;
+}
+
+/** What names another element, which an insert keeps only when it came in the same call. */
+const NAMES_ANOTHER = ["startBinding", "endBinding", "containerId", "boundTextId"] as const;
+
+/** What the board keeps on some kinds only, and would let go of without a word on another. */
+const ONLY_ON: Partial<Record<keyof DrawElementDto, readonly string[]>> = {
+  pressures: ["freedraw"],
+  strokeOptions: ["freedraw"],
+  underlay: ["image"],
+};
+/** And of how an arrow's end sits on its shape: kept with the shape it names. */
+const SITS_ON = [
+  ["startBinding", ["startFixedPoint", "startBindMode"]],
+  ["endBinding", ["endFixedPoint", "endBindMode"]],
+] as const;
+
+/** The first thing `el` says that its kind has no use for, with why; null for nothing. */
+function outOfPlace(el: DrawElementDto): string | null {
+  for (const [key, kinds] of Object.entries(ONLY_ON)) {
+    if (el[key as keyof DrawElementDto] !== undefined && !kinds.includes(el.type)) {
+      return `${key} means nothing on a ${el.type}`;
+    }
+  }
+  const bends = el.type === "arrow" || el.type === "line";
+  for (const [binding, rest] of SITS_ON) {
+    const key = rest.find((each) => el[each] !== undefined);
+    if (key && !bends) return `${key} means nothing on a ${el.type}`;
+    if (key && !el[binding]) return `${key} says how an end sits on its shape: give ${binding}`;
+  }
+  return null;
 }
 
 /** Whether anything of an element shows only while its scene is played. */
@@ -565,6 +617,12 @@ function addScenes(board: AiBoard, args: Json): ToolResult {
     if (el.frameId && byId.get(el.frameId)?.type !== "frame") {
       throw new BadArgs(`elements[${index}].frameId names no frame of this call`);
     }
+    for (const key of NAMES_ANOTHER) {
+      const named = el[key];
+      if (named && !byId.has(named)) {
+        throw new BadArgs(`elements[${index}].${key} names nothing in this call`);
+      }
+    }
     if (el.joint?.to && !byId.has(el.joint.to)) {
       throw new BadArgs(`elements[${index}].joint.to names nothing in this call`);
     }
@@ -573,7 +631,7 @@ function addScenes(board: AiBoard, args: Json): ToolResult {
     }
   });
   if (board.busy()) return refusal(BUSY);
-  const placed = place(board, elements, at ?? viewCentre(board));
+  const placed = place(board, elements, at ?? viewCentre(board), "insertScenes");
   if (!placed) return refusal(REFUSED_BATCH);
   board.reveal();
   return content({ ...placed, ...(warnings.length > 0 ? { warnings } : {}) });
@@ -586,12 +644,11 @@ function oneOf<T extends string>(value: unknown, what: string, words: readonly T
   return word;
 }
 
-function whole(value: unknown, what: string, most: number): number {
-  const count = finite(value, what);
-  if (!Number.isInteger(count) || count < 0 || count > most) {
-    throw new BadArgs(`${what} must be a whole number from 0 to ${most}`);
+function whole(value: unknown, what: string, most: number, least = 0): number {
+  if (!Number.isInteger(value) || Number(value) < least || Number(value) > most) {
+    throw new BadArgs(`${what} must be a whole number from ${least} to ${most}`);
   }
-  return count;
+  return Number(value);
 }
 
 /** Reads `value` with one reader a field, and refuses a field that has none. */
@@ -625,13 +682,15 @@ const ENTER_FIELDS = {
   stay: (given: unknown, at: string) => (given === null ? -1 : whole(given, at, MAX_STAY_MS)),
 };
 
-const SCENE_FIELDS = {
+/** `scenes` is how many there are to be placed among. */
+const sceneFields = (scenes: () => number) => ({
+  place: (given: unknown, at: string) => whole(given, at, scenes(), 1),
   step: (given: unknown, at: string) => whole(given, at, MAX_SCENE_STEP),
   enter: (given: unknown, at: string) => oneOf(given, at, ENTER_KINDS),
   hold: (given: unknown, at: string) => whole(given, at, MAX_SCENE_HOLD_MS),
   transition: (given: unknown, at: string) => oneOf(given, at, SCENE_TRANSITIONS),
   pen: (given: unknown, at: string) => oneOf(given, at, ["none", ...DRAWS_WITH]),
-};
+});
 
 function animateElements(board: AiBoard, args: Json): ToolResult {
   if (!Array.isArray(args.edits) || args.edits.length === 0) {
@@ -640,12 +699,18 @@ function animateElements(board: AiBoard, args: Json): ToolResult {
   if (args.edits.length > MAX_ELEMENTS_PER_CALL) {
     throw new BadArgs(`at most ${MAX_ELEMENTS_PER_CALL} edits a call`);
   }
+  let count: number | undefined;
+  const scenes = sceneFields(() => {
+    count ??= placesOf(sceneOf(board)).size;
+    if (count === 0) throw new BadArgs("there is no scene on the board to place");
+    return count;
+  });
   const edits = args.edits.map((value: unknown, index) => {
     const what = `edits[${index}]`;
     const edit = fields(value, what, {
       id: (given, at) => string(given, at, MAX_ID_CHARS),
       enter: (given, at) => fields(given, at, ENTER_FIELDS),
-      scene: (given, at) => fields(given, at, SCENE_FIELDS),
+      scene: (given, at) => fields(given, at, scenes),
     });
     if (edit.id === undefined) throw new BadArgs(`${what}.id must be a string`);
     if (Object.keys(edit).length === 1) throw new BadArgs(`${what} changes nothing`);

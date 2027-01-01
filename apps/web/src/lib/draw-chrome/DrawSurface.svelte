@@ -6979,7 +6979,7 @@
         // In the middle of the view, then the view fitted to it, zoomed out to hold it —
         // the oracle's `position: "center", fit: "scale-down"` (`TTDDialog/common.ts@1118751f:159-164`).
         const screen = viewportCentre();
-        if (!engine.insertJson(sceneJson(elements), engine.screenToWorld(screen.x, screen.y))) {
+        if (!engine.insertScenes(sceneJson(elements), engine.screenToWorld(screen.x, screen.y))) {
           return;
         }
         measureRoom();

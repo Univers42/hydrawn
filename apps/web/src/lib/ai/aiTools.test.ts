@@ -95,7 +95,14 @@ class FakeBoard implements AiBoard {
     }
     return outcome;
   }
+  /** As `DrawEngine.insertJson`, a paste: a frame starts off the path. */
   insertJson(json: string, at: { x: number; y: number }): boolean {
+    if (!this.insertScenes(json, at)) return false;
+    for (const id of this.selection) delete this.elements.find((el) => el.id === id)!.pathStep;
+    return true;
+  }
+  /** As `DrawEngine.insertScenes`, where no step is taken. */
+  insertScenes(json: string, at: { x: number; y: number }): boolean {
     if (this.refuseInsert) return false;
     const incoming = (JSON.parse(json) as { elements: DrawElementDto[] }).elements;
     const ids = new Map(incoming.map((el) => [el.id, `el-${(this.minted += 1)}`]));
@@ -196,6 +203,30 @@ describe("get_board", () => {
     expect(said.length, "megabytes of sound in a model's context").toBeLessThan(2_000);
     expect(said).not.toContain("data:audio");
     expect(said).not.toContain("AAEC");
+  });
+
+  it("says where each scene plays, on a board nobody ordered as well", async () => {
+    const board = new FakeBoard();
+    board.elements = [
+      stored("one", { type: "frame", scene: { step: 2 } }),
+      stored("box"),
+      stored("two", { type: "frame" }),
+    ];
+    const scenes = async () =>
+      (dataOf(await runTool(board, "get_board", {})).elements as Record<string, unknown>[]).map(
+        ({ id, pathStep, scene }) => [id, pathStep, scene],
+      );
+    expect(await scenes()).toEqual([
+      ["one", undefined, { place: 1, step: 2 }],
+      ["box", undefined, undefined],
+      ["two", undefined, { place: 2 }],
+    ]);
+    board.elements[2]!.pathStep = 0;
+    expect(await scenes()).toEqual([
+      ["one", undefined, { place: 2, step: 2 }],
+      ["box", undefined, undefined],
+      ["two", 0, { place: 1 }],
+    ]);
   });
 
   it("lists what is there, compactly, with a shape's label on the shape", async () => {
@@ -871,8 +902,23 @@ describe("add_scenes", () => {
     expect(board.elements[0]!.scene).toEqual({ step: 2, enter: "cut", pen: "right" });
     // And it is read back as it is played, for the next call to change.
     expect(answer.added).toMatchObject([
-      { type: "frame", scene: { step: 2, enter: "cut", pen: "right" } },
+      { type: "frame", scene: { place: 1, step: 2, enter: "cut", pen: "right" } },
       { enter: { kind: "wipe", from: "top" } },
+    ]);
+  });
+
+  it("keeps where each scene plays, and says it back", async () => {
+    const board = new FakeBoard();
+    const elements = [
+      whole("second", { type: "frame", pathStep: 9 }),
+      whole("first", { type: "frame", pathStep: 4 }),
+      whole("last", { type: "frame" }),
+    ];
+    const answer = dataOf(await runTool(board, "add_scenes", { elements }));
+    expect(answer.added).toMatchObject([
+      { pathStep: 9, scene: { place: 2 } },
+      { pathStep: 4, scene: { place: 1 } },
+      { scene: { place: 3 } },
     ]);
   });
 
@@ -890,8 +936,19 @@ describe("add_scenes", () => {
         [whole("a", { type: "frame", scene: { voice: { id: "t1", ms: 900 } } })],
         /elements\[0\]\.scene\.voice is not yours to write/,
       ],
+      [[whole("a", { type: "frame", scene: { after: "b" } })], /scene\.after is not yours/],
       [[whole("a", { frameId: "nowhere" })], /frameId names no frame/],
       [[whole("a", { joint: { x: 0, y: 0, to: "b" } })], /joint\.to names nothing/],
+      [[whole("a", { startBinding: "b" })], /elements\[0\]\.startBinding names nothing/],
+      [[whole("a", { containerId: "b" })], /elements\[0\]\.containerId names nothing/],
+      [[whole("a", { type: "frame", pressures: [1] })], /\]\.pressures means nothing on a frame/],
+      [[whole("a", { underlay: true })], /\]\.underlay means nothing on a rectangle/],
+      [[whole("a", { endBindMode: "inside" })], /\]\.endBindMode means nothing on a rectangle/],
+      [
+        [whole("a", { type: "arrow", startFixedPoint: [0.5, 0.5] })],
+        /\]\.startFixedPoint says how .* give startBinding/,
+      ],
+      [[whole("a", { isDeleted: true })], /elements\[0\]\.isDeleted is true/],
       [[whole("a"), whole("a")], /same id/],
       [[], /at least one/],
     ];
@@ -920,7 +977,10 @@ describe("animate_elements", () => {
     board.elements = [stored("card"), stored("one", { type: "frame" })];
     const edits = [
       { id: "card", enter: { kind: "wipe", from: "round", speed: "slow", stay: null } },
-      { id: "one", scene: { step: 0, enter: "cut", hold: 300, transition: "cut", pen: "none" } },
+      {
+        id: "one",
+        scene: { place: 1, step: 0, enter: "cut", hold: 300, transition: "cut", pen: "none" },
+      },
       { id: "gone", enter: { kind: "cut", stay: 800, with: true, order: "down" } },
     ];
     const answer = dataOf(await runTool(board, "animate_elements", { edits }));
@@ -933,7 +993,11 @@ describe("animate_elements", () => {
 
   it("refuses a word, a number or a field that is not one of its own", async () => {
     const board = new FakeBoard();
-    board.elements = [stored("card")];
+    board.elements = [
+      stored("card"),
+      stored("one", { type: "frame" }),
+      stored("two", { type: "frame" }),
+    ];
     const bad: [Record<string, unknown>, RegExp][] = [
       [{ id: "card" }, /changes nothing/],
       [{ id: "card", enter: {} }, /enter changes nothing/],
@@ -941,6 +1005,10 @@ describe("animate_elements", () => {
       [{ id: "card", enter: { with: 1 } }, /enter\.with must be true or false/],
       [{ id: "card", enter: { stay: -1 } }, /enter\.stay must be a whole number/],
       [{ id: "card", scene: { step: 13 } }, /scene\.step must be a whole number from 0 to 12/],
+      ...[0, -1, 3, 1.5, "first", null].map((place): [Record<string, unknown>, RegExp] => [
+        { id: "one", scene: { place } },
+        /scene\.place must be a whole number from 1 to 2/,
+      ]),
       [{ id: "card", scene: { voice: {} } }, /does not take: voice/],
       [{ id: "card", scene: { constructor: {} } }, /does not take: constructor/],
       [{ enter: { kind: "cut" } }, /id must be a string/],
@@ -952,5 +1020,9 @@ describe("animate_elements", () => {
       if (!result.ok) expect(result.error).toMatch(why);
     }
     expect(board.edits).toEqual([]);
+    const empty = await runTool(new FakeBoard(), "animate_elements", {
+      edits: [{ id: "one", scene: { place: 1 } }],
+    });
+    expect(!empty.ok && empty.error).toMatch(/no scene on the board/);
   });
 });
