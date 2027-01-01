@@ -47,7 +47,7 @@
   .receipt {
     position: relative;
     border-radius: 3px;
-    font-size: 10px;
+    font-size: var(--chat-small, 10px);
     line-height: 1.4;
     color: var(--muted);
   }
@@ -76,9 +76,9 @@
     right: 0;
     bottom: 0;
     width: max-content;
-    /* No wider than the panel's list, which cuts what is. */
+    /* No wider than the list it is in, which cuts what is: the panel's, or a small pinned box's. */
     box-sizing: border-box;
-    max-width: 176px;
+    max-width: min(176px, 80cqw);
     padding: 4px 6px;
     border: 1px solid var(--line);
     border-radius: 6px;

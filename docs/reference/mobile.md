@@ -303,15 +303,17 @@ Known limits:
 
 What a finger presses in it, under a coarse pointer, on a phone and a tablet alike:
 
-| what                                                                                   | tall  |
-| -------------------------------------------------------------------------------------- | ----- |
-| New video's Make the scenes, Cancel and close; the prompter's two buttons              | 44 px |
-| the button that turns a scene over (seen at 32 px), 72 px of frame and up              | 44 px |
-| the steps; Download and every answer under it, the papers; Record the board, the video | 40 px |
-| Show the back of all scenes                                                            | 40 px |
-| download and delete on a kept file (as wide, 6 px apart); OK on what went wrong        | 40 px |
-| a voice row's buttons and each of its two trim sliders; a scene's number in the lists  | 36 px |
-| **not a finger's size**: the headings that fold a section                              | 22 px |
+| what                                                                                    | tall  |
+| --------------------------------------------------------------------------------------- | ----- |
+| New video's Make the scenes, Cancel and close; the prompter's two buttons               | 44 px |
+| the button that turns a scene over (seen at 32 px), 72 px of frame and up               | 44 px |
+| the steps; Download and every answer under it, the papers; Record the board, the video  | 40 px |
+| Show the back of all scenes                                                             | 40 px |
+| download and delete on a kept file (as wide, 6 px apart); OK on what went wrong         | 40 px |
+| the chat's Send, Pin and Share, its names and tabs, "Is it really …?", the pinned menus | 40 px |
+| a voice row's buttons and each of its two trim sliders; a scene's number in the lists   | 36 px |
+| a name on a message of the chat, which writes to that person (it goes into the gaps)    | 36 px |
+| **not a finger's size**: the headings that fold a section                               | 22 px |
 
 The last is the whole panel's, on every tab, and not this flow's to change alone. Held by
 `e2e/filmFiles.spec.ts`, `voice.spec.ts` and `newVideo.spec.ts`, but for that last.

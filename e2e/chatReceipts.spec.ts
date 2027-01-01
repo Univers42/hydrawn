@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openBoard, relay } from "./board.ts";
+import { relay } from "./board.ts";
 import {
   chatBox,
   chatButton,
@@ -8,8 +8,12 @@ import {
   chatPreview,
   chatSection,
   colleagueOf,
+  fakeNotices,
+  goAway,
   memberOf,
+  openBoard,
   openChat,
+  reopen,
   say,
 } from "./chatRoom.ts";
 
@@ -19,18 +23,6 @@ import {
  */
 
 const receipt = (page: Page) => chatLog(page).locator(".receipt").last();
-
-/** She goes to another tab, or comes back: Playwright's pages are all in front, always. */
-async function goAway(page: Page, away: boolean): Promise<void> {
-  await page.evaluate((hidden) => {
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      get: () => (hidden ? "hidden" : "visible"),
-    });
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, away);
-}
 
 test("received by one of two, by both, and then seen", async ({ page, browser }) => {
   const live = relay();
@@ -94,7 +86,7 @@ test("she keeps to herself what she has seen, and it is remembered", async ({ pa
   await expect(receipt(page)).toContainText("Received by everyone here");
   await page.waitForTimeout(1_500);
   await expect(receipt(page)).toContainText("Received by everyone here");
-  await bea.page.reload();
+  await reopen(bea.page);
   await openChat(bea.page);
   await expect(tell).not.toBeChecked();
   await bea.close();
@@ -163,40 +155,7 @@ test("a notification only once she asks for it, and without the words of a priva
   browser,
 }) => {
   const live = relay();
-  await page.addInitScript(() => {
-    const shown: { title: string; body: string }[] = [];
-    let last: { onclick: (() => void) | null } | null = null;
-    let permission = "default";
-    let asked = 0;
-    class FakeNotification {
-      static get permission() {
-        return permission;
-      }
-      static requestPermission() {
-        asked += 1;
-        permission = "granted";
-        return Promise.resolve(permission);
-      }
-      onclick: (() => void) | null = null;
-      constructor(title: string, options: { body: string }) {
-        shown.push({ title, body: options.body });
-        // eslint-disable-next-line @typescript-eslint/no-this-alias -- pressed by the spec
-        last = this;
-      }
-      close() {}
-    }
-    Object.assign(window, { Notification: FakeNotification });
-    Object.assign(window, { __notices: () => ({ shown, asked }) });
-    Object.assign(window, { __pressNotice: () => last?.onclick?.() });
-  });
-  const notices = () =>
-    page.evaluate(() =>
-      (
-        window as unknown as {
-          __notices: () => { shown: { title: string; body: string }[]; asked: number };
-        }
-      ).__notices(),
-    );
+  const { read: notices, press } = await fakeNotices(page);
   await openBoard(page, "e2e", { live: live.join });
   const bea = await colleagueOf(page, browser, live, { name: "Bea" });
   await openChat(page);
@@ -230,7 +189,7 @@ test("a notification only once she asks for it, and without the words of a priva
   // Pressed, it is that conversation, and she is back in the tab.
   await goAway(page, false);
   await expect(chatLog(page), "it turned no page by itself").not.toContainText("The budget is 300");
-  await page.evaluate(() => (window as unknown as { __pressNotice: () => void }).__pressNotice());
+  await press();
   await expect(chatLog(page)).toContainText("The budget is 300");
   await expect(chatBox(page)).toBeFocused();
   await bea.close();

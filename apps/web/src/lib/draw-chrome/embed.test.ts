@@ -17,6 +17,8 @@ import {
   type EmbedFrame,
   CHAT_PANEL_URL,
   hostPanelOf,
+  hostPanelStyle,
+  LEAST_PANEL,
 } from "./embed.ts";
 
 const frame = (over: Partial<EmbedFrame> = {}): EmbedFrame => ({
@@ -292,5 +294,32 @@ describe("a host panel", () => {
     // Only the engine's word makes a panel: a page whose address merely looks like one is a page.
     expect(hostPanelOf({ kind: "generic", url: "hydrawn:chat" })).toBeNull();
     expect(hostPanelOf({ kind: "host", url: "https://example.test/" })).toBeNull();
+  });
+});
+
+describe("what a host panel is laid out at", () => {
+  const panel = (width: number, height: number, scale = 1) =>
+    frame({ kind: "host", width: width * scale, height: height * scale, scale });
+  const at = (style: string) =>
+    ["width", "height", "scale"].map((name) =>
+      Number(new RegExp(`(?:^|;|:)${name}[:(]([\\d.]+)`).exec(style)?.[1]),
+    );
+
+  it("is its box's size on the board, whatever the zoom", () => {
+    expect(at(hostPanelStyle(panel(320, 380)))).toEqual([320, 380, 1]);
+    expect(at(hostPanelStyle(panel(320, 380, 0.25)))).toEqual([320, 380, 1]);
+  });
+
+  it.each([
+    [1, 1],
+    [90, 400],
+    [600, 50],
+  ])("is never under the least, and fills a box of %d by %d all the same", (width, height) => {
+    const [w, h, shown] = at(hostPanelStyle(panel(width, height))) as [number, number, number];
+    expect(w).toBeGreaterThanOrEqual(LEAST_PANEL.width - 1e-6);
+    expect(h).toBeGreaterThanOrEqual(LEAST_PANEL.height - 1e-6);
+    expect(shown).toBeLessThan(1);
+    expect(w * shown).toBeCloseTo(width);
+    expect(h * shown).toBeCloseTo(height);
   });
 });

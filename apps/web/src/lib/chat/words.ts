@@ -29,6 +29,9 @@ export const CHAT_WORDS = wordsFor(
       (unread === 0 ? "" : `, ${unread} unread ${unread === 1 ? "message" : "messages"}`),
     privately: "privately",
     privateFrom: (name: string): string => `Private message from ${name}`,
+    hasLeft: "left",
+    menuLeft: (name: string): string => `${name}, has left`,
+    unreadElsewhere: (count: number): string => `${count} unread in the other conversations`,
     writePrivately: "Write privately to",
     writeToOneOf: (count: number): string => `Write privately to one of ${count}`,
     message: "Message privately",
@@ -61,7 +64,8 @@ export const CHAT_WORDS = wordsFor(
     firstPrivate: (name: string): string => `Nothing said to ${name} yet.`,
     presence: {
       here: () => "",
-      left: (name: string) => `${name} has left. You can read this until you close the page.`,
+      left: (name: string) =>
+        `${name} has left. This conversation cannot go on; you can read it until you close the page.`,
       looking: (name: string) => `Looking for ${name}…`,
       "link-down": () => "The connection is lost. You can write when it is back.",
       cannot: (name: string) => `${name} cannot take private messages.`,
@@ -122,6 +126,9 @@ export const CHAT_WORDS = wordsFor(
       (unread === 0 ? "" : `, ${unread} ${unread === 1 ? "message non lu" : "messages non lus"}`),
     privately: "en privé",
     privateFrom: (name: string): string => `Message privé de ${name}`,
+    hasLeft: "n’est plus là",
+    menuLeft: (name: string): string => `${name}, n’est plus là`,
+    unreadElsewhere: (count: number): string => `${count} non lus dans les autres conversations`,
     writePrivately: "Écrire en privé à",
     writeToOneOf: (count: number): string => `Écrire en privé à l’un des ${count}`,
     message: "Écrire en privé",
@@ -156,7 +163,7 @@ export const CHAT_WORDS = wordsFor(
     presence: {
       here: () => "",
       left: (name: string) =>
-        `${name} est parti. Vous pouvez lire ceci tant que la page est ouverte.`,
+        `${name} est parti. Cette conversation ne peut pas continuer ; vous pouvez la lire tant que la page est ouverte.`,
       looking: (name: string) => `Recherche de ${name}…`,
       "link-down": () => "La connexion est perdue. Vous pourrez écrire quand elle reviendra.",
       cannot: (name: string) => `${name} ne peut pas recevoir de message privé.`,

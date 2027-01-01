@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openBoard, relay } from "./board.ts";
+import { relay } from "./board.ts";
 import {
   chatBox,
   chatButton,
@@ -12,6 +12,7 @@ import {
   inspector,
   memberOf,
   newPublicKey,
+  openBoard,
   openChat,
   say,
 } from "./chatRoom.ts";
