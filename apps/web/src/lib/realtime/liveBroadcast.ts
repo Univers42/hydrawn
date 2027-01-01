@@ -53,8 +53,8 @@ export const FRAME_BLOB_CHARS = 30_000;
 
 /**
  * The most one patch frame carries, in bytes of its elements as JSON: sealed, 44,000
- * bytes are about 58,900, which leaves the envelope and the order room under the relay's
- * 65,536. A patch over it goes as several ({@link roomFrames}).
+ * bytes are about 58,900, which leaves the envelope and a short order room under the
+ * relay's 65,536. A patch over it goes as several ({@link roomFrames}).
  */
 export const ROOM_PATCH_BYTES = 44_000;
 
@@ -98,7 +98,11 @@ function fitFrame<T extends object>(element: T): { sent: T; held: boolean } {
 /**
  * `patch` as the frames the relay will carry: its elements in order, as few frames as
  * fit {@link ROOM_PATCH_BYTES} each, and its `order` on the last, when everything it
- * names has gone. A patch that fits is returned as it is.
+ * names has gone. A patch that fits is one frame, as it is.
+ *
+ * The order names every shape of the board, whatever moved. When `carries` says the last
+ * frame has no room for it, it follows alone, so that it is never what an element is lost
+ * with; on a board of some thousands it fits no frame, and the channel keeps it back.
  *
  * An element over that by itself — a freehand stroke of thousands of points — is alone in
  * its frame, so that it is all the channel keeps back when no frame carries it: the stored
@@ -106,14 +110,14 @@ function fitFrame<T extends object>(element: T): { sent: T; held: boolean } {
  */
 export function roomFrames<T extends StampedElement>(
   patch: ScenePatch<T>,
-  maxBytes: number = ROOM_PATCH_BYTES,
+  carries: (part: ScenePatch<T>) => boolean = () => true,
 ): ScenePatch<T>[] {
   const batches: T[][] = [];
   let batch: T[] = [];
   let size = 0;
   for (const element of patch.elements) {
     const bytes = jsonBytes(element);
-    if (batch.length > 0 && size + bytes > maxBytes) {
+    if (batch.length > 0 && size + bytes > ROOM_PATCH_BYTES) {
       batches.push(batch);
       batch = [];
       size = 0;
@@ -122,10 +126,12 @@ export function roomFrames<T extends StampedElement>(
     size += bytes;
   }
   if (batch.length > 0 || batches.length === 0) batches.push(batch);
-  if (batches.length === 1) return [patch];
-  return batches.map((elements, at) =>
-    at === batches.length - 1 && patch.order ? { elements, order: patch.order } : { elements },
-  );
+  const frames: ScenePatch<T>[] = batches.map((elements) => ({ elements }));
+  if (!patch.order) return frames;
+  const last = { elements: batches.at(-1)!, order: patch.order };
+  if (last.elements.length === 0 || carries(last)) frames[frames.length - 1] = last;
+  else frames.push({ elements: [], order: patch.order });
+  return frames;
 }
 
 export interface SceneDeltaEvent {

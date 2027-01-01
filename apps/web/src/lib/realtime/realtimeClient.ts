@@ -737,12 +737,13 @@ export class RealtimeChannel<T extends StampedElement> {
    * (`roomFrames`): it drops a publish over 65,536 bytes without a word.
    */
   sendPatch(patch: ScenePatch<T>): void {
-    for (const part of roomFrames(patch)) {
-      void this.send({
-        type: "patch",
-        clientId: this.profile.clientId,
-        patch: part,
-      });
+    const said = (part: ScenePatch<T>): RealtimeMessage<T> => ({
+      type: "patch",
+      clientId: this.profile.clientId,
+      patch: part,
+    });
+    for (const part of roomFrames(patch, (last) => this.roomLeft(said(last)) >= 0)) {
+      void this.send(said(part));
     }
   }
 

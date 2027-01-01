@@ -237,4 +237,48 @@ describe("a board larger than a frame", () => {
     expect(owed, "the answer to the list brings the room what it lacks").toBe(1);
     await said();
   });
+
+  /** The elements and the order of each patch that reached the relay, as `said` gives them. */
+  const patches = (messages: Said[]) =>
+    messages.map(({ patch }) => {
+      const { elements, order } = patch as { elements: StampedElement[]; order?: string[] };
+      return { ids: elements.map(({ id }) => id), order: order?.length };
+    });
+
+  it("sends a small board's order beside what moved, as one frame", async () => {
+    const { channel, said } = await room();
+    channel.sendPatch({ elements: [el("a")], order: ids(100) });
+    expect(patches(await said())).toEqual([{ ids: ["a"], order: 100 }]);
+  });
+
+  it("sends the order in a frame of its own when it does not fit beside the elements", async () => {
+    const { channel, wires, said } = await room();
+    channel.sendPatch({ elements: [el("a", 40_000)], order: ids(1_000) });
+    channel.sendPatch({ elements: [el("b", 30_000), el("c", 30_000)], order: ids(1_000) });
+    const messages = await said();
+    expect(heaviest(wires)).toBeLessThanOrEqual(RELAY_PAYLOAD_BYTES);
+    expect(patches(messages)).toEqual([
+      { ids: ["a"], order: undefined },
+      { ids: [], order: 1_000 },
+      { ids: ["b"], order: undefined },
+      { ids: ["c"], order: undefined },
+      { ids: [], order: 1_000 },
+    ]);
+    expect(channel.notCarried).toBe(0);
+  });
+
+  it("leaves out an order no frame carries, and what moved still arrives", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { channel, wires, said } = await room();
+    let owed = 0;
+    channel.onOwedToCopy(() => (owed += 1));
+    channel.sendPatch({ elements: [el("a")], order: ids(5_000) });
+    channel.sendPatch({ elements: [], order: ids(5_000) });
+    const messages = await said();
+    expect(heaviest(wires)).toBeLessThanOrEqual(RELAY_PAYLOAD_BYTES);
+    expect(patches(messages)).toEqual([{ ids: ["a"], order: undefined }]);
+    expect(channel.notCarried, "both orders are counted").toBe(2);
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(owed, "everything else went").toBe(0);
+  });
 });

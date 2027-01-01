@@ -390,7 +390,10 @@ picture, for good. So:
   just made put that element back as it was in the page's record of the scene, and the
   save then had nothing to send for it.
 - **A patch over a frame's worth goes as several** (`roomFrames`, `ROOM_PATCH_BYTES`): its
-  elements in order, its `order` on the last.
+  elements in order, its `order` on the last. The order names every shape of the board: with
+  no room for it beside those elements it goes in a frame of its own, and on a board where it
+  fits none (some thousands of shapes) it is left out, and only the restacking is missed
+  until the drawing is next opened.
 
 So a picture or a voice over the limit crosses the live link never, and to the stored copy
 once. Under it, it crosses the live link once.
