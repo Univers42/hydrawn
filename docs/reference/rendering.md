@@ -165,9 +165,12 @@ read by `render/scroll.rs` › `digest`, `tests/ci_film.rs`). A film is painted 
 canvas and out of the same kept layers, so at the film's size, camera and moment its first picture
 was the board's, without the clear strokes. Now the first picture of a film is painted whole, and
 so is the board's first after it; the pictures between them are kept as ever (ten of one still
-moment: one painted whole, nine reused, `e2e/ruler.spec.ts`). The app never asked for one in that
-state: it ends the show before it begins a film, which is another picture already
-(`DrawSurface.svelte` › `readyToFilm`). Another host may.
+moment: one painted whole, nine reused, `e2e/ruler.spec.ts`). The app was not seen to ask for one
+in that state (2027-01-01, in Chromium: a WebM with nothing played before it, and after the slider,
+a scene playing, one played to its end and a whole show; a GIF after the slider): it ends the show
+before it begins a film, which is another picture already (`DrawSurface.svelte` › `readyToFilm`).
+An MP4 was not tried; it goes the same way (`export/boardExport.ts` › `exportFilm`). Another host
+may ask.
 
 Only the call is left out. The colour, the width and the dash are set on the context as
 before, because what is painted next may set less ("Canvas state is sticky", below).
