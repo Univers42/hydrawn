@@ -72,7 +72,9 @@ world  = (screen - (x, y)) / scale     screen_to_world
 
 ## Rendering budget
 
-- Frames render only when `needs_frame()` says so (`src/wasm/mod.rs` › `schedule`).
+- The loop turns only while `needs_frame()` says so (`src/wasm/mod.rs` › `schedule`), and a
+  turn is built and painted only when `frame_due()` says so: in the 140 ms after a camera
+  move, a turn with nothing new paints nothing and counts as nothing.
 - The static layer is a cached bitmap: an unchanged frame is a `reuse`, a pan scrolls it,
   and anything else redraws it. Culling keeps off-screen elements out of the display list.
 - Measure **our CPU per frame**, never the rAF interval, which under SwiftShader (no
@@ -82,15 +84,19 @@ world  = (screen - (x, y)) / scale     screen_to_world
   - `p95PaintMs` and `medianBuildMs`;
   - `redraws` / `scrolls` / `reuses`: the plan counts, read these first;
   - `elementsRendered`: what culling kept.
-- The window is the last 120 frames, so a measured gesture must ask for more than that.
+- The window is the last 120 frames painted, so a measured gesture must ask for more than
+  that: about one a wheel step, no longer four.
 - p95 is the 6th-worst of those 120 frames. If more than 5 of them repaint everything, it
-  measures a full repaint, which costs 7ms here and 15-20ms on the CI runner. So cut how
-  many frames repaint rather than raise the budget. In motion the layer is blitted, moved
+  measures a full repaint — and in a wheel gesture they do: one step in seven to ten
+  repaints (16 of 151 in a pan, 22 of 150 in a zoom). So read the medians for the ordinary
+  frame and `redraws` for how many repaint, and cut how many frames repaint rather than
+  raise a budget. In motion the layer is blitted, moved
   or scaled (`render/scroll.rs` › `plan_motion`). Zooming out, a repaint is drawn 1.2×
   further out (`motion_repaint_camera`), and a frame in motion culls with that margin
   (`motion_cull`).
-- The gate is `e2e/cameraBudget.spec.ts`: 2,000 shapes, pan and zoom, `p95CpuMs < 16.7`.
-  It logs both phases. `make parity` compares the same gestures against Excalidraw and is a
+- The gate is `e2e/cameraBudget.spec.ts`: 2,000 and 5,000 shapes, pan and zoom; the median
+  frame inside 16.7 ms, at most one step in five repainted in full, and a ceiling on what a
+  repaint costs. It logs both phases. `make parity` compares the same gestures against Excalidraw and is a
   measurement, not a gate.
 
 ## Shortcuts

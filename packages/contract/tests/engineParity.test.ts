@@ -40,9 +40,10 @@ function engineKeys(source: string): string[] {
     const field = /^pub\s+([a-z_][a-z0-9_]*)\s*:/.exec(trimmed);
     if (!field) continue;
     const renamed = /rename\s*=\s*"([^"]+)"/.exec(attributes);
-    // Read and never written: the legacy `groupId` spelling.
-    const readOnly = /skip_serializing(?!_if)/.test(attributes);
-    if (!readOnly) keys.push(renamed?.[1] ?? camel(field[1]!));
+    // Never written: the legacy `groupId` spelling, which is only read, and what the engine
+    // keeps for itself under a plain `skip`, such as an element's kept boxes.
+    const unwritten = /skip_serializing(?!_if)|[(,]\s*skip\s*[,)]/.test(attributes);
+    if (!unwritten) keys.push(renamed?.[1] ?? camel(field[1]!));
     attributes = "";
   }
   return keys;
