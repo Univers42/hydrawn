@@ -615,7 +615,10 @@
     min-width: 0;
     padding: 0 10px;
     border: 1px solid var(--glass-ring);
-    border-radius: var(--r-full);
+    /* A card's corners and not a capsule's: words begin 10px in, and the round end of a
+       capsule is cut away under their first letter, where the drawing was seen again
+       (`e2e/renameBoard.spec.ts` reads the chip 4px inside its box). */
+    border-radius: var(--r-md);
     background: var(--chrome);
     box-shadow: var(--glass-shadow);
   }
@@ -647,7 +650,7 @@
     max-width: 180px;
     padding: 0 12px;
     height: var(--h-item);
-    border-radius: var(--r-full);
+    border-radius: var(--r-md);
   }
 
   /* The chips, in a row of their own: the plan measures them together. */
