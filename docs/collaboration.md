@@ -107,12 +107,13 @@ heavily.
 
 ## Talking
 
-On a shared board the top bar has a **Chat** button; `Alt+C` is its key. The number on it is what
-you have not read. A message that arrives while the chat is shut also shows beside the button for a
-few seconds.
+On a shared board the top bar has a **Chat** button; `Alt+C` is its key, and shuts it
+again from the box you write in. The number on it is what you have not read. A message that arrives
+while the chat is shut also shows beside the button for a few seconds.
 
 - **Everyone** is the whole room. To write to one person, press their name under **Write privately
-  to**, or their name on a message. Each person you write to has a tab of their own.
+  to**, or their name on a message. Each person you write to has a tab of their own. Somebody who
+  reloads is a new person to the chat: the old tab says "left" and can still be read.
 - **A private message can be read by that person only.** The others can see that the two of you
   write, and when. To be certain it is really them, open **Is it really …?** and read each other the
   digits. If the chat says that a key is in doubt, do so before you write.
@@ -122,6 +123,11 @@ few seconds.
 - **Under what you wrote** it says how far it got: sent, received by whom, seen by whom. "Received"
   is a page that was open, not a person who looked. You can keep to yourself what you have seen:
   **Tell others when I have seen their messages**.
+- A message counts as seen when it was on the screen with nothing over it: not under a window
+  such as Share, nor in a tab you are not looking at.
+- **Pin the chat to the board** puts it on the drawing as a box, for everyone there. Make it any
+  size: in a narrow one the conversations are in a menu. Picking a tool shows that tool's settings
+  in the panel in place of the chat; a pinned chat stays in sight while you draw.
 - **Notify me when I am away**, once you turn it on, tells you of a message while you are in another
   tab, for as long as the board's tab stays open.
 - Private messages need the board opened over `https://` or on `localhost`. On a plain `http://`
