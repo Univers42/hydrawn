@@ -425,7 +425,11 @@ that is not whole:
   it takes: it asks `picturesReady`, then paints a run of eight elements at a time onto a
   canvas of its own and lays it over the picture so far, until about `budgetMs` have
   gone; it answers `null` until the picture is whole. One call for that board was a third
-  of a second (331 ms). The host takes a step in idle time
+  of a second (331 ms). What is in the picture and how it is framed is worked out once a
+  picture, not once a step — kept while the scene's revision, the fonts, the theme and the
+  dark flag stand — and the frames' names are looked for on the last run only
+  (`export/thumbnail.rs` › `thumbnail_step`; `wasm/thumbnail.rs` keeps the canvases and the
+  painting). The host takes a step in idle time
   (`docs/reference/thumbnails.md`). The picture is `exportThumbnail`'s: the same scope,
   frame and painter, held together by `e2e/thumbnailStep.spec.ts` — within 5 levels of 255
   on a board that is all translucent boxes over each other, for the reason in "A layer on
