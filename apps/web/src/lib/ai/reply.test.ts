@@ -14,6 +14,33 @@ describe("unfence", () => {
     expect(unfence(reply)).toBe('{"type":"hydrawn-sketch","elements":[]}');
   });
 
+  it.each([
+    ["a longer fence", "````\na\n````", "a"],
+    ["a fence closed on the code's own line", "```\na```", "a"],
+    ["nothing in the fence", "before\n```\n```\nafter", ""],
+    ["an empty line in the fence", "before\n```\n\n```\nafter", ""],
+    ["the other fence inside it", "```\na\n~~~\nb\n```", "a\n~~~\nb"],
+    ["a fence nobody closed", "```json\n{}", "```json\n{}"],
+    ["one nobody closed, and one of the other kind", "```\nx\n~~~\ny\n~~~", "y"],
+    ["code in a sentence", "use ```x``` here", "use ```x``` here"],
+    ["code in a sentence, and a line after it", "```a``` b\ncode\n```", "code"],
+    ["a line that ends as Windows ends it", "```\r\na\r\n```", "a"],
+    ["blank lines round the code", "```\n\n a\n\n```", "a"],
+    ["two of a length: the first", "```\na\n```\n```\nb\n```", "a"],
+  ])("reads %s", (_what, reply, code) => {
+    expect(unfence(reply)).toBe(code);
+  });
+
+  it.each([
+    ["backticks and nothing else", "`".repeat(50_000)],
+    ["backticks, and one line more", `${"`".repeat(50_000)}\n`],
+    ["fences of both kinds, none closed after the first", `\`\`\`\n${"~~~ ".repeat(25_000)}`],
+  ])("reads a hostile reply at once: %s", (_what, reply) => {
+    const began = performance.now();
+    unfence(reply);
+    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+  });
+
   it("leaves a reply with no fence as it is, trimmed", () => {
     expect(unfence("  flowchart TD\n A-->B \n")).toBe("flowchart TD\n A-->B");
   });

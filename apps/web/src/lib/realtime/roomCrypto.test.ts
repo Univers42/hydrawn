@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import {
+  base64UrlToBytes,
+  bytesToBase64Url,
   deriveBoardRoomKeyBytes,
   deriveWriteToken,
   ensureRoomKey,
@@ -19,6 +21,27 @@ import {
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+describe("base64url", () => {
+  it.each([
+    [[], ""],
+    [[0], "AA"],
+    [[0, 0], "AAA"],
+    [[0, 0, 0], "AAAA"],
+    [[255], "_w"],
+    [[251, 255], "-_8"],
+    [[251, 255, 190], "-_--"],
+  ])("writes %j as %j, with no padding, and reads it back", (bytes, text) => {
+    expect(bytesToBase64Url(new Uint8Array(bytes))).toBe(text);
+    expect([...base64UrlToBytes(text)]).toEqual(bytes);
+  });
+
+  it("is as quick for a picture's worth of bytes", () => {
+    const began = performance.now();
+    expect(bytesToBase64Url(new Uint8Array(50_000))).toBe("A".repeat(66_667));
+    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+  });
+});
 
 describe("roomCrypto hash helpers", () => {
   it("round-trips a room key through the fragment format", () => {

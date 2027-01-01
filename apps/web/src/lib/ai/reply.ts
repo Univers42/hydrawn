@@ -33,7 +33,35 @@ export type AiReply =
   | { kind: "scene"; json: string }
   | { kind: "unknown"; why: string };
 
-const FENCE = /(```|~~~)[^\n]*\n([\s\S]*?)\n?\1/g;
+/**
+ * What is inside each fence of `reply`, in order: from the line after three backticks, or
+ * three tildes, to the next three of the same.
+ *
+ * By hand and not by one expression: a reply is pasted from anywhere, and one of 50,000
+ * backticks held the page for a second. No part is read twice here — a mark that nothing
+ * closes is the last of its kind that is looked for.
+ */
+function fenced(reply: string): string[] {
+  const blocks: string[] = [];
+  const unclosed = new Set<string>();
+  const marks = /```|~~~/g;
+  for (let open = marks.exec(reply); open; open = marks.exec(reply)) {
+    const mark = open[0];
+    const lineEnd = unclosed.has(mark) ? -1 : reply.indexOf("\n", marks.lastIndex);
+    const close = lineEnd < 0 ? -1 : reply.indexOf(mark, lineEnd + 1);
+    if (close < 0) {
+      unclosed.add(mark);
+      // A longer run of the same mark holds others, one character on.
+      marks.lastIndex = open.index + 1;
+      continue;
+    }
+    // The line break before the closing mark is the fence's, where there is one.
+    const end = close > lineEnd + 1 && reply[close - 1] === "\n" ? close - 1 : close;
+    blocks.push(reply.slice(lineEnd + 1, end));
+    marks.lastIndex = close + mark.length;
+  }
+  return blocks;
+}
 
 /**
  * The code inside the fence an assistant wraps its answer in, or the reply itself when it
@@ -41,8 +69,7 @@ const FENCE = /(```|~~~)[^\n]*\n([\s\S]*?)\n?\1/g;
  */
 export function unfence(reply: string): string {
   let best: string | null = null;
-  for (const match of reply.matchAll(FENCE)) {
-    const body = match[2] ?? "";
+  for (const body of fenced(reply)) {
     if (best === null || body.length > best.length) best = body;
   }
   return (best ?? reply).trim();

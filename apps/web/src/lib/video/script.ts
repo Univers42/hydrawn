@@ -68,11 +68,29 @@ const NOT_AN_END = new Set([
 function endsOnAbbreviation(piece: string): boolean {
   // Only its end is looked at: an abbreviation is short, and from the whole piece a run of
   // sixty thousand full stops took four seconds.
-  const last = /(\S+)\.\s*$/u.exec(piece.slice(-24))?.[1];
-  if (last === undefined) return false;
+  const word = piece.slice(-24).trimEnd().split(/\s/u).at(-1) ?? "";
+  if (word.length < 2 || !word.endsWith(".")) return false;
+  const last = word.slice(0, -1);
   // An initial: "J. Dupont". One capital letter and its full stop.
   if (/^\p{Lu}$/u.test(last)) return true;
   return NOT_AN_END.has(last.toLowerCase());
+}
+
+/** A word that ends a sentence: its stop, and the marks that close after it. */
+const ENDS = /[.!?…]["»”)\]]*$/u;
+
+/** `text` cut where a word that ends a sentence is followed by a space and another word. */
+function cutAfterEnds(text: string): string[] {
+  const pieces = [""];
+  let ended = false;
+  // Each word with the space after it, and the space before the first, as the browser's
+  // own pieces have.
+  for (const [word] of text.matchAll(/^\s+|\S+\s*/gu)) {
+    if (ended) pieces.push(word);
+    else pieces.push(pieces.pop()! + word);
+    ended = ENDS.test(word.trimEnd());
+  }
+  return pieces;
 }
 
 /**
@@ -84,8 +102,7 @@ export function browserSegments(locale?: string): Segments {
   const Segmenter = typeof Intl === "undefined" ? undefined : Intl.Segmenter;
   if (!Segmenter) {
     return {
-      // Each with the space after it, as the browser's own pieces have.
-      sentences: (text) => text.split(/(?<=[.!?…]["»”)\]]*\s+)(?=\S)/u),
+      sentences: cutAfterEnds,
       words: (text) => text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length,
     };
   }
@@ -139,6 +156,9 @@ function sentencesOf(line: string, segments: Segments): string[] {
   return out;
 }
 
+/** What a name cut short does not end on: a space, a stop, a dash. */
+const LOOSE = /[\s,;:.!?…-]/u;
+
 /**
  * What a scene is called: its sentence, cut at a word once it is past `NAME_LENGTH`. Her
  * own words, so the list of scenes reads as her script does in any language.
@@ -148,7 +168,9 @@ export function sceneName(note: string): string {
   if (flat.length <= NAME_LENGTH) return flat;
   const cut = flat.slice(0, NAME_LENGTH + 1);
   const at = cut.lastIndexOf(" ");
-  return `${cut.slice(0, at > 0 ? at : NAME_LENGTH).replace(/[\s,;:.!?…-]+$/u, "")}…`;
+  let end = at > 0 ? at : NAME_LENGTH;
+  while (end > 0 && LOOSE.test(cut.charAt(end - 1))) end -= 1;
+  return `${cut.slice(0, end)}…`;
 }
 
 /**
