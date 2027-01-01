@@ -151,7 +151,11 @@
     vectorizeId?: string | null;
     onInsertMermaid: (elements: DrawElementDto[]) => void;
     /** Puts a template into the open drawing; false when the engine did not take it. */
-    onInsertTemplate: (file: OsidrawFile, template: Template) => boolean;
+    onInsertTemplate: (
+      file: OsidrawFile,
+      template: Template,
+      stands: () => boolean,
+    ) => Promise<boolean>;
     onEditEmbedLink: (id: string) => void;
     onCopyStyles: () => void;
     /** Copy as a picture to the clipboard; the engine decides what, this reports how. */

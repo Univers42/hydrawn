@@ -69,6 +69,7 @@ function idea(b: Kit, x: number, y: number): void {
   b.text({
     x: x + LEFT,
     y: y + 56,
+    w: 1100,
     text: "One cupboard, open to us all",
     size: "slideTitle",
     font: "title",

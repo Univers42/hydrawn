@@ -7,12 +7,13 @@
  * that `boards.spec.ts` can show each of them a board that breaks it.
  */
 import type { SceneElement } from "../board.ts";
-import { TEXT_POINTS, type BoardElement, type Drawn } from "./boards/kit.ts";
+import { TEXT_POINTS, curve, type BoardElement, type Drawn, type Pt } from "./boards/kit.ts";
 
 /** As much of an exported element as the rules read. */
 export type Exported = SceneElement & {
   strokeStyle?: string;
   fontFamily?: number;
+  autoResize?: boolean;
   baseFontSize?: number;
   startArrowhead?: string | null;
   figure?: { kind: string; sides?: number; ratio?: number };
@@ -312,15 +313,173 @@ function tooMuch(scene: Scene): string[] {
   ];
 }
 
+// ---------------------------------------------------------------- when its words are written over
+
+/** As long as a name on a line has to be able to get, in letters (`docs/reference/templates.md`). */
+export const LONGEST_NAME = 24;
+
+/** `text` again and again until it has `length` letters, a space between. */
+export const asLongAs = (text: string, length: number): string =>
+  `${text} `
+    .repeat(Math.ceil(length / text.length))
+    .slice(0, length)
+    .trimEnd();
+
+/**
+ * The words a board is tried with: for each text that stands by itself, the ones to write in its
+ * place. Twice as long, and for a name with lines on it as long as a name may get, and a short one.
+ */
+export function otherWords({ elements }: Scene): { id: string; text: string }[] {
+  return (
+    elements
+      .filter((element) => element.type === "text" && element.containerId == null)
+      // A number alone, `3` or `0..*`, is written over with another number, not a longer one.
+      .filter(({ text }) => /\p{L}/u.test(text!))
+      .flatMap(({ id, text, autoResize }) => {
+        const held = elements.some((one) => one.startBinding === id || one.endBinding === id);
+        const lines = text!.split("\n");
+        const twice = lines.map((line) => asLongAs(line, line.length * 2 + 1)).join("\n");
+        const flat = lines.join(" ");
+        const name = held && autoResize !== false;
+        const tries = name ? [asLongAs(flat, LONGEST_NAME), flat.slice(0, 3)] : [twice];
+        return tries.map((words) => ({ id, text: words }));
+      })
+  );
+}
+
+/** The way a line is drawn, in straight runs: a curved one as the engine curves it. */
+export function wayOf({ x, y, points, roundness }: Exported): Pt[] {
+  const places = points!.map((point): Pt => [x + point[0]!, y + point[1]!]);
+  return roundness != null && places.length > 2 ? curve(places, 16) : places;
+}
+
+/** Whether a line that goes `way` enters `box`. */
+function enters(way: readonly Pt[], box: Bounds): boolean {
+  const [low, high] = [
+    [box.left + HAIR, box.top + HAIR],
+    [box.right - HAIR, box.bottom - HAIR],
+  ] as const;
+  return way.slice(1).some((to, index) => {
+    const from = way[index]!;
+    // What is left of the run once it is cut at the box's sides, as shares of its length.
+    let [first, last] = [0, 1];
+    for (const axis of [0, 1] as const) {
+      const long = to[axis] - from[axis];
+      if (long === 0) {
+        if (from[axis] <= low[axis] || from[axis] >= high[axis]) return false;
+        continue;
+      }
+      const cuts = [(low[axis] - from[axis]) / long, (high[axis] - from[axis]) / long];
+      first = Math.max(first, Math.min(...cuts));
+      last = Math.min(last, Math.max(...cuts));
+    }
+    return first < last;
+  });
+}
+
+/**
+ * How far a line goes back on itself, in units, measured along the straight line between its two
+ * ends: 0 for one that is nearer its end at each step, a bend to a side or not.
+ */
+export function goesBack(way: readonly Pt[]): number {
+  const [[x0, y0], [x1, y1]] = [way[0]!, way.at(-1)!];
+  const long = Math.hypot(x1 - x0, y1 - y0) || 1;
+  let [furthest, back] = [0, 0];
+  for (const [x, y] of way) {
+    const along = ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / long;
+    furthest = Math.max(furthest, along);
+    back = Math.max(back, furthest - along);
+  }
+  return back;
+}
+
+/** Further than this from what it holds on to, an end stands in the air. */
+const REACH = 12;
+
+/** How far `place` is from `box`: 0 on it and in it. */
+const offBox = ([x, y]: Pt, { left, top, right, bottom }: Bounds): number =>
+  Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
+
+/** An arrow that goes through words, turns back on itself, or ends away from what it holds. */
+function arrowsAstray({ elements }: Scene, { called, loose }: Drawn): string[] {
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const texts = elements.filter((element) => element.type === "text");
+  return elements
+    .filter((element) => element.type === "arrow")
+    .flatMap((one) => {
+      const name = called.get(one.id);
+      const way = wayOf(one);
+      const faults = texts
+        .filter((text) => text.containerId !== one.id && enters(way, bounds(text)))
+        .map((text) => `${name} goes through ${called.get(text.id)}`);
+      if (!one.elbowed && goesBack(way) > HAIR) faults.push(`${name} turns back on itself`);
+      if (loose.has(one.id)) return faults;
+      for (const [end, place] of [
+        ["startBinding", way[0]!],
+        ["endBinding", way.at(-1)!],
+      ] as const) {
+        const which = end === "startBinding" ? "start" : "end";
+        const holder = byId.get(one[end] ?? "");
+        if (!holder) faults.push(`${name}: its ${which} holds on to nothing`);
+        else if (offBox(place, bounds(holder)) > REACH) {
+          faults.push(`${name}: its ${which} stands in the air`);
+        }
+      }
+      return faults;
+    });
+}
+
+/** What is wrong once the word `id` is written over: with the arrows, and where the word stands. */
+function roundTheWord(scene: Scene, id: string, drawn: Drawn): string[] {
+  const { elements } = scene;
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const word = byId.get(id);
+  if (!word) return ["the word is gone"];
+  const at = bounds(word);
+  const faults = arrowsAstray(scene, drawn);
+  for (const one of elements) {
+    if (one.id === id || one.type === "arrow") continue;
+    const line = one.type === "line";
+    // On a shape, or on a slide: it may be, and has to stay there (below).
+    if (one.type === "frame" || (!line && one.type !== "text" && within(at, bounds(one)))) continue;
+    const over = line ? enters(wayOf(one), at) : overlap(at, bounds(one));
+    if (over) faults.push(`it runs over ${drawn.called.get(one.id)}`);
+  }
+  const frame = byId.get(word.frameId ?? "");
+  if (frame && !within(at, bounds(frame))) {
+    faults.push(`it sticks out of ${drawn.called.get(frame.id)}`);
+  }
+  return faults;
+}
+
+/**
+ * What went wrong on a board when `text` was written in the place of the word `id`, as somebody
+ * who uses the template does: what is wrong `after` and was not `before`.
+ */
+export function brokenBy(
+  { id, text }: { id: string; text: string },
+  before: Scene,
+  after: Scene,
+  drawn: Drawn,
+): string[] {
+  const were = new Set(roundTheWord(before, id, drawn));
+  return roundTheWord(after, id, drawn)
+    .filter((fault) => !were.has(fault))
+    .map((fault) => `${drawn.called.get(id)} written over with "${text.replaceAll("\n", " ")}": ${fault}`); // prettier-ignore
+}
+
 /** Everything wrong with a board, all at once, so that it is corrected all at once. */
 export function faults(scene: Scene, drawn: Drawn, offered: Offered): string[] {
-  return [
+  const all = [
     ...notOffered(scene, drawn, offered),
     ...asGiven(scene, drawn),
     ...onOneAnother(scene, drawn),
     ...letGo(scene, drawn),
+    ...arrowsAstray(scene, drawn),
     ...offTheSlide(scene, drawn),
     ...outOfOrder(scene, drawn),
     ...tooMuch(scene),
   ];
+  // An arrow that lost what it held breaks two rules, in the same words.
+  return [...new Set(all)];
 }

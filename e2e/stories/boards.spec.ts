@@ -9,7 +9,9 @@ import {
   MOST_ELEMENTS,
   apart,
   asKept,
+  brokenBy,
   faults,
+  otherWords,
   type Exported,
   type Offered,
   type Scene,
@@ -117,6 +119,11 @@ interface Placing {
   setPresentationPath(ids: readonly string[]): void;
 }
 
+/** What the text field calls as it is shut. */
+interface Writing {
+  setElementText(id: string, text: string): void;
+}
+
 /** What the engine makes of a script on an empty board, as it is kept. */
 async function laidOut(page: Page, drawn: Drawn): Promise<Scene> {
   const { given, exported } = await page.evaluate(
@@ -141,6 +148,88 @@ async function opened(page: Page, id: string, scene: Scene): Promise<Scene> {
   await page.unrouteAll();
   await openBoard(page, id, { scene: scene.elements as SceneElement[] });
   return JSON.parse(await page.evaluate(() => window.__drawEngine!.exportJson())) as Scene;
+}
+
+/**
+ * The words that have a width and, written twice as long, go on below over what is there or out of
+ * their frame. Each was left so: room for a second line would part a title from what it is over.
+ * Nothing else may, and one that no longer does is to be taken out (`docs/reference/templates.md`).
+ */
+const GOES_OVER: Record<string, readonly string[]> = {
+  "deck-idea": [
+    "A tool cupboard for our street",
+    "Only one house has a long ladder, and every Saturday we queue for it.",
+    "One cupboard, open to us all",
+    "Write your name",
+    "Take the tool",
+    "Bring it back",
+    "3 March",
+    "24 March",
+    "14 April",
+    "300 euros",
+  ],
+  "gantt-fair": ["We are here", "The fair"],
+  "lesson-water": [
+    "Where does rain come from?",
+    "Evaporation",
+    "The sun warms the sea. Some water rises into the air as vapour.",
+    "High up it is cold. The vapour turns into tiny drops. They make a cloud.",
+    "The drops join and grow. When they are too heavy, they fall.",
+    "Streams and rivers carry the water down, and it all starts again.",
+  ],
+  "maths-triangle": [
+    "Three squares on one triangle",
+    "When one angle is a right angle, the two smaller squares fill the large one exactly: 9 + 16 = 25.",
+    "How high does the ball go?",
+  ],
+  "wireframe-phone": [
+    "Where was she last seen?",
+    "LOST",
+    "Last seen today, by the pond",
+    "Seen her? Answer this message.",
+  ],
+  "wireframe-tablet": ["Station"],
+};
+
+/** What is left of `broken` without what {@link GOES_OVER} says, and what it says that is not so. */
+function notKnown(id: string, broken: readonly string[]): string[] {
+  const known = GOES_OVER[id] ?? [];
+  const isOf = (word: string) => (fault: string) =>
+    fault.startsWith(`text "${word}" written over with`) && /": it (runs over|sticks out) /.test(fault); // prettier-ignore
+  return [
+    ...broken.filter((fault) => !known.some((word) => isOf(word)(fault))),
+    ...known.filter((word) => !broken.some(isOf(word))).map((word) => `${word}: it has room now`),
+  ];
+}
+
+/**
+ * What breaks on the open board when its words are written over, one after another, through the
+ * engine and as the text field does it. Each is undone before the next.
+ */
+async function writtenOver(page: Page, drawn: Drawn): Promise<string[]> {
+  const exported = async () =>
+    JSON.parse(await page.evaluate(() => window.__drawEngine!.exportJson())) as Scene;
+  const before = await exported();
+  const broken: string[] = [];
+  for (const other of otherWords(before)) {
+    const json = await page.evaluate(({ id, text }) => {
+      const engine = window.__drawEngine! as unknown as Writing &
+        NonNullable<typeof window.__drawEngine>;
+      engine.setElementText(id, text);
+      const after = engine.exportJson();
+      engine.undo();
+      return after;
+    }, other);
+    broken.push(...brokenBy(other, before, JSON.parse(json) as Scene, drawn));
+  }
+  // An undo is an edit of its own, and stamped: the rest is what it was.
+  const unstamped = (scene: Scene): Scene => ({
+    ...scene,
+    elements: scene.elements.map((one) => ({ ...one, version: 1, versionNonce: 1, updated: 1 })),
+  });
+  const left = apart(unstamped(before), unstamped(await exported()), false);
+  expect(left, "each of them was undone").toEqual([]);
+  return broken;
 }
 
 interface Size {
@@ -265,6 +354,13 @@ test.describe("a template's board", () => {
       const dated = file.elements.filter((element) => "created" in element);
       expect.soft(dated, "no note says the day it was made").toEqual([]);
       expect.soft(faults(today, drawn, offered), "what is wrong with the board").toEqual([]);
+      await opened(page, id, file);
+      expect
+        .soft(
+          notKnown(id, await writtenOver(page, drawn)),
+          "what breaks when its words are written over",
+        )
+        .toEqual([]);
     });
   }
 });
@@ -556,6 +652,22 @@ test.describe("the rules refuse", () => {
     expect(atStart).toEqual(['arrow from box "One" to box "Two": its start holds on to nothing']);
   });
 
+  test("an arrow straight through a word, or one that turns back, as it is drawn", async ({
+    desk,
+    offered,
+  }) => {
+    const { said } = await wrongWith(desk, offered, (b) => {
+      const [one, two] = pair(b);
+      b.text({ x: 230, y: 122, text: "Later" });
+      b.arrow(one!, two!, { from: "right", to: "left" });
+      b.arrow(one!, two!, { from: "bottom", to: "bottom", via: [[70, 400], [600, 400]] }); // prettier-ignore
+    });
+    expect(said).toEqual([
+      'arrow from box "One" to box "Two" goes through text "Later"',
+      'arrow from box "One" to box "Two" turns back on itself',
+    ]);
+  });
+
   test("a thing that sticks out of its frame, or stands on one it is not in", async ({
     desk,
     offered,
@@ -571,6 +683,70 @@ test.describe("the rules refuse", () => {
     expect(said).toEqual([
       'box "Half out": it is in frame "Monday" and sticks out of it',
       'box "Forgotten": it stands on frame "Monday" and is not in it',
+    ]);
+  });
+
+  /** What is said of a board once each of its words in turn is written over. */
+  const overWith = async (
+    desk: Desk,
+    script: (b: Kit) => void,
+    spoil: (drawn: Drawn) => void = () => undefined,
+  ): Promise<string[]> => {
+    const drawn = draw("bad", script).draw();
+    spoil(drawn);
+    await opened(desk.page, "bad", await laidOut(desk.page, drawn));
+    return writtenOver(desk.page, drawn);
+  };
+
+  test("a name whose lines cross it, curl back or let go when it is written over", async ({
+    desk,
+  }) => {
+    /** A bus, its branch, and the branch's twig, which bends `far` units from its own word. */
+    const tree = (align: "left" | "center", far: number) => (b: Kit) => {
+      const bus = b.box({ x: 0, y: 0, w: 140, h: 70 });
+      const name = b.text({ x: 400, y: 300, w: 78, text: "Who", size: 36, align, grows: true });
+      const twig = b.text({ x: 1040, y: 310, w: 290, text: "In pairs" });
+      b.arrow(bus, name, { from: "right", to: "left", kind: "curved", via: [[300, 250]] }); // prettier-ignore
+      b.arrow(name, twig, { from: "right", to: "left", kind: "curved", via: [[1040 - far, 322]] }); // prettier-ignore
+    };
+    expect(await overWith(desk, tree("left", 60)), "one that holds").toEqual([]);
+
+    const long = 'text "Who" written over with "Who Who Who Who Who Who"';
+    const [into, out] = ['arrow from box "" to text "Who"', 'arrow from text "Who" to text "In pairs"']; // prettier-ignore
+    // Its first letter moves towards the bus, past the last bend of the line that ends there.
+    const both = await overWith(desk, tree("center", 60));
+    expect.soft(both).toContain(`${long}: ${into} turns back on itself`);
+    // The twig's one bend is now behind the name's last letter.
+    const behind = await overWith(desk, tree("left", 420));
+    expect.soft(behind).toContain(`${long}: ${out} goes through text "Who"`);
+    expect.soft(behind).toContain(`${long}: ${out} turns back on itself`);
+    // Held a little outside the name, as a share of its width: further off as it gets longer.
+    const outside = await overWith(desk, tree("left", 60), ({ elements }) => {
+      const twig = elements.filter((element) => element.type === "arrow")[1]!;
+      twig["startFixedPoint"] = [1.1, 0.5];
+    });
+    expect.soft(outside).toContain(`${long}: ${out}: its start stands in the air`);
+  });
+
+  test("a word that runs into its neighbour, over a line or out of its slide", async ({ desk }) => {
+    const said = await overWith(desk, (b) => {
+      const frame = b.frame("Monday", { x: 0, y: 0, w: 600, h: 400 });
+      b.inside(frame, () => void b.text({ x: 400, y: 40, text: "Half past nine" }));
+      b.text({ x: 0, y: 500, text: "Where" });
+      b.text({ x: 80, y: 500, text: "When" });
+      b.line([[170, 480], [170, 560]]); // prettier-ignore
+      // It has a width and goes on below, where there is room or not: and a number is a number.
+      b.text({ x: 0, y: 600, w: 70, text: "Who" });
+      b.text({ x: 80, y: 600, text: "1..*" });
+      b.text({ x: 120, y: 600, text: "2" });
+      b.text({ x: 0, y: 700, w: 90, text: "By when" });
+      b.text({ x: 0, y: 730, w: 90, text: "Today" });
+    });
+    expect(said).toEqual([
+      'text "Half past nine" written over with "Half past nine Half past nine": it sticks out of frame "Monday"',
+      'text "Where" written over with "Where Where": it runs over text "When"',
+      'text "When" written over with "When When": it runs over line at 170, 480',
+      'text "By when" written over with "By when By when": it runs over text "Today"',
     ]);
   });
 

@@ -396,6 +396,7 @@
   import { hardToRead } from "../templates/darkSheet.ts";
   import type { Template } from "../templates/index.ts";
   import { addInSight } from "./addInSight.ts";
+  import { addTo } from "../templates/open.ts";
   import { wholeIfNew } from "../templates/whole.ts";
   import { TEMPLATE_WORDS } from "./templateWords.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
@@ -3272,21 +3273,22 @@
     engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost, corners));
   }
 
+  /** The room for what was just added, once the panel has opened for it, and clear of the zoom bar
+   *  as well: a first look, as `scheduleWhole` is. */
+  const roomForAdded = (): Promise<void> => tick().then(() => measureRoom(true));
+
   /**
-   * A template or a diagram into this drawing, all of it in sight (`addInSight.ts`). A diagram's
-   * way in is the AI's answer's too, and a scene of it plays where it says (`insertScenes`); a
-   * template's scenes start off the path, as a paste's do.
+   * A diagram into this drawing, all of it in sight (`addInSight.ts`). Its way in is the AI's
+   * answer's too, and a scene of it plays where it says (`insertScenes`). A template is put in
+   * sight the same way once its typefaces are there (`templates/open.ts`), but as a paste is:
+   * its scenes start off the path.
    */
-  function addToView(scene: string, playsWhereItSays = false): boolean {
+  function addToView(scene: string): boolean {
     if (engine === null) return false;
     const board = engine;
-    // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
-    // `scheduleWhole` is.
-    const room = (): Promise<void> => tick().then(() => measureRoom(true));
-    const scenes = playsWhereItSays
-      ? (json: string, at: { x: number; y: number }): boolean => board.insertScenes(json, at)
-      : undefined;
-    return addInSight(board, scene, viewportCentre(), room, scenes);
+    return addInSight(board, scene, viewportCentre(), roomForAdded, (json, at) =>
+      board.insertScenes(json, at),
+    );
   }
 
   /** Rows have opened over the board: what they are about is moved out from under them. */
@@ -7084,9 +7086,17 @@
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };
       }}
-      onInsertMermaid={(elements) => addToView(sceneJson(elements), true)}
-      onInsertTemplate={(file, template) => {
-        if (!addToView(JSON.stringify(file))) return false;
+      onInsertMermaid={(elements) => addToView(sceneJson(elements))}
+      onInsertTemplate={async (file, template, stands) => {
+        if (!engine) return false;
+        const board = engine;
+        const added = await addTo(board, file, {
+          faces: () => loadTextFaces(document.fonts, file.elements, (id) => board.fontFamily(id)),
+          middle: viewportCentre,
+          measureRoom: roomForAdded,
+          stands,
+        });
+        if (!added) return false;
         templateAdded = template;
         return true;
       }}

@@ -134,9 +134,9 @@ export default board("arch-services", (b) => {
 function key(b: Kit, y: number): void {
   b.group(() => {
     b.arrow([-40, y], [30, y], { line: "red", width: "L", loose: true });
-    b.text({ x: 46, y: y - 12, text: "buoy to bell in under 1 minute" });
+    b.text({ x: 46, y: y - 12, w: 390, text: "buoy to bell in under 1 minute" });
     b.line([[460, y], [530, y]], { dash: "dashed" }); // prettier-ignore
-    b.text({ x: 546, y: y - 12, text: "what is ours is inside" });
+    b.text({ x: 546, y: y - 12, w: 280, text: "what is ours is inside" });
     b.box({ x: 850, y: y - 17, w: 50, h: 34, fill: "blue" });
     b.text({ x: 916, y: y - 12, text: "runs on our computers" });
   });

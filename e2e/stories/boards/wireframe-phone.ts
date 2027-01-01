@@ -60,10 +60,8 @@ export default board("wireframe-phone", (b) => {
   const under = (at: number): Pt => [at * ACROSS, at * DOWN + PHONE.h + 36];
   REMARKS.forEach((text, at) => {
     const [x, y] = under(at);
-    b.group(() => {
-      number(b, at + 1, x, y);
-      b.text({ x: x + 68, y: y + 2, w: 290, text });
-    });
+    number(b, at + 1, x, y);
+    b.text({ x: x + 68, y: y + 2, w: 290, text });
   });
   const [x, y] = under(3);
   number(b, 4, x, y);

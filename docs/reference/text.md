@@ -148,8 +148,9 @@ floor went with `measure_via_ctx`).
 
 **VERIFIED**: the oracle clears a font's char widths when that font finishes loading
 (`fonts/Fonts.ts@1118751f:136`). Here the host calls `engine.fontsLoaded()` on the first
-`loadingdone` of each face of a text family, and never on `document.fonts.ready`, which
-resolves before any face is asked for (`apps/web/src/lib/draw-chrome/fonts.ts`,
+`loadingdone` of each face of a text family, and, for a browser that never sends it (WebKit), on
+the `document.fonts.ready` asked for after a `loading`: asked for at the start, it
+resolves before any face is (`apps/web/src/lib/draw-chrome/fonts.ts`,
 `text-model.md` › Divergences); it clears the whole cache and re-lays every text in a
 family, unstamped (`text-model.md` › Layout).
 
