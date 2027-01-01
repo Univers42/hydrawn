@@ -12,6 +12,33 @@ export function chatPress(now: { shown: boolean; writing: boolean }): "go" | "cl
   return now.shown && now.writing ? "close" : "go";
 }
 
+/** The chat's own boxes, in the panel and on the board: where its chord is its own. */
+export const CHAT_BOX = "[data-chat-box]";
+
+/**
+ * Whose `Alt+C` is (`docs/reference/shortcuts.md` › "The chat: `Alt+C`"):
+ *
+ * - `press` — the chat's: as a press of its button;
+ * - `nothing` — nobody's, and no character either;
+ * - `text` — the text's it was typed in: on a Mac, Option+C is how "ç" is written.
+ */
+export function chatChord(now: {
+  /** Something is typed where the key was pressed. */
+  typing: boolean;
+  /** And it is a box of the chat's own ({@link CHAT_BOX}). */
+  inChat: boolean;
+  /** In the middle of a character an input method is making. */
+  composing: boolean;
+  /** The key is being held. */
+  repeat: boolean;
+  /** A window lies over the board (`modalWatch.ts`), or the key was pressed in a dialog. */
+  window: boolean;
+  presenting: boolean;
+}): "press" | "nothing" | "text" {
+  if ((now.typing && !now.inChat) || now.composing) return "text";
+  return now.window || now.presenting || now.repeat ? "nothing" : "press";
+}
+
 /** Whether a word of a message may come up now. The count is kept either way. */
 export function showsPreview(now: {
   /** A show has an audience, and a message is not for it. */

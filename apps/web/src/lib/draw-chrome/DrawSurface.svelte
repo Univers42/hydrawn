@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, setContext, tick, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
   import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
@@ -75,6 +76,7 @@
     placeHeading,
   } from "./panelPlaces.ts";
   import type { PanelPlace } from "./panelPlaces.ts";
+  import { modalOpen, watchModal } from "./modalWatch.ts";
   import { reportFromHere } from "./reportIssue.ts";
   import { BOARD, boardTakesKeys, keysHome, overlayOpen } from "./keysHome.ts";
   import { giveKeysBack } from "./textEditor.ts";
@@ -216,6 +218,7 @@
     sandboxFor,
     CHAT_PANEL_URL,
     hostPanelOf,
+    hostPanelStyle,
     type EmbedFrame,
   } from "./embed.ts";
   import DrawEmbedModal from "./DrawEmbedModal.svelte";
@@ -303,7 +306,7 @@
     tellSeen,
   } from "../chat/boardChat.ts";
   import type { AwayNotices, NoticeSwitch } from "../chat/away.ts";
-  import { chatPress, showsPreview } from "../chat/chatButton.ts";
+  import { CHAT_BOX, chatChord, chatPress, showsPreview } from "../chat/chatButton.ts";
   import { makePageKeys } from "../chat/pairKey.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
   import { browserLibrarySession, type LibraryHost } from "../library/boardLibrary.ts";
@@ -1314,6 +1317,8 @@
    */
   let chatSession: ChatSession | null = null;
   let chat = $state<ChatState | null>(null);
+  /** What is half written in the panel's chat, by conversation: shutting the panel keeps it. */
+  const chatDrafts = new SvelteMap<string, string>();
   /** The system's notifications of what she is told while in another tab (`chat/away.ts`). */
   let chatNotices: AwayNotices | null = null;
   let noticeSwitch = $state<NoticeSwitch>("impossible");
@@ -1328,18 +1333,46 @@
 
   /**
    * How many places the chat is on screen: the panel's section, and each box of it pinned
-   * on the board. It is being read while there is at least one.
+   * on the board. It is being read while there is at least one, and no window lies over it.
    */
   let chatReaders = 0;
+  let underWindow = false;
   function readingChat(reading: boolean): void {
     chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
-    chatSession?.setReading(chatReaders > 0);
+    sayReading();
+  }
+  function sayReading(): void {
+    chatSession?.setReading(chatReaders > 0 && !underWindow);
+  }
+
+  $effect(() => {
+    if (!chromeRoot || !chatOnOffer) return;
+    return watchModal(chromeRoot, (open) => {
+      underWindow = open;
+      sayReading();
+      // A frame later: one window may have been shut to open another.
+      if (!open) requestAnimationFrame(goToNoticed);
+    });
+  });
+  const chatOnOffer = $derived(chat?.available === true);
+
+  /** The conversation of a notification she pressed while it could not be shown. */
+  let noticed: string | null = null;
+  /**
+   * To the conversation of a pressed notification: now, or once the window over the board is
+   * shut or the show is over. Until then it is unread, and the button counts it.
+   */
+  function goToNoticed(): void {
+    if (noticed === null || presenting || modalOpen(chromeRoot)) return;
+    chatSession?.openTalk(noticed);
+    goToChat();
   }
 
   const chatShown = $derived(boardShown && !collapsedSections.includes("chat"));
 
   /** Opens the one panel on the chat, with the keys in its box. */
   function goToChat(): void {
+    noticed = null;
     // Zen mode has no panel to open it in (`zen.ts`): asking for the chat is asking out of it.
     if (zenMode) toggleZenMode();
     void goToPlace(CHAT_PLACE);
@@ -1373,6 +1406,7 @@
   $effect(() => {
     const audience = presenting;
     untrack(() => chatSession?.setAudience(audience));
+    if (!audience) requestAnimationFrame(goToNoticed);
   });
 
   const chatPreviewShown = $derived.by(() =>
@@ -2521,6 +2555,23 @@
   /** The press that may turn out to be a click on an embed. */
   let embedPress: { x: number; y: number; at: number } | null = null;
   const embedIframes: Record<string, HTMLIFrameElement> = {};
+  /** The embed the focus is in: it keeps it, in the view or out of it, until she leaves it. */
+  let heldEmbed = $state<string | null>(null);
+
+  /**
+   * The focus has left an embed. Not when it is the window that lost it, to another one or to
+   * another tab: the browser says the same of it, and what was active in the page still is.
+   */
+  function onEmbedLeft(event: FocusEvent & { currentTarget: HTMLElement }): void {
+    if (!event.currentTarget.contains(rootOf(chromeRoot).activeElement)) heldEmbed = null;
+  }
+
+  /** Tab from a box that is out of sight goes to the board, and not on through the box. */
+  function onEmbedKey(event: KeyboardEvent, frame: EmbedFrame): void {
+    if (event.key !== "Tab" || frame.visible !== false) return;
+    event.preventDefault();
+    giveKeysBack(rootOf(chromeRoot));
+  }
   /** The embeds that have been on screen, and so stay mounted — see `framesToMount`. */
   const seenEmbeds = new Set<string>();
 
@@ -4972,8 +5023,8 @@
     }
     chat = chatSession.current;
     chatNotices = browserNotices(slug, (talk) => {
-      chatSession?.openTalk(talk);
-      goToChat();
+      noticed = talk;
+      goToNoticed();
     });
     noticeSwitch = chatNotices.state;
     tabHidden = document.hidden;
@@ -5521,6 +5572,10 @@
     // it: the window is the host's, and so are the keys typed anywhere else on it.
     if (themeRoot && !themeRoot.contains(target)) return;
     if (undoFromOutside(event, target)) return;
+    if (appShortcut(event, false) === "chat") {
+      onChatChord(event, target);
+      return;
+    }
     if (isTyping(target)) return;
 
     const mod = event.metaKey || event.ctrlKey;
@@ -5560,13 +5615,28 @@
     }
   }
 
+  /** Alt+C, wherever it was pressed (`chatButton.ts` › `chatChord`). */
+  function onChatChord(event: KeyboardEvent, target: Element | null): void {
+    const inChat = target?.closest?.(CHAT_BOX) != null;
+    const answer = chatChord({
+      typing: isTyping(target),
+      inChat,
+      composing: event.isComposing,
+      repeat: event.repeat,
+      window: modalOpen(chromeRoot) || insideDialog(target),
+      presenting,
+    });
+    if (answer === "press") runAppShortcut("chat", event);
+    else if (answer === "nothing" && inChat) event.preventDefault();
+  }
+
   /**
    * The undo and redo keys, pressed anywhere but on the board, which has had its own by now
    * (`historyShortcut`). Whether the key was one of them, and was answered.
    */
   function undoFromOutside(event: KeyboardEvent, target: EventTarget | null): boolean {
     if (event.defaultPrevented || presenting || !engine) return false;
-    if (chromeRoot?.querySelector('[aria-modal="true"]')) return false;
+    if (modalOpen(chromeRoot)) return false;
     const step = historyShortcut(event, target);
     if (step === null) return false;
     // The browser's own undo would go to the last text box she typed in.
@@ -6210,12 +6280,17 @@
     Live pages, over the canvas. Each is laid out at its size on the board and scaled
     with the zoom, and none takes the pointer until a click in its middle hands it over —
     see `activeEmbed`. Until then a press on one is the board's, so an embed is selected,
-    moved and resized like any other shape.
+    moved and resized like any other shape. Out of the view it is out of reach of Tab too.
   -->
   {#each embedFrames as frame (frame.id)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="embed-frame"
       class:active={frame.id === activeEmbed}
+      inert={frame.visible === false && heldEmbed !== frame.id}
+      onfocusin={() => (heldEmbed = frame.id)}
+      onfocusout={onEmbedLeft}
+      onkeydown={(event) => onEmbedKey(event, frame)}
       style={`${frameStyle(frame)};--embed-scale:${frame.scale}`}
     >
       <!--
@@ -6224,9 +6299,9 @@
       -->
       {#if frame.kind === "host"}
         {#if hostPanelOf(frame) === "chat" && chat}
-          <div class="pinned" data-panel="chat" style={frameInnerStyle(frame)}>
-            <h4>Chat</h4>
+          <div class="pinned" data-panel="chat" style={hostPanelStyle(frame)}>
             <PanelChat
+              pinned
               {chat}
               isOwn={(message) => chatSession?.isOwn(message) ?? false}
               onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
@@ -6516,6 +6591,7 @@
         onShare={collaboration ? openShare : undefined}
         onChatReading={readingChat}
         onPinChat={pinChat}
+        {chatDrafts}
         chatSwitches={{
           notify: noticeSwitch,
           onTellSeen: (on) => {

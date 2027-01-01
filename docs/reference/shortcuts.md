@@ -75,6 +75,29 @@ room's chat with the caret in the box, and shuts it for who is writing there alr
 it stays the oracle's "copy as PNG". On a drawing that is not shared it goes to the offer to
 share.
 
+Whose the key is, where something is typed, is one rule (`chat/chatButton.ts` › `chatChord`):
+
+| the key is pressed                                                   | it                                          |
+| -------------------------------------------------------------------- | ------------------------------------------- |
+| on the board, on a button, with the focus on nothing                 | opens the chat                              |
+| in the box she writes in, in the panel (`data-chat-box`)             | shuts the panel, keeps what is half written |
+| in the same box pinned on the board                                  | goes to the panel's                         |
+| in any other text: the title, a text on the board, a search, a back  | is the text's                               |
+| under a window (`aria-modal`), wherever the focus is but in its text | does nothing, and the window keeps its keys |
+| while presenting, or held down                                       | does nothing                                |
+| in the middle of a character an input method is making               | is the text's                               |
+
+**The character.** With Option a Mac types one for the key: "ç" on a US keyboard, another on
+others. In the chat's boxes the key is always taken (`preventDefault`), also where it does
+nothing, so none is ever left in a message: there, "ç" is not written with Option+C. In every
+other text it is. Who types one there by habit shuts the panel: the message is kept as it was,
+but the keys are the board's from then on, and her next letters are its shortcuts. Windows and
+Linux type nothing with Alt+C. On a French keyboard there, AltGr is another key: Windows reports
+it as Ctrl+Alt, Linux not as Alt, and neither is this chord.
+
+It is read on `code`, the key's place: where C is elsewhere (Dvorak), it is the key where a
+QWERTY keyboard has its C.
+
 ## Undo, from anywhere
 
 **Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y are the drawing's wherever the focus is, but
@@ -93,8 +116,8 @@ in, so the old sentence was back in the field while the scene kept the new one.
 - **A field keeps its own undo**, and a slider, a radio or a tick box is not a field for
   this (`isTyping`): nothing is written in one, and a trim just moved is a step like any
   other.
-- **Not under a modal** (`aria-modal`), wherever the focus is: what is behind one is not
-  hers to change from it. The board tab is a `role="dialog"` and is not one.
+- **Not under a modal** (`aria-modal`, `modalWatch.ts` › `modalOpen`), wherever the focus is: what
+  is behind one is not hers to change from it. The board tab is a `role="dialog"` and is not one.
 - **Not while presenting**, where nothing is written.
 
 ## The keys come home

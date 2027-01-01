@@ -1,7 +1,7 @@
 import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 import { FORMAT } from "../packages/contract/src/limits.ts";
-import { expect } from "./fixtures.ts";
-import { openBoard, type relay } from "./board.ts";
+import { expect, test } from "./fixtures.ts";
+import { openBoard as openTheBoard, type relay } from "./board.ts";
 import {
   bytesToBase64Url,
   importRoomKey,
@@ -39,6 +39,32 @@ export async function say(page: Page, text: string): Promise<void> {
   await expect(box, "the box is cleared once it is sent").toHaveValue("");
 }
 
+/**
+ * How long a page takes to load is the machine's, and a test of two or three people loads as
+ * many: on a busy one the loading alone was the test's thirty seconds, and it ended with a page
+ * still blank. What `open` took is given back, so that the test has its thirty for what it is
+ * about, and no more than that; an app that does not come is red after a minute of it.
+ */
+async function opening<T>(open: () => Promise<T>): Promise<T> {
+  const info = test.info();
+  const had = info.timeout;
+  const began = Date.now();
+  info.setTimeout(had + 60_000);
+  const opened = await open();
+  info.setTimeout(had + (Date.now() - began));
+  return opened;
+}
+
+/** `board.ts` › `openBoard`, its time not counted as the test's. */
+export const openBoard: typeof openTheBoard = (...args) => opening(() => openTheBoard(...args));
+
+/** Reloads the page, and is done when the app is there and not when the document is. */
+export const reopen = (page: Page): Promise<void> =>
+  opening(async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.__drawEngine !== undefined);
+  });
+
 /** Another person on the same board, in a browser of their own. */
 export async function colleagueOf(
   page: Page,
@@ -67,6 +93,96 @@ export async function colleagueOf(
     },
   };
 }
+
+/** She goes to another tab, or comes back: Playwright's pages are all in front, always. */
+export async function goAway(page: Page, away: boolean): Promise<void> {
+  await page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hidden ? "hidden" : "visible"),
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, away);
+}
+
+/** The system's notifications, stood in for: what was shown, and a press on the last of them. */
+export async function fakeNotices(page: Page) {
+  await page.addInitScript(() => {
+    const shown: { title: string; body: string }[] = [];
+    let last: { onclick: (() => void) | null } | null = null;
+    let permission = "default";
+    let asked = 0;
+    class FakeNotification {
+      static get permission() {
+        return permission;
+      }
+      static requestPermission() {
+        asked += 1;
+        permission = "granted";
+        return Promise.resolve(permission);
+      }
+      onclick: (() => void) | null = null;
+      constructor(title: string, options: { body: string }) {
+        shown.push({ title, body: options.body });
+        // eslint-disable-next-line @typescript-eslint/no-this-alias -- pressed by the spec
+        last = this;
+      }
+      close() {}
+    }
+    Object.assign(window, { Notification: FakeNotification });
+    Object.assign(window, { __notices: () => ({ shown, asked }) });
+    Object.assign(window, { __pressNotice: () => last?.onclick?.() });
+  });
+  type Fake = Window & {
+    __notices: () => { shown: { title: string; body: string }[]; asked: number };
+    __pressNotice: () => void;
+  };
+  return {
+    read: () => page.evaluate(() => (window as unknown as Fake).__notices()),
+    press: () => page.evaluate(() => (window as unknown as Fake).__pressNotice()),
+  };
+}
+
+/** The chat's box on the board. */
+export const pinnedChat = (page: Page) => page.locator('.embed-frame [data-panel="chat"]');
+
+export async function pinChat(page: Page): Promise<void> {
+  await inspector(page).getByRole("button", { name: "Pin the chat to the board" }).click();
+  await expect(pinnedChat(page)).toHaveCount(1);
+}
+
+/**
+ * Gives the pinned box a size on the board, `zoom` times as large on the screen, in the middle
+ * of the view. By the document and not by its handles: the least size is one unit.
+ */
+export async function sizePinned(
+  page: Page,
+  { width, height, zoom = 1 }: { width: number; height: number; zoom?: number },
+): Promise<void> {
+  await page.evaluate(
+    ([w, h, times]) => {
+      const engine = window.__drawEngine!;
+      const middle = { x: innerWidth / 2, y: innerHeight / 2 };
+      const at = engine.screenToWorld(middle.x, middle.y);
+      const scene = JSON.parse(engine.exportJson()) as { elements: Record<string, unknown>[] };
+      const box = scene.elements.find((each) => each.type === "embed" && !each.isDeleted)!;
+      Object.assign(box, { x: at.x - w! / 2, y: at.y - h! / 2, width: w, height: h });
+      engine.loadScene(JSON.stringify(scene));
+      const now = engine.screenToWorld(middle.x, middle.y);
+      engine.panBy((now.x - at.x) * engine.camera.scale, (now.y - at.y) * engine.camera.scale);
+      engine.zoomAt(middle.x, middle.y, times! / engine.camera.scale);
+    },
+    [width, height, zoom],
+  );
+  await expect
+    .poll(async () => Math.round((await pinnedFrame(page).boundingBox())?.width ?? 0))
+    .toBe(Math.round(width * zoom));
+}
+
+/** The box itself, which the engine places. */
+export const pinnedFrame = (page: Page) =>
+  page.locator(".embed-frame", { has: page.locator('[data-panel="chat"]') });
 
 /** A public key as a page announces it. */
 export async function newPublicKey(): Promise<string> {
