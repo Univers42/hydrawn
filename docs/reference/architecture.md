@@ -395,11 +395,24 @@ picture, for good. So:
 So a picture or a voice over the limit crosses the live link never, and to the stored copy
 once. Under it, it crosses the live link once.
 
-ponytail: nothing tells a sender that the relay dropped a frame. One element bigger than a
-frame by itself — a freehand stroke of thousands of points — is still sent, alone, and may
-be dropped; a peer gets it when they next read the stored copy. And the answer to a join
-(`sync`) is one frame still: a board bigger than a frame reaches a newcomer by the stored
-copy, as before.
+**The limit is known in one place**, `realtime/frameFit.ts`, and every message is weighed
+against it as it is sealed (`RealtimeChannel.encodePayload`). Nothing tells a sender that the
+relay dropped a frame, so what would be dropped is not sent: it is counted (`notCarried`), and
+the first is a warning in the console. What may be that large is made to fit before:
+
+| Message                         | When it is over what a frame carries                                                                                                                                  |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join`                          | goes without `have`, and is heard: the newcomer is told to read the copy. A list of over `MAX_INVENTORY` elements is not made at all                                  |
+| `sync`, the answer to a join    | as many of the elements as fit, and the sender's own `have` only if it fits beside them: the copy brings the rest                                                     |
+| `presence`                      | as many of the claims as fit, with `partial: true`: whoever hears it adds them to what they knew. An older build takes the part for all of it                         |
+| `preview`                       | not sent, and what was shown of the gesture before it grew is taken away (`preview-end`): its commit is patches, and arrives                                          |
+| `chat-sync`                     | bounded where it is made (`chat.ts` › `syncSlice`)                                                                                                                    |
+| one element larger than a frame | alone in its `patch`, which is kept back. The room is **owed** it: after the next save that comes in its own time, everyone is told to read the copy (`onOwedToCopy`) |
+
+A client back from a drop with no room for its `have` cannot be told what the others missed
+of its work while the link was going, so the room is owed the copy then too. No save is made
+for any of this (`DrawSurface.svelte` › `copySaved`): the board is large, and its own save is
+seconds away.
 
 ## Two builds of the app: the reload gate
 

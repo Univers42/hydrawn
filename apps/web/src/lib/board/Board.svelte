@@ -312,6 +312,7 @@
       thumbnails.onStatus(previousStatus, next);
       previousStatus = next;
       status = next;
+      if (next === "idle" && !browser) surface?.copySaved();
     },
     classify,
   });
@@ -336,6 +337,7 @@
       onStatus: (next) => {
         sharedStatus = next;
         unsent = isUnsent(storage() ?? null, slug);
+        if (next === "idle") surface?.copySaved();
       },
     });
     return { stored, saves };
@@ -409,8 +411,8 @@
 
   /**
    * Someone joined the room: the online copy is written with what this page had, and the
-   * newcomer is told to read it. A live sync over the relay's 64 KiB never arrives, so
-   * this is how a newcomer sees a drawing bigger than that.
+   * newcomer is told to read it. A live sync brings no more than one frame carries, so
+   * this is how a newcomer sees all of a drawing bigger than that.
    */
   async function onPeerJoined(): Promise<void> {
     await online?.saveForNewcomer();
