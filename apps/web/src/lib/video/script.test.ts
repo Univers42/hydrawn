@@ -238,6 +238,7 @@ describe("where a piece ends", () => {
     ["Regardez bien la route, les amis ! Oui", "Regardez bien la route, les amis…"],
     ["Regardez bien la route, amis !?… - Oui", "Regardez bien la route, amis…"],
     ["Regardez bien la route, amis: (ici) Oui", "Regardez bien la route, amis…"],
+    ["Le petit camion passe le pont - puis la ville", "Le petit camion passe le pont…"],
     ["!".repeat(40), "…"],
   ])("%j is called %j", (note, name) => {
     expect(sceneName(note)).toBe(name);
