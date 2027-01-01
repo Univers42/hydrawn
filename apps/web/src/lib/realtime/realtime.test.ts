@@ -12,7 +12,13 @@ import {
   subscribeFrame,
 } from "./realtimeProtocol.ts";
 import { PROFILE_COLORS } from "./collabProfile.ts";
-import { EVERYONE, RealtimeChannel, getCollaboratorProfile, guestId } from "./realtimeClient.ts";
+import {
+  EVERYONE,
+  RealtimeChannel,
+  getCollaboratorProfile,
+  guestId,
+  peopleOf,
+} from "./realtimeClient.ts";
 import { answersJoin } from "./roomPacing.ts";
 import { generateRoomKeyBytes, importRoomKey, isSealedEnvelope } from "./roomCrypto.ts";
 
@@ -1378,5 +1384,64 @@ describe("a guest of ours in the room", () => {
     const queued = (channel as unknown as { pendingOutbound: Record<string, unknown>[] })
       .pendingOutbound;
     expect(queued).toEqual([expect.objectContaining({ type: "cursor", x: 1, y: 2 })]);
+  });
+});
+
+describe("the people of a room", () => {
+  it("are its peers without anybody's guest, and nothing of what else is known of them", () => {
+    const bea = { clientId: "user_bea", name: "Bea", color: "#2f9e44", idle: true };
+    const ai = { clientId: guestId("user_bea", "ai"), name: "AI", color: "#1971c2" };
+    expect(peopleOf([bea, ai])).toEqual([{ id: "user_bea", name: "Bea", color: "#2f9e44" }]);
+  });
+});
+
+describe("what a page announces of its chat", () => {
+  const KEY = (n: number): string =>
+    Buffer.concat([Buffer.of(4), Buffer.alloc(64, n)]).toString("base64url");
+  const said = (type: "join" | "presence", chat?: unknown) =>
+    ({ type, clientId: "user_bea", name: "Bea", color: "#1971c2", claims: {}, chat }) as never;
+  const bea = (channel: RealtimeChannel<never>): unknown => {
+    let known: unknown = "nobody";
+    channel.onPeerState((peers) => {
+      known = [peers[0]?.chatKey, peers[0]?.tells];
+    })();
+    return known;
+  };
+
+  it("is known from their join and their presence, and only when it is a key", () => {
+    const channel = new RealtimeChannel<never>("b");
+    channel.handleMessage({
+      type: "cursor",
+      clientId: "user_bea",
+      name: "Bea",
+      color: "#1971c2",
+      x: 1,
+      y: 1,
+    });
+    expect(bea(channel), "a cursor says nothing of it").toEqual([undefined, undefined]);
+    channel.handleMessage(said("join", { key: KEY(1) }));
+    expect(bea(channel)).toEqual([KEY(1), true]);
+    channel.handleMessage(said("presence", { key: KEY(2) }));
+    expect(bea(channel)).toEqual([KEY(2), true]);
+    // No key to be had there, and the room's chat with its receipts all the same.
+    for (const junk of [null, 3, { a: 1 }, "<b>", "A".repeat(87)]) {
+      channel.handleMessage(said("presence", { key: junk }));
+      expect(bea(channel), String(junk)).toEqual([null, true]);
+    }
+    // An older page says nothing at all.
+    for (const nothing of [undefined, null, "chat", 1]) {
+      channel.handleMessage(said("presence", nothing));
+      expect(bea(channel), String(nothing)).toEqual([null, false]);
+    }
+  });
+
+  it("comes with who said it, for a chat message as for the room", () => {
+    const channel = new RealtimeChannel<never>("b");
+    const heard: unknown[] = [];
+    channel.onChat((message, from) => heard.push([message, from]));
+    channel.handleMessage({ type: "chat", clientId: "user_bea", message: { v: 1 } });
+    // A guest is a cursor, and says nothing.
+    channel.handleMessage({ type: "chat", clientId: "user_bea:ai", message: { v: 1 } });
+    expect(heard).toEqual([[{ v: 1 }, "user_bea"]]);
   });
 });

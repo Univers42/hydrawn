@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import MainMenuIcon from "./MainMenuIcon.svelte";
+  import { unreadBadge } from "../chat/chatButton.ts";
+  import { ROOM, type ChatPreview } from "../chat/session.ts";
+  import { CHAT_WORDS } from "../chat/words.ts";
+  import { shortcutFor } from "./shortcutRegistry.ts";
   import { autosaveIsTrouble, autosaveLabel, type SaveLine } from "./status.ts";
   import { SHARED_LABELS, type SharedLine } from "../sharing/status.ts";
   import { TITLE_MAX, topBarPlan, type TopBarPlan } from "./topBar.ts";
@@ -16,7 +20,7 @@
     onOpenShare,
     onOpenBoard,
     boardOpen = false,
-    boardUnread = 0,
+    chat = null,
     onOpenShortcuts,
     onRename,
     menu,
@@ -49,8 +53,17 @@
      */
     onOpenBoard?: (() => void) | undefined;
     boardOpen?: boolean;
-    /** Chat messages not yet read: a mark on the button, and a count in its name. */
-    boardUnread?: number;
+    /** The room's chat, on a drawing that has a room; null, and no button, on one that has not. */
+    chat?: {
+      unread: number;
+      /** The panel is open on the chat. */
+      on: boolean;
+      /** A word of what has just arrived, while it may be shown. */
+      preview: ChatPreview | null;
+      onPress: () => void;
+      /** The word itself was pressed. */
+      onPreview: () => void;
+    } | null;
     onOpenShortcuts: () => void;
     onRename?: (nextTitle: string) => void;
     /**
@@ -181,6 +194,7 @@
     void shared;
     void ai;
     void phoneRemote;
+    void (chat === null);
     void toolbarWidth;
     void phone;
     measure();
@@ -321,6 +335,40 @@
   </div>
 
   <div class="right-group" bind:this={rightGroup}>
+    {#if chat}
+      <!--
+        The press is kept from taking the focus, as the panel's buttons are: whether she is
+        writing in the chat is what a press is decided by (`chatButton.ts`).
+      -->
+      <button
+        type="button"
+        class="help-btn board-btn"
+        class:on={chat.on}
+        onmousedown={(event) => event.preventDefault()}
+        onclick={chat.onPress}
+        aria-label={CHAT_WORDS.button(chat.unread)}
+        aria-pressed={chat.on}
+        title={`${CHAT_WORDS.shortcut} (${shortcutFor("view.chat")})`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 1 1 21 12Z" />
+        </svg>
+        {#if chat.unread > 0}
+          <span class="count" aria-hidden="true">{unreadBadge(chat.unread)}</span>
+        {/if}
+      </button>
+    {/if}
+
     {#if onOpenShare}
       <button
         type="button"
@@ -353,9 +401,7 @@
         class="help-btn board-btn"
         class:on={boardOpen}
         onclick={onOpenBoard}
-        aria-label={boardUnread > 0
-          ? `Board panel, ${boardUnread} unread ${boardUnread === 1 ? "message" : "messages"}`
-          : "Board panel"}
+        aria-label="Board panel"
         aria-pressed={boardOpen}
         title="Board panel — scenes, video, chat"
       >
@@ -373,9 +419,6 @@
           <rect x="3" y="5" width="14" height="10" rx="2" />
           <path d="M7 19h12a2 2 0 0 0 2-2V9" />
         </svg>
-        {#if boardUnread > 0}
-          <span class="unread" aria-hidden="true"></span>
-        {/if}
       </button>
     {/if}
 
@@ -389,6 +432,35 @@
       ?
     </button>
   </div>
+
+  {#if chat}
+    <!--
+      Always there, so that what comes into it is announced. A press on the word goes to the
+      message; the keyboard's way there is the Chat button, so the word is no stop of Tab's:
+      it is gone in a few seconds, and a focus on it would be lost with it.
+    -->
+    <div class="chat-preview" aria-live="polite">
+      {#if chat.preview}
+        {#key chat.preview.id}
+          <button
+            type="button"
+            tabindex="-1"
+            onmousedown={(event) => event.preventDefault()}
+            onclick={chat.onPreview}
+          >
+            <span class="from">
+              <span class="who-dot" style:background={chat.preview.color} aria-hidden="true"></span>
+              <span class="from-name" dir="auto">{chat.preview.name}</span>
+              {#if chat.preview.talk !== ROOM}
+                <span class="aside">{CHAT_WORDS.privately}</span>
+              {/if}
+            </span>
+            <span class="words" dir="auto">{chat.preview.words}</span>
+          </button>
+        {/key}
+      {/if}
+    </div>
+  {/if}
 </header>
 
 <style>
@@ -636,15 +708,103 @@
     padding: 0;
   }
 
-  .unread {
+  .count {
     position: absolute;
-    top: 6px;
-    right: 6px;
+    top: -6px;
+    right: -6px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--danger-fill);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+    Under the row's right end, over the board. Below the tool bar when that has a row of its
+    own, and below the phone's name chip: `draw-chrome.css` says how far down each is.
+  */
+  .chat-preview {
+    position: absolute;
+    top: calc(100% + var(--chat-preview-drop, 8px));
+    right: 0;
+    width: min(260px, 100%);
+    pointer-events: none;
+  }
+
+  .chat-preview button {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--shadow-md);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: start;
+    pointer-events: auto;
+  }
+
+  .chat-preview button:hover {
+    background: var(--bg-hover);
+  }
+
+  .from {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-weight: 700;
+    color: var(--fg-strong);
+  }
+
+  .from-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .aside {
+    flex: none;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .who-dot {
+    flex: none;
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    border: 1.5px solid var(--surface);
-    background: var(--danger);
+  }
+
+  .words {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .chat-preview button {
+      animation: chat-preview-in 0.18s ease-out;
+    }
+  }
+
+  @keyframes chat-preview-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
   }
 
   .board-btn.on {

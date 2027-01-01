@@ -311,7 +311,8 @@ export type AppShortcut =
   | "sceneBefore"
   | "sceneNext"
   | "turnScene"
-  | "band";
+  | "band"
+  | "chat";
 
 export interface AppShortcutKey {
   key: string;
@@ -372,6 +373,11 @@ export function appShortcut(
   // (`engine/src/host/keys.ts`). Not while presenting, where there is none to show.
   if (!mod && event.altKey && !event.shiftKey && event.code === "KeyB" && !presenting) {
     return "band";
+  }
+  // Ours: the room's chat. With Shift it is the oracle's Copy as PNG, and with Ctrl/Cmd copy
+  // styles, both below or elsewhere: neither is this one's.
+  if (!mod && event.altKey && !event.shiftKey && event.code === "KeyC" && !presenting) {
+    return "chat";
   }
   // `actionCopyAsPng`'s own `keyTest` (`actionClipboard.tsx@1118751f:250`): C with Alt and
   // Shift. **`!mod` is ours and not the oracle's** — its test has no Ctrl/Cmd condition,

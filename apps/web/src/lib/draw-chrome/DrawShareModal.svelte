@@ -9,6 +9,7 @@
   import type { ChosenProfile } from "../realtime/collabProfile.ts";
   import { takeFocus } from "./focusHandback.ts";
   import OwnProfileRow from "./OwnProfileRow.svelte";
+  import { CHAT_WORDS } from "../chat/words.ts";
 
   let {
     slug,
@@ -17,6 +18,8 @@
     profile = null,
     named = true,
     onProfile,
+    writable = [],
+    onWrite,
     onClose,
   }: {
     slug: string;
@@ -28,6 +31,10 @@
     named?: boolean;
     /** They changed their name, colour or cursor. Without it, their row cannot be edited. */
     onProfile?: (chosen: ChosenProfile) => void;
+    /** Which of the peers can be written to privately, by id. */
+    writable?: readonly string[];
+    /** Leaves for the private conversation with one of them. */
+    onWrite?: ((id: string) => void) | undefined;
     onClose: () => void;
   } = $props();
 
@@ -291,6 +298,14 @@
               {peer.name.slice(0, 2).toUpperCase()}
             </div>
             <span class="name">{peer.name}</span>
+            {#if onWrite && writable.includes(peer.clientId)}
+              <button
+                type="button"
+                class="text-btn write"
+                aria-label={CHAT_WORDS.messagePrivately(peer.name)}
+                onclick={() => onWrite(peer.clientId)}>{CHAT_WORDS.message}</button
+              >
+            {/if}
           </div>
         {/each}
       </div>
@@ -512,6 +527,10 @@
     font-size: 13px;
     padding: 4px 6px;
     border-radius: 8px;
+  }
+
+  .write {
+    margin-left: auto;
   }
 
   .avatar {

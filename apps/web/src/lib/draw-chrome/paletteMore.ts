@@ -230,6 +230,7 @@ function placeCommands({ places, goTo }: PaletteMore): Command[] {
     label: WORDS.goTo(place.name),
     category: WORDS.groups.goTo,
     keywords: PLACE_ALSO[place.id] ?? [],
+    ...(place.id === "chat" && { shortcut: shortcutFor("view.chat") }),
     run: () => goTo(place),
   }));
 }

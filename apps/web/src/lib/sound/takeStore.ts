@@ -15,7 +15,7 @@ import { SlugDbError, slugDb, type SlugDb } from "../idb/slugDb.ts";
  *   voice is gone altogether, she is offered it back ({@link takesToPutBack}).
  * - **An undo too many**, which the same offer answers.
  *
- * A database of its own, `hydrawn-voices`, beside the recordings' and the chat's
+ * A database of its own, `hydrawn-voices`, beside the recordings'
  * (`idb/slugDb.ts` says why): megabytes that are never synced through the store, and
  * whose loss must not be able to cost a drawing. One take a scene: a new one replaces the
  * one before, and a voice she takes away takes its take with it.

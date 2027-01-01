@@ -322,9 +322,11 @@ test("Go to … leads to every row the panel has", async ({ page }) => {
   const board = await openBoard(page, "film-keys", { scene: FILM });
   await clickElement(board, 1);
   await page.keyboard.press("Control+/");
-  const places = (await page.getByRole("option", { name: /^Go to / }).allInnerTexts()).map((text) =>
-    text.trim(),
-  );
+  // By its name: a row may show its key beside it, as the chat's does.
+  const places = await page
+    .getByRole("option", { name: /^Go to / })
+    .locator(".palette-item__label")
+    .allTextContents();
   await page.keyboard.press("Escape");
   expect(places.length).toBeGreaterThan(18);
   for (const place of places) {
