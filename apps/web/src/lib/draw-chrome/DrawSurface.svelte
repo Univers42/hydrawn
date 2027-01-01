@@ -2840,6 +2840,9 @@
       const press = cardPress;
       cardPress = null;
       if (event?.type !== "pointercancel" && isCardClick(press, point)) {
+        // The press is over, though the canvas host hears of it only after this: the style
+        // panel opens for the scene now, so how near to come is asked with it in the way.
+        dragging = false;
         void writeOn(press.id, partAt(press.id, point.y));
       }
       return;

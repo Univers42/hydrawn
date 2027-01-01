@@ -117,6 +117,29 @@ test.describe("on a desktop", () => {
     await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(before.scale, 4);
   });
 
+  test("the panel that opens for the scene is counted from the first: the card is beside it", async ({
+    page,
+  }) => {
+    // Near enough to write on, it is as wide as nearly all of the window.
+    await turned(page, 600, 120, 460);
+    await page.evaluate(() => window.__drawEngine!.clearSelection());
+    const panel = page.getByRole("complementary", { name: "Style inspector" });
+    await expect(panel).toHaveCount(0);
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    await expect(panel).toBeVisible();
+    const close = await waitForCameraLanded(page);
+    const { clear } = await page.evaluate(() =>
+      window.__drawEngine!.sceneBoxes().find(({ id }) => id === "one")!,
+    );
+    expect(clear, "none of its words under the panel").toBe(true);
+    // And there is nothing left to put right at the next key.
+    await page.keyboard.press("Tab");
+    await expect(about(page, "Intro")).toBeFocused();
+    await page.waitForTimeout(700);
+    expect(await camera(page)).toEqual(close);
+  });
+
   test("a click on the board is done too; a drag there keeps the view", async ({ page }) => {
     await turned(page, 80, 120, 460);
     const before = await camera(page);

@@ -182,6 +182,8 @@ declare global {
         visible: boolean;
         radius: number;
         sheet: { x: number; y: number; width: number; height: number };
+        /** None of its sheet is off the window or under the chrome. */
+        clear: boolean;
       }[];
     };
     /** The Mermaid dialog's converter, set beside `__drawEngine`. */

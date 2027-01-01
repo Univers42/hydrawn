@@ -118,6 +118,8 @@ the cursor in its words (`engine.zoomToWriteOn`).
   **320×240** px (`sceneBacks.ts` › `WRITING`), the same on a desktop, a tablet and a phone. The
   place to write is then at least 280 by 90 px: five lines. In a window with less room than
   that, as much as there is.
+- **Beside the style panel.** Writing selects the scene, which opens the panel; it is open before
+  how near to come is asked, so the card lands clear of it, and the next key moves nothing.
 - **A scene larger than the window**, or long and thin, goes past it. Its words are in the part
   that is seen.
 - **Zoomed out, or moved half away, while she writes**, the view is hers and the field keeps the
@@ -166,6 +168,10 @@ same machine). An edit in a scene of thousands of shapes also paints that scene'
   visit to a scene.
 - The small picture has none of the scene's frame, and of an image the browser had not decoded yet
   its faint box, until something in the scene changes.
+- In Playwright's WebKit (26.6) the small picture keeps the stand-in letters when a typeface
+  arrives, until something in the scene changes, as a text on the board keeps their width: that
+  browser never sends `loadingdone`, which is all `fonts.ts` › `watchFonts` listens to. Safari
+  itself was not tried. `e2e/sceneBackEdges.spec.ts` fails there for it.
 - What it shows is on the back only, for everyone on the board: the Script section, an export and the AI's tools have
   none of it.
 - What it shows is a frame's `text`, so a program that reads the file and shows the text of any
