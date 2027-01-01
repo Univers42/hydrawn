@@ -89,6 +89,35 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./flow-found.osidraw.json")),
   },
   {
+    id: "flow-lanes",
+    name: "Flowchart in lanes",
+    description:
+      "Who does what so that a class can go to the museum: teacher, parents, school office and the museum.",
+    group: "Flowcharts and maps",
+    useCase: "flowchart",
+    board:
+      "Four lanes side by side, read from top to bottom, with somebody drawn at the head of each. Ten steps go down and across them, one a question with a way back for a reminder. A scale on the left says when: six weeks before, two weeks before, the day.",
+    shows: ["lanes from boxes and lines", "elbow arrows", "dashed lines", "stick figures"],
+    words: [
+      "swimlane",
+      "lanes",
+      "process",
+      "roles",
+      "diagrammes",
+      "couloirs",
+      "logigrammes",
+      "schémas",
+      "processus",
+      "procédures",
+      "rôles",
+      "organisation",
+      "sortie scolaire",
+      "école",
+      "musée",
+    ],
+    load: scene(() => import("./flow-lanes.osidraw.json")),
+  },
+  {
     id: "arch-services",
     name: "Software architecture",
     description:

@@ -85,7 +85,7 @@ test("looking through them makes nothing and fetches no scene; a large picture c
   await expect.poll(scrolls).toBe(false);
 
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Mind map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Flowchart in lanes" })).toBeVisible();
   await page.getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page.getByRole("heading", { name: NAME })).toBeVisible();
   await page.getByRole("button", { name: "All templates" }).click();
@@ -546,7 +546,7 @@ test("by keyboard alone, and no key of it reaches the board", async ({ page }) =
   };
   await tabTo(page.getByRole("searchbox"));
   await page.keyboard.type("process");
-  await expect(dialog(page).locator("[data-template]")).toHaveCount(1);
+  await expect(dialog(page).locator("[data-template]")).toHaveCount(2);
   expect(await activeTool(page)).toBe("select");
 
   await tabTo(card(page));
@@ -587,9 +587,9 @@ test("the arrow keys go to the next one, and Escape to the card of the one she i
   await openTemplates(page);
   await card(page).click();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("heading", { name: "Mind map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Flowchart in lanes" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(card(page, "Mind map")).toBeFocused();
+  await expect(card(page, "Flowchart in lanes")).toBeFocused();
 });
 
 test("the arrow keys go from card to card as they lie, and Tab goes on from there", async ({

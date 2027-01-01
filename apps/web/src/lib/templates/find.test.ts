@@ -61,13 +61,13 @@ describe("find", () => {
 
 /** What a French speaker types, and the boards that are it, or are for it. */
 const IN_FRENCH: Record<string, string[]> = {
-  diagramme: ["flow-found", "arch-services", "uml-class", "gantt-fair"],
+  diagramme: ["flow-found", "arch-services", "uml-class", "gantt-fair", "flow-lanes"],
   "diagramme de classes": ["uml-class"],
   "diagramme de Gantt": ["gantt-fair"],
-  schémas: ["flow-found", "arch-services", "uml-class", "lesson-water"],
+  schémas: ["flow-found", "arch-services", "uml-class", "lesson-water", "flow-lanes"],
   organigramme: ["flow-found"],
-  logigramme: ["flow-found"],
-  procédure: ["flow-found"],
+  logigramme: ["flow-found", "flow-lanes"],
+  procédure: ["flow-found", "flow-lanes"],
   "architecture logicielle": ["arch-services"],
   informatique: ["arch-services", "uml-class"],
   planning: ["gantt-fair"],
@@ -77,8 +77,8 @@ const IN_FRENCH: Record<string, string[]> = {
   maquette: ["wireframe-tablet"],
   écran: ["wireframe-tablet"],
   application: ["wireframe-tablet"],
-  ÉCOLE: ["lesson-water"],
-  ecole: ["lesson-water"],
+  ÉCOLE: ["lesson-water", "flow-lanes"],
+  ecole: ["lesson-water", "flow-lanes"],
   cours: ["lesson-water"],
   leçon: ["lesson-water"],
   "cycle de l'eau": ["lesson-water"],
@@ -88,6 +88,7 @@ const IN_FRENCH: Record<string, string[]> = {
   exposé: ["pitch"],
   diapo: ["pitch"],
   "carte mentale": ["mindmap"],
+  couloirs: ["flow-lanes"],
 };
 
 describe("the templates, asked for in French", () => {
