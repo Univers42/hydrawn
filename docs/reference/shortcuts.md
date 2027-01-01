@@ -450,7 +450,8 @@ Three things of its own (`DrawTemplatesModal.svelte`, `TemplateGallery.svelte`),
 
 - **It takes the focus on its card, not on its search box**, which on a phone would bring up
   the keyboard over the templates. Tab goes round the window and not behind it
-  (`focusHandback.ts` › `tabStaysIn`).
+  (`focusHandback.ts` › `tabStaysIn`), and a press beside the window leaves the focus in it: with
+  the focus on nothing, `Alt+C` opened the chat behind it (`e2e/templatesChat.spec.ts`).
 - **Escape has two steps.** From a large template it goes back to the cards, with the focus on
   that template's card and the search as it was; from the cards it shuts the window. The one
   Escape handler in `DrawModals.svelte` asks the window first (`back`).

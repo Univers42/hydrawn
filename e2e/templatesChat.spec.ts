@@ -40,6 +40,7 @@ const places: Record<string, (page: Page) => Promise<void>> = {
   "on the cards": () => Promise.resolve(),
   "in the search": (page) => page.getByRole("searchbox", { name: "Search templates" }).click(),
   "on a large one": (page) => card(page).click(),
+  "after a press beside the window": (page) => page.mouse.click(8, 400),
 };
 for (const [where, go] of Object.entries(places)) {
   test(`Alt+C ${where} opens no chat behind the templates`, async ({ page }) => {

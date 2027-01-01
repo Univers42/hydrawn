@@ -44,6 +44,12 @@
     return true;
   }
 
+  /** A press beside the card keeps the keys in it: with the focus on nothing, the next chord
+   *  is the board's, and opens the chat behind this window. */
+  function pressedBeside(event: MouseEvent): void {
+    if (event.target === event.currentTarget) event.preventDefault();
+  }
+
   async function openNew(template: Template, stands: () => boolean): Promise<string | void> {
     const { openBoard } = host;
     if (!openBoard) return;
@@ -65,7 +71,14 @@
   }
 </script>
 
-<div class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="templates-title">
+<!-- svelte-ignore a11y_interactive_supports_focus -->
+<div
+  class="modal-backdrop"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="templates-title"
+  onmousedown={pressedBeside}
+>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="modal-card"
