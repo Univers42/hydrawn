@@ -227,13 +227,16 @@ export async function renameFrame(board: Board, frame: SceneElement, name: strin
   await expect(input).toHaveCount(0);
 }
 
+/** How big a figure is dragged out where the spec does not say. */
+const FIGURE_SIZE = { w: 120, h: 90 };
+
 /** Picks the Shapes tool, chooses `kind` in the panel, drags it out, and labels it — the
  *  drag `figure.spec.ts`'s `placeFigure` uses: a click alone is discarded as too small. */
 export async function placeFigureAt(
   board: Board,
   kind: string,
   at: Pt,
-  size: { w: number; h: number } = { w: 120, h: 90 },
+  size: { w: number; h: number } = FIGURE_SIZE,
   label?: string,
 ): Promise<FigureElement> {
   const { page, box } = board;
@@ -634,79 +637,16 @@ export async function exportPngAndSvg(board: Board): Promise<void> {
 }
 
 /**
- * Rasterises the whole scene exactly as the Export dialog's PNG button does
- * (`engine.exportPng()`), and downscales it to a ~360px-wide preview on an in-page canvas,
- * over a white fill so it reads the same in both themes regardless of what the story's own
- * board happened to be set to. Returns a `data:` URL; `null` if the browser produced no blob.
- *
- * The camera is not consulted — the export is framed by the scene's own bounds — so the
- * zoom-to-fit below is for the *page*, not for this. It is still the first thing a reader
- * of a story sees, and it is what the other shots are taken at.
- */
-async function captureThumbnail(board: Board): Promise<string | null> {
-  const { page } = board;
-  await focusBoard(board);
-  await page.keyboard.press("Escape"); // clear whatever focusBoard's click may have selected
-  await page.keyboard.press("Shift+Digit1"); // zoom to fit — see shortcuts.spec.ts
-  await page.waitForTimeout(150); // the engine schedules its repaint on the next rAF
-  return page.evaluate(async () => {
-    const blob = await window.__drawEngine!.exportPng();
-    if (!blob) return null;
-    const bitmap = await createImageBitmap(blob);
-    const width = 360;
-    const height = Math.round((bitmap.height / bitmap.width) * width);
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    return new Promise<string | null>((resolve) => {
-      canvas.toBlob((out) => {
-        if (!out) {
-          resolve(null);
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(out);
-      }, "image/png");
-    });
-  });
-}
-
-/**
- * The regeneration step for `apps/web/src/lib/templates/*.osidraw.json` and each
- * template's `apps/web/static/templates/<name>.png`: with `GENERATE_TEMPLATES` set, each
- * story writes its own final scene out as that template's `.osidraw.json`, through the
- * exact same path `saveToDisk`/reload use (`engine.exportJson()` — already
- * `{type:"osidraw",version,elements}`, tombstones already dropped), and a small preview
- * PNG of the same board, through the same path the Export dialog's PNG button uses — so
- * neither is ever anything but "what this story built".
- *
- * A no-op otherwise — this runs inside every story's normal pass, not a separate script,
- * so there is nothing extra to keep working. Regenerate with:
- *
- * ```sh
- * docker run --rm --ipc=host -e CI= -e GENERATE_TEMPLATES=1 --user 1000:1000 -e HOME=/tmp \
- *   -v "$PWD":/app -w /app mcr.microsoft.com/playwright:v1.63.0-noble \
- *   node node_modules/@playwright/test/cli.js test e2e/stories --trace=off --reporter=line
- * ```
+ * An old template's scene, written from the story it comes from: with `GENERATE_TEMPLATES`
+ * set, what the board of this story is now is kept as `<name>.osidraw.json`, through the path
+ * `saveToDisk` uses. A no-op otherwise. Its pictures are drawn from that file by
+ * `boards.spec.ts`, as every template's are (`docs/reference/templates.md`).
  */
 export async function maybeWriteTemplate(board: Board, name: string): Promise<void> {
   if (!process.env.GENERATE_TEMPLATES) return;
   const json = await board.page.evaluate(() => window.__drawEngine!.exportJson());
-  const { writeFile, mkdir } = await import("node:fs/promises");
+  const { writeFile } = await import("node:fs/promises");
   const { fileURLToPath } = await import("node:url");
-  const jsonDir = fileURLToPath(new URL("../../apps/web/src/lib/templates/", import.meta.url));
-  await writeFile(`${jsonDir}${name}.osidraw.json`, `${json}\n`, "utf8");
-
-  const dataUrl = await captureThumbnail(board);
-  if (!dataUrl) throw new Error(`no PNG preview produced for template "${name}"`);
-  const pngDir = fileURLToPath(new URL("../../apps/web/static/templates/", import.meta.url));
-  await mkdir(pngDir, { recursive: true });
-  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  await writeFile(`${pngDir}${name}.png`, Buffer.from(base64, "base64"));
+  const dir = fileURLToPath(new URL("../../apps/web/src/lib/templates/", import.meta.url));
+  await writeFile(`${dir}${name}.osidraw.json`, `${json}\n`, "utf8");
 }

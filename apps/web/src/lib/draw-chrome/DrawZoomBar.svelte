@@ -48,7 +48,12 @@
   }
 </script>
 
-<div class="draw-panel bar" role="group" aria-label="Zoom and history controls">
+<div
+  class="draw-panel bar"
+  role="group"
+  aria-label="Zoom and history controls"
+  data-viewport-ui="corner"
+>
   <!--
     The zoom buttons — the oracle's zoom actions, and fit, a camera move like them that its
     footer lacks — apart from undo and redo: a press on them leaves a text being typed open

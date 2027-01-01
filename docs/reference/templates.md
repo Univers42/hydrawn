@@ -1,78 +1,180 @@
 # Templates
 
-Five ready-made boards, opened from "Templates…" (the main menu, or the command
-palette's File category). Each is one `.osidraw` scene — the same file format Save to
-disk writes and Open reads — under `apps/web/src/lib/templates/*.osidraw.json`, paired
-with a name and a one-line description in `apps/web/src/lib/templates/index.ts`.
+Boards worth opening, looked through in a gallery: **Templates…** in the main menu, or Find a
+command. This page says how one is made, what is guaranteed about it, how to add one, and
+what the window does.
 
-## Where a template comes from
+## Where things are
 
-Each file is not hand-written: it is `engine.exportJson()`'s own output, captured at the
-end of the matching story in `e2e/stories/*.spec.ts` — checkout, system architecture,
-sprint retro, pitch deck, mind map. Those stories build their board through the real
-toolbar, shortcuts, the command palette and the figure picker, and assert every element
-count, binding, frame membership and label along the way, so a template is never
-anything but "what a story already builds and is held to" — never a scene written
-directly into a fixture, which would drift from what the app can actually produce the
-moment either side changed.
+| File                                                     | Holds                                                                         |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `apps/web/src/lib/templates/index.ts`                    | each template's name, category, description, search words, and how to load it |
+| `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                          |
+| `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`            |
+| `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                         |
+| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                              |
+| `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                        |
+| `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet                |
+| `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                                 |
+| `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                         |
+| `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                             |
+| `e2e/stories/boards/kit.ts`                              | what a script draws with                                                      |
+| `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                        |
 
-**Regenerating.** `maybeWriteTemplate` (`e2e/stories/helpers.ts`) writes both files when
-`GENERATE_TEMPLATES` is set, from inside the story's own pass — nothing extra to keep
-working, since it rides the same run `make verify` already does. Beside the `.osidraw.json`
-it zooms to fit the board (Shift+1), rasterises the current view exactly as the Export
-dialog's PNG button does (`engine.exportPng()`), downscales that to a ~360px-wide preview
-over a white fill on an in-page canvas, and writes it to
-`apps/web/static/templates/<id>.png`:
+## How one is made
 
-```sh
-docker run --rm --ipc=host -e CI= -e GENERATE_TEMPLATES=1 --user 1000:1000 -e HOME=/tmp \
-  -v "$PWD":/app -w /app mcr.microsoft.com/playwright:v1.63.0-noble \
-  node node_modules/@playwright/test/cli.js test e2e/stories --trace=off --reporter=line
-```
+A template is **the engine's own export**, never a file written by hand. A script says what is
+on the board and where, as a hand would. The engine lays it out on an empty board
+(`insertPlaced`): it measures and wraps the words, routes the elbow arrows, ties the arrows
+to their shapes. `boards.spec.ts` keeps what it exports. The script is test-side code and is
+never shipped.
 
-Run it after changing a story so its template — and its preview — stay what the story
-actually builds. `.prettierignore` excludes the five `.osidraw.json` files on purpose: they
-are `serde_json::to_string_pretty`'s own formatting, one array element per line, which is
-not what Prettier would collapse them to — reformatting them would make them no longer
-byte-identical to what the app itself exports. The PNGs are binary and untouched by either
-tool.
+Four things are put right between the export and the file, in `boardRules.ts` › `asKept`
+and `boards.spec.ts` › `laidOut`:
 
-`apps/web/src/lib/templates/index.test.ts` validates each against the contract's
-`osidrawFileSchema` — the same schema `PUT /v1/boards/:slug` checks a replace against —
-so a template that stopped being a valid `.osidraw` file fails `make quality` rather than
-the first person who opens it. The same test also checks every template has its preview
-PNG under `apps/web/static/templates/`.
+- **The script's own ids** go back in place of those the engine minted, so two runs give one file.
+- **The slides' order** is said again, because `insertPlaced` drops it. The frames also stand
+  in the file in that order: "Add to this drawing" drops the steps once more, and then the
+  order in the file is all there is.
+- **A note has no `created` key.** Not `null`: the export drops a `null`, and the file would
+  never equal itself (`docs/reference/sticky.md`).
+- **The stamps** (`version`, `versionNonce`, `updated`) are fixed.
+
+## What is guaranteed
+
+`boards.spec.ts` finds every script and holds each to this, all faults said at once:
+
+- the file kept is what its script gives today, apart from the place and size of texts, which
+  a browser's font rendering moves by a hair;
+- the file's schema strips nothing, and the app opens it unchanged;
+- every value is one the style panel offers, read from the panel's own lists. Text is 16, 20,
+  28 or 36, and 64, 40 or 120 for slides and film;
+- **every text is the size its script gave.** The engine makes a label that does not fit
+  smaller, a point at a time down to 12, and leaves the box as it was: a check on the box
+  alone would see nothing;
+- no box grew to hold its words, no two texts lie on one another, every arrow holds at both
+  ends unless its script says `loose`, and what is in a frame is inside it;
+- at most 250 elements and 200 kB.
+
+Each rule, and each value the panel is asked about, is shown a board that breaks it, in the
+same file. `index.test.ts` holds the index,
+the scripts, the scenes and the pictures to be one and the same set.
+
+**What it does not see**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
+Somebody has to look at the picture. Nor does anything see that **a picture is still of its
+scene**: `index.test.ts` asks only that the files are there. Draw the scene and its pictures in
+one run, as below, and commit them together.
+
+### What was given up
+
+Until this gallery, each template was what a browser story had built through the toolbar, the
+shortcuts and the palette, so it was proof that a person could make it by hand. A script does
+not prove that. It was given up because it kept the boards small: every shape cost a gesture
+in a test. What is left of the guarantee is that every value is one the panel offers and that
+the engine opens the file unchanged. The five stories stay, as tests of the interface.
+
+`mindmap`, `pitch` and `retro` still come from their stories, through `maybeWriteTemplate`
+(`e2e/stories/helpers.ts`), and have no script. They are named as exceptions in
+`index.test.ts` and `boards.spec.ts`. An old one goes in the commit that registers its
+replacement.
+
+## Adding one
+
+1. Write `e2e/stories/boards/<id>.ts`; `flow-found.ts` is the pattern, and `kit.ts` says what
+   there is to draw with.
+2. Draw it. With `GENERATE_TEMPLATES` set to its id, or to `1` for all of them, the spec writes
+   the scene and, from that file, its pictures. A board with faults is written too, so that it
+   can be looked at, and the run is red:
+
+   ```sh
+   docker run --rm --ipc=host -e CI= -e GENERATE_TEMPLATES=<id> --user "$(id -u):$(id -g)" \
+     -e HOME=/tmp -v "$PWD":/app -w /app mcr.microsoft.com/playwright:v1.63.0-noble \
+     node node_modules/@playwright/test/cli.js test e2e/stories/boards.spec.ts \
+     --trace=off --reporter=line
+   ```
+
+3. **Open the pictures.** The card must say what kind of board it is, and every word of the
+   large one must be readable. Read the description beside it: all it names is there.
+4. Add its entry to `index.ts`, with French words to find it by, and commit the script, the
+   scene and the pictures together. Add `steps` for a board looked through frame by frame.
+
+A new category also needs its name in both languages (`draw-chrome/templateWords.ts`).
+
+**The pictures** are webp on white: the card 640 px wide, the large one a pixel for a unit up
+to 2,400 px, a frame 1,280 px wide. The run prints what each weighs, and says so when one is
+over 60, 350 or 120 kB. While they are made, a point nobody sees stands above the topmost
+frame: the engine frames an export by what is drawn, does not count a frame's name, and
+would cut it in half (`roomForNames`).
 
 ## Using one
 
-Picking a template tries the host's path first: create a board (`POST /v1/boards`, then
-`PUT` the template's elements into it) and go there. A guest's `POST` is refused with 403
-— the gateway gives board creation to the host only (`docker/gateway/Caddyfile`,
-`apps/api/src/share.ts`'s `roleOf`) — and on exactly that refusal the same template is
-inserted into the board already open instead, through `engine.pasteJson`, centred on the
-current viewport (`engine.screenToWorld` of the canvas's own centre) and minting fresh
-ids, as one step of undo. `DrawTemplatesModal.svelte` holds this choice; nothing upstream
-of it needs to know which role opened the dialog.
+**Looking makes nothing.** No drawing is created and no scene is fetched until one of the two
+buttons is pressed, and a large picture is asked for when its card is opened.
 
-A **preview** is a real thumbnail of the template's own board, produced in the browser at
-the same time as the `.osidraw.json` — the server never runs WASM (`CLAUDE.md`'s boundary
-rule), so a build-time render server-side was never an option; instead each story, while
-its board is still open in a real browser tab, captures one. `DrawTemplatesModal.svelte`
-shows it as `<img src="/templates/<id>.png">` in a fixed-aspect box so the card layout
-never jumps while it loads.
+- **Open as a new drawing**: the file is read before the drawing is made, so one that cannot
+  be fetched leaves no empty drawing behind. The new drawing has the template's name, and is
+  **seen whole** the first time it opens, clear of the bars (`templates/whole.ts`): any other
+  drawing opens on its top left corner at 100%, and so does this one the next time. Going back
+  or shutting the window while it is being made leaves it among the person's drawings, and them
+  where they are.
+- **Add to this drawing**: in the middle of the view, zoomed out if it is larger, one step of
+  undo. It goes through `insertJson` and not `pasteJson`, which would put the template in
+  place of what the person had copied.
+- **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
+  gateway answers with 403) has it added to the open one, and is told so.
+- **A scene that is gone from the site**, in a tab left open across a release, is said with a
+  Reload, and the window stays (`lib/host/feature.ts`).
 
-## Where it shows up
+**The day on a note.** In a new drawing the file is loaded as it is, and its notes show no
+date. Added to a drawing, they are dated today, as anything put there is. Both are meant.
+Sprint retro is the exception until it is replaced: its old file carries `created`, so in a new
+drawing its notes show the day it was drawn, 26 September.
 
-- The main menu's **Templates…** item (`DrawMainMenu.svelte`), beside "Mermaid to
-  diagram…".
-- The command palette's **File** category (`docs/reference/palette.md`), alongside
-  "Export…".
-- `e2e/templates.spec.ts` covers both outcomes: a host taken to the new board it
-  created, and a guest — refused — getting the template inserted into the one already
-  open.
+**In somebody else's page** (`packages/board`) there is no `/templates/` to ask:
+`templatePicturesHref` is unset, so the gallery is words alone and no picture is requested.
+There is no other drawing to open either, so "Add to this drawing" is the only choice.
 
-## Known limits
+The keys of the window are in `docs/reference/shortcuts.md` › "The templates' window".
 
-- A template's ids are whatever the story that built it produced. Reused verbatim into a
-  freshly created board (nothing else there to collide with) but always re-minted on
-  insert, since `pasteJson` never keeps a pasted element's original id.
+## Limits
+
+- The boards are in English. Only the window's own words and the search words are in French too.
+- **Under the dark theme a template's ink stays black, on a dark sheet.** The pictures are on
+  white in both themes, and the boards are drawn in the light theme's ink. The app shows stored
+  colours as they are, as it does for any drawing made in light and opened in dark, so titles,
+  arrows and any word with no fill behind it can hardly be read. The engine's `oneInk` answers it
+  (`docs/reference/theme.md`); it is a choice for every drawing the app opens, and the owner's.
+  - Until then there is **a notice, not a cure**: a template opened as a new drawing or added
+    under the dark theme says so over the board, for twelve seconds, with one button that switches
+    to the light theme (`darkSheet.ts`). It goes at once when the sheet is no longer dark, however
+    that came about, but stays its time when the template is undone. While the panel is open it
+    stands beside it, never over it (`draw-chrome.css` › `.image-notice.beside`): over it, its
+    button took the presses meant for the chat's box. Nothing is said under the light theme, on a
+    canvas colour she chose (they are all light), or where the host has one ink. The drawing
+    opened again later says nothing.
+  - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
+    it brings no notice. **None of the nine has it.** `lesson-water` and `wireframe-tablet` look
+    as if they did, but the four words explained, and the title and the three remarks, are on the
+    bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
+- An arrow has one label, so the numbers at the two ends of a line in the class diagram are
+  free texts, and stay behind when a class is moved.
+- An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`.
+- **The window over an open chat does not stop it being read**, as no window does: a message that
+  arrives then is not counted, and its sender is told it was seen (`PanelChat.svelte` asks whether
+  the box is on screen, not whether something lies on it). With the chat shut it is counted.
+- Nobody can save a template of their own. What a person draws and wants to use again goes in the
+  library (`docs/reference/library.md`).
+
+## Tests
+
+- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`:
+  the set, the search, the two choices, the first look at a new drawing, when black ink is said.
+- `e2e/stories/boards.spec.ts`: the boards, and the rules.
+- `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
+  the keyboard, five sizes of screen in both themes, the notice under the dark one.
+- `e2e/templatesChat.spec.ts`: the window and the room's chat together: whose `Alt+C` is, a message
+  that arrives while she looks, the notice beside the chat, a new drawing that leaves the room
+  behind, a template added in front of somebody else.
+- `e2e/boardSwitch.spec.ts`: a drawing left for a template's is still saved into itself.
+- `e2e/public/templates.spec.ts` and `packages/board/e2e/templates.spec.ts`: the public build,
+  and somebody else's page.

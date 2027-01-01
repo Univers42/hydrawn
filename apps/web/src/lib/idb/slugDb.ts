@@ -12,6 +12,8 @@
  * Nothing here is sent anywhere.
  */
 
+import { idbFailure } from "./idbFailure.ts";
+
 /**
  * Why a read or a write did not happen, in the three ways a person can act on:
  * - `full`: the browser has no room left;
@@ -80,7 +82,7 @@ export function slugDb<Row extends SlugRow>(
         request.result.onversionchange = () => request.result.close();
         resolve(request.result);
       };
-      request.onerror = () => reject(request.error);
+      request.onerror = () => reject(idbFailure(request.error, `${name} did not open`));
     });
   }
 
@@ -107,8 +109,10 @@ export function slugDb<Row extends SlugRow>(
         let read: (() => T) | null = null;
         let thrown: unknown = null;
         tx.oncomplete = () => resolve(read!());
-        tx.onabort = () => reject(thrown ?? tx.error);
-        tx.onerror = () => reject(tx.error);
+        // Not `onerror`: a refused request fires that first, when `tx.error` is still null,
+        // and the abort that follows always brings the reason.
+        tx.onabort = () =>
+          reject(idbFailure(thrown ?? tx.error, `a transaction of ${name} was aborted`));
         try {
           read = body(tx.objectStore(store));
         } catch (error) {

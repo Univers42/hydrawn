@@ -63,11 +63,18 @@ describe("measureViewportOffsets", () => {
     const root = {
       querySelectorAll: (selector: string) => {
         expect(selector).toBe("[data-viewport-ui]");
-        return [node("top", box(300, 62, 400, 48)), node("side", box(12, 120, 220, 300))];
+        return [
+          node("top", box(300, 62, 400, 48)),
+          node("side", box(12, 120, 220, 300)),
+          node("corner", box(12, 600, 280, 40)),
+        ];
       },
     } as unknown as ParentNode;
     const host = { getBoundingClientRect: () => canvas } as unknown as Element;
-    expect(measureViewportOffsets(root, host)).toEqual({ top: 60, right: 0, bottom: 0, left: 232 });
+    const oracles = { top: 60, right: 0, bottom: 0, left: 232 };
+    expect(measureViewportOffsets(root, host)).toEqual(oracles);
+    // The bar in a corner, for who asks: what stands over it is all in sight.
+    expect(measureViewportOffsets(root, host, true)).toEqual({ ...oracles, bottom: 50 });
   });
 });
 

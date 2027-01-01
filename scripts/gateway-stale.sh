@@ -32,4 +32,4 @@ checked_out="$(sha256sum docker/gateway/Caddyfile | cut -c1-64)"
 running="$(docker exec "${container}" sha256sum /etc/caddy/Caddyfile | cut -c1-64)"
 
 echo "gateway:    Caddyfile ${running:0:12} running · ${checked_out:0:12} checked out"
-[ "${running}" = "${checked_out}" ]
+[[ "${running}" == "${checked_out}" ]]

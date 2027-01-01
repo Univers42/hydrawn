@@ -44,7 +44,7 @@ export PATH="${SHIM_DIR}:${PATH}"
 
 # Compose mounts a root-owned store at /pnpm/store. Fall back when it is not writable.
 STORE_DIR="${npm_config_store_dir:-${PNPM_HOME:-/pnpm}/store}"
-if [ ! -d "$STORE_DIR" ] || [ ! -w "$STORE_DIR" ]; then
+if [[ ! -d "$STORE_DIR" ]] || [[ ! -w "$STORE_DIR" ]]; then
 	export PNPM_HOME="${PNPM_HOME_FALLBACK:-/tmp/pnpm-home}"
 	export npm_config_store_dir="${PNPM_STORE_FALLBACK:-/tmp/pnpm-store}"
 	mkdir -p "$PNPM_HOME" "$npm_config_store_dir"
@@ -55,11 +55,11 @@ STAMP="${STAMP_DIR}/deps.sha256"
 
 current="$(cat package.json pnpm-lock.yaml pnpm-workspace.yaml 2>/dev/null | sha256sum | awk '{print $1}')"
 cached=""
-[ -f "$STAMP" ] && cached="$(cat "$STAMP")"
+[[ -f "$STAMP" ]] && cached="$(cat "$STAMP")"
 
-if [ ! -d /app/node_modules/.pnpm ] || [ "$cached" != "$current" ]; then
+if [[ ! -d /app/node_modules/.pnpm ]] || [[ "$cached" != "$current" ]]; then
 	echo "[tooling] installing dependencies…"
-	if [ -f /app/pnpm-lock.yaml ]; then
+	if [[ -f /app/pnpm-lock.yaml ]]; then
 		pnpm install --frozen-lockfile
 	else
 		pnpm install --no-frozen-lockfile

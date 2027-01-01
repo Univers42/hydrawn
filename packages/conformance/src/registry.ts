@@ -861,7 +861,7 @@ export const RULES: readonly Rule[] = [
   },
   {
     section: "📚 Library",
-    text: /Open Library|Save frequently reused elements|Reuse diagrams\/components\/templates/,
+    text: /Open Library|Save frequently reused elements/,
     status: "covered",
     tests: [
       `${ENGINE}/ci_library.rs`,
@@ -869,6 +869,22 @@ export const RULES: readonly Rule[] = [
       `${WEB}/library/session.test.ts`,
       "e2e/library.spec.ts",
       "e2e/public/library.spec.ts",
+    ],
+  },
+  {
+    section: "📚 Library",
+    // Two ways to use a drawing again: what she kept herself, in the library, and the boards
+    // that come with the app, in the templates' gallery.
+    text: /Reuse diagrams\/components\/templates/,
+    status: "covered",
+    tests: [
+      `${ENGINE}/ci_library.rs`,
+      `${WEB}/library/session.test.ts`,
+      "e2e/library.spec.ts",
+      "e2e/public/library.spec.ts",
+      `${WEB}/templates/open.test.ts`,
+      "e2e/templates.spec.ts",
+      "e2e/public/templates.spec.ts",
     ],
   },
   {
@@ -3417,7 +3433,7 @@ export const RULES: readonly Rule[] = [
     section: "48. Accessibility",
     text: /High contrast|Reduced motion|Screen-reader|focus trap|Focus management/,
     status: "gap",
-    why: "Toolbar and menu roles and labels are in place and asserted by the browser specs, and every overlay that takes the focus on open hands it back on close — `takeFocus` in `focusHandback.ts`, which is the oracle's own pair (`Dialog.tsx@1118751f:52`, `:99-104`), asserted for the export, shortcuts and canvas-menu overlays in `e2e/shortcuts.spec.ts` and for the share and templates dialogs in their own specs. Two of the fourteen overlays take no focus on open, named rather than rounded up: the More tools menu keeps the focus on the board on purpose, so its chords still reach the board (`DrawToolbar.svelte:42-44`, `:112-127`), and the embed dialog focuses nothing, which is the open Phase 1.5. The main menu's hand-back lands on its trigger button, not on the board, which is correct for a menu and leaves the board without the focus until it is clicked — a design decision, not a bug, and `docs/reference/shortcuts.md` › Known limits carries the inventory. But there is still no focus trap: Tab walks out of an overlay, where the oracle cycles inside it (`Dialog.tsx@1118751f:69-95`, `Popover.tsx@1118751f:52-80`). High contrast and screen-reader labels are unaudited.",
+    why: "Toolbar and menu roles and labels are in place and asserted by the browser specs, and every overlay that takes the focus on open hands it back on close — `takeFocus` in `focusHandback.ts`, which is the oracle's own pair (`Dialog.tsx@1118751f:52`, `:99-104`), asserted for the export, shortcuts and canvas-menu overlays in `e2e/shortcuts.spec.ts` and for the share and templates dialogs in their own specs. Two of the fourteen overlays take no focus on open, named rather than rounded up: the More tools menu keeps the focus on the board on purpose, so its chords still reach the board (`DrawToolbar.svelte:42-44`, `:112-127`), and the embed dialog focuses nothing, which is the open Phase 1.5. The main menu's hand-back lands on its trigger button, not on the board, which is correct for a menu and leaves the board without the focus until it is clicked — a design decision, not a bug, and `docs/reference/shortcuts.md` › Known limits carries the inventory. But most overlays have no focus trap (`CollabInvite`, `DrawTemplatesModal` and `DrawRemoteCard` keep Tab inside): it walks out of the others, where the oracle cycles inside it (`Dialog.tsx@1118751f:69-95`, `Popover.tsx@1118751f:52-80`). High contrast and screen-reader labels are unaudited.",
   },
   // DrawMainMenu.svelte's onKeyDown answers ArrowDown/ArrowUp by stepping the highlighted
   // One of the two does. The main menu answers ArrowDown/ArrowUp and e2e/keysMenus.spec.ts

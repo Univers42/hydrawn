@@ -83,7 +83,7 @@ jobs:
           # Must match `wasm-bindgen = "=<version>"` in the crate. wasm-build.sh
           # asserts it, so a drift here fails loudly rather than at runtime.
           version=0.2.128
-          curl -sSL "https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" \
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" \
             | sudo tar -xz -C /usr/local/bin --strip-components=1
           sudo chmod +x /usr/local/bin/wasm-bindgen
 
@@ -290,6 +290,51 @@ jobs:
             test-results
             packages/board/test-results
           retention-days: 7
+
+  public-site:
+    name: The public site builds, and gets over missing files
+    runs-on: ubuntu-latest
+    # What the deploy does before it deploys (`deploy.yml`), here on the pull request. On
+    # 2027-01-01 a release was green here and red there: nothing here made the public build
+    # or ran the check on it, so `main` had a failed deploy and the site kept the release
+    # before. Keep the build's commands and the check the same as the deploy's.
+    timeout-minutes: 20
+    needs: wasm
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true
+
+      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.0.3
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: engine-pkg
+          path: engine/pkg
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build public site
+        env:
+          VITE_HYDRAWN_MODE: browser
+          VITE_HYDRAWN_RELAY_URL: wss://hydrawn-relay.hydrawn.workers.dev/ws
+        run: |
+          export VITE_BUILD_APP_SHA=$(git rev-parse --short HEAD)
+          export VITE_BUILD_ENGINE_SHA=$(git -C engine rev-parse --short HEAD)
+          pnpm --filter @hydrawn/mcp build
+          pnpm --filter @drawnosaurus/web build
+          sh scripts/check-public-build.sh apps/web/build
+
+      - name: Install the browsers the live site is opened in
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      - name: A page that misses some of its files gets over it, in three browsers
+        run: node scripts/check-missed-files.mjs
 
   docker:
     name: Build images
