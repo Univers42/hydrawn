@@ -599,7 +599,7 @@ test("the arrow keys go from card to card as they lie, and Tab goes on from ther
   await openTemplates(page);
   const cards = dialog(page).locator("[data-template]");
   const last = (await cards.count()) - 1;
-  const top = (at: number) => cards.nth(at).evaluate((node) => node.offsetTop);
+  const top = (at: number) => cards.nth(at).evaluate((node) => (node as HTMLElement).offsetTop);
   let across = 1;
   while ((await top(across)) === (await top(0))) across += 1;
   expect(across, "more than one to a line, and more than one line").toBeGreaterThan(1);
