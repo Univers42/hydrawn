@@ -13,7 +13,8 @@ what the window does.
 | `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                       |
 | `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`         |
 | `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                      |
-| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                           |
+| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one, its typefaces first      |
+| `apps/web/src/lib/draw-chrome/addInSight.ts`             | how it goes into this one, in sight; a diagram's way in too                |
 | `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                     |
 | `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet             |
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                              |
@@ -183,19 +184,21 @@ buttons is pressed, and a large picture is asked for when its card is opened.
 - **Open as a new drawing**: the file is read before the drawing is made, so one that cannot
   be fetched leaves no empty drawing behind. The new drawing has the template's name, and is
   **seen whole** the first time it opens, clear of the bars (`templates/whole.ts`): any other
-  drawing opens on its top left corner at 100%, and so does this one the next time. Going back
+  drawing opens on its top left corner at 100%. The next time it opens where it was left, as
+  every drawing does (`camera.md` › "The view is kept, in this browser"). Going back
   or shutting the window while it is being made leaves it among the person's drawings, and them
   where they are.
 - **Add to this drawing**: in the middle of the view, over whatever is there, as the oracle adds
   a library item (`App.tsx@1118751f:2794-2800`, `:4832-4843`); zoomed out if it is larger, one
   step of undo. What is added is selected and the style panel opens for it, so the room is
-  measured once the panel is there, and clear of the zoom bar (`open.ts` › `addTo`). It goes through `insertJson` and not `pasteJson`, which would put the template in
-  place of what the person had copied.
-  - **Its typefaces are there first**, or three seconds have gone by. Its words are laid out as it
-    goes in and its arrows run to them, and a face that comes later lays out the words again and not
-    the arrows: twigs began inside a name, and a drag of the whole bent each of them further at
-    every move, through the words. An empty board's own words bring the hand's face, so only a
-    drawing that held something showed it.
+  measured once the panel is there, and clear of the zoom bar: `draw-chrome/addInSight.ts`, which
+  a Mermaid diagram and a drawing by the AI go through too. It goes through `insertJson` and not
+  `pasteJson`, which would put the template in place of what the person had copied.
+  - **Its typefaces are there first**, or three seconds have gone by (`open.ts` › `addTo`). Its
+    words are laid out as it goes in and its arrows run to them, and a face that comes later lays
+    out the words again and not the arrows: twigs began inside a name, and a drag of the whole
+    bent each of them further at every move, through the words. An empty board's own words bring
+    the hand's face, so only a drawing that held something showed it.
   - **It is moved, or written over, as it landed**, with no click beside it first: a press in the
     box round a selection is on the selection ([`selection.md`](selection.md)), so a drag from a
     word or from a gap carries all of it, and a double press on a word in no group opens the word,

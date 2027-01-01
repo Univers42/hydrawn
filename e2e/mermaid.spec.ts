@@ -10,6 +10,7 @@ import {
   type Board,
   type SceneElement,
 } from "./board.ts";
+import { underTheBars } from "./bars.ts";
 
 /**
  * Mermaid in, the oracle's two ways (`TTDDialog/MermaidToExcalidraw.tsx`, and a pasted
@@ -95,6 +96,38 @@ test("the palette opens the dialog, it previews as typed, and Ctrl+Enter inserts
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
 });
+
+/** Ten steps one after the other: larger than the view, as wide as it or as tall. */
+const chain = (way: string): string =>
+  [`flowchart ${way}`, ..."ABCDEFGHI"]
+    .map((at, i) => (i === 0 ? at : `  ${at}[Step ${i}] --> ${"ABCDEFGHIJ"[i]}[Step ${i + 1}]`))
+    .join("\n");
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 800],
+  [1024, 768],
+] as const) {
+  test(`inserted in a window of ${width} by ${height}, no bar lies over any of it, nor the panel that opens for it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const board = await openBoard(page);
+    for (const way of ["LR", "TD"]) {
+      await openDialog(page, board);
+      await dialog(page).getByRole("textbox").fill(chain(way));
+      await expect(dialog(page).getByRole("button", { name: /Insert/ })).toBeEnabled();
+      await page.keyboard.press("Control+Enter");
+      await expect(dialog(page)).toHaveCount(0);
+      await waitForCameraLanded(page);
+      await expect(page.getByRole("complementary", { name: /^Style (inspector|panel)$/ })).toHaveCount(1); // prettier-ignore
+      expect.soft(await underTheBars(page), way).toEqual([]);
+      await focusBoard(board);
+      await page.keyboard.press("Control+z");
+      await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+    }
+  });
+}
 
 test("a definition Mermaid cannot read says why, and offers nothing to insert", async ({
   page,

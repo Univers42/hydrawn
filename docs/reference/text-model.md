@@ -207,6 +207,12 @@ typed into: nothing was ever shown, so there is nothing for undo to bring back
 (`ci_text_edit.rs` › ending › a never-typed label's deletion leaves no trace, a text deleted
 while open ends its session).
 
+**A double-click heard while a text is written does nothing** (`App.tsx@1118751f:7190-7196`).
+The second press on a selected text has opened its editor by the time the browser says
+"double-click", and says it in whole pixels where a press has fractions: of the thing beside,
+it opened a second editor inside the first, which wrote the first one's word there
+(`DrawSurface.svelte` › `ondblclickcapture`; `e2e/textDoublePress.spec.ts`).
+
 A double-click that lands on a line or an arrow's own path can mean two different things —
 open its label, or open its point editor — and `DrawEngine::open_linear_points` is what
 decides between them before `handle_double_click` ever reaches `label_target_at`: a line

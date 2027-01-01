@@ -60,8 +60,8 @@ import { ANIMATE_WORDS, ANIMATE_WORDS_EN, ANIMATE_WORDS_FR } from "./animateWord
 
 describe("the motions' rows", () => {
   it("are one row a motion, with what is not said read as it plays", () => {
-    expect(motionRows([])).toEqual([]);
-    expect(motionRows([{ kind: "bob" }])).toEqual([
+    expect(motionRows({ motions: [] })).toEqual([]);
+    expect(motionRows({ motions: [{ kind: "bob" }] })).toEqual([
       {
         index: 0,
         kind: "bob",
@@ -73,10 +73,12 @@ describe("the motions' rows", () => {
       },
     ]);
     expect(
-      motionRows([
-        { kind: "swing", speed: "fast", amount: "big", together: true, offset: 0.5, going: true },
-        { kind: "blink" },
-      ]),
+      motionRows({
+        motions: [
+          { kind: "swing", speed: "fast", amount: "big", together: true, offset: 0.5, going: true },
+          { kind: "blink" },
+        ],
+      }),
     ).toEqual([
       {
         index: 0,
@@ -101,7 +103,7 @@ describe("the motions' rows", () => {
 
   it("tick only-while-going where the motion says so, and for nothing else", () => {
     const going = (motion: { going?: boolean; stiff?: boolean }) =>
-      motionRows([{ kind: "swing", ...motion }])![0]!.going;
+      motionRows({ motions: [{ kind: "swing", ...motion }] })![0]!.going;
     expect(going({ going: true })).toBe(true);
     expect(going({})).toBe(false);
     expect(going({ going: false }), "as a file may say it").toBe(false);
@@ -142,12 +144,18 @@ describe("the motions' rows", () => {
   });
 
   it("are no list at all for a selection that does not all move alike", () => {
-    expect(motionRows("mixed")).toBeNull();
+    expect(motionRows({ motions: "mixed" })).toBeNull();
+  });
+
+  it("are none once what they were about is gone, and throw nothing", () => {
+    expect(motionRows(null)).toBeNull();
+    expect(canAddMotion(motionRows(null)), "nothing to add a motion to").toBe(false);
   });
 
   it("tick the other beat at a half, clear it at nothing, and neither for a script's own", () => {
     expect(OTHER_BEAT).toBe(0.5);
-    const beat = (offset: number) => motionRows([{ kind: "swing", offset }])![0]!.otherBeat;
+    const beat = (offset: number) =>
+      motionRows({ motions: [{ kind: "swing", offset }] })![0]!.otherBeat;
     expect(beat(0.5)).toBe(true);
     expect(beat(0)).toBe(false);
     expect(beat(0.25), "a quarter of a cycle is neither").toBeNull();
@@ -155,7 +163,7 @@ describe("the motions' rows", () => {
 
   it("offer another motion once it moves, up to the three a thing may have", () => {
     const rows = (count: number) =>
-      motionRows(Array.from({ length: count }, () => ({ kind: "bob" as const })));
+      motionRows({ motions: Array.from({ length: count }, () => ({ kind: "bob" as const })) });
     expect(canAddMotion(rows(0)), "still: there is nothing to add to").toBe(false);
     expect(canAddMotion(rows(1))).toBe(true);
     expect(canAddMotion(rows(2))).toBe(true);

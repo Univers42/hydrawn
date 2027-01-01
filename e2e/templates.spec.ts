@@ -12,6 +12,7 @@ import {
   waitForCameraStable,
   type SceneElement,
 } from "./board.ts";
+import { underTheBars } from "./bars.ts";
 import { back, pressMiddle } from "./sceneCards.ts";
 import { board as draw, type Kit } from "./stories/boards/kit.ts";
 import {
@@ -330,40 +331,7 @@ for (const [width, height, touch] of [
           // What is added is selected, which opens the panel: everywhere but on a phone.
           const panel = page.getByRole("complementary", { name: /^Style (inspector|panel)$/ });
           await expect(panel).toHaveCount(width < 600 ? 0 : 1);
-          const covered = await page.evaluate(() => {
-            const engine = window.__drawEngine!;
-            const { x, y, scale } = engine.camera;
-            const canvas = document.querySelector("canvas")!.getBoundingClientRect();
-            const { elements } = JSON.parse(engine.exportJson()) as {
-              elements: SceneElement[];
-            };
-            const bars = [
-              ...document.querySelectorAll(
-                '[data-viewport-ui], .draw-header button, [aria-label="Hydrawn on GitHub"]',
-              ),
-            ].map((bar) => [
-              bar.getAttribute("aria-label") ?? bar.className,
-              bar.getBoundingClientRect(),
-            ] as const); // prettier-ignore
-            return elements.flatMap((element) => {
-              const spots = element.points ?? [[0, 0], [element.width, element.height]]; // prettier-ignore
-              const at = (axis: 0 | 1, side: "min" | "max") =>
-                (axis === 0 ? canvas.left + x : canvas.top + y) +
-                (element[axis === 0 ? "x" : "y"] +
-                  Math[side](...spots.map((spot) => spot[axis]!))) *
-                  scale;
-              return bars
-                .filter(
-                  ([, bar]) =>
-                    at(0, "max") > bar.left &&
-                    at(0, "min") < bar.right &&
-                    at(1, "max") > bar.top &&
-                    at(1, "min") < bar.bottom,
-                )
-                .map(([bar]) => `${element.id} is under ${bar}`);
-            });
-          });
-          expect.soft(covered, name).toEqual([]);
+          expect.soft(await underTheBars(page), name).toEqual([]);
           // One page for all: WebKit throws for what a page left behind was still saving.
           await page.evaluate(() => window.__drawEngine!.undo());
           await expect.poll(async () => (await sceneElements(page)).length).toBe(0);

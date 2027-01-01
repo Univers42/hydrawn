@@ -4,6 +4,7 @@
   import { asset, resolve } from "$app/paths";
   import type { BoardSummary, WorldBounds } from "@drawnosaurus/contract";
   import { forgetLastDrawing } from "$lib/boards/lastDrawing.ts";
+  import { forgetKeptView } from "$lib/draw-chrome/keptView.ts";
   import { boards as store } from "$lib/store/index.ts";
   import { recordingStore } from "$lib/recording/boardRecording.ts";
   import { forgetEarlierChats } from "$lib/chat/boardChat.ts";
@@ -87,6 +88,7 @@
         .catch(() => {});
       // Or the public build's `/` would open it again, as a blank under its old id.
       forgetLastDrawing(localStorage, slug);
+      forgetKeptView(localStorage, slug);
       boards = boards.filter((b) => b.slug !== slug);
     } catch (cause) {
       error = describe(cause);
