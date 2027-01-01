@@ -375,6 +375,36 @@ const ALL: readonly Template[] = [
     ],
     load: scene(() => import("./lesson-water.osidraw.json")),
   },
+  {
+    id: "maths-triangle",
+    name: "Maths: triangle and ball",
+    description:
+      "A right-angled triangle with its squares, and the path of a thrown ball on squared paper.",
+    group: "Teaching and study",
+    useCase: "education",
+    board:
+      "Two frames. In the first, a triangle of 3, 4 and 5 with a square on each side, cut into 9, 16 and 25 small ones. In the second, a girl throws a ball: its path through five points, how high it goes, a table of the points, and a question to answer.",
+    shows: ["closed lines filled", "squared paper", "curves", "dashed guides", "frames to present"],
+    words: [
+      "maths",
+      "geometry",
+      "graph",
+      "triangle",
+      "parabola",
+      "géométrie",
+      "mathématiques",
+      "cours",
+      "leçons",
+      "exercices",
+      "école",
+      "triangle rectangle",
+      "théorème de Pythagore",
+      "paraboles",
+      "courbes",
+      "graphiques",
+    ],
+    load: scene(() => import("./maths-triangle.osidraw.json")),
+  },
 ];
 
 /** Category by category, and in each the order written above. */

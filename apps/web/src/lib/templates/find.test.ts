@@ -91,10 +91,10 @@ const IN_FRENCH: Record<string, string[]> = {
   maquette: ["wireframe-tablet", "wireframe-phone"],
   écran: ["wireframe-tablet", "wireframe-phone"],
   application: ["wireframe-tablet", "wireframe-phone"],
-  ÉCOLE: ["lesson-water", "flow-lanes"],
-  ecole: ["lesson-water", "flow-lanes"],
-  cours: ["lesson-water"],
-  leçon: ["lesson-water"],
+  ÉCOLE: ["lesson-water", "flow-lanes", "maths-triangle"],
+  ecole: ["lesson-water", "flow-lanes", "maths-triangle"],
+  cours: ["lesson-water", "maths-triangle"],
+  leçon: ["lesson-water", "maths-triangle"],
   "cycle de l'eau": ["lesson-water"],
   réunion: ["retro"],
   rétrospective: ["retro"],
@@ -105,6 +105,8 @@ const IN_FRENCH: Record<string, string[]> = {
   couloirs: ["flow-lanes"],
   "diagramme de séquence": ["sequence-bicycle"],
   téléphone: ["wireframe-phone"],
+  géométrie: ["maths-triangle"],
+  mathématiques: ["maths-triangle"],
 };
 
 describe("the templates, asked for in French", () => {
