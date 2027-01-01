@@ -8,6 +8,8 @@ import {
   openScenes,
   placeOf,
   pressMiddle,
+  together,
+  turner,
   words,
 } from "./sceneCards.ts";
 
@@ -267,6 +269,30 @@ test.describe("the way back", () => {
     await page.getByRole("button", { name: "Exit presentation" }).click();
     await page.waitForTimeout(600);
     await isBack(page, before);
+  });
+
+  test("gives way to somebody else's show she follows", async ({ page, browser }) => {
+    const { colleague, close } = await together(page, browser);
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 400, 0.3));
+    await turner(page, "Intro").click();
+    await colleague.page.keyboard.press("Control+Alt+p");
+    const follow = page.getByRole("status").getByRole("button", { name: "Follow" });
+    await follow.click();
+    await page.waitForTimeout(2000);
+    const slide = await waitForCameraLanded(page);
+    await colleague.page.keyboard.press("Escape");
+    await expect(follow).toHaveCount(0);
+
+    await page.evaluate(() => window.__drawEngine!.zoomAt(600, 400, 0.1));
+    await expect(back(page, "Intro")).toBeVisible();
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    await waitForCameraLanded(page);
+    await colleague.page.keyboard.press("Control+Alt+p");
+    await follow.click();
+    await page.waitForTimeout(2000);
+    isThe(await waitForCameraLanded(page), slide);
+    await close();
   });
 
   test("is not taken while another window has the keys", async ({ page }) => {

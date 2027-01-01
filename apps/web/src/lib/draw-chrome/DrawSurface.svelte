@@ -4692,6 +4692,9 @@
     const slide = slidesFromScene(currentSlideElements()).find((s) => s.frameId === frameId);
     if (!slide?.bounds) return;
     followAnim?.cancel();
+    // Left running, a way back from a card she wrote on moves first, and this one yields to it.
+    pathAnim?.cancel();
+    visiting = null;
     followDriving = true;
     followAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
       onDone: () => {
