@@ -6029,6 +6029,9 @@
         bootPen(next, penPrefs);
         next.setOnionSkin(onionSkin);
         planMaker?.stop();
+      // Not while a text is written (`App.tsx@1118751f:7190-7196`): the second press has opened
+      // its editor by now, and this one, in whole pixels, can be of the thing beside.
+      if (textEdit) e.stopPropagation();
         planMaker = new PlanMaker(next);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);
