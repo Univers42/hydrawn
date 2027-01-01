@@ -285,6 +285,28 @@ export function board(
   };
 }
 
+// ---------------------------------------------------------------- what a drawing needs
+
+/** A curve through `places`, as many short runs: for an outline that also has corners. */
+export function curve(places: readonly Pt[], runs = 8): Pt[] {
+  const out: Pt[] = [];
+  const at = (i: number) => places[Math.min(Math.max(i, 0), places.length - 1)]!;
+  for (let i = 0; i < places.length - 1; i += 1) {
+    const [p, q, r, s] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let run = 0; run < runs; run += 1) {
+      const t = run / runs;
+      const on = (axis: 0 | 1) =>
+        0.5 *
+        (2 * q[axis] +
+          (r[axis] - p[axis]) * t +
+          (2 * p[axis] - 5 * q[axis] + 4 * r[axis] - s[axis]) * t * t +
+          (3 * q[axis] - p[axis] - 3 * r[axis] + s[axis]) * t * t * t);
+      out.push([on(0), on(1)]);
+    }
+  }
+  return [...out, at(places.length - 1)];
+}
+
 // ---------------------------------------------------------------- how it is said to the engine
 
 function colour(name: Line | Fill, quick: Readonly<Record<string, string>>): string {

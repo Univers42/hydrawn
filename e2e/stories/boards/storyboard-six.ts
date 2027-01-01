@@ -1,4 +1,12 @@
-import { board, type Fill, type Kit, type Line, type Pt, type StrokeOptions } from "./kit.ts";
+import {
+  board,
+  curve,
+  type Fill,
+  type Kit,
+  type Line,
+  type Pt,
+  type StrokeOptions,
+} from "./kit.ts";
 
 /**
  * A film of six scenes, told by the drawings alone: a girl finds a map, and there is a friend
@@ -168,26 +176,6 @@ class Brush {
   }
 
   private readonly at = ([x, y]: Pt): Pt => [this.x + x * this.by * this.way, this.y + y * this.by];
-}
-
-/** A curve through `places`, as many short runs: for an outline that also has corners. */
-function curve(places: readonly Pt[], runs = 8): Pt[] {
-  const out: Pt[] = [];
-  const at = (i: number) => places[Math.min(Math.max(i, 0), places.length - 1)]!;
-  for (let i = 0; i < places.length - 1; i += 1) {
-    const [p, q, r, s] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    for (let run = 0; run < runs; run += 1) {
-      const t = run / runs;
-      const on = (axis: 0 | 1) =>
-        0.5 *
-        (2 * q[axis] +
-          (r[axis] - p[axis]) * t +
-          (2 * p[axis] - 5 * q[axis] + 4 * r[axis] - s[axis]) * t * t +
-          (3 * q[axis] - p[axis] - 3 * r[axis] + s[axis]) * t * t * t);
-      out.push([on(0), on(1)]);
-    }
-  }
-  return [...out, at(places.length - 1)];
 }
 
 /** The picture's edges: a little inside the frame's. */
