@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures.ts";
 import { relay } from "./board.ts";
 import {
   chatBox,
+  chatButton,
   chatSection,
   colleagueOf,
   openBoard,
@@ -113,7 +114,10 @@ test.describe("under a finger", () => {
 
   test("once the chat is pinned to the board, the sheet is out of its way", async ({ page }) => {
     await openBoard(page, "e2e", { live: relay().join });
-    await openChat(page);
+    // By the keys, and so the button would have them back when the sheet goes.
+    await chatButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(chatBox(page)).toBeFocused();
     await pinChat(page);
     await expect(chatSection(page), "the sheet lies over the box").toHaveCount(0);
     const box = (await pinnedFrame(page).boundingBox())!;
