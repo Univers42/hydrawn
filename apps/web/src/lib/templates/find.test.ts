@@ -88,9 +88,9 @@ const IN_FRENCH: Record<string, string[]> = {
   projet: ["gantt-fair"],
   calendrier: ["gantt-fair"],
   tâches: ["gantt-fair"],
-  maquette: ["wireframe-tablet"],
-  écran: ["wireframe-tablet"],
-  application: ["wireframe-tablet"],
+  maquette: ["wireframe-tablet", "wireframe-phone"],
+  écran: ["wireframe-tablet", "wireframe-phone"],
+  application: ["wireframe-tablet", "wireframe-phone"],
   ÉCOLE: ["lesson-water", "flow-lanes"],
   ecole: ["lesson-water", "flow-lanes"],
   cours: ["lesson-water"],
@@ -104,6 +104,7 @@ const IN_FRENCH: Record<string, string[]> = {
   "carte mentale": ["mindmap"],
   couloirs: ["flow-lanes"],
   "diagramme de séquence": ["sequence-bicycle"],
+  téléphone: ["wireframe-phone"],
 };
 
 describe("the templates, asked for in French", () => {

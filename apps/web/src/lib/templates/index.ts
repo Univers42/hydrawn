@@ -292,6 +292,31 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./wireframe-tablet.osidraw.json")),
   },
   {
+    id: "wireframe-phone",
+    name: "A phone screen, step by step",
+    description:
+      "One lost-cat notice filled in on a phone: the same screen at four moments, with the finger that moves it on.",
+    group: "Wireframes",
+    useCase: "wireframe",
+    board:
+      "Four phones, each a little lower than the last: nothing yet, the cat's picture, a map with a pin, and the finished notice. A finger presses on the first three, and an arrow goes from it to what comes next. A numbered remark under each says why it is made so.",
+    shows: ["frames", "freehand drawing", "curved arrows", "sticky note"],
+    words: [
+      "wireframe",
+      "mobile",
+      "app",
+      "phone",
+      "maquettes",
+      "téléphones",
+      "écrans",
+      "interfaces",
+      "applications mobiles",
+      "prototypes",
+      "animal perdu",
+    ],
+    load: scene(() => import("./wireframe-phone.osidraw.json")),
+  },
+  {
     id: "gantt-fair",
     name: "Gantt chart",
     description:
