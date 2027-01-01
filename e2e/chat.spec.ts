@@ -67,6 +67,37 @@ test("two people talk: each sees the other's words, and unread ones are counted"
   await colleague.close();
 });
 
+test("what one person says in a row stands under her name once, and that name is one button", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(page);
+  await openChat(bea.page);
+  const lines = log(page).getByRole("listitem");
+  const toBea = log(page).getByRole("button", { name: "Bea: message privately" });
+
+  await say(bea.page, "The title goes first.");
+  await say(bea.page, "Then the three scenes.");
+  await expect(lines).toHaveCount(2);
+  await expect(toBea, "a line that goes on is no second button to her").toHaveCount(1);
+  // Her name is still in the second line, for who does not see the list, and is not drawn.
+  await expect(lines.nth(1)).toContainText("Bea");
+  await expect(lines.nth(0).getByText("Bea", { exact: true })).toBeInViewport();
+  await expect(lines.nth(1).getByText("Bea", { exact: true })).not.toBeInViewport();
+
+  // Somebody else speaks: what she says after that is a group of its own, under her name again.
+  await say(page, "Agreed.");
+  await expect(log(bea.page).getByRole("listitem")).toHaveCount(3);
+  await say(bea.page, "I'll draw them.");
+  await expect(lines).toHaveCount(4);
+  await expect(toBea).toHaveCount(2);
+
+  await bea.close();
+});
+
 test("who comes later, or reloads, is told what was said by those there; alone, nobody is", async ({
   page,
   browser,

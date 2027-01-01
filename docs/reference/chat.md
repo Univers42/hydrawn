@@ -86,8 +86,11 @@ Share dialog. The public build's Share dialog lists nobody.
 ## How a conversation is drawn
 
 The same in the panel and in the pinned box (`PanelChat.svelte`): the list of what was said,
-which rolls in itself and shows its newest line, and under it the field she writes in. All of
-it is CSS; nothing is measured as a line arrives.
+which rolls in itself and shows its newest line, and under it the field she writes in. How it
+looks is all CSS: no line is measured in order to be drawn. Where it is rolled to is still the
+script's, which measures to do it: as a line arrives it puts the list at its newest line
+(`toNewest`), unless she has rolled up to read, and rolls the panel to keep the field in sight
+(`follow`), unless she has rolled away from it.
 
 - **Hers are on the trailing side**, tinted, and **the others' on the leading side**. Neither
   takes the whole width of the list, so a side is told without reading a name.
