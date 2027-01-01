@@ -84,15 +84,18 @@ the press took it at once and the drag carried the wrong thing.
   selected one goes with the large one when dragged, and is taken by a click first. That is
   the oracle's, and so is a selected frame: dragging something in it moves the frame. A
   selected thing that is itself under the press holds too, whatever lies over it (`:9572-9580`).
-- **Shift** does the same: a drag moves what was held, a click adds what was pressed. Added to
-  a selection that has its frame, the frame is let go of (`:12271-12315`).
+- **Shift** on a thing in the box does the same: a drag moves what was held, a click adds what was
+  pressed. Added to a selection that has its frame, the frame is let go of (`:12271-12315`). In a
+  hole of the box, where nothing is hit, see the divergences below.
 - **Alt** copies the selection, at the first move and not at the press (`:11152-11155`): an
   Alt-click copies nothing.
 - **Ctrl or Cmd** carries nothing. It takes the one thing pressed, out of whatever groups it is
   in, and steps into its innermost group; a drag from there is a band, which lets go of that
   thing once it encloses something (`:9614-9638`, `:10943-10950`, `:11317-11325`,
   `groups.ts@1118751f:272-284`). The cursor is then the plain one (`:8302-8303`). On a Mac it is
-  Cmd alone: Ctrl with a click asks for the menu (`pointerInput.ts`).
+  Cmd alone: Ctrl with a click asks for the menu (`pointerInput.ts`). Before 2027-01-01 a shape
+  pressed with Ctrl held was dragged with snapping inverted; now Ctrl has to go down after the
+  drag has begun for that.
 - **In a group stepped into**, something outside the group is not carried either: the group is
   left and a band starts (`:9649-9668`).
 - A handle is still the handle, a locked thing is a hole, and every other tool is as it was.
@@ -100,7 +103,10 @@ the press took it at once and the drag carried the wrong thing.
 **IMPLEMENTATION DETAIL, divergent** — a Shift-click on one of a group adds its whole group,
 where the oracle's release adds the one id and leaves half a group held (`:12317-12328`). What a pose shows elsewhere
 than where it is, is still clicked and not carried (`rig.md`). Ctrl with Alt is the oracle's
-lasso and does nothing of its own here.
+lasso and is Alt alone here. Two more, both older than the rule above: a Shift-drag from a hole in
+the box draws a band, where the oracle moves the selection (`:10901-10904`); and while a line is
+edited by its points a Ctrl-drag still moves what it starts on, where the oracle moves nothing
+(`:10943-10950`) and draws a band over the points.
 
 **VERIFIED** — a bound arrow moved on its own **releases** each end whose shape is not
 moving with it (`dragElements.ts@1118751f:110-157`). An end whose shape is in the drag stays bound.
