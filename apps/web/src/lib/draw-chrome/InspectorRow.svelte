@@ -22,22 +22,34 @@
   .row {
     display: grid;
     gap: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
 
   .head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 6px;
-    font-size: 11px;
-    font-weight: 600;
+    min-height: 16px;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--muted);
   }
 
+  /* The key that goes to the row, as a key: at the row's trailing edge. */
   kbd {
+    min-width: 16px;
+    height: 16px;
+    margin-left: auto;
     padding: 0 4px;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    font: inherit;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid var(--keycap-edge);
+    border-radius: 5px;
+    background: var(--keycap);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
   }
 </style>

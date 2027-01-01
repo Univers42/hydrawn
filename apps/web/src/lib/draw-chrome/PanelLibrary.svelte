@@ -145,7 +145,7 @@
     width: 100%;
     height: 28px;
     padding: 0;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     color: var(--fg-strong);
     font-size: 12px;
   }
@@ -187,7 +187,7 @@
     padding: 3px;
     overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: #fff;
   }
 
@@ -285,7 +285,7 @@
   .foot button {
     min-height: 28px;
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     color: var(--fg-strong);
     font-size: 12px;
   }

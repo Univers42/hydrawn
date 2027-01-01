@@ -53,7 +53,7 @@
     width: 32px;
     height: 32px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: 14px;
   }
 

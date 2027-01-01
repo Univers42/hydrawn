@@ -37,7 +37,7 @@
   .alarm {
     padding: 6px 8px;
     border: 1px solid var(--danger);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: var(--chat-type, 12px);
     color: var(--danger);
   }

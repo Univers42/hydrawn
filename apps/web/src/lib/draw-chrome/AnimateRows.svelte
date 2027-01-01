@@ -1381,7 +1381,7 @@
   /* What stands in the way of everything below it: said first, and not in grey. */
   .note {
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--accent-subtle);
     color: var(--ink);
   }
@@ -1396,7 +1396,7 @@
     margin-bottom: 12px;
     padding: 0 8px;
     border: 1px solid var(--accent);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--accent-text);
     font: inherit;
@@ -1465,9 +1465,9 @@
   .chip {
     height: 24px;
     padding: 0 8px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: 12px;
-    background: var(--surface);
+    background: var(--track);
     color: var(--fg-strong);
     font-size: 11px;
     white-space: nowrap;
@@ -1477,9 +1477,9 @@
     min-width: 0;
     height: 28px;
     padding: 0 6px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--fg-strong);
     font-size: 12px;
     white-space: nowrap;
@@ -1561,9 +1561,9 @@
   }
 
   .act {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
   }
 
   /* The act the board is showing. */
@@ -1656,7 +1656,7 @@
     box-sizing: border-box;
     padding: 0 4px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--fg-strong);
     font: inherit;

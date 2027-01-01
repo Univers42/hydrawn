@@ -221,7 +221,7 @@
 
   .notice {
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--bg);
     color: var(--fg-strong);
@@ -252,9 +252,9 @@
     width: 100%;
     height: 32px;
     margin-bottom: 6px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;
@@ -314,7 +314,7 @@
     align-items: center;
     gap: 2px;
     padding: 4px 0 4px 6px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
 
   .take:hover {
@@ -352,7 +352,7 @@
     height: 24px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--muted);
     font: inherit;

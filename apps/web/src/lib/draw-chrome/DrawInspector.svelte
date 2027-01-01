@@ -1309,24 +1309,25 @@
     scroll-padding-top: 70px;
   }
 
+  /* The two tabs as one control: a sunk track, and the tab she is on raised out of it. */
   .tabs {
     display: flex;
     gap: 2px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
     padding: 2px;
-    border-radius: 8px;
-    background: var(--bg);
+    border-radius: 10px;
+    background: var(--track);
   }
 
   .tabs button {
-    height: 26px;
+    height: 28px;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--muted);
     font: inherit;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -1344,14 +1345,17 @@
   }
 
   .tabs [role="tab"].on {
-    background: var(--surface);
+    background: var(--raised);
     color: var(--fg-strong);
-    box-shadow: var(--shadow-sm);
+    font-weight: 600;
+    box-shadow:
+      0 0 0 1px var(--glass-ring),
+      0 1px 2px rgba(0, 0, 0, 0.14);
   }
 
   .tabs .close {
     flex: none;
-    width: 26px;
+    width: 28px;
     padding: 0;
     font-size: 15px;
   }
@@ -1373,7 +1377,7 @@
     margin: -14px -14px 0;
     padding: 16px 16px 14px;
     border-radius: 0;
-    background: var(--surface);
+    background: var(--chrome);
   }
 
   .tabs.finger::before {
@@ -1381,8 +1385,8 @@
     position: absolute;
     inset: 14px 14px 12px;
     z-index: -1;
-    border-radius: 8px;
-    background: var(--bg);
+    border-radius: 10px;
+    background: var(--track);
   }
 
   .tabs.finger .close {
@@ -1392,7 +1396,7 @@
   }
 
   .tabs .close:hover {
-    background: var(--bg-hover);
+    background: var(--raised);
     color: var(--fg-strong);
   }
 
@@ -1403,7 +1407,7 @@
   }
 
   .board {
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
 
   input[type="range"] {
@@ -1413,11 +1417,11 @@
 
   .play-here {
     width: 100%;
-    height: 28px;
-    margin-bottom: 12px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    height: 30px;
+    margin-bottom: 14px;
+    border: none;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;
@@ -1437,13 +1441,14 @@
   }
 
   .cels button {
-    height: 28px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    height: 30px;
+    border: none;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -1451,8 +1456,8 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    margin-bottom: 12px;
-    font-size: 11px;
+    margin-bottom: 14px;
+    font-size: 12px;
     line-height: 1.4;
     color: var(--ink);
     cursor: pointer;
@@ -1487,8 +1492,8 @@
     flex-wrap: wrap;
     gap: 2px;
     padding: 2px;
-    background: var(--bg);
-    border-radius: 8px;
+    background: var(--track);
+    border-radius: 10px;
   }
 
   .heads button {
@@ -1497,7 +1502,7 @@
     height: 26px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: var(--fg-strong);
     font-size: 13px;
@@ -1506,7 +1511,7 @@
   }
 
   .heads button:hover {
-    background: var(--surface);
+    background: var(--raised);
   }
 
   .heads button.on {
@@ -1515,13 +1520,13 @@
   }
 
   .polygon-toggle {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border-radius: var(--r-sm);
+    border: none;
+    background: var(--track);
     color: var(--ink);
     cursor: pointer;
   }
@@ -1549,19 +1554,20 @@
     display: flex;
     align-items: center;
     height: 26px;
-    padding: 0 8px;
-    border-radius: 13px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    padding: 0 10px;
+    border-radius: var(--r-full);
+    border: none;
+    background: var(--track);
     color: var(--fg-strong);
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
     font-family: inherit;
     cursor: pointer;
     max-width: 120px;
   }
 
   .preset-chip:hover {
-    background: var(--bg);
+    background: var(--bg-hover);
   }
 
   .preset-chip > button {

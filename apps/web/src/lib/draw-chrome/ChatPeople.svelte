@@ -91,9 +91,9 @@
     max-width: 130px;
     height: 26px;
     padding: 0 8px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: 13px;
-    background: var(--surface);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;
@@ -143,7 +143,7 @@
     margin: 0 0 8px;
     padding: 6px 8px;
     border: 1px solid var(--danger);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: var(--chat-type, 12px);
     line-height: 1.4;
     color: var(--danger);

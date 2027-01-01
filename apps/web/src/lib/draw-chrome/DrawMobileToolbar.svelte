@@ -367,7 +367,7 @@
     align-items: center;
     gap: 0.625rem;
     padding: 0 0.5rem;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: 0.875rem;
     color: var(--ink);
     text-align: left;

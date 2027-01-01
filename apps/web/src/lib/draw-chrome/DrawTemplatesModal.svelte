@@ -160,7 +160,7 @@
     font-size: 16px;
     color: var(--muted);
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
 
   @media (pointer: coarse) {

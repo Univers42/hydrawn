@@ -646,7 +646,7 @@
     height: 30px;
     padding: 0 10px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--ink);
     font-size: 12px;

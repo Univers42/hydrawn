@@ -205,7 +205,7 @@
     height: 30px;
     min-width: 30px;
     padding: 0 10px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: 14px;
     font-weight: 600;
     color: var(--ink);
