@@ -29,6 +29,8 @@ import {
 
 type Sample = { x: number; y: number; pressure: number };
 
+const NO_PEN = "only Chromium's protocol has a pen";
+
 /** One frame: the host hands the engine one move a frame, the last it was given. */
 const nextFrame = (page: Page) =>
   page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
@@ -120,7 +122,9 @@ const ALL_THE_WAY = Array.from({ length: 16 }, () => 1);
 
 test("a pen's stroke is thin where it touched lightly and thick where it pressed", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", NO_PEN);
   const board = await openBoard(page);
   await pickTool(page, "Draw");
   await strokeWidthButton(page, "L").click();
@@ -173,7 +177,9 @@ test("a pen's stroke is thin where it touched lightly and thick where it pressed
 
 test("with Pressure at Variable, a mouse and a pen that says one number all the way draw the stroke they always drew", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", NO_PEN);
   const board = await openBoard(page);
   await pickTool(page, "Draw");
   await strokeWidthButton(page, "L").click();
@@ -307,7 +313,9 @@ test("the Draw entrance draws a pressed stroke as wide as it will be, round at t
 
 test("a pen's stroke cut by the eraser is two strokes, each pressed as it was", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName !== "chromium", NO_PEN);
   const board = await openBoard(page);
   await pickTool(page, "Draw");
   await penStroke(page, board, harder);
