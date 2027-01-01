@@ -44,7 +44,6 @@
     NONE_TURNED,
     NONE_TURNING,
     TURN_MS,
-    backLook,
     allTurned,
     anyTurned,
     cardTakes,
@@ -59,9 +58,12 @@
     turningNow,
     turnsAsOne,
     underCards,
+    roomToWrite,
+    WRITING,
     type Part,
     type Turned,
   } from "./sceneBacks.ts";
+  import { cameClose, viewToGoBackTo, type WritingView } from "./writingView.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import { animateKey, choiceRowOf, sceneMeant, sceneStep, type AnimateRow } from "./filmKeys.ts";
   import { FIND_WORDS } from "./findWords.ts";
@@ -2588,6 +2590,7 @@
     const picked = pressPick(pick, { button: event?.button ?? 0 });
     pick = picked.state;
     cardPress = null;
+    pressFrom = point;
     if (picked.claim) {
       activeEmbed = null;
       embedPress = null;
@@ -2645,6 +2648,7 @@
   }
 
   function handleCanvasPointerUp(point: { x: number; y: number }, event?: PointerEvent): void {
+    settleWritingView(point, event);
     const released = releasePick(pick, { type: event?.type ?? "pointerup", ...point });
     pick = released.state;
     if (released.click && engine) {
@@ -3884,7 +3888,58 @@
     // Asked now: the panel may have opened for the scene, over its card.
     readCardRoom();
     const box = sceneBoxes.find((each) => each.id === id);
-    if (box && (!box.clear || backLook(box.sheet, 0).detail !== "whole")) void flyToScene(id);
+    if (box && !roomToWrite(box)) comeCloseToWrite(id);
+  }
+
+  /** The view the writing took her from (`writingView.ts`), and the press it may end with. */
+  let writingView: WritingView | null = null;
+  let pressFrom: { x: number; y: number } | null = null;
+  let backAfterPress = false;
+
+  /** Goes near enough to scene `id` to write on its card. How near is the engine's. */
+  function comeCloseToWrite(id: string): void {
+    if (!engine) return;
+    const from = pathAnim?.heading() ?? engine.cameraTarget;
+    pathAnim?.cancel();
+    visiting = null;
+    measureRoom();
+    engine.zoomToWriteOn(id, WRITING.width, WRITING.height);
+    writingView = cameClose(writingView, from, engine.cameraTarget);
+  }
+
+  /** A letter typed where it cannot be seen, on a card she has zoomed or panned away from. */
+  function typedOn(id: string): void {
+    // As they are now: she may have zoomed since they were read.
+    refreshSceneBoxes();
+    const box = sceneBoxes.find((each) => each.id === id);
+    if (box && !roomToWrite(box)) comeCloseToWrite(id);
+  }
+
+  /** She is done writing: the view that came close for it goes back, if it is still that one. */
+  function leaveWritingView(): void {
+    if (!engine || writingOn !== null) return;
+    // Another window has the keys, and the field has them again when she is back.
+    if (rootOf(chromeRoot).activeElement?.closest("[data-back]")) return;
+    const back = viewToGoBackTo(writingView, engine.cameraTarget);
+    writingView = null;
+    if (back === null) return;
+    pathAnim?.cancel();
+    pathAnim = animateCamera(engine.camera, back, (camera) => setCameraExact(engine!, camera), {
+      reducedMotion: prefersReducedMotion(),
+      source: engine,
+    });
+  }
+
+  /** The press that ended the writing is over. A click was only that; with a drag she has
+   *  gone on working here, and the board is not to move under it. */
+  function settleWritingView(point: { x: number; y: number }, event?: PointerEvent): void {
+    const from = pressFrom;
+    pressFrom = null;
+    if (!backAfterPress) return;
+    backAfterPress = false;
+    const click = event?.type === "pointerup" && from !== null && isCardClick(from, point);
+    if (click && tool === "select") void tick().then(leaveWritingView);
+    else writingView = null;
   }
 
   const backOf = (id: string): HTMLElement | null =>
@@ -3908,6 +3963,8 @@
     if (!sceneCards.has(id) && (active === null || active === document.body)) {
       giveKeysBack(rootOf(chromeRoot));
     }
+    if (dragging) backAfterPress = true;
+    else leaveWritingView();
   }
 
   /** Where the words of a card go keeps clear of the chrome, as it is now. */
@@ -6131,6 +6188,7 @@
         if (on && writingOn !== id) void writeOn(id);
         else if (!on && writingOn === id) void stopWritingOn(id);
       }}
+      onTyped={typedOn}
       onNote={setSceneNote}
       onAbout={setSceneAbout}
       onHistory={(step) => runOnEngine((board) => board[step]())}

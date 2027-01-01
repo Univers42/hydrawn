@@ -11,12 +11,14 @@ import {
   cardsOf,
   isCardClick,
   isTurned,
+  roomToWrite,
   turnAll,
   turnOne,
   turners,
   turningNow,
   turnsAsOne,
   underCards,
+  WRITING,
   type CardFacts,
 } from "./sceneBacks.ts";
 
@@ -232,6 +234,27 @@ describe("a press on a card", () => {
   it("writes when it ends where it began, however long it took", () => {
     expect(isCardClick({ x: 10, y: 10 }, { x: 13, y: 12 })).toBe(true);
     expect(isCardClick({ x: 10, y: 10 }, { x: 40, y: 10 })).toBe(false);
+  });
+});
+
+describe("a card that is written on", () => {
+  const room = (width: number, height: number, clear = true) =>
+    roomToWrite({ clear, sheet: { x: 0, y: 0, width, height } });
+
+  it("is written on where it is once there is room on it, and all of that is in sight", () => {
+    expect(room(240, 170)).toBe(true);
+    expect(room(239, 170)).toBe(false);
+    expect(room(240, 169)).toBe(false);
+    expect(room(900, 600, false), "half off the window").toBe(false);
+  });
+
+  it("has as much of its height for words when it is long and low", () => {
+    const { pad, head } = backLook({ width: 1000, height: 240 }, 40);
+    expect(2 * pad + 2 * head).toBeLessThan(240 / 3);
+  });
+
+  it("is come close to until there is, with some to spare", () => {
+    expect(room(WRITING.width, WRITING.height)).toBe(true);
   });
 });
 

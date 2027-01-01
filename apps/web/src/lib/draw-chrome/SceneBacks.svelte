@@ -28,6 +28,7 @@
     writing,
     onTurn,
     onWriting,
+    onTyped,
     onNote,
     onAbout,
     onHistory,
@@ -50,6 +51,8 @@
     writing: string | null;
     onTurn: (id: string) => void;
     onWriting: (id: string, on: boolean) => void;
+    /** Something was typed on the back of a scene. */
+    onTyped: (id: string) => void;
     onNote: (id: string, note: string) => void;
     onAbout: (id: string, about: string) => void;
     /** The board's own undo and redo, for words with nothing typed since they were kept. */
@@ -238,6 +241,7 @@
                     describedBy={card.holder === null ? undefined : `held-${scene.id}`}
                     writing={writing === scene.id}
                     onWriting={(on) => onWriting(scene.id, on)}
+                    onTyped={() => onTyped(scene.id)}
                     {onNote}
                     onTurn={() => onTurn(scene.id)}
                     {onHistory}
@@ -254,6 +258,7 @@
                         lines
                         writing={writing === scene.id}
                         onWriting={(on) => onWriting(scene.id, on)}
+                        onTyped={() => onTyped(scene.id)}
                         onNote={onAbout}
                         onTurn={() => onTurn(scene.id)}
                         {onHistory}

@@ -21,6 +21,7 @@
     lines = false,
     writing,
     onWriting,
+    onTyped,
     onNote,
     onTurn,
     onHistory,
@@ -36,6 +37,8 @@
     /** The field has the pointer: until then a press on it is the board's to place. */
     writing: boolean;
     onWriting: (on: boolean) => void;
+    /** A letter went in: it has to be in sight. */
+    onTyped: () => void;
     onNote: (id: string, note: string) => void;
     onTurn: () => void;
     onHistory: (step: "undo" | "redo") => void;
@@ -145,6 +148,7 @@
   oninput={(event) => {
     typed = true;
     blank = event.currentTarget.value === "";
+    onTyped();
   }}
   onkeydown={onKeydown}
   onwheel={onWheel}

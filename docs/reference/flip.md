@@ -73,7 +73,7 @@ the press. Nor has it one for another tool than Select.
 **Where the words go is the engine's too** (`sheet`): the whole of a card that fits in the
 room the chrome leaves; of a larger one, as much as that room holds, kept in sight for as long
 as the card reaches there. So a scene gone close to has its words in front of her. A click on a
-card whose sheet is not all in that room (`clear`) goes to the scene first.
+card whose sheet is not all in that room (`clear`) goes to it ("Coming close to write").
 
 **The button gives way to the drawing.** A line that crosses the place beside a scene's name was
 there before the button, and a press on it is for it. So a scene has no button where something
@@ -102,8 +102,27 @@ What fits is decided by the size on the screen (`sceneBacks.ts` › `backLook`):
 | 20       | its number                       |
 | less     | paper                            |
 
-Nothing is written under 12 px. A click on one too small to write on goes to the scene, and the
-cursor is in its words when it gets there.
+Nothing is written under 12 px.
+
+## Coming close to write
+
+A click on a card with less room than 240×170, or not all in sight, brings the view to it with
+the cursor in its words (`engine.zoomToWriteOn`).
+
+- **How close.** The scene whole, as any visit shows it; and nearer when that is less than
+  **320×240** px (`sceneBacks.ts` › `WRITING`), the same on a desktop, a tablet and a phone. The
+  place to write is then at least 280 by 90 px: five lines. In a window with less room than
+  that, as much as there is.
+- **A scene larger than the window**, or long and thin, goes past it. Its words are in the part
+  that is seen.
+- **Zoomed out, or moved half away, while she writes**, the view is hers and the field keeps the
+  keys. The next letter brings it close again, as a text editor goes back to its cursor.
+- **Done** — Escape, or a click somewhere else — the view goes back to where it was, as it does
+  after a label written from the keyboard; from the last of several cards, to where it was
+  before the first (`writingView.ts`). It stays when she has moved it herself, and when she goes
+  on with a drag on the board or with another tool.
+
+A card that has the room is written on where it is, and nothing moves.
 
 The turn takes a quarter of a second about the card's upright. It is a fade for who asks for
 less motion, and when more than 24 turn at once.
@@ -129,6 +148,8 @@ a frame every 16.7 ms on both. The shipped build was not measured against the on
   none of it.
 - What it shows is a frame's `text`, so a program that reads the file and shows the text of any
   element would show it.
+- The room for writing is what the app's own bars leave. A phone's on-screen keyboard is not
+  counted unless the browser makes the page smaller for it; not tried on a real one.
 - Two fingers that begin on the field being written in are the field's, not a zoom.
 - A frame narrower than 48 px on the screen (72 on a phone or a tablet), or with something
   drawn beside its name, has no button; the key, the

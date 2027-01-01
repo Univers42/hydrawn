@@ -1,0 +1,159 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import { camera, focusBoard, openBoard, waitForCameraLanded } from "./board.ts";
+import { back, frame, noteOf, placeOf, pressMiddle, words } from "./sceneCards.ts";
+
+/**
+ * Writing on a card too small to be read (`docs/reference/flip.md` › "Coming close to
+ * write"): the view comes near enough, and goes back to where it was when she is done.
+ */
+
+const TYPED = "Two shapes meet";
+
+const scene = (width: number, height: number, x = 150) =>
+  frame("one", "Intro", x, { y: 300, width, height });
+
+/** Opens a board with one scene of that size, turned over by the key, whatever its button. */
+async function turned(page: Page, width: number, height: number, x?: number) {
+  const opened = await openBoard(page, "e2e", { scene: [scene(width, height, x)] });
+  await page.evaluate(() => window.__drawEngine!.select(["one"]));
+  await focusBoard(opened);
+  await page.evaluate(() => window.__drawEngine!.select(["one"]));
+  await page.keyboard.press("Alt+r");
+  await expect(page.locator('[data-back="one"]')).toBeVisible();
+  await expect(page.locator(".card[data-way]")).toHaveCount(0);
+  return opened;
+}
+
+/** The field as it is on the screen, and how much of what is in it is out of sight. */
+const field = (page: Page) =>
+  words(page, "Intro").evaluate((box: HTMLTextAreaElement) => {
+    const { left, top, right, bottom, width, height } = box.getBoundingClientRect();
+    return {
+      width,
+      height,
+      hidden: box.scrollHeight - box.clientHeight,
+      off: Math.max(-left, -top, right - innerWidth, bottom - innerHeight),
+    };
+  });
+
+/** Presses the middle, types, and finds all of it in a field large enough to read. */
+async function writes(page: Page) {
+  await pressMiddle(page, "one");
+  await expect(words(page, "Intro")).toBeFocused();
+  await waitForCameraLanded(page);
+  await page.keyboard.type(TYPED);
+  await expect(words(page, "Intro")).toHaveValue(TYPED);
+  const seen = await field(page);
+  expect(seen.width, "wide enough").toBeGreaterThanOrEqual(280);
+  expect(seen.height, "high enough").toBeGreaterThanOrEqual(90);
+  expect(seen.hidden, "all of what is typed").toBeLessThanOrEqual(1);
+  expect(seen.off, "in the window").toBeLessThanOrEqual(0);
+}
+
+test.describe("on a desktop", () => {
+  for (const [width, height] of [
+    [80, 120],
+    [200, 130],
+    [40, 900],
+    [1600, 60],
+  ] as const) {
+    test(`a scene of ${width} by ${height} is come close to`, async ({ page }) => {
+      await turned(page, width, height, 460);
+      await writes(page);
+    });
+  }
+
+  test("the view goes back where it was when she is done, and the words are kept", async ({
+    page,
+  }) => {
+    await turned(page, 80, 120, 460);
+    const before = await camera(page);
+    await writes(page);
+    expect((await camera(page)).scale).toBeGreaterThan(before.scale * 2);
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(before.scale, 4);
+    const after = await waitForCameraLanded(page);
+    expect(after.x).toBeCloseTo(before.x, 1);
+    expect(after.y).toBeCloseTo(before.y, 1);
+    expect(await noteOf(page, "one")).toBe(TYPED);
+    await expect(page.locator('[data-back="one"]')).toBeVisible();
+  });
+
+  test("a click on the board is done too; a drag there keeps the view", async ({ page }) => {
+    await turned(page, 80, 120, 460);
+    const before = await camera(page);
+    await writes(page);
+    const beside = async () => {
+      const { x, y, left, top } = await placeOf(page, "one");
+      return { x: left + x - 60, y: top + y + 200 };
+    };
+    let at = await beside();
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(before.scale, 4);
+
+    await waitForCameraLanded(page);
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    const close = await waitForCameraLanded(page);
+    at = await beside();
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 40, at.y + 40, { steps: 4 });
+    await page.mouse.up();
+    await expect(words(page, "Intro")).not.toBeFocused();
+    await page.waitForTimeout(400);
+    expect((await camera(page)).scale).toBeCloseTo(close.scale, 4);
+  });
+
+  test("a view she moved herself is hers: it stays when she is done", async ({ page }) => {
+    await turned(page, 80, 120, 460);
+    await writes(page);
+    await page.evaluate(() => window.__drawEngine!.panBy(30, 0));
+    const hers = await camera(page);
+    await page.keyboard.press("Escape");
+    await expect(words(page, "Intro")).not.toBeFocused();
+    await page.waitForTimeout(400);
+    expect(await camera(page)).toEqual(hers);
+  });
+
+  test("zoomed out while she writes, the next letter brings it close again", async ({ page }) => {
+    await turned(page, 80, 120, 460);
+    await writes(page);
+    await page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      const { x, y, width, height } = engine.sceneBoxes()[0]!;
+      engine.zoomAt(x + width / 2, y + height / 2, 0.2);
+    });
+    const hers = await camera(page);
+    await expect(words(page, "Intro")).toBeFocused();
+    await expect.poll(async () => (await field(page)).width).toBeLessThan(100);
+    await page.keyboard.type("!");
+    await expect.poll(async () => (await field(page)).width).toBeGreaterThanOrEqual(280);
+    await waitForCameraLanded(page);
+    expect((await field(page)).hidden).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    // Back to the view she chose last, and not to the one before it.
+    await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(hers.scale, 4);
+    expect(await noteOf(page, "one")).toBe(`${TYPED}!`);
+  });
+
+  test("one with room enough is written on where it is", async ({ page }) => {
+    await turned(page, 320, 200, 460);
+    const before = await camera(page);
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    await page.waitForTimeout(400);
+    expect(await camera(page)).toEqual(before);
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("a scene of 60 by 100 is come close to", async ({ page }) => {
+    await turned(page, 60, 100);
+    await writes(page);
+    await expect(back(page, "Intro")).toBeInViewport({ ratio: 0.95 });
+  });
+});
