@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { buildHeavyScene } from "../perf/scene-heavy.ts";
-import { openBoard, waitForCameraLanded, type SceneElement } from "./board.ts";
+import { openBoard, rectangleElement, waitForCameraLanded, type SceneElement } from "./board.ts";
 import { expect, test } from "./fixtures.ts";
 
 /**
@@ -172,4 +172,36 @@ test("a second zoom out finds the paths the first one made", async ({ page }) =>
   expect(second!.clearStrokes).toBe(0);
   // Not a promise, which no browser painting in software can hold: a tripwire.
   expect(second!.longestFrameMs).toBeLessThan(2_000);
+});
+
+test("a board of coloured loops keeps their paths too", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Drawn by hand and filled: the colour has a path of its own, beside the ink's.
+  const across = 25;
+  const loops = Array.from({ length: 400 }, (_, index) => {
+    const points = Array.from({ length: 30 }, (_, step) => {
+      const turn = (step / 29) * 2 * Math.PI;
+      // Each of a size of its own: loops alike would share one path.
+      return [(150 + index / 10) * (Math.cos(turn) - 1), 150 * Math.sin(turn)];
+    });
+    points[points.length - 1] = [...points[0]!];
+    return {
+      ...rectangleElement(
+        `loop-${index}`,
+        (index % across) * 480,
+        Math.floor(index / across) * 480,
+      ),
+      type: "freedraw",
+      backgroundColor: "#ffd43b",
+      width: 300,
+      height: 300,
+      points,
+    } as SceneElement;
+  });
+  await openHeavyBoard(page, loops);
+  const zooms = [];
+  for (const way of ["in", "out", "in", "out"] as const) zooms.push(await zoom(page, way));
+  const second = zooms[3]!;
+  expect(second.mostElementsPainted, "setup: it ends on all of them").toBe(loops.length);
+  expect(second.pathsMade, "paths made again in the second zoom out").toBe(0);
 });
