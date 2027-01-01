@@ -1,3 +1,4 @@
+import { breathe } from "../breathe.ts";
 import type { CameraLike } from "../draw-chrome/camera.ts";
 import type { PlayerScene } from "../draw-chrome/scenePlayer.ts";
 import { tidyAvcC } from "./codecs.ts";
@@ -82,18 +83,6 @@ export type Filmed =
 
 /** An encoder's bytes as a blob's part: each file is built in an array of its own. */
 const whole = (bytes: Uint8Array): ArrayBuffer => bytes.buffer as ArrayBuffer;
-
-/** A moment's rest that lets the page paint and be pressed, without a timer's four milliseconds. */
-function breathe(): Promise<void> {
-  return new Promise((resolve) => {
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      port1.close();
-      resolve();
-    };
-    port2.postMessage(null);
-  });
-}
 
 const rest = (waiting: boolean): Promise<void> =>
   waiting ? new Promise((resolve) => setTimeout(resolve, 16)) : breathe();

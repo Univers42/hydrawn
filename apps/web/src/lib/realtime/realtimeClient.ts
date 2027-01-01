@@ -14,6 +14,7 @@ import {
   type ChosenProfile,
   type CursorShape,
 } from "./collabProfile.ts";
+import { asFarAsFits, frameBytes, jsonBytes } from "./frameFit.ts";
 import { roomFrames } from "./liveBroadcast.ts";
 import { SMALL_ROOM, answersJoin, cursorInterval, presenceReplyDelay } from "./roomPacing.ts";
 import {
@@ -172,7 +173,10 @@ export type RealtimeMessage<T extends StampedElement> =
       down?: boolean;
     }
   | ({ type: "patch"; clientId: string; patch: ScenePatch<T> } & Numbered)
-  /** `have`: what the newcomer has, so those already here can send what it lacks. */
+  /**
+   * `have`: what the newcomer has, so those already here can send what it lacks. Left out when
+   * it is more than a frame carries: the join is heard, and the copy brings them everything.
+   */
   | ({
       type: "join";
       clientId: string;
@@ -193,13 +197,19 @@ export type RealtimeMessage<T extends StampedElement> =
       color: string;
       shape?: CursorShape;
       claims: Claims;
+      /**
+       * `claims` is as many of theirs as one frame carries: what it leaves out is not let go
+       * of. Additive: an older build takes the part for all of it.
+       */
+      partial?: boolean;
       socket?: string;
       /** As on `join`: whoever joined later hears it here. */
       chat?: ChatAnnounced;
     } & Numbered)
   /**
    * The answer to a join, for the one who joined: what they lack, and what the sender
-   * has, so the newcomer can send back what the sender lacks in turn.
+   * has, so the newcomer can send back what the sender lacks in turn. As much of each as one
+   * frame carries: the copy brings the rest (`stored`).
    */
   | ({ type: "sync"; clientId: string; to: string; elements: T[]; have?: Inventory } & Numbered)
   /** Their gesture in progress: the elements it changes, as they are right now. */
@@ -217,7 +227,7 @@ export type RealtimeMessage<T extends StampedElement> =
   | { type: "present-end"; clientId: string }
   /**
    * For `to`, who joined: the sender's online copy now holds what the sender had — a sync
-   * over the relay's 64 KiB never arrives, so `to` reads the copy instead (the public
+   * brings no more than one frame carries, so `to` reads the copy for the rest (the public
    * build, `sharing/storedCopy.ts`). Additive, like `present`: an old peer never sends it,
    * and ignores it.
    *
@@ -277,10 +287,10 @@ const VOLATILE_BUFFER_LIMIT = 256 * 1024;
 
 /** What the page lends the channel to bring a newcomer up to date — see `liveBroadcast.ts`. */
 export interface SceneSync<T> {
-  /** What this client has. */
-  inventory(): Inventory;
-  /** What someone with `have` lacks, whole. */
-  missing(have: Inventory): T[];
+  /** What this client has; null when no frame carries the list. */
+  inventory(): Inventory | null;
+  /** What someone with `have` lacks: all of it, or as much as fits `bytes`. */
+  missing(have: Inventory, bytes?: number): T[];
 }
 
 /**
@@ -384,6 +394,13 @@ export class RealtimeChannel<T extends StampedElement> {
   private chatSyncListeners: ((messages: unknown) => void)[] = [];
   private newerListeners: (() => void)[] = [];
   private olderListeners: (() => void)[] = [];
+  private owedListeners: (() => void)[] = [];
+  /** Whether this client has joined before: a join after that is back from a drop. */
+  private joined = false;
+  /** Whether others are being shown a gesture of ours. */
+  private previewShown = false;
+  /** How many messages were kept back because no frame carries them (`keepBack`). */
+  notCarried = 0;
   /** True once AUTH+SUBSCRIBE have completed for the current socket. */
   private sessionReady = false;
   private roomKey: RoomKey | null;
@@ -542,8 +559,16 @@ export class RealtimeChannel<T extends StampedElement> {
         ...shapeField(this.profile.shape),
         ...(this.chat === null ? {} : { chat: this.chat }),
       };
-      if (this.sync) join.have = this.sync.inventory();
+      const have = this.sync?.inventory();
+      if (have) {
+        join.have = have;
+        if (this.roomLeft(join) < 0) delete join.have;
+      }
       void this.send(join);
+      // A list of what we have is how the others learn of what was on its way to them as the
+      // link went: without it, the copy tells them, once it is next written.
+      if (this.sync && !join.have && this.joined) this.oweToCopy();
+      this.joined = true;
       this.sendPresence();
       return;
     }
@@ -712,12 +737,13 @@ export class RealtimeChannel<T extends StampedElement> {
    * (`roomFrames`): it drops a publish over 65,536 bytes without a word.
    */
   sendPatch(patch: ScenePatch<T>): void {
-    for (const part of roomFrames(patch)) {
-      void this.send({
-        type: "patch",
-        clientId: this.profile.clientId,
-        patch: part,
-      });
+    const said = (part: ScenePatch<T>): RealtimeMessage<T> => ({
+      type: "patch",
+      clientId: this.profile.clientId,
+      patch: part,
+    });
+    for (const part of roomFrames(patch, (last) => this.roomLeft(said(last)) >= 0)) {
+      void this.send(said(part));
     }
   }
 
@@ -755,16 +781,45 @@ export class RealtimeChannel<T extends StampedElement> {
       ...(this.chat === null ? {} : { chat: this.chat }),
     };
     if (this.socketId) presence.socket = this.socketId;
+    if (this.roomLeft(presence) < 0) {
+      // Everything on a large board selected: as much of it as goes, and said to be a part.
+      presence.claims = {};
+      presence.partial = true;
+      presence.claims = Object.fromEntries(
+        asFarAsFits(
+          Object.entries(this.claims),
+          this.roomLeft(presence),
+          ([id, at]) => jsonBytes(id) + 1 + jsonBytes(at),
+        ),
+      );
+    }
     void this.send(presence);
     // Someone who joins mid-show would otherwise only learn of it at the next slide.
     if (this.presenting !== undefined) this.sendPresentFrame(this.presenting);
   }
 
+  /**
+   * Shows the others the gesture in progress. One no frame carries is not shown, and what they
+   * were shown of it before it grew is taken away rather than left frozen: its commit is
+   * patches, and arrives.
+   */
   sendPreview(elements: T[]): void {
-    void this.send({ type: "preview", clientId: this.profile.clientId, elements });
+    const preview: RealtimeMessage<T> = {
+      type: "preview",
+      clientId: this.profile.clientId,
+      elements,
+    };
+    if (this.roomLeft(preview) < 0) {
+      this.sendPreviewEnd();
+      return;
+    }
+    this.previewShown = true;
+    void this.send(preview);
   }
 
   sendPreviewEnd(): void {
+    if (!this.previewShown) return;
+    this.previewShown = false;
     void this.send({ type: "preview-end", clientId: this.profile.clientId });
   }
 
@@ -886,11 +941,39 @@ export class RealtimeChannel<T extends StampedElement> {
     return JSON.stringify(payload);
   }
 
+  /** `msg` as it is said: with our build's number, when it is one of those that carry it. */
+  private numbered(msg: RealtimeMessage<T>): RealtimeMessage<T> & Numbered {
+    return NUMBERED.has(msg.type) ? { ...msg, format: this.format } : msg;
+  }
+
+  /** How many more bytes of JSON a frame with `msg` carries; under 0, it carries no `msg`. */
+  private roomLeft(msg: RealtimeMessage<T>): number {
+    return frameBytes(this.roomKey !== null) - jsonBytes(this.numbered(msg));
+  }
+
+  /** No frame carries `msg`: it is not sent, and that is counted, and said once. */
+  private keepBack(msg: RealtimeMessage<T>, bytes: number): void {
+    this.notCarried += 1;
+    if (this.notCarried === 1) {
+      console.warn(`live link: a ${msg.type} of ${bytes} bytes is more than a frame carries`);
+    }
+    if (msg.type === "patch" && msg.patch.elements.length > 0) this.oweToCopy();
+  }
+
+  private oweToCopy(): void {
+    this.owedListeners.forEach((fn) => fn());
+  }
+
   private async encodePayload(msg: RealtimeMessage<T>): Promise<unknown | null> {
-    const said = NUMBERED.has(msg.type) ? { ...msg, format: this.format } : msg;
+    const said = this.numbered(msg);
+    const bytes = textEncoder.encode(JSON.stringify(said));
+    if (bytes.length > frameBytes(this.roomKey !== null)) {
+      this.keepBack(msg, bytes.length);
+      return null;
+    }
     if (!this.roomKey) return said;
     try {
-      return await seal(this.roomKey, textEncoder.encode(JSON.stringify(said)));
+      return await seal(this.roomKey, bytes);
     } catch {
       return null;
     }
@@ -1025,13 +1108,19 @@ export class RealtimeChannel<T extends StampedElement> {
       // In a crowded room a few do, not everyone (`answersJoin`): a hundred copies of the
       // same scene, each relayed to all hundred, bring the newcomer nothing the first did not.
       if (answers && msg.have && this.sync) {
-        void this.send({
+        const answer: Extract<RealtimeMessage<T>, { type: "sync" }> = {
           type: "sync",
           clientId: this.profile.clientId,
           to: msg.clientId,
-          elements: this.sync.missing(msg.have),
-          have: this.sync.inventory(),
-        });
+          elements: [],
+        };
+        answer.elements = this.sync.missing(msg.have, this.roomLeft(answer));
+        const have = this.sync.inventory();
+        if (have) {
+          answer.have = have;
+          if (this.roomLeft(answer) < 0) delete answer.have;
+        }
+        void this.send(answer);
       }
       this.joinListeners.forEach((fn) => fn(msg.clientId, answers));
     } else if (msg.type === "sync") {
@@ -1049,7 +1138,19 @@ export class RealtimeChannel<T extends StampedElement> {
     } else if (msg.type === "presence") {
       this.upsertPeer(
         msg.clientId,
-        withSocket({ ...identity(msg), claims: msg.claims ?? {}, ...chatOf(msg.chat) }, msg.socket),
+        withSocket(
+          {
+            ...identity(msg),
+            // Part of what they hold says nothing of the rest: what was heard of it stands,
+            // until they next say all of it.
+            claims: {
+              ...(msg.partial === true ? this.peers.get(msg.clientId)?.claims : undefined),
+              ...msg.claims,
+            },
+            ...chatOf(msg.chat),
+          },
+          msg.socket,
+        ),
       );
       this.notifyPeers();
       this.notifyState();
@@ -1183,6 +1284,17 @@ export class RealtimeChannel<T extends StampedElement> {
     this.storedListeners.push(callback);
     return () => {
       this.storedListeners = this.storedListeners.filter((l) => l !== callback);
+    };
+  }
+
+  /**
+   * The room lacks something of ours that no frame will bring it, and the stored copy can:
+   * once that has it, tell everyone to read it (`sendStored`) — see `owedToCopy.ts`.
+   */
+  onOwedToCopy(callback: () => void): () => void {
+    this.owedListeners.push(callback);
+    return () => {
+      this.owedListeners = this.owedListeners.filter((l) => l !== callback);
     };
   }
 

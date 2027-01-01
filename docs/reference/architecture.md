@@ -86,6 +86,17 @@ awaited from another thread. Until 2026-12-30 it waited for
 edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
 a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
 
+**A save does not hold the page while it is made.** The scene is written out, encoded and
+compressed in blocks of some 64 KB, and the page is free between two of them once 4 ms have gone
+by (`storedCopy.ts` › `rests`, `compress.ts` › `compressBlocks`): Chromium compresses on the
+thread that asks for it, whatever `CompressionStream` looks like. Measured 2027-01-01 in the
+Playwright image, on 18,504 generated shapes, 18 MB of JSON: the longest task of a save went from
+371 ms to 14 ms, and what the store is sent is the same bytes, sealed. What is written is what was
+merged before the first block, so an edit made meanwhile is the next save's. A page that is leaving
+or a hidden tab takes no rest, and a save it is in the middle of goes on without one. Reading a
+copy is still in one piece: about 90 ms for the same board, 41 of them to decompress it and 37 to
+parse it, when the drawing is opened and when somebody else's save landed first.
+
 **What moved in the stack is in the copy too.** The sealed document is the elements in their
 order, and a save that carries an `order` puts them in it (`storedCopy.ts` › `save`, with the
 contract's `applyOrder`). A z-order command, a shape that joins a frame, a duplicate placed
@@ -345,16 +356,16 @@ without its sound keeps the one here **only when it names the same take**
 (`scene.voice.id`). A tombstone keeps none, and is sent with none (`sceneDiff.ts` ›
 `tombstoneOf`).
 
-| where                                    | what it does with the list                                                                                                                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `autosave/pictures.ts` › `PictureLedger` | what one other side — the server, the room, the online copy — is known to hold; `strip` leaves those bytes off, and `note` follows `blobKept`, so it forgets what the other side has just dropped |
-| `autosave/pictures.ts` › `fillPictures`  | a copy that arrived without its bytes is given the ones here                                                                                                                                      |
-| `autosave/split.ts`                      | an element carrying big bytes is its own request, after everything else, so one the server refuses refuses only itself                                                                            |
-| `apps/api/src/boards/pictures.ts`        | each is its own document beside the board (`picture`, `voiceKey` on the stored element), written once; `keepPictures` is `blobKept`                                                               |
-| `sharing/storedCopy.ts`                  | the shared drawing's online copy: the scene without big bytes, and each stored once under a keyed id (`pictures`, `sounds` in the sealed document). A sound is named with its take                |
-| `store/browser.ts`, `store/host.ts`      | the browser's own store and a host's: `fillPictures`                                                                                                                                              |
-| the engine                               | `engine/clipboard.rs` › `inherit_picture`, `brings_what_came`; `engine/voice.rs` › `inherit_sound`. A drag streams the element without them (`peers.rs`)                                          |
-| `realtime/liveBroadcast.ts`              | the room's ledger, the join inventory's third entry (1 when an image has its picture and a narrated scene its sound), and the rule below                                                          |
+| where                                    | what it does with the list                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autosave/pictures.ts` › `PictureLedger` | what one other side — the server, the room, the online copy — is known to hold; `strip` leaves those bytes off, and `note` follows `blobKept`, so it forgets what the other side has just dropped                                                                                                           |
+| `autosave/pictures.ts` › `fillPictures`  | a copy that arrived without its bytes is given the ones here                                                                                                                                                                                                                                                |
+| `autosave/split.ts`                      | an element carrying big bytes is its own request, after everything else, so one the server refuses refuses only itself                                                                                                                                                                                      |
+| `apps/api/src/boards/pictures.ts`        | each is its own document beside the board (`picture`, `voiceKey` on the stored element), written once; `keepPictures` is `blobKept`                                                                                                                                                                         |
+| `sharing/storedCopy.ts`                  | the shared drawing's online copy: the scene without big bytes, and each stored once under a keyed id (`pictures`, `sounds` in the sealed document). A sound is named with its take. A read names the revision it has and a copy that has not moved is a 304; a save of a copy over one part asks that first |
+| `store/browser.ts`, `store/host.ts`      | the browser's own store and a host's: `fillPictures`                                                                                                                                                                                                                                                        |
+| the engine                               | `engine/clipboard.rs` › `inherit_picture`, `brings_what_came`; `engine/voice.rs` › `inherit_sound`. A drag streams the element without them (`peers.rs`)                                                                                                                                                    |
+| `realtime/liveBroadcast.ts`              | the room's ledger, the join inventory's third entry (1 when an image has its picture and a narrated scene its sound), and the rule below                                                                                                                                                                    |
 
 **No frame carries more than it can.** The relay drops a publish over 65,536 bytes,
 unanswered (`packages/relay/src/relay.ts`; the Rust relay does the same), and sealing writes
@@ -390,16 +401,32 @@ picture, for good. So:
   just made put that element back as it was in the page's record of the scene, and the
   save then had nothing to send for it.
 - **A patch over a frame's worth goes as several** (`roomFrames`, `ROOM_PATCH_BYTES`): its
-  elements in order, its `order` on the last.
+  elements in order, its `order` on the last. The order names every shape of the board: with
+  no room for it beside those elements it goes in a frame of its own, and on a board where it
+  fits none (some thousands of shapes) it is left out, and only the restacking is missed
+  until the drawing is next opened.
 
 So a picture or a voice over the limit crosses the live link never, and to the stored copy
 once. Under it, it crosses the live link once.
 
-ponytail: nothing tells a sender that the relay dropped a frame. One element bigger than a
-frame by itself — a freehand stroke of thousands of points — is still sent, alone, and may
-be dropped; a peer gets it when they next read the stored copy. And the answer to a join
-(`sync`) is one frame still: a board bigger than a frame reaches a newcomer by the stored
-copy, as before.
+**The limit is known in one place**, `realtime/frameFit.ts`, and every message is weighed
+against it as it is sealed (`RealtimeChannel.encodePayload`). Nothing tells a sender that the
+relay dropped a frame, so what would be dropped is not sent: it is counted (`notCarried`), and
+the first is a warning in the console. What may be that large is made to fit before:
+
+| Message                         | When it is over what a frame carries                                                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `join`                          | goes without `have`, and is heard: the newcomer is told to read the copy. A list of over `MAX_INVENTORY` elements is not made at all                                        |
+| `sync`, the answer to a join    | as many of the elements as fit, and the sender's own `have` only if it fits beside them: the copy brings the rest                                                           |
+| `presence`                      | as many of the claims as fit, with `partial: true`: whoever hears it adds them to what they knew. An older build takes the part for all of it                               |
+| `preview`                       | not sent, and what was shown of the gesture before it grew is taken away (`preview-end`): its commit is patches, and arrives                                                |
+| `chat-sync`                     | bounded where it is made (`chat.ts` › `syncSlice`)                                                                                                                          |
+| one element larger than a frame | alone in its `patch`, which is kept back. The room is **owed** it: once the copy has it, by a save that comes in its own time, everyone is told to read it (`onOwedToCopy`) |
+
+A client back from a drop with no room for its `have` cannot be told what the others missed
+of its work while the link was going, so the room is owed the copy then too. No save is made
+for any of this (`realtime/owedToCopy.ts`): the board is large, and either its own save is
+seconds away, or it landed while the link was down, and the room is told at once.
 
 ## Two builds of the app: the reload gate
 

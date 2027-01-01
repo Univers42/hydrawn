@@ -4,6 +4,7 @@ import { ApiClientError } from "../api/client.ts";
 import type { FailureKind } from "../autosave/autosaver.ts";
 import { PictureLedger } from "../autosave/pictures.ts";
 import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
+import { breathe } from "../breathe.ts";
 import {
   deriveWriteToken,
   importRoomKey,
@@ -12,7 +13,7 @@ import {
   sealBytes,
   type RoomKey,
 } from "../realtime/roomCrypto.ts";
-import { compress, decompress, gzipAsIs } from "./compress.ts";
+import { compress, compressBlocks, decompress, gzipAsIs } from "./compress.ts";
 import { placeNew, type Stacked } from "./placeNew.ts";
 
 /**
@@ -31,12 +32,21 @@ import { placeNew, type Stacked } from "./placeNew.ts";
  *   (`reconcileElements`, then `applyOrder`), but for a shape the copy lacks: that goes where
  *   this page has it (`placeNew.ts`). It writes the copy back on the rev it read; when another
  *   save landed first, it reads again and merges again, at most ATTEMPTS times.
+ * - A read names the rev this page has (`if-none-match`), and a copy that has not moved is
+ *   answered with no body: nothing is fetched, opened or parsed for a "the copy has it" this
+ *   page already knew. A save of a copy larger than one part asks the same before it seals
+ *   and sends megabytes the store would refuse; a smaller one is its own question.
  * - The drawing's first copy is written without a read: there is none to read, and the store
  *   refuses to create one over another. Refused, it is read and merged as any save is.
  * - While the page is leaving, a copy that fits a `keepalive` request as it is goes at once:
  *   not compressed, and sealed by `@noble`, whose bytes are Web Crypto's. The browser's own
  *   compressor and cipher answer from another thread, and a page that is reloaded can be
  *   gone by then.
+ * - Any other save is made in blocks, the page free to draw between them (`rests`): a board of
+ *   18,000 shapes held it for a third of a second, every twenty seconds of editing. What is
+ *   written is what this save merged before the first of them; an edit made meanwhile is the next
+ *   save's. Nobody waits for a page that is leaving or hidden, and a save it is in the middle of
+ *   goes on without a rest.
  * - A failure is an `ApiClientError`, as the API client's are, so the page tells them
  *   apart the way it does for the Docker build (`classifyShared`).
  */
@@ -46,6 +56,16 @@ const ATTEMPTS = 5;
 
 /** The most a request may carry while the page is closing (`fetch` with `keepalive`). */
 const KEEPALIVE_BYTES = 64 * 1024;
+
+/** How long a save works before the page may draw: a quarter of a frame. */
+const WORK_MS = 4;
+
+/**
+ * How much of the scene's JSON is written, encoded and compressed at once, at least: a shape is
+ * never cut. About a millisecond, so a save stops soon after WORK_MS.
+ * ponytail: one shape of megabytes is one block; cut its bytes if a board ever has one.
+ */
+const BLOCK_CHARS = 64 * 1024;
 
 /** A picture sealed as its data URL's header, a newline, then the bytes the URL encodes. */
 const DECODED = 1;
@@ -88,6 +108,8 @@ interface Stored<T> {
   rev: number;
   elements: T[];
   refs: Refs;
+  /** Whether it took more than one part: worth a question before it is sealed again. */
+  large: boolean;
 }
 
 interface Pictured {
@@ -104,10 +126,16 @@ export interface StoredCopyOptions {
   /** The drawing's 32-byte secret, from its link. */
   secret: Uint8Array;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+  /** The clock a save is timed by, in milliseconds, and its rest when it has worked WORK_MS. */
+  now?: () => number;
+  breathe?: () => Promise<void>;
 }
 
 /** Part 1 of an item moved while it was read: read it again from part 0. */
 const MOVED = Symbol("moved");
+
+/** The item is the one the reader said it has: no body was read. */
+const SAME = Symbol("same");
 
 const pictured = (element: object): Pictured => element as Pictured;
 
@@ -136,6 +164,8 @@ function revOf(etag: string | null): number {
   if (rev === undefined) throw badAnswer(`the ETag ${String(etag)}`);
   return Number(rev);
 }
+
+const isLarge = (sealed: Uint8Array): boolean => sealed.byteLength > PART_BYTES;
 
 function partsOf(header: string | null): number {
   const total = Number(header ?? "1");
@@ -272,6 +302,21 @@ function isDocument(value: unknown): value is CopyDocument<unknown> {
   );
 }
 
+/** `JSON.stringify(doc)`, encoded and in blocks: the same bytes, one block after the other. */
+function* blocksOf(doc: CopyDocument<unknown>): Generator<Uint8Array<ArrayBuffer>> {
+  // All of it but the shapes, whose array is the first there is.
+  const around = JSON.stringify({ ...doc, elements: [] });
+  const open = around.indexOf("[") + 1;
+  let block = around.slice(0, open);
+  for (const [at, element] of doc.elements.entries()) {
+    block += (at > 0 ? "," : "") + JSON.stringify(element);
+    if (block.length < BLOCK_CHARS) continue;
+    yield textEncoder.encode(block);
+    block = "";
+  }
+  yield textEncoder.encode(block + around.slice(open));
+}
+
 /** What the page's autosaver makes of a failure: the same answers as the Docker build's. */
 export function classifyShared(error: unknown): FailureKind {
   if (!(error instanceof ApiClientError)) return "retry";
@@ -289,6 +334,8 @@ export class StoredCopy<T extends StampedElement> {
   private readonly base: string;
   private readonly secret: Uint8Array;
   private readonly fetch: (input: string, init?: RequestInit) => Promise<Response>;
+  private readonly now: () => number;
+  private readonly breathe: () => Promise<void>;
   private sealing: Promise<RoomKey> | null = null;
   private token: Promise<string> | null = null;
   /** The copy as last read or written, without pictures; null when it must be read. */
@@ -300,10 +347,12 @@ export class StoredCopy<T extends StampedElement> {
   /** Stored id → its data URL, for every picture and sound the store is known to hold. */
   private readonly stored = new Map<string, string>();
 
-  constructor({ slug, secret, fetch: send }: StoredCopyOptions) {
+  constructor({ slug, secret, fetch: send, ...timing }: StoredCopyOptions) {
     this.base = `/store/v1/drawings/${slug}`;
     this.secret = secret;
     this.fetch = send ?? ((input, init) => fetch(input, init));
+    this.now = timing.now ?? (() => performance.now());
+    this.breathe = timing.breathe ?? breathe;
   }
 
   /**
@@ -372,7 +421,15 @@ export class StoredCopy<T extends StampedElement> {
     // which the store answers as a 404 until a write sweeps it.
     let named = 0;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const read = first && attempt === 0 ? null : (this.current ?? (await this.readScene()));
+      const known = this.current;
+      let read = known;
+      if (first && attempt === 0) read = null;
+      // Nothing there any more, by what the store says: what this page knows of the copy is
+      // all there is of it, so it is still what the patch is merged into.
+      else if (known === null || (known.large && !this.leaving)) {
+        read = (await this.readScene()) ?? known;
+      }
+      const rest = this.rests();
       const base = read ?? { rev: named, elements: [], refs: noRefs() };
       const merged = reconcileElements(base.elements, incoming).elements;
       const elements =
@@ -380,9 +437,10 @@ export class StoredCopy<T extends StampedElement> {
           ? placeNew(base.elements, merged, stack())
           : applyOrder(merged, patch.order);
       const refs = refsFor(elements, sent, this.placed, base.refs);
-      const written = await this.writeScene(await this.seal(elements, refs), base.rev);
+      const sealed = await this.seal(elements, refs, rest);
+      const written = await this.writeScene(sealed, base.rev);
       if (written.landed) {
-        this.current = { rev: written.rev, elements, refs };
+        this.current = { rev: written.rev, elements, refs, large: isLarge(sealed) };
         this.held.note(patch.elements);
         return;
       }
@@ -423,15 +481,24 @@ export class StoredCopy<T extends StampedElement> {
 
   /**
    * An item's bytes, every part: part 0 says how many there are. MOVED when a later part
-   * is not part 0's write — gone, or another ETag — and null when nothing is stored.
+   * is not part 0's write — gone, or another ETag — and null when nothing is stored. SAME
+   * when it is still `known`, the ETag of what the caller has.
    */
   private async readItem(
     path: string,
-  ): Promise<{ bytes: Uint8Array; etag: string | null } | null | typeof MOVED> {
-    const first = await this.send(path, { method: "GET" });
+    known?: string,
+  ): Promise<{ bytes: Uint8Array; etag: string | null } | null | typeof MOVED | typeof SAME> {
+    const ask = known === undefined ? {} : { headers: { "if-none-match": known } };
+    const first = await this.send(path, { method: "GET", ...ask });
     if (first.status === 404) return null;
+    if (first.status === 304 && known !== undefined) return SAME;
     if (!first.ok) throw await failed(first);
     const etag = first.headers.get("etag");
+    if (known !== undefined && etag === known) {
+      // Answered whole all the same: a proxy took the question off, or the store is older.
+      await first.body?.cancel().catch(() => undefined);
+      return SAME;
+    }
     const total = partsOf(first.headers.get("x-parts"));
     const parts = [new Uint8Array(await first.arrayBuffer())];
     for (let n = 1; n < total; n++) {
@@ -445,15 +512,22 @@ export class StoredCopy<T extends StampedElement> {
 
   private async readScene(): Promise<Stored<T> | null> {
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const item = await this.readItem("");
+      const known = this.current;
+      const item = await this.readItem("", known ? `"${known.rev}"` : undefined);
       if (item === MOVED) continue;
-      if (item === null) return null;
+      if (item === SAME) return known;
+      if (item === null) {
+        // Unless a save made one meanwhile.
+        if (this.current === known) this.current = null;
+        return null;
+      }
       const rev = revOf(item.etag);
       const doc = await this.open(item.bytes);
       const found = {
         rev,
         elements: doc.elements,
         refs: { pictures: new Map(Object.entries(doc.pictures)), sounds: soundsOf(doc) },
+        large: isLarge(item.bytes),
       };
       // A read slower than a save that followed it must not take the copy back.
       if (this.current === null || rev >= this.current.rev) this.current = found;
@@ -474,7 +548,21 @@ export class StoredCopy<T extends StampedElement> {
     throw unreadable();
   }
 
-  private async seal(elements: T[], refs: Refs): Promise<Uint8Array> {
+  /**
+   * A rest to be asked for between two pieces of work, which is one only when there have been
+   * WORK_MS since the last. None while the page is leaving, and none in a hidden tab: there is
+   * nothing to draw, and the tab can be stopped. Asked each time, since either can come between.
+   */
+  private rests(): () => Promise<void> {
+    let since = this.now();
+    return async () => {
+      if (this.now() - since < WORK_MS || this.leaving || globalThis.document?.hidden) return;
+      await this.breathe();
+      since = this.now();
+    };
+  }
+
+  private async seal(elements: T[], refs: Refs, rest: () => Promise<void>): Promise<Uint8Array> {
     const doc: CopyDocument<T> = {
       type: "hydrawn-copy",
       version: 1,
@@ -483,8 +571,15 @@ export class StoredCopy<T extends StampedElement> {
       // Not written at all for a drawing with no voices: its copy is what it always was.
       ...(refs.sounds.size > 0 ? { sounds: Object.fromEntries(refs.sounds) } : {}),
     };
+    if (!this.leaving) {
+      const small = await compressBlocks(blocksOf(doc), rest);
+      await rest();
+      const sealed = await sealBytes(await this.key(), small);
+      await rest();
+      return sealed;
+    }
     const plain = textEncoder.encode(JSON.stringify(doc));
-    if (this.leaving && plain.byteLength < KEEPALIVE_BYTES) {
+    if (plain.byteLength < KEEPALIVE_BYTES) {
       // Nothing here waits for anything but promises already settled (the module's header).
       const sealed = await sealBytes(await importRoomKey(this.secret, null), gzipAsIs(plain));
       if (sealed.byteLength <= KEEPALIVE_BYTES) return sealed;
@@ -563,7 +658,7 @@ export class StoredCopy<T extends StampedElement> {
     const known = this.stored.get(pid);
     if (known !== undefined) return known;
     const item = await this.readItem(`/pictures/${pid}`);
-    if (item === null || item === MOVED) return undefined;
+    if (item === null || item === MOVED || item === SAME) return undefined;
     const opened = await openBytes(await this.key(), item.bytes);
     const dataUrl = opened === null ? null : pictureUrl(opened);
     if (dataUrl === null) throw unreadable();

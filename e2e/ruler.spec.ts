@@ -27,6 +27,8 @@ interface Counts {
   clearStrokes: number;
   pathsMade: number;
   coloursLookedUp: number;
+  shapesFingerprinted: number;
+  transformsSet: number;
 }
 
 interface Tapped {
@@ -215,6 +217,51 @@ test("a colour already set is not looked up again", async ({ page }) => {
   expect(asked.styles, "setup: two hundred alike take a few styles").toBeLessThan(100);
   expect(counted.coloursLookedUp, "setup: some were").toBeGreaterThan(0);
   expect(counted.coloursLookedUp).toBeLessThanOrEqual(asked.styles);
+});
+
+/** One whole repaint of the board as it is, by the grid put away, and what it was counted at. */
+function repaint(page: Page): Promise<Counts> {
+  return page.evaluate(async () => {
+    const { __drawEngine: engine } = window as unknown as Tapped;
+    const atRest = async () => {
+      do await new Promise((done) => requestAnimationFrame(done));
+      while (engine.debugSnapshot().rendering.dirty);
+    };
+    engine.setGrid({ enabled: true });
+    await atRest();
+    engine.resetDebugCounters();
+    engine.setGrid({ enabled: false });
+    await atRest();
+    return engine.debugSnapshot().rendering;
+  });
+}
+
+test("a coloured loop is painted through one matrix, its ink and its colour", async ({ page }) => {
+  await tapTheCanvas(page);
+  await openBoard(page);
+  const loop = at("loop", 0, 0, { type: "freedraw", backgroundColor: "#ffd43b", points: LOOP });
+  const { counted } = await firstPictures(page, [loop]);
+  expect(counted.pathsMade, "setup: a path for its ink and one for its colour").toBe(2);
+  expect(await repaint(page)).toMatchObject({
+    wholeRepaints: 1,
+    mostElementsPainted: 1,
+    transformsSet: 1,
+  });
+});
+
+test("a shape is fingerprinted once, and not at the next repaint", async ({ page }) => {
+  await tapTheCanvas(page);
+  await openBoard(page);
+  // But for a pen's line with no colour in it: its ink is kept by its points, and is no shape.
+  const shapes = everyLine("#1971c2", 0).filter(({ id }) => id !== "pen-0");
+  const { counted } = await firstPictures(page, shapes);
+  expect(counted.wholeRepaints, "setup: it was painted").toBeGreaterThan(0);
+  expect(counted.shapesFingerprinted, "one for each").toBe(shapes.length);
+  expect(await repaint(page)).toMatchObject({
+    wholeRepaints: 1,
+    mostElementsPainted: shapes.length,
+    shapesFingerprinted: 0,
+  });
 });
 
 test("a line in no colour is left out of the board's frames, and of nothing else", async ({
