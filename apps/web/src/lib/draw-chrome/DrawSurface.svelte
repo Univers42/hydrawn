@@ -6795,7 +6795,10 @@
         engine.zoomToFitSelectionInViewport();
       }}
       onInsertTemplate={(file, template) => {
-        if (!engine || !addTo(engine, file, viewportCentre(), measureRoom)) return false;
+        // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
+        // `scheduleWhole` is.
+        const room = (): Promise<void> => tick().then(() => measureRoom(true));
+        if (!engine || !addTo(engine, file, viewportCentre(), room)) return false;
         templateAdded = template;
         return true;
       }}

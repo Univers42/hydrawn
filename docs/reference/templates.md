@@ -119,8 +119,10 @@ buttons is pressed, and a large picture is asked for when its card is opened.
   drawing opens on its top left corner at 100%, and so does this one the next time. Going back
   or shutting the window while it is being made leaves it among the person's drawings, and them
   where they are.
-- **Add to this drawing**: in the middle of the view, zoomed out if it is larger, one step of
-  undo. It goes through `insertJson` and not `pasteJson`, which would put the template in
+- **Add to this drawing**: in the middle of the view, over whatever is there, as the oracle adds
+  a library item (`App.tsx@1118751f:2794-2800`, `:4832-4843`); zoomed out if it is larger, one
+  step of undo. What is added is selected and the style panel opens for it, so the room is
+  measured once the panel is there, and clear of the zoom bar (`open.ts` › `addTo`). It goes through `insertJson` and not `pasteJson`, which would put the template in
   place of what the person had copied.
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.

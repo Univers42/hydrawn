@@ -11,6 +11,7 @@ import {
   pickTool,
   rectangleElement,
   sceneElements,
+  waitForCameraStable,
   type SceneElement,
 } from "./board.ts";
 import { board as draw, type Kit } from "./stories/boards/kit.ts";
@@ -264,6 +265,72 @@ test("added to a drawing: in the middle, all of it, one Undo, and what was copie
   await expect.poll(async () => (await sceneElements(page)).length).toBe(2);
   expect((await sceneElements(page)).map(({ type }) => type)).toEqual(["rectangle", "rectangle"]);
 });
+
+for (const [width, height, touch] of [
+  [1440, 900, false],
+  [768, 1024, true],
+  [1024, 768, true],
+  [390, 844, true],
+] as const) {
+  test.describe(`added to a drawing on ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("no bar lies over any of it, nor the panel that opens for it", async ({ page }) => {
+      await openBoard(page, "e2e");
+      for (const name of [NAME, "Software architecture", "Class diagram", "Screen for a tablet"]) {
+        await test.step(name, async () => {
+          await openTemplates(page);
+          await card(page, name).click();
+          await add(page).click();
+          await expect(dialog(page)).toBeHidden();
+          await waitForCameraStable(page);
+
+          // What is added is selected, which opens the panel: everywhere but on a phone.
+          const panel = page.getByRole("complementary", { name: /^Style (inspector|panel)$/ });
+          await expect(panel).toHaveCount(width < 600 ? 0 : 1);
+          const covered = await page.evaluate(() => {
+            const engine = window.__drawEngine!;
+            const { x, y, scale } = engine.camera;
+            const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+            const { elements } = JSON.parse(engine.exportJson()) as {
+              elements: SceneElement[];
+            };
+            const bars = [
+              ...document.querySelectorAll(
+                '[data-viewport-ui], .draw-header button, [aria-label="Hydrawn on GitHub"]',
+              ),
+            ].map((bar) => [
+              bar.getAttribute("aria-label") ?? bar.className,
+              bar.getBoundingClientRect(),
+            ] as const); // prettier-ignore
+            return elements.flatMap((element) => {
+              const spots = element.points ?? [[0, 0], [element.width, element.height]]; // prettier-ignore
+              const at = (axis: 0 | 1, side: "min" | "max") =>
+                (axis === 0 ? canvas.left + x : canvas.top + y) +
+                (element[axis === 0 ? "x" : "y"] +
+                  Math[side](...spots.map((spot) => spot[axis]!))) *
+                  scale;
+              return bars
+                .filter(
+                  ([, bar]) =>
+                    at(0, "max") > bar.left &&
+                    at(0, "min") < bar.right &&
+                    at(1, "max") > bar.top &&
+                    at(1, "min") < bar.bottom,
+                )
+                .map(([bar]) => `${element.id} is under ${bar}`);
+            });
+          });
+          expect.soft(covered, name).toEqual([]);
+          // One page for all: WebKit throws for what a page left behind was still saving.
+          await page.evaluate(() => window.__drawEngine!.undo());
+          await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+          await expect(panel).toHaveCount(0);
+        });
+      }
+    });
+  });
+}
 
 test("a guest refused a new drawing has it added to this one, and is told", async ({ page }) => {
   const board = await openBoard(page, "e2e");
