@@ -313,7 +313,14 @@ for (const [width, height, touch] of [
 
     test("no bar lies over any of it, nor the panel that opens for it", async ({ page }) => {
       await openBoard(page, "e2e");
-      for (const name of [NAME, "Software architecture", "Class diagram", "Screen for a tablet"]) {
+      for (const name of [
+        NAME,
+        "Software architecture",
+        "Class diagram",
+        "Screen for a tablet",
+        "Mind map",
+        "Flowchart in lanes",
+      ]) {
         await test.step(name, async () => {
           await openTemplates(page);
           await card(page, name).click();
