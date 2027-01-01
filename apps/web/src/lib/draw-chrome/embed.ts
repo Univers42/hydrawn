@@ -196,6 +196,25 @@ export function frameInnerStyle(frame: EmbedFrame): string {
 }
 
 /**
+ * The least a host panel is laid out at, in pixels of its own: a conversation is chosen, the
+ * last message read and another written in it. A smaller box — the engine lets one be a single
+ * unit, and one pinned while zoomed in is small on the board — shows the same, made smaller.
+ */
+export const LEAST_PANEL = { width: 180, height: 200 } as const;
+
+/** The CSS for a host panel inside its box: as large as the box, or {@link LEAST_PANEL}. */
+export function hostPanelStyle(frame: EmbedFrame): string {
+  const { width, height } = boardSize(frame);
+  const shown = Math.min(1, width / LEAST_PANEL.width, height / LEAST_PANEL.height);
+  return [
+    `width:${width / shown}px`,
+    `height:${height / shown}px`,
+    "transform-origin:0 0",
+    `transform:scale(${shown})`,
+  ].join(";");
+}
+
+/**
  * Whether a screen point is in the middle third of a frame, turned with it.
  *
  * Excalidraw's `isIframeLikeElementCenter`. The middle is where a click hands the pointer

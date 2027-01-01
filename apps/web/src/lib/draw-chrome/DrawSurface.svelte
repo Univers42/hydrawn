@@ -216,6 +216,7 @@
     sandboxFor,
     CHAT_PANEL_URL,
     hostPanelOf,
+    hostPanelStyle,
     type EmbedFrame,
   } from "./embed.ts";
   import DrawEmbedModal from "./DrawEmbedModal.svelte";
@@ -6223,9 +6224,9 @@
       -->
       {#if frame.kind === "host"}
         {#if hostPanelOf(frame) === "chat" && chat}
-          <div class="pinned" data-panel="chat" style={frameInnerStyle(frame)}>
-            <h4>Chat</h4>
+          <div class="pinned" data-panel="chat" style={hostPanelStyle(frame)}>
             <PanelChat
+              pinned
               {chat}
               isOwn={(message) => chatSession?.isOwn(message) ?? false}
               onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
