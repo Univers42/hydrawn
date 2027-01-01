@@ -266,7 +266,8 @@ compares it with a full redraw.
 the press (`live_ids`): nothing has changed, so nothing leaves the kept picture. A click on a
 shape draws the board no time at all, where it used to draw it once or twice. An Alt-drag of
 what is on top never does either: the original stays in the picture and only the copy is live. A
-peer is told of what is held at the press (`local_live_ids`). A drag draws the board as it
+peer is told of what is held at the press (`local_live_ids`; `ci_peers.rs` ›
+`what_is_pressed_is_told_to_peers_before_it_moves`). A drag draws the board as it
 begins, and once more at the end when what it carried lies under something else. Held in
 `ci_drag_keeps_picture.rs` and `e2e/layer.spec.ts`, which counts each step.
 
