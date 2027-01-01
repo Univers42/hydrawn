@@ -10,6 +10,7 @@ import {
   apart,
   asKept,
   faults,
+  type Exported,
   type Offered,
   type Scene,
 } from "./boardRules.ts";
@@ -37,9 +38,6 @@ import { openBoard } from "./helpers.ts";
 const TEMPLATES = new URL("../../apps/web/src/lib/templates/", import.meta.url);
 const PICTURES = new URL("../../apps/web/static/templates/", import.meta.url);
 const BOARDS = new URL("./boards/", import.meta.url);
-
-/** The templates of before the kit: no script, a file kept from an old story, and pictures. */
-const WITHOUT_A_SCRIPT = ["mindmap", "pitch", "retro"];
 
 const ids = readdirSync(fileURLToPath(BOARDS))
   .filter((name) => name.endsWith(".ts") && name !== "kit.ts")
@@ -205,7 +203,13 @@ async function roomForNames(page: Page, { elements }: Scene): Promise<void> {
   const { elements: point } = draw("room", (b) => {
     b.box({ x: top.x + top.width / 2, y: top.y - NAME_ABOVE, w: 1, h: 1 });
   }).draw();
-  const unseen = { ...point[0], strokeColor: "transparent", backgroundColor: "transparent" };
+  // An id the kit gives to nothing: each of its own begins with what the thing is.
+  const unseen = {
+    ...point[0],
+    id: "room-for-names",
+    strokeColor: "transparent",
+    backgroundColor: "transparent",
+  };
   const taken = await page.evaluate(
     (json) => window.__drawEngine!.applyRemotePatch(json),
     JSON.stringify({ type: "osidraw", version: 1, elements: [unseen] }),
@@ -265,17 +269,31 @@ test.describe("a template's board", () => {
   }
 });
 
-if (asked) {
-  test.describe("the pictures of a template with no script", () => {
-    for (const id of WITHOUT_A_SCRIPT.filter(writes)) {
-      test(id, async ({ desk: { page } }) => {
-        const file = await kept(id);
-        await opened(page, id, file);
-        await writePictures(page, id, file, false);
-      });
-    }
+test("the storyboard plays as it says: its scenes in order, each as long as is written over it", async ({
+  desk: { page },
+}) => {
+  const { elements } = await opened(page, "storyboard-six", await kept("storyboard-six"));
+  const plan = await page.evaluate(() => window.__drawEngine!.scenePlan());
+  const frames = new Map(elements.map((element) => [element.id, element]));
+  const scenes = plan.map(({ frameId, drawMs, holdMs }) => {
+    const { x, y, width, name } = frames.get(frameId)! as Exported & { name: string };
+    const over = elements.filter(
+      (one) => /^\d+ seconds$/.test(one.text ?? "") && one.x >= x && one.x < x + width && one.y < y,
+    );
+    // The lower row has the upper one's words above it too: the nearest are its own.
+    const own = over.sort((one, other) => other.y - one.y)[0];
+    return { name, lasts: (drawMs + holdMs) / 1000, says: parseInt(own?.text ?? "", 10) };
   });
-}
+  expect(scenes.map(({ name }) => name)).toEqual([
+    "The map",
+    "The hill",
+    "The storm",
+    "The boat",
+    "The island",
+    "Home",
+  ]);
+  for (const { name, lasts, says } of scenes) expect.soft(lasts, name).toBeCloseTo(says, 1);
+});
 
 /** One of everything the kit draws: what a board may yet need and none has used. */
 const oneOfEach = (b: Kit): void => {
@@ -286,13 +304,13 @@ const oneOfEach = (b: Kit): void => {
       y: 0,
       w: 1280,
       h: 720,
-      scene: { note: "Mia finds a map.", hold: 2, enter: "pop", transition: "cut" },
+      scene: { note: "Mia finds a map.", hold: 4.03, enter: "pop", transition: "cut" },
     }),
   ];
   b.inside(monday, () => {
     b.text({ x: 60, y: 40, text: "A title", size: "slideTitle", font: "title", ink: "blue" });
     b.text({ x: 60, y: 140, w: 500, text: "In the middle", align: "center", size: 28 });
-    const mia = b.person({ x: 160, y: 330, h: 160, fill: "yellow", name: "Mia" });
+    const mia = b.person({ x: 160, y: 330, h: 160, fill: "yellow", name: "Mia", width: "L" });
     const note = b.note({ x: 400, y: 330, w: 180, h: 180, text: "Ask first", paper: "pink" });
     const store = b.figure("cylinder", { x: 800, y: 130, w: 160, h: 130, text: "Orders" });
     const photo = b.cross({ x: 1000, y: 330, w: 200, h: 150, fill: "gray-1", line: "gray-4" });
@@ -327,8 +345,32 @@ test("one of everything the kit draws is laid out, kept and opened", async ({ de
   expect(apart(scene, osidrawFileSchema.parse(scene) as unknown as Scene, false)).toEqual([]);
   // A note has no day on it, and what was grouped still is, the inner group named first.
   expect(scene.elements.filter((element) => "created" in element)).toEqual([]);
+  // A person's head and limbs are drawn as thick as was said.
+  const head = scene.elements.find((element) => element.type === "ellipse")!;
+  const mia = scene.elements.filter(
+    ({ groupIds, type }) => type !== "text" && groupIds?.[0] === head.groupIds![0],
+  );
+  expect(mia.map(({ strokeWidth }) => strokeWidth)).toEqual([4, 4, 4, 4, 4]);
   const oval = scene.elements.find((element) => element.id === "ellipse-in");
   expect(oval?.groupIds).toEqual(["group-4", "group-3"]);
+});
+
+test("room is made over the frames for their names, whatever the board's things are called", async ({
+  desk,
+}) => {
+  // A box of the name the point would have: refused once, on a board whose only word was "1".
+  const drawn = draw("first", (b) => {
+    b.box({ x: 0, y: 0, w: 140, h: 70 });
+    b.frame("Monday", { x: 0, y: 100, w: 640, h: 360 });
+  }).draw();
+  expect(drawn.elements[0]!.id).toBe("rectangle-1");
+  const scene = await laidOut(desk.page, drawn);
+  await opened(desk.page, "first", scene);
+  await roomForNames(desk.page, scene);
+  const there = JSON.parse(
+    await desk.page.evaluate(() => window.__drawEngine!.exportJson()),
+  ) as Scene;
+  expect(there.elements.map(({ type }) => type)).toEqual(["rectangle", "frame", "rectangle"]);
 });
 
 /**

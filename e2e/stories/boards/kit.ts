@@ -162,10 +162,16 @@ export interface NoteOptions extends Place, Words, Held {
  * Words on their own. With no `w` they are as wide as they come out, from `x` on. With a
  * `w` they are wrapped in it — and to be centred or set right they need one, since how wide
  * they come out is the engine's to say and a script cannot centre what it cannot measure.
+ *
+ * `grows`: `w` is how wide these words come out, and says only where they stand. Whoever writes
+ * longer ones there has them on one line. A word in a `w` cut to itself breaks a longer one.
  */
 export type TextOptions = { x: number; y: number; text: string } & Held &
   Pick<Words, "size" | "font" | "ink"> &
-  ({ w?: undefined; align?: "left" } | { w: number; align?: "left" | "center" | "right" });
+  (
+    | { w?: undefined; align?: "left"; grows?: undefined }
+    | { w: number; align?: "left" | "center" | "right"; grows?: true }
+  );
 
 export interface LineOptions extends Omit<Look, "edges">, Held {
   /** A curve through its points, and not straight runs between them. */
@@ -224,6 +230,8 @@ export interface PersonOptions extends Held {
   /** From the head's top to the feet. */
   h?: number;
   line?: Line;
+  /** Of every line of it: `"L"` for one that is large. */
+  width?: keyof typeof WIDTHS;
   /** The colour of the head. */
   fill?: Fill;
   /** Written under the feet. */
@@ -275,6 +283,28 @@ export function board(
       return kit.done();
     },
   };
+}
+
+// ---------------------------------------------------------------- what a drawing needs
+
+/** A curve through `places`, as many short runs: for an outline that also has corners. */
+export function curve(places: readonly Pt[], runs = 8): Pt[] {
+  const out: Pt[] = [];
+  const at = (i: number) => places[Math.min(Math.max(i, 0), places.length - 1)]!;
+  for (let i = 0; i < places.length - 1; i += 1) {
+    const [p, q, r, s] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    for (let run = 0; run < runs; run += 1) {
+      const t = run / runs;
+      const on = (axis: 0 | 1) =>
+        0.5 *
+        (2 * q[axis] +
+          (r[axis] - p[axis]) * t +
+          (2 * p[axis] - 5 * q[axis] + 4 * r[axis] - s[axis]) * t * t +
+          (3 * q[axis] - p[axis] - 3 * r[axis] + s[axis]) * t * t * t);
+      out.push([on(0), on(1)]);
+    }
+  }
+  return [...out, at(places.length - 1)];
 }
 
 // ---------------------------------------------------------------- how it is said to the engine
@@ -368,7 +398,10 @@ export class Kit {
     );
     if (scene) {
       const { hold, ...rest } = scene;
-      frame["scene"] = { ...rest, ...(hold === undefined ? {} : { hold: hold * 1000 }) };
+      frame["scene"] = {
+        ...rest,
+        ...(hold === undefined ? {} : { hold: Math.round(hold * 1000) }),
+      };
     }
     this.slides.push(frame.id);
     return { id: frame.id, x, y, w, h };
@@ -471,7 +504,7 @@ export class Kit {
       {
         ...this.worded(text, options),
         textAlign: align,
-        ...(w === undefined ? {} : { autoResize: false }),
+        ...(w === undefined || options.grows ? {} : { autoResize: false }),
         ...this.held(options),
       },
     );
@@ -504,13 +537,23 @@ export class Kit {
   }
 
   /** A stick figure, one group. */
-  person({ x, y, h = 110, line = "black", fill = "none", ...options }: PersonOptions): Person {
+  person({ x, y, h = 110, fill = "none", ...options }: PersonOptions): Person {
     const held = options.in ? { in: options.in } : {};
+    const { line = "black", width = "M" } = options;
     const head = h * 0.3;
     const [neck, hip, foot, reach] = [y + head, y + h * 0.66, y + h, h * 0.22];
     return this.group(() => {
-      const round = this.ellipse({ x: x - head / 2, y, w: head, h: head, line, fill, ...held });
-      const limb = (...places: Pt[]) => this.stroke(places, { line, wobble: 0.6, ...held });
+      const round = this.ellipse({
+        x: x - head / 2,
+        y,
+        w: head,
+        h: head,
+        line,
+        width,
+        fill,
+        ...held,
+      });
+      const limb = (...places: Pt[]) => this.stroke(places, { line, width, wobble: 0.6, ...held });
       limb([x, neck], [x, hip]);
       limb([x - reach, y + h * 0.52], [x, y + h * 0.4], [x + reach, y + h * 0.52]);
       limb([x, hip], [x - reach * 0.8, foot]);

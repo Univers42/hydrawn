@@ -585,8 +585,8 @@ turns the deploy job red when the board does not come up, or showed an error on 
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
 is a release that is live.
 
-**A part of the app fetched when it is asked for** — the AI link, the Mermaid parser, a story —
-is gone from the site in a tab left open across a release. The board is up, so nothing reloads
+**A part of the app fetched when it is asked for** — the AI link, the Mermaid parser, a story,
+a template — is gone from the site in a tab left open across a release. The board is up, so nothing reloads
 by itself. `lib/host/feature.ts` carries the rule: a fetch that failed is never kept, so the
 next try asks again; and where it is a missed file and the site answers, the person is told
 where they pressed, with a Reload (`draw-chrome/ReloadOffer.svelte`). That a new version is out
@@ -625,7 +625,7 @@ there Reload is the only way, and it is what the sentence says. A copy that came
 names is not asked for a second time.
 
 `scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet, the
-engine and the features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
+engine and the features — the AI link, Mermaid, the story, a template — on the built site, in three browsers, and the deploy job runs it before it deploys.
 So does every pull request (`ci.yml` › `public-site`, the same build and the same check): a
 check that only the deploy runs is first seen red on `main`, after the merge, with the site
 left on the release before (2027-01-01, when the templates' nine scene chunks looked like the

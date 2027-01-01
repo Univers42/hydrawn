@@ -1,13 +1,14 @@
 import type { OsidrawFile } from "@drawnosaurus/contract";
 import { feature } from "../host/feature.ts";
+import boards from "./boards.json";
 
 /**
  * The templates: boards worth opening, looked at in `TemplateGallery.svelte`
  * (`docs/reference/templates.md`).
  *
- * What is here is what the gallery shows before anything is fetched. A template's scene is
- * asked for when it is chosen (`load`), and its pictures when they come into view, so a
- * hundred of them weigh nothing on somebody who draws a rectangle.
+ * What is said of each is data, in `boards.json`, and is what the gallery shows before anything
+ * is fetched. A template's scene is asked for when it is chosen (`load`), and its pictures when
+ * they come into view, so a hundred of them weigh nothing on somebody who draws a rectangle.
  */
 
 /** The categories, in the order the gallery shows them. One with nothing in it is not shown. */
@@ -36,7 +37,10 @@ export interface Template {
   board: string;
   /** What of the app it shows. */
   shows: readonly string[];
-  /** What else a person may type to find it, in English and in French. */
+  /**
+   * What else a person may type to find it, in English and in French: what it is and what it is
+   * for. A word is found in part, so a plural written here answers to its singular as well.
+   */
   words: readonly string[];
   /** It is looked through one frame at a time, and has this many, a picture each. */
   steps?: number;
@@ -48,148 +52,43 @@ export interface Template {
   load: () => Promise<OsidrawFile>;
 }
 
+/** What `boards.json` says of a board: all of it but the scene, and no type holds the category. */
+export interface Said extends Omit<Template, "group" | "ownGround" | "load"> {
+  group: string;
+  ownGround?: boolean;
+}
+
+type Scene = () => Promise<{ default: unknown }>;
+
 /** A scene, kept once it has come and asked for again when it did not. */
-function scene(load: () => Promise<{ default: unknown }>): Template["load"] {
+function kept(load: Scene): Template["load"] {
   const file = feature(load, "default");
   return async () => (await file()).default as OsidrawFile;
 }
 
-const ALL: readonly Template[] = [
-  {
-    id: "flow-found",
-    name: "Flowchart: something is found",
-    description: 'From "found on the bus" to back with its owner, or given away after a month.',
-    group: "Flowcharts and maps",
-    useCase: "flowchart",
-    board:
-      "Six things to do, three questions and three endings, read along a winding path, with the book it is all written in and a key of the colours.",
-    shows: [
-      "diamonds and boxes",
-      "elbow arrows with Yes and No",
-      "document shape",
-      "freehand drawings",
-    ],
-    words: ["flowchart", "process", "decision", "organigramme", "logigramme"],
-    load: scene(() => import("./flow-found.osidraw.json")),
-  },
-  {
-    id: "arch-services",
-    name: "Software architecture",
-    description:
-      "A weather app for sailors: where the numbers come from, what works them out, and who is told.",
-    group: "Software",
-    useCase: "software-architecture-diagram",
-    board:
-      "Three sources on the left, a box that collects, a pipe that keeps everything in order, and what reads from it. On the right a bell, a phone and a harbour's screen. The red path is the alarm, and a dashed line goes round what is ours.",
-    shows: [
-      "elbow arrows",
-      "cylinder and other shapes",
-      "labels on arrows",
-      "freehand icons",
-      "dashed boundary",
-    ],
-    words: ["architecture", "system", "services", "events", "backend"],
-    load: scene(() => import("./arch-services.osidraw.json")),
-  },
-  {
-    id: "retro",
-    name: "Sprint retro",
-    description: "Three columns of sticky notes: went well, to improve, and actions.",
-    group: "Planning and meetings",
-    useCase: "visual-brainstorming",
-    board: "Three frames of sticky notes, a colour each.",
-    shows: ["sticky notes", "frames"],
-    words: ["retro", "retrospective", "notes", "team", "rétrospective"],
-    load: scene(() => import("./retro.osidraw.json")),
-  },
-  {
-    id: "pitch",
-    name: "Pitch deck",
-    description: "Four slides as frames, ready to step through in Present mode.",
-    group: "Slides and film",
-    useCase: "presentations",
-    board: "Four slides: the problem, the solution, the market and what is asked.",
-    shows: ["frames as slides", "Present"],
-    words: ["slides", "presentation", "deck", "pitch", "diapositives", "exposé"],
-    load: scene(() => import("./pitch.osidraw.json")),
-  },
-  {
-    id: "mindmap",
-    name: "Mind map",
-    description: "A central idea with branches radiating out to it.",
-    group: "Flowcharts and maps",
-    useCase: "mind-map",
-    board: "One idea in the middle and what comes out of it.",
-    shows: ["arrows that stay attached", "colour by branch"],
-    words: ["mind map", "ideas", "branches", "carte mentale"],
-    load: scene(() => import("./mindmap.osidraw.json")),
-  },
-  {
-    id: "uml-class",
-    name: "Class diagram",
-    description:
-      "A theatre's seats and shows, with two kinds of seat, what belongs to what, and how many of each.",
-    group: "Software",
-    useCase: "uml-diagram",
-    board:
-      "Six classes, each a title and two lists: a theatre, its rooms, their seats, two kinds of seat, and the performances a room hosts. How many of each stands at the ends of the lines, and a key names the lines and the colours.",
-    shows: [
-      "arrow ends (triangle, diamond)",
-      "elbow arrows",
-      "dashed lines",
-      "grouped boxes",
-      "code font",
-    ],
-    words: ["uml", "class", "object", "classe"],
-    load: scene(() => import("./uml-class.osidraw.json")),
-  },
-  {
-    id: "wireframe-tablet",
-    name: "Screen for a tablet",
-    description: "A bus stop's screen: when the next buses come, and where they are on the way.",
-    group: "Wireframes",
-    useCase: "wireframe",
-    board:
-      "One screen: the minutes to the next bus, very large, the line with its seven stops and the bus on it, and four later buses, one of them cancelled. Three numbered remarks under it say why it is made so.",
-    shows: ["frame", "curves", "text sizes", "numbered remarks", "grouped parts"],
-    words: ["wireframe", "mockup", "website", "tablet", "screen", "ui", "maquette"],
-    load: scene(() => import("./wireframe-tablet.osidraw.json")),
-  },
-  {
-    id: "gantt-fair",
-    name: "Gantt chart",
-    description:
-      "A village fair in ten weeks: three teams, who waits for whom, and the day that cannot move.",
-    group: "Planning and meetings",
-    useCase: "gantt-chart",
-    board:
-      "Nine bars in three bands, one a team, over weeks that count down to the fair. An hourglass and an arrow where one team waits for another, a tint over the weeks gone by, and a thick outline round what is late.",
-    shows: ["boxes on a grid", "curved arrows", "colour by team", "freehand signs"],
-    words: ["gantt", "planning", "schedule", "project", "calendrier", "planification"],
-    load: scene(() => import("./gantt-fair.osidraw.json")),
-  },
-  {
-    id: "lesson-water",
-    name: "A lesson on one board",
-    description:
-      "Where rain comes from: one big drawing, four words, and three questions for the class.",
-    group: "Teaching and study",
-    useCase: "education",
-    board:
-      "Three frames to present in turn: a drawing of the sea, the hills and the rain with four numbered arrows, the four words explained, and three questions with room to answer and to draw.",
-    shows: [
-      "freehand with colour",
-      "curved arrows",
-      "sticky notes",
-      "frames to present",
-      "hand-drawn lettering",
-    ],
-    words: ["lesson", "school", "science", "water cycle", "leçon", "cours"],
-    load: scene(() => import("./lesson-water.osidraw.json")),
-  },
-];
+/**
+ * The templates of what is said and of the scenes there are, by path: category by category, and
+ * in each the order they are said in. Nothing is fetched.
+ *
+ * A board of no category, or with no scene, is refused by name. A scene nobody speaks of is
+ * not: one is there while its board is being drawn, and the app must open for that
+ * (`docs/reference/templates.md` › "Adding one"). `index.test.ts` refuses it.
+ */
+export function templatesOf(
+  said: readonly Said[],
+  scenes: Readonly<Record<string, Scene>>,
+): readonly Template[] {
+  const all = said.map(({ ownGround, ...board }): Template => {
+    const group = GROUPS.find((one) => one === board.group);
+    if (!group) throw new Error(`boards.json: ${board.id} is in no category: "${board.group}"`);
+    const scene = scenes[`./${board.id}.osidraw.json`];
+    if (!scene) throw new Error(`boards.json: ${board.id} has no scene`);
+    return { ...board, group, ...(ownGround && { ownGround }), load: kept(scene) };
+  });
+  return GROUPS.flatMap((group) => all.filter((template) => template.group === group));
+}
 
-/** Category by category, and in each the order written above. */
-export const TEMPLATES: readonly Template[] = GROUPS.flatMap((group) =>
-  ALL.filter((template) => template.group === group),
+export const TEMPLATES = templatesOf(
+  boards,
+  import.meta.glob<{ default: unknown }>("./*.osidraw.json"),
 );

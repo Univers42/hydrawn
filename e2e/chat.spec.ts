@@ -1,6 +1,6 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { activeTool, openBoard, relay, sceneElements } from "./board.ts";
+import { activeTool, relay, sceneElements } from "./board.ts";
 import {
   chatButton,
   chatLog as log,
@@ -10,7 +10,9 @@ import {
   everythingStored,
   inspector,
   memberOf,
+  openBoard,
   openChat,
+  reopen,
   say,
 } from "./chatRoom.ts";
 
@@ -82,7 +84,7 @@ test("who comes later, or reloads, is told what was said by those there; alone, 
   await expect(log(late.page).getByRole("listitem").nth(1)).toContainText("three scenes");
 
   // Reloaded with someone there: it comes back from them, and hers is still hers.
-  await page.reload();
+  await reopen(page);
   await openChat(page);
   await expect(log(page).getByRole("listitem")).toHaveCount(2);
   await expect(log(page).getByRole("listitem").nth(0)).toContainText("You");
@@ -93,7 +95,7 @@ test("who comes later, or reloads, is told what was said by those there; alone, 
     0,
   );
   expect(await everythingStored(page)).not.toMatch(/logo goes|three scenes/);
-  await page.reload();
+  await reopen(page);
   await openChat(page);
   await expect(log(page)).toHaveCount(0);
 });
@@ -117,10 +119,8 @@ test("what an earlier version kept of a chat is deleted when a board opens", asy
     });
   });
   expect(await everythingStored(page)).toContain("said last week");
-  await page.reload();
-  // How long the app takes to come back is the machine's: the five seconds below are for the
-  // deleting, and begin when the app is there.
-  await page.waitForFunction(() => window.__drawEngine !== undefined);
+  // The five seconds below are for the deleting, and begin when the app is there.
+  await reopen(page);
   await expect.poll(() => everythingStored(page)).not.toMatch(/hydrawn-chat|an-older-id/);
 });
 

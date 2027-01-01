@@ -1,4 +1,4 @@
-import { board, type Kit, type Pt } from "./kit.ts";
+import { board, curve, type Kit, type Pt } from "./kit.ts";
 
 /**
  * Where rain comes from: one drawing gone round once, from the sea and back to it, then the
@@ -88,26 +88,6 @@ export default board("lesson-water", (b) => {
 
 function badge(b: Kit, number: number, x: number, y: number): void {
   b.ellipse({ x, y, w: 52, h: 52, text: `${number}`, fill: "yellow" });
-}
-
-/** A curve through `places`, as many short runs: for an outline that also has corners. */
-function curve(places: readonly Pt[], runs = 8): Pt[] {
-  const out: Pt[] = [];
-  const at = (i: number) => places[Math.min(Math.max(i, 0), places.length - 1)]!;
-  for (let i = 0; i < places.length - 1; i += 1) {
-    const [p, q, r, s] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    for (let run = 0; run < runs; run += 1) {
-      const t = run / runs;
-      const on = (axis: 0 | 1) =>
-        0.5 *
-        (2 * q[axis] +
-          (r[axis] - p[axis]) * t +
-          (2 * p[axis] - 5 * q[axis] + 4 * r[axis] - s[axis]) * t * t +
-          (3 * q[axis] - p[axis] - 3 * r[axis] + s[axis]) * t * t * t);
-      out.push([on(0), on(1)]);
-    }
-  }
-  return [...out, at(places.length - 1)];
 }
 
 function landscape(b: Kit): void {

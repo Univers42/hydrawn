@@ -18,6 +18,7 @@ import {
   colleagueOf,
   inspector,
   openChat,
+  reopen,
   say,
 } from "./chatRoom.ts";
 import { fillLibrary, openLibrary, tiles } from "./library.ts";
@@ -234,7 +235,7 @@ for (const [name, size, count] of [
     const { bea } = await room(page, browser);
     await openLibrary(page);
     await fillLibrary(page, count);
-    await page.reload();
+    await reopen(page);
     await openChat(page);
     await expect(tiles(page)).toHaveCount(count);
     await say(page, "Look at this board");

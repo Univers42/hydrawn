@@ -825,7 +825,9 @@
     flex-direction: column;
     height: 100%;
     width: 100%;
+    /* As the chrome in it (`draw-chrome.css`): nothing round the canvas is ever rolled. */
     overflow: hidden;
+    overflow: clip;
     position: relative;
     background: var(--bg);
   }

@@ -11,6 +11,7 @@ import {
   pickTool,
   rectangleElement,
   sceneElements,
+  waitForCameraStable,
   type SceneElement,
 } from "./board.ts";
 import { board as draw, type Kit } from "./stories/boards/kit.ts";
@@ -26,17 +27,53 @@ import { NAME, add, card, dialog, newDrawings, openNew, openTemplates } from "./
 
 const SCENE = "**/flow-found.osidraw.json*";
 
-const flowFound = async (): Promise<SceneElement[]> =>
+const sceneOf = async (id: string): Promise<SceneElement[]> =>
   (
     JSON.parse(
       await readFile(
-        fileURLToPath(
-          new URL("../apps/web/src/lib/templates/flow-found.osidraw.json", import.meta.url),
-        ),
+        fileURLToPath(new URL(`../apps/web/src/lib/templates/${id}.osidraw.json`, import.meta.url)),
         "utf8",
       ),
     ) as { elements: SceneElement[] }
   ).elements;
+const flowFound = (): Promise<SceneElement[]> => sceneOf("flow-found");
+
+/** The names of the open board's frames, in the order they are written in it. */
+const framesInOrder = (page: Page) =>
+  page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    const { elements } = JSON.parse(engine.exportJson()) as {
+      elements: { id: string; name?: string }[];
+    };
+    const called = new Map(elements.map(({ id, name }) => [id, name]));
+    return engine.scenePlan().map(({ frameId }) => called.get(frameId));
+  });
+
+/** Presents the open board and steps to its end: `names` are its frames, one after another. */
+async function presents(page: Page, names: readonly string[]): Promise<void> {
+  /** The frame that is in the middle of the screen. */
+  const shown = () =>
+    page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+      const { x, y } = engine.screenToWorld(canvas.width / 2, canvas.height / 2);
+      const { elements } = JSON.parse(engine.exportJson()) as {
+        elements: (SceneElement & { name?: string })[];
+      };
+      return elements.find(
+        (one) =>
+          one.type === "frame" &&
+          Math.abs(one.x + one.width / 2 - x) < 5 &&
+          Math.abs(one.y + one.height / 2 - y) < 5,
+      )?.name;
+    });
+  await page.keyboard.press("Control+Alt+p");
+  for (const [at, name] of names.entries()) {
+    if (at > 0) await page.keyboard.press("ArrowRight");
+    await expect(page.getByText(`${at + 1} / ${names.length}`)).toBeVisible();
+    await expect.poll(shown).toBe(name);
+  }
+}
 
 /** Puts a board of the test's own in place of the template's scene, as its file is served. */
 async function serveInstead(page: Page, script: (b: Kit) => void): Promise<SceneElement[]> {
@@ -84,7 +121,7 @@ test("looking through them makes nothing and fetches no scene; a large picture c
   await expect.poll(scrolls).toBe(false);
 
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Mind map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Flowchart in lanes" })).toBeVisible();
   await page.getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page.getByRole("heading", { name: NAME })).toBeVisible();
   await page.getByRole("button", { name: "All templates" }).click();
@@ -108,7 +145,7 @@ test("a search finds by any word, and says so when there is nothing", async ({ p
   await expect(categories.getByRole("button", { name: "Games" })).toHaveCount(0);
 
   await categories.getByRole("button", { name: "Slides and film" }).click();
-  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveCount(2);
   // What is typed is looked for everywhere, whatever category was pressed before it.
   await box.fill("ORGANIGRAMME");
   await expect(cards).toHaveCount(1);
@@ -264,6 +301,79 @@ test("added to a drawing: in the middle, all of it, one Undo, and what was copie
   await expect.poll(async () => (await sceneElements(page)).length).toBe(2);
   expect((await sceneElements(page)).map(({ type }) => type)).toEqual(["rectangle", "rectangle"]);
 });
+
+for (const [width, height, touch] of [
+  [1440, 900, false],
+  [768, 1024, true],
+  [1024, 768, true],
+  [390, 844, true],
+] as const) {
+  test.describe(`added to a drawing on ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("no bar lies over any of it, nor the panel that opens for it", async ({ page }) => {
+      await openBoard(page, "e2e");
+      for (const name of [
+        NAME,
+        "Software architecture",
+        "Class diagram",
+        "Screen for a tablet",
+        "Mind map",
+        "Flowchart in lanes",
+      ]) {
+        await test.step(name, async () => {
+          await openTemplates(page);
+          await card(page, name).click();
+          await add(page).click();
+          await expect(dialog(page)).toBeHidden();
+          await waitForCameraStable(page);
+
+          // What is added is selected, which opens the panel: everywhere but on a phone.
+          const panel = page.getByRole("complementary", { name: /^Style (inspector|panel)$/ });
+          await expect(panel).toHaveCount(width < 600 ? 0 : 1);
+          const covered = await page.evaluate(() => {
+            const engine = window.__drawEngine!;
+            const { x, y, scale } = engine.camera;
+            const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+            const { elements } = JSON.parse(engine.exportJson()) as {
+              elements: SceneElement[];
+            };
+            const bars = [
+              ...document.querySelectorAll(
+                '[data-viewport-ui], .draw-header button, [aria-label="Hydrawn on GitHub"]',
+              ),
+            ].map((bar) => [
+              bar.getAttribute("aria-label") ?? bar.className,
+              bar.getBoundingClientRect(),
+            ] as const); // prettier-ignore
+            return elements.flatMap((element) => {
+              const spots = element.points ?? [[0, 0], [element.width, element.height]]; // prettier-ignore
+              const at = (axis: 0 | 1, side: "min" | "max") =>
+                (axis === 0 ? canvas.left + x : canvas.top + y) +
+                (element[axis === 0 ? "x" : "y"] +
+                  Math[side](...spots.map((spot) => spot[axis]!))) *
+                  scale;
+              return bars
+                .filter(
+                  ([, bar]) =>
+                    at(0, "max") > bar.left &&
+                    at(0, "min") < bar.right &&
+                    at(1, "max") > bar.top &&
+                    at(1, "min") < bar.bottom,
+                )
+                .map(([bar]) => `${element.id} is under ${bar}`);
+            });
+          });
+          expect.soft(covered, name).toEqual([]);
+          // One page for all: WebKit throws for what a page left behind was still saving.
+          await page.evaluate(() => window.__drawEngine!.undo());
+          await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+          await expect(panel).toHaveCount(0);
+        });
+      }
+    });
+  });
+}
 
 test("a guest refused a new drawing has it added to this one, and is told", async ({ page }) => {
   const board = await openBoard(page, "e2e");
@@ -479,7 +589,7 @@ test("by keyboard alone, and no key of it reaches the board", async ({ page }) =
   };
   await tabTo(page.getByRole("searchbox"));
   await page.keyboard.type("process");
-  await expect(dialog(page).locator("[data-template]")).toHaveCount(1);
+  await expect(dialog(page).locator("[data-template]")).toHaveCount(2);
   expect(await activeTool(page)).toBe("select");
 
   await tabTo(card(page));
@@ -520,9 +630,49 @@ test("the arrow keys go to the next one, and Escape to the card of the one she i
   await openTemplates(page);
   await card(page).click();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("heading", { name: "Mind map" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Flowchart in lanes" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(card(page, "Mind map")).toBeFocused();
+  await expect(card(page, "Flowchart in lanes")).toBeFocused();
+});
+
+test("the arrow keys go from card to card as they lie, and Tab goes on from there", async ({
+  page,
+}) => {
+  await openBoard(page);
+  await openTemplates(page);
+  const cards = dialog(page).locator("[data-template]");
+  const last = (await cards.count()) - 1;
+  const top = (at: number) => cards.nth(at).evaluate((node) => (node as HTMLElement).offsetTop);
+  let across = 1;
+  while ((await top(across)) === (await top(0))) across += 1;
+  expect(across, "more than one to a line, and more than one line").toBeGreaterThan(1);
+  expect(across).toBeLessThan(last);
+
+  await cards.first().focus();
+  for (const [key, at] of [
+    ["ArrowRight", 1],
+    ["ArrowDown", 1 + across],
+    ["ArrowLeft", across],
+    ["ArrowUp", 0],
+    ["ArrowUp", 0],
+    ["End", last],
+    ["Home", 0],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(cards.nth(at), `${key} goes to card ${at}`).toBeFocused();
+  }
+  // With a key held beside it, it is not the cards'.
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(cards.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(cards.last()).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close dialog" })).toBeFocused();
+
+  // In the search box they are the box's.
+  await page.getByRole("searchbox").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("searchbox")).toBeFocused();
 });
 
 test.describe("at every width and in both themes, nothing is cut", () => {
@@ -617,9 +767,194 @@ test.describe("on a small phone", () => {
   });
 });
 
-test("added to a drawing with slides of its own, a template's come after them in their own order", async ({
+test.describe("an empty board's button", () => {
+  const start = (page: Page) => page.getByRole("button", { name: "Start from a template" });
+
+  test("opens the gallery, goes with a tool and for good with the first stroke", async ({
+    page,
+  }) => {
+    const { box } = await openBoard(page, "e2e");
+    await expect(start(page)).toBeVisible();
+    // Only the button takes the pointer: beside it is the board, to draw on.
+    const at = (await start(page).boundingBox())!;
+    expect(at.y, "below where a drawing is begun").toBeGreaterThanOrEqual(
+      box.y + OPEN_CANVAS.bottom,
+    );
+    for (const x of [at.x - 6, at.x + at.width + 6]) {
+      const under = await page.evaluate(
+        ([left, top]) => document.elementFromPoint(left!, top!)?.tagName,
+        [x, at.y + at.height / 2],
+      );
+      expect(under).toBe("CANVAS");
+    }
+
+    await start(page).click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(start(page), "nothing was chosen").toBeVisible();
+
+    await page.keyboard.press("r");
+    await expect.poll(() => activeTool(page), "the keys are the board's again").toBe("rectangle");
+    await expect(start(page)).toHaveCount(0);
+    await page.keyboard.press("v");
+    await expect(start(page)).toBeVisible();
+
+    await pickTool(page, "Rectangle");
+    await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + OPEN_CANVAS.left + 200, box.y + OPEN_CANVAS.top + 160);
+    await page.mouse.up();
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(1);
+    await page.keyboard.press("v");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+    await expect(start(page)).toHaveCount(0);
+  });
+
+  test("is pressed by key, and what is added takes it away", async ({ page }) => {
+    await openBoard(page, "e2e");
+    await start(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(start(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await card(page).click();
+    await add(page).click();
+    await expect.poll(async () => (await sceneElements(page)).length).toBeGreaterThan(5);
+    await expect(start(page)).toHaveCount(0);
+    await page.keyboard.press("r");
+    await expect.poll(() => activeTool(page), "the keys are the board's").toBe("rectangle");
+  });
+
+  test("in a low window is clear of the words, or not there", async ({ page }) => {
+    await openBoard(page, "e2e");
+    const faults: string[] = [];
+    for (const width of [320, 390, 768, 1280]) {
+      for (const height of [480, 540, 561, 580, 600, 620, 660]) {
+        await page.setViewportSize({ width, height });
+        const over = await page.evaluate(async () => {
+          // The chrome learns its size from an observer, and is drawn anew in the frame after.
+          for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+          const button = [...document.querySelectorAll("button")].find(
+            (one) => one.textContent === "Start from a template",
+          );
+          const at = button?.getBoundingClientRect();
+          if (!at?.width) return [];
+          return [...document.querySelectorAll(".welcome .tips li, .welcome .wordmark")]
+            .filter((other) => {
+              const { left, right, top, bottom } = other.getBoundingClientRect();
+              return at.left < right && at.right > left && at.top < bottom && at.bottom > top;
+            })
+            .map((other) => other.textContent);
+        });
+        if (over.length > 0) faults.push(`${width} by ${height}: over ${over.join(", ")}`);
+      }
+    }
+    expect(faults).toEqual([]);
+    await expect(start(page), "1280 by 660 has room").toBeVisible();
+  });
+
+  test("is not on a board that has a drawing", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: [rectangleElement("mine")] });
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(1);
+    await expect(start(page)).toHaveCount(0);
+  });
+
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [768, 1024],
+    [1024, 768],
+    [1280, 800],
+    [1440, 900],
+  ] as const) {
+    test.describe(`on ${width} by ${height}`, () => {
+      const touch = width < 1100;
+      test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+      test("stands clear of the bars and of the words in the middle", async ({ page }) => {
+        await openBoard(page, "e2e");
+        await expect(start(page)).toBeVisible();
+        const box = (await start(page).boundingBox())!;
+        if (touch) expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        const over = await start(page).evaluate((button) => {
+          const at = button.getBoundingClientRect();
+          return [
+            ...document.querySelectorAll(
+              '[data-viewport-ui], .welcome .tips li, .welcome .wordmark, [aria-label="Hydrawn on GitHub"]',
+            ),
+          ]
+            .filter((other) => {
+              const { left, right, top, bottom } = other.getBoundingClientRect();
+              return at.left < right && at.right > left && at.top < bottom && at.bottom > top;
+            })
+            .map((other) => other.getAttribute("aria-label") ?? other.textContent?.trim());
+        });
+        expect(over).toEqual([]);
+      });
+    });
+  }
+});
+
+test("a branch of the mind map takes a longer word on one line, and keeps its lines", async ({
   page,
 }) => {
+  const scene = await sceneOf("mindmap-trip");
+  await openBoard(page, "e2e", { scene });
+  const branches = scene.filter((one) => one.type === "text" && one.fontSize === 36);
+  expect(branches).toHaveLength(6);
+  await page.evaluate(() => window.__drawEngine!.zoomToFit());
+  await waitForCameraStable(page);
+  const now = async (id: string) => (await sceneElements(page)).find((one) => one.id === id)!;
+  const held = async (id: string) =>
+    (await sceneElements(page)).filter((one) => one.startBinding === id || one.endBinding === id)
+      .length;
+  for (const { id, text } of branches) {
+    await test.step(text!, async () => {
+      const lines = await held(id);
+      expect(lines, "one from the bus, and its twigs").toBeGreaterThan(2);
+      const { x, y, width, height } = await now(id);
+      const at = await page.evaluate(
+        ([wx, wy]) => {
+          const { x: left, y: top, scale } = window.__drawEngine!.camera;
+          const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+          return { x: canvas.left + left + wx! * scale, y: canvas.top + top + wy! * scale };
+        },
+        [x + width / 2, y + height / 2],
+      );
+      await page.mouse.dblclick(at.x, at.y);
+      const editor = page.locator("textarea[aria-label='Text editor']");
+      await expect(editor).toBeVisible();
+      await editor.fill("Transportation");
+      await page.keyboard.press("Escape");
+      await expect.poll(async () => (await now(id)).text).toBe("Transportation");
+      const after = await now(id);
+      expect(after.height, "one line of 36").toBeCloseTo(45, 0);
+      expect(after.x + after.width / 2, "about its own middle").toBeCloseTo(x + width / 2, 0);
+      expect(await held(id)).toBe(lines);
+      await page.keyboard.press("Escape");
+    });
+  }
+});
+
+/** The boards that are shown a frame at a time, and their frames in order. */
+const SHOWN = {
+  "Pitch an idea": [
+    "1. Title",
+    "2. The problem",
+    "3. The idea",
+    "4. How it works",
+    "5. The plan",
+    "6. The ask",
+  ],
+  Storyboard: ["The map", "The hill", "The storm", "The boat", "The island", "Home"],
+};
+
+test.describe("added to a drawing with slides of its own, a template's come after them in their own order", () => {
   const slide = (id: string, step: number): SceneElement & Record<string, unknown> => ({
     ...rectangleElement(id, step * 400, -2000),
     type: "frame",
@@ -628,62 +963,90 @@ test("added to a drawing with slides of its own, a template's come after them in
     name: id,
     pathStep: step,
   });
-  await openBoard(page, "e2e", { scene: [slide("Mine 1", 0), slide("Mine 2", 1)] });
-  // Not in the order they stand from left to right, nor of their names: the file's is theirs.
-  const names = ["Second", "Third", "First"];
-  await serveInstead(page, (b) => {
-    for (const [at, x] of [1000, 0, 2000].entries()) {
-      b.frame(names[at]!, { x, y: 0, w: 640, h: 360 });
-    }
-  });
-  await openTemplates(page);
-  await card(page).click();
-  await add(page).click();
-  await expect(dialog(page)).toBeHidden();
+  const addTo = async (page: Page, name: string) => {
+    await openTemplates(page);
+    await card(page, name).click();
+    await add(page).click();
+    await expect(dialog(page)).toBeHidden();
+  };
+  const mine = [slide("Mine 1", 0), slide("Mine 2", 1)];
 
-  const shown = await page.evaluate(() => {
-    const engine = window.__drawEngine!;
-    const { elements } = JSON.parse(engine.exportJson()) as {
-      elements: { id: string; name?: string }[];
-    };
-    const called = new Map(elements.map(({ id, name }) => [id, name]));
-    return engine.scenePlan().map(({ frameId }) => called.get(frameId));
+  test("whatever places they stand at", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: mine });
+    // Not in the order they stand from left to right, nor of their names: the file's is theirs.
+    const names = ["Second", "Third", "First"];
+    await serveInstead(page, (b) => {
+      for (const [at, x] of [1000, 0, 2000].entries()) {
+        b.frame(names[at]!, { x, y: 0, w: 640, h: 360 });
+      }
+    });
+    await addTo(page, NAME);
+    expect(await framesInOrder(page)).toEqual(["Mine 1", "Mine 2", ...names]);
   });
-  expect(shown).toEqual(["Mine 1", "Mine 2", ...names]);
+
+  for (const [name, frames] of Object.entries(SHOWN)) {
+    test(name, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openBoard(page, "e2e", { scene: mine });
+      await addTo(page, name);
+      const all = ["Mine 1", "Mine 2", ...frames];
+      expect(await framesInOrder(page)).toEqual(all);
+      await presents(page, all);
+    });
+  }
 });
 
-test("a note has no date in a new drawing, and today's when it is added to one", async ({
+for (const [name, frames] of Object.entries(SHOWN)) {
+  test(`${name}, opened as a new drawing, is presented from its first frame to its last`, async ({
+    page,
+  }) => {
+    // No flight: the camera is where it lands.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const board = await openBoard(page, "e2e");
+    await newDrawings(page);
+    await openTemplates(page);
+    await card(page, name).click();
+    await openNew(page).click();
+    await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+    await expect.poll(() => framesInOrder(page)).toEqual(frames);
+
+    await focusBoard(board);
+    await presents(page, frames);
+  });
+}
+
+test("the notes of a template have no date in a new drawing, and today's when they are added to one", async ({
   page,
 }) => {
   await openBoard(page, "e2e");
   const made = await newDrawings(page);
-  await serveInstead(
-    page,
-    (b) => void b.note({ x: 0, y: 0, w: 200, h: 200, text: "Bring a cake" }),
-  );
-  const note = async () =>
-    (await sceneElements(page)).find(({ type }) => type === "stickynote") as
-      { id: string; created?: number | null } | undefined;
+  type Note = SceneElement & { created?: number | null };
+  const notes = (elements: SceneElement[]) =>
+    elements.filter(({ type }) => type === "stickynote") as Note[];
+  const name = "Look back at the work";
+  const file = notes(await sceneOf("retro-board"));
+  expect(file.length, "a board of notes").toBeGreaterThan(10);
 
   await openTemplates(page);
-  await card(page).click();
+  await card(page, name).click();
   await add(page).click();
-  await expect.poll(note).toBeDefined();
-  const added = (await note())!;
-  expect(new Date(added.created!).toDateString()).toBe(new Date().toDateString());
+  await expect.poll(async () => notes(await sceneElements(page)).length).toBe(file.length);
+  const today = new Date().toDateString();
+  for (const { created } of notes(await sceneElements(page))) {
+    expect(new Date(created!).toDateString()).toBe(today);
+  }
 
   await openTemplates(page);
-  await card(page).click();
+  await card(page, name).click();
   await openNew(page).click();
   await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
-  const kept = made.filled.find(({ type }) => type === "stickynote")!;
-  expect(kept).not.toHaveProperty("created");
-  // The address changes before the canvas does, and the drawing she left has a note with
-  // today's date: "a note is there" would be true of that one. The new drawing's note is known
-  // by its id, the file's own, which the one added above was not given.
-  expect(added.id).not.toBe(kept.id);
-  await expect.poll(async () => (await note())?.id).toBe(kept.id);
-  expect((await note())!.created ?? null).toBeNull();
+  expect(notes(made.filled)).toHaveLength(file.length);
+  for (const note of notes(made.filled)) expect(note).not.toHaveProperty("created");
+  // The address changes before the canvas does, and the drawing she left has notes with today's
+  // date. The new drawing's are known by their ids, the file's own.
+  const ids = (list: Note[]) => list.map(({ id }) => id).sort();
+  await expect.poll(async () => ids(notes(await sceneElements(page)))).toEqual(ids(file));
+  for (const { created } of notes(await sceneElements(page))) expect(created ?? null).toBeNull();
 });
 
 test("what is on the board is where it was when nothing was chosen", async ({ page }) => {
