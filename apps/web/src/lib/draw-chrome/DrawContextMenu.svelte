@@ -447,11 +447,15 @@
     A sheet of the chrome (`draw-chrome.css` › `.draw-panel`), and a menu of the one family
     the main menu is the head of: the same row, the same corners, the same caps. As wide as
     its longest row — a name and its chord on one line — and never wider than the board.
+
+    Over the bars, the header and the card with one's name (90), which lay on its last rows
+    where it opened beside it: a row under a card is one nobody can press. A dialog (100)
+    still goes over it.
   */
   .menu {
     --row: 32px;
     position: absolute;
-    z-index: 5;
+    z-index: 92;
     width: max-content;
     min-width: 14rem;
     max-width: calc(100% - 8px);
@@ -472,11 +476,9 @@
     }
   }
 
-  /* From the top of a phone's screen to its bars: over the header and the card with one's
-     name, which lay over its first rows. A dialog (100) still goes over it. */
+  /* A phone's rows: a thumb's, and read at arm's length. */
   .menu.phone {
     --row: 44px;
-    z-index: 92;
     font-size: 15px;
   }
 

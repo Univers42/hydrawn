@@ -34,7 +34,7 @@
      * while: `stands` is false once she has gone elsewhere, and nothing more is to be done.
      */
     onOpenNew?: ((template: Template, stands: () => boolean) => Promise<string | void>) | undefined;
-    onAdd: (template: Template) => Promise<string | void>;
+    onAdd: (template: Template, stands: () => boolean) => Promise<string | void>;
   } = $props();
 
   let root: HTMLElement | undefined;

@@ -31,7 +31,7 @@ export default board("gantt-fair", (b) => {
       b.line([[at(week), TOP], [at(week), BOTTOM]], { line: "gray-3", width: "S", hand: "fine" }); // prettier-ignore
     b.text({ x: at(week) - 40, y: BOTTOM + 14, w: 80, text: `${week}`, align: "center" });
   }
-  b.text({ x: 0, y: BOTTOM + 14, text: "Weeks to go" });
+  b.text({ x: 0, y: BOTTOM + 14, w: 170, text: "Weeks to go" });
   for (let band = 0; band <= 3; band += 1) {
     const y = TOP + band * BAND;
     b.line([[0, y], [at(0), y]], { width: "S", hand: "fine" }); // prettier-ignore
@@ -101,7 +101,7 @@ export default board("gantt-fair", (b) => {
   // How to read it.
   const foot = BOTTOM + 86;
   hourglass(b, FIRST + 14, foot + 12);
-  b.text({ x: FIRST + 42, y: foot, text: "waits for another team" });
+  b.text({ x: FIRST + 42, y: foot, w: 262, text: "waits for another team" });
   b.box({ x: at(8), y: foot - 4, w: 48, h: 32, width: "L" });
   b.text({
     ...{ x: at(8) + 64, y: foot },

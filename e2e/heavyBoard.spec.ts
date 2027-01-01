@@ -205,3 +205,74 @@ test("a board of coloured loops keeps their paths too", async ({ page }) => {
   expect(second.mostElementsPainted, "setup: it ends on all of them").toBe(loops.length);
   expect(second.pathsMade, "paths made again in the second zoom out").toBe(0);
 });
+
+for (const dpr of [1, 2]) {
+  test.describe(`a pan over the whole board, at ${dpr} device pixels a pixel`, () => {
+    test.use({ deviceScaleFactor: dpr });
+
+    test("paints strips of it, and all of it only at rest", async ({ page }) => {
+      test.setTimeout(240_000);
+      await openHeavyBoard(page, buildHeavyScene() as unknown as SceneElement[]);
+      // With everything in sight, and then at a zoom of 7.4%, a little nearer.
+      for (const scale of [null, 0.074]) {
+        const pan = await page.evaluate(
+          async ([steps, scale]) => {
+            const engine = window.__drawEngine as unknown as Engine & {
+              zoomAt(x: number, y: number, factor: number): void;
+            };
+            const canvas = document.querySelector("canvas")!;
+            const { left, top, width, height } = canvas.getBoundingClientRect();
+            if (scale) engine.zoomAt(width / 2, height / 2, scale / engine.camera.scale);
+            // At rest for a second: the first step is to be one in motion all the same.
+            await new Promise((done) => setTimeout(done, 1_000));
+            const seen = { scale: engine.camera.scale, first: 0, whole: 0, late: 0, longestMs: 0 };
+            for (let step = 0; step < steps; step += 1) {
+              // Counted a frame at a time: one that painted strips is told from one that did not.
+              engine.resetDebugCounters();
+              const turned = performance.now();
+              const way = step % 50 < 25 ? 1 : -1;
+              canvas.dispatchEvent(
+                new WheelEvent("wheel", {
+                  deltaX: -28 * way,
+                  deltaY: -12 * way,
+                  clientX: left + width / 2,
+                  clientY: top + height / 2,
+                  bubbles: true,
+                  cancelable: true,
+                }),
+              );
+              await new Promise((done) => requestAnimationFrame(done));
+              const { wholeRepaints, longestFrameMs } = engine.debugSnapshot().rendering;
+              if (step === 0) seen.first = wholeRepaints;
+              // In motion for 140 ms after a step; a frame later than that is one at rest.
+              if (performance.now() - turned >= 140) seen.late += 1;
+              seen.whole += wholeRepaints;
+              if (wholeRepaints === 0) seen.longestMs = Math.max(seen.longestMs, longestFrameMs);
+            }
+            engine.resetDebugCounters();
+            return seen;
+          },
+          [STEPS, scale] as const,
+        );
+        await atRest(page);
+        const { wholeRepaints: rest } = await page.evaluate(
+          () => (window.__drawEngine as unknown as Engine).debugSnapshot().rendering,
+        );
+        console.log(
+          `  a pan at ${(pan.scale * 100).toFixed(1)}%, dpr ${dpr}:`,
+          pan,
+          `rest ${rest}`,
+        );
+        // Above one, the board is painted at a lower resolution as the camera starts to move.
+        expect(pan.first, "whole repaints in the first frame").toBe(dpr - 1);
+        expect(pan.whole, "and on the way").toBeLessThanOrEqual(dpr - 1 + pan.late * dpr);
+        expect(rest, "and at rest").toBe(1);
+        // A time, and this machine's, painting in software: a strip fits in a frame, where the
+        // whole board took several. GitHub's runner is three to four times slower.
+        expect(pan.longestMs, "the longest frame that painted strips").toBeLessThan(
+          process.env["CI"] ? 50 : 16.7,
+        );
+      }
+    });
+  });
+}

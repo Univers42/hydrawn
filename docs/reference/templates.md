@@ -14,8 +14,8 @@ what the window does.
 | `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                       |
 | `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`         |
 | `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                      |
-| `apps/web/src/lib/templates/open.ts`                     | the first choice: a new drawing                                            |
-| `apps/web/src/lib/draw-chrome/addInSight.ts`             | the second: into this one, in sight; a diagram's way in too                |
+| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one, its typefaces first      |
+| `apps/web/src/lib/draw-chrome/addInSight.ts`             | how it goes into this one, in sight; a diagram's way in too                |
 | `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                     |
 | `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet             |
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                              |
@@ -60,6 +60,14 @@ and `boards.spec.ts` › `laidOut`:
   alone would see nothing;
 - no box grew to hold its words, no two texts lie on one another, every arrow holds at both
   ends unless its script says `loose`, and what is in a frame is inside it;
+- **no arrow goes through words or turns back on itself**, as the board is drawn
+  (`boardRules.ts` › `arrowsAstray`);
+- **its words can be written over.** Each free word is written twice as long through the engine, and
+  each name that lines hold on to with 24 letters and then with 3. After it, no arrow may go
+  through a word, turn back, or let go of what it holds; the word may not run over another thing,
+  over a line or out of its frame (`boardRules.ts` › `otherWords`, `brokenBy`). The words with a
+  width that do go over what is below them are named one by one (`boards.spec.ts` › `GOES_OVER`, and
+  the limits here): another is refused, and so is one of these that no longer does;
 - at most 250 elements and 200 kB. `storyboard-six` is at both edges (249, and 199 kB): a pen
   stroke leaves a place every six units, so what is large and flat is a closed line instead.
 
@@ -71,7 +79,13 @@ Each rule, and each value the panel is asked about, is shown a board that breaks
 same file. `index.test.ts` holds the index,
 the scripts, the scenes and the pictures to be one and the same set.
 
-**What it does not see**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
+**What writing over does not see**: the words in a box, which the box grows for; a number with no
+letter in it (`3`, `0..*`), which is written over with another number; and what was wrong before a
+word was written over, such as a line on purpose through the time that is crossed out: it says what
+writing over breaks. It writes one word at a time, and repeats the board's own words, so a name of
+24 very wide letters may be longer than any it tried.
+
+**What nothing sees**: an arrow that crosses a box, an uneven gap, a sum that is wrong.
 Somebody has to look at the picture. Nor does anything see that **a picture is still of its
 scene**: `index.test.ts` asks only that the files are there. Draw the scene and its pictures in
 one run, as below, and commit them together.
@@ -85,6 +99,45 @@ in a test. What is left of the guarantee is that every value is one the panel of
 the engine opens the file unchanged. The five stories stay, as tests of the interface.
 
 Every template has a script now, and no story writes one.
+
+## Words that can be written over
+
+Whoever opens a template writes over it, so a script says for each word what a longer one does:
+
+- **`w`**: it goes on below, in the same column. For anything with a neighbour at its side: the key
+  of a diagram, a cell of a table, a label beside a drawing. Leave a line's room under it.
+- **`grows`**: it stays on one line and grows away from the side it is set to. Give it an `align`
+  away from the line that comes in, and nothing to run into. A line that holds on to it is anchored
+  on its edge, so that the engine leaves the same six units at any width: the anchor is kept as a
+  share of the width, and one a little outside went further off as the word got longer.
+- **neither**: as wide as its words, to the right. For a title with nothing beside it.
+
+**The names of `mindmap-trip` hold 24 letters** on one line. What decides it is the one place each
+twig goes through between its two ends: the engine moves only the end that is held when a word
+grows, as the oracle does (`updateBoundElements`, `binding.ts@1118751f:1321-1428`: the end at
+`:1403`, and the places between only when both ends are on one thing, `:1415-1419`). A name that
+reaches past that place has twigs that curl back, so the place is past the longest name. That is
+why the twigs are long, and the board is wider than it is for the words it has. Past 24 they curl,
+and it is the width that counts: about 544 units, which is 24 letters as they are mostly written and
+about 22 in capitals ("WHERE WE ALL GO TOGETHER", 576 wide, is crossed by its own twigs).
+
+**A word is in a group only with the drawing it is part of.** A double press on a thing in a group
+opens the group first, and the word only at the next one: that is the oracle
+(`App.tsx@1118751f:7178-7395`, the group at `:7313-7338`). So these stay, each because moving the
+one must move the other: the keys of the diagrams, the cards of `arch-services`, the classes of
+`uml-class`, the rider of `sequence-bicycle` and the
+heads beside it, the stations of `wireframe-tablet`'s line, its
+crossed-out time, the poster and the map of `wireframe-phone`, the flag of `gantt-fair`, the
+"one month" of `flow-found` with its clock, the table of `maths-triangle`, the coin's 10. The minutes, the times and the remarks of the two
+screens, and the four heads of `flow-lanes`, are in none, and open at the first double press.
+
+**Small words are drawn after the lines beside them.** A press reaches some pixels round a line, and
+the topmost of what it reaches is taken. On a board seen whole that is the word's own middle: the
+heads of `flow-lanes` under the feet of their people, the mind map's names where their twigs begin,
+the numbers under the balls of `maths-triangle`. `templateWords.spec.ts` presses each word that is
+in no group, on every board seen whole, with the word brought clear of the style panel first (the
+limits here say why, and which words a board **added** to a drawing still keeps). `kit.ts` › `front` is for a name that has to be there
+before its arrows.
 
 ## Adding one
 
@@ -151,6 +204,15 @@ buttons is pressed, and a large picture is asked for when its card is opened.
   measured once the panel is there, and clear of the zoom bar: `draw-chrome/addInSight.ts`, which
   a Mermaid diagram and a drawing by the AI go through too. It goes through `insertJson` and not
   `pasteJson`, which would put the template in place of what the person had copied.
+  - **Its typefaces are there first**, or three seconds have gone by (`open.ts` › `addTo`). Its
+    words are laid out as it goes in and its arrows run to them, and a face that comes later lays
+    out the words again and not the arrows: twigs began inside a name, and a drag of the whole
+    bent each of them further at every move, through the words. An empty board's own words bring
+    the hand's face, so only a drawing that held something showed it.
+  - **It is moved, or written over, as it landed**, with no click beside it first: a press in the
+    box round a selection is on the selection ([`selection.md`](selection.md)), so a drag from a
+    word or from a gap carries all of it, and a double press on a word in no group opens the word,
+    but for a few on a large board shown small (the limits here).
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.
 - **The slides of a board made of frames** come after those the drawing has, in their own order,
@@ -188,6 +250,38 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
     it brings no notice. **None of the fourteen has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
     bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
+- **Some words written twice as long go on over what is under them** (`boards.spec.ts` › `GOES_OVER`
+  has them all): the titles of `deck-idea`'s first three slides, of `lesson-water` and of both halves
+  of `maths-triangle`; in `deck-idea`, the heads of the three steps and "300 euros", already when
+  they are longer by half, and the dates of the plan; the question on two screens of
+  `wireframe-phone` and the words of its poster; "We are here" and "The fair" in `gantt-fair`; a
+  station's name; "Evaporation". The four explanations of `lesson-water` and the sentence under the
+  triangle go out of their frame. Room for a second line would part each from what it belongs to.
+- **A typeface that never answers holds back the others that are loading with it**: the words wait
+  in the stand-in's width until it comes or fails (`fonts.ts` › `watchFonts` waits for all that is
+  loading, as Chromium's own `loadingdone` does). Waiting for each alone would lay every text out
+  again once a file, and a typeface is several files.
+- **A drawing opened where its words are of another width bends its bent arrows when all of it is
+  dragged**: in WebKit, whose letters are not as wide as those the files were written with, and with
+  any typeface that came after the arrows were laid. The engine lays the words out again and leaves
+  the arrows (`fonts_loaded`, `engine/text.rs`), and a drag of an arrow with what it holds on to puts
+  its first point back at each move but not the places between (`move_selection`,
+  `engine/pointer_move.rs`), so they go further off with every move. A template **added** is laid out
+  anew and has none of it, unless its typeface took more than the three seconds it waits for. A name opened and left puts its own lines back. It is the engine's to put
+  right.
+- **On a board seen whole, a word at the left edge is under the style panel once it is chosen.** The
+  first press chooses it, the panel opens over it, and the second lands on the panel: nothing opens,
+  and a control there may take it and change the word. At 1280 by 800, each board opened as a new
+  drawing and nothing moved, that is 32 of the 197 words in no group: 8 of `mindmap-trip`, 7 of
+  `deck-idea`, 6 of `gantt-fair`, 4 of `storyboard-six`, 2 of `lesson-water` and of `maths-triangle`,
+  one of `arch-services`, `retro-board` and `wireframe-phone`. Moved clear of the panel, each opens.
+  It is so for anything drawn there, and not the templates' to put right.
+- **Added to a drawing, a large board is shown smaller than when it is opened alone**, and a press
+  reaches as many pixels as before, so some small words give way to a neighbour at the first double
+  press: on a desktop, the heads of the three steps of `deck-idea`; at 768 by 1024 also the week
+  numbers of `gantt-fair` and "Weeks to go", the four heads of `sequence-bicycle`, the clock on the
+  screens of `wireframe-phone`, "How far, in metres" of `maths-triangle`, and in Chromium the
+  numbers of five pictures of `storyboard-six`. Zoomed in, they open.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the
@@ -205,6 +299,14 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   `first.test.ts`: the set, the search, the two choices, the first look at a new drawing, when
   black ink is said, which one the window opens on.
 - `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
+- `e2e/templateWords.spec.ts`: words written over as a person does it: the mind map's names at 3, 12
+  and 24 letters and after a reload, what hangs on them at 40, the words of the bus stop's screen;
+  each word in no group, on every board, opened at the first double press with the word clear of the
+  style panel; the names by two taps on a tablet. Run it with `-b webkit,chromium`: how far a press reaches differs by a hair.
+- `e2e/templateAdded.spec.ts`: each board added to a drawing that holds shapes, and its word opened
+  as it landed; the mind map dragged by a word and by a gap; two taps on a tablet, and with a second
+  finger at rest. With `-b webkit,chromium` as well.
+- `e2e/emptyBoard.spec.ts`: nothing of an empty board is read through a menu or a panel over it.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the
   notice under the dark one.

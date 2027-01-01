@@ -171,6 +171,13 @@ At the very end of the range, with the view on the edge of a stroke made at 100%
 most of a frame for each such shape. Not bounded further: doing it needs the stroke's
 envelope, not its centre line, to decide what to follow.
 
+**A length is worked out for a dash pattern only.** A curve that goes nowhere near the view
+is taken in one chord, and a dashed line needs to know how long it really was
+(`render/deep.rs` › `curve_length`, to a part in ten million: hundreds of halvings). A fill
+and a plain line read no length and ask for none (`flatten`; `curves_measured` counts them).
+Until 2027-01-01 every curve was measured: on a board of 18,500 elements, six pen strokes
+drawn at 3% cost three stalls of 67 ms in a wheel zoom in from 7.4%, and none since.
+
 **Not through it, so still lost when they are themselves far larger than the view:** an
 arrow's head, a note's edge shading, a picture — and text, below, which is how a note's
 date is drawn. **Nor an element while a scene's playback is tracing it in**

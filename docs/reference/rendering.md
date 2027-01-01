@@ -37,7 +37,7 @@ that kept both its layers is a `reuse` too, and it replays every live element be
 | `elementsRendered`     | what the frame was **handed**: what is on screen after culling. The same whether it painted all or none of it |
 | `elementsPainted`      | what the last frame **painted**: none on a kept layer, the live ones in a gesture or a show, all on a repaint |
 | `elementsPaintedTotal` | the same over every frame since the engine started; read it either side of a run and divide by the frames     |
-| `keptLayers`           | board-sized offscreen canvases held: one at rest, two while something sits over what is live                  |
+| `keptLayers`           | board-sized offscreen canvases held: one at rest, two while something sits over what is live or a pan is on   |
 
 `elementsPaintedTotal` counts this engine's frames only. An export paints elements too, on
 a canvas of its own — the autosaver's thumbnail does, in the middle of whatever is being
@@ -102,6 +102,20 @@ geometry fingerprint has started covering something it should not.
 picture it has, moved or scaled, and paints the edges that came into view
 (`render/scroll.rs` › `plan_motion`, `MotionBlit`). Those frames are the `scrolls`.
 
+**And a pan takes its picture along.** When the moved picture no longer covers enough of the
+screen, the board is not painted again: the strips that came into view are painted on the
+second canvas, the old picture is laid over them moved by whole device pixels, and the two
+canvases change places (`render/scroll.rs` › `plan_carry`, `render/append.rs` ›
+`plan_moving`, `wasm/paint.rs` › `carry_picture`). That frame is a `scroll` too. A carried
+picture is for the move only: it is never taken for the board at rest, nor for the layer
+under a gesture (`plan_still`; its `base` is `None`), so the frame a pan rests on is painted
+whole, as before. Refused, and painted whole as before: another scale, something live, a
+show, the onion skin, and strips that hold more than half of what is on the screen. An eased
+move — a fit, a zoom by its button — counts as one in motion while on its way, except in a
+show, and is at rest on the frame it lands on (`engine/style.rs` › `tick_camera_anim`).
+Held in `ci_scroll.rs`, `ci_drag_keeps_picture.rs`, `scripts/painter.test.mjs` and
+`e2e/pannedPicture.spec.ts`.
+
 **And a frame with nothing new to show is not a frame.** A camera that has moved is in
 motion for 140 ms, and the loop turns until the exact picture is painted; between the step
 and that picture nothing on the board has changed, so nothing is built, painted or counted
@@ -110,16 +124,18 @@ and that picture nothing on the board has changed, so nothing is built, painted 
 turn paints. Whatever changes the picture asks for its frame by `request_draw`, the clock
 included, for a laser's stroke that has faded.
 
-`e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-01: of 151
-frames in a pan of 150 wheel steps 16 are repainted in full, and of 150 in a zoom 22, for
-2,000 elements and for 5,000 alike. That is more than one frame in twenty, so p95 is a
-full repaint — 10.2 and 4.4 ms for 2,000, 19.1 and 5.9 ms for 5,000 — and the spec holds
-three things apart: the ordinary frame (the medians, 0.2 to 0.3 ms) inside a 60 Hz frame
-on every machine, how many steps repaint in full, and what one repaint costs, with more
-room on CI, whose runner is three to four times slower. Until that date the repeats were
-painted and counted — the same 15 and 24 repaints among 591 and 604 frames — and hid the
-repaints past the 95th percentile. The 2026-09-23 figures above are of the renderer before
-that; what they show about the caches still holds.
+`e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-01: of 150
+frames in a zoom of 150 wheel steps 22 are repainted in full, for 2,000 elements and for
+5,000 alike. That is more than one frame in twenty, so the zoom's p95 is a full repaint —
+4.6 ms for 2,000, 5.6 ms for 5,000. A pan repaints none until it rests, and its p95 is a
+strip painted, 1.0 and 1.1 ms; until the picture followed it, 16 of its 151 frames were
+repainted in full, at 10.2 and 19.1 ms. The spec holds three things apart: the ordinary
+frame (the medians, 0.2 to 0.3 ms) inside a 60 Hz frame on every machine, how many steps
+repaint in full, and what one repaint costs, with more room on CI, whose runner is three to
+four times slower. Until that date the repeats were painted and counted — the same 15 and 24
+repaints among 591 and 604 frames — and hid the repaints past the 95th percentile. The
+2026-09-23 figures above are of the renderer before that; what they show about the caches
+still holds.
 
 **On the canvas, what sticks out of a frame is cut off at its edge, wherever that edge is**
 (`engine/frame.rs` › `clips_of`, `e2e/frameClip.spec.ts`). The clips are asked of the elements
@@ -274,8 +290,9 @@ whole cost of the frame. So the engine names what changes, the **live set**
   screen holds: their colour, text and place (`render/scroll.rs` › `over_the_picture`,
   `is_on_the_screen`).
 
-`above` is made the first time it is needed and **let go when nothing is live**: it is a
-second canvas the size of the board, and a board at rest has no use for it.
+`above` is made the first time it is needed and **let go when nothing is live and the camera
+is still**: it is a second canvas the size of the board, a pan carries its picture through
+it, and a board at rest has no use for it.
 
 Both layers are keyed by `kept_key`: the zoom, the size and the resolution; the scene's
 `static_revision`, which moves when anything **outside** the live set changes, when
@@ -527,7 +544,8 @@ with occasional spikes, and a mean hides exactly the spikes anyone looking is hu
 whole, so "half the screen updated" is not a failure this architecture can have. No spatial
 index — hit testing is a linear scan. No per-element bitmaps: the only offscreen pictures
 are the static layer and the one kept over what is live ("Kept layers round what is
-live"), each the size of the board. No more than those two: when a show's movers are
+live"), which is also the one a pan carries its picture through, each the size of the
+board. No more than those two: when a show's movers are
 spread through the stack, what lies between the first and the last is painted each frame.
 
 **IMPLEMENTATION DETAIL:** Excalidraw splits static and interactive rendering across two
@@ -583,9 +601,10 @@ a format one; it needs its own task, because the load path is shared by every el
 
 **VERIFIED** — `scrolls` counts the frames of a moving camera that showed the picture
 they had, moved or scaled (`MotionBlit`). The other thing of that name, `LayerPlan::Scroll`
-— redrawing only the strip a pan at rest uncovers — is worked out and **not taken**: it is
-painted as a redraw, for the seam and the measurement the comment beside it records
-(1592ms vs 1006ms on 300 screen-sized shapes).
+— redrawing only the strip a pan at rest uncovers — is worked out and **not taken at
+rest**: it is painted as a redraw, for the seam. While the camera moves it is what
+`plan_carry` does, when `scroll_is_worth_it` (whose comment records the measurement,
+1592ms vs 1006ms on 300 screen-sized shapes).
 
 **NOT REPRODUCED** — an earlier pass of this page recorded up to 16 levels of 255 in a
 few dozen pixels of the world tour, from a probe that was not kept, and could not say

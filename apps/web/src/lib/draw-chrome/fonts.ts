@@ -18,6 +18,7 @@ export interface LoadedFace {
   readonly style: string;
   readonly weight: string;
   readonly unicodeRange: string;
+  readonly status: string;
 }
 
 /** What of a `FontFaceSetLoadEvent` this reads. */
@@ -28,8 +29,13 @@ interface FacesLoaded {
 /**
  * What of `document.fonts` this needs, so a test can hand in a plain `EventTarget`.
  */
-export interface FontEvents {
+export interface FontEvents extends Iterable<LoadedFace> {
+  readonly status: string;
+  /** Settled when nothing is loading. A new one each time something begins to. */
+  readonly ready: Promise<unknown>;
+  addEventListener(type: "loading", listener: () => void): void;
   addEventListener(type: "loadingdone", listener: (event: FacesLoaded) => void): void;
+  removeEventListener(type: "loading", listener: () => void): void;
   removeEventListener(type: "loadingdone", listener: (event: FacesLoaded) => void): void;
 }
 
@@ -40,34 +46,53 @@ export interface FontEvents {
  * Text is measured the moment it is laid out, and a face declared in `fonts.css` only
  * starts loading once some text asks for it — so text laid out before then is in a
  * fallback's widths, and the engine's `fontsLoaded` re-lays it in the real face without
- * stamping it. Excalidraw listens the same way (`components/App.tsx@1118751f:4016`) and
+ * stamping it. Excalidraw listens the same way (`components/App.tsx@1118751f:4014-4022`) and
  * bails when every face in the event was seen before (`Fonts.onLoaded`,
  * `fonts/Fonts.ts@1118751f:106-127`).
+ *
+ * It does not trust the event alone, and neither does this: WebKit says `loading` and never
+ * `loadingdone`. There the oracle hands `onLoaded` the faces it loaded itself, when their promise
+ * settles (`components/App.tsx@1118751f:3715-3718`, and for a paste in Safari, `:4868-4875`).
+ * Here a face is loaded by whatever text first asks for it, so what is waited for is the set's
+ * own promise: each time something begins to load, `ready` is a new one, and once it is settled
+ * the set is looked through for what has come. Where both speak, the second has nothing new.
  *
  * Two departures, both because a relayout of every text costs far more than the cache
  * reset Excalidraw does there: faces of other families — the UI's Inter, loaded in shards
  * as the UI needs them — are ignored, and nothing is reported when watching starts.
- * `document.fonts.ready` would have been: it resolves before any face is asked for, and
- * reporting it re-laid every text in the fallback's widths, where a shape grown for them
- * stays grown.
+ * The `ready` of a set where nothing is loading would have been: it resolves before any face is
+ * asked for, and reporting it re-laid every text in the fallback's widths, where a shape grown
+ * for them stays grown.
  */
 export function watchFonts(fonts: FontEvents, loaded: () => void): () => void {
   const seen = new Set<string>();
-  const onLoaded = (event: FacesLoaded): void => {
-    let fresh = false;
-    for (const face of event.fontfaces) {
+  /** The faces texts are drawn in that were not there before, now seen: whether there was any. */
+  const fresh = (faces: Iterable<LoadedFace>): boolean => {
+    const before = seen.size;
+    for (const face of faces) {
       // Chromium reports the family as it is declared, quotes and all.
       const family = face.family.replace(/^["']|["']$/g, "");
-      const signature = `${family}-${face.style}-${face.weight}-${face.unicodeRange}`;
-      if (TEXT_FAMILIES.has(family) && !seen.has(signature)) {
-        seen.add(signature);
-        fresh = true;
-      }
+      if (!TEXT_FAMILIES.has(family) || face.status !== "loaded") continue;
+      seen.add(`${family}-${face.style}-${face.weight}-${face.unicodeRange}`);
     }
-    if (fresh) loaded();
+    return seen.size > before;
   };
+  let watching = true;
+  const report = (faces: Iterable<LoadedFace>): void => {
+    if (watching && fresh(faces)) loaded();
+  };
+  const onLoaded = (event: FacesLoaded): void => report(event.fontfaces);
+  const onLoading = (): void => void fonts.ready.then(() => report(fonts));
+
+  fresh(fonts);
+  if (fonts.status === "loading") onLoading();
+  fonts.addEventListener("loading", onLoading);
   fonts.addEventListener("loadingdone", onLoaded);
-  return () => fonts.removeEventListener("loadingdone", onLoaded);
+  return () => {
+    watching = false;
+    fonts.removeEventListener("loading", onLoading);
+    fonts.removeEventListener("loadingdone", onLoaded);
+  };
 }
 
 /** The icons a family is shown with (`getFontFamilyIcon`, `FontPickerList.tsx@1118751f:76-94`). */
