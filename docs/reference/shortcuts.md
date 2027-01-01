@@ -445,7 +445,7 @@ key is the board's) and in `e2e/share.spec.ts` and `e2e/templates.spec.ts` for t
 
 ### The templates' window
 
-Three things of its own (`DrawTemplatesModal.svelte`, `TemplateGallery.svelte`), asserted in
+Five things of its own (`DrawTemplatesModal.svelte`, `TemplateGallery.svelte`), asserted in
 `e2e/templates.spec.ts`:
 
 - **It takes the focus on its card, not on its search box**, which on a phone would bring up
@@ -455,6 +455,10 @@ Three things of its own (`DrawTemplatesModal.svelte`, `TemplateGallery.svelte`),
 - **Escape has two steps.** From a large template it goes back to the cards, with the focus on
   that template's card and the search as it was; from the cards it shuts the window. The one
   Escape handler in `DrawModals.svelte` asks the window first (`back`).
+- **Among the cards, ← → ↑ ↓, Home and End** go to the card that lies there (`choiceRow.ts` ›
+  `choiceForKey`). Each card is a stop of Tab as well.
+- **The window and the large view take the focus with no ring**: each is a container that is read
+  out and from which the next Tab goes on, and not a control. Everything that is pressed has one.
 - **← and →** turn to the previous and the next template in the large view. While the picture
   is at full size they scroll it instead.
 

@@ -592,6 +592,46 @@ test("the arrow keys go to the next one, and Escape to the card of the one she i
   await expect(card(page, "Mind map")).toBeFocused();
 });
 
+test("the arrow keys go from card to card as they lie, and Tab goes on from there", async ({
+  page,
+}) => {
+  await openBoard(page);
+  await openTemplates(page);
+  const cards = dialog(page).locator("[data-template]");
+  const last = (await cards.count()) - 1;
+  const top = (at: number) => cards.nth(at).evaluate((node) => node.offsetTop);
+  let across = 1;
+  while ((await top(across)) === (await top(0))) across += 1;
+  expect(across, "more than one to a line, and more than one line").toBeGreaterThan(1);
+  expect(across).toBeLessThan(last);
+
+  await cards.first().focus();
+  for (const [key, at] of [
+    ["ArrowRight", 1],
+    ["ArrowDown", 1 + across],
+    ["ArrowLeft", across],
+    ["ArrowUp", 0],
+    ["ArrowUp", 0],
+    ["End", last],
+    ["Home", 0],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(cards.nth(at), `${key} goes to card ${at}`).toBeFocused();
+  }
+  // With a key held beside it, it is not the cards'.
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(cards.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(cards.last()).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close dialog" })).toBeFocused();
+
+  // In the search box they are the box's.
+  await page.getByRole("searchbox").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+});
+
 test.describe("at every width and in both themes, nothing is cut", () => {
   /** What is wider than its place, or sticks out of the window. */
   const cut = (page: Page): Promise<string[]> =>
