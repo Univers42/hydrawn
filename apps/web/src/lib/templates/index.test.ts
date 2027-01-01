@@ -1,15 +1,10 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { osidrawFileSchema, type OsidrawFile } from "@drawnosaurus/contract";
 import { contrast, over, parseColor } from "../board/contrast.ts";
-import { GROUPS, TEMPLATES } from "./index.ts";
-
-/**
- * The templates of before the kit (`e2e/stories/boards/kit.ts`): a scene kept from an old
- * story, and no script. Each goes in the commit that registers its replacement.
- */
-const WITHOUT_A_SCRIPT = ["mindmap", "pitch", "retro"];
+import boards from "./boards.json";
+import { GROUPS, TEMPLATES, templatesOf } from "./index.ts";
 
 const names = (dir: string, ending: string): string[] =>
   readdirSync(fileURLToPath(new URL(dir, import.meta.url)))
@@ -54,11 +49,11 @@ describe("the templates", () => {
     expect(names("./", ".osidraw.json")).toEqual(ids);
   });
 
-  it("are the boards that are drawn by a script, and the old ones named above", () => {
+  it("are the boards that are drawn by a script", () => {
     const scripts = names("../../../../../e2e/stories/boards/", ".ts").filter(
       (name) => name !== "kit",
     );
-    expect([...scripts, ...WITHOUT_A_SCRIPT].sort()).toEqual(ids);
+    expect(scripts).toEqual(ids);
   });
 
   it("have a picture for the card and a large one, or one for each frame, and no other", () => {
@@ -73,6 +68,25 @@ describe("the templates", () => {
   it("stand category by category", () => {
     const order = TEMPLATES.map(({ group }) => GROUPS.indexOf(group));
     expect(order).toEqual([...order].sort((one, other) => one - other));
+  });
+
+  it("stand in the order the gallery has always shown them in", () => {
+    expect(TEMPLATES.map(({ id }) => id)).toEqual([
+      "arch-services",
+      "uml-class",
+      "sequence-bicycle",
+      "flow-found",
+      "flow-lanes",
+      "mindmap-trip",
+      "wireframe-tablet",
+      "wireframe-phone",
+      "deck-idea",
+      "storyboard-six",
+      "retro-board",
+      "gantt-fair",
+      "lesson-water",
+      "maths-triangle",
+    ]);
   });
 
   for (const template of TEMPLATES) {
@@ -107,5 +121,36 @@ describe("the templates", () => {
     expect(lostInTheDark({ elements: [word, paper("#ffffff")] }), "it is over it").toHaveLength(1);
     const white = at("white", "text", { strokeColor: "#ffffff" });
     expect(lostInTheDark({ elements: [white] })).toEqual([]);
+  });
+});
+
+describe("the templates, made of what boards.json says", () => {
+  const [first, second] = boards;
+  const sceneOf = (id: string) => vi.fn(() => Promise.resolve({ default: { of: id } }));
+  const scenesOf = (...ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [`./${id}.osidraw.json`, sceneOf(id)]));
+
+  it("refuse a board of a category there is not, by name", () => {
+    const wrong = { ...first!, group: "Flowcharts" };
+    expect(() => templatesOf([wrong], scenesOf(wrong.id))).toThrow(
+      `${wrong.id} is in no category: "Flowcharts"`,
+    );
+  });
+
+  it("refuse a board with no scene, by name", () => {
+    expect(() => templatesOf([first!, second!], scenesOf(first!.id))).toThrow(
+      `${second!.id} has no scene`,
+    );
+  });
+
+  it("fetch no scene until one is chosen, then that one only, and once", async () => {
+    const scenes = scenesOf(first!.id, second!.id);
+    const made = templatesOf([first!, second!], scenes);
+    const asked = () => Object.values(scenes).map((load) => load.mock.calls.length);
+    expect(asked()).toEqual([0, 0]);
+    const chosen = made.find(({ id }) => id === second!.id)!;
+    expect(await chosen.load()).toEqual({ of: second!.id });
+    await chosen.load();
+    expect(asked()).toEqual([0, 1]);
   });
 });

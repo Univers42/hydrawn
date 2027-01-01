@@ -279,6 +279,7 @@
   import { feature, troubleWith, type Trouble } from "../host/feature.ts";
   import GitHubLink from "./GitHubLink.svelte";
   import WelcomeHints from "./WelcomeHints.svelte";
+  import WelcomeTemplates from "./WelcomeTemplates.svelte";
   import { welcomeVisible } from "./welcomeHints.ts";
   import DrawMobileToolbar from "./DrawMobileToolbar.svelte";
   import EraserMenu from "./EraserMenu.svelte";
@@ -6412,6 +6413,7 @@
 
   {#if welcome}
     <WelcomeHints phone={formFactor === "phone"} {collaboration} />
+    <WelcomeTemplates phone={formFactor === "phone"} onOpen={() => (showTemplates = true)} />
   {/if}
 
   <PeerCursors peers={aiCursor ? [...peers, aiCursor] : peers} camera={currentCamera} />
@@ -6871,7 +6873,10 @@
         engine.zoomToFitSelectionInViewport();
       }}
       onInsertTemplate={(file, template) => {
-        if (!engine || !addTo(engine, file, viewportCentre(), measureRoom)) return false;
+        // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
+        // `scheduleWhole` is.
+        const room = (): Promise<void> => tick().then(() => measureRoom(true));
+        if (!engine || !addTo(engine, file, viewportCentre(), room)) return false;
         templateAdded = template;
         return true;
       }}

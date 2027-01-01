@@ -3,6 +3,7 @@
   import { troubleWith, type Trouble } from "../host/feature.ts";
   import { find, groupsOf, look, suggestions, type Look } from "../templates/find.ts";
   import type { Group, Template } from "../templates/index.ts";
+  import { choiceForKey } from "./choiceRow.ts";
   import ReloadOffer from "./ReloadOffer.svelte";
   import { TEMPLATE_WORDS as words } from "./templateWords.ts";
 
@@ -123,6 +124,20 @@
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     turn(event.key === "ArrowRight" ? 1 : -1);
+  }
+
+  /** The arrows, Home and End go from card to card, as they lie. Each is a stop of Tab as well. */
+  function onCardsKeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+    if (event.shiftKey || !/^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(event.key)) return;
+    const cards = [...event.currentTarget.querySelectorAll<HTMLElement>(".card")];
+    const at = cards.findIndex((card) => card === event.target);
+    if (at < 0) return;
+    const top = cards[0]!.offsetTop;
+    const columns = cards.filter((card) => card.offsetTop === top).length;
+    const next = choiceForKey(event, at, "-".repeat(cards.length), columns);
+    if (next === null) return;
+    event.preventDefault();
+    cards[next]?.focus();
   }
 
   /** Full size about where it was pressed; from the corner when it was a key. */
@@ -304,7 +319,8 @@
       <button type="button" class="clear" onclick={() => void clear()}>{words.clear}</button>
       <h4 class="instead">{words.instead}</h4>
     {/if}
-    <ul class="cards">
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <ul class="cards" onkeydown={onCardsKeydown}>
       {#each found.length > 0 ? found : suggestions(templates) as template (template.id)}
         {@render card(template)}
       {/each}

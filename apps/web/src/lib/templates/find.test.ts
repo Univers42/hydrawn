@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { find, groupsOf, look, suggestions } from "./find.ts";
-import type { Group, Template } from "./index.ts";
+import { TEMPLATES, type Group, type Template } from "./index.ts";
 
 const template = (id: string, group: Group, more: Partial<Template> = {}): Template => ({
   id,
@@ -56,6 +56,88 @@ describe("find", () => {
   it("finds nothing for what is nowhere, and everything for nothing", () => {
     expect(found("xyz")).toEqual([]);
     expect(found("  ")).toEqual(LIST.map(({ id }) => id));
+  });
+});
+
+/** What a French speaker types, and the boards that are it, or are for it. */
+const IN_FRENCH: Record<string, string[]> = {
+  diagramme: [
+    "flow-found",
+    "arch-services",
+    "uml-class",
+    "gantt-fair",
+    "flow-lanes",
+    "sequence-bicycle",
+  ],
+  "diagramme de classes": ["uml-class"],
+  "diagramme de Gantt": ["gantt-fair"],
+  schémas: [
+    "flow-found",
+    "arch-services",
+    "uml-class",
+    "lesson-water",
+    "flow-lanes",
+    "sequence-bicycle",
+    "mindmap-trip",
+  ],
+  organigramme: ["flow-found"],
+  logigramme: ["flow-found", "flow-lanes"],
+  procédure: ["flow-found", "flow-lanes"],
+  "architecture logicielle": ["arch-services"],
+  informatique: ["arch-services", "uml-class", "sequence-bicycle"],
+  planning: ["gantt-fair"],
+  projet: ["gantt-fair", "deck-idea"],
+  calendrier: ["gantt-fair"],
+  tâches: ["gantt-fair"],
+  maquette: ["wireframe-tablet", "wireframe-phone"],
+  écran: ["wireframe-tablet", "wireframe-phone"],
+  application: ["wireframe-tablet", "wireframe-phone"],
+  ÉCOLE: ["lesson-water", "flow-lanes", "maths-triangle", "mindmap-trip"],
+  ecole: ["lesson-water", "flow-lanes", "maths-triangle", "mindmap-trip"],
+  cours: ["lesson-water", "maths-triangle"],
+  leçon: ["lesson-water", "maths-triangle"],
+  "cycle de l'eau": ["lesson-water"],
+  réunion: ["deck-idea", "retro-board"],
+  rétrospective: ["retro-board"],
+  présentation: ["deck-idea"],
+  exposé: ["deck-idea"],
+  diapo: ["deck-idea"],
+  "carte mentale": ["mindmap-trip"],
+  couloirs: ["flow-lanes"],
+  "diagramme de séquence": ["sequence-bicycle"],
+  téléphone: ["wireframe-phone"],
+  géométrie: ["maths-triangle"],
+  mathématiques: ["maths-triangle"],
+  scénario: ["storyboard-six"],
+  vidéo: ["storyboard-six"],
+  "dessin animé": ["storyboard-six"],
+  "bande dessinée": ["storyboard-six"],
+  brainstorming: ["retro-board", "mindmap-trip"],
+  mindmap: ["mindmap-trip"],
+  diaporama: ["deck-idea"],
+  powerpoint: ["deck-idea"],
+  échéancier: ["gantt-fair"],
+  chronologie: ["gantt-fair"],
+  sciences: ["lesson-water"],
+  workflow: ["flow-found", "flow-lanes"],
+  "chat perdu": ["wireframe-phone"],
+};
+
+describe("the templates, asked for in French", () => {
+  const foundBy = (asked: string) => find(TEMPLATES, asked).map(({ id }) => id);
+
+  for (const [asked, ids] of Object.entries(IN_FRENCH)) {
+    it(`"${asked}" finds what it is the word for`, () => {
+      expect(foundBy(asked)).toEqual(expect.arrayContaining(ids));
+      expect(foundBy(asked).length, "and not everything").toBeLessThan(TEMPLATES.length);
+    });
+  }
+
+  it("are each found by a word that is not what they are called in English", () => {
+    const english = TEMPLATES.map((one) => ({ ...one, words: [] }));
+    const only = Object.keys(IN_FRENCH).filter((asked) => find(english, asked).length === 0);
+    const there = new Set(only.flatMap(foundBy));
+    expect(TEMPLATES.map(({ id }) => id).filter((id) => !there.has(id))).toEqual([]);
   });
 });
 
