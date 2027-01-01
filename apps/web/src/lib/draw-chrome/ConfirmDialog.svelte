@@ -85,7 +85,7 @@
     border: 1px solid var(--line);
     border-radius: 0.875rem;
     background: var(--surface);
-    color: var(--text);
+    color: var(--ink);
     box-shadow:
       0 1px 2px rgb(0 0 0 / 8%),
       0 18px 48px rgb(0 0 0 / 18%);
@@ -118,14 +118,14 @@
     border: 1px solid var(--line);
     border-radius: 0.5rem;
     background: var(--surface);
-    color: var(--text);
+    color: var(--ink);
     font: inherit;
     font-size: 0.8125rem;
     cursor: pointer;
   }
 
   .actions button:hover {
-    background: color-mix(in srgb, var(--text) 6%, var(--surface));
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface));
   }
 
   .actions button:focus-visible {
