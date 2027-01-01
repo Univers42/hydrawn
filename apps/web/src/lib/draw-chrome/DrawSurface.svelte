@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, setContext, tick, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import { DrawCanvas } from "@osionos/draw-engine/svelte";
   import { screenToWorld, worldToScreen } from "@osionos/draw-engine/cameraMath";
   import { EMPTY_SELECTION_STYLE, LIGHT_THEME } from "@osionos/draw-engine/types";
@@ -1315,6 +1316,8 @@
    */
   let chatSession: ChatSession | null = null;
   let chat = $state<ChatState | null>(null);
+  /** What is half written in the panel's chat, by conversation: shutting the panel keeps it. */
+  const chatDrafts = new SvelteMap<string, string>();
   /** The system's notifications of what she is told while in another tab (`chat/away.ts`). */
   let chatNotices: AwayNotices | null = null;
   let noticeSwitch = $state<NoticeSwitch>("impossible");
@@ -6578,6 +6581,7 @@
         onShare={collaboration ? openShare : undefined}
         onChatReading={readingChat}
         onPinChat={pinChat}
+        {chatDrafts}
         chatSwitches={{
           notify: noticeSwitch,
           onTellSeen: (on) => {

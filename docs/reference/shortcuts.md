@@ -80,7 +80,7 @@ Whose the key is, where something is typed, is one rule (`chat/chatButton.ts` โ€
 | the key is pressed                                                   | it                                          |
 | -------------------------------------------------------------------- | ------------------------------------------- |
 | on the board, on a button, with the focus on nothing                 | opens the chat                              |
-| in the box she writes in, in the panel (`data-chat-box`)             | shuts the panel; the board has the keys     |
+| in the box she writes in, in the panel (`data-chat-box`)             | shuts the panel, keeps what is half written |
 | in the same box pinned on the board                                  | goes to the panel's                         |
 | in any other text: the title, a text on the board, a search, a back  | is the text's                               |
 | under a window (`aria-modal`), wherever the focus is but in its text | does nothing, and the window keeps its keys |
@@ -90,8 +90,10 @@ Whose the key is, where something is typed, is one rule (`chat/chatButton.ts` โ€
 **The character.** With Option a Mac types one for the key: "รง" on a US keyboard, another on
 others. In the chat's boxes the key is always taken (`preventDefault`), also where it does
 nothing, so none is ever left in a message: there, "รง" is not written with Option+C. In every
-other text it is. Windows and Linux type nothing with Alt+C. On a French keyboard there, AltGr is
-another key: Windows reports it as Ctrl+Alt, Linux not as Alt, and neither is this chord.
+other text it is. Who types one there by habit shuts the panel: the message is kept as it was,
+but the keys are the board's from then on, and her next letters are its shortcuts. Windows and
+Linux type nothing with Alt+C. On a French keyboard there, AltGr is another key: Windows reports
+it as Ctrl+Alt, Linux not as Alt, and neither is this chord.
 
 It is read on `code`, the key's place: where C is elsewhere (Dvorak), it is the key where a
 QWERTY keyboard has its C.

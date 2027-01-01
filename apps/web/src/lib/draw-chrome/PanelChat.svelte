@@ -37,6 +37,7 @@
     onPin,
     switches,
     pinned = false,
+    drafts = new SvelteMap(),
   }: {
     chat: ChatState;
     /** Whether a message is this browser's own: it sits on the other side. */
@@ -60,6 +61,12 @@
       | undefined;
     /** In its box on the board, which it lays itself out to fill. */
     pinned?: boolean;
+    /**
+     * What is half written, by conversation: words begun to one person are never left in
+     * another's box. Handed in by whoever outlives this, for the panel is shut by one key from
+     * the box itself. In memory only, like all of the chat.
+     */
+    drafts?: SvelteMap<string, string> | undefined;
   } = $props();
 
   const uid = $props.id();
@@ -74,8 +81,6 @@
   );
   const closed = $derived(talk !== null && talk.presence !== "here");
 
-  /** One for each conversation: words begun to one person are never left in another's box. */
-  const drafts = new SvelteMap<string, string>();
   const draft = $derived(drafts.get(chat.open) ?? "");
   let list = $state<HTMLOListElement>();
   /** What of the pinned box rolls: what is said of a conversation, and its messages. */

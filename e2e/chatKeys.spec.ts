@@ -56,7 +56,40 @@ test("Alt+C in the chat's box shuts the panel, types nothing, and the keys are t
 
   await altC(page);
   await expect(chatBox(page)).toBeFocused();
-  await expect(chatBox(page)).toHaveValue(/^(half)?$/);
+  await expect(chatBox(page), "the half-written message was lost").toHaveValue("half");
+  await page.keyboard.type(" a word");
+  await expect(chatBox(page), "the caret is not at its end").toHaveValue("half a word");
+});
+
+test("what is half written is there when the panel is opened again, each in its conversation", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(page);
+  await page.keyboard.type("to all");
+  await chatSection(page).getByRole("button", { name: "Message Bea privately" }).click();
+  await expect(chatBox(page)).toBeFocused();
+  await expect(chatBox(page)).toHaveValue("");
+  await page.keyboard.type("to Bea");
+  await chatButton(page).click();
+  await expect(chatSection(page)).toHaveCount(0);
+
+  await openChat(page);
+  await expect(chatBox(page)).toHaveValue("to Bea");
+  await chatSection(page)
+    .getByRole("tab", { name: /^Everyone/ })
+    .click();
+  await expect(chatBox(page)).toHaveValue("to all");
+  await chatBox(page).press("Enter");
+  await expect(chatLog(page)).toContainText("to all");
+  // Sent, it is not there a second time.
+  await chatButton(page).click();
+  await openChat(page);
+  await expect(chatBox(page)).toHaveValue("");
+  await bea.close();
 });
 
 test("the ç of a Mac's Option+C is not left in the message", async ({ page, browserName }) => {

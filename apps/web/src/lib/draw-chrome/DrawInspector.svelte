@@ -169,6 +169,7 @@
     onChatReading = () => {},
     onPinChat,
     chatSwitches,
+    chatDrafts,
   }: {
     summary: SelectionStyle;
     /**
@@ -303,6 +304,8 @@
     onPinChat?: (() => void) | undefined;
     /** Her choices about the chat (`ChatSwitches.svelte`). */
     chatSwitches?: ComponentProps<typeof PanelChat>["switches"];
+    /** What is half written in the chat's box, which the panel shut does not lose. */
+    chatDrafts?: ComponentProps<typeof PanelChat>["drafts"];
   } = $props();
 
   let tabRow = $state<HTMLElement>();
@@ -667,6 +670,7 @@
             onReading={onChatReading}
             onPin={chat.available ? onPinChat : undefined}
             switches={chatSwitches}
+            drafts={chatDrafts}
           />
         </PanelSection>
       {/if}

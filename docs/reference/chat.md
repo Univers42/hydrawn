@@ -64,7 +64,9 @@ Share dialog. The public build's Share dialog lists nobody.
 
 - **Nothing but her own press changes which is open**, and what is half written stays with
   the conversation it was begun in: words meant for one person cannot be sent to the room by
-  a message that arrived meanwhile.
+  a message that arrived meanwhile. **Shutting the panel keeps it**, by the key, the button or a
+  tool picked: `DrawSurface.svelte` › `chatDrafts`, in memory, gone with the page. The box on the
+  board keeps its own, for as long as the box is there: the two do not share one.
 - **While she presents**, only the room's is shown, in the pinned box too: her screen is the
   audience's.
 - **When the other leaves**, the conversation can still be read, and its tab says "left": it is
