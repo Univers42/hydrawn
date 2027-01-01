@@ -504,24 +504,26 @@ test.describe("a template's black ink on the dark sheet", () => {
         await inTheme(page, "dark");
         await openBoard(page, "e2e");
         await openTemplates(page);
-        await card(page, "Pitch deck").click();
+        await card(page, "Pitch an idea").click();
         await add(page).click();
         await expect(notice(page)).toHaveText(SAID);
         const id = await page.evaluate(() => {
           const engine = window.__drawEngine!;
-          const { id } = engine.sceneBoxes().find(({ name }) => name === "Problem")!;
+          const { id } = engine.sceneBoxes().find(({ name }) => name === "2. The problem")!;
           engine.select([id]);
           return id;
         });
         await page.keyboard.press("Alt+r");
-        await expect(back(page, "Problem")).toBeVisible();
+        await expect(back(page, "2. The problem")).toBeVisible();
         await expect(notice(page), "turned over, it is still there to read").toBeVisible();
         await pressMiddle(page, id);
-        await expect(back(page, "Problem").locator("textarea:focus")).toBeVisible();
+        await expect(back(page, "2. The problem").locator("textarea:focus")).toBeVisible();
         // Well before its own twelve seconds are over.
         await expect(notice(page), "she is writing").toHaveCount(0, { timeout: 2_000 });
         await page.keyboard.type("An hour a day");
-        await expect(back(page, "Problem").locator("textarea:focus")).toHaveValue("An hour a day");
+        await expect(back(page, "2. The problem").locator("textarea:focus")).toHaveValue(
+          "An hour a day",
+        );
       });
     });
   }
