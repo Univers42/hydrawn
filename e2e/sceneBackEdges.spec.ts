@@ -207,7 +207,10 @@ test("the field's own undo knows only what was typed since the board's", async (
   await page.keyboard.press("ControlOrMeta+z");
   await expect(field).toHaveValue(SAID);
   await expect(field).toBeFocused();
-  await page.keyboard.type(" Is it");
+  await page.keyboard.type(" Is i");
+  // A pause, in which Chromium begins another step of its undo.
+  await page.waitForTimeout(400);
+  await page.keyboard.type("t");
   await page.keyboard.press("Backspace");
   await page.keyboard.type(" deep?");
   const steps: string[] = [];
@@ -215,9 +218,16 @@ test("the field's own undo knows only what was typed since the board's", async (
     await page.keyboard.press("ControlOrMeta+z");
     steps.push(await field.inputValue());
   }
-  // Nothing of the sentence the board took back comes up on the way.
+  // Nothing of the sentence the board took back comes up on the way. How many letters go at a
+  // step is the browser's affair: it breaks a run of typing in two where there was a pause.
   expect(steps.at(-1)).toBe(SAID);
-  for (const step of steps) expect(`${SAID} Is it deep?`.startsWith(step.slice(0, -1))).toBe(true);
+  for (const step of steps) {
+    expect(step.startsWith(SAID), `"${step}" begins with what was kept`).toBe(true);
+    expect(step).not.toContain("Why?");
+  }
+  // Nor is it further back, where the browser's own Edit menu would go and no key does.
+  await page.evaluate(() => document.execCommand("undo"));
+  expect(await field.inputValue()).toBe(SAID);
   await page.keyboard.press("ControlOrMeta+Shift+z");
   expect(await field.inputValue()).toContain(SAID);
   expect(await noteOf(page, "one")).toBe(SAID);

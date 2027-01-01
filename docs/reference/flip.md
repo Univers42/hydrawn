@@ -176,10 +176,6 @@ same machine). An edit in a scene of thousands of shapes also paints that scene'
   visit to a scene.
 - The small picture has none of the scene's frame, and of an image the browser had not decoded yet
   its faint box, until something in the scene changes.
-- In Playwright's WebKit (26.6) the small picture keeps the stand-in letters when a typeface
-  arrives, until something in the scene changes, as a text on the board keeps their width: that
-  browser never sends `loadingdone`, which is all `fonts.ts` › `watchFonts` listens to. Safari
-  itself was not tried. `e2e/sceneBackEdges.spec.ts` fails there for it.
 - What it shows is on the back only, for everyone on the board: the Script section, an export and the AI's tools have
   none of it.
 - What it shows is a frame's `text`, so a program that reads the file and shows the text of any

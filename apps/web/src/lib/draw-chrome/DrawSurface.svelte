@@ -395,6 +395,7 @@
   import { hardToRead } from "../templates/darkSheet.ts";
   import type { Template } from "../templates/index.ts";
   import { addInSight } from "./addInSight.ts";
+  import { addTo } from "../templates/open.ts";
   import { wholeIfNew } from "../templates/whole.ts";
   import { TEMPLATE_WORDS } from "./templateWords.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
@@ -3271,12 +3272,14 @@
     engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost, corners));
   }
 
-  /** A template or a diagram into this drawing, all of it in sight (`addInSight.ts`). */
+  /** The room for what was just added, once the panel has opened for it, and clear of the zoom bar
+   *  as well: a first look, as `scheduleWhole` is. */
+  const roomForAdded = (): Promise<void> => tick().then(() => measureRoom(true));
+
+  /** A diagram into this drawing, all of it in sight (`addInSight.ts`). A template goes the same
+   *  way once its typefaces are there (`templates/open.ts`). */
   function addToView(scene: string): boolean {
-    // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
-    // `scheduleWhole` is.
-    const room = (): Promise<void> => tick().then(() => measureRoom(true));
-    return engine !== null && addInSight(engine, scene, viewportCentre(), room);
+    return engine !== null && addInSight(engine, scene, viewportCentre(), roomForAdded);
   }
 
   /** Rows have opened over the board: what they are about is moved out from under them. */
@@ -7068,8 +7071,16 @@
         if (url) editingEmbed = { id, url };
       }}
       onInsertMermaid={(elements) => addToView(sceneJson(elements))}
-      onInsertTemplate={(file, template) => {
-        if (!addToView(JSON.stringify(file))) return false;
+      onInsertTemplate={async (file, template, stands) => {
+        if (!engine) return false;
+        const board = engine;
+        const added = await addTo(board, file, {
+          faces: () => loadTextFaces(document.fonts, file.elements, (id) => board.fontFamily(id)),
+          middle: viewportCentre,
+          measureRoom: roomForAdded,
+          stands,
+        });
+        if (!added) return false;
         templateAdded = template;
         return true;
       }}
