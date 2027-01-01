@@ -39,7 +39,7 @@ const PICTURES = new URL("../../apps/web/static/templates/", import.meta.url);
 const BOARDS = new URL("./boards/", import.meta.url);
 
 /** The templates of before the kit: no script, a file kept from an old story, and pictures. */
-const WITHOUT_A_SCRIPT = ["mindmap", "retro"];
+const WITHOUT_A_SCRIPT = ["retro"];
 
 const ids = readdirSync(fileURLToPath(BOARDS))
   .filter((name) => name.endsWith(".ts") && name !== "kit.ts")
