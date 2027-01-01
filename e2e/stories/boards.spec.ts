@@ -10,6 +10,7 @@ import {
   apart,
   asKept,
   faults,
+  type Exported,
   type Offered,
   type Scene,
 } from "./boardRules.ts";
@@ -266,6 +267,32 @@ test.describe("a template's board", () => {
       expect.soft(faults(today, drawn, offered), "what is wrong with the board").toEqual([]);
     });
   }
+});
+
+test("the storyboard plays as it says: its scenes in order, each as long as is written over it", async ({
+  desk: { page },
+}) => {
+  const { elements } = await opened(page, "storyboard-six", await kept("storyboard-six"));
+  const plan = await page.evaluate(() => window.__drawEngine!.scenePlan());
+  const frames = new Map(elements.map((element) => [element.id, element]));
+  const scenes = plan.map(({ frameId, drawMs, holdMs }) => {
+    const { x, y, width, name } = frames.get(frameId)! as Exported & { name: string };
+    const over = elements.filter(
+      (one) => /^\d+ seconds$/.test(one.text ?? "") && one.x >= x && one.x < x + width && one.y < y,
+    );
+    // The lower row has the upper one's words above it too: the nearest are its own.
+    const own = over.sort((one, other) => other.y - one.y)[0];
+    return { name, lasts: (drawMs + holdMs) / 1000, says: parseInt(own?.text ?? "", 10) };
+  });
+  expect(scenes.map(({ name }) => name)).toEqual([
+    "The map",
+    "The hill",
+    "The storm",
+    "The boat",
+    "The island",
+    "Home",
+  ]);
+  for (const { name, lasts, says } of scenes) expect.soft(lasts, name).toBeCloseTo(says, 1);
 });
 
 /** One of everything the kit draws: what a board may yet need and none has used. */
