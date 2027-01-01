@@ -16,6 +16,7 @@ import {
   chatPreview,
   chatSection,
   colleagueOf,
+  inspector,
   openChat,
   say,
 } from "./chatRoom.ts";
@@ -31,6 +32,11 @@ const notice = (page: Page): Locator => page.locator(".image-notice");
 
 const inTheDark = (page: Page): Promise<unknown> =>
   page.addInitScript(() => localStorage.setItem("drawnosaurus:theme", "dark"));
+
+async function over(one: Locator, other: Locator): Promise<boolean> {
+  const [a, b] = [(await one.boundingBox())!, (await other.boundingBox())!];
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
 
 /** A shared drawing with Bea in it. */
 async function room(page: Page, browser: Browser) {
@@ -117,24 +123,62 @@ for (const [width, height] of [
     await expect(notice(page)).toBeVisible();
     await say(bea.page, "A word for a small screen, long enough to need cutting short at its end.");
     await expect(chatPreview(page)).toBeVisible();
-    const over = async (one: Locator, other: Locator): Promise<boolean> => {
-      const [a, b] = [(await one.boundingBox())!, (await other.boundingBox())!];
-      return (
-        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-      );
-    };
     expect(await over(notice(page), chatPreview(page)), "one is on the other").toBe(false);
 
     await chatPreview(page).click();
     await expect(chatBox(page)).toBeFocused();
     await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
-    // A phone's panel, and a tablet's, is where the notice is: how far down the box stands
-    // depends on what was said, so it is not enough that it is clear of it today.
-    if (width >= 1280) {
-      await expect(notice(page), "beside the panel").toBeVisible();
-      expect(await over(notice(page), chatBox(page))).toBe(false);
-    } else await expect(notice(page), "over the panel she writes in").toHaveCount(0);
+    await expect(notice(page), "she has not read it yet").toBeInViewport({ ratio: 1 });
+    expect(await over(notice(page), inspector(page)), "on the panel she writes in").toBe(false);
     await bea.close();
+  });
+}
+
+// The box goes down the panel as messages come: with about so many it was under the notice's button.
+// On the last, a tall window of a desktop, the zoom bar is on the box as well, so it is not pressed.
+for (const [width, height, messages, touch, along] of [
+  [320, 640, 2, true, [0.15, 0.5, 0.85]],
+  [390, 844, 4, true, [0.15, 0.5, 0.85]],
+  [744, 1133, 8, true, [0.15, 0.5, 0.85]],
+  [768, 1024, 8, true, [0.15, 0.5, 0.85]],
+  [600, 900, 5, false, [0.15, 0.5, 0.85]],
+  [700, 1250, 5, false, []],
+] as const) {
+  test.describe(`${width} by ${height}, ${touch ? "touched" : "with a mouse"}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch });
+    test("with the chat already open, a press on its box under the notice of black ink is the box's", async ({
+      page,
+      browser,
+    }) => {
+      test.setTimeout(60_000);
+      await inTheDark(page);
+      const { bea } = await room(page, browser);
+      await openChat(page);
+      await openChat(bea.page);
+      for (let n = 1; n <= messages; n += 1) await say(bea.page, `message ${n}`);
+      await expect(chatLog(page).getByRole("listitem")).toHaveCount(messages);
+      const dark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+
+      await openTemplates(page);
+      await card(page).click();
+      await add(page).click();
+      await expect(notice(page)).toBeVisible();
+      // At the place itself: `click` on the box would wait for the notice to be gone.
+      for (const part of along) {
+        await page.getByRole("application").focus();
+        const box = (await chatBox(page).boundingBox())!;
+        const [x, y] = [box.x + box.width * part, box.y + box.height / 2];
+        await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        expect(await dark(), `the theme was changed, ${part} along`).toBe(true);
+        await expect(chatBox(page), `${part} along`).toBeFocused();
+      }
+      await expect(notice(page)).toBeInViewport({ ratio: 1 });
+      expect(await over(notice(page), inspector(page)), "on the panel").toBe(false);
+
+      await notice(page).getByRole("button", { name: "Switch to the light theme" }).click();
+      await expect.poll(dark, "what it offers is still there to press").toBe(false);
+      await bea.close();
+    });
   });
 }
 

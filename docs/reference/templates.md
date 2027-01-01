@@ -147,10 +147,11 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   - Until then there is **a notice, not a cure**: a template opened as a new drawing or added
     under the dark theme says so over the board, for twelve seconds, with one button that switches
     to the light theme (`darkSheet.ts`). It goes at once when the sheet is no longer dark, however
-    that came about, and on a phone or a tablet as soon as she comes to the chat's box, which it
-    would lie over; but it stays its time when the template is undone. Nothing is said under the
-    light theme, on a canvas colour she chose (they are all light), or where the host has one
-    ink. The drawing opened again later says nothing.
+    that came about, but stays its time when the template is undone. While the panel is open it
+    stands beside it, never over it (`draw-chrome.css` › `.image-notice.beside`): over it, its
+    button took the presses meant for the chat's box. Nothing is said under the light theme, on a
+    canvas colour she chose (they are all light), or where the host has one ink. The drawing
+    opened again later says nothing.
   - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
     it brings no notice. **None of the nine has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
@@ -158,6 +159,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`.
+- **The window over an open chat does not stop it being read**, as no window does: a message that
+  arrives then is not counted, and its sender is told it was seen (`PanelChat.svelte` asks whether
+  the box is on screen, not whether something lies on it). With the chat shut it is counted.
 - Nobody can save a template of their own. What a person draws and wants to use again goes in the
   library (`docs/reference/library.md`).
 

@@ -1182,6 +1182,8 @@
     }),
   );
   const boardShown = $derived(panel.visible && panel.tab === "board");
+  /** The panel is drawn (the markup's own condition): on the left on a desktop, else the right. */
+  const inspectorShown = $derived(panel.visible && chromeVisible("inspector", zenMode));
 
   /**
    * A tool was taken: one that draws shows its look, whatever tab was up. On a phone the
@@ -2077,6 +2079,9 @@
     run: () => void;
     /** Whether it still has something to do: the notice goes as soon as it has not. */
     stands?: () => boolean;
+    /** Said beside the open panel and not over it: it is no answer to what was done there, and
+     *  its button would take the presses meant for the chat's box. */
+    besidePanel?: boolean;
   }
 
   function notify(text: string, offer?: NoticeOffer, forMs = offer ? 12_000 : 5_000): void {
@@ -2126,12 +2131,6 @@
   $effect(() => {
     if (imageNotice?.offer?.stands?.() === false) clearNotice();
   });
-  /** On a small screen the chat is where the notice of a template's ink lies: it gives way to
-   *  whoever comes to write there, and what it offers is still in the menu. */
-  function chatEntered(target: EventTarget | null): void {
-    if (formFactor === "desktop" || !imageNotice?.offer?.stands) return;
-    if ((target as Element | null)?.closest?.("#panel-section-chat textarea")) clearNotice();
-  }
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
 
@@ -2627,7 +2626,8 @@
     if (!stands()) return;
     // The notice goes with the dark sheet, whoever changes it: this button, the menu, the system.
     const run = (): void => pickTheme("light");
-    notify(TEMPLATE_WORDS.hardToRead, { label: TEMPLATE_WORDS.lightTheme, run, stands });
+    const label = TEMPLATE_WORDS.lightTheme;
+    notify(TEMPLATE_WORDS.hardToRead, { label, run, stands, besidePanel: true });
   }
 
   // A scene the page hands in is not reported back — the page already has it — so it is
@@ -5821,10 +5821,7 @@
     }
     measureRevealRoom(e);
   }}
-  onfocusincapture={(e) => {
-    fieldEntered(e.target);
-    chatEntered(e.target);
-  }}
+  onfocusincapture={(e) => fieldEntered(e.target)}
   oninputcapture={fieldSpoke}
   onchangecapture={fieldSpoke}
   onpointerdowncapture={(e) => {
@@ -6286,7 +6283,11 @@
   {/if}
 
   {#if imageNotice}
-    <p class="image-notice" role="status">
+    <p
+      class="image-notice"
+      class:beside={imageNotice.offer?.besidePanel && inspectorShown}
+      role="status"
+    >
       {imageNotice.text}
       {#if imageNotice.offer}
         <button
