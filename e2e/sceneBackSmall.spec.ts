@@ -5,6 +5,7 @@ import {
   back,
   frame,
   noteOf,
+  openScenes,
   placeOf,
   pressMiddle,
   words,
@@ -223,6 +224,47 @@ test.describe("the way back", () => {
     await page.keyboard.press("Enter");
     expect(await onItsWay).toBe(true);
     await expect(words(page, "Intro")).toHaveCount(0);
+    await page.waitForTimeout(600);
+    await isBack(page, before);
+  });
+
+  test("gives way to a show, which has its slide, and gives her own view back", async ({
+    page,
+  }) => {
+    await turned(page, 80, 120, 460);
+    const before = await camera(page);
+    const present = async () => {
+      await page.getByRole("button", { name: "Open main menu" }).click();
+      await page.getByRole("menuitem", { name: /^Present(?!ation)/ }).click();
+      await expect(page.getByRole("button", { name: "Exit presentation" })).toBeVisible();
+      await page.waitForTimeout(2000);
+      const slide = await waitForCameraLanded(page);
+      await page.getByRole("button", { name: "Exit presentation" }).click();
+      return slide;
+    };
+    const plain = await present();
+    await isBack(page, before);
+    await writes(page);
+    isThe(await present(), plain);
+    await page.waitForTimeout(600);
+    await isBack(page, before);
+    expect(await noteOf(page, "one")).toBe(TYPED);
+  });
+
+  test("is hers after a show begun with the cursor still in the words", async ({ page }) => {
+    await turned(page, 80, 120, 460);
+    await openScenes(page);
+    const before = await camera(page);
+    await pressMiddle(page, "one");
+    await expect(words(page, "Intro")).toBeFocused();
+    await waitForCameraLanded(page);
+    // As the phone remote begins one: no press that takes the keys first.
+    await page
+      .getByRole("button", { name: "Present", exact: true })
+      .evaluate((button: HTMLElement) => button.click());
+    await expect(page.getByRole("button", { name: "Exit presentation" })).toBeVisible();
+    await page.waitForTimeout(2000);
+    await page.getByRole("button", { name: "Exit presentation" }).click();
     await page.waitForTimeout(600);
     await isBack(page, before);
   });

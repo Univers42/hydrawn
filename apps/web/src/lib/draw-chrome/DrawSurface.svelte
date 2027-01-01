@@ -3934,6 +3934,19 @@
     });
   }
 
+  /**
+   * Ends what the page is doing with the view, for a show that borrows it: the writing it came
+   * close for, and a flight to a scene or back. Which view is hers is where that was going.
+   */
+  function takeHerView(board: DrawEngine): Camera {
+    const going = pathAnim?.heading() ?? board.cameraTarget;
+    const hers = viewToGoBackTo(writingView, going) ?? going;
+    writingView = null;
+    pathAnim?.cancel();
+    visiting = null;
+    return hers;
+  }
+
   /** The press that ended the writing is over. A click was only that; with a drag she has
    *  gone on working here, and the board is not to move under it. */
   function settleWritingView(point: { x: number; y: number }, event?: PointerEvent): void {
@@ -4571,7 +4584,7 @@
     presentId += 1;
     presentedAt = Date.now();
     presentRestore = {
-      camera: engine.camera,
+      camera: takeHerView(engine),
       tool,
       toolLocked: engine.getToolLocked(),
       boardOpen: showPath,

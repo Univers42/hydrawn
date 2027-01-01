@@ -124,6 +124,8 @@ the cursor in its words (`engine.zoomToWriteOn`).
   before the first (`writingView.ts`). Done before it has come all the way, it goes back from
   there. It stays when she has moved it herself, and when she goes on with a drag on the
   board or with another tool.
+- **A show begun meanwhile**, hers or one she follows, has the view at once, and hers gives back
+  the one from before she wrote (`takeHerView`).
 
 A card that has the room is written on where it is, and nothing moves.
 
