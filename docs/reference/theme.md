@@ -44,8 +44,9 @@ surface are both read against it. `--good` and `--warn` (live, connecting) follo
 
 - **Every text of the chrome reaches 4.5 to 1**, in both themes: `contrast.test.ts` holds the
   pairs of tokens. A key hint is `--muted` at its full strength, never an opacity.
-- **Purple says "chosen", and nothing else.** A chosen choice has `--accent-text` on
-  `--accent-subtle` **and an edge** in `--accent`: the tint alone is 1.13 to 1.
+- **The accent says "chosen", and nothing else.** A chosen choice has `--accent-text` on
+  `--accent-subtle` **and an edge** in `--accent`: the tint alone is 1.16 to 1 on the light
+  surface. The one filled button (a tool in hand, Share) is white on `--fill`.
 - **Where the keys are is a ring in `--focus`**, 2 px, 2 px away; 4 px away round a colour
   that is also chosen, so that both rings are seen. Inside its row where a list would cut it.
 - **A letter on a swatch** is black or white, whichever is read on it (`readableOn`).

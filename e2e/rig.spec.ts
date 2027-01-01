@@ -481,12 +481,13 @@ test("a stroke cut at a joint is drawn as it was: the cut does not show", async 
 });
 
 /**
- * Whether a pixel is the accent the editor draws its chrome in: `#6965db` on a light
- * board and `#a8a5ff` on a dark one (`render/paint.rs`), alone or thinned into the paper
- * at an edge. As much red as green and far more blue — which the blue of a box, with a
- * third more green than red, is not.
+ * Whether a pixel is the accent the editor draws its chrome in: the app's own, `#0a9b61`
+ * on a light board and `#2fce8b` on a dark one (`board.css` › `--accent`, handed to the
+ * engine by `theme.ts`), alone or thinned into the paper at an edge. Far more green than
+ * red, and blue between the two — which the blue of a box, with more blue than green, is
+ * not, nor the red of a line, nor the grey of the ink.
  */
-const ACCENT = "Math.abs(r - g) <= 20 && b - r >= 40";
+const ACCENT = "g - r >= 50 && b - r >= 30 && g - b >= 15";
 
 type At = { x: number; y: number };
 

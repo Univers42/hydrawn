@@ -409,7 +409,7 @@
       0 0 0 3px var(--accent);
   }
 
-  /* Outside the purple of the chosen one: which it is, and where the keys are, are two rings. */
+  /* Outside the accent of the chosen one: which it is, and where the keys are, are two rings. */
   .dot.on:focus-visible,
   .cell.active:focus-visible {
     outline-offset: 4px;

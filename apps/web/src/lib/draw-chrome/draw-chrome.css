@@ -41,31 +41,91 @@
   cursor: not-allowed;
 }
 
+/*
+  What the chrome is made of (`board.css` › "Glass").
+
+  A bar (`.bar`: the tools, the zoom) is glass: a tinted, blurred capsule with a lit lip
+  along its top, and the drawing shows through it. It holds icons, and the ink of an icon
+  is read through a tint of 0.64.
+
+  Everything else is a sheet: a panel, a menu, a popover, the timeline. A sheet is opaque,
+  with the same edge, lip and shadow. Words are read on it, and a drawing or the welcome
+  text read through those words is a defect, not an effect; and the timeline is as wide as
+  the board and on screen while a film plays, where a blur is paid for on every frame.
+
+  Each rule is written twice over (`.draw-panel.draw-panel`) to be as strong as the two
+  theme rules it replaces, which a component's own `background` never beat.
+*/
 .draw-panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-md);
-  border-radius: var(--radius);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-ring);
+  border-radius: var(--r-lg);
   transition:
     background var(--transition),
     border-color var(--transition),
     box-shadow var(--transition);
 }
 
-:root.dark .draw-panel,
-.hydrawn-board.dark .draw-panel {
-  background: rgba(35, 35, 41, 0.88);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+:root .draw-panel.draw-panel,
+.hydrawn-board .draw-panel.draw-panel {
+  background: var(--chrome);
+  border-color: var(--glass-ring);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--glass-shadow-float);
 }
 
-:root:not(.dark) .draw-panel,
-.hydrawn-board:not(.dark) .draw-panel {
-  background: rgba(255, 255, 255, 0.92);
-  border-color: rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+:root .draw-panel.draw-panel.bar,
+.hydrawn-board .draw-panel.draw-panel.bar {
+  background: var(--glass-clear);
+  border-radius: var(--r-full);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+:root .draw-panel.draw-panel.band,
+.hydrawn-board .draw-panel.draw-panel.band {
+  box-shadow: var(--shadow-md);
+}
+
+/*
+  Where there is no glass to be had, a bar is a sheet: a browser without the filter, a
+  person who asked for less transparency or for more contrast, a forced palette.
+*/
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root .draw-panel.draw-panel.bar,
+  .hydrawn-board .draw-panel.draw-panel.bar {
+    background: var(--chrome);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root .draw-panel.draw-panel.bar,
+  .hydrawn-board .draw-panel.draw-panel.bar {
+    background: var(--chrome);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root .draw-panel.draw-panel,
+  .hydrawn-board .draw-panel.draw-panel {
+    border-color: var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  :root .draw-panel.draw-panel,
+  .hydrawn-board .draw-panel.draw-panel {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /*
