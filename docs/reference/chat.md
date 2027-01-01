@@ -13,8 +13,9 @@ is reloaded.
 
 - **A Chat button in the top bar** of a shared drawing, with the count of what has not been
   read on this screen. It opens the panel on the chat with the caret in the box; pressed
-  again from inside the chat, it shuts the panel. `Alt+C` does the same
-  ([`shortcuts.md`](shortcuts.md)). With something unread it opens the conversation that is in.
+  again from inside the chat, it shuts the panel. `Alt+C` does the same, from the box she writes
+  in too ([`shortcuts.md`](shortcuts.md) has whose the key is, and where). With something unread it
+  opens the conversation that is in.
 - **The Chat section** of the panel's board tab (`PanelChat.svelte`, in `DrawInspector.svelte`).
 - **Pinned on the board**, as a box she can move and resize like any shape: "Pin the chat to
   the board", under the box she types in.
@@ -31,8 +32,19 @@ tablet's panel hold it, and the focus goes back where it was. A tab would need e
 A drawing that is not shared has no room, and no button: the section says so and offers Share.
 Nothing is connected to offer it (`e2e/public/chat.spec.ts`).
 
-**Read** is what was on the screen: the box she types in was in view, in a tab in front. An
-unfolded section rolled below the others is not being read, nor is one in a tab behind.
+**Read** is what was on the screen: the box she types in was in view, in a tab in front, with no
+window over the board. An unfolded section rolled below the others is not being read, nor is one in
+a tab behind, nor one under Share or the templates: when the window is shut, what is in view is
+seen then (`DrawSurface.svelte` › `sayReading`).
+
+**Under a window nothing opens** (`modalWatch.ts`, one answer for the chord, the notification, undo
+and what is read). `Alt+C` does nothing there. A notification that is pressed brings the tab to
+the front and waits: the count stays, the window keeps the keys, and she is taken to the message
+when the window is shut (`goToNoticed`). Over a show it waits for its end.
+
+**With a tool in hand the panel shows the tool's settings**, and the chat leaves the screen until
+she is done: the panel's rule, not the chat's. What comes meanwhile is counted and shown by the
+button. Nothing in the app says that a pinned chat would stay.
 
 The panel rolls to the box when the chat is opened, when another conversation is, and when she
 writes, and then stays with it as messages come (`PanelChat.svelte` › `follow`,
@@ -52,11 +64,14 @@ Share dialog. The public build's Share dialog lists nobody.
 
 - **Nothing but her own press changes which is open**, and what is half written stays with
   the conversation it was begun in: words meant for one person cannot be sent to the room by
-  a message that arrived meanwhile.
+  a message that arrived meanwhile. **Shutting the panel keeps it**, by the key, the button or a
+  tool picked: `DrawSurface.svelte` › `chatDrafts`, in memory, gone with the page. The box on the
+  board keeps its own, for as long as the box is there: the two do not share one.
 - **While she presents**, only the room's is shown, in the pinned box too: her screen is the
   audience's.
-- **When the other leaves**, the conversation can still be read and says so. Nothing can be
-  sent: it would go to a page that is not there.
+- **When the other leaves**, the conversation can still be read, and its tab says "left": it is
+  kept because nothing else keeps what was said. Nothing can be sent: it would go to a page that
+  is not there.
 - **A person is a page.** Who reloads comes back with a new key, and it is a new conversation
   that says it is one.
 - **Somebody called otherwise** since it began is said to be: "Ann is now called Mum". A member
@@ -79,6 +94,35 @@ and saves it like any embed. What is in it is the web app's: where an embed gets
 - **It is clicked into like an embed**: a click in its middle hands it the pointer, and a
   click on the board takes it back, so the box can still be dragged by its edge.
 - A panel this build does not know is an empty box, never a page.
+- **Out of the view it is out of reach**: `inert` while the engine says that none of it is in
+  sight (`EmbedFrame.visible`), like every embed. Who is writing in it as it leaves the view keeps
+  the keys, for the rest of her sentence would be the board's shortcuts; Tab then goes to the
+  board. Her window going behind another is not her leaving (`onEmbedLeft`): the browser says
+  `focusout` of both, and only the second changes what is active in the page. And nothing round the canvas can be rolled (`overflow: clip` on `.draw-chrome`, on the
+  box and on `Board.svelte`): `hidden` only hides, and a focus off-screen rolled the whole app
+  out of the window, with nothing to roll it back.
+
+### How the pinned box lays itself out
+
+By container queries on the box (`host-panel`, in `PanelChat.svelte` and `ChatTalks.svelte`), in the
+box's own pixels: the zoom makes all of it larger and smaller together.
+
+| what                         | sizes                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| the least it is laid out at  | 180 by 200 (`embed.ts` › `LEAST_PANEL`)                                 |
+| the conversations are tabs   | from 120 px of width for each place in the row, never under 240 px      |
+| and one menu                 | under that, and always from nine places on                              |
+| the title "Chat"             | from 320 px of height                                                   |
+| the box she writes in        | one line; two from 280 px of height; three from 560                     |
+| the type of a message        | 12 px up to 320 px of width, 16 px from 640 px, in between by the width |
+| captions, times and receipts | 10 px up to 320 px of width, never over 13 px                           |
+
+A place is a conversation, and one more for the list "Write privately to…" when somebody here has no
+conversation yet; the menu has both. The engine lets a box be as small as one unit, and one pinned
+while zoomed in is small on the board: under the least, the same thing is shown made smaller, and
+is used by zooming in. Only the middle rolls, with the newest message at its foot; what is to be
+known of a conversation rolls above the messages, but for a doubt about its key, which stays in
+sight.
 
 ## Which module owns what
 
@@ -90,7 +134,8 @@ and saves it like any embed. What is in it is the web app's: where an embed gets
 | the key two pages share, the nonces, the digits compared              | `chat/pairKey.ts`                     |
 | receipts: what is owed, what is known, and the line that says it      | `chat/receipts.ts`, `receiptLine.ts`  |
 | the tab's title, the notifications, the two switches as they are kept | `chat/away.ts`, `chat/preferences.ts` |
-| what a press of the button does, when a preview shows                 | `chat/chatButton.ts`                  |
+| what a press of the button does, whose Alt+C is, when a preview shows | `chat/chatButton.ts`                  |
+| whether a window lies over the board                                  | `draw-chrome/modalWatch.ts`           |
 | deleting what earlier versions kept, and the tab's author id          | `chat/leftovers.ts`                   |
 | the browser's globals, named once                                     | `chat/boardChat.ts`                   |
 | the two kinds on the live link, and what a page announces             | `realtime/realtimeClient.ts`          |
@@ -220,8 +265,10 @@ Under her newest message, one line; under older ones, a small mark with the same
 | ------------------------------------ | ------------------------------------------------------- |
 | Waiting for the link…                | it has not left this page                               |
 | Sent                                 | it has, and nobody has answered                         |
-| Received by 2 of 3, by everyone here | those **pages** were open and heard it                  |
+| Received by 1 of 2, by everyone here | those **pages** were open and heard it                  |
 | Seen by Bea, by everyone here        | it was in the chat on their screen, in the tab in front |
+
+The count is of the **others**: with three people in the room it is out of two.
 
 "Sent" with nobody connected says so on hover: "Nobody else was connected then." Somebody's link
 may only have dropped, so it does not say that nobody will read it.
@@ -265,6 +312,9 @@ Beside [what a private message does not protect](#what-it-does-not-protect):
 - **What was said while she was away is known only if somebody stayed** to tell her, and then
   the newest 100 messages of it.
 - **A duplicated tab shares its author id**, so each shows the other's messages as "You".
+- **In the chat's boxes a Mac does not write "ç" with Option+C**: the key is the chat's there.
+- **Changing the pinned menu with the arrow keys opens each conversation in passing**, where the
+  browser changes a list so: with somebody who had none, an empty one, and the box has the keys.
 - **A phone may put a tab to sleep**: it then hears nothing until it is opened again.
 
 ## Tests
@@ -280,6 +330,8 @@ Beside [what a private message does not protect](#what-it-does-not-protect):
 - `engine/…/tests/ci_embed.rs` — what may be a host panel's address, and that nothing else is.
 - `e2e/chat.spec.ts` (nothing kept, nothing readable on the relay), `e2e/chatFound.spec.ts` (the
   button, the key, the preview), `e2e/chatPrivate.spec.ts`, `e2e/chatReceipts.spec.ts`,
+  `e2e/chatKeys.spec.ts` (Alt+C, a window over the chat), `e2e/chatPinned.spec.ts` (the box's sizes,
+  out of sight), `e2e/chatLook.spec.ts` (nothing cut off, covered or too small to press),
   `e2e/public/chat.spec.ts` (an unshared drawing connects to nothing; a shared one, as the live site
   has it, on both channels).
 

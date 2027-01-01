@@ -28,7 +28,7 @@
   .note,
   .alarm {
     margin: 0 0 6px;
-    font-size: 10px;
+    font-size: var(--chat-small, 10px);
     line-height: 1.4;
     color: var(--muted);
     overflow-wrap: anywhere;
@@ -38,13 +38,13 @@
     padding: 6px 8px;
     border: 1px solid var(--danger);
     border-radius: 6px;
-    font-size: 12px;
+    font-size: var(--chat-type, 12px);
     color: var(--danger);
   }
 
   details {
     margin: 0 0 8px;
-    font-size: 11px;
+    font-size: var(--chat-note, 11px);
   }
 
   summary {
@@ -68,5 +68,24 @@
     font-variant-numeric: tabular-nums;
     color: var(--ink);
     user-select: text;
+  }
+
+  /* In the pinned box what is said of a conversation rolls with it; not this. */
+  @container host-panel (min-height: 0) {
+    .alarm {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      max-height: 40cqh;
+      overflow-y: auto;
+      background: var(--surface);
+    }
+  }
+
+  /* A finger's size, not a pointer's. */
+  @media (pointer: coarse) {
+    summary {
+      line-height: 40px;
+    }
   }
 </style>

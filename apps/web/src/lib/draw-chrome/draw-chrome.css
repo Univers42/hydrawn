@@ -3,7 +3,10 @@
   position: relative;
   width: 100%;
   height: 100%;
+  /* `hidden` is still rolled by a focus or a script: a field off-screen took the whole app with
+     it, and nothing rolled it back. `clip` is not; `hidden` is for a browser without it. */
   overflow: hidden;
+  overflow: clip;
   user-select: none;
 }
 
@@ -460,7 +463,10 @@
   position: absolute;
   z-index: 1;
   overflow: hidden;
-  border-radius: 0.25rem;
+  overflow: clip;
+  /* Of the box as it is on the board: on one of a few units, looked at from near, 4px were a
+     circle that cut off all its corners. */
+  border-radius: min(0.25rem, 2%);
   background: var(--surface);
   pointer-events: none;
 }
@@ -472,31 +478,22 @@
 }
 
 .embed-frame.active iframe,
-.embed-frame.active .pinned {
+.embed-frame.active > .pinned {
   pointer-events: auto;
 }
 
-/* A host panel: the host's own chat in the box, not a page (`embed.ts` › `hostPanelOf`). */
-.embed-frame .pinned {
+/* A host panel: the host's own chat in the box, not a page (`embed.ts` › `hostPanelOf`). What
+   is in it lays itself out by the box's size, which it asks of this container. */
+.embed-frame > .pinned {
+  container: host-panel / size;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding: 10px 12px;
-  overflow: auto;
+  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
   border: 1px solid var(--line);
   border-radius: 0.25rem;
   background: var(--surface);
   color: var(--ink);
-}
-
-.embed-frame .pinned > h4 {
-  margin: 0 0 8px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--fg-strong);
 }
 
 /*
