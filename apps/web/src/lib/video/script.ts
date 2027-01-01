@@ -64,11 +64,12 @@ const NOT_AN_END = new Set([
   "vs",
 ]);
 
-/** Whether `piece` ends on an abbreviation or an initial, so the sentence goes on. */
-function endsOnAbbreviation(piece: string): boolean {
-  // Only its end is looked at: an abbreviation is short, and from the whole piece a run of
-  // sixty thousand full stops took four seconds.
-  const word = piece.slice(-24).trimEnd().split(/\s/u).at(-1) ?? "";
+/** How much of a sentence's end is read for an abbreviation, which is short. */
+const END_LENGTH = 24;
+
+/** Whether a sentence whose last characters are `end` stops on an abbreviation or an initial. */
+function endsOnAbbreviation(end: string): boolean {
+  const word = end.trimEnd().split(/\s/u).at(-1) ?? "";
   if (word.length < 2 || !word.endsWith(".")) return false;
   const last = word.slice(0, -1);
   // An initial: "J. Dupont". One capital letter and its full stop.
@@ -137,21 +138,32 @@ const GOES_ON = /^\s*[\p{Ll},;:)]/u;
  */
 function sentencesOf(line: string, segments: Segments): string[] {
   const out: string[] = [];
+  // The end of the last one, kept beside it: looked up in the whole, a line of 70,000
+  // initials, which is one sentence, was read from its start at each and took two seconds.
+  let end = "";
+  const begin = (text: string) => {
+    out.push(text);
+    end = text.slice(-END_LENGTH);
+  };
+  const goOn = (text: string) => {
+    out.push(out.pop()! + text);
+    end = (end + text).slice(-END_LENGTH);
+  };
   let open = false;
   for (const piece of segments.sentences(line)) {
     const mark = out.length > 0 ? CLOSING.exec(piece)?.[0] : undefined;
     let rest = piece;
     if (mark !== undefined) {
-      out.push(out.pop()! + mark);
+      goOn(mark);
       rest = piece.slice(mark.length);
       open = GOES_ON.test(rest);
     }
     if (rest.trim() !== "") {
-      if (open) out.push(out.pop()! + rest);
-      else out.push(rest);
+      if (open) goOn(rest);
+      else begin(rest);
       open = false;
     }
-    open ||= endsOnAbbreviation(out.at(-1) ?? "");
+    open ||= endsOnAbbreviation(end);
   }
   return out;
 }

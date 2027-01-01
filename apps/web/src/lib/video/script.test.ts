@@ -228,6 +228,10 @@ describe("where a piece ends", () => {
     expect(joined(piece, "Dupont")).toHaveLength(goesOn ? 1 : 2);
   });
 
+  it("is the end of what was joined, not of the last piece alone", () => {
+    expect(joined("M.", "Dr.", "Dupont")).toEqual(["M.Dr.", "Dupont"]);
+  });
+
   it.each([
     ["a".repeat(31) + ", et la suite", "a".repeat(31) + "…"],
     ["Le camion, … - la moto et le vélo", "Le camion, … - la moto et le…"],
@@ -239,12 +243,22 @@ describe("where a piece ends", () => {
     expect(sceneName(note)).toBe(name);
   });
 
+  // What is read is cut short first: by an expression, the whole of this takes seconds.
   it("is found at once in 50,000 full stops", () => {
     const dots = `${".".repeat(50_000)}x`;
     const began = performance.now();
     joined(dots, "y");
     sceneName(dots);
     expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+  });
+
+  it("is found at once in a line of 70,000 initials, which is one sentence", () => {
+    const pieces = Array<string>(70_000).fill("M. ");
+    const began = performance.now();
+    const scenes = splitScript("x", "sentence", { sentences: () => pieces, words: () => 1 });
+    const took = performance.now() - began;
+    expect(scenes.map((scene) => scene.note)).toEqual([pieces.join("").trim()]);
+    expect(took, "milliseconds").toBeLessThan(250);
   });
 });
 
