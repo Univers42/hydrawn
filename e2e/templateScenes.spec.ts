@@ -9,7 +9,9 @@ import { add, card, dialog, openTemplates } from "./templatesWindow.ts";
  * ask: its six scenes say steps 0 to 5 in its file, which are the steps taken here.
  */
 
-const steps = async (page: Parameters<typeof sceneElements>[0]): Promise<[string, number?][]> =>
+const steps = async (
+  page: Parameters<typeof sceneElements>[0],
+): Promise<[string, number | undefined][]> =>
   (await sceneElements(page))
     .filter((element) => element.type === "frame")
     .map((frame) => [String(frame.name), (frame as { pathStep?: number }).pathStep]);
