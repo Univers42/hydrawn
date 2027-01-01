@@ -12,10 +12,10 @@
 # its own policy; behind nginx every response has it.
 # usage: osionos-pages.sh <build-dir> <csp.txt> <out-dir>
 set -euo pipefail
-[ $# -eq 3 ] || { echo "usage: osionos-pages.sh <build-dir> <csp.txt> <out-dir>" >&2; exit 2; }
+[[ $# -eq 3 ]] || { echo "usage: osionos-pages.sh <build-dir> <csp.txt> <out-dir>" >&2; exit 2; }
 build=$1 csp_file=$2 out=$3
 here=$(cd "$(dirname "$0")/.." && pwd)
-[ -f "$build/index.html" ] || { echo "osionos-pages: $build/index.html is missing" >&2; exit 1; }
+[[ -f "$build/index.html" ]] || { echo "osionos-pages: $build/index.html is missing" >&2; exit 1; }
 csp=$(tr -d "\n" < "$csp_file")
 case $csp in *frame-ancestors*) ;; *) echo "osionos-pages: the CSP names no frame-ancestors" >&2; exit 1 ;; esac
 rm -rf "$out"
@@ -47,4 +47,4 @@ cat > "$out/public/_headers" <<HEADERS
 HEADERS
 
 too_long=$(awk "length > 2000 { print NR }" "$out/public/_headers")
-[ -z "$too_long" ] || { echo "osionos-pages: _headers line $too_long is over 2,000 characters; Pages would drop it" >&2; exit 1; }
+[[ -z "$too_long" ]] || { echo "osionos-pages: _headers line $too_long is over 2,000 characters; Pages would drop it" >&2; exit 1; }
