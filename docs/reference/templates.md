@@ -147,7 +147,8 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   - Until then there is **a notice, not a cure**: a template opened as a new drawing or added
     under the dark theme says so over the board, for twelve seconds, with one button that switches
     to the light theme (`darkSheet.ts`). It goes at once when the sheet is no longer dark, however
-    that came about, but stays its time when the template is undone. Nothing is said under the
+    that came about, and on a phone or a tablet as soon as she comes to the chat's box, which it
+    would lie over; but it stays its time when the template is undone. Nothing is said under the
     light theme, on a canvas colour she chose (they are all light), or where the host has one
     ink. The drawing opened again later says nothing.
   - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
@@ -168,7 +169,7 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the keyboard, five sizes of screen in both themes, the notice under the dark one.
 - `e2e/templatesChat.spec.ts`: the window and the room's chat together: whose `Alt+C` is, a message
-  that arrives while she looks, a new drawing that leaves the room
+  that arrives while she looks, the notice beside the chat, a new drawing that leaves the room
   behind, a template added in front of somebody else.
 - `e2e/boardSwitch.spec.ts`: a drawing left for a template's is still saved into itself.
 - `e2e/public/templates.spec.ts` and `packages/board/e2e/templates.spec.ts`: the public build,

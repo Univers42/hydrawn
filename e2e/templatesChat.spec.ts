@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
   activeTool,
@@ -13,6 +13,7 @@ import {
   chatBox,
   chatButton,
   chatLog,
+  chatPreview,
   chatSection,
   colleagueOf,
   openChat,
@@ -25,6 +26,11 @@ import { add, card, dialog, newDrawings, openNew, openTemplates } from "./templa
  * Where the templates' window and the room's chat meet (`docs/reference/templates.md`,
  * `docs/reference/chat.md`): each has its own spec, and neither sees what one does to the other.
  */
+
+const notice = (page: Page): Locator => page.locator(".image-notice");
+
+const inTheDark = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => localStorage.setItem("drawnosaurus:theme", "dark"));
 
 /** A shared drawing with Bea in it. */
 async function room(page: Page, browser: Browser) {
@@ -89,6 +95,48 @@ test("a message that arrives while she looks at the templates is counted, and ta
   await expect(chatButton(page)).toHaveAccessibleName("Chat");
   await bea.close();
 });
+
+for (const [width, height] of [
+  [1280, 800],
+  [768, 1024],
+  [390, 844],
+  [320, 640],
+  [844, 390],
+] as const) {
+  test(`on ${width} by ${height} the notice of black ink, a message's word and the chat's box are each in sight`, async ({
+    page,
+    browser,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await inTheDark(page);
+    const { bea } = await room(page, browser);
+    await openChat(bea.page);
+    await openTemplates(page);
+    await card(page).click();
+    await add(page).click();
+    await expect(notice(page)).toBeVisible();
+    await say(bea.page, "A word for a small screen, long enough to need cutting short at its end.");
+    await expect(chatPreview(page)).toBeVisible();
+    const over = async (one: Locator, other: Locator): Promise<boolean> => {
+      const [a, b] = [(await one.boundingBox())!, (await other.boundingBox())!];
+      return (
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+      );
+    };
+    expect(await over(notice(page), chatPreview(page)), "one is on the other").toBe(false);
+
+    await chatPreview(page).click();
+    await expect(chatBox(page)).toBeFocused();
+    await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
+    // A phone's panel, and a tablet's, is where the notice is: how far down the box stands
+    // depends on what was said, so it is not enough that it is clear of it today.
+    if (width >= 1280) {
+      await expect(notice(page), "beside the panel").toBeVisible();
+      expect(await over(notice(page), chatBox(page))).toBe(false);
+    } else await expect(notice(page), "over the panel she writes in").toHaveCount(0);
+    await bea.close();
+  });
+}
 
 test("a template opened as a new drawing leaves the room, and its chat, behind", async ({
   page,

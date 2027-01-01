@@ -2126,6 +2126,12 @@
   $effect(() => {
     if (imageNotice?.offer?.stands?.() === false) clearNotice();
   });
+  /** On a small screen the chat is where the notice of a template's ink lies: it gives way to
+   *  whoever comes to write there, and what it offers is still in the menu. */
+  function chatEntered(target: EventTarget | null): void {
+    if (formFactor === "desktop" || !imageNotice?.offer?.stands) return;
+    if ((target as Element | null)?.closest?.("#panel-section-chat textarea")) clearNotice();
+  }
   /** Where a dropped image should land; a picked one lands in the middle of the view. */
   let imageDropAt: { x: number; y: number } | null = null;
 
@@ -5815,7 +5821,10 @@
     }
     measureRevealRoom(e);
   }}
-  onfocusincapture={(e) => fieldEntered(e.target)}
+  onfocusincapture={(e) => {
+    fieldEntered(e.target);
+    chatEntered(e.target);
+  }}
   oninputcapture={fieldSpoke}
   onchangecapture={fieldSpoke}
   onpointerdowncapture={(e) => {
