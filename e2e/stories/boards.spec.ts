@@ -298,7 +298,7 @@ const oneOfEach = (b: Kit): void => {
   b.inside(monday, () => {
     b.text({ x: 60, y: 40, text: "A title", size: "slideTitle", font: "title", ink: "blue" });
     b.text({ x: 60, y: 140, w: 500, text: "In the middle", align: "center", size: 28 });
-    const mia = b.person({ x: 160, y: 330, h: 160, fill: "yellow", name: "Mia" });
+    const mia = b.person({ x: 160, y: 330, h: 160, fill: "yellow", name: "Mia", width: "L" });
     const note = b.note({ x: 400, y: 330, w: 180, h: 180, text: "Ask first", paper: "pink" });
     const store = b.figure("cylinder", { x: 800, y: 130, w: 160, h: 130, text: "Orders" });
     const photo = b.cross({ x: 1000, y: 330, w: 200, h: 150, fill: "gray-1", line: "gray-4" });
@@ -333,6 +333,12 @@ test("one of everything the kit draws is laid out, kept and opened", async ({ de
   expect(apart(scene, osidrawFileSchema.parse(scene) as unknown as Scene, false)).toEqual([]);
   // A note has no day on it, and what was grouped still is, the inner group named first.
   expect(scene.elements.filter((element) => "created" in element)).toEqual([]);
+  // A person's head and limbs are drawn as thick as was said.
+  const head = scene.elements.find((element) => element.type === "ellipse")!;
+  const mia = scene.elements.filter(
+    ({ groupIds, type }) => type !== "text" && groupIds?.[0] === head.groupIds![0],
+  );
+  expect(mia.map(({ strokeWidth }) => strokeWidth)).toEqual([4, 4, 4, 4, 4]);
   const oval = scene.elements.find((element) => element.id === "ellipse-in");
   expect(oval?.groupIds).toEqual(["group-4", "group-3"]);
 });

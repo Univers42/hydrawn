@@ -224,6 +224,8 @@ export interface PersonOptions extends Held {
   /** From the head's top to the feet. */
   h?: number;
   line?: Line;
+  /** Of every line of it: `"L"` for one that is large. */
+  width?: keyof typeof WIDTHS;
   /** The colour of the head. */
   fill?: Fill;
   /** Written under the feet. */
@@ -504,13 +506,23 @@ export class Kit {
   }
 
   /** A stick figure, one group. */
-  person({ x, y, h = 110, line = "black", fill = "none", ...options }: PersonOptions): Person {
+  person({ x, y, h = 110, fill = "none", ...options }: PersonOptions): Person {
     const held = options.in ? { in: options.in } : {};
+    const { line = "black", width = "M" } = options;
     const head = h * 0.3;
     const [neck, hip, foot, reach] = [y + head, y + h * 0.66, y + h, h * 0.22];
     return this.group(() => {
-      const round = this.ellipse({ x: x - head / 2, y, w: head, h: head, line, fill, ...held });
-      const limb = (...places: Pt[]) => this.stroke(places, { line, wobble: 0.6, ...held });
+      const round = this.ellipse({
+        x: x - head / 2,
+        y,
+        w: head,
+        h: head,
+        line,
+        width,
+        fill,
+        ...held,
+      });
+      const limb = (...places: Pt[]) => this.stroke(places, { line, width, wobble: 0.6, ...held });
       limb([x, neck], [x, hip]);
       limb([x - reach, y + h * 0.52], [x, y + h * 0.4], [x + reach, y + h * 0.52]);
       limb([x, hip], [x - reach * 0.8, foot]);
