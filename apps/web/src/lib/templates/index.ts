@@ -238,6 +238,34 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./uml-class.osidraw.json")),
   },
   {
+    id: "sequence-bicycle",
+    name: "Sequence diagram",
+    description:
+      "A borrowed bicycle, message by message: the rider, the phone, the station, and a lock that may need three tries.",
+    group: "Software",
+    useCase: "sequence-diagram",
+    board:
+      "Four who speak, over dotted lines that run down the page, and eight numbered messages between them: solid for a call, dashed for its answer. A tinted box goes round what may happen again. On the right, in plain words, what each one does, and a key.",
+    shows: [
+      "dotted and dashed lines",
+      "arrows with labels",
+      "tinted box round a part",
+      "stick figure",
+    ],
+    words: [
+      "uml",
+      "sequence",
+      "messages",
+      "lifeline",
+      "diagrammes de séquence",
+      "schémas",
+      "informatique",
+      "logiciels",
+      "vélos",
+    ],
+    load: scene(() => import("./sequence-bicycle.osidraw.json")),
+  },
+  {
     id: "wireframe-tablet",
     name: "Screen for a tablet",
     description: "A bus stop's screen: when the next buses come, and where they are on the way.",

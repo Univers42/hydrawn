@@ -61,15 +61,29 @@ describe("find", () => {
 
 /** What a French speaker types, and the boards that are it, or are for it. */
 const IN_FRENCH: Record<string, string[]> = {
-  diagramme: ["flow-found", "arch-services", "uml-class", "gantt-fair", "flow-lanes"],
+  diagramme: [
+    "flow-found",
+    "arch-services",
+    "uml-class",
+    "gantt-fair",
+    "flow-lanes",
+    "sequence-bicycle",
+  ],
   "diagramme de classes": ["uml-class"],
   "diagramme de Gantt": ["gantt-fair"],
-  schémas: ["flow-found", "arch-services", "uml-class", "lesson-water", "flow-lanes"],
+  schémas: [
+    "flow-found",
+    "arch-services",
+    "uml-class",
+    "lesson-water",
+    "flow-lanes",
+    "sequence-bicycle",
+  ],
   organigramme: ["flow-found"],
   logigramme: ["flow-found", "flow-lanes"],
   procédure: ["flow-found", "flow-lanes"],
   "architecture logicielle": ["arch-services"],
-  informatique: ["arch-services", "uml-class"],
+  informatique: ["arch-services", "uml-class", "sequence-bicycle"],
   planning: ["gantt-fair"],
   projet: ["gantt-fair"],
   calendrier: ["gantt-fair"],
@@ -89,6 +103,7 @@ const IN_FRENCH: Record<string, string[]> = {
   diapo: ["pitch"],
   "carte mentale": ["mindmap"],
   couloirs: ["flow-lanes"],
+  "diagramme de séquence": ["sequence-bicycle"],
 };
 
 describe("the templates, asked for in French", () => {
