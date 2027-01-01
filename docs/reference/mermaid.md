@@ -15,8 +15,9 @@ skeletons into our elements (`apps/web/src/lib/mermaid/skeleton.ts`).
   - The converter is fetched the first time it is needed. Where it does not load — in a tab
     left open across a release its file is gone — the dialog says so and offers a Reload
     (`architecture.md` › "A part of the app fetched when it is asked for").
-  - Insert, or Ctrl+Enter, places the diagram in the middle of the view, selected, with
-    the camera fitted to it.
+  - Insert, or Ctrl+Enter, places the diagram in the middle of the view, selected, and zooms
+    out to hold all of it, clear of the bars and of the style panel that opens for it
+    (`draw-chrome/addInSight.ts`, the same function as a template's).
   - The dialog keeps the last definition in `localStorage`.
 - **Paste.** Text that starts like a diagram (the oracle's `isMaybeMermaidDefinition`, in
   `importMermaid.ts` › `looksLikeMermaid`) is converted and placed at the pointer. The

@@ -386,7 +386,7 @@
   import { peerAhead } from "../reloadGate.ts";
   import { hardToRead } from "../templates/darkSheet.ts";
   import type { Template } from "../templates/index.ts";
-  import { addTo } from "../templates/open.ts";
+  import { addInSight } from "./addInSight.ts";
   import { wholeIfNew } from "../templates/whole.ts";
   import { TEMPLATE_WORDS } from "./templateWords.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
@@ -3225,6 +3225,14 @@
   }
 
   function measureRevealRoom(event: KeyboardEvent): void {
+  /** A template or a diagram into this drawing, all of it in sight (`addInSight.ts`). */
+  function addToView(scene: string): boolean {
+    // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
+    // `scheduleWhole` is.
+    const room = (): Promise<void> => tick().then(() => measureRoom(true));
+    return engine !== null && addInSight(engine, scene, viewportCentre(), room);
+  }
+
     const reveal =
       event.key.startsWith("Arrow") && (event.ctrlKey || event.metaKey || event.altKey);
     const fit = event.shiftKey && /^Digit[123]$/.test(event.code);
@@ -6864,22 +6872,9 @@
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };
       }}
-      onInsertMermaid={(elements) => {
-        if (!engine) return;
-        // In the middle of the view, then the view fitted to it, zoomed out to hold it —
-        // the oracle's `position: "center", fit: "scale-down"` (`TTDDialog/common.ts@1118751f:159-164`).
-        const screen = viewportCentre();
-        if (!engine.insertJson(sceneJson(elements), engine.screenToWorld(screen.x, screen.y))) {
-          return;
-        }
-        measureRoom();
-        engine.zoomToFitSelectionInViewport();
-      }}
+      onInsertMermaid={(elements) => addToView(sceneJson(elements))}
       onInsertTemplate={(file, template) => {
-        // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
-        // `scheduleWhole` is.
-        const room = (): Promise<void> => tick().then(() => measureRoom(true));
-        if (!engine || !addTo(engine, file, viewportCentre(), room)) return false;
+        if (!addToView(JSON.stringify(file))) return false;
         templateAdded = template;
         return true;
       }}
