@@ -66,8 +66,8 @@ on every machine, so a browser that paints in software can hold them:
 | `boxesWorkedOut`      | boxes worked out from an element, seen or not (`render/bounds.rs` › `render_bounds`)                                      |
 
 They are one engine's, and its frames' alone. An export is not in them, nor the gallery's
-picture, nor an item's picture, which an engine of its own paints
-(`e2e/libraryPicture.spec.ts`). How to measure on a heavy board with them is in
+picture, nor the small picture on a scene's card, nor an item's picture, which an engine of its
+own paints (`e2e/libraryPicture.spec.ts`). How to measure on a heavy board with them is in
 [`bench.md`](bench.md) › "The heavy board". `e2e/ruler.spec.ts` holds three of them against
 the canvas itself: the paths made are the `Path2D` objects there were, and the clear lines
 counted are the ones the canvas was given, and no colour is looked up but to be set. The same
@@ -154,9 +154,14 @@ not**: an export, the gallery's picture, an item's, a film and a colour picked o
 given them as they always were (`PaintedFor::File`, `e2e/ruler.spec.ts`). That function
 is the one place it is decided.
 
-**What copies the canvas has the board's picture and not a file's**: the small picture on the
-back of a scene, taken by the page (`SceneBacks.svelte` › `takePicture`), the front that turns
-away, and a video recorded live (`recording/capture.ts` › `captureBoard`,
+**The small picture on the back of a scene is the board's and not a file's**
+(`engine/scene_boxes.rs` › `scene_picture_view`, `tests/ci_scene_boxes.rs`): it is looked at on
+the board, beside what it is of, and is neither kept nor sent. So its clear lines are left out,
+and it is in the board's ink. It is framed and painted as an export is, straight onto a canvas of
+the page's: it reads none of the board's kept layers and leaves none (`e2e/ruler.spec.ts`).
+
+**What copies the canvas has the board's picture too**: the front of a scene that turns
+away (`SceneBacks.svelte` › `pictureOf`), and a video recorded live (`recording/capture.ts` › `captureBoard`,
 [`recording.md`](recording.md)). What is said below of the board at rest in Safari is so of them
 too. The film that gets its clear strokes is the one exported frame by frame.
 
@@ -218,7 +223,10 @@ round as in the first (132,554 before, 2026-12-31). Room for more is memory: the
 plan's.
 
 They are **one engine's** (`wasm/paint.rs` › `with_paths_of`): whoever paints says whose paths
-it paints from, and an item's go with its picture. The rough geometry they are made from
+it paints from, and an item's go with its picture. The small picture on a scene's card is painted
+from its board's: it makes none but a freehand line's at a detail the board has not shown, and an
+arrow's head, which is made at each picture as it is on the board; and what it asked for stays at the board's next sweep with what the board did. Painted from nobody's,
+each was made a second time and held for as long as the page lived (`e2e/ruler.spec.ts`). The rough geometry they are made from
 (`SHAPES`) is the page's, and still goes by what is on screen: an arrow's head is read from it
 at each repaint, so the heads are worked out again on the way out.
 

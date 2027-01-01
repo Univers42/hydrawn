@@ -48,8 +48,22 @@ interface Tapped {
     panBy(dx: number, dy: number): void;
     resetDebugCounters(): void;
     debugSnapshot(): { rendering: Counts & { dirty: boolean } };
+    paintScenePicture: PaintPicture;
+    select(ids: string[]): void;
+    clearSelection(): void;
+    applyStyle(patch: { strokeWidth: number }): void;
   };
+  /** What each small picture that was painted asked of the canvas. */
+  __pictures: Asked[];
 }
+
+/** The engine's `paintScenePicture`: which picture is on the canvas now, `was` or another. */
+type PaintPicture = (
+  id: string,
+  canvas: HTMLCanvasElement,
+  longest: number,
+  was: string,
+) => string | undefined;
 
 /** Counts what the canvas is asked for, from before the page has made one. */
 async function tapTheCanvas(page: Page): Promise<void> {
@@ -86,6 +100,32 @@ async function tapTheCanvas(page: Page): Promise<void> {
         return new made(...from);
       },
     });
+  });
+}
+
+/**
+ * Keeps what the small pictures on the cards ask of the canvas apart from what the board's
+ * frames do: they are painted between two frames, and are none of them.
+ */
+function tellPicturesApart(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const tapped = window as unknown as Tapped;
+    const { __drawEngine: engine, __asked: asked } = tapped;
+    const paint: PaintPicture = engine.paintScenePicture.bind(engine);
+    tapped.__pictures = [];
+    engine.paintScenePicture = (id, canvas, longest, was) => {
+      const before = { ...asked };
+      const now = paint(id, canvas, longest, was);
+      if (now !== was) {
+        tapped.__pictures.push({
+          clear: asked.clear - before.clear,
+          paths: asked.paths - before.paths,
+          styles: asked.styles - before.styles,
+        });
+      }
+      Object.assign(asked, before);
+      return now;
+    };
   });
 }
 
@@ -326,14 +366,17 @@ test("the counts are the canvas's with a scene turned over, a film playing and t
   };
 
   await page.evaluate(() => (window as unknown as Tapped).__drawEngine.zoomToFit());
+  await tellPicturesApart(page);
   const card = back(page, "Frame");
   const turned = await during(async () => {
     await turner(page, "Frame").click();
     await expect(card).toBeVisible();
-    // The small picture of the front is a copy of the canvas, and no frame of the engine's.
+    // The small picture of the front is the engine's, and no frame of it.
     await expect(card.locator("[data-picture]")).toBeVisible();
   });
   addsUp(turned, "a scene turned over");
+  const pictures = await page.evaluate(() => (window as unknown as Tapped).__pictures);
+  expect(pictures, "setup: one was painted").toHaveLength(1);
 
   // The film as it moves, and not the still pictures of who asks for less motion.
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -355,4 +398,64 @@ test("the counts are the canvas's with a scene turned over, a film playing and t
   });
   expect(pinned.counted.pathsMade, "setup: the box has paths of its own").toBeGreaterThan(0);
   addsUp(pinned, "the chat pinned");
+});
+
+test("the small picture on a card is the board's: its paths, nothing nobody sees, and no layer of it", async ({
+  page,
+}) => {
+  await tapTheCanvas(page);
+  // Without arrows, whose heads are made again at each picture, on the board too.
+  const scene = SCENE.filter((element) => element.type !== "arrow");
+  const lines = scene.filter((element) => element.type === "freedraw").length;
+  await openBoard(page, "e2e", { scene });
+  await page.evaluate(() => (window as unknown as Tapped).__drawEngine.zoomToFit());
+  await tellPicturesApart(page);
+  await turner(page, "Frame").click();
+  await expect(back(page, "Frame").locator("[data-picture]")).toBeVisible();
+  const pictures = () => page.evaluate(() => (window as unknown as Tapped).__pictures);
+  const [first] = await pictures();
+  expect(first!.styles, "setup: a picture of something").toBeGreaterThan(5);
+  // A freehand line has a path for each size it is looked at, and nothing else has.
+  expect(first!.paths, "paths made that the board had").toBeLessThanOrEqual(lines);
+  expect(first!.clear, "lines nobody can see").toBe(0);
+
+  // Changed, it is painted again, from what the board has made for the change and itself before.
+  for (const [turn, strokeWidth] of [1, 4, 1, 4].entries()) {
+    await page.evaluate((strokeWidth) => {
+      const { __drawEngine: engine } = window as unknown as Tapped;
+      engine.select(["box-0"]);
+      engine.applyStyle({ strokeWidth });
+      engine.clearSelection();
+    }, strokeWidth);
+    await expect.poll(async () => (await pictures()).length).toBe(turn + 2);
+  }
+  expect((await pictures()).slice(1).map(({ paths, clear }) => [paths, clear])).toEqual(
+    Array.from({ length: 4 }, () => [0, 0]),
+  );
+
+  // Painted any number of times between two frames, it takes nothing of what the board keeps.
+  const seen = await page.evaluate(async () => {
+    const { __drawEngine: engine } = window as unknown as Tapped;
+    const board = document.querySelector("canvas")!;
+    const atRest = async () => {
+      do await new Promise((done) => requestAnimationFrame(done));
+      while (engine.debugSnapshot().rendering.dirty);
+    };
+    await atRest();
+    const before = board.toDataURL();
+    engine.resetDebugCounters();
+    for (const longest of [320, board.width, 40]) {
+      engine.paintScenePicture("scene", document.createElement("canvas"), longest, "");
+      // A frame that paints the kept picture, and something over it.
+      engine.select(["box-0"]);
+      await atRest();
+      engine.clearSelection();
+      await atRest();
+    }
+    const { frames, wholeRepaints } = engine.debugSnapshot().rendering;
+    return { frames, wholeRepaints, same: board.toDataURL() === before };
+  });
+  expect(seen.frames, "setup: there were frames").toBeGreaterThan(0);
+  expect(seen.wholeRepaints, "the board is not painted again for it").toBe(0);
+  expect(seen.same, "and is as it was").toBe(true);
 });

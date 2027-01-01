@@ -88,7 +88,10 @@ The small picture is the engine's (`paintScenePicture`): what is drawn in the sc
 in it, and over it in no scene; and nothing of another scene that lies over it, as an item of
 the library does when it lands. It is painted a tenth of a second after the cards stand still,
 one scene a frame, and again only when what is drawn in **that** scene has changed
-(`scene_picture_stamp`), or a typeface has arrived: a word written on a card paints none. In the same moment the cards are asked whether their words are longer than they are; the last line of those fades.
+(`scene_picture_stamp`), or a typeface has arrived: a word written on a card paints none. It is a
+picture of the board and not a file's: lines in no colour are left out, and it is painted from the
+paths the board keeps ([`rendering.md`](rendering.md) › "What is not stroked", "How many paths are
+kept"). In the same moment the cards are asked whether their words are longer than they are; the last line of those fades.
 
 The layer takes no pointer but for the buttons and the field being written in, so the wheel, a
 pan and two fingers are the board's. A press on a card is claimed before the engine hears it
