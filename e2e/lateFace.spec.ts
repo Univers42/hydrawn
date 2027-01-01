@@ -134,3 +134,22 @@ test("a typeface that never comes lays nothing out, and one that comes after it 
   await page.waitForTimeout(600);
   expect(await layouts()).toBeLessThanOrEqual(1);
 });
+
+test("a name typed in the header brings typefaces of its own, and the board's texts stay as they are", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { scene: [text("one", 200)] });
+  const layouts = await countLayouts(page);
+  const loaded = () =>
+    page.evaluate(() => [...document.fonts].filter(({ status }) => status === "loaded").length);
+  const before = await loaded();
+  await page.getByTitle("Click to rename").click();
+  // Letters the interface had no use for until now: each alphabet is a file of its own.
+  const name = "Żółte łódki Синие лодки";
+  await page.getByRole("textbox", { name: "Edit board title" }).fill(name);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveTitle(`${name} · Hydrawn`);
+  await expect.poll(loaded, "faces came for it").toBeGreaterThan(before);
+  await page.waitForTimeout(600);
+  expect(await layouts()).toBe(0);
+});
