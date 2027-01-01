@@ -34,6 +34,8 @@
     onDark = false,
     slug = "",
     peers = [],
+    writable = [],
+    onWritePrivately,
     connectionStatus = "disconnected",
     secret = null,
     profile = null,
@@ -90,6 +92,9 @@
     onDark?: boolean;
     slug?: string;
     peers?: PeerCursor[];
+    /** Which of them can be written to privately, by id, and the way there. */
+    writable?: readonly string[];
+    onWritePrivately?: ((id: string) => void) | undefined;
     connectionStatus?: ConnectionStatus;
     /** The public build's: the drawing's secret, when it is shared. */
     secret?: Uint8Array | null;
@@ -254,6 +259,8 @@
     <DrawShareModal
       {slug}
       {peers}
+      {writable}
+      onWrite={onWritePrivately}
       {connectionStatus}
       {profile}
       {named}

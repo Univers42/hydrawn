@@ -67,6 +67,14 @@ While something in it is dragged, **Escape** gives the drag up, ahead of all the
 this page and wherever the focus is: the timeline listens on the window for as long as it
 is there.
 
+## The chat: `Alt+C`
+
+**DESIGN, ours.** `Alt+C`, on `code` like `Alt+B`, opens the panel on the
+room's chat with the caret in the box, and shuts it for who is writing there already
+([`chat.md`](chat.md)): `view.chat` in the registry, `"chat"` from `appShortcut`. With Shift
+it stays the oracle's "copy as PNG". On a drawing that is not shared it goes to the offer to
+share.
+
 ## Undo, from anywhere
 
 **Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y are the drawing's wherever the focus is, but

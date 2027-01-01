@@ -1,5 +1,5 @@
 /**
- * An id for something this browser keeps: a chat message, a recording.
+ * An id for something this browser keeps: a recording, the tab's name in a chat.
  *
  * `randomUUID` needs a secure context; a board opened over plain http on a LAN has none.
  * There the id is 96 bits from `getRandomValues`, which needs no such context, and which

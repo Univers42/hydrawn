@@ -54,6 +54,7 @@
     collaboration = true,
     newTitle,
     title = $bindable("Board"),
+    unreadAway = $bindable(0),
     theme: hostTheme,
     themeRoot,
     themeRevision = 0,
@@ -80,6 +81,8 @@
     newTitle?: string | undefined;
     /** The board's title, once the store has said it. */
     title?: string;
+    /** Messages of the chat not read, while its tab is not the one in front; else 0. */
+    unreadAway?: number;
     /** The host's theme, followed instead of this browser's stored one. */
     theme?: ThemePreference | undefined;
     /** Carries the `dark` class and the theme tokens; `<html>` when unset. */
@@ -768,6 +771,7 @@
         {onSceneChange}
         {onReady}
         onBusy={(busy) => (surfaceBusy = busy)}
+        onUnreadAway={(unread) => (unreadAway = unread)}
         {fetchLatest}
         {browser}
         {collaboration}

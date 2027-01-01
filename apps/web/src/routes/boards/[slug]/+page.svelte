@@ -13,6 +13,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import Board from "$lib/board/Board.svelte";
+  import { titleWhileAway } from "$lib/chat/away.ts";
   import { holdForSave } from "$lib/boards/holdForSave.ts";
   import { newBoardTitle } from "$lib/host/created.ts";
   import { libraryStore } from "$lib/library/boardLibrary.ts";
@@ -30,6 +31,8 @@
   const slug = page.params.slug ?? "";
 
   let title = $state("Board");
+  /** Messages of the chat not read, while this tab is not the one in front. */
+  let unreadAway = $state(0);
   let board = $state<ReturnType<typeof Board> | null>(null);
 
   onMount(() => gate.watch({ window, document }));
@@ -57,12 +60,13 @@
   });
 </script>
 
-<svelte:head><title>{title} · Hydrawn</title></svelte:head>
+<svelte:head><title>{titleWhileAway(title, unreadAway)} · Hydrawn</title></svelte:head>
 
 <div class="page">
   <Board
     bind:this={board}
     bind:title
+    bind:unreadAway
     store={boards}
     {secrets}
     {slug}
