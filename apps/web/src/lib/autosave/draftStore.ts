@@ -10,6 +10,7 @@
  * that made it.
  */
 
+import { idbFailure } from "../idb/idbFailure.ts";
 import { BOARDS, ELEMENTS, openDraftDb } from "./draftDb.ts";
 
 /** Anything with an id: the store does not look inside elements. */
@@ -183,8 +184,8 @@ export function indexedDbBackend(): DraftBackend {
   const done = (tx: IDBTransaction) =>
     new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+      // The abort alone, for its reason: `idb/slugDb.ts` › `transact`.
+      tx.onabort = () => reject(idbFailure(tx.error, "a draft's transaction was aborted"));
     });
 
   return {
