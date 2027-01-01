@@ -149,13 +149,14 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./arch-services.osidraw.json")),
   },
   {
-    id: "retro",
-    name: "Sprint retro",
-    description: "Three columns of sticky notes: went well, to improve, and actions.",
+    id: "retro-board",
+    name: "Look back at the work",
+    description: "Three columns of notes after two weeks of work, and who does what next.",
     group: "Planning and meetings",
     useCase: "visual-brainstorming",
-    board: "Three frames of sticky notes, a colour each.",
-    shows: ["sticky notes", "frames"],
+    board:
+      "Three frames of sticky notes, a colour each: what went well, what was hard, what we will try. Two empty places wait for a note of yours, and three lines say who does what, and by when.",
+    shows: ["sticky notes", "frames", "working together live"],
     words: [
       "retro",
       "retrospective",
@@ -165,8 +166,10 @@ const ALL: readonly Template[] = [
       "réunions",
       "bilan",
       "équipe",
+      "post-it",
+      "tableaux",
     ],
-    load: scene(() => import("./retro.osidraw.json")),
+    load: scene(() => import("./retro-board.osidraw.json")),
   },
   {
     id: "deck-idea",

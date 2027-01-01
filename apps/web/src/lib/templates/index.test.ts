@@ -5,12 +5,6 @@ import { osidrawFileSchema, type OsidrawFile } from "@drawnosaurus/contract";
 import { contrast, over, parseColor } from "../board/contrast.ts";
 import { GROUPS, TEMPLATES } from "./index.ts";
 
-/**
- * The templates of before the kit (`e2e/stories/boards/kit.ts`): a scene kept from an old
- * story, and no script. Each goes in the commit that registers its replacement.
- */
-const WITHOUT_A_SCRIPT = ["retro"];
-
 const names = (dir: string, ending: string): string[] =>
   readdirSync(fileURLToPath(new URL(dir, import.meta.url)))
     .filter((name) => name.endsWith(ending))
@@ -54,11 +48,11 @@ describe("the templates", () => {
     expect(names("./", ".osidraw.json")).toEqual(ids);
   });
 
-  it("are the boards that are drawn by a script, and the old ones named above", () => {
+  it("are the boards that are drawn by a script", () => {
     const scripts = names("../../../../../e2e/stories/boards/", ".ts").filter(
       (name) => name !== "kit",
     );
-    expect([...scripts, ...WITHOUT_A_SCRIPT].sort()).toEqual(ids);
+    expect(scripts).toEqual(ids);
   });
 
   it("have a picture for the card and a large one, or one for each frame, and no other", () => {

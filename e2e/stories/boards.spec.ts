@@ -38,9 +38,6 @@ const TEMPLATES = new URL("../../apps/web/src/lib/templates/", import.meta.url);
 const PICTURES = new URL("../../apps/web/static/templates/", import.meta.url);
 const BOARDS = new URL("./boards/", import.meta.url);
 
-/** The templates of before the kit: no script, a file kept from an old story, and pictures. */
-const WITHOUT_A_SCRIPT = ["retro"];
-
 const ids = readdirSync(fileURLToPath(BOARDS))
   .filter((name) => name.endsWith(".ts") && name !== "kit.ts")
   .map((name) => name.slice(0, -".ts".length))
@@ -270,18 +267,6 @@ test.describe("a template's board", () => {
     });
   }
 });
-
-if (asked) {
-  test.describe("the pictures of a template with no script", () => {
-    for (const id of WITHOUT_A_SCRIPT.filter(writes)) {
-      test(id, async ({ desk: { page } }) => {
-        const file = await kept(id);
-        await opened(page, id, file);
-        await writePictures(page, id, file, false);
-      });
-    }
-  });
-}
 
 /** One of everything the kit draws: what a board may yet need and none has used. */
 const oneOfEach = (b: Kit): void => {

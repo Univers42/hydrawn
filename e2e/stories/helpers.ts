@@ -632,18 +632,3 @@ export async function exportPngAndSvg(board: Board): Promise<void> {
   expect(await downloadSize(svg), "the SVG export is non-empty").toBeGreaterThan(0);
   await expect(dialog).toBeHidden();
 }
-
-/**
- * An old template's scene, written from the story it comes from: with `GENERATE_TEMPLATES`
- * set, what the board of this story is now is kept as `<name>.osidraw.json`, through the path
- * `saveToDisk` uses. A no-op otherwise. Its pictures are drawn from that file by
- * `boards.spec.ts`, as every template's are (`docs/reference/templates.md`).
- */
-export async function maybeWriteTemplate(board: Board, name: string): Promise<void> {
-  if (!process.env.GENERATE_TEMPLATES) return;
-  const json = await board.page.evaluate(() => window.__drawEngine!.exportJson());
-  const { writeFile } = await import("node:fs/promises");
-  const { fileURLToPath } = await import("node:url");
-  const dir = fileURLToPath(new URL("../../apps/web/src/lib/templates/", import.meta.url));
-  await writeFile(`${dir}${name}.osidraw.json`, `${json}\n`, "utf8");
-}
