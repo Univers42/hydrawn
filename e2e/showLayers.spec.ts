@@ -371,9 +371,11 @@ test("movers and still things alternating eight times through the stack are pain
   const half = kept["the last box half drawn"]!.late;
   expect(half, "half drawn: its line, and no colour yet or some").toBeLessThan(0.99);
 
-  // The camera. While it moves the board is painted whole, as a pan paints it, and the
-  // second canvas is not held; once it has landed there are two kept layers again.
-  expect(kept["the camera moving"]!.layers, "moving: one canvas").toBe(1);
+  // The camera. While it moves the board is painted whole, as a pan paints it, with nothing
+  // kept in the second canvas: it is held for a pan to carry the picture through. Once the
+  // camera has landed there are two kept layers again.
+  expect(kept["the camera moving"]!.painted, "moving: all of it").toBe(STACK + 1);
+  expect(kept["the camera moving"]!.layers, "moving: the second canvas is held").toBe(2);
   expect(kept["the camera landed"]!.layers, "landed: two again").toBe(2);
   expect(kept["the camera landed"]!.painted).toBe(SPAN);
   expect(kept["the window back"]!.layers).toBe(2);
