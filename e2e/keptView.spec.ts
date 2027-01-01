@@ -437,6 +437,69 @@ test("a show begun from a card being written on keeps the view from before she w
   expect(await camera(page)).toEqual(hers);
 });
 
+for (const begun of ["on the way there", "by a press, as she writes", "on the way back"]) {
+  test(`a show begun with a label keeps and gives back the view from before it, ${begun}`, async ({
+    page,
+  }) => {
+    const board = await openBoard(page, "e2e", { scene: SLIDE });
+    await openScenes(page);
+    await wheelAt(board, MIDDLE, { x: 40, y: 30 });
+    await expect.poll(() => keptIn(page)).toEqual({ x: -40, y: -30, scale: 1 });
+    const present = page.getByRole("button", { name: "Present", exact: true });
+    const leave = page.getByRole("button", { name: "Exit presentation" });
+    const editor = page.getByRole("textbox", { name: "Text editor" });
+    // Given back by its ratio (`setCameraExact`), a zoom can be a last figure away.
+    const rounded = (view: Camera | null): number[] | null =>
+      view && [view.x, view.y, view.scale].map((value) => Math.round(value * 1000) / 1000);
+
+    /** As the phone remote begins one, on the first frame that is no longer at `scale`. */
+    const beginMidway = (scale: number): Promise<void> =>
+      present.evaluate(
+        (button: HTMLElement, rest) =>
+          new Promise<void>((done) => {
+            const look = (): void => {
+              if (window.__drawEngine!.camera.scale === rest)
+                return void requestAnimationFrame(look);
+              button.click();
+              done();
+            };
+            look();
+          }),
+        scale,
+      );
+
+    await focusBoard(board);
+    await select(page, ["r1"]);
+    const onTheWay = begun === "on the way there" ? beginMidway(1) : null;
+    await page.keyboard.press("Enter");
+    await onTheWay;
+    if (!onTheWay) {
+      await expect(editor).toBeFocused();
+      await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(1.5);
+      const { scale } = await waitForCameraStable(page);
+      await page.keyboard.type("kept");
+      if (begun === "on the way back") {
+        const back = beginMidway(scale);
+        await page.keyboard.press("Escape");
+        await back;
+      } else await present.click({ delay: 60 });
+    }
+
+    await expect(leave).toBeVisible();
+    await expect(editor, "a text open over the show").toHaveCount(0);
+    await page.waitForTimeout(1500);
+    expect.soft(rounded(await keptIn(page)), "during the show").toEqual([-40, -30, 1]);
+    await leave.click();
+    await page.waitForTimeout(600);
+    expect.soft(rounded(await camera(page)), "given back").toEqual([-40, -30, 1]);
+    expect.soft(rounded(await keptIn(page)), "after the show").toEqual([-40, -30, 1]);
+    const texts = (await sceneElements(page)).filter((element) => element.type === "text");
+    expect(texts.map(({ text }) => text)).toEqual(onTheWay ? [] : ["kept"]);
+    await reopen(page);
+    expect(rounded(await camera(page)), "reloaded").toEqual([-40, -30, 1]);
+  });
+}
+
 test("a show begun on the way to a scene keeps the view it gives back: where the flight was cut", async ({
   page,
 }) => {

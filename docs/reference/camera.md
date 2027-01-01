@@ -129,6 +129,9 @@ one event's dispatch and would clear the flag before the engine's own listener, 
 callbacks later in the same chain, ever saw it — so a later double-click is never mistaken
 for a keyboard one.
 
+A show begun as a label is written, or on the way back from it, ends the label, keeps what was
+typed and gives back the camera from before it (`takeHerView`), as a film does.
+
 The camera maths is pure — `focusCamera` in `camera.ts` — and reuses `animateCamera`/
 `setCameraExact`, the same host-driven ease already used for presentation and the
 flowchart's in-progress reveal; no engine change.
