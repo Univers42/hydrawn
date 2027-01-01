@@ -70,11 +70,16 @@ describe("a template into this drawing", () => {
     };
   };
 
-  it("goes about the middle of the view, which is then fitted in the room there is", () => {
+  it("goes about the middle of the view, fitted once the panel it opens is measured", async () => {
     const board = engine(true);
-    const room = () => void board.calls.push(["measure"]);
+    let opened = (): void => {};
+    const panel = new Promise<void>((resolve) => (opened = resolve));
+    const room = () => panel.then(() => void board.calls.push(["measure"]));
     expect(addTo(board, file, { x: 400, y: 300 }, room)).toBe(true);
-    expect(board.calls).toEqual([["insert", file, { x: 800, y: 600 }], ["measure"], ["fit"]]);
+    await Promise.resolve();
+    expect(board.calls, "not before").toEqual([["insert", file, { x: 800, y: 600 }]]);
+    opened();
+    await expect.poll(() => board.calls.slice(1)).toEqual([["measure"], ["fit"]]);
   });
 
   it("moves nothing when the engine does not take it", () => {

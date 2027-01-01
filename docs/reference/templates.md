@@ -1,25 +1,27 @@
 # Templates
 
-Boards worth opening, looked through in a gallery: **Templates…** in the main menu, or Find a
-command. This page says how one is made, what is guaranteed about it, how to add one, and
+Boards worth opening, looked through in a gallery: **Templates…** in the main menu, Find a
+command, or **Start from a template** on an empty board. This page says how one is made, what is guaranteed about it, how to add one, and
 what the window does.
 
 ## Where things are
 
-| File                                                     | Holds                                                                         |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `apps/web/src/lib/templates/index.ts`                    | each template's name, category, description, search words, and how to load it |
-| `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                          |
-| `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`            |
-| `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                         |
-| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                              |
-| `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                        |
-| `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet                |
-| `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                                 |
-| `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                         |
-| `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                             |
-| `e2e/stories/boards/kit.ts`                              | what a script draws with                                                      |
-| `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                        |
+| File                                                     | Holds                                                                      |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `apps/web/src/lib/templates/boards.json`                 | each template's name, category, description and search words               |
+| `apps/web/src/lib/templates/index.ts`                    | the categories, and the templates made of that file and of the scenes      |
+| `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                       |
+| `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`         |
+| `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                      |
+| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                           |
+| `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                     |
+| `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet             |
+| `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                              |
+| `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                      |
+| `draw-chrome/WelcomeTemplates.svelte`                    | the button on an empty board, shown by the hints' rule (`welcomeHints.ts`) |
+| `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                          |
+| `e2e/stories/boards/kit.ts`                              | what a script draws with                                                   |
+| `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                     |
 
 ## How one is made
 
@@ -54,7 +56,12 @@ and `boards.spec.ts` › `laidOut`:
   alone would see nothing;
 - no box grew to hold its words, no two texts lie on one another, every arrow holds at both
   ends unless its script says `loose`, and what is in a frame is inside it;
-- at most 250 elements and 200 kB.
+- at most 250 elements and 200 kB. `storyboard-six` is at both edges (249, and 199 kB): a pen
+  stroke leaves a place every six units, so what is large and flat is a closed line instead.
+
+Of `storyboard-six` it also holds that its six scenes play in order, and that each lasts as
+long as is written above it: that is the time the engine takes to draw the scene, which no script
+knows, and the scene's `hold`.
 
 Each rule, and each value the panel is asked about, is shown a board that breaks it, in the
 same file. `index.test.ts` holds the index,
@@ -73,10 +80,7 @@ not prove that. It was given up because it kept the boards small: every shape co
 in a test. What is left of the guarantee is that every value is one the panel offers and that
 the engine opens the file unchanged. The five stories stay, as tests of the interface.
 
-`mindmap`, `pitch` and `retro` still come from their stories, through `maybeWriteTemplate`
-(`e2e/stories/helpers.ts`), and have no script. They are named as exceptions in
-`index.test.ts` and `boards.spec.ts`. An old one goes in the commit that registers its
-replacement.
+Every template has a script now, and no story writes one.
 
 ## Adding one
 
@@ -95,8 +99,14 @@ replacement.
 
 3. **Open the pictures.** The card must say what kind of board it is, and every word of the
    large one must be readable. Read the description beside it: all it names is there.
-4. Add its entry to `index.ts`, with French words to find it by, and commit the script, the
+4. Add its entry to `boards.json`, with the French words for what it is and what it is for, and
+   those words to the table in `find.test.ts`, which refuses a board no French word finds. A word
+   is found in part: write the plural, and the singular finds it too. Commit the script, the
    scene and the pictures together. Add `steps` for a board looked through frame by frame.
+   `index.test.ts` has the order of the gallery written out: add it there too. A category that is
+   not one of `GROUPS`, or an entry with no scene, stops the app at once and every test of the
+   templates; a scene with no entry only fails `index.test.ts`, so the app opens while a board is
+   being drawn.
 
 A new category also needs its name in both languages (`draw-chrome/templateWords.ts`).
 
@@ -108,6 +118,12 @@ would cut it in half (`roomForNames`).
 
 ## Using one
 
+**The button on an empty board** comes and goes with the grey hints: away while a tool is in
+hand, and for good once something is drawn or added. It is under the words in the middle, below
+where a drawing is begun, and only it takes the pointer. On a board lower than 560 px
+(630 on one narrower than 360) it is not there. That is the board's own box and not the window:
+somebody else's page may give it a low one.
+
 **Looking makes nothing.** No drawing is created and no scene is fetched until one of the two
 buttons is pressed, and a large picture is asked for when its card is opened.
 
@@ -117,18 +133,20 @@ buttons is pressed, and a large picture is asked for when its card is opened.
   drawing opens on its top left corner at 100%, and so does this one the next time. Going back
   or shutting the window while it is being made leaves it among the person's drawings, and them
   where they are.
-- **Add to this drawing**: in the middle of the view, zoomed out if it is larger, one step of
-  undo. It goes through `insertJson` and not `pasteJson`, which would put the template in
+- **Add to this drawing**: in the middle of the view, over whatever is there, as the oracle adds
+  a library item (`App.tsx@1118751f:2794-2800`, `:4832-4843`); zoomed out if it is larger, one
+  step of undo. What is added is selected and the style panel opens for it, so the room is
+  measured once the panel is there, and clear of the zoom bar (`open.ts` › `addTo`). It goes through `insertJson` and not `pasteJson`, which would put the template in
   place of what the person had copied.
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.
+- **The slides of a board made of frames** come after those the drawing has, in their own order,
+  presented as well as played.
 - **A scene that is gone from the site**, in a tab left open across a release, is said with a
   Reload, and the window stays (`lib/host/feature.ts`).
 
 **The day on a note.** In a new drawing the file is loaded as it is, and its notes show no
 date. Added to a drawing, they are dated today, as anything put there is. Both are meant.
-Sprint retro is the exception until it is replaced: its old file carries `created`, so in a new
-drawing its notes show the day it was drawn, 26 September.
 
 **In somebody else's page** (`packages/board`) there is no `/templates/` to ask:
 `templatePicturesHref` is unset, so the gallery is words alone and no picture is requested.
@@ -153,13 +171,15 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
     button took the presses meant for the chat's box. Nothing is said under the light theme, on a
     canvas colour she chose (they are all light), or where the host has one ink. The drawing
     opened again later says nothing.
-  - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
-    it brings no notice. **None of the nine has it.** `lesson-water` and `wireframe-tablet` look
+  - `ownGround` in `boards.json` is for a template whose every word and line stands on a light fill;
+    it brings no notice. **None of the fourteen has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
     bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
-- An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`.
+- An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the
+  messages of the sequence diagram hold on to the narrow bars that stand on its lifelines.
+- The kit turns nothing: the notes of `retro-board` stand straight.
 - **The window over an open chat does not stop it being read**, as no window does: a message that
   arrives then is not counted, and its sender is told it was seen (`PanelChat.svelte` asks whether
   the box is on screen, not whether something lies on it). With the chat shut it is counted.
@@ -170,9 +190,10 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 
 - `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`:
   the set, the search, the two choices, the first look at a new drawing, when black ink is said.
-- `e2e/stories/boards.spec.ts`: the boards, and the rules.
+- `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
-  the keyboard, five sizes of screen in both themes, the notice under the dark one.
+  the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the
+  notice under the dark one.
 - `e2e/templatesChat.spec.ts`: the window and the room's chat together: whose `Alt+C` is, a message
   that arrives while she looks, the notice beside the chat, a new drawing that leaves the room
   behind, a template added in front of somebody else.

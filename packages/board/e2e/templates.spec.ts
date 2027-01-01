@@ -59,3 +59,52 @@ test("templates are shown without pictures, and one is added to the host's board
   expect(asked.filter((line) => /\/templates\/|\.(webp|png)$/.test(line))).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test("the empty board's button is laid out for the host's box: clear of the words, or not there", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  const start = page.getByRole("button", { name: "Start from a template" });
+  await expect(start).toBeVisible();
+
+  const faults: string[] = [];
+  const shown: string[] = [];
+  // The window stays 1280 by 800: only the board's own box changes.
+  for (const width of [300, 420, 760, 1280]) {
+    for (let height = 360; height <= 800; height += 20) {
+      const over = await page.evaluate(
+        async ([w, h]) => {
+          const host = document.getElementById("host")!;
+          Object.assign(host.style, { width: `${w}px`, height: `${h}px` });
+          // The chrome learns its box from an observer, and is drawn anew in the frame after.
+          for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+          const root = host.shadowRoot!;
+          const button = [...root.querySelectorAll("button")].find(
+            (one) => one.textContent === "Start from a template",
+          );
+          const at = button?.getBoundingClientRect();
+          if (!at?.width) return null;
+          return [
+            ...root.querySelectorAll(".welcome .tips li, .welcome .wordmark, [data-viewport-ui]"),
+          ]
+            .filter((other) => {
+              const { left, right, top, bottom } = other.getBoundingClientRect();
+              return at.left < right && at.right > left && at.top < bottom && at.bottom > top;
+            })
+            .map((other) => other.textContent?.trim().slice(0, 40));
+        },
+        [width, height] as const,
+      );
+      if (over) shown.push(`${width} by ${height}`);
+      if (over?.length) faults.push(`${width} by ${height}: over ${over.join(", ")}`);
+    }
+  }
+  expect(faults).toEqual([]);
+  // And it is there wherever it has room.
+  for (const size of ["300 by 640", "420 by 600", "760 by 600", "1280 by 800"]) {
+    expect(shown).toContain(size);
+  }
+  expect(shown).not.toContain("760 by 360");
+});
