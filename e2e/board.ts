@@ -165,8 +165,10 @@ declare global {
       sceneInView(): string | null;
       /** Flies to a scene's frame. */
       zoomToFitScene(id: string): void;
-      /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
+      /** Goes near enough to a scene to write on its card. */
       zoomToWriteOn(id: string, width: number, height: number): boolean;
+      setFontFamily(id: number): void;
+      /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
       sceneBoxes(): {
         id: string;
         name: string;

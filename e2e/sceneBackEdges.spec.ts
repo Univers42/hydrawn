@@ -343,6 +343,50 @@ test.describe("the small picture of the front", () => {
     await page.keyboard.press("Alt+r");
     await expect.poll(() => share(page, "green")).toBe(5);
   });
+
+  test("is painted again when the typeface of its words arrives", async ({ page }) => {
+    let arrives = (): void => {};
+    const sent = new Promise<void>((done) => (arrives = done));
+    await page.route("**/fonts/Oswald/*.woff2", async (route) => {
+      await sent;
+      await route.continue();
+    });
+    const title = {
+      ...picture("one", 470),
+      type: "text",
+      y: 300,
+      width: 280,
+      height: 60,
+      text: "WIDE WORDS",
+      fontSize: 48,
+      fontFamily: 2,
+      lineHeight: 1.15,
+      textAlign: "left",
+      verticalAlign: "top",
+    } as SceneElement;
+    await openBoard(page, "e2e", { scene: [frame("one", "Intro", 460), title] });
+    await page.evaluate(() => {
+      window.__drawEngine!.select(["drawing-one"]);
+      window.__drawEngine!.setFontFamily(60);
+      window.__drawEngine!.select(["one"]);
+    });
+    await page.keyboard.press("Alt+r");
+    const small = page.locator('[data-picture="one"]');
+    const painted = () => small.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+    await expect(small).toBeVisible();
+    await page.waitForTimeout(600);
+    const without = await painted();
+    const face = () =>
+      page.evaluate(() =>
+        [...document.fonts].some(
+          (face) => face.family.includes("Oswald") && face.status === "loaded",
+        ),
+      );
+    expect(await face()).toBe(false);
+    arrives();
+    await expect.poll(face).toBe(true);
+    await expect.poll(painted).not.toBe(without);
+  });
 });
 
 test.describe("a line drawn beside a scene's name", () => {

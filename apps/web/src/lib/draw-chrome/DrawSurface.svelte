@@ -706,6 +706,8 @@
     if (!current) return;
     return watchFonts(document.fonts, () => {
       current.fontsLoaded();
+      // No edit, but the small pictures on the cards are of other letters now.
+      drawings += 1;
       editorRevision += 1;
     });
   });
