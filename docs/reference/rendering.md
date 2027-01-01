@@ -70,7 +70,9 @@ picture, nor an item's picture, which an engine of its own paints
 (`e2e/libraryPicture.spec.ts`). How to measure on a heavy board with them is in
 [`bench.md`](bench.md) › "The heavy board". `e2e/ruler.spec.ts` holds three of them against
 the canvas itself: the paths made are the `Path2D` objects there were, and the clear lines
-counted are the ones the canvas was given, and no colour is looked up but to be set.
+counted are the ones the canvas was given, and no colour is looked up but to be set. The same
+with a scene turned over ([`flip.md`](flip.md)), a film playing and the chat pinned on the board:
+what the page lays over the canvas is no frame of the engine's.
 
 What `clearStrokes` does not see: the letters of a text and the line that thickens them, and a
 clear colour that is not read as one ("What is not stroked"). `pathsMade` is not
@@ -151,6 +153,10 @@ board of filled shapes is mostly those: 9,086 strokes in every repaint of the he
 not**: an export, the gallery's picture, an item's, a film and a colour picked off the board are
 given them as they always were (`PaintedFor::File`, `e2e/ruler.spec.ts`). That function
 is the one place it is decided.
+
+**The small picture on the back of a scene is the board's and not a file's**: it is a copy of
+the canvas, taken by the page (`SceneBacks.svelte` › `takePicture`), as is the front that turns
+away. What is said below of the board at rest in Safari is so of it too.
 
 Only the call is left out. The colour, the width and the dash are set on the context as
 before, because what is painted next may set less ("Canvas state is sticky", below).
