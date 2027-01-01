@@ -91,16 +91,24 @@
 
   async function open(template: Template): Promise<void> {
     await go({ id: template.id, step: 0 });
+    takeKeys();
+  }
+
+  /** The keys to the one that is large, for whoever showed the gallery on it from the start. */
+  export function takeKeys(): void {
     view?.focus({ preventScroll: true });
   }
 
   // Back to the cards, whoever cleared `looking`: the focus goes to the card it was on.
   let last: string | null = null;
+  /** The one she was on last, whose card is edged: the ring shows only for who came by key. */
+  let was = $state<string | null>(null);
   $effect(() => {
     const id = looking?.id ?? null;
     const from = last;
     last = id;
     if (id !== null || from === null) return;
+    was = from;
     drop();
     const card =
       root?.querySelector<HTMLElement>(`[data-template="${from}"]`) ??
@@ -192,6 +200,7 @@
     <button
       type="button"
       class="card"
+      class:was={was === template.id}
       data-template={template.id}
       onclick={() => void open(template)}
     >
@@ -261,7 +270,7 @@
         <p class="category">{words.groups[shown.group]}</p>
         <p>{shown.description}</p>
         <h5>{words.onIt}</h5>
-        <p>{shown.board}</p>
+        <p class="board">{shown.board}</p>
         <h5>{words.shows}</h5>
         <ul class="shows">
           {#each shown.shows as thing (thing)}<li>{thing}</li>{/each}
@@ -363,15 +372,22 @@
     white-space: nowrap;
   }
 
-  /* Said again over the chrome's own reset (`draw-chrome.css`), which has neither. */
+  /*
+    A quiet button: a sunk track and no outline. The edge is there all the same, clear, so
+    that one with an edge — a card, a category that is chosen — is not a pixel larger.
+  */
   button {
     padding: 7px 14px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
+    font-size: 13px;
+    font-weight: 500;
   }
 
-  .gallery button:hover:not([aria-disabled="true"]) {
-    border-color: var(--accent);
+  /* Light on purpose (`:where`): a card, the picture and the filled one say their own. */
+  .gallery button:where(:hover:not([aria-disabled="true"])) {
+    background: var(--bg-hover);
   }
 
   /* The box scrolls, and would cut a ring that stands off its buttons. */
@@ -404,12 +420,13 @@
 
   .groups button {
     padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 13px;
+    border-radius: var(--r-full);
+    font-size: 12px;
     color: var(--ink);
   }
 
-  .groups button[aria-pressed="true"] {
+  /* The one in force: its own ink on its tint, with an edge. Under the pointer too. */
+  .gallery .groups button[aria-pressed="true"] {
     background: var(--accent-subtle);
     border-color: var(--accent);
     color: var(--accent-text);
@@ -457,6 +474,7 @@
     }
   }
 
+  /* A card: the picture on its paper, and under it a quiet caption on the track. */
   .card {
     display: flex;
     flex-direction: column;
@@ -464,8 +482,27 @@
     height: 100%;
     padding: 0;
     overflow: hidden;
+    border-color: var(--line);
+    border-radius: var(--r-md);
     color: var(--ink);
+    font-weight: 400;
     text-align: left;
+  }
+
+  /* Its edge says it is under the pointer: the caption's ground stays as it is. */
+  .gallery .card:hover {
+    border-color: var(--accent);
+    background: var(--track);
+  }
+
+  /*
+    The one she came back from: where she was, among fourteen that look alike. Inside the
+    card, as the ring of the focus is: the box scrolls, and would cut what stands off it.
+  */
+  .card.was {
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
+    outline-offset: -2px;
   }
 
   /* A template is drawn on white paper, and is shown on it under either theme. */
@@ -488,17 +525,22 @@
   }
 
   .card .name {
+    font-size: 13px;
     font-weight: 600;
+    color: var(--fg-strong);
   }
 
+  /* Said quietly: it is the categories' row that says which one is in force. */
   .category {
     font-size: 12px;
-    color: var(--accent-text);
+    font-weight: 500;
+    color: var(--muted);
   }
 
   .card .description {
     margin-top: 4px;
-    font-size: 13px;
+    font-size: 12px;
+    line-height: 1.45;
     color: var(--muted);
   }
 
@@ -547,7 +589,7 @@
     aspect-ratio: 4 / 3;
     max-height: 46dvh;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
     background: #fff;
     overflow: hidden;
   }
@@ -557,7 +599,7 @@
     overscroll-behavior: contain;
   }
 
-  .picture {
+  .gallery .picture {
     display: block;
     width: 100%;
     height: 100%;
@@ -610,13 +652,22 @@
 
   .about h4 {
     font-size: 18px;
+    font-weight: 600;
     line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .gallery .about h5 {
     margin-top: 10px;
     font-size: 13px;
     font-weight: 600;
+    color: var(--fg-strong);
+  }
+
+  .about .board {
+    font-size: 13px;
+    color: var(--muted);
   }
 
   .shows {
@@ -626,10 +677,20 @@
   }
 
   .shows li {
-    padding: 2px 8px;
-    border-radius: var(--r-sm);
-    background: var(--bg);
-    font-size: 13px;
+    padding: 3px 10px;
+    border-radius: var(--r-full);
+    background: var(--track);
+    font-size: 12px;
+  }
+
+  /*
+    The window's own ground, whatever it is, down to the row that stays: the words scroll
+    under that row, and are not to be read through it.
+  */
+  .gallery,
+  .view,
+  .choices {
+    background-color: inherit;
   }
 
   /* In reach however long the words are: the rest scrolls under it. */
@@ -641,7 +702,6 @@
     gap: 8px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
-    background: var(--surface);
   }
 
   .choices p {
@@ -662,14 +722,16 @@
     font-weight: 600;
   }
 
-  .choices button.first {
-    border-color: transparent;
+  /* The one filled button of the window. */
+  .gallery .choices button.first {
     background: var(--fill);
     color: #fff;
   }
 
-  .choices button[aria-disabled="true"] {
-    opacity: 0.55;
+  /* Cannot be pressed now: a track and the grey at full strength, never a faded ink. */
+  .gallery .choices button[aria-disabled="true"] {
+    background: var(--track);
+    color: var(--muted);
     cursor: default;
   }
 

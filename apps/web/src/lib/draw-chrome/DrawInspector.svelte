@@ -161,6 +161,7 @@
     onRecordVideo,
     download = null,
     library = null,
+    onOpenTemplates,
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
@@ -291,6 +292,8 @@
     download?: DownloadHost | null;
     /** The board tab's Library section; `null` where the host keeps none. */
     library?: LibraryHost | null;
+    /** Opens the templates' window, for the Library's row of them; unset, it has none. */
+    onOpenTemplates?: (() => void) | undefined;
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
@@ -651,7 +654,11 @@
           collapsed={collapsed.includes("library")}
           onToggle={onToggleSection}
         >
-          <PanelLibrary {library} visible={!collapsed.includes("library")} />
+          <PanelLibrary
+            {library}
+            visible={!collapsed.includes("library")}
+            onTemplates={onOpenTemplates}
+          />
         </PanelSection>
       {/if}
       {#if chat}

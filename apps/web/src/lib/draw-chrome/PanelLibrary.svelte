@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { getBoardHost } from "../board/host.ts";
   import type { LibraryHost } from "../library/boardLibrary.ts";
   import { LIBRARY_WORDS } from "../library/words.ts";
+  import { lookFirstAt } from "../templates/first.ts";
+  import { TEMPLATES } from "../templates/index.ts";
 
   /**
    * The board tab's Library section: a tile for each thing kept in this browser, the newest
@@ -10,17 +13,32 @@
    *
    * A tile is a button, so that the keyboard has it: the oracle's cannot be reached by one
    * (`LibraryUnit.tsx@1118751f`). `docs/reference/library.md`.
+   *
+   * Under her own, the boards that come with the app, each a button that opens the templates'
+   * window on it. They are not items: nothing of them is kept, counted or listed with hers.
    */
   let {
     library,
     visible,
+    onTemplates,
   }: {
     library: LibraryHost;
     /** Whether the section is unfolded: a folded one is mounted, and reads nothing. */
     visible: boolean;
+    /** Opens the templates' window. Unset, the templates are not shown here. */
+    onTemplates?: (() => void) | undefined;
   } = $props();
 
   const words = LIBRARY_WORDS;
+  /** Where the templates' pictures are; a page with none of them has no row of them here. */
+  const pictures = getBoardHost().templatePicturesHref;
+  /**
+   * Her own have been read, or could not be. Until then the templates have their room and no
+   * button: "Go to Library" gives the keys to the first button the section has, and looks
+   * again each frame until there is one (`panelPlaces.ts` › `placeControl`). That is to be her
+   * first tile, which comes with the read.
+   */
+  const read = $derived(library.state.status !== "loading");
   const items = $derived(library.state.items);
   const chosen = $derived(library.state.chosen);
 
@@ -46,6 +64,12 @@
       destroy: () => URL.revokeObjectURL(url),
     };
   }
+
+  /** The window, on `id` or on its cards: the one way a template goes anywhere from here. */
+  function openTemplates(id?: string): void {
+    if (id !== undefined) lookFirstAt(id);
+    onTemplates?.();
+  }
 </script>
 
 {#if library.state.status === "failed"}
@@ -53,7 +77,7 @@
   <button type="button" class="retry" onclick={library.onRetry}>{words.retry}</button>
 {:else}
   {#if library.state.status === "ready" && items.length === 0 && !library.canAdd}
-    <p class="hint"><strong>{words.empty}</strong><br />{words.emptyHint}</p>
+    <p class="hint">{words.empty} {words.emptyHint}</p>
   {/if}
   <ul class="tiles" aria-label={words.title} aria-busy={library.state.status === "loading"}>
     {#if library.canAdd}
@@ -128,26 +152,78 @@
     <p class="unseen" role="status">{words.reading}</p>
   {/if}
 {/if}
+<!--
+  After her own, in the page as on the screen: the first button of the section is her first
+  tile (`read`, above). A group and not a list: the list is hers.
+-->
+{#if onTemplates && pictures}
+  <div class="shipped">
+    <p class="sub">
+      <span id="library-templates">{words.templates}</span>
+      {#if read}
+        <button
+          type="button"
+          class="all"
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => openTemplates()}
+        >
+          {words.allTemplates(TEMPLATES.length)}
+          <span aria-hidden="true">›</span>
+        </button>
+      {/if}
+    </p>
+    <div class="row" role="group" aria-labelledby="library-templates">
+      {#each read ? TEMPLATES : [] as template (template.id)}
+        <button
+          type="button"
+          class="template"
+          title={template.description}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => openTemplates(template.id)}
+        >
+          <!--
+            Its room from the start: the panel does not move when the picture comes. Lazy: a
+            picture is asked for when it comes on screen, so none is while the section is
+            folded or under the fold of the panel, nor those further along the row.
+          -->
+          <span class="paper">
+            <img
+              src={`${pictures}/${template.id}.webp`}
+              alt=""
+              width="104"
+              height="70"
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+            />
+          </span>
+          <span class="name">{template.name}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}
 
 <style>
+  /* What is said of an empty library, or of one that could not be read: one quiet line. */
   .hint {
     margin: 0 0 8px;
-    font-size: 11px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--muted);
+    text-wrap: pretty;
   }
 
-  .hint strong {
-    color: var(--fg-strong);
-  }
-
+  /* A quiet button: a sunk track, no outline. */
   .retry {
     width: 100%;
     height: 28px;
     padding: 0;
     border-radius: var(--r-sm);
-    color: var(--fg-strong);
+    background: var(--track);
+    color: var(--ink);
     font-size: 12px;
+    font-weight: 500;
   }
 
   .retry:hover {
@@ -270,7 +346,8 @@
     z-index: 1;
     margin: 0 -14px;
     padding: 8px 14px 14px;
-    background: var(--surface);
+    /* The panel's own ground: a sheet, which nothing is read through. */
+    background: var(--chrome);
   }
 
   /* And the tile the keys go to stops above it. */
@@ -286,13 +363,15 @@
     min-height: 28px;
     padding: 0 10px;
     border-radius: var(--r-sm);
-    color: var(--fg-strong);
+    background: var(--track);
+    color: var(--ink);
     font-size: 12px;
+    font-weight: 500;
   }
 
+  /* The one that empties the library is the quietest thing here: words, and no ground. */
   .foot button.quiet {
     padding: 0 4px;
-    border-color: transparent;
     background: transparent;
     color: var(--muted);
   }
@@ -302,8 +381,15 @@
     color: var(--fg-strong);
   }
 
-  :global(.draw-chrome:is(.phone, .tablet)) .foot button {
+  :global(.draw-chrome:is(.phone, .tablet)) :is(.foot button, .retry) {
     min-height: 44px;
+  }
+
+  @media (any-pointer: coarse) {
+    .foot button,
+    .retry {
+      min-height: 44px;
+    }
   }
 
   .tile:not(.waiting):hover {
@@ -312,24 +398,31 @@
 
   .tile:focus-visible,
   .foot button:focus-visible,
-  .retry:focus-visible {
+  .retry:focus-visible,
+  .template:focus-visible,
+  .all:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 
-  .tile.add,
+  /* Not a picture: a sunk track, as the panel's other empty places are. */
   .tile.waiting,
   .tile.unreadable {
-    background: var(--bg);
-    color: var(--fg-strong);
+    border-color: transparent;
+    background: var(--track);
+    color: var(--ink);
   }
 
   .tile.add {
-    border-style: dashed;
+    border: 1px dashed var(--muted);
+    background: transparent;
+    color: var(--muted);
   }
 
   .tile.add:hover {
-    background: var(--bg-hover);
+    border-color: var(--accent);
+    background: var(--track);
+    color: var(--fg-strong);
   }
 
   .tile.unreadable span {
@@ -363,5 +456,136 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* ---- the templates, under her own ---- */
+
+  .shipped {
+    margin-top: 12px;
+  }
+
+  /* Under a finger its heading is a button's height, which is room enough above it. */
+  :global(.draw-chrome:is(.phone, .tablet)) .shipped {
+    margin-top: 4px;
+  }
+
+  .sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 24px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .all {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 24px;
+    padding: 0 4px;
+    margin-right: -4px;
+    border-radius: var(--r-sm);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-text);
+    white-space: nowrap;
+  }
+
+  .all:hover {
+    background: var(--track);
+  }
+
+  /*
+    One row, which goes sideways: fourteen pictures in a column would stand between her own
+    and the chat. Out to the panel's edges, as the foot is, so that the one cut by the edge
+    says there are more. The room round the buttons is their rings'.
+  */
+  .row {
+    display: flex;
+    gap: 8px;
+    margin: 0 -14px;
+    padding: 4px 14px 8px;
+    /* Always, and not when there is more than fits: a bar that comes late moves the panel. */
+    overflow-x: scroll;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 14px;
+    scrollbar-width: thin;
+  }
+
+  /* The height of a button, before there is one: what is under the row stays where it is. */
+  .row::before {
+    content: "";
+    flex: none;
+    height: 102px;
+    margin-right: -8px;
+  }
+
+  .template {
+    display: grid;
+    flex: none;
+    gap: 4px;
+    align-content: start;
+    /* Two and a part in a desktop's panel, one and most of a second in a phone's. */
+    width: 104px;
+    padding: 0;
+    border-radius: var(--r-sm);
+    text-align: left;
+    scroll-snap-align: start;
+  }
+
+  /* White in both themes, as a tile is: a template is drawn on light paper. */
+  .paper {
+    display: block;
+    width: 104px;
+    height: 70px;
+    padding: 3px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: #fff;
+  }
+
+  .template:hover .paper {
+    border-color: var(--accent);
+  }
+
+  /* Two lines at most, and the room of two for all: the row is one height from the start. */
+  .name {
+    display: -webkit-box;
+    height: 28px;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  /* A finger's size, and the heading's row as tall before the button is there. */
+  :global(.draw-chrome:is(.phone, .tablet)) :is(.sub, .all) {
+    min-height: 40px;
+  }
+
+  :global(.draw-chrome:is(.phone, .tablet)) .all {
+    min-width: 44px;
+  }
+
+  @media (any-pointer: coarse) {
+    .sub,
+    .all {
+      min-height: 40px;
+    }
+
+    .all {
+      min-width: 44px;
+    }
   }
 </style>

@@ -6792,6 +6792,7 @@
         onRecordingRemove={(id) => void recordingSession?.remove(id)}
         onRecordingSeen={() => recordingSession?.seen()}
         library={libraryHost}
+        onOpenTemplates={() => (showTemplates = true)}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
         onSay={(text, talk) => chatSession?.say(text, talk) ?? false}

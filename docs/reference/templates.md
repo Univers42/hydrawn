@@ -1,7 +1,8 @@
 # Templates
 
 Boards worth opening, looked through in a gallery: **Templates…** in the main menu, Find a
-command, or **Start from a template** on an empty board. This page says how one is made, what is guaranteed about it, how to add one, and
+command, **Start from a template** on an empty board, or the row of them in the Board panel's
+**Library**. This page says how one is made, what is guaranteed about it, how to add one, and
 what the window does.
 
 ## Where things are
@@ -20,6 +21,8 @@ what the window does.
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                              |
 | `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                      |
 | `draw-chrome/WelcomeTemplates.svelte`                    | the button on an empty board, shown by the hints' rule (`welcomeHints.ts`) |
+| `draw-chrome/PanelLibrary.svelte`                        | the row of them in the Library, each a door to the window on that one      |
+| `apps/web/src/lib/templates/first.ts`                    | which one the window opens on, when it was pressed there                   |
 | `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                          |
 | `e2e/stories/boards/kit.ts`                              | what a script draws with                                                   |
 | `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                     |
@@ -125,6 +128,13 @@ where a drawing is begun, and only it takes the pointer. On a board lower than 5
 (630 on one narrower than 360) it is not there. That is the board's own box and not the window:
 somebody else's page may give it a low one.
 
+**The row in the Library** (`library.md` › "The templates in it") is a fourth door, and the
+only one that opens the window on a template: the one pressed is large at once, with the keys on
+it, and Escape goes to the cards before it shuts the window. "See all 14" beside it opens on
+the cards. A press there adds nothing and fetches no scene, and a template never becomes an
+item of the library. Opened any other way the window is on its cards, whatever was pressed
+there before (`templates/first.ts`).
+
 **Looking makes nothing.** No drawing is created and no scene is fetched until one of the two
 buttons is pressed, and a large picture is asked for when its card is opened.
 
@@ -191,8 +201,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 
 ## Tests
 
-- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`:
-  the set, the search, the two choices, the first look at a new drawing, when black ink is said.
+- `templates/index.test.ts`, `find.test.ts`, `open.test.ts`, `whole.test.ts`, `darkSheet.test.ts`,
+  `first.test.ts`: the set, the search, the two choices, the first look at a new drawing, when
+  black ink is said, which one the window opens on.
 - `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the
@@ -200,6 +211,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - `e2e/templatesChat.spec.ts`: the window and the room's chat together: whose `Alt+C` is, a message
   that arrives while she looks, the notice beside the chat, a new drawing that leaves the room
   behind, a template added in front of somebody else.
+- `e2e/libraryTemplates.spec.ts`: the row in the Library: fourteen by their names beside a list
+  that is hers alone, a press that opens the window on that one and makes, keeps and fetches
+  nothing, pictures asked for when they come on screen, a finger's size on a phone.
 - `e2e/boardSwitch.spec.ts`: a drawing left for a template's is still saved into itself.
 - `e2e/public/templates.spec.ts` and `packages/board/e2e/templates.spec.ts`: the public build,
   and somebody else's page.
