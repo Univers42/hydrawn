@@ -223,6 +223,66 @@ test("in the least box a doubt about a key is in sight, and the last message wit
   expect(await cut(page)).toEqual([]);
 });
 
+test("made smaller, the box still shows the last message", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openBoard(page, "e2e", { live: relay().join });
+  await openChat(page);
+  for (let at = 1; at <= 12; at += 1) await say(page, `Number ${at}`);
+  await pinChat(page);
+  const last = pinnedChat(page).getByRole("listitem").last().locator(".text");
+  for (const size of [
+    { width: 900, height: 640 },
+    { width: 320, height: 380 },
+    { width: 180, height: 200 },
+  ]) {
+    await sizePinned(page, size);
+    await expect(last).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("folded, the menu is beside the count of what is unread elsewhere", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(page);
+  await chatSection(page).getByRole("button", { name: "Message Bea privately" }).click();
+  await pinChat(page);
+  await sizePinned(page, { width: 180, height: 200 });
+  const count = pinnedChat(page).getByRole("img", { name: "1 unread in the other conversations" });
+  await expect(count).toHaveCount(0);
+
+  await openChat(bea.page);
+  await say(bea.page, "To everyone");
+  await expect(count).toBeInViewport({ ratio: 1 });
+  expect(await cut(page)).toEqual([]);
+  await enter(page);
+  expect(await choose(page, "Everyone")).toBe("menu");
+  await expect(pinnedChat(page).getByRole("log")).toContainText("To everyone");
+  await expect(count).toHaveCount(0);
+  await bea.close();
+});
+
+test("folded, the menu says which of two with one name has left", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const live = relay();
+  await openBoard(page, "e2e", { live: live.join });
+  const bea = await colleagueOf(page, browser, live, { name: "Bea" });
+  await openChat(page);
+  await chatSection(page).getByRole("button", { name: "Message Bea privately" }).click();
+  await pinChat(page);
+  await sizePinned(page, { width: 180, height: 200 });
+  await bea.close();
+  const again = await colleagueOf(page, browser, live, { name: "Bea" });
+  const menu = pinnedChat(page).getByRole("combobox", { name: "Conversations" });
+  await expect(menu).toBeVisible();
+  await expect(menu.locator("option")).toHaveText(["Everyone", "Bea, has left", "Bea"]);
+  await again.close();
+});
+
 /** Everything the canvas is in that has been rolled. */
 const rolled = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
