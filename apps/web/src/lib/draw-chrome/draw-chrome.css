@@ -190,6 +190,11 @@
   max-width: 26vw;
 }
 
+/* A name being typed takes what the row has left beside its buttons. */
+.draw-chrome.phone .draw-header .title-input {
+  max-width: clamp(26vw, calc(100vw - 250px), 180px);
+}
+
 .draw-chrome.phone .draw-header .save-status {
   position: absolute;
   width: 1px;

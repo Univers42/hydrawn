@@ -77,8 +77,8 @@ export function mintSlug(): string {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
- * There is no rename, so a drawing saved before anyone named it is titled by its day. Also
- * the title a board page shows for a drawing not saved yet (`boards/openBoard.ts`).
+ * A drawing saved before anyone named it is titled by its day. Also the title a board page
+ * shows for a drawing not saved yet (`boards/openBoard.ts`).
  */
 export const untitled = (at: Date): string => `Drawing — ${at.getDate()} ${MONTHS[at.getMonth()]}`;
 
@@ -338,6 +338,18 @@ export function browserStore({
           tx.objectStore(BOARDS).delete(slug);
           // The picture is on the row, and goes with it.
           tx.objectStore(DRAWINGS).delete(slug);
+        });
+        return () => undefined;
+      }),
+
+    rename: (slug, title) =>
+      run("readwrite", (tx, step) => {
+        const stored = tx.objectStore(DRAWINGS).get(slug) as IDBRequest<DrawingRow | undefined>;
+        stored.onsuccess = step(() => {
+          // Neither `rev` nor `updatedAt`, as on the API. One named before anything was drawn
+          // on it gets its row here, as in `keepSecret`: a name is someone's wish to find it.
+          const row = stored.result ?? newRow(slug, title, now());
+          tx.objectStore(DRAWINGS).put({ ...row, title } satisfies DrawingRow);
         });
         return () => undefined;
       }),

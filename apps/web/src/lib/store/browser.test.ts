@@ -416,4 +416,57 @@ describe("browserStore", () => {
       expect(await store.secret("shared1")).toBeNull();
     });
   });
+
+  describe("renaming", () => {
+    it("changes the title, and neither the rev nor the date nor its place in the list", async () => {
+      const { store, tick } = fresh();
+      await store.patchElements("first1", { elements: [shape("a")] });
+      tick();
+      await store.patchElements("second1", { elements: [shape("b")] });
+      tick();
+      const before = await store.get("first1");
+
+      await store.rename!("first1", "Blue boats");
+
+      const after = await store.get("first1");
+      expect(after).toEqual({ ...before, title: "Blue boats" });
+      expect((await store.list()).boards.map(({ title }) => title)).toEqual([
+        "Drawing — 20 Oct",
+        "Blue boats",
+      ]);
+    });
+
+    it("leaves the next save accepted and the name kept by it, by a replace and by a picture", async () => {
+      const { store } = fresh();
+      await store.patchElements("named1", { elements: [shape("a")] });
+      const { rev } = await store.get("named1");
+      await store.rename!("named1", "Blue boats");
+
+      const saved = await store.patchElements("named1", { elements: [shape("b")] });
+      expect(saved).toMatchObject({ title: "Blue boats", applied: 1, rejected: 0, rev: rev + 1 });
+      await store.replace("named1", file([shape("c")]), rev + 1);
+      await store.putThumbnail("named1", new Blob(["png"]));
+      expect((await store.get("named1")).title).toBe("Blue boats");
+    });
+
+    it("gives a drawing never saved its row, and its first save keeps the name", async () => {
+      const { store } = fresh();
+
+      await store.rename!("unsaved1", "Blue boats");
+
+      expect((await store.list()).boards).toEqual([
+        expect.objectContaining({ slug: "unsaved1", title: "Blue boats", elementCount: 0 }),
+      ]);
+      await store.patchElements("unsaved1", { elements: [shape("a")] });
+      expect(await store.get("unsaved1")).toMatchObject({ title: "Blue boats", elementCount: 1 });
+    });
+
+    it("keeps the secret it was shared with", async () => {
+      const { store } = fresh();
+      const raw = crypto.getRandomValues(new Uint8Array(16));
+      await store.keepSecret("shared2", raw);
+      await store.rename!("shared2", "Blue boats");
+      expect(await store.secret("shared2")).toEqual(raw);
+    });
+  });
 });

@@ -101,6 +101,7 @@
   } from "./presentRun.ts";
   import { remoteOffered, remoteShow } from "../remote/remoteRules.ts";
   import { REMOTE_WORDS } from "../remote/remoteSays.ts";
+  import { RENAME_WORDS } from "./renameTitle.ts";
   import type { DeskState, RemoteDesk } from "../remote/remoteDesk.ts";
   import type { ShowView } from "../remote/remoteHost.ts";
   import DrawRemoteCard from "./DrawRemoteCard.svelte";
@@ -415,6 +416,7 @@
   let {
     scene,
     title = "Untitled",
+    onRename,
     slug = "",
     status = "idle",
     ariaLabel = "Drawing canvas",
@@ -442,6 +444,8 @@
   }: {
     scene: Scene;
     title?: string;
+    /** Gives the drawing another name, and says whether it was kept. Unset, it has the one. */
+    onRename?: ((title: string) => Promise<boolean>) | undefined;
     slug?: string;
     status?: SaveLine;
     ariaLabel?: string;
@@ -2082,6 +2086,10 @@
     /** Said beside the open panel and not over it: it is no answer to what was done there, and
      *  its button would take the presses meant for the chat's box. */
     besidePanel?: boolean;
+  }
+
+  async function rename(next: string): Promise<void> {
+    if (!(await onRename?.(next))) notify(RENAME_WORDS.refused);
   }
 
   function notify(text: string, offer?: NoticeOffer, forMs = offer ? 12_000 : 5_000): void {
@@ -5858,6 +5866,7 @@
       {toolbarWidth}
       phone={formFactor === "phone"}
       onPlan={(plan) => (topBarPlan = plan)}
+      onRename={onRename && rename}
     >
       {#snippet menu()}
         {#if showMainMenu}

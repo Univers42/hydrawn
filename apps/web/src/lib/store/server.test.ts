@@ -21,3 +21,37 @@ describe("the Docker build's saves", () => {
     ]);
   });
 });
+
+/** A rename sends the title, and a save after it says nothing of the name or of a rev. */
+describe("the Docker build's rename", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is the title alone, and the save after it is the same save as ever", async () => {
+    const sent: { method: string; url: string; body: unknown; ifMatch: string | null }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      sent.push({
+        method: String(init.method),
+        url,
+        body: JSON.parse(String(init.body)),
+        ifMatch: new Headers(init.headers).get("if-match"),
+      });
+      return new Response("{}", { headers: { "content-type": "application/json" } });
+    });
+    await serverStore.rename!("abcdef", "Blue boats");
+    await serverStore.patchElements("abcdef", { elements: [], order: ["a"] });
+    expect(sent).toEqual([
+      {
+        method: "PATCH",
+        url: "/v1/boards/abcdef",
+        body: { title: "Blue boats" },
+        ifMatch: null,
+      },
+      {
+        method: "PATCH",
+        url: "/v1/boards/abcdef/elements",
+        body: { elements: [], order: ["a"], format: FORMAT },
+        ifMatch: null,
+      },
+    ]);
+  });
+});

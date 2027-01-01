@@ -4,6 +4,7 @@ import {
   createBoardSchema,
   listQuerySchema,
   patchElementsSchema,
+  renameBoardSchema,
   replaceBoardSchema,
   slugSchema,
 } from "@drawnosaurus/contract";
@@ -86,6 +87,17 @@ export function registerBoardRoutes(app: FastifyInstance, { repo, config }: Boar
     return await reply
       .header("ETag", etagFor(board.rev))
       .send({ ...toSummary(board), applied, rejected });
+  });
+
+  /** The title alone. Outside the `rev`: a save under way is not made a conflict by it. */
+  app.patch("/v1/boards/:slug", async (request, reply) => {
+    const owner = resolveOwner(request, config);
+    const slug = slugSchema.parse((request.params as { slug: string }).slug);
+    const { title } = renameBoardSchema.parse(request.body);
+
+    const doc = await repo.rename(owner, slug, title);
+
+    return await reply.header("ETag", etagFor(doc.rev)).send(toSummary(doc));
   });
 
   app.delete("/v1/boards/:slug", async (request, reply) => {

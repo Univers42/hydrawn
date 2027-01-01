@@ -31,6 +31,9 @@ export const createBoardSchema = z.object({
   title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
 });
 
+/** The title alone. What it must not touch: `docs/reference/architecture.md`. */
+export const renameBoardSchema = createBoardSchema;
+
 /** The build a save comes from (`FORMAT`, `limits.ts`); absent, one from before the number. */
 const formatSchema = z.number().int().min(FORMAT_BEFORE_THE_GATE).max(MAX_FORMAT).optional();
 

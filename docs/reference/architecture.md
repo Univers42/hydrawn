@@ -263,6 +263,26 @@ is refused, and the commit stamps above it.
 | `PUT /v1/boards/:slug`            | **requires `If-Match`** — 428 without it, 409 if stale, because a full replace from a stale tab destroys newer work |
 | `PATCH /v1/boards/:slug/elements` | none, by design: the autosave path merges per element so two writers converge                                       |
 | `PUT /v1/boards/:slug/thumbnail`  | none: a picture of the board is not an edit, so it never bumps `rev` or `updatedAt`                                 |
+| `PATCH /v1/boards/:slug`          | none: `{ title }` and nothing else of it. The last name wins, and it never bumps `rev` or `updatedAt`               |
+
+**A rename is not an edit of the drawing.** It writes the title alone, and the autosave never
+writes it: a save sends elements and their order, and its `$set` has no title in it. So neither
+can undo the other, in whichever order they land, and a rename never makes the next save, or a
+replace whose `If-Match` is the `rev` from before it, a conflict (`apps/api/tests/integration/boards.test.ts`
+› "renaming"). Not moving `updatedAt` keeps the drawing where it is in the gallery. In the
+public build the same rule is `rename` in `apps/web/src/lib/store/browser.ts`, where a drawing
+not saved yet gets its row with the name, as it does with a secret.
+
+What a name may be is the contract's, the same as for a new board: trimmed, not empty, at most
+`MAX_TITLE_LENGTH` (200). What the header does about each is `draw-chrome/renameTitle.ts`:
+spaces alone change nothing, and the field takes no more than 200 characters, so what is cut is
+cut where it is typed and seen. The name shows at once; a store that refuses it gets the old
+one put back, and she is told.
+
+`rename` is optional on `BoardStore`: a host that has none gets a title that is plain text, with
+no field (the osionos bridge has no such route). A guest at the gateway may rename a board they
+were given the link to, as they may draw on it. Nobody else in the room is told: nothing of it
+is on the live link, and they read the new name when they next open the board.
 
 `apps/api/src/boards/routes.ts` is HTTP only; merge rules are in the contract, persistence in
 `repository.ts`.

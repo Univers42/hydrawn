@@ -21,6 +21,7 @@ export const serverStore: BoardStore = {
     return api.replaceBoard(slug, numbered, rev);
   },
   remove: api.deleteBoard,
+  rename: api.renameBoard,
   putThumbnail: api.putThumbnail,
   thumbnail: async (slug, version) => api.thumbnailUrl(slug, version),
 };
