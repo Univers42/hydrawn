@@ -82,8 +82,8 @@ pnpm exec playwright test e2e/zoom.spec.ts -g "the point under the cursor stays"
 **Engine (Rust)** tests live in the submodule and use its own toolchain:
 
 ```sh
-cd engine && make test      # cargo test + the host node:test suite, in Docker
-cd engine && make quality   # rustfmt + clippy
+cd engine && make test      # cargo test + the host node:test suite + the painter on a recording canvas, in Docker
+cd engine && make quality   # rustfmt + clippy, then everything make test runs
 make bench                  # criterion, from the repo root
 ```
 

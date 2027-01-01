@@ -156,7 +156,7 @@ describe("a migrated page's live seeding (DrawSurface:~950, +page.svelte:134)", 
     const stalePeer = new LiveSceneBroadcaster();
     stalePeer.reset(legacyGroup());
 
-    const lacking = stalePeer.missing(migratedPage.inventory()).map((element) => element.id);
+    const lacking = stalePeer.missing(migratedPage.inventory()!).map((element) => element.id);
     expect(lacking.sort()).toEqual(["date", "shadow"]);
   });
 
@@ -168,7 +168,7 @@ describe("a migrated page's live seeding (DrawSurface:~950, +page.svelte:134)", 
     const migratedPage = new LiveSceneBroadcaster();
     migratedPage.reset([...migrated.elements, ...migrated.removed]);
 
-    const inventory = migratedPage.inventory();
+    const inventory = migratedPage.inventory()!;
     expect(inventory.shadow).toBeDefined();
     expect(inventory.date).toBeDefined();
 

@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { gunzipSync } from "node:zlib";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { handle } from "@drawnosaurus/store/handlers";
 import { EXPIRY_MS, PART_BYTES } from "@drawnosaurus/store/limits";
 import { memoryStore } from "@drawnosaurus/store/memory";
 import type { StampedElement } from "../autosave/sceneDiff.ts";
 
 const { ApiClientError } = await import("../api/client.ts");
+const { importRoomKey, openBytes } = await import("../realtime/roomCrypto.ts");
 const { classifyShared, StoredCopy } = await import("./storedCopy.ts");
 
 interface Shape extends StampedElement {
@@ -127,6 +129,67 @@ async function failure(promise: Promise<unknown>): Promise<InstanceType<typeof A
     return error as InstanceType<typeof ApiClientError>;
   }
   throw new Error("expected a rejection");
+}
+
+/** The scene as the store holds it, opened with the drawing's secret and still JSON text. */
+async function copyText(net: ReturnType<typeof network>, raw: Uint8Array): Promise<string> {
+  const read = async (path: string) => net.fetch(`/store/v1/drawings/${SLUG}${path}`);
+  const first = await read("");
+  const parts = [Buffer.from(await first.arrayBuffer())];
+  for (let n = 1; n < Number(first.headers.get("x-parts") ?? 1); n++) {
+    parts.push(Buffer.from(await (await read(`/parts/${n}`)).arrayBuffer()));
+  }
+  const opened = await openBytes(await importRoomKey(raw), new Uint8Array(Buffer.concat(parts)));
+  return gunzipSync(opened!).toString();
+}
+
+/**
+ * A page whose clock goes on with the work a save does and with nothing else: a tenth of a
+ * millisecond for each shape written out, and one for every 64 KB encoded and compressed.
+ * `breaths` are what it did between one rest and the next.
+ */
+function slowPage(net: ReturnType<typeof network>, raw: Uint8Array) {
+  let clock = 0;
+  let rested = 0;
+  const breaths: number[] = [];
+  const encode = TextEncoder.prototype.encode;
+  vi.spyOn(TextEncoder.prototype, "encode").mockImplementation(function (this: TextEncoder, text) {
+    const bytes = encode.call(this, text);
+    clock += bytes.byteLength / 65_536;
+    return bytes;
+  });
+  /** Frozen, so a save that writes on a shape it was given throws. */
+  const costly = (element: Shape): Shape =>
+    Object.freeze(
+      Object.defineProperty({ ...element }, "toJSON", {
+        value(this: Shape) {
+          clock += 0.1;
+          return { ...this };
+        },
+      }),
+    );
+  let onRest: (nth: number) => void = () => undefined;
+  const copy = new StoredCopy<Shape>({
+    slug: SLUG,
+    secret: raw,
+    fetch: net.fetch,
+    now: () => clock,
+    breathe: async () => {
+      breaths.push(clock - rested);
+      rested = clock;
+      onRest(breaths.length);
+    },
+  });
+  return {
+    copy,
+    costly,
+    breaths,
+    /** What was done since the last rest, the save being over. */
+    last: () => clock - rested,
+    onRest: (next: typeof onRest) => {
+      onRest = next;
+    },
+  };
 }
 
 describe("StoredCopy", () => {
@@ -369,6 +432,131 @@ describe("StoredCopy", () => {
     expect(read?.rev).toBe(2);
   });
 
+  /** What the store answered each scene read with, and how many bytes of it. */
+  function answers(net: ReturnType<typeof network>) {
+    const reads: { path: string; status: number; bytes: number }[] = [];
+    return {
+      reads,
+      fetch: async (input: string, init: RequestInit = {}): Promise<Response> => {
+        const answer = await net.fetch(input, init);
+        if ((init.method ?? "GET") === "GET") {
+          const { byteLength: bytes } = await answer.clone().arrayBuffer();
+          reads.push({
+            path: new URL(input, "https://x.test").pathname,
+            status: answer.status,
+            bytes,
+          });
+        }
+        return answer;
+      },
+    };
+  }
+
+  const bigText = () => randomBytes(1.5 * PART_BYTES).toString("base64");
+
+  it("reads no body of a copy that has not moved, and still answers all of it", async () => {
+    const net = network();
+    const raw = secret();
+    const big = shape("big", 1, { text: bigText() });
+    await copyOf(net, raw).save({ elements: [big, shape("a")] });
+    const { reads, fetch } = answers(net);
+    const reader = new StoredCopy<Shape>({ slug: SLUG, secret: raw, fetch });
+    const first = await reader.read();
+    reads.length = 0;
+
+    const second = await reader.read();
+
+    expect(second).toEqual(first);
+    expect(reads.reduce((sum, { bytes }) => sum + bytes, 0)).toBe(0);
+    expect(reads.map(({ status }) => status)).toEqual([304]);
+
+    // And the one after somebody else's save is read whole.
+    await copyOf(net, raw).save({ elements: [shape("b")] });
+    expect(ids((await reader.read())!.elements)).toEqual(["a", "b", "big"]);
+  });
+
+  it("takes no body from a store that does not know the question, when its revision is the same", async () => {
+    // A site's functions one deploy behind, or a proxy that drops the header: a 200 with
+    // the revision this page has. Its body is not read, nor its other parts asked for.
+    const net = network();
+    const raw = secret();
+    await copyOf(net, raw).save({ elements: [shape("big", 1, { text: bigText() })] });
+    let cancelled = 0;
+    const reader = new StoredCopy<Shape>({
+      slug: SLUG,
+      secret: raw,
+      fetch: async (input, init = {}) => {
+        const headers = new Headers(init.headers);
+        headers.delete("if-none-match");
+        const answer = await net.fetch(input, { ...init, headers });
+        const cancel = answer.body?.cancel.bind(answer.body);
+        if (answer.body && cancel) {
+          answer.body.cancel = async (why) => {
+            cancelled += 1;
+            await cancel(why);
+          };
+        }
+        return answer;
+      },
+    });
+    const first = await reader.read();
+    net.sent.length = 0;
+
+    expect(await reader.read()).toEqual(first);
+    expect(net.sent.map(({ path }) => path)).toEqual([`/store/v1/drawings/${SLUG}`]);
+    expect(cancelled).toBe(1);
+  });
+
+  it("seals a large copy once when somebody else's save landed first", async () => {
+    const net = network();
+    const raw = secret();
+    const ana = copyOf(net, raw);
+    await ana.save({ elements: [shape("big", 1, { text: bigText() })] });
+    await copyOf(net, raw).save({ elements: [shape("ben")] });
+    net.sent.length = 0;
+
+    await ana.save({ elements: [shape("ana")] });
+
+    const writes = net.sent.filter(({ method }) => method !== "GET");
+    expect(writes.filter(({ method }) => method === "PUT")).toHaveLength(2);
+    const asked = net.sent.findIndex(({ method }) => method === "GET");
+    const staged = net.sent.findIndex(({ method }) => method === "PUT");
+    expect(asked, "it asked before it staged").toBeLessThan(staged);
+    expect(ids((await ana.read())!.elements)).toEqual(["ana", "ben", "big"]);
+    expect(ids((await copyOf(net, raw).read())!.elements)).toEqual(["ana", "ben", "big"]);
+  });
+
+  it("asks nothing before a small copy's save, nor while the page is leaving", async () => {
+    const net = network();
+    const small = copyOf(net, secret());
+    await small.save({ elements: [shape("a")] });
+    net.sent.length = 0;
+    await small.save({ elements: [shape("b")] });
+    expect(net.sent.map(({ method }) => method)).toEqual(["PUT"]);
+
+    const other = network();
+    const big = copyOf(other, secret());
+    await big.save({ elements: [shape("big", 1, { text: bigText() })] });
+    other.sent.length = 0;
+    big.leaving = true;
+    await big.save({ elements: [shape("c")] });
+    expect(other.sent.filter(({ method }) => method === "GET")).toEqual([]);
+  });
+
+  it("writes a large copy back whole when the store let it go a year unwritten", async () => {
+    // The question before the save is answered 404. What this page knows of the copy is
+    // then all there is of it, and a save of the patch alone would be the whole drawing.
+    const net = network();
+    const raw = secret();
+    const copy = copyOf(net, raw);
+    await copy.save({ elements: [shape("big", 1, { text: bigText() })] });
+    net.later(EXPIRY_MS + 1);
+
+    await copy.save({ elements: [shape("new")] });
+
+    expect(ids((await copyOf(net, raw).read())!.elements)).toEqual(["big", "new"]);
+  });
+
   it("reads again on a conflict at most five times, then gives up for a later retry", async () => {
     const net = network();
     const copy = copyOf(net, secret());
@@ -403,6 +591,96 @@ describe("StoredCopy", () => {
     await copy.save({ elements: [shape("new")] });
 
     expect(ids((await copyOf(net, raw).read())!.elements)).toEqual(["new"]);
+  });
+
+  describe("a large board's save", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    /** Some 1 KB each, as the shapes of a real board are: 3 MB, 48 of the 64 KB. */
+    const many = (count = 3_000): Shape[] =>
+      Array.from({ length: count }, (_, i) => shape(`s${i}`, 1, { text: `${i} `.repeat(200) }));
+
+    it("does no more between two rests than the page has to spare in a frame", async () => {
+      const net = network();
+      const raw = secret();
+      const { copy, costly, breaths, last } = slowPage(net, raw);
+
+      await copy.save({ elements: many().map(costly) });
+
+      // Four milliseconds, and the block that was being made when they were over.
+      expect(Math.max(...breaths, last())).toBeLessThan(16);
+      // And not a rest for each block either: 300 ms of shapes alone.
+      expect(breaths.length).toBeLessThanOrEqual(90);
+      expect((await copyOf(net, raw).read())?.elements).toEqual(many());
+    });
+
+    it("rests by the time that went by, whatever a shape takes: a small board never", async () => {
+      const { copy, costly, breaths } = slowPage(network(), secret());
+      await copy.save({ elements: many(10).map(costly) });
+      expect(breaths).toEqual([]);
+    });
+
+    it.each(["the page is leaving", "the tab is hidden"])(
+      "rests no more once %s, and is written whole",
+      async (why) => {
+        const net = network();
+        const raw = secret();
+        const { copy, costly, breaths, onRest } = slowPage(net, raw);
+        onRest((nth) => {
+          if (nth !== 3) return;
+          if (why === "the page is leaving") copy.leaving = true;
+          else vi.stubGlobal("document", { hidden: true });
+        });
+
+        await copy.save({ elements: many().map(costly) });
+
+        expect(breaths).toHaveLength(3);
+        expect((await copyOf(net, raw).read())?.elements).toEqual(many());
+      },
+    );
+
+    it("never rests in a tab that was hidden before it began", async () => {
+      vi.stubGlobal("document", { hidden: true });
+      const { copy, costly, breaths } = slowPage(network(), secret());
+      await copy.save({ elements: many().map(costly) });
+      expect(breaths).toEqual([]);
+    });
+  });
+
+  it.each<[string, Shape[]]>([
+    ["no shape at all", []],
+    ["one shape", [shape("a")]],
+    ["a shape larger than a block", [shape("a"), shape("b", 1, { text: "b".repeat(300_000) })]],
+    ["tombstones", [shape("a", 2, { isDeleted: true }), shape("b"), shape("c", 1)]],
+    [
+      "what JSON escapes, and characters of four bytes, across blocks",
+      Array.from({ length: 400 }, (_, i) =>
+        shape(`s${i}`, 1, { text: `"],"pictures":{}}\n\u2028\ud800 ${"\u{1f58d}é[".repeat(i)}` }),
+      ),
+    ],
+    ["pictures and sounds", [image("i", picture(50)), shape("a"), scene("f", "take1", voice(50))]],
+  ])("writes %s as the JSON of the whole, byte for byte", async (_, elements) => {
+    const net = network();
+    const raw = secret();
+    await copyOf(net, raw).save({ elements });
+
+    const text = await copyText(net, raw);
+    const { pictures, sounds } = JSON.parse(text) as { pictures: object; sounds?: object };
+    const bare = elements.map(({ dataUrl: _picture, sound: _sound, ...rest }) => rest);
+    expect(text).toBe(
+      JSON.stringify({
+        type: "hydrawn-copy",
+        version: 1,
+        elements: bare,
+        pictures,
+        ...(sounds ? { sounds } : {}),
+      }),
+    );
+    expect(Object.keys(pictures)).toEqual(elements.some(({ dataUrl }) => dataUrl) ? ["i"] : []);
+    expect(Object.keys(sounds ?? {})).toEqual(elements.some(({ sound }) => sound) ? ["f"] : []);
   });
 
   it("says a drawing too large for its online copy is too large, as the Docker build does", async () => {
