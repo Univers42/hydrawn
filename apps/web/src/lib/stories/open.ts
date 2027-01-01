@@ -11,7 +11,7 @@ import type { Story } from "./index.ts";
  */
 export async function openStory(
   store: Pick<BoardStore, "create" | "replace">,
-  story: Story,
+  story: Pick<Story, "name" | "load">,
 ): Promise<BoardSummary> {
   const file = await story.load();
   const summary = await store.create(story.name);

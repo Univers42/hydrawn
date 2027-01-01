@@ -3,7 +3,7 @@
   import { cleanName, type ChosenProfile, type CursorShape } from "../realtime/collabProfile.ts";
   import CursorBadge from "./CursorBadge.svelte";
   import ProfileFields from "./ProfileFields.svelte";
-  import { takeFocus } from "./focusHandback.ts";
+  import { tabStaysIn, takeFocus } from "./focusHandback.ts";
 
   /**
    * The greeting someone gets when they open a shared link: that they were invited, to
@@ -67,22 +67,8 @@
       join();
       return;
     }
-    if (event.key !== "Tab" || !card) return;
     // The focus stays in the dialog: behind it is a board they have not joined.
-    const stops = Array.from(
-      card.querySelectorAll<HTMLElement>('input, button:not([disabled]):not([tabindex="-1"])'),
-    );
-    const first = stops[0];
-    const last = stops[stops.length - 1];
-    if (!first || !last) return;
-    const at = card.getRootNode() as Document | ShadowRoot;
-    if (event.shiftKey && at.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && at.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    if (card) tabStaysIn(card, event);
   }
 </script>
 

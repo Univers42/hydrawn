@@ -1,54 +1,195 @@
 import type { OsidrawFile } from "@drawnosaurus/contract";
-import checkout from "./checkout.osidraw.json";
-import architecture from "./architecture.osidraw.json";
-import retro from "./retro.osidraw.json";
-import pitch from "./pitch.osidraw.json";
-import mindmap from "./mindmap.osidraw.json";
-
-export interface Template {
-  id: string;
-  name: string;
-  description: string;
-  file: OsidrawFile;
-}
+import { feature } from "../host/feature.ts";
 
 /**
- * The five starter boards, one per `e2e/stories/*.spec.ts` story.
+ * The templates: boards worth opening, looked at in `TemplateGallery.svelte`
+ * (`docs/reference/templates.md`).
  *
- * Each `.osidraw.json` beside this file is that story's own final scene, captured by
- * `maybeWriteTemplate` (`e2e/stories/helpers.ts`) rather than hand-written — a template
- * is never anything but "what a story already builds and asserts through the real UI".
- * To regenerate them after a story changes, see that function's own doc comment.
+ * What is here is what the gallery shows before anything is fetched. A template's scene is
+ * asked for when it is chosen (`load`), and its pictures when they come into view, so a
+ * hundred of them weigh nothing on somebody who draws a rectangle.
  */
-export const TEMPLATES: readonly Template[] = [
+
+/** The categories, in the order the gallery shows them. One with nothing in it is not shown. */
+export const GROUPS = [
+  "Software",
+  "Flowcharts and maps",
+  "Wireframes",
+  "Slides and film",
+  "Planning and meetings",
+  "Ideas and strategy",
+  "Teaching and study",
+  "Games",
+] as const;
+
+export type Group = (typeof GROUPS)[number];
+
+export interface Template {
+  /** Also the name of its scene here and of its pictures under `static/templates/`. */
+  id: string;
+  name: string;
+  /** One line, on the card. */
+  description: string;
+  group: Group;
+  useCase: string;
+  /** What is on it, for somebody looking at the large picture. */
+  board: string;
+  /** What of the app it shows. */
+  shows: readonly string[];
+  /** What else a person may type to find it, in English and in French. */
+  words: readonly string[];
+  /** It is looked through one frame at a time, and has this many, a picture each. */
+  steps?: number;
+  /**
+   * Every word and line of it stands on a shape with a light fill, so it is read under the dark
+   * theme too. Unset, some are black on the bare sheet, and she is told (`darkSheet.ts`).
+   */
+  ownGround?: true;
+  load: () => Promise<OsidrawFile>;
+}
+
+/** A scene, kept once it has come and asked for again when it did not. */
+function scene(load: () => Promise<{ default: unknown }>): Template["load"] {
+  const file = feature(load, "default");
+  return async () => (await file()).default as OsidrawFile;
+}
+
+const ALL: readonly Template[] = [
   {
-    id: "checkout",
-    name: "Checkout flow",
-    description: "A flowchart from cart to payment, with a branching decision.",
-    file: checkout as OsidrawFile,
+    id: "flow-found",
+    name: "Flowchart: something is found",
+    description: 'From "found on the bus" to back with its owner, or given away after a month.',
+    group: "Flowcharts and maps",
+    useCase: "flowchart",
+    board:
+      "Six things to do, three questions and three endings, read along a winding path, with the book it is all written in and a key of the colours.",
+    shows: [
+      "diamonds and boxes",
+      "elbow arrows with Yes and No",
+      "document shape",
+      "freehand drawings",
+    ],
+    words: ["flowchart", "process", "decision", "organigramme", "logigramme"],
+    load: scene(() => import("./flow-found.osidraw.json")),
   },
   {
-    id: "architecture",
-    name: "System architecture",
-    description: "Clients, services and data, each in its own frame, connected and labelled.",
-    file: architecture as OsidrawFile,
+    id: "arch-services",
+    name: "Software architecture",
+    description:
+      "A weather app for sailors: where the numbers come from, what works them out, and who is told.",
+    group: "Software",
+    useCase: "software-architecture-diagram",
+    board:
+      "Three sources on the left, a box that collects, a pipe that keeps everything in order, and what reads from it. On the right a bell, a phone and a harbour's screen. The red path is the alarm, and a dashed line goes round what is ours.",
+    shows: [
+      "elbow arrows",
+      "cylinder and other shapes",
+      "labels on arrows",
+      "freehand icons",
+      "dashed boundary",
+    ],
+    words: ["architecture", "system", "services", "events", "backend"],
+    load: scene(() => import("./arch-services.osidraw.json")),
   },
   {
     id: "retro",
     name: "Sprint retro",
     description: "Three columns of sticky notes: went well, to improve, and actions.",
-    file: retro as OsidrawFile,
+    group: "Planning and meetings",
+    useCase: "visual-brainstorming",
+    board: "Three frames of sticky notes, a colour each.",
+    shows: ["sticky notes", "frames"],
+    words: ["retro", "retrospective", "notes", "team", "rétrospective"],
+    load: scene(() => import("./retro.osidraw.json")),
   },
   {
     id: "pitch",
     name: "Pitch deck",
     description: "Four slides as frames, ready to step through in Present mode.",
-    file: pitch as OsidrawFile,
+    group: "Slides and film",
+    useCase: "presentations",
+    board: "Four slides: the problem, the solution, the market and what is asked.",
+    shows: ["frames as slides", "Present"],
+    words: ["slides", "presentation", "deck", "pitch", "diapositives", "exposé"],
+    load: scene(() => import("./pitch.osidraw.json")),
   },
   {
     id: "mindmap",
     name: "Mind map",
     description: "A central idea with branches radiating out to it.",
-    file: mindmap as OsidrawFile,
+    group: "Flowcharts and maps",
+    useCase: "mind-map",
+    board: "One idea in the middle and what comes out of it.",
+    shows: ["arrows that stay attached", "colour by branch"],
+    words: ["mind map", "ideas", "branches", "carte mentale"],
+    load: scene(() => import("./mindmap.osidraw.json")),
   },
-] as const;
+  {
+    id: "uml-class",
+    name: "Class diagram",
+    description:
+      "A theatre's seats and shows, with two kinds of seat, what belongs to what, and how many of each.",
+    group: "Software",
+    useCase: "uml-diagram",
+    board:
+      "Six classes, each a title and two lists: a theatre, its rooms, their seats, two kinds of seat, and the performances a room hosts. How many of each stands at the ends of the lines, and a key names the lines and the colours.",
+    shows: [
+      "arrow ends (triangle, diamond)",
+      "elbow arrows",
+      "dashed lines",
+      "grouped boxes",
+      "code font",
+    ],
+    words: ["uml", "class", "object", "classe"],
+    load: scene(() => import("./uml-class.osidraw.json")),
+  },
+  {
+    id: "wireframe-tablet",
+    name: "Screen for a tablet",
+    description: "A bus stop's screen: when the next buses come, and where they are on the way.",
+    group: "Wireframes",
+    useCase: "wireframe",
+    board:
+      "One screen: the minutes to the next bus, very large, the line with its seven stops and the bus on it, and four later buses, one of them cancelled. Three numbered remarks under it say why it is made so.",
+    shows: ["frame", "curves", "text sizes", "numbered remarks", "grouped parts"],
+    words: ["wireframe", "mockup", "website", "tablet", "screen", "ui", "maquette"],
+    load: scene(() => import("./wireframe-tablet.osidraw.json")),
+  },
+  {
+    id: "gantt-fair",
+    name: "Gantt chart",
+    description:
+      "A village fair in ten weeks: three teams, who waits for whom, and the day that cannot move.",
+    group: "Planning and meetings",
+    useCase: "gantt-chart",
+    board:
+      "Nine bars in three bands, one a team, over weeks that count down to the fair. An hourglass and an arrow where one team waits for another, a tint over the weeks gone by, and a thick outline round what is late.",
+    shows: ["boxes on a grid", "curved arrows", "colour by team", "freehand signs"],
+    words: ["gantt", "planning", "schedule", "project", "calendrier", "planification"],
+    load: scene(() => import("./gantt-fair.osidraw.json")),
+  },
+  {
+    id: "lesson-water",
+    name: "A lesson on one board",
+    description:
+      "Where rain comes from: one big drawing, four words, and three questions for the class.",
+    group: "Teaching and study",
+    useCase: "education",
+    board:
+      "Three frames to present in turn: a drawing of the sea, the hills and the rain with four numbered arrows, the four words explained, and three questions with room to answer and to draw.",
+    shows: [
+      "freehand with colour",
+      "curved arrows",
+      "sticky notes",
+      "frames to present",
+      "hand-drawn lettering",
+    ],
+    words: ["lesson", "school", "science", "water cycle", "leçon", "cours"],
+    load: scene(() => import("./lesson-water.osidraw.json")),
+  },
+];
+
+/** Category by category, and in each the order written above. */
+export const TEMPLATES: readonly Template[] = GROUPS.flatMap((group) =>
+  ALL.filter((template) => template.group === group),
+);

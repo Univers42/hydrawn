@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "./fixtures.ts";
 import { OPEN_CANVAS, openBoard, pickTool, sceneElements, type SceneElement } from "./board.ts";
 
-const checkoutTemplate = fileURLToPath(
-  new URL("../apps/web/src/lib/templates/checkout.osidraw.json", import.meta.url),
+const foundTemplate = fileURLToPath(
+  new URL("../apps/web/src/lib/templates/flow-found.osidraw.json", import.meta.url),
 );
 
 /**
@@ -58,6 +58,7 @@ test("a template picked inside a board opens the new board, and A's edit is save
     });
   });
 
+  await page.clock.install();
   const { box } = await openBoard(page, A, { scene: [rectangle("a1")] });
 
   let filled: unknown[] = [];
@@ -83,7 +84,7 @@ test("a template picked inside a board opens the new board, and A's edit is save
       headers: { etag: '"2"' },
       body: JSON.stringify({
         slug: B,
-        title: "Checkout flow",
+        title: "Flowchart: something is found",
         rev: 2,
         scene: { type: "osidraw", version: 1, elements: filled },
       }),
@@ -101,14 +102,21 @@ test("a template picked inside a board opens the new board, and A's edit is save
   if (!drawn) throw new Error("the rectangle was not drawn");
   const carrying = () => sent.filter(({ ids }) => ids.includes(drawn.id));
 
+  // The page's clock is held: two presses and a look can take longer than the 800 ms autosave
+  // debounce, and A's edit would then be saved before there was anything to test.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
   await page.getByRole("button", { name: "Open main menu" }).click();
   await page.getByRole("menuitem", { name: "Templates…" }).click();
-  // Inside the 800 ms autosave debounce: A's edit is still waiting when the router moves.
+  await page.getByRole("button", { name: /Flowchart: something is found/ }).click();
+  const open = page.getByRole("button", { name: "Open as a new drawing" });
+  await open.hover();
+  // A's edit is still waiting when the router moves.
   expect(carrying(), "A's save has not been sent yet").toEqual([]);
-  await page.getByRole("button", { name: /Checkout flow/ }).click();
+  await page.clock.resume();
+  await open.click();
 
   await expect(page).toHaveURL(new RegExp(`/boards/${B}(?:$|[?#])`));
-  const { elements } = JSON.parse(await readFile(checkoutTemplate, "utf8")) as {
+  const { elements } = JSON.parse(await readFile(foundTemplate, "utf8")) as {
     elements: { id: string }[];
   };
   const shown = () =>

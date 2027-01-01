@@ -55,6 +55,25 @@ export function keepFocus(root: ReturnType<typeof rootOf>, into?: HTMLElement | 
   };
 }
 
+/**
+ * Tab goes round what can be reached in `card`, for a dialog that covers what is behind it:
+ * from the last back to the first, and with Shift the other way.
+ */
+export function tabStaysIn(
+  card: HTMLElement,
+  event: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefault">,
+): void {
+  if (event.key !== "Tab") return;
+  const stops = Array.from(
+    card.querySelectorAll<HTMLElement>('input, button:not([disabled]):not([tabindex="-1"])'),
+  );
+  const held = rootOf(card).activeElement;
+  const [first, last] = [stops[0], stops.at(-1)];
+  if (event.shiftKey ? held !== first && held !== card : held !== last) return;
+  event.preventDefault();
+  (event.shiftKey ? last : first)?.focus();
+}
+
 /** The keys to the board when nobody has them: whatever holds the focus keeps it. */
 export function giveKeysIfNobodys(root: ReturnType<typeof rootOf>): void {
   const held = root.activeElement;

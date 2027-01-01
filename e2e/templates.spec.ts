@@ -1,62 +1,272 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { activeTool, focusBoard, openBoard, sceneElements } from "./board.ts";
-
-const checkoutTemplate = fileURLToPath(
-  new URL("../apps/web/src/lib/templates/checkout.osidraw.json", import.meta.url),
-);
+import {
+  OPEN_CANVAS,
+  activeTool,
+  camera,
+  focusBoard,
+  openBoard,
+  pickTool,
+  rectangleElement,
+  sceneElements,
+  type SceneElement,
+} from "./board.ts";
+import { board as draw, type Kit } from "./stories/boards/kit.ts";
+import { NAME, add, card, dialog, newDrawings, openNew, openTemplates } from "./templatesWindow.ts";
 
 /**
- * The "Templates…" main-menu item: a host creates a fresh board and is taken to it, a
- * guest — refused by the gateway (`docker/gateway/Caddyfile` gives POST /v1/boards to the
- * host only) — gets the same template inserted into the board already open instead. Both
- * routes are registered *after* `openBoard`'s own catch-all, so they run first
- * (Playwright tries routes most-recently-registered first) and fall back to it for
- * anything they do not care about — the autosave PATCH this board's own page still sends.
+ * The templates' gallery in its window (`docs/reference/templates.md`): looked through with
+ * nothing made and no scene fetched, then opened as a new drawing or added to this one.
+ *
+ * Where a stub is registered it is after `openBoard`'s own catch-all, so it runs first
+ * (Playwright tries the most recent first) and falls back to it for what it does not answer.
  */
 
-test("a host picks a template and is taken to the new board it creates", async ({ page }) => {
+const SCENE = "**/flow-found.osidraw.json*";
+
+const flowFound = async (): Promise<SceneElement[]> =>
+  (
+    JSON.parse(
+      await readFile(
+        fileURLToPath(
+          new URL("../apps/web/src/lib/templates/flow-found.osidraw.json", import.meta.url),
+        ),
+        "utf8",
+      ),
+    ) as { elements: SceneElement[] }
+  ).elements;
+
+/** Puts a board of the test's own in place of the template's scene, as its file is served. */
+async function serveInstead(page: Page, script: (b: Kit) => void): Promise<SceneElement[]> {
+  const elements = draw("flow-found", script).draw().elements as unknown as SceneElement[];
+  const file = JSON.stringify({ type: "osidraw", version: 1, elements });
+  await page.route(SCENE, (route) =>
+    route.fulfill({ contentType: "text/javascript", body: `export default ${file};` }),
+  );
+  return elements;
+}
+
+test("looking through them makes nothing and fetches no scene; a large picture comes with its card", async ({
+  page,
+}) => {
   await openBoard(page, "e2e");
-  let createdWithTitle: string | null = null;
-
-  await page.route("**/v1/boards", async (route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    createdWithTitle = (route.request().postDataJSON() as { title: string }).title;
-    await route.fulfill({
-      status: 201,
-      contentType: "application/json",
-      headers: { etag: '"0"' },
-      body: JSON.stringify({ slug: "new-board", title: createdWithTitle, rev: 0 }),
-    });
-  });
-  await page.route("**/v1/boards/new-board", async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    const body = route.request().postDataJSON() as { elements: unknown[] };
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      headers: { etag: '"1"' },
-      body: JSON.stringify({
-        slug: "new-board",
-        title: createdWithTitle,
-        rev: 1,
-        scene: { type: "osidraw", version: 1, elements: body.elements },
-      }),
-    });
+  const made = await newDrawings(page);
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/\/templates\/|\.osidraw\.json$/.test(pathname)) asked.push(pathname.split("/").at(-1)!);
   });
 
-  await page.getByRole("button", { name: "Open main menu" }).click();
-  await page.getByRole("menuitem", { name: "Templates…" }).click();
-  await page.getByRole("button", { name: /Checkout flow/ }).click();
+  await openTemplates(page);
+  await expect(card(page).locator("img")).toHaveJSProperty("complete", true);
+  expect(asked).toContain("flow-found.webp");
+  expect(asked.filter((file) => !/^[a-z-]+(?<!-large)\.webp$/.test(file))).toEqual([]);
 
-  await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
-  expect(createdWithTitle).toBe("Checkout flow");
+  asked.length = 0;
+  await card(page).click();
+  const large = page.locator("img.large");
+  await expect(large).toBeVisible();
+  expect(asked, "one large picture, and no scene").toEqual(["flow-found-large.webp"]);
+
+  // Read at full size, a pixel for a pixel, in a box that scrolls; then fitted again.
+  const width = await large.evaluate((image: HTMLImageElement) => image.naturalWidth);
+  const paper = page.locator(".paper");
+  const scrolls = () => paper.evaluate((box) => box.scrollWidth > box.clientWidth);
+  expect(await scrolls()).toBe(false);
+  await page.getByRole("button", { name: "Show the picture at full size" }).click();
+  await expect
+    .poll(async () => Math.abs((await large.boundingBox())!.width - width))
+    .toBeLessThan(20);
+  expect(await scrolls()).toBe(true);
+  await page.getByRole("button", { name: "Fit the picture to the window" }).click();
+  await expect.poll(scrolls).toBe(false);
+
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Mind map" })).toBeVisible();
+  await page.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(page.getByRole("heading", { name: NAME })).toBeVisible();
+  await page.getByRole("button", { name: "All templates" }).click();
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+
+  expect(made.titles, "no drawing was made").toEqual([]);
+  expect(asked.filter((file) => file.endsWith(".json"))).toEqual([]);
+  expect(await sceneElements(page)).toEqual([]);
 });
 
-test("a guest refused a new board gets the template inserted into this one", async ({ page }) => {
-  const board = await openBoard(page, "e2e");
+test("a search finds by any word, and says so when there is nothing", async ({ page }) => {
+  await openBoard(page);
+  await openTemplates(page);
+  const box = page.getByRole("searchbox", { name: "Search templates" });
+  const cards = dialog(page).locator("[data-template]");
+  const all = await cards.count();
+  const categories = page.getByRole("group", { name: "Categories" });
+  // A category with nothing in it is not there.
+  await expect(categories.getByRole("button", { name: "Games" })).toHaveCount(0);
 
+  await categories.getByRole("button", { name: "Slides and film" }).click();
+  await expect(cards).toHaveCount(1);
+  // What is typed is looked for everywhere, whatever category was pressed before it.
+  await box.fill("ORGANIGRAMME");
+  await expect(cards).toHaveCount(1);
+  await expect(card(page)).toBeVisible();
+
+  await box.fill("xyz");
+  await expect(dialog(page).getByText("Nothing called 'xyz'")).toBeVisible();
+  await expect(cards, "three to look at instead").toHaveCount(3);
+  await page.getByRole("button", { name: "Clear the search" }).click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("");
+  await categories.getByRole("button", { name: "All" }).click();
+  await expect(cards).toHaveCount(all);
+});
+
+test("opened as a new drawing, it is named, filled and gone to, once", async ({ page }) => {
+  await openBoard(page, "e2e", { scene: [rectangleElement("mine")] });
+  let answered = (): void => {};
+  const made = await newDrawings(page, new Promise((resolve) => (answered = resolve)));
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).dblclick();
+  // And again while the first is still being made: the button says it is not to be pressed.
+  await expect.poll(() => made.titles).toEqual([NAME]);
+  await openNew(page).click({ force: true });
+  answered();
+
+  await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+  expect(made.titles, "one drawing for three quick presses").toEqual([NAME]);
+  const ids = (elements: SceneElement[]) => elements.map(({ id }) => id).sort();
+  const file = ids(await flowFound());
+  expect(ids(made.filled)).toEqual(file);
+  await expect.poll(async () => ids(await sceneElements(page))).toEqual(file);
+});
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+] as const) {
+  test.describe(`a new drawing on ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("is seen whole, clear of the bars", async ({ page }) => {
+      await openBoard(page, "e2e");
+      await newDrawings(page);
+      await openTemplates(page);
+      await card(page).click();
+      await openNew(page).click();
+      await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+      const { length } = await flowFound();
+      await expect.poll(async () => (await sceneElements(page)).length).toBe(length);
+
+      /** How far it sticks out of the room the bars leave, in pixels, on the worst side. */
+      const out = () =>
+        page.evaluate(() => {
+          const engine = window.__drawEngine!;
+          const { x, y, scale } = engine.camera;
+          const { elements } = JSON.parse(engine.exportJson()) as {
+            elements: { x: number; y: number; width: number; height: number; points?: unknown }[];
+          };
+          const shapes = elements.filter(({ points }) => !points);
+          const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+          const bars = (which: string) =>
+            [...document.querySelectorAll(which)].map((bar) => bar.getBoundingClientRect());
+          const over = bars('[data-viewport-ui="top"]');
+          const under = bars(
+            '[data-viewport-ui="bottom"], [aria-label="Zoom and history controls"]',
+          );
+          const top = Math.max(canvas.top, ...over.map((bar) => bar.bottom));
+          const bottom = Math.min(canvas.bottom, ...under.map((bar) => bar.top));
+          return Math.max(
+            canvas.left - Math.min(...shapes.map((shape) => canvas.left + x + shape.x * scale)),
+            top - Math.min(...shapes.map((shape) => canvas.top + y + shape.y * scale)),
+            Math.max(...shapes.map((shape) => canvas.left + x + (shape.x + shape.width) * scale)) -
+              canvas.right,
+            Math.max(...shapes.map((shape) => canvas.top + y + (shape.y + shape.height) * scale)) -
+              bottom,
+          );
+        });
+      await expect.poll(out).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+test("a press is dropped when she has gone before the drawing was made", async ({ page }) => {
+  await openBoard(page, "e2e");
+  let answered = (): void => {};
+  const made = await newDrawings(page, new Promise((resolve) => (answered = resolve)));
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).click();
+  await expect.poll(() => made.titles).toEqual([NAME]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  answered();
+  await expect.poll(() => made.filled.length, "it is made all the same").toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await expect(page, "and she stays where she is").toHaveURL(/\/boards\/e2e(?:$|[?#])/);
+});
+
+test("added to a drawing: in the middle, all of it, one Undo, and what was copied is still copied", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  // Chromium refuses the clipboard unasked. The others know no such permission: the press of
+  // Ctrl+C is enough for them.
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
+  // The computer's own clipboard is left empty, so that Paste is what the engine keeps.
+  await page.addInitScript(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = () => write("");
+  });
+  const mine = { ...rectangleElement("mine"), x: 0, y: 0 };
+  const board = await openBoard(page, "e2e", { scene: [mine] });
+  await focusBoard(board);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+c");
+  const middle = await page.evaluate(() => {
+    const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+    return window.__drawEngine!.screenToWorld(canvas.width / 2, canvas.height / 2);
+  });
+
+  await openTemplates(page);
+  await card(page).click();
+  await add(page).click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/boards\/e2e(?:$|[?#])/);
+
+  const file = await flowFound();
+  await expect.poll(async () => (await sceneElements(page)).length).toBe(file.length + 1);
+  const added = (await sceneElements(page)).filter(({ id }) => id !== "mine");
+  const spots = added.flatMap(
+    ({ x, y, width, height, points }) =>
+    points
+      ? points.map((point) => [x + point[0], y + point[1]] as const)
+      : ([[x, y], [x + width, y + height]] as const), // prettier-ignore
+  );
+  const centre = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  expect(Math.abs(centre(spots.map(([x]) => x)) - middle.x)).toBeLessThan(5);
+  expect(Math.abs(centre(spots.map(([, y]) => y)) - middle.y)).toBeLessThan(5);
+  await expect.poll(async () => (await camera(page)).scale).toBeLessThan(1);
+
+  await focusBoard(board);
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(async () => (await sceneElements(page)).map(({ id }) => id), { message: "one Undo" })
+    .toEqual(["mine"]);
+  await page.keyboard.press("Control+v");
+  await expect.poll(async () => (await sceneElements(page)).length).toBe(2);
+  expect((await sceneElements(page)).map(({ type }) => type)).toEqual(["rectangle", "rectangle"]);
+});
+
+test("a guest refused a new drawing has it added to this one, and is told", async ({ page }) => {
+  const board = await openBoard(page, "e2e");
   await page.route("**/v1/boards", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     await route.fulfill({
@@ -67,42 +277,426 @@ test("a guest refused a new board gets the template inserted into this one", asy
       }),
     });
   });
+  expect(await sceneElements(page)).toEqual([]);
 
-  const before = await sceneElements(page);
-  expect(before).toEqual([]);
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).click();
+  await expect(
+    dialog(page).getByText("Added to this drawing: you cannot create one here"),
+  ).toBeVisible();
 
-  await page.getByRole("button", { name: "Open main menu" }).click();
-  await page.getByRole("menuitem", { name: "Templates…" }).click();
-  await page.getByRole("button", { name: /Checkout flow/ }).click();
-
-  // Inserted through `engine.pasteJson`, one undo step, the whole template.
-  const { elements } = JSON.parse(await readFile(checkoutTemplate, "utf8")) as {
-    elements: unknown[];
-  };
+  const elements = await flowFound();
   await expect.poll(async () => (await sceneElements(page)).length).toBe(elements.length);
   await expect(page).toHaveURL(/\/boards\/e2e(?:$|[?#])/);
 
+  await page.getByRole("button", { name: "Close dialog" }).click();
   await focusBoard(board);
-  await board.page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
   await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
 });
 
-test("the dialog takes the focus, so the board's tool keys stay on the board", async ({ page }) => {
-  // The card is focused on open, as the oracle's dialogs do (`Dialog.tsx@1118751f:63-68`).
-  // Without it the board kept the focus behind the dialog and answered every key pressed
-  // over it — `R` changed the tool while the templates sat there to be picked.
+test.describe("a template's black ink on the dark sheet", () => {
+  const SAID = /drawn in black, which is hard to read on a dark sheet/;
+  const notice = (page: Page) => page.locator(".image-notice");
+  const inTheme = (page: Page, theme: "light" | "dark") =>
+    page.addInitScript(
+      // The first page only: what the button chose is to be found on the next.
+      (mode) => {
+        if (!localStorage.getItem("drawnosaurus:theme")) {
+          localStorage.setItem("drawnosaurus:theme", mode);
+        }
+      },
+      theme,
+    );
+  const theme = (page: Page) =>
+    page.evaluate(() => ({
+      dark: document.documentElement.classList.contains("dark"),
+      kept: localStorage.getItem("drawnosaurus:theme"),
+    }));
+  const ways = {
+    "opened as a new drawing": async (page: Page) => {
+      await openNew(page).click();
+      await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+    },
+    "added to this drawing": async (page: Page) => {
+      await add(page).click();
+      await expect(dialog(page)).toBeHidden();
+    },
+  };
+  const there = async (page: Page) => {
+    const { length } = await flowFound();
+    await expect.poll(async () => (await sceneElements(page)).length).toBe(length);
+  };
+
+  for (const [way, act] of Object.entries(ways)) {
+    test(`is said when it is ${way}, with the light theme a press away`, async ({ page }) => {
+      await inTheme(page, "dark");
+      await openBoard(page, "e2e");
+      await newDrawings(page);
+      await openTemplates(page);
+      await card(page).click();
+      await expect(notice(page), "not for looking").toHaveCount(0);
+      await act(page);
+      await there(page);
+      await expect(notice(page)).toHaveText(SAID);
+      expect(await theme(page)).toEqual({ dark: true, kept: "dark" });
+
+      const light = notice(page).getByRole("button", { name: "Switch to the light theme" });
+      // By the mouse in one and by keyboard in the other: only a key takes the focus from the
+      // board, and the button is gone with it.
+      await (way === "added to this drawing" ? light.press("Enter") : light.click());
+      await expect(notice(page)).toHaveCount(0);
+      expect(await theme(page)).toEqual({ dark: false, kept: "light" });
+      await expect(page.getByRole("application"), "it has the keys (`keysHome.ts`)").toBeFocused();
+      await page.keyboard.press("r");
+      await expect.poll(() => activeTool(page)).toBe("rectangle");
+    });
+
+    test(`is not said under the light theme when it is ${way}`, async ({ page }) => {
+      await inTheme(page, "light");
+      await openBoard(page, "e2e");
+      await newDrawings(page);
+      await openTemplates(page);
+      await card(page).click();
+      await act(page);
+      await there(page);
+      await page.waitForTimeout(500);
+      await expect(notice(page)).toHaveCount(0);
+    });
+  }
+
+  test("goes when the light theme is chosen in the menu while it is up", async ({ page }) => {
+    await inTheme(page, "dark");
+    await openBoard(page, "e2e");
+    await openTemplates(page);
+    await card(page).click();
+    await add(page).click();
+    await expect(notice(page)).toHaveText(SAID);
+    await page.getByRole("button", { name: "Open main menu" }).click();
+    await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio").first().click();
+    await expect.poll(async () => (await theme(page)).dark).toBe(false);
+    // Well before its own twelve seconds are over.
+    await expect(notice(page), "the sheet is light now").toHaveCount(0, { timeout: 2_000 });
+  });
+
+  test("waits for the window to shut when a guest had it added, and Escape puts it away", async ({
+    page,
+  }) => {
+    await inTheme(page, "dark");
+    await openBoard(page, "e2e");
+    await page.route("**/v1/boards", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fulfill({
+        status: 403,
+        contentType: "application/json",
+        body: JSON.stringify({ error: { code: "host_only", message: "guests cannot" } }),
+      });
+    });
+    await openTemplates(page);
+    await card(page).click();
+    await openNew(page).click();
+    await there(page);
+    await page.waitForTimeout(300);
+    await expect(notice(page), "it would be behind the window").toHaveCount(0);
+    await page.getByRole("button", { name: "Close dialog" }).click();
+    await expect(notice(page)).toHaveText(SAID);
+    await page.keyboard.press("Escape");
+    await expect(notice(page)).toHaveCount(0);
+    expect((await theme(page)).dark).toBe(true);
+  });
+});
+
+test("a scene that is gone from the site is said, with Reload, and nothing is made", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e");
+  const made = await newDrawings(page);
+  // What the site answers for a file it does not have: its page, and a 200.
+  await page.route(SCENE, (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await openTemplates(page);
+  await card(page).click();
+  for (const choice of [openNew(page), add(page)]) {
+    await choice.click();
+    const alert = dialog(page).getByRole("alert");
+    await expect(alert).toContainText("new version");
+    await expect(alert.getByRole("button", { name: "Reload" })).toBeEnabled();
+    await expect(page.getByRole("heading", { name: NAME })).toBeVisible();
+  }
+  // That the file is read before a drawing is made is `templates/open.test.ts`'s to hold: the
+  // gallery has asked for the scene before either choice is acted on.
+  expect(made.titles, "no drawing was made").toEqual([]);
+  expect(await sceneElements(page)).toEqual([]);
+
+  // Back on the site, it opens at the next press.
+  await page.unroute(SCENE);
+  await openNew(page).click();
+  await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+});
+
+test("a press is dropped when she has gone back before the scene came", async ({ page }) => {
+  await openBoard(page, "e2e");
+  const made = await newDrawings(page);
+  let send = (): void => undefined;
+  const held = new Promise<void>((done) => (send = done));
+  await page.route(SCENE, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).click();
+  await expect(dialog(page).getByText("One moment…")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const came = page.waitForResponse(SCENE);
+  send();
+  await came;
+  await page.waitForTimeout(300);
+  await expect(card(page)).toBeVisible();
+  expect(made.titles).toEqual([]);
+  expect(await sceneElements(page)).toEqual([]);
+});
+
+test("by keyboard alone, and no key of it reaches the board", async ({ page }) => {
   const board = await openBoard(page);
   await focusBoard(board);
   expect(await activeTool(page)).toBe("select");
 
-  await page.getByRole("button", { name: "Open main menu" }).click();
-  await page.getByRole("menuitem", { name: "Templates…" }).click();
-  await expect(
-    page.locator('[role="dialog"] .modal-card'),
-    "the dialog took the focus",
-  ).toBeFocused();
-
+  // As the oracle's dialogs do (`Dialog.tsx@1118751f:63-68`): the window takes the focus.
+  await openTemplates(page);
+  await expect(page.locator('[role="dialog"] .modal-card')).toBeFocused();
   await page.keyboard.press("r");
-
   expect(await activeTool(page)).toBe("select");
+
+  const tabTo = async (target: ReturnType<typeof card>): Promise<void> => {
+    for (let press = 0; press < 30; press += 1) {
+      if (await target.evaluate((node) => node === document.activeElement)) return;
+      await page.keyboard.press("Tab");
+    }
+    await expect(target).toBeFocused();
+  };
+  await tabTo(page.getByRole("searchbox"));
+  await page.keyboard.type("process");
+  await expect(dialog(page).locator("[data-template]")).toHaveCount(1);
+  expect(await activeTool(page)).toBe("select");
+
+  await tabTo(card(page));
+  await page.keyboard.press("Enter");
+  const heading = page.getByRole("heading", { name: NAME });
+  await expect(page.getByRole("region", { name: NAME }), "read out by its name").toBeFocused();
+  const picture = page.locator("button.picture");
+  await tabTo(picture);
+  await expect(page.locator("img.large")).toBeVisible();
+  await page.keyboard.press("Enter");
+  const across = () => page.locator(".paper").evaluate((box) => box.scrollLeft);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(across, "the arrows scroll the picture").toBeGreaterThan(0);
+  await expect(heading, "and do not turn to the next").toBeVisible();
+  await page.keyboard.press("Enter");
+  // Round the window and never behind it, both ways.
+  const close = page.getByRole("button", { name: "Close dialog" });
+  await tabTo(add(page));
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(add(page)).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(card(page), "back on the same card").toBeFocused();
+  await expect(page.getByRole("searchbox")).toHaveValue("process");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  // The keys are the board's again.
+  await page.keyboard.press("r");
+  await expect.poll(() => activeTool(page)).toBe("rectangle");
+});
+
+test("the arrow keys go to the next one, and Escape to the card of the one she is on", async ({
+  page,
+}) => {
+  await openBoard(page);
+  await openTemplates(page);
+  await card(page).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { name: "Mind map" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card(page, "Mind map")).toBeFocused();
+});
+
+test.describe("at every width and in both themes, nothing is cut", () => {
+  /** What is wider than its place, or sticks out of the window. */
+  const cut = (page: Page): Promise<string[]> =>
+    dialog(page).evaluate((root) => {
+      const faults: string[] = [];
+      const page = document.documentElement;
+      if (page.scrollWidth > page.clientWidth) faults.push("the page scrolls sideways");
+      for (const node of root.querySelectorAll<HTMLElement>(
+        ".gallery, h3, h4, h5, p:not(.unseen), li, input, button, .card *, .words > *, .paper",
+      )) {
+        const { left, right } = node.getBoundingClientRect();
+        const name = `${node.tagName} "${(node.textContent ?? "").trim().slice(0, 30)}"`;
+        if (left < -0.5 || right > window.innerWidth + 0.5) faults.push(`${name} is off screen`);
+        // What is typed in the box scrolls in it.
+        if (node.tagName === "INPUT") continue;
+        if (node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== "inline")
+          faults.push(`${name} is cut`);
+      }
+      return faults;
+    });
+
+  for (const [width, height, touch] of [
+    [320, 640, true],
+    [390, 844, true],
+    [844, 390, true],
+    [768, 1024, true],
+    [1280, 800, false],
+  ] as const) {
+    test.describe(`${width} by ${height}`, () => {
+      test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+      for (const theme of ["light", "dark"]) {
+        test(theme, async ({ page }) => {
+          await page.addInitScript(
+            (mode) => localStorage.setItem("drawnosaurus:theme", mode),
+            theme,
+          );
+          await openBoard(page);
+          await openTemplates(page);
+          expect(await cut(page)).toEqual([]);
+          if (width < 600 || height <= 500) {
+            const whole = { x: 0, y: 0, width, height };
+            expect(await page.locator(".modal-card").boundingBox()).toEqual(whole);
+          }
+          await page.getByRole("searchbox").fill("nothing-at-all-is-called-this-long-word");
+          expect(await cut(page)).toEqual([]);
+          await page.getByRole("searchbox").fill("");
+          await card(page).click();
+          await expect(page.locator("img.large")).toBeVisible();
+          expect(await cut(page)).toEqual([]);
+          // Both choices are in reach without a scroll, and large enough for a finger.
+          for (const choice of [openNew(page), add(page)]) {
+            const box = (await choice.boundingBox())!;
+            expect(box.y + box.height).toBeLessThanOrEqual(height);
+            if (touch) expect(box.height).toBeGreaterThanOrEqual(44);
+          }
+        });
+      }
+    });
+  }
+});
+
+test.describe("on a small phone", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("a template is looked at from its top, wherever the cards or the last one were", async ({
+    page,
+  }) => {
+    await openBoard(page);
+    await openTemplates(page);
+    const gallery = page.locator(".gallery");
+    const scrolled = () => gallery.evaluate((box) => box.scrollTop);
+    // Each of them: where the view opened depended on how far down its card was.
+    for (const name of await dialog(page).locator(".card .name").allTextContents()) {
+      await card(page, name).tap();
+      const back = page.getByRole("button", { name: "All templates" });
+      await expect(back).toBeVisible();
+      expect.soft(await scrolled(), name).toBe(0);
+      await back.click();
+      await expect(card(page, name), "back on its card").toBeInViewport();
+    }
+    await card(page).tap();
+
+    await gallery.evaluate((box) => box.scrollTo(0, box.scrollHeight));
+    expect(await scrolled()).toBeGreaterThan(0);
+    const before = await page.locator("#template-name").textContent();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.locator("#template-name")).not.toHaveText(before!);
+    await expect.poll(scrolled, "the next one too").toBe(0);
+  });
+});
+
+test("added to a drawing with slides of its own, a template's come after them in their own order", async ({
+  page,
+}) => {
+  const slide = (id: string, step: number): SceneElement & Record<string, unknown> => ({
+    ...rectangleElement(id, step * 400, -2000),
+    type: "frame",
+    width: 320,
+    height: 180,
+    name: id,
+    pathStep: step,
+  });
+  await openBoard(page, "e2e", { scene: [slide("Mine 1", 0), slide("Mine 2", 1)] });
+  // Not in the order they stand from left to right, nor of their names: the file's is theirs.
+  const names = ["Second", "Third", "First"];
+  await serveInstead(page, (b) => {
+    for (const [at, x] of [1000, 0, 2000].entries()) {
+      b.frame(names[at]!, { x, y: 0, w: 640, h: 360 });
+    }
+  });
+  await openTemplates(page);
+  await card(page).click();
+  await add(page).click();
+  await expect(dialog(page)).toBeHidden();
+
+  const shown = await page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    const { elements } = JSON.parse(engine.exportJson()) as {
+      elements: { id: string; name?: string }[];
+    };
+    const called = new Map(elements.map(({ id, name }) => [id, name]));
+    return engine.scenePlan().map(({ frameId }) => called.get(frameId));
+  });
+  expect(shown).toEqual(["Mine 1", "Mine 2", ...names]);
+});
+
+test("a note has no date in a new drawing, and today's when it is added to one", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e");
+  const made = await newDrawings(page);
+  await serveInstead(
+    page,
+    (b) => void b.note({ x: 0, y: 0, w: 200, h: 200, text: "Bring a cake" }),
+  );
+  const note = async () =>
+    (await sceneElements(page)).find(({ type }) => type === "stickynote") as
+      { id: string; created?: number | null } | undefined;
+
+  await openTemplates(page);
+  await card(page).click();
+  await add(page).click();
+  await expect.poll(note).toBeDefined();
+  const added = (await note())!;
+  expect(new Date(added.created!).toDateString()).toBe(new Date().toDateString());
+
+  await openTemplates(page);
+  await card(page).click();
+  await openNew(page).click();
+  await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+  const kept = made.filled.find(({ type }) => type === "stickynote")!;
+  expect(kept).not.toHaveProperty("created");
+  // The address changes before the canvas does, and the drawing she left has a note with
+  // today's date: "a note is there" would be true of that one. The new drawing's note is known
+  // by its id, the file's own, which the one added above was not given.
+  expect(added.id).not.toBe(kept.id);
+  await expect.poll(async () => (await note())?.id).toBe(kept.id);
+  expect((await note())!.created ?? null).toBeNull();
+});
+
+test("what is on the board is where it was when nothing was chosen", async ({ page }) => {
+  const { box } = await openBoard(page);
+  await pickTool(page, "Rectangle");
+  await page.mouse.move(box.x + OPEN_CANVAS.left + 60, box.y + OPEN_CANVAS.top + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + OPEN_CANVAS.left + 200, box.y + OPEN_CANVAS.top + 160);
+  await page.mouse.up();
+  const before = { scene: await sceneElements(page), camera: await camera(page) };
+  await openTemplates(page);
+  await card(page).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  expect({ scene: await sceneElements(page), camera: await camera(page) }).toEqual(before);
 });

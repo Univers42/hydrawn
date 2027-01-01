@@ -233,7 +233,7 @@ export const ALSO: Readonly<Record<string, readonly string[]>> = {
   "theme:system": ["thème du système"],
 
   "file:export": ["exporter", "png", "svg", "save as a picture", "exporter en image"],
-  "file:templates": ["modèles"],
+  "file:templates": ["modèles", "examples", "exemples"],
   "file:video": ["nouvelle vidéo", "make a film", "make a movie", "faire un film"],
 
   "film:playScene": ["preview", "aperçu", "lire cette scène", "jouer la scène"],

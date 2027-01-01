@@ -6,7 +6,8 @@
  *
  * A surface opts in with `data-viewport-ui`, as the oracle's do: `top` covers down to its
  * bottom edge, `bottom` up to its top edge, and `side` in from whichever side its centre
- * is nearer.
+ * is nearer. Ours: `corner` is a bar in a corner at the bottom, which the oracle's rule does
+ * not count, and which is counted only for who asks.
  */
 
 export interface ViewportOffsets {
@@ -63,12 +64,22 @@ export function coveredBy(node: Element, canvas: Element): ViewportOffsets {
   };
 }
 
-/** Measures every `[data-viewport-ui]` surface under `root` against `canvas`'s box. */
-export function measureViewportOffsets(root: ParentNode, canvas: Element): ViewportOffsets {
-  const surfaces = Array.from(root.querySelectorAll<HTMLElement>("[data-viewport-ui]"), (node) => ({
-    dock: node.dataset.viewportUi,
-    rect: node.getBoundingClientRect(),
-  }));
+/**
+ * Measures every `[data-viewport-ui]` surface under `root` against `canvas`'s box. With
+ * `corners`, the bar in a corner counts as one along the whole bottom.
+ */
+export function measureViewportOffsets(
+  root: ParentNode,
+  canvas: Element,
+  corners = false,
+): ViewportOffsets {
+  const surfaces = Array.from(root.querySelectorAll<HTMLElement>("[data-viewport-ui]"), (node) => {
+    const dock = node.dataset.viewportUi;
+    return {
+      dock: corners && dock === "corner" ? "bottom" : dock,
+      rect: node.getBoundingClientRect(),
+    };
+  });
   return viewportOffsets(canvas.getBoundingClientRect(), surfaces);
 }
 

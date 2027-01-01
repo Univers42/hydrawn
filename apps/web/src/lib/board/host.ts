@@ -24,6 +24,11 @@ export interface BoardHost {
    */
   aiGuideHref: string | undefined;
   /**
+   * The folder the templates' pictures are served from (`static/templates`). Unset in someone
+   * else's page, which has none of them: a template is shown in words, and none is asked for.
+   */
+  templatePicturesHref: string | undefined;
+  /**
    * Loads the page again once what was done last is saved: for the Reload offered where a
    * part of the app did not load (`host/feature.ts`). False when the site does not answer:
    * nothing was stopped, and the page is as it was. Unset in someone else's page: it has
