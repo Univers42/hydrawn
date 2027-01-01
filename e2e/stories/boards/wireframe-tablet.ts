@@ -5,7 +5,8 @@ import { board, type Kit, type Pt, type Thing } from "./kit.ts";
  * what is said about it in handwriting, under the frame.
  *
  * It is 10:42. The next bus is 4 minutes away, and one goes every quarter of an hour:
- * whoever changes a time changes the others with it.
+ * whoever changes a time changes the others with it. So no time is in a group with another: each
+ * opens at the first double press.
  */
 
 const TABLET = { x: 0, y: 0, w: 1180, h: 820 };
@@ -47,10 +48,8 @@ export default board("wireframe-tablet", (b) => {
   ];
   remarks.forEach((text, at) => {
     const x = at * 410;
-    b.group(() => {
-      number(b, at + 1, x, 866);
-      b.text({ x: x + 66, y: 874, w: 294, text });
-    });
+    number(b, at + 1, x, 866);
+    b.text({ x: x + 66, y: 874, w: 294, text });
   });
 });
 
@@ -62,14 +61,12 @@ function number(b: Kit, count: number, x: number, y: number): void {
 /** The left third: which bus, where to, and how long to wait. */
 function nextBus(b: Kit): void {
   const middle = { x: NEXT - 165, w: 330, align: "center", font: "plain" } as const;
-  b.group(() => {
-    b.ellipse({ x: 84, y: 96, w: 100, h: 100, text: "12", size: 36, font: "plain", fill: "blue" });
-    b.text({ x: 204, y: 111, text: "to the\nHarbour", size: 28, font: "plain" });
-  });
-  b.group(() => {
-    b.text({ ...middle, y: 292, text: "4 min", size: "sceneTitle", grows: true });
-    b.text({ ...middle, y: 456, text: "at 10:46", size: 28 });
-  });
+  b.ellipse({ x: 84, y: 96, w: 100, h: 100, text: "12", size: 36, font: "plain", fill: "blue" });
+  b.text({ x: 204, y: 111, w: 180, text: "to the\nHarbour", size: 28, font: "plain" });
+  // The number by itself: "14" and "104" have room where "14 min" had none.
+  b.text({ ...middle, y: 270, text: "4", size: "sceneTitle" });
+  b.text({ ...middle, y: 422, text: "minutes", size: 36 });
+  b.text({ ...middle, y: 496, text: "at 10:46", size: 28 });
 }
 
 /** The right two thirds: the whole line, the bus on it, and where one stands. */
@@ -148,10 +145,16 @@ function laterBuses(b: Kit): void {
     const x = LATER[at]!;
     const off = under === "Cancelled";
     const middle = { x: x - 65, w: 130, align: "center", font: "plain" } as const;
-    b.group(() => {
+    const due = () =>
       b.text({ ...middle, y: 660, text: time, size: 36, ink: off ? "gray-4" : "black" });
-      b.text({ ...middle, y: 712, text: under, ink: off ? "red" : "black" });
-      if (off) b.line([[x - 58, 684], [x + 58, 680]], { line: "red", width: "L" }); // prettier-ignore
-    });
+    if (!off) due();
+    else {
+      // The stroke goes where the time it crosses out goes.
+      b.group(() => {
+        due();
+        b.line([[x - 58, 684], [x + 58, 680]], { line: "red", width: "L" }); // prettier-ignore
+      });
+    }
+    b.text({ ...middle, y: 712, text: under, ink: off ? "red" : "black" });
   });
 }

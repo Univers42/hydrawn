@@ -17,50 +17,75 @@ import {
   watchFonts,
 } from "./fonts.ts";
 
-function fakeFonts(): FontEvents & { done(...faces: LoadedFace[]): void } {
+/** `document.fonts`, its faces loaded by hand. `says` is what this browser tells of it. */
+function fakeFonts(says: readonly string[] = ["loading", "loadingdone"]) {
   const target = new EventTarget();
-  return {
-    addEventListener: (type, listener) =>
-      target.addEventListener(type, listener as unknown as EventListener),
-    removeEventListener: (type, listener) =>
-      target.removeEventListener(type, listener as unknown as EventListener),
-    done: (...fontfaces) =>
-      target.dispatchEvent(Object.assign(new Event("loadingdone"), { fontfaces })),
+  const faces: LoadedFace[] = [];
+  let settle = (): void => {};
+  const tell = (type: string, fontfaces: LoadedFace[] = []) => {
+    if (says.includes(type)) target.dispatchEvent(Object.assign(new Event(type), { fontfaces }));
   };
+  const fonts = {
+    status: "loaded",
+    ready: Promise.resolve() as Promise<unknown>,
+    [Symbol.iterator]: () => faces[Symbol.iterator](),
+    addEventListener: (type: string, listener: unknown) =>
+      target.addEventListener(type, listener as EventListener),
+    removeEventListener: (type: string, listener: unknown) =>
+      target.removeEventListener(type, listener as EventListener),
+    begin() {
+      fonts.status = "loading";
+      fonts.ready = new Promise<void>((done) => (settle = done));
+      tell("loading");
+    },
+    /** What was loading has come, `come`, or has failed, when there is none. */
+    async end(...come: LoadedFace[]) {
+      faces.push(...come);
+      fonts.status = "loaded";
+      tell("loadingdone", come);
+      settle();
+      await fonts.ready;
+    },
+    async done(...come: LoadedFace[]) {
+      fonts.begin();
+      await fonts.end(...come);
+    },
+  };
+  return fonts satisfies FontEvents;
 }
 
 /** A face as Chromium reports it: the family quoted, as `fonts.css` declares it. */
 function face(family: string, unicodeRange = "U+0-10FFFF", weight = "normal"): LoadedFace {
-  return { family: `"${family}"`, style: "normal", weight, unicodeRange };
+  return { family: `"${family}"`, style: "normal", weight, unicodeRange, status: "loaded" };
 }
 
 describe("watchFonts", () => {
-  it("reports each face of a text family the first time it loads", () => {
+  it("reports each face of a text family the first time it loads", async () => {
     const fonts = fakeFonts();
     let calls = 0;
     watchFonts(fonts, () => calls++);
-    fonts.done(face("Excalifont", "U+20-7E"));
-    fonts.done(face("Excalifont", "U+100-130"));
+    await fonts.done(face("Excalifont", "U+20-7E"));
+    await fonts.done(face("Excalifont", "U+100-130"));
     expect(calls).toBe(2);
   });
 
-  it("stays silent for a face it has already reported", () => {
+  it("stays silent for a face it has already reported", async () => {
     // Excalidraw bails the same way (`Fonts.onLoaded`, `fonts/Fonts.ts@1118751f:106-127`).
     const fonts = fakeFonts();
     let calls = 0;
     watchFonts(fonts, () => calls++);
-    fonts.done(face("Cascadia"));
-    fonts.done(face("Cascadia"));
+    await fonts.done(face("Cascadia"));
+    await fonts.done(face("Cascadia"));
     expect(calls).toBe(1);
   });
 
-  it("stays silent for faces no text is drawn in, like the UI's own", () => {
+  it("stays silent for faces no text is drawn in, like the UI's own", async () => {
     // Inter loads in shards as the UI needs them; each one re-laid every text on the board.
     const fonts = fakeFonts();
     let calls = 0;
     watchFonts(fonts, () => calls++);
-    fonts.done(face("Inter", "U+0000-00FF", "400"), face("Inter", "U+0100-02AF", "600"));
-    fonts.done();
+    await fonts.done(face("Inter", "U+0000-00FF", "400"), face("Inter", "U+0100-02AF", "600"));
+    await fonts.done();
     expect(calls).toBe(0);
   });
 
@@ -74,13 +99,49 @@ describe("watchFonts", () => {
     expect(calls).toBe(0);
   });
 
-  it("stays silent once stopped", () => {
+  it("reports a face once in a browser that never says it has loaded", async () => {
+    // WebKit, which Safari is made of: `loading`, and then only the set's promise.
+    const fonts = fakeFonts(["loading"]);
+    let calls = 0;
+    watchFonts(fonts, () => calls++);
+    fonts.begin();
+    await Promise.resolve();
+    expect(calls, "not before it is there").toBe(0);
+    await fonts.end(face("Oswald"));
+    expect(calls).toBe(1);
+    await fonts.done(face("Inter"));
+    await fonts.done();
+    expect(calls, "nothing new that a text is drawn in").toBe(1);
+    await fonts.done(face("League Gothic"));
+    expect(calls).toBe(2);
+  });
+
+  it("hears of a face that was on its way, and not of one that was there", async () => {
+    const fonts = fakeFonts(["loading"]);
+    await fonts.done(face("Virgil"));
+    fonts.begin();
+    let calls = 0;
+    watchFonts(fonts, () => calls++);
+    await fonts.end(face("Oswald"));
+    expect(calls).toBe(1);
+    await fonts.done(face("Inter"));
+    expect(calls).toBe(1);
+  });
+
+  it("stays silent once stopped", async () => {
     // The engine behind `loaded` may be gone by then.
     const fonts = fakeFonts();
     let calls = 0;
     const stop = watchFonts(fonts, () => calls++);
     stop();
-    fonts.done(face("Virgil"));
+    await fonts.done(face("Virgil"));
+    expect(calls).toBe(0);
+
+    // Stopped while one was on its way.
+    const again = watchFonts(fonts, () => calls++);
+    fonts.begin();
+    again();
+    await fonts.end(face("Oswald"));
     expect(calls).toBe(0);
   });
 });

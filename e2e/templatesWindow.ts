@@ -1,9 +1,22 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import type { SceneElement } from "./board.ts";
 
 /** What the specs of the templates' window share: its places on the page, and a new drawing. */
 
 export const NAME = "Flowchart: something is found";
+
+/** What is on a template's board, as its file has it. */
+export const sceneOf = async (id: string): Promise<SceneElement[]> =>
+  (
+    JSON.parse(
+      await readFile(
+        fileURLToPath(new URL(`../apps/web/src/lib/templates/${id}.osidraw.json`, import.meta.url)),
+        "utf8",
+      ),
+    ) as { elements: SceneElement[] }
+  ).elements;
 
 export const dialog = (page: Page) => page.getByRole("dialog", { name: "Templates" });
 export const card = (page: Page, name = NAME) => dialog(page).getByRole("button", { name });

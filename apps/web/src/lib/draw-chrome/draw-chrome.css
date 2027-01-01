@@ -129,6 +129,22 @@
 }
 
 /*
+  What opens over the board covers it: a menu, a picker, a sheet, the panel. The bars, which are
+  always there, let a little of a drawing through; words under the words of a menu were read
+  through it, an empty board's button first of all. The oracle's are opaque
+  (`--island-bg-color`, `css/theme.scss@1118751f:25`, `:205`; `DropdownMenu.scss@1118751f:60`).
+  As specific as the two rules above, and after them: a component's own `background` lost to
+  those, as the eraser's menu's did.
+
+  The sheet's own colour (`--chrome`), which every `.draw-panel` already has from the rule
+  above: this one says it again for the three a drawing was read through, so that whatever
+  is done to a sheet later, these stay covered (`e2e/emptyBoard.spec.ts`).
+*/
+:is(:root, .hydrawn-board) .draw-panel:is([role="menu"], [role="dialog"], .panel) {
+  background: var(--chrome);
+}
+
+/*
   The way out of zen mode, bottom right where the oracle puts it
   (`LayerUI.scss@1118751f:68-90`). Quiet on purpose: it is furniture, not a call to
   action, and it only exists while the flag is on — which is the whole of its job.

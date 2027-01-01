@@ -31,11 +31,12 @@ export default board("lesson-water", (b) => {
 
   b.inside(picture, () => {
     landscape(b);
-    b.text({ x: 40, y: 24, text: "Where does rain come from?", size: "slideTitle" });
+    b.text({ x: 40, y: 24, w: 1280, text: "Where does rain come from?", size: "slideTitle" });
 
-    const step = (number: number, x: number, y: number) => {
+    /** `w` is the room its word has: one written longer goes on below, over nothing. */
+    const step = (number: number, x: number, y: number, w: number) => {
       badge(b, number, x, y);
-      b.text({ x: x + 62, y: y + 8, text: STEPS[number - 1]![0], size: 28 });
+      b.text({ x: x + 62, y: y + 8, w, text: STEPS[number - 1]![0], size: 28 });
     };
     /** Bent over `bend`, through two places a third of the way along each. */
     const goes = (from: Pt, bend: Pt, to: Pt) => {
@@ -45,21 +46,21 @@ export default board("lesson-water", (b) => {
       b.arrow(from, to, { kind: "curved", via, width: "L", loose: true });
     };
     goes([300, 570], [225, 450], [340, 340]);
-    step(1, 330, 440);
+    step(1, 330, 440, 280);
     goes([362, 296], [410, 215], [508, 212]);
-    step(2, 268, 140);
+    step(2, 268, 116, 184);
     goes([850, 330], [795, 410], [850, 490]);
-    step(3, 680, 385);
+    step(3, 620, 385, 126);
     goes([1105, 648], [960, 700], [732, 712]);
-    step(4, 985, 698);
+    step(4, 1025, 684, 250);
   });
 
   b.inside(words, () => {
     STEPS.forEach(([word, line], at) => {
       const x = 32 + at * 334;
       badge(b, at + 1, x, WORDS.y + 28);
-      b.text({ x: x + 62, y: WORDS.y + 36, text: word, size: 28 });
-      b.text({ x, y: WORDS.y + 100, w: 290, text: line });
+      b.text({ x: x + 62, y: WORDS.y + 36, w: 244, text: word, size: 28 });
+      b.text({ x, y: WORDS.y + 110, w: 290, text: line });
     });
   });
 

@@ -20,8 +20,11 @@
     onInsert,
     onClose,
   }: {
-    /** Puts a template's scene into the open drawing; false when it did not go in. */
-    onInsert: (file: OsidrawFile, template: Template) => boolean;
+    /**
+     * Puts a template's scene into the open drawing, unless `stands` is false by the time it can;
+     * false when it did not go in.
+     */
+    onInsert: (file: OsidrawFile, template: Template, stands: () => boolean) => Promise<boolean>;
     onClose: () => void;
   } = $props();
 
@@ -58,15 +61,16 @@
     // and she is not taken away from this one.
     if (!stands()) return;
     if (made === null) {
-      return onInsert(await template.load(), template) ? words.addedInstead : words.notAdded;
+      const added = await onInsert(await template.load(), template, stands);
+      return added ? words.addedInstead : words.notAdded;
     }
     onClose();
     openWhole(made.slug, template);
     await openBoard(made.slug);
   }
 
-  async function add(template: Template): Promise<string | void> {
-    if (!onInsert(await template.load(), template)) return words.notAdded;
+  async function add(template: Template, stands: () => boolean): Promise<string | void> {
+    if (!(await onInsert(await template.load(), template, stands))) return words.notAdded;
     onClose();
   }
 </script>

@@ -297,8 +297,6 @@
     overflow-y: auto;
     border-radius: 12px;
     box-shadow: var(--shadow-md);
-    /* Words over a drawing: the bar's own veil lets its lines through between them. */
-    background: var(--surface);
   }
 
   .tool-menu.above {
