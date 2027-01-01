@@ -1,7 +1,14 @@
 import type { Page } from "@playwright/test";
 import { buildHeavyScene } from "../perf/scene-heavy.ts";
-import { openBoard, rectangleElement, waitForCameraLanded, type SceneElement } from "./board.ts";
+import {
+  openBoard,
+  rectangleElement,
+  waitForCameraLanded,
+  type Board,
+  type SceneElement,
+} from "./board.ts";
 import { expect, test } from "./fixtures.ts";
+import { forceFullRedraw, pixels } from "./redraw.ts";
 
 /**
  * A board of 15,740 shapes, zoomed all the way out: a repaint of it does no work that paints
@@ -37,17 +44,18 @@ interface Engine {
   debugSnapshot(): { rendering: Ruler & { frames: number; dirty: boolean } };
 }
 
-async function openHeavyBoard(page: Page, scene: SceneElement[]): Promise<void> {
+async function openHeavyBoard(page: Page, scene: SceneElement[]): Promise<Board> {
   // The camera lands at once. And the gallery's small picture is put off: it is idle work on
   // paths of its own, in the middle of whatever is counted.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     window.requestIdleCallback = () => 0;
   });
-  await openBoard(page, "heavy", { scene });
+  const board = await openBoard(page, "heavy", { scene });
   await page.keyboard.press("Shift+Digit1");
   await waitForCameraLanded(page);
   await atRest(page);
+  return board;
 }
 
 /** Until no frame is owed: the hand has let go, and the picture after it is painted. */
@@ -266,7 +274,10 @@ for (const dpr of [1, 2]) {
         // Above one, the board is painted at a lower resolution as the camera starts to move.
         expect(pan.first, "whole repaints in the first frame").toBe(dpr - 1);
         expect(pan.whole, "and on the way").toBeLessThanOrEqual(dpr - 1 + pan.late * dpr);
-        expect(rest, "and at rest").toBe(1);
+        // With everything in sight the picture the pan began with holds the whole board: it is
+        // moved, never carried, and where the pan ends, which is where it began, it is the
+        // exact one. Above one device pixel a pixel the board at rest is another size.
+        expect(rest, "and at rest").toBe(scale === null && dpr === 1 ? 0 : 1);
         // A time, and this machine's, painting in software: a strip fits in a frame, where the
         // whole board took several. GitHub's runner is three to four times slower.
         expect(pan.longestMs, "the longest frame that painted strips").toBeLessThan(
@@ -276,3 +287,39 @@ for (const dpr of [1, 2]) {
     });
   });
 }
+
+/**
+ * The camera is at rest 140 ms after each notch of a wheel, and the exact picture of the board
+ * was painted in that one frame: every shape in sight, at every notch. It is painted a part a
+ * frame under the picture the board had (`render/append.rs` › `plan_slices`), and is the
+ * board painted whole all the same.
+ */
+test("the board come to rest after a notch of zoom is painted a part a frame, and exactly", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const board = await openHeavyBoard(page, buildHeavyScene() as unknown as SceneElement[]);
+  await page.evaluate(async () => {
+    const engine = window.__drawEngine as unknown as Engine & {
+      zoomAt(x: number, y: number, factor: number): void;
+    };
+    const { width, height } = document.querySelector("canvas")!.getBoundingClientRect();
+    engine.zoomAt(width / 2, height / 2, 1.1);
+    // The frame of the notch shows the picture it had, stretched. What is counted comes after.
+    await new Promise((done) => requestAnimationFrame(done));
+    engine.resetDebugCounters();
+  });
+  await atRest(page);
+  const { wholeRepaints, mostElementsPainted } = await page.evaluate(
+    () => (window.__drawEngine as unknown as Engine).debugSnapshot().rendering,
+  );
+  console.log(`  at rest after a notch: at most ${mostElementsPainted} painted in a frame`);
+  expect(wholeRepaints, "the picture is whole once").toBe(1);
+  expect(mostElementsPainted, "setup: it was painted").toBeGreaterThan(0);
+  expect(mostElementsPainted, "shapes painted in one frame").toBeLessThanOrEqual(2_000);
+  const shown = await pixels(board);
+  await forceFullRedraw(board);
+  expect(shown === (await pixels(board)), "what is shown differs from drawing it all again").toBe(
+    true,
+  );
+});
