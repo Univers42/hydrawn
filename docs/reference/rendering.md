@@ -154,9 +154,11 @@ not**: an export, the gallery's picture, an item's, a film and a colour picked o
 given them as they always were (`PaintedFor::File`, `e2e/ruler.spec.ts`). That function
 is the one place it is decided.
 
-**The small picture on the back of a scene is the board's and not a file's**: it is a copy of
-the canvas, taken by the page (`SceneBacks.svelte` › `takePicture`), as is the front that turns
-away. What is said below of the board at rest in Safari is so of it too.
+**What copies the canvas has the board's picture and not a file's**: the small picture on the
+back of a scene, taken by the page (`SceneBacks.svelte` › `takePicture`), the front that turns
+away, and a video recorded live (`recording/capture.ts` › `captureBoard`,
+[`recording.md`](recording.md)). What is said below of the board at rest in Safari is so of them
+too. The film that gets its clear strokes is the one exported frame by frame.
 
 Only the call is left out. The colour, the width and the dash are set on the context as
 before, because what is painted next may set less ("Canvas state is sticky", below).
@@ -164,17 +166,25 @@ before, because what is painted next may set less ("Canvas state is sticky", bel
 **Known limit: in Safari a board at rest is not the same picture to the last digit.** The old
 engine and the new one were given the same boards and their pictures compared value for value
 (2026-12-31 and 2027-01-01, made-up boards of every kind of element). In Chrome nothing differs,
-painted by the graphics card or in software, on 24 boards at one and two pixels a pixel. In
-WebKit two of those boards differ, in 875 of 242 million values: one by 1 of 255, the other by up
-to 17. Both hold SVG pictures, and differ in nothing without them; the heavy board, which has
-none, differs in up to 19 values of a picture by 1. The calls are the same but for the strokes
-left out, and it is the browser's doing: with no engine at all, a stroke in no colour between two
-fills moves a value there now and then. To give the board its strokes back as well,
-`stroke_is_painted` answers yes.
+painted by the graphics card or in software, on 24 small boards at one and two pixels a pixel
+(the heavy board is the next limit). In WebKit two of those boards differ, in 875 of 242 million
+values: one by 1 of 255, the other by up to 17. Both hold SVG pictures, and differ in nothing
+without them; the heavy board, which has none, differs in up to 19 values of a picture by 1. The
+calls are the same but for the strokes left out, and it is the browser's doing: with no engine at
+all, a stroke in no colour between two fills moves a value there now and then. To give the board
+its strokes back as well, `stroke_is_painted` answers yes.
 
 That is why files are given the strokes: PNGs differed by up to 2 in WebKit without them. With
 them, the calls a canvas gets for a PNG, the gallery's picture and a film are the same ones, in
 the same order, as before (144 pictures, 930,000 calls).
+
+**Known limit: in Chrome the graphics card does not paint the heavy board the same twice.** One
+engine, the old one too, asked for the same picture again with nothing done between, gives a few
+hundred values differently, by up to 61 of 255: the board at rest and the gallery's picture of it
+(2027-01-01). With the card off (`--disable-accelerated-2d-canvas`) nothing differs: painted
+again, after a zoom in and out, or the old engine against the new one. So it is the card's
+drawing and not the engine's, and two pictures of a heavy board are compared exactly only in
+software.
 
 What it does not do: a clear colour written `rgba(0, 0, 0, 0)` is still stroked
 (`scene/geometry.rs` › `is_transparent` reads the word and the hex forms). The letters of a text
@@ -199,11 +209,6 @@ They are **one engine's** (`wasm/paint.rs` › `with_paths_of`): whoever paints 
 it paints from, and an item's go with its picture. The rough geometry they are made from
 (`SHAPES`) is the page's, and still goes by what is on screen: an arrow's head is read from it
 at each repaint, so the heads are worked out again on the way out.
-
-**A path kept is not always bit for bit the path made again.** Both engines, the old one too,
-give a few hundred values of a picture differently in Chrome after a zoom in and out than
-without one, by up to 64 of 255 on the edge of a shape. So two pictures are compared exactly
-only when both engines have painted the same things before.
 
 **The grid's step is in the kept picture's key only while the grid is on**
 (`render/scroll.rs` › `digest`, `tests/ci_scroll.rs`): off, a zoom past a step used to paint
