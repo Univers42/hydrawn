@@ -9,6 +9,7 @@ import {
   openChat,
   pinChat,
   pinnedChat,
+  pinnedFrame,
   say,
   sizePinned,
 } from "./chatRoom.ts";
@@ -26,6 +27,27 @@ test("opened by its button, what the chat says under the box is whole in the pan
   for (let at = 1; at <= 12; at += 1) await say(page, `Number ${at}`);
   await expect(kept).toBeInViewport({ ratio: 1 });
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 800],
+  [1024, 600],
+] as const) {
+  test(`opened by its button at ${width} by ${height}, "Pin the chat to the board" is whole in the panel`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await openBoard(page, "e2e", { live: relay().join });
+    await openChat(page);
+    const pin = chatSection(page).getByRole("button", { name: "Pin the chat to the board" });
+    await expect(pin).toBeInViewport({ ratio: 1 });
+    for (let at = 1; at <= 12; at += 1) await say(page, `Number ${at}`);
+    await expect(pin).toBeInViewport({ ratio: 1 });
+    await expect(chatBox(page), "the box gave its place to the button").toBeInViewport({
+      ratio: 1,
+    });
+  });
+}
 
 /** The parts of the box she writes in that a press does not reach, and what it reaches. */
 const covered = (page: Page): Promise<string[]> =>
@@ -87,6 +109,21 @@ test.describe("under a finger", () => {
       expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(40);
     await expect(section.getByRole("tab")).toHaveCount(2);
     await bea.close();
+  });
+
+  test("once the chat is pinned to the board, the sheet is out of its way", async ({ page }) => {
+    await openBoard(page, "e2e", { live: relay().join });
+    await openChat(page);
+    await pinChat(page);
+    await expect(chatSection(page), "the sheet lies over the box").toHaveCount(0);
+    const box = (await pinnedFrame(page).boundingBox())!;
+    const on = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest(".canvas-host") !== null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    );
+    expect(on, "something lies over the box").toBe(true);
+    // And the keys are the board's, as after anything put on it from the panel.
+    await expect(page.getByRole("application")).toBeFocused();
   });
 
   test("and so are the menus and the tabs of the box on the board", async ({ page, browser }) => {

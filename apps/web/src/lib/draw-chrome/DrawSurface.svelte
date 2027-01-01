@@ -1424,6 +1424,10 @@
 
   /**
    * The library (`docs/reference/library.md`): the same in every drawing of this browser.
+    // A phone's sheet lies over the drawing: the box is under it, as with the library.
+    if (formFactor !== "phone") return;
+    showPath = false;
+    void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
    * The session decides everything; this holds its last state for the panel to draw.
    */
   let librarySession: LibrarySession | null = null;
