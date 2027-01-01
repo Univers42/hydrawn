@@ -50,4 +50,11 @@
   button:hover:not(.on) {
     background: var(--raised);
   }
+
+  /* A finger's: 26px is a pointer's size, and these stand edge to edge in their track. */
+  @media (pointer: coarse) {
+    button {
+      height: 34px;
+    }
+  }
 </style>

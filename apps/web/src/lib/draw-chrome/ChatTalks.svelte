@@ -234,6 +234,15 @@
     color: var(--danger);
   }
 
+  /* A little of the ink in the red: the mark is on a track, where the red alone is read
+     at 4 to 1. In a rule of its own, since a mix with a `var()` in it that a browser
+     cannot make is no colour at all, and not the one declared before it. */
+  @supports (color: color-mix(in srgb, red 50%, black)) {
+    .mark {
+      color: color-mix(in srgb, var(--danger) 82%, var(--ink));
+    }
+  }
+
   /* On the board: one line, or the menu. */
   .pinned {
     flex: none;

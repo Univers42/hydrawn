@@ -68,12 +68,16 @@
   --keycap: rgba(255, 255, 255, 0.72);
   --keycap-edge: rgba(15, 18, 17, 0.16);
   --scrim: rgba(10, 14, 12, 0.34);
-  /* Corners: a control, a card, a panel, a window; and a bar, which is a capsule. */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 18px;
-  --r-xl: 24px;
-  --r-full: 999px;
+  /*
+    Corners: a control, a card, a panel, a window; and a bar, which is a capsule. None is
+    rounded more than a host asked for: its `--hydrawn-radius` is the most any corner of
+    the chrome has, so a host with square corners gets them on the bars as on a dialog.
+  */
+  --r-sm: min(8px, var(--hydrawn-radius, 8px));
+  --r-md: min(12px, var(--hydrawn-radius, 12px));
+  --r-lg: min(18px, var(--hydrawn-radius, 18px));
+  --r-xl: min(24px, var(--hydrawn-radius, 24px));
+  --r-full: min(999px, var(--hydrawn-radius, 999px));
   /* One height for every bar that floats on the board, one for what stands in a bar. */
   --h-bar: 44px;
   --h-item: 36px;

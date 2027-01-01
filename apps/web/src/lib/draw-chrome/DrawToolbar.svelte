@@ -390,9 +390,16 @@
     transform: none;
   }
 
-  .menu-item:hover,
+  /* A row of the one family of menus (`DrawMainMenu.svelte`): the same ground under the
+     pointer, and none left behind by a finger that has lifted. */
   .menu-item:focus-visible {
-    background: var(--track);
+    background: var(--bg-hover);
+  }
+
+  @media (hover: hover) {
+    .menu-item:hover {
+      background: var(--bg-hover);
+    }
   }
 
   .menu-item.on {
@@ -413,7 +420,7 @@
     height: 18px;
     padding: 0 4px;
     border-radius: 5px;
-    font-family: inherit;
+    font-family: var(--font-mono);
     font-size: 0.6875rem;
     font-weight: 600;
     color: var(--muted);

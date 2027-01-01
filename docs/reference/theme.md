@@ -23,7 +23,7 @@ which keeps the app's own value when the property is unset:
 | `--hydrawn-bg-hover`      | `--bg-hover`      | a hovered row or button                               |
 | `--hydrawn-canvas`        | `--canvas`        | the page behind a board that has not loaded           |
 | `--hydrawn-danger`        | `--danger`        | destructive actions                                   |
-| `--hydrawn-radius`        | `--radius`        | corner radius of the chrome                           |
+| `--hydrawn-radius`        | `--radius`        | corner radius of the chrome, and the most any has     |
 | `--hydrawn-font`          | `font-family`     | the chrome's typeface                                 |
 
 `apps/web/src/lib/board/boardTokens.test.ts` holds the list: a token added to the table
@@ -57,16 +57,22 @@ Two things, and which one a part is says whether the drawing shows through it
 - **On a phone nothing is glass.** A blur of what is under a bar is computed again on every
   frame the drawing changes, so `.draw-chrome.phone` makes `--glass-clear` the sheet and
   `--glass-blur` nothing, and every bar of a phone is a sheet.
-- **Where glass cannot be had, a bar is a sheet**: a browser without `backdrop-filter`,
+- **Where glass cannot be had, glass is a sheet**: a browser without `backdrop-filter`,
   `prefers-reduced-transparency`, `prefers-contrast: more` (with an edge in the ink), and a
-  forced palette.
+  forced palette. Said of the two tokens (`--glass-clear`, `--glass-blur`) on the chrome's
+  root, so that it holds for the header's round buttons and the chip as for the bars.
 
 Inside a sheet: a choice of a few stands in a sunk track (`--track`) with the chosen one
 tinted and edged, what is raised out of a track is `--raised`, a button is a quiet track
 and never an outline, and a key is drawn as a key (`--keycap`, `--keycap-edge`,
 `--font-mono`). Corners are `--r-sm` for a control, `--r-md` a card, `--r-lg` a panel or a
-menu, `--r-xl` a window, and a bar is a capsule. A bar is `--h-bar` (44px) tall and what
-stands in one `--h-item` (36px).
+menu, `--r-xl` a window, and a bar is a capsule (`--r-full`). Each of the five is rounded
+no more than a host's `--hydrawn-radius`: a host that asks for 2px has it on its bars as on
+its dialogs. A bar is `--h-bar` (44px) tall and what stands in one `--h-item` (36px).
+
+The sunk track, the raised segment and the keycap are tints of black and white and not of a
+host's surface: on a host's surface that is nearly black already, a track has nothing to
+sink into and the choices in it are told apart by the chosen one's tint and edge alone.
 
 Headless WebKit draws no blur, so the glass of a bar has been seen in Chromium alone.
 

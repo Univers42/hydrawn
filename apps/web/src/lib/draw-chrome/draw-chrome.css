@@ -91,22 +91,24 @@
 }
 
 /*
-  Where there is no glass to be had, a bar is a sheet: a browser without the filter, a
+  Where there is no glass to be had, glass is a sheet: a browser without the filter, a
   person who asked for less transparency or for more contrast, a forced palette.
+
+  Said of the two tokens and not of the bars: the header's round buttons and the chip with
+  one's name are glass by the same tokens, and a rule for `.bar` alone left them see-through
+  with nothing blurred behind them. A phone says the same, for another reason (below).
 */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root .draw-panel.draw-panel.bar,
-  .hydrawn-board .draw-panel.draw-panel.bar {
-    background: var(--chrome);
+  .draw-chrome {
+    --glass-clear: var(--chrome);
+    --glass-blur: none;
   }
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root .draw-panel.draw-panel.bar,
-  .hydrawn-board .draw-panel.draw-panel.bar {
-    background: var(--chrome);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .draw-chrome {
+    --glass-clear: var(--chrome);
+    --glass-blur: none;
   }
 }
 
@@ -117,9 +119,12 @@
   }
 }
 
+/* A bar too, by name: its own rule above is one class stronger than a sheet's. */
 @media (forced-colors: active) {
   :root .draw-panel.draw-panel,
-  .hydrawn-board .draw-panel.draw-panel {
+  .hydrawn-board .draw-panel.draw-panel,
+  :root .draw-panel.draw-panel.bar,
+  .hydrawn-board .draw-panel.draw-panel.bar {
     background: Canvas;
     border-color: CanvasText;
     box-shadow: none;
@@ -273,9 +278,18 @@
   max-width: 26vw;
 }
 
-/* A name being typed takes what the row has left beside its buttons. */
+/* The main menu opens from the header, and on a phone the chip with one's name hangs under
+   the header's far end (90, over the header's 30): it lay on the open menu's corner at
+   320px, or with a long name. While the menu is open the header is over the chip. */
+.draw-chrome.phone .draw-header:has(.main-menu) {
+  z-index: 91;
+}
+
+/* A name being typed takes what the row has left beside its buttons: on a shared drawing
+   that is the menu and four more, 44px each, with their gaps and the row's two margins
+   (284px). With 250 its last letters, and the caret after them, were under Chat. */
 .draw-chrome.phone .draw-header .title-input {
-  max-width: clamp(26vw, calc(100vw - 250px), 180px);
+  max-width: clamp(26vw, calc(100vw - 290px), 180px);
 }
 
 .draw-chrome.phone .draw-header .save-status {
