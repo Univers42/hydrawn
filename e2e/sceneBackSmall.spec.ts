@@ -247,35 +247,37 @@ async function isBack(page: Page, before: View) {
 /**
  * Presses Escape in the page itself, in the moment the engine begins to move the view: how long
  * that move takes is the machine's to say, and a key from out here may miss it. Whether the
- * view was on its way then.
+ * view was on its way then. It listens once this has come back, and not before: a key sent
+ * together with it can be there first.
  */
-const escapeOnTheWay = (page: Page): Promise<boolean> =>
-  page.evaluate(
-    () =>
-      new Promise((done) => {
-        const engine = window.__drawEngine!;
-        const go = engine.zoomToWriteOn.bind(engine);
-        const escape = () => {
-          done(engine.cameraTarget.scale !== engine.camera.scale);
-          const key = { key: "Escape", bubbles: true, cancelable: true };
-          document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", key));
-        };
-        engine.zoomToWriteOn = (...asked) => {
-          engine.zoomToWriteOn = go;
-          const went = go(...asked);
-          queueMicrotask(escape);
-          return went;
-        };
-      }),
-  );
+async function escapeOnTheWay(page: Page): Promise<() => Promise<boolean>> {
+  const listening = await page.evaluateHandle(() => ({
+    onItsWay: new Promise<boolean>((done) => {
+      const engine = window.__drawEngine!;
+      const go = engine.zoomToWriteOn.bind(engine);
+      const escape = () => {
+        done(engine.cameraTarget.scale !== engine.camera.scale);
+        const key = { key: "Escape", bubbles: true, cancelable: true };
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", key));
+      };
+      engine.zoomToWriteOn = (...asked) => {
+        engine.zoomToWriteOn = go;
+        const went = go(...asked);
+        queueMicrotask(escape);
+        return went;
+      };
+    }),
+  }));
+  return () => listening.evaluate(({ onItsWay }) => onItsWay);
+}
 
 test.describe("the way back", () => {
   test("is taken from the middle of coming close too", async ({ page }) => {
     await turned(page, 80, 120, 460);
     const before = await camera(page);
-    const onItsWay = escapeOnTheWay(page);
+    const onItsWay = await escapeOnTheWay(page);
     await page.keyboard.press("Enter");
-    expect(await onItsWay).toBe(true);
+    expect(await onItsWay()).toBe(true);
     await expect(words(page, "Intro")).toHaveCount(0);
     await page.waitForTimeout(600);
     await isBack(page, before);
