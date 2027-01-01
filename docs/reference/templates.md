@@ -115,8 +115,9 @@ would cut it in half (`roomForNames`).
 
 **The button on an empty board** comes and goes with the grey hints: away while a tool is in
 hand, and for good once something is drawn or added. It is under the words in the middle, below
-where a drawing is begun, and only it takes the pointer. In a window lower than 560 px it is not
-there.
+where a drawing is begun, and only it takes the pointer. On a board lower than 560 px
+(630 on one narrower than 360) it is not there. That is the board's own box and not the window:
+somebody else's page may give it a low one.
 
 **Looking makes nothing.** No drawing is created and no scene is fetched until one of the two
 buttons is pressed, and a large picture is asked for when its card is opened.

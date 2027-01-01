@@ -821,6 +821,34 @@ test.describe("an empty board's button", () => {
     await expect.poll(() => activeTool(page), "the keys are the board's").toBe("rectangle");
   });
 
+  test("in a low window is clear of the words, or not there", async ({ page }) => {
+    await openBoard(page, "e2e");
+    const faults: string[] = [];
+    for (const width of [320, 390, 768, 1280]) {
+      for (const height of [480, 540, 561, 580, 600, 620, 660]) {
+        await page.setViewportSize({ width, height });
+        const over = await page.evaluate(async () => {
+          // The chrome learns its size from an observer, and is drawn anew in the frame after.
+          for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+          const button = [...document.querySelectorAll("button")].find(
+            (one) => one.textContent === "Start from a template",
+          );
+          const at = button?.getBoundingClientRect();
+          if (!at?.width) return [];
+          return [...document.querySelectorAll(".welcome .tips li, .welcome .wordmark")]
+            .filter((other) => {
+              const { left, right, top, bottom } = other.getBoundingClientRect();
+              return at.left < right && at.right > left && at.top < bottom && at.bottom > top;
+            })
+            .map((other) => other.textContent);
+        });
+        if (over.length > 0) faults.push(`${width} by ${height}: over ${over.join(", ")}`);
+      }
+    }
+    expect(faults).toEqual([]);
+    await expect(start(page), "1280 by 660 has room").toBeVisible();
+  });
+
   test("is not on a board that has a drawing", async ({ page }) => {
     await openBoard(page, "e2e", { scene: [rectangleElement("mine")] });
     await expect.poll(async () => (await sceneElements(page)).length).toBe(1);

@@ -6,22 +6,34 @@
    * the pointer: all round it is the board. The oracle's welcome screen has a menu of its own
    * in this place (`WelcomeScreen.Center.tsx@1118751f`).
    *
-   * Under the words in the middle and over the bars at the bottom. In a window too low for
-   * both it is not there; the main menu has the templates as well.
+   * Under the words in the middle and over the bars at the bottom. On a board too low for
+   * both it is not there; the main menu has the templates as well. The board's own box is
+   * asked and not the window: in somebody else's page it is as low as they made it.
    */
   import { TEMPLATE_WORDS as words } from "./templateWords.ts";
 
   let { phone = false, onOpen }: { phone?: boolean; onOpen: () => void } = $props();
 </script>
 
-<button type="button" class="start" class:phone onclick={onOpen}>{words.start}</button>
+<div class="room">
+  <button type="button" class="start" class:phone onclick={onOpen}>{words.start}</button>
+</div>
 
 <style>
+  /* As large as the board, for the rule below to ask. */
+  .room {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    container-type: size;
+  }
+
   .start {
     position: absolute;
     bottom: 92px;
     left: 50%;
-    z-index: 1;
+    pointer-events: auto;
     transform: translateX(-50%);
     min-height: 44px;
     padding: 8px 20px;
@@ -48,7 +60,8 @@
     bottom: calc(118px + env(safe-area-inset-bottom));
   }
 
-  @media (max-height: 560px) {
+  /* On a narrow one the words in the middle take more lines. */
+  @container (max-height: 560px) or ((max-width: 360px) and (max-height: 630px)) {
     .start {
       display: none;
     }
