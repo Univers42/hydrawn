@@ -8,6 +8,7 @@ import {
   openScenes,
   placeOf,
   pressMiddle,
+  selection,
   together,
   turner,
   words,
@@ -179,6 +180,12 @@ test.describe("on a desktop", () => {
   });
 });
 
+/** Where the board is empty, beside the card as it is now. */
+async function beside(page: Page) {
+  const { x, y, left, top } = await placeOf(page, "one");
+  return { x: left + x - 60, y: top + y + 200 };
+}
+
 type View = Awaited<ReturnType<typeof camera>>;
 
 function isThe(view: View, other: View) {
@@ -346,6 +353,27 @@ test.describe("the way back", () => {
     await page.keyboard.press("Escape");
     await page.waitForTimeout(600);
     await isBack(page, before);
+  });
+
+  test("is not taken after a right-click, whose menu is of that place, nor by a later click", async ({
+    page,
+  }) => {
+    await turned(page, 80, 120, 460);
+    await writes(page);
+    const close = await camera(page);
+    const at = await beside(page);
+    const menu = page.getByRole("menu", { name: "Canvas menu" });
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await expect(menu).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await camera(page)).toEqual(close);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await page.mouse.click(at.x - 30, at.y + 30);
+    await page.waitForTimeout(600);
+    expect(await camera(page)).toEqual(close);
+    expect(await noteOf(page, "one")).toBe(TYPED);
+    expect(await selection(page)).toEqual([]);
   });
 });
 

@@ -123,7 +123,7 @@ the cursor in its words (`engine.zoomToWriteOn`).
   after a label written from the keyboard; from the last of several cards, to where it was
   before the first (`writingView.ts`). Done before it has come all the way, it goes back from
   there. It stays when she has moved it herself, and when she goes on with a drag on the
-  board or with another tool.
+  board, with another tool or with a right-click, whose menu is of that place.
 - **A show begun meanwhile**, hers or one she follows, has the view at once, and hers gives back
   the one from before she wrote (`takeHerView`).
 

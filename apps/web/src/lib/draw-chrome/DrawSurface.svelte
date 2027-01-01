@@ -3947,14 +3947,14 @@
     return hers;
   }
 
-  /** The press that ended the writing is over. A click was only that; with a drag she has
-   *  gone on working here, and the board is not to move under it. */
-  function settleWritingView(point: { x: number; y: number }, event?: PointerEvent): void {
+  /** The press that ended the writing is over. A click was only that; with a drag, or a
+   *  right-click, she has gone on working here, and the board is not to move under it. */
+  function settleWritingView(point?: { x: number; y: number }, event?: PointerEvent): void {
     const from = pressFrom;
     pressFrom = null;
     if (!backAfterPress) return;
     backAfterPress = false;
-    const click = event?.type === "pointerup" && from !== null && isCardClick(from, point);
+    const click = event?.type === "pointerup" && from && point && isCardClick(from, point);
     if (click && tool === "select") void tick().then(leaveWritingView);
     else writingView = null;
   }
@@ -5845,10 +5845,13 @@
     }}
     onpointerup={(e) => {
       dragging = false;
+      // A right or a middle one the canvas kept to itself: its own has been settled by now.
+      settleWritingView();
       sendLaserCursorEdge(e, false);
     }}
     onpointercancel={(e) => {
       dragging = false;
+      settleWritingView();
       sendLaserCursorEdge(e, false);
     }}
     ondblclickcapture={(e) => {
