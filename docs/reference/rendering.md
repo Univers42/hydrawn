@@ -182,11 +182,11 @@ turn paints. Whatever changes the picture asks for its frame by `request_draw`, 
 included, for a laser's stroke that has faded.
 
 `e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-02: of 150
-frames in a zoom of 150 wheel steps 21 are repainted in full for 2,000 elements and 18 for
-5,000 — 22 for both until a heavy board kept its picture through a zoom, and not many fewer
+frames in a zoom of 150 wheel steps 23 are repainted in full for 2,000 elements and 19 for
+5,000 — 22 for both until a heavy board kept its picture through a zoom, and about as many
 since, because that zoom goes in to where fewer than 2,000 are in sight, and a frame that
 light keeps the light rule. That is more than one frame in twenty, so the zoom's p95 is a
-full repaint — 4.7 ms for 2,000, 6.4 ms for 5,000. A pan repaints none until it rests, and its p95 is a
+full repaint — 5.7 ms for 2,000, 4.2 ms for 5,000. A pan repaints none until it rests, and its p95 is a
 strip painted, 1.0 and 1.1 ms; until the picture followed it, 16 of its 151 frames were
 repainted in full, at 10.2 and 19.1 ms. The spec holds three things apart: the ordinary
 frame (the medians, 0.2 to 0.3 ms) inside a 60 Hz frame on every machine, how many steps
