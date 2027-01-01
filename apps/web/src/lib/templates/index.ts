@@ -36,7 +36,10 @@ export interface Template {
   board: string;
   /** What of the app it shows. */
   shows: readonly string[];
-  /** What else a person may type to find it, in English and in French. */
+  /**
+   * What else a person may type to find it, in English and in French: what it is and what it is
+   * for. A word is found in part, so a plural written here answers to its singular as well.
+   */
   words: readonly string[];
   /** It is looked through one frame at a time, and has this many, a picture each. */
   steps?: number;
@@ -69,7 +72,20 @@ const ALL: readonly Template[] = [
       "document shape",
       "freehand drawings",
     ],
-    words: ["flowchart", "process", "decision", "organigramme", "logigramme"],
+    words: [
+      "flowchart",
+      "process",
+      "decision",
+      "diagrammes",
+      "organigrammes",
+      "logigrammes",
+      "schémas",
+      "processus",
+      "procédures",
+      "étapes",
+      "décisions",
+      "objets trouvés",
+    ],
     load: scene(() => import("./flow-found.osidraw.json")),
   },
   {
@@ -88,7 +104,19 @@ const ALL: readonly Template[] = [
       "freehand icons",
       "dashed boundary",
     ],
-    words: ["architecture", "system", "services", "events", "backend"],
+    words: [
+      "architecture",
+      "system",
+      "services",
+      "events",
+      "backend",
+      "diagrammes",
+      "schémas",
+      "architecture logicielle",
+      "systèmes",
+      "informatique",
+      "météo",
+    ],
     load: scene(() => import("./arch-services.osidraw.json")),
   },
   {
@@ -99,7 +127,16 @@ const ALL: readonly Template[] = [
     useCase: "visual-brainstorming",
     board: "Three frames of sticky notes, a colour each.",
     shows: ["sticky notes", "frames"],
-    words: ["retro", "retrospective", "notes", "team", "rétrospective"],
+    words: [
+      "retro",
+      "retrospective",
+      "notes",
+      "team",
+      "rétrospectives",
+      "réunions",
+      "bilan",
+      "équipe",
+    ],
     load: scene(() => import("./retro.osidraw.json")),
   },
   {
@@ -110,7 +147,16 @@ const ALL: readonly Template[] = [
     useCase: "presentations",
     board: "Four slides: the problem, the solution, the market and what is asked.",
     shows: ["frames as slides", "Present"],
-    words: ["slides", "presentation", "deck", "pitch", "diapositives", "exposé"],
+    words: [
+      "slides",
+      "presentation",
+      "deck",
+      "pitch",
+      "diapositives",
+      "présentations",
+      "exposés",
+      "projets",
+    ],
     load: scene(() => import("./pitch.osidraw.json")),
   },
   {
@@ -121,7 +167,15 @@ const ALL: readonly Template[] = [
     useCase: "mind-map",
     board: "One idea in the middle and what comes out of it.",
     shows: ["arrows that stay attached", "colour by branch"],
-    words: ["mind map", "ideas", "branches", "carte mentale"],
+    words: [
+      "mind map",
+      "ideas",
+      "branches",
+      "cartes mentales",
+      "schémas",
+      "idées",
+      "remue-méninges",
+    ],
     load: scene(() => import("./mindmap.osidraw.json")),
   },
   {
@@ -140,7 +194,18 @@ const ALL: readonly Template[] = [
       "grouped boxes",
       "code font",
     ],
-    words: ["uml", "class", "object", "classe"],
+    words: [
+      "uml",
+      "class",
+      "object",
+      "diagrammes de classes",
+      "schémas",
+      "objets",
+      "modélisation",
+      "programmation",
+      "informatique",
+      "logiciels",
+    ],
     load: scene(() => import("./uml-class.osidraw.json")),
   },
   {
@@ -152,7 +217,21 @@ const ALL: readonly Template[] = [
     board:
       "One screen: the minutes to the next bus, very large, the line with its seven stops and the bus on it, and four later buses, one of them cancelled. Three numbered remarks under it say why it is made so.",
     shows: ["frame", "curves", "text sizes", "numbered remarks", "grouped parts"],
-    words: ["wireframe", "mockup", "website", "tablet", "screen", "ui", "maquette"],
+    words: [
+      "wireframe",
+      "mockup",
+      "website",
+      "tablet",
+      "screen",
+      "ui",
+      "maquettes",
+      "écrans",
+      "tablettes",
+      "interfaces",
+      "applications",
+      "prototypes",
+      "horaires de bus",
+    ],
     load: scene(() => import("./wireframe-tablet.osidraw.json")),
   },
   {
@@ -165,7 +244,20 @@ const ALL: readonly Template[] = [
     board:
       "Nine bars in three bands, one a team, over weeks that count down to the fair. An hourglass and an arrow where one team waits for another, a tint over the weeks gone by, and a thick outline round what is late.",
     shows: ["boxes on a grid", "curved arrows", "colour by team", "freehand signs"],
-    words: ["gantt", "planning", "schedule", "project", "calendrier", "planification"],
+    words: [
+      "gantt",
+      "planning",
+      "schedule",
+      "project",
+      "diagrammes de Gantt",
+      "calendriers",
+      "planification",
+      "projets",
+      "rétroplanning",
+      "tâches",
+      "échéances",
+      "fête de village",
+    ],
     load: scene(() => import("./gantt-fair.osidraw.json")),
   },
   {
@@ -184,7 +276,21 @@ const ALL: readonly Template[] = [
       "frames to present",
       "hand-drawn lettering",
     ],
-    words: ["lesson", "school", "science", "water cycle", "leçon", "cours"],
+    words: [
+      "lesson",
+      "school",
+      "science",
+      "water cycle",
+      "leçons",
+      "cours",
+      "école",
+      "classe",
+      "élèves",
+      "enseignement",
+      "professeurs",
+      "schémas",
+      "cycle de l'eau",
+    ],
     load: scene(() => import("./lesson-water.osidraw.json")),
   },
 ];

@@ -95,7 +95,9 @@ replacement.
 
 3. **Open the pictures.** The card must say what kind of board it is, and every word of the
    large one must be readable. Read the description beside it: all it names is there.
-4. Add its entry to `index.ts`, with French words to find it by, and commit the script, the
+4. Add its entry to `index.ts`, with the French words for what it is and what it is for, and
+   those words to the table in `find.test.ts`, which refuses a board no French word finds. A word
+   is found in part: write the plural, and the singular finds it too. Commit the script, the
    scene and the pictures together. Add `steps` for a board looked through frame by frame.
 
 A new category also needs its name in both languages (`draw-chrome/templateWords.ts`).
