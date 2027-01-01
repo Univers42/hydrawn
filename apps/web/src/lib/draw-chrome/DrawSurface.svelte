@@ -5016,6 +5016,7 @@
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") {
+      if (presenting) presentBar?.wake();
       if (presenting && remoteCardUp !== null && !filmState?.making) tabInRemote(event);
       return false;
     }
@@ -5045,6 +5046,7 @@
       if (whose !== "show" || appShortcut(event, false) === "band") return true;
       const { action, typed } = presentKey(event, typedSlide, play.status);
       typedSlide = typed;
+      if (action !== null || typed !== "") presentBar?.wake();
       runPresent(action);
       return true;
     }
@@ -6082,6 +6084,7 @@
     bind:this={canvasHost}
     class="canvas-host"
     class:filming
+    class:presenting
     onpointermove={onCanvasPointerMove}
     onmouseleave={onCanvasPointerLeave}
     onpointerdowncapture={(e) => {
@@ -6855,6 +6858,7 @@
       onTogglePlay={slides.some((slide) => slide.frameId) ? togglePlay : undefined}
       onRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
       phone={remote.phone}
+      onYieldKeys={() => giveKeysBack(rootOf(chromeRoot))}
     />
   {:else if presentingPeer && !presenting}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />
@@ -6978,6 +6982,7 @@
         if (!engine) return;
         // In the middle of the view, then the view fitted to it, zoomed out to hold it —
         // the oracle's `position: "center", fit: "scale-down"` (`TTDDialog/common.ts@1118751f:159-164`).
+        // The AI's answer comes in here too, and a scene of it plays where it says.
         const screen = viewportCentre();
         if (!engine.insertScenes(sceneJson(elements), engine.screenToWorld(screen.x, screen.y))) {
           return;

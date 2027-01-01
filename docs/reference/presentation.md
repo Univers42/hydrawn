@@ -15,6 +15,13 @@ The board's frames, in path order (`slidesFromScene`):
 
 - Frames the path editor placed come first, by the step it gave each. The step is the
   frame's own `pathStep` field (engine `scene/element.rs`, contract `element.ts`).
+- A scene somebody sends says its own place: a frame added with a `pathStep` through "Draw with
+  your AI" or a connected AI's `add_scenes` has that step (`engine.insertScenes`). A step that
+  is taken is the newcomer's, and the scene that had it moves on by one with those right behind
+  it, as when a stop is dropped on another's place. So a scene deleted and added again at its
+  step plays where it did, and the others are where they were (`ai-connect.md` › "Where a scene
+  plays"). A **paste** is not that: a copied frame starts off the path, and plays last, for a
+  copy at its original's step would be two scenes in one place.
 - Frames it never placed follow in the order they were made. Z-order is array position
   (see the root `CLAUDE.md` › "Server"), which is also creation order, and the sort is
   stable. So a board nobody ordered presents exactly as it did before the path existed.
@@ -129,10 +136,36 @@ A resize refits the current slide instantly (no easing — a resize is not a ges
 film's (`export.md` › "Download"). Every key but `Tab` is caught before it reaches the engine's own listener, so a
 stray letter cannot swap tools or start editing mid-show; `Tab` is left alone so the
 presenter bar's own controls stay reachable from the keyboard. (Reached, and only the phone
-button is pressed there: Enter and Space on any other button of the bar step the slide.) The
-bar (Prev / "3 / 7" / Next / Play / Record / the phone / Exit) fades two seconds after the pointer last moved and returns on the next move —
-cosmetic only, `pointer-events: none` while faded rather than removed, so every control
-stays focusable the whole time.
+button is pressed there: Enter and Space on any other button of the bar step the slide.)
+
+### The bar
+
+Prev / "3 / 7" / Next / Play / Record / the phone / Exit (`DrawPresentBar.svelte`).
+
+**While a film plays it leaves the picture** two seconds after the pointer last moved, however
+the play was started, and stays away from scene to scene. Until 2027-01-01 it never did: it
+faded only when it did not have the focus, and it takes the focus as it opens and at each
+press of a button of its own, because the keys are heard there. It is back
+
+- when the pointer moves, and at a touch: the tap that brings it back presses nothing on it,
+  the next one does;
+- at any key the show answers, which does what it does as well (Space pauses, an arrow steps),
+  and at `Tab`, so the control that gets the focus is seen;
+- when the film is paused or over, and then it stays up for as long as it has the focus.
+
+Away, it is away for everyone: no press lands on it, a screen reader does not meet it
+(`visibility: hidden`), and the focus it had is the board's, whose keys the show hears the
+same, until it is back and takes it again. With less motion asked for it goes at once.
+
+**Stepping by hand it stays**, as it did: it has the focus from the start, and fades only when
+something else has taken it (a click on the board). It is then over the bottom of the scene.
+
+A recording never shows it, seen or not: what is filmed is the canvas, and the bar is a part
+of the page over it (`recording.md` › "The canvas is the picture").
+
+`e2e/presentBar.spec.ts`.
+
+### Leaving
 
 Exiting — `Esc`, the bar's Exit button, the menu again, or **End** on a phone that is the
 remote — restores the camera and the
@@ -185,7 +218,10 @@ who opens the board mid-show sees the notice at once rather than at the next sli
 
 - Every frame is a stop, and each is visited once. The path cannot skip a frame or come
   back to one: Prezi can do both.
-- A frame drawn after the path was set goes to the end of it.
+- A frame drawn or pasted after the path was set goes to the end of it.
+- Moved by hand, a scene is numbered with all the others; added with a step, only what is in
+  its way is. Two people who each add a scene at one step at the same moment leave two with the
+  same step, and the one lower on the board plays first, until the next move numbers them all.
 - Following tracks the presenter's _slide_, not a live view of their camera between
   slides — if they pan within one, a follower's camera does not move until the next
   `present`.
