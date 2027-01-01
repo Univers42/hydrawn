@@ -69,7 +69,7 @@
 
   button {
     flex: 1;
-    height: 28px;
+    height: 26px;
     border: 1px solid transparent;
     border-radius: 8px;
     font-size: 12px;

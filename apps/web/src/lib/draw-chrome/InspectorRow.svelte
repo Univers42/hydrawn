@@ -22,7 +22,7 @@
   .row {
     display: grid;
     gap: 6px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .head {

@@ -39,7 +39,7 @@
 
   button {
     flex: 1;
-    height: 28px;
+    height: 26px;
     display: grid;
     place-items: center;
     border: 1px solid transparent;

@@ -60,6 +60,8 @@ test("Ctrl+Z after dragging Opacity takes the opacity back", async ({ page }) =>
   const board = await openBoard(page, "keys", { scene: [box()] });
   await clickElement(board, 0);
   const slider = inspector(page).getByRole("slider", { name: "Opacity" });
+  // The panel is longer than an 800px window: she rolls it to the slider, as the mouse would.
+  await slider.scrollIntoViewIfNeeded();
   const at = (await slider.boundingBox())!;
   await page.mouse.move(at.x + at.width - 8, at.y + at.height / 2);
   await page.mouse.down();
