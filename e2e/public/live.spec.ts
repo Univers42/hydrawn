@@ -16,7 +16,7 @@ import { drawingReady, openApp } from "./drawing.ts";
  *
  * A drawing is shared, and two people draw on it together. The relay drops a publish
  * over 64 KiB, as the Rust relay and the Worker both do, so a drawing bigger than that
- * never arrives over the live link: the online copy is the only way to it, and the
+ * never arrives whole over the live link: the online copy is the only way to it, and the
  * sharer writes the copy when a peer joins.
  */
 

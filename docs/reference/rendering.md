@@ -55,15 +55,17 @@ believed.
 `resetDebugCounters()`, in `debugSnapshot().rendering`. All but the first are counts, the same
 on every machine, so a browser that paints in software can hold them:
 
-| counter               | what it says                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it   |
-| `mostElementsPainted` | the most elements one frame painted                                                                                         |
-| `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                              |
-| `clearStrokes`        | lines issued in a colour that paints nothing, counted where they are issued: 0 on a board, not in a film                    |
-| `pathsMade`           | `Path2D` objects made, kept or not: two for a shape with a fill and an outline                                              |
-| `coloursLookedUp`     | colours turned into a value of the page: one already set needs none                                                         |
-| `boxesWorkedOut`      | boxes worked out from an element, seen or not; one is kept until its element changes (`render/bounds.rs` › `render_bounds`) |
+| counter               | what it says                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it    |
+| `mostElementsPainted` | the most elements one frame painted                                                                                          |
+| `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                               |
+| `clearStrokes`        | lines issued in a colour that paints nothing, counted where they are issued: 0 on a board, not in a film                     |
+| `pathsMade`           | `Path2D` objects made, kept or not: two for a shape with a fill and an outline                                               |
+| `coloursLookedUp`     | colours turned into a value of the page: one already set needs none                                                          |
+| `boxesWorkedOut`      | boxes worked out from an element, seen or not; one is kept until its element changes (`render/bounds.rs` › `render_bounds`)  |
+| `shapesFingerprinted` | shapes fingerprinted from an element; one is kept until its element changes (`render/cache.rs` › `shape_fingerprint`)        |
+| `transformsSet`       | matrices set to paint elements through: one for a coloured loop, ink and colour (`wasm/paint.rs` › `with_element_transform`) |
 
 They are one engine's, and its frames' alone. An export is not in them, nor the gallery's
 picture, nor the small picture on a scene's card, nor an item's picture, which an engine of its
@@ -254,8 +256,8 @@ the whole board again for a grid nobody sees.
 
 ## Kept layers round what is live
 
-**VERIFIED**, `wasm/paint.rs` › `paint_live`, `render/scroll.rs` › `kept_key`,
-`live_span`; `engine/live.rs`.
+**VERIFIED**, `render/append.rs` › `plan_live`, which decides and which `wasm/paint.rs` ›
+`paint_live` carries out; `render/scroll.rs` › `kept_key`, `live_span`; `engine/live.rs`.
 
 At rest the board is one offscreen picture, `front`, blitted while nothing changes. When
 something changes at every frame — and only it does — repainting the board for it is the
@@ -265,7 +267,12 @@ whole cost of the frame. So the engine names what changes, the **live set**
 - `front` holds everything **under** the first live element, on the paper and the grid;
 - a second canvas, `above`, holds what is **over** the live elements, on nothing;
 - a frame copies `front`, paints what is live, copies `above`. It counts as a `reuse` when
-  neither layer had to be painted and as a `redraw` when either did.
+  neither layer had to be painted and as a `redraw` when either did;
+- the frames' names are in neither picture. They are painted on the screen after the copies
+  (`paint_frame_names`), so a frame in sight costs a gesture no repaint. At rest, with
+  nothing else over the picture, a frame is not painted at all while the names are what the
+  screen holds: their colour, text and place (`render/scroll.rs` › `over_the_picture`,
+  `is_on_the_screen`).
 
 `above` is made the first time it is needed and **let go when nothing is live**: it is a
 second canvas the size of the board, and a board at rest has no use for it.
@@ -275,9 +282,11 @@ Both layers are keyed by `kept_key`: the zoom, the size and the resolution; the 
 the set itself does, and when an element is appended or discarded, live or not, since the
 places after it change; the chrome less the moment of a show (`still_digest`), and with it
 whether the picture is the board's or a film's ("What is not stroked"); what has not
-begun in a show (`waiting_revision`); which of the two it is; and **how many elements it
-holds** — a live element can leave the stack without anything else moving, deleted by
-someone else in the middle of a drag, and the cut moves with it.
+begun in a show (`waiting_revision`); where what stands still is cut (`still_cuts`) — a
+peer can show a frame somewhere else with what is in it standing still, and a preview is in
+no revision; which of the two it is; and **how many elements it holds** — a live element can
+leave the stack without anything else moving, deleted by someone else in the middle of a
+drag, and the cut moves with it.
 
 ### While a gesture runs
 
@@ -297,6 +306,15 @@ peer is told of what is held at the press (`local_live_ids`; `ci_peers.rs` ›
 `what_is_pressed_is_told_to_peers_before_it_moves`). A drag draws the board as it
 begins, and once more at the end when what it carried lies under something else. Held in
 `ci_drag_keeps_picture.rs` and `e2e/layer.spec.ts`, which counts each step.
+
+**What is new is painted over the picture.** A pen stroke or a new shape is not a reason to
+draw the board again: it is painted on top of the kept picture, unless something above it in
+the stack comes within reach of its ink, in which case the board is drawn once as the
+gesture ends (`render/append.rs` › `plan_on_top`, `meets`). The reach errs towards a
+repaint: stroke width, sketch bow, arrow points, half a font size. Still a repaint: a group
+cut by a frame, whether its new member is in sight or not; something already in the picture
+whose frame is new or is shown somewhere else; the onion skin; and in a show anything that is
+not the top of the stack.
 
 ### While a show is on
 
@@ -347,6 +365,7 @@ What a kept layer must not hold, and how each is kept out:
 | the show starts or ends                  | no frame has a border or a name in a show                      | `waiting_revision`, and `showing`                          |
 | a peer edits something that stands still | it is in a layer                                               | `static_revision`, as in a gesture                         |
 | a live element is deleted                | the cut moves                                                  | the count in the key                                       |
+| a peer moves a frame, not what is in it  | what stands still is cut where the frame is shown now          | `still_cuts` in `kept_key`                                 |
 | the camera moves, the window is resized  | another view                                                   | the key's scale and size; `plan_layer` compares the camera |
 
 `reveal_revision` keeps its meaning — a new picture — and still keys the **whole**

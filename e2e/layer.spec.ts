@@ -1,10 +1,15 @@
 import { expect, test } from "./fixtures.ts";
 import {
+  chromaInk,
   clickElement,
   focusBoard,
   openBoard,
   pickTool,
+  pixelColor,
   rectangleElement,
+  regionInk,
+  sceneElements,
+  wheelAt,
   type Board,
   type SceneElement,
 } from "./board.ts";
@@ -270,6 +275,19 @@ const twoFrames = (board: Board) =>
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
 
+/** How often the board is drawn again at each step of a gesture: `step` closes one. */
+async function countSteps(board: Board) {
+  const counts: number[] = [];
+  let last = await redraws(board);
+  const step = async () => {
+    await twoFrames(board);
+    const now = await redraws(board);
+    counts.push(now - last);
+    last = now;
+  };
+  return { counts, step };
+}
+
 test.describe("adding to the board paints on top of the picture", () => {
   // Most changes to a big board are an element added on top: a shape drawn, a paste,
   // every Ctrl+D of a stack of copies. The picture of the board is then the old picture
@@ -472,14 +490,7 @@ test.describe("a press on something inside the selection's box", () => {
       await page.mouse.move(board.box.x + at.x, board.box.y + at.y);
       await settle(board);
 
-      const counts: number[] = [];
-      let last = await redraws(board);
-      const step = async () => {
-        await twoFrames(board);
-        const now = await redraws(board);
-        counts.push(now - last);
-        last = now;
-      };
+      const { counts, step } = await countSteps(board);
       if (key) await page.keyboard.down(key);
       await page.mouse.down();
       await step();
@@ -500,4 +511,258 @@ test.describe("a press on something inside the selection's box", () => {
       expect(shown, "what is shown differs from drawing it all again").toBe(await pixels(board));
     });
   }
+});
+
+/** A frame with a name, and a box in it. A frame lies over what is in it. */
+const framed = (name: string, x: number, y: number) =>
+  [
+    { ...rectangleElement(`${name} child`, x + 20, y + 20), frameId: name },
+    { ...rectangleElement(name, x, y), type: "frame", width: 300, height: 200, name },
+  ] as SceneElement[];
+
+/** Two named frames side by side, and over both, a filled box half out of the first. */
+const FRAMES: SceneElement[] = [
+  ...framed("Hall", 480, 260),
+  ...framed("Attic", 840, 260),
+  { ...rectangleElement("over", 700, 360), backgroundColor: "#ffc9c9" },
+];
+
+/** A board of `FRAMES`, and where a place of the world is on its canvas. */
+async function openFrames(page: Board["page"]) {
+  const board = await openBoard(page, "frames", { scene: FRAMES });
+  await settle(board);
+  const { x, y, scale } = await page.evaluate(() => window.__drawEngine!.camera);
+  const on = (wx: number, wy: number) => ({ x: wx * scale + x, y: wy * scale + y });
+  return { board, on };
+}
+
+for (const dpr of [1, 2]) {
+  test.describe(`something new among named frames, at ${dpr} device pixels a pixel`, () => {
+    // Here and not in `layerDpr.spec.ts`: these are the counts and the comparison above.
+    test.use({ deviceScaleFactor: dpr });
+
+    // What is new goes on top of the stack, but for what is drawn in a frame: that goes under
+    // the frame, and so under all that is over it. Only there can something lie over it.
+    const additions: {
+      what: string;
+      tool: "Draw" | "Rectangle";
+      through: [number, number][];
+      redraws: [press: number, drag: number, release: number];
+      frame: string | null;
+      crossesName?: true;
+      under?: [number, number];
+    }[] = [
+      {
+        what: "a stroke outside every frame",
+        tool: "Draw",
+        through: [
+          [500, 500],
+          [620, 560],
+          [760, 510],
+        ],
+        redraws: [0, 0, 0],
+        frame: null,
+      },
+      {
+        what: "a stroke across a frame's name",
+        tool: "Draw",
+        through: [
+          [470, 250],
+          [500, 253],
+          [560, 249],
+        ],
+        redraws: [0, 0, 0],
+        frame: null,
+        crossesName: true,
+      },
+      {
+        what: "a rectangle outside every frame",
+        tool: "Rectangle",
+        through: [
+          [500, 490],
+          [600, 540],
+          [740, 590],
+        ],
+        redraws: [0, 0, 0],
+        frame: null,
+      },
+      {
+        what: "a stroke in a frame, near nothing over it",
+        tool: "Draw",
+        through: [
+          [520, 400],
+          [580, 420],
+          [640, 390],
+        ],
+        redraws: [0, 0, 0],
+        frame: "Hall",
+      },
+      {
+        what: "a stroke in a frame, under a box over it",
+        tool: "Draw",
+        through: [
+          [640, 400],
+          [700, 400],
+          [750, 400],
+        ],
+        redraws: [0, 0, 1],
+        frame: "Hall",
+        under: [730, 400],
+      },
+    ];
+
+    for (const { what, tool, through, redraws: expected, frame, crossesName, under } of additions) {
+      test(`${what} draws the board ${expected.join(", ")} times, and ends exact`, async ({
+        page,
+      }) => {
+        const { board, on } = await openFrames(page);
+        await pickTool(page, tool);
+        const places = through.map(([x, y]) => on(x, y));
+        const [first, ...rest] = places;
+        await page.mouse.move(board.box.x + first!.x, board.box.y + first!.y);
+        await settle(board);
+        if (crossesName) {
+          const [from, to] = [on(480, 249), on(510, 254)];
+          const band = { left: from.x, top: from.y, right: to.x, bottom: to.y };
+          expect(await regionInk(page, band), "setup: the name is there").toBeGreaterThan(0.1);
+        }
+
+        const { counts, step } = await countSteps(board);
+        await page.mouse.down();
+        await step();
+        for (const { x, y } of rest) {
+          await page.mouse.move(board.box.x + x, board.box.y + y, { steps: 5 });
+        }
+        await step();
+        await page.mouse.up();
+        await step();
+        const shown = await pixels(board);
+
+        const known = new Set(FRAMES.map(({ id }) => id));
+        const made = (await sceneElements(page)).filter(({ id }) => !known.has(id));
+        expect(made.map(({ frameId }) => frameId ?? null)).toEqual([frame]);
+        if (under) {
+          const at = on(...under);
+          expect(await pixelColor(page, at.x, at.y), "the box covers it").toEqual([255, 201, 201]);
+        }
+        expect(counts, "the press, the drag and the release").toEqual(expected);
+        await forceFullRedraw(board);
+        expect(shown, "what is shown differs from drawing it all again").toBe(await pixels(board));
+      });
+    }
+  });
+}
+
+test.describe("the names of frames", () => {
+  // They are painted on the screen after the kept picture, at every frame.
+
+  test("a pan, then a zoom, each end as a full redraw", async ({ page }) => {
+    const { board } = await openFrames(page);
+    const steps = {
+      pan: () => wheelAt(board, { x: 700, y: 400 }, { x: 24, y: -18 }),
+      zoom: () => wheelAt(board, { x: 700, y: 400 }, { y: -100 }, { ctrl: true }),
+    };
+    for (const [what, move] of Object.entries(steps)) {
+      const before = await pixels(board);
+      await move();
+      await settle(board);
+      const shown = await pixels(board);
+      expect(shown, `setup: the ${what} moved the board`).not.toBe(before);
+      await forceFullRedraw(board);
+      expect(shown, `after the ${what}`).toBe(await pixels(board));
+    }
+  });
+
+  for (const [what, wheel] of [
+    ["pan", { deltaX: 24, deltaY: -18 }],
+    ["zoom", { deltaY: -60, ctrlKey: true }],
+  ] as const) {
+    test(`while a ${what} moves the board, a name is as it is at rest`, async ({ page }) => {
+      // The picture is moved or scaled, and a name is neither: in the frame of the motion it
+      // is where it will be, at its own size. Read in the page as in "the edge a pan uncovers"
+      // above, for the same reason, and tried again when the frame came too late.
+      await openFrames(page);
+      const seen = await page.evaluate(async (wheel) => {
+        const engine = window.__drawEngine!;
+        const canvas = document.querySelector("canvas")!;
+        const box = canvas.getBoundingClientRect();
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        // The paper the name "Hall" is on, down to short of the frame's own line.
+        const name = () => {
+          const { x, y, scale } = engine.camera;
+          const [left, line] = [480 * scale + x, 257 * scale + y];
+          const { data } = canvas
+            .getContext("2d")!
+            .getImageData(Math.floor(left) - 4, Math.floor(line) - 14, 60, 15);
+          return [...data];
+        };
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const { scrolls, redraws } = engine.debugSnapshot().rendering;
+          canvas.dispatchEvent(
+            new WheelEvent("wheel", {
+              ...wheel,
+              clientX: box.x + 700,
+              clientY: box.y + 400,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          await frame();
+          const now = engine.debugSnapshot().rendering;
+          const moved = now.scrolls > scrolls && now.redraws === redraws;
+          const moving = name();
+          while (engine.debugSnapshot().rendering.dirty) await frame();
+          await frame();
+          const rest = name();
+          if (moved) {
+            const off = moving.filter((value, at) => value !== rest[at]).length;
+            const ink = rest.filter((value, at) => value !== rest[at % 4]).length;
+            return { off, ink };
+          }
+        }
+        return null;
+      }, wheel);
+      expect(seen, "no frame was ever painted while the camera moved").not.toBeNull();
+      expect(seen!.ink, "setup: the name is there").toBeGreaterThan(100);
+      expect(seen!.off, "values of the name that differ from the one at rest").toBe(0);
+    });
+  }
+
+  test("the theme switched ends as a full redraw", async ({ page }) => {
+    const { board } = await openFrames(page);
+    const light = await pixels(board);
+    const menu = page.getByRole("button", { name: "Open main menu" });
+    await menu.click();
+    const themes = page.getByRole("radiogroup", { name: "Theme" });
+    await themes.getByRole("radio", { name: "Dark" }).click();
+    await menu.click();
+    await settle(board);
+    const shown = await pixels(board);
+    expect(shown, "setup: the board went dark").not.toBe(light);
+    await forceFullRedraw(board);
+    expect(shown, "what is shown differs from drawing it all again").toBe(await pixels(board));
+  });
+
+  test("a theme that changes nothing but their colour reaches them at once", async ({ page }) => {
+    // The app gives one when a presentation begins (`theme.ts` › `paintedTheme`), and its light
+    // and its dark one write a name alike, so the switch above cannot tell.
+    const { board } = await openFrames(page);
+    const name = { left: 478, top: 244, right: 510, bottom: 258 };
+    expect(await chromaInk(page, name), "setup: the name is grey").toBe(0);
+    // The first also changes the grid's colour; from it to the second, only the names'.
+    for (const frameName of ["#ff0000", "#0000ff"]) {
+      await page.evaluate((frameName) => {
+        const engine = window.__drawEngine as unknown as { setTheme(theme: object): void };
+        const theme = { background: "#ffffff", grid: "#eeeeee", accent: "#6965db" };
+        engine.setTheme({ ...theme, frameName });
+      }, frameName);
+      await settle(board);
+      const shown = await pixels(board);
+      await forceFullRedraw(board);
+      expect(await chromaInk(page, name), "setup: the theme was taken").toBeGreaterThan(0.1);
+      expect(shown, `in ${frameName}, shown differs from drawing it all again`).toBe(
+        await pixels(board),
+      );
+    }
+  });
 });

@@ -1,10 +1,10 @@
 // One line WebKit writes that is no error of the page, for the two checks around a release
-// (check-missed-files.mjs, check-live-site.mjs).
+// (check-missed-files.mjs, check-live-site.mjs) and the browser specs (e2e/fixtures.ts).
 //
-// Once a page is on its way out WebKit starts no fetch of it, and writes "Fetch API cannot
-// load <address> due to access control checks." to the console. The promise is refused as
-// well, and the app handles that; it is the console's line that Playwright reports as an
-// error of the page, cut in two at the first colon: the address's own.
+// Once a page is on its way out WebKit starts no fetch of it, drops those not answered yet,
+// and writes "Fetch API cannot load <address> due to access control checks." to the console.
+// The promise is refused as well, and the app handles that; it is the console's line that
+// Playwright reports as an error of the page, cut in two at the first colon: the address's own.
 //
 // What this gets wrong: the window ends when the next page has been parsed, not when it
 // takes the place of the one before, so the same line from the next page, before that, is

@@ -16,6 +16,7 @@ import {
 import { fillPictures, PictureLedger } from "../autosave/pictures.ts";
 import { SceneDiffTracker, type ScenePatch, type StampedElement } from "../autosave/sceneDiff.ts";
 import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
+import { asFarAsFits, jsonBytes } from "./frameFit.ts";
 
 /**
  * Each element a client has, by id, with its stamp: `[version, versionNonce]`, and for a
@@ -28,14 +29,21 @@ import { SceneMirror, type MirrorDelta } from "../autosave/sceneMirror.ts";
 export type Inventory = Record<string, readonly number[]>;
 
 /**
+ * The most elements a list of what a client has is made of. Some 1,400 of the ids the engine
+ * mints fill a sealed frame (`frameFit.ts`), and about this many of ids of three characters at
+ * their first version: a longer list is over it in practice, and making it only to learn
+ * that costs a large board tens of milliseconds at every join. Below, the channel weighs it.
+ */
+export const MAX_INVENTORY = 4_000;
+
+/**
  * The longest big bytes that ride a frame, in characters of their `data:` URL.
  *
  * The relay drops a publish whose payload is over 65,536 bytes, unanswered
- * (`packages/relay/src/relay.ts` › `MAX_PAYLOAD_BYTES`; the Rust relay does the same),
- * and sealing writes a frame's bytes in base64, a third larger. Measured before this
- * rule: a picture of 58,582 characters made a frame of 78,738, which never arrived — and
- * its sender went on believing the room had it, so the next edit of the image reached
- * everyone as an image with no picture, for good.
+ * (`frameFit.ts` › `RELAY_PAYLOAD_BYTES`), and sealing writes a frame's bytes in base64, a
+ * third larger. Measured before this rule: a picture of 58,582 characters made a frame of
+ * 78,738, which never arrived — and its sender went on believing the room had it, so the
+ * next edit of the image reached everyone as an image with no picture, for good.
  *
  * So bytes over this are **held back**: the element goes without them, they go to the
  * stored copy — the server, or the shared drawing's online copy — and the room is told to
@@ -46,8 +54,8 @@ export const FRAME_BLOB_CHARS = 30_000;
 
 /**
  * The most one patch frame carries, in bytes of its elements as JSON: sealed, 44,000
- * bytes are about 58,900, which leaves the envelope and the order room under the relay's
- * 65,536. A patch over it goes as several ({@link roomFrames}).
+ * bytes are about 58,900, which leaves the envelope and a short order room under the
+ * relay's 65,536. A patch over it goes as several ({@link roomFrames}).
  */
 export const ROOM_PATCH_BYTES = 44_000;
 
@@ -88,28 +96,29 @@ function fitFrame<T extends object>(element: T): { sent: T; held: boolean } {
   return { sent, held: sent !== element };
 }
 
-const utf8 = new TextEncoder();
-
 /**
  * `patch` as the frames the relay will carry: its elements in order, as few frames as
  * fit {@link ROOM_PATCH_BYTES} each, and its `order` on the last, when everything it
- * names has gone. A patch that fits is returned as it is.
+ * names has gone. A patch that fits is one frame, as it is.
  *
- * An element bigger than a frame by itself — a freehand stroke of thousands of points —
- * still goes, alone: the relay may drop it, and holding it back here would drop it for
- * certain. ponytail: nothing tells the sender a frame was dropped; the stored copy has it,
- * and a peer gets it when they next read that — on joining, reconnecting or reloading.
+ * The order names every shape of the board, whatever moved. When `carries` says the last
+ * frame has no room for it, it follows alone, so that it is never what an element is lost
+ * with; on a board of some thousands it fits no frame, and the channel keeps it back.
+ *
+ * An element over that by itself — a freehand stroke of thousands of points — is alone in
+ * its frame, so that it is all the channel keeps back when no frame carries it: the stored
+ * copy brings it (`RealtimeChannel.onOwedToCopy`).
  */
 export function roomFrames<T extends StampedElement>(
   patch: ScenePatch<T>,
-  maxBytes: number = ROOM_PATCH_BYTES,
+  carries: (part: ScenePatch<T>) => boolean = () => true,
 ): ScenePatch<T>[] {
   const batches: T[][] = [];
   let batch: T[] = [];
   let size = 0;
   for (const element of patch.elements) {
-    const bytes = utf8.encode(JSON.stringify(element)).length;
-    if (batch.length > 0 && size + bytes > maxBytes) {
+    const bytes = jsonBytes(element);
+    if (batch.length > 0 && size + bytes > ROOM_PATCH_BYTES) {
       batches.push(batch);
       batch = [];
       size = 0;
@@ -118,10 +127,12 @@ export function roomFrames<T extends StampedElement>(
     size += bytes;
   }
   if (batch.length > 0 || batches.length === 0) batches.push(batch);
-  if (batches.length === 1) return [patch];
-  return batches.map((elements, at) =>
-    at === batches.length - 1 && patch.order ? { elements, order: patch.order } : { elements },
-  );
+  const frames: ScenePatch<T>[] = batches.map((elements) => ({ elements }));
+  if (!patch.order) return frames;
+  const last = { elements: batches.at(-1)!, order: patch.order };
+  if (last.elements.length === 0 || carries(last)) frames[frames.length - 1] = last;
+  else frames.push({ elements: [], order: patch.order });
+  return frames;
 }
 
 export interface SceneDeltaEvent {
@@ -307,8 +318,12 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
     return out;
   }
 
-  /** What this client has — see {@link Inventory}. Call after sending what is pending. */
-  inventory(): Inventory {
+  /**
+   * What this client has — see {@link Inventory} — or null when it is too much for a frame
+   * ({@link MAX_INVENTORY}). Call after sending what is pending.
+   */
+  inventory(): Inventory | null {
+    if (this.tracker.knownCount > MAX_INVENTORY) return null;
     const have: Record<string, number[]> = {};
     for (const element of this.tracker.knownElements()) {
       const stamp = [element.version, element.versionNonce];
@@ -325,13 +340,19 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
    * ({@link FRAME_BLOB_CHARS}), and otherwise without, held back for the stored copy to
    * bring ({@link takeHeldBack}). Deletions only of what they have. Call after sending
    * what is pending, so it is all known here.
+   *
+   * `bytes`: no more of it than that, when it goes in one frame.
    */
-  missing(have: Inventory): T[] {
-    const lacking: T[] = [];
+  missing(have: Inventory, bytes?: number): T[] {
+    const lacking = this.lacking(have);
+    return bytes === undefined ? [...lacking] : asFarAsFits(lacking, bytes);
+  }
+
+  private *lacking(have: Inventory): Generator<T> {
     for (const element of this.tracker.knownElements()) {
       const theirs = have[element.id];
       if (!theirs) {
-        if (!element.isDeleted) lacking.push(this.fitted(element));
+        if (!element.isDeleted) yield this.fitted(element);
         continue;
       }
       const [version = 0, nonce = 0, bytes] = theirs;
@@ -343,9 +364,8 @@ export class LiveSceneBroadcaster<T extends StampedElement = StampedElement> {
       const sent = this.fitted(element);
       // Nothing newer and no bytes a frame can bring: nothing worth a frame.
       if (!newer && BLOB_FIELDS.every((field) => !(field in sent))) continue;
-      lacking.push(sent);
+      yield sent;
     }
-    return lacking;
   }
 
   /** `element` as a frame carries it; bytes it cannot carry are noted as held back. */

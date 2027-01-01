@@ -18,7 +18,8 @@ is reloaded.
   opens the conversation that is in.
 - **The Chat section** of the panel's board tab (`PanelChat.svelte`, in `DrawInspector.svelte`).
 - **Pinned on the board**, as a box she can move and resize like any shape: "Pin the chat to
-  the board", under the box she types in.
+  the board", under the box she types in. On a phone the panel then goes out of the way, for it
+  lies over the box it has just put there.
 - **A word of what arrives** while the chat is not on screen: who, and the first words, by the
   button for six seconds. It is announced politely and never takes the focus. Not over a
   presentation, while a film is made, in zen mode, nor in a tab older than the site
@@ -46,7 +47,12 @@ when the window is shut (`goToNoticed`). Over a show it waits for its end.
 she is done: the panel's rule, not the chat's. What comes meanwhile is counted and shown by the
 button. Nothing in the app says that a pinned chat would stay.
 
-The panel rolls to the box when the chat is opened, when another conversation is, and when she
+**From inside the chat** is where the focus is, and a control she pressed has it: Safari on a Mac
+gives a pressed button or switch none, so the chat gives it (`PanelChat.svelte` ›
+`keepTheKeys`). Without that the button took her for somebody who was elsewhere, and the first
+of two presses only brought her back to the box.
+
+The panel rolls to the box, and to the pin under it, when the chat is opened, when another conversation is, and when she
 writes, and then stays with it as messages come (`PanelChat.svelte` › `follow`,
 `draw-chrome/keepInView.ts`) — unless she rolls away from it: then nothing moves under her, and
 what comes is counted as unread. The sections above can push the box out too, for the library's

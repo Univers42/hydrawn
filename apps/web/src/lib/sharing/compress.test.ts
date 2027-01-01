@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { compress, decompress, gzipAsIs } from "./compress.ts";
+import { compress, compressBlocks, decompress, gzipAsIs } from "./compress.ts";
 
 const encoder = new TextEncoder();
 
@@ -71,6 +71,27 @@ describe("compress", () => {
     });
     const bytes = sceneBytes(1_000);
     expect(Buffer.compare(await decompress(await compress(bytes)), bytes)).toBe(0);
+  });
+});
+
+describe("compressBlocks", () => {
+  // In blocks of no even length, as a scene's are.
+  it.each([0, 1, 65_536, 3_000_000])("makes of %i bytes what `compress` does", async (length) => {
+    const bytes = sceneBytes(length);
+    const blocks: Uint8Array<ArrayBuffer>[] = [];
+    for (let at = 0; at < length; at += 70_001) blocks.push(bytes.slice(at, at + 70_001));
+    let rests = 0;
+    const made = await compressBlocks(blocks, async () => void (rests += 1));
+    expect(Buffer.compare(made, await compress(bytes))).toBe(0);
+    expect(rests).toBe(blocks.length);
+  });
+
+  it("fails when a block cannot be made", async () => {
+    function* broken() {
+      yield new Uint8Array(10);
+      throw new Error("no such shape");
+    }
+    await expect(compressBlocks(broken(), async () => undefined)).rejects.toThrow("no such shape");
   });
 });
 

@@ -63,6 +63,7 @@
     oneInk = false,
     keptInk = [],
     readOnly = false,
+    keepsView = false,
     openBoard: openOther,
     galleryHref,
     projectHref,
@@ -97,6 +98,8 @@
     keptInk?: readonly string[];
     /** Nothing is written to the store: no save, no draft, no picture. */
     readOnly?: boolean;
+    /** The view she leaves the board in is kept in this browser. Off in someone else's page. */
+    keepsView?: boolean;
     /** Opens another board — a template picked here. Unset, a template is added to this one. */
     openBoard?: ((slug: string) => Promise<void>) | undefined;
     /** Where the main menu's "My drawings" goes; unset hides it. */
@@ -312,6 +315,7 @@
       thumbnails.onStatus(previousStatus, next);
       previousStatus = next;
       status = next;
+      if (next === "idle" && !browser) surface?.copySaved();
     },
     classify,
   });
@@ -336,6 +340,7 @@
       onStatus: (next) => {
         sharedStatus = next;
         unsent = isUnsent(storage() ?? null, slug);
+        if (next === "idle") surface?.copySaved();
       },
     });
     return { stored, saves };
@@ -409,8 +414,8 @@
 
   /**
    * Someone joined the room: the online copy is written with what this page had, and the
-   * newcomer is told to read it. A live sync over the relay's 64 KiB never arrives, so
-   * this is how a newcomer sees a drawing bigger than that.
+   * newcomer is told to read it. A live sync brings no more than one frame carries, so
+   * this is how a newcomer sees all of a drawing bigger than that.
    */
   async function onPeerJoined(): Promise<void> {
     await online?.saveForNewcomer();
@@ -433,6 +438,13 @@
     await saver.flush();
     if (status !== "idle") throw new Error(`the save is ${status}`);
   }
+
+  /**
+   * Whether the stored copy has all that was done here. An edit is noted with its saver before
+   * the live link is handed it, so an idle one has nothing of ours left to save.
+   */
+  const isStored = (): boolean =>
+    browser ? online !== null && sharedStatus === "idle" : status === "idle";
 
   /** What the header says about the online copy, or nothing when there is none. */
   const shared = $derived<SharedLine | null>(
@@ -797,6 +809,7 @@
         status={saveLine(status, unread)}
         {onSceneChange}
         {onReady}
+        {keepsView}
         onBusy={(busy) => (surfaceBusy = busy)}
         onUnreadAway={(unread) => (unreadAway = unread)}
         {fetchLatest}
@@ -811,6 +824,7 @@
         onShareLive={shareLive}
         {onPeerJoined}
         {onStoreNow}
+        {isStored}
         {shared}
         {library}
         ariaLabel="Board canvas"

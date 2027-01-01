@@ -41,6 +41,10 @@ describe("storeDevMiddleware", () => {
     expect(got.headers.get("etag")).toBe('"1"');
     expect([...new Uint8Array(await got.arrayBuffer())]).toEqual([1, 2, 3]);
 
+    const same = await store("", { headers: { "if-none-match": '"1"' } });
+    expect(same.status).toBe(304);
+    expect((await same.arrayBuffer()).byteLength).toBe(0);
+
     // A staged scene: x-parts and if-match cross into the handlers, and a POST commits.
     const staged = { ...auth, "if-match": "1", "x-parts": "2" };
     const parts = [new Uint8Array(PART_BYTES).fill(7), new Uint8Array([5, 6])];

@@ -264,6 +264,7 @@ export function animateCamera(
   let id = 0;
   let applied: CameraLike | null = null;
   let running = true;
+  let applying = false;
   const takenOver = (): boolean => {
     if (!source || !applied) return false;
     const camera = source.camera;
@@ -276,7 +277,9 @@ export function animateCamera(
       return;
     }
     const t = clamp((now() - start) / duration, 0, 1);
+    applying = true;
     apply(path(easeInOutCubic(t)));
+    applying = false;
     applied = source?.camera ?? null;
     if (t < 1) {
       id = raf(tick);
@@ -293,7 +296,8 @@ export function animateCamera(
       running = false;
       caf(id);
     },
-    heading: () => (running && !takenOver() ? to : null),
+    // Asked as the camera it has just moved is told, that camera is nobody else's.
+    heading: () => (running && (applying || !takenOver()) ? to : null),
   };
 }
 

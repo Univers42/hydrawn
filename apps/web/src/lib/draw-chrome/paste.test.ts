@@ -64,10 +64,10 @@ describe("law 3: a pasted text is built by the engine", () => {
       "apps/web/src/lib/draw-chrome/DrawContextMenu.svelte",
       "apps/web/src/lib/draw-chrome/DrawMermaidModal.svelte",
       "apps/web/src/lib/draw-chrome/DrawSurface.svelte",
+      // A template or a diagram into the drawing: a scene laid out before, by `insertJson`.
+      "apps/web/src/lib/draw-chrome/addInSight.ts",
       // The library puts its items on the board through the paste's own way in.
       "apps/web/src/lib/library/boardLibrary.ts",
-      // "Add to this drawing": a template, a scene the engine laid out before, by `insertJson`.
-      "apps/web/src/lib/templates/open.ts",
       "engine/src/engine.ts",
       "engine/src/host/keyboardInput.ts",
     ]);

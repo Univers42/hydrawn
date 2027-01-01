@@ -38,6 +38,7 @@
     type CameraAnimation,
     type CameraLike,
   } from "./camera.ts";
+  import { ViewKeeper } from "./keptView.ts";
   import { readLayout } from "./layoutKeys.ts";
   import { BACK_WORDS } from "./backWords.ts";
   import { escapeStep } from "./escapeOrder.ts";
@@ -51,6 +52,7 @@
     cardToTurnBack,
     cardsOf,
     isCardClick,
+    isSecondPress,
     isTurned,
     mayMoveScenes,
     turnAll,
@@ -62,6 +64,7 @@
     underCards,
     roomToWrite,
     WRITING,
+    type CardClick,
     type Part,
     type Turned,
   } from "./sceneBacks.ts";
@@ -264,6 +267,7 @@
   import { liveKeyFor } from "../realtime/liveRoom.ts";
   import { importRoomKey } from "../realtime/roomCrypto.ts";
   import { HeldBackBytes } from "../realtime/heldBack.ts";
+  import { OwedToCopy } from "../realtime/owedToCopy.ts";
   import { LiveSceneBroadcaster, remotePatchToSceneEvent } from "../realtime/liveBroadcast.ts";
   import type { StampedElement, ScenePatch } from "../autosave/sceneDiff.ts";
   import { liveLabel, type SaveLine } from "./status.ts";
@@ -391,7 +395,7 @@
   import { peerAhead } from "../reloadGate.ts";
   import { hardToRead } from "../templates/darkSheet.ts";
   import type { Template } from "../templates/index.ts";
-  import { addTo } from "../templates/open.ts";
+  import { addInSight } from "./addInSight.ts";
   import { wholeIfNew } from "../templates/whole.ts";
   import { TEMPLATE_WORDS } from "./templateWords.ts";
   import DrawZoomBar from "./DrawZoomBar.svelte";
@@ -430,6 +434,7 @@
     ariaLabel = "Drawing canvas",
     onSceneChange,
     onReady,
+    keepsView = false,
     onBusy,
     onUnreadAway,
     fetchLatest,
@@ -439,6 +444,7 @@
     onShareLive,
     onPeerJoined,
     onStoreNow,
+    isStored = () => false,
     shared = null,
     theme: hostTheme,
     themeRoot,
@@ -486,6 +492,8 @@
      * held back from the room because no frame carries them (`realtime/heldBack.ts`).
      */
     onStoreNow?: () => Promise<void>;
+    /** Whether that copy has all that was done here: its last save landed, and no edit since. */
+    isStored?: () => boolean;
     /** What to say about the shared copy, or null when the drawing is not shared. */
     shared?: SharedLine | null;
     /**
@@ -516,6 +524,8 @@
      */
     onSceneChange?: (json: string, origin: "local" | "remote") => void;
     onReady?: (engine: DrawEngine) => void;
+    /** Whether the view is kept in this browser and found again (`keptView.ts`). */
+    keepsView?: boolean;
     /** Whether the board is being shown, recorded or exported (`showBusy.ts`). */
     onBusy?: (busy: boolean) => void;
     /** How many messages of the chat are unread while the tab is hidden; 0 once it is not. */
@@ -1430,6 +1440,10 @@
     if (engine.insertEmbed(CHAT_PANEL_URL, centre.x, centre.y) === null) return;
     refreshEmbedFrames();
     refreshStyle();
+    // A phone's sheet lies over the drawing: the box is under it, as with the library.
+    if (formFactor !== "phone") return;
+    showPath = false;
+    void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
   }
 
   /**
@@ -1589,6 +1603,7 @@
   let unsubPeerState: (() => void) | undefined;
   let unsubStatus: (() => void) | undefined;
   let unsubPatch: (() => void) | undefined;
+  let unsubOwed: (() => void) | undefined;
   let unsubJoin: (() => void) | undefined;
   let unsubNewer: (() => void) | undefined;
   let unsubOlder: (() => void) | undefined;
@@ -2789,11 +2804,12 @@
     activeEmbed = null;
     // On the back of a scene the press is the card's, whatever is drawn under it: a click
     // writes, and a drag does nothing. On its edge it takes the scene, as on the front.
-    const card = cardUnder(point);
+    const again = (event?.button ?? 0) === 0 && isSecondPress(cardClick, point, performance.now());
+    const card = again ? { id: cardClick!.id, edge: false } : cardUnder(point);
     if (card?.edge) engine?.pressScene(card.id);
     else if (card) {
       embedPress = null;
-      cardPress = { id: card.id, ...point };
+      cardPress = { id: card.id, part: again ? cardClick!.part : undefined, ...point };
       // A tap is followed by a mouse's press of its own, which would take the keys back from
       // the words while the card is still turning.
       if (event?.pointerType === "touch") event.preventDefault();
@@ -2857,7 +2873,9 @@
         // The press is over, though the canvas host hears of it only after this: the style
         // panel opens for the scene now, so how near to come is asked with it in the way.
         dragging = false;
-        void writeOn(press.id, partAt(press.id, point.y));
+        const part = press.part ?? partAt(press.id, point.y);
+        cardClick = { id: press.id, part, ...point, at: performance.now() };
+        void writeOn(press.id, part);
       }
       return;
     }
@@ -3164,6 +3182,17 @@
     if (liveBroadcast.takeHeldBack()) heldBack?.note();
   }
 
+  /** What the room lacks of ours that only the stored copy brings it (`realtime/owedToCopy.ts`). */
+  const owedToCopy = new OwedToCopy({
+    isSaved: () => isStored(),
+    announce: () => realtime?.sendStored(EVERYONE),
+  });
+
+  /** Everything done here is in the stored copy, by a save that came in its own time. */
+  export function copySaved(): void {
+    owedToCopy.saved();
+  }
+
   /**
    * Tells the engine who holds what and what they are doing, once every claim has been
    * settled against ours — see `peerClaims.ts`. Only when that changed: the engine
@@ -3241,6 +3270,23 @@
   function measureRoom(corners = false): void {
     if (!engine || !canvasHost || !chromeRoot) return;
     engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost, corners));
+  }
+
+  /**
+   * A template or a diagram into this drawing, all of it in sight (`addInSight.ts`). A diagram's
+   * way in is the AI's answer's too, and a scene of it plays where it says (`insertScenes`); a
+   * template's scenes start off the path, as a paste's do.
+   */
+  function addToView(scene: string, playsWhereItSays = false): boolean {
+    if (engine === null) return false;
+    const board = engine;
+    // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
+    // `scheduleWhole` is.
+    const room = (): Promise<void> => tick().then(() => measureRoom(true));
+    const scenes = playsWhereItSays
+      ? (json: string, at: { x: number; y: number }): boolean => board.insertScenes(json, at)
+      : undefined;
+    return addInSight(board, scene, viewportCentre(), room, scenes);
   }
 
   /** Rows have opened over the board: what they are about is moved out from under them. */
@@ -4053,7 +4099,9 @@
 
   /** The scene whose words are being written on its back, and the press that may begin it. */
   let writingOn = $state<string | null>(null);
-  let cardPress: { id: string; x: number; y: number } | null = null;
+  let cardPress: { id: string; part?: Part | undefined; x: number; y: number } | null = null;
+  /** The last click on a card: a press just after it, there, is the card's too. */
+  let cardClick: CardClick | null = null;
 
   /**
    * Begins to write on the back of scene `id`, which is then selected: that is what tells the
@@ -4097,6 +4145,8 @@
     measureRoom();
     engine.zoomToWriteOn(id, WRITING.width, WRITING.height);
     writingView = cameClose(writingView, from, engine.cameraTarget);
+    // There already, for who asks for less motion: what was heard of it was not hers.
+    keepHerView(engine.camera);
   }
 
   /** A letter typed where it cannot be seen, on a card she has zoomed or panned away from. */
@@ -4124,17 +4174,21 @@
 
   /**
    * Ends what the page is doing with the view, for a show that borrows it: the writing it came
-   * close for, the way back from it, and a flight to a scene. Coming close and going back are
-   * finished for her: the view is where that was going. A flight to a scene is cut short and
-   * is over where it is (`docs/reference/export.md`, `e2e/filmCamera.spec.ts`): the next key
-   * goes on from the scene in view.
+   * close for, on a card or of a label, the way back from it, and a flight to a scene. Coming
+   * close and going back are finished for her: the view is where that was going. A flight to a
+   * scene is cut short and is over where it is (`docs/reference/export.md`,
+   * `e2e/filmCamera.spec.ts`): the next key goes on from the scene in view.
    */
   function takeHerView(board: DrawEngine): Camera {
+    // Begun from her phone, no press has ended the label being written: it ends here.
+    textEditor?.end();
+    const back = focusAnim?.heading() ?? null;
     const flight = pathAnim?.heading() ?? null;
-    const going = flight ?? board.cameraTarget;
-    const toScene = flight !== null && visiting !== null;
+    const going = back ?? flight ?? board.cameraTarget;
+    const toScene = back === null && flight !== null && visiting !== null;
     const hers = viewToGoBackTo(writingView, going) ?? (toScene ? board.camera : going);
     writingView = null;
+    focusAnim?.cancel();
     pathAnim?.cancel();
     visiting = null;
     return hers;
@@ -4149,7 +4203,11 @@
     backAfterPress = false;
     const click = event?.type === "pointerup" && from && point && isCardClick(from, point);
     if (click && tool === "select") void tick().then(leaveWritingView);
-    else writingView = null;
+    else if (writingView) {
+      writingView = null;
+      // The one that came close is hers now, and nothing will move to say so.
+      if (engine) keepHerView(engine.camera);
+    }
   }
 
   const backOf = (id: string): HTMLElement | null =>
@@ -4777,8 +4835,10 @@
     presentQuietly = quietly;
     presentId += 1;
     presentedAt = Date.now();
+    const hers = takeHerView(engine);
+    viewKeeper?.write(hers);
     presentRestore = {
-      camera: takeHerView(engine),
+      camera: hers,
       tool,
       toolLocked: engine.getToolLocked(),
       boardOpen: showPath,
@@ -5289,6 +5349,7 @@
       unsubPeerState?.();
       unsubStatus?.();
       unsubPatch?.();
+      unsubOwed?.();
       unsubJoin?.();
       unsubNewer?.();
       unsubOlder?.();
@@ -5381,9 +5442,9 @@
         flushLive();
         return liveBroadcast.inventory();
       },
-      missing: (have) => {
+      missing: (have, bytes) => {
         flushLive();
-        const lacking = liveBroadcast.missing(have);
+        const lacking = liveBroadcast.missing(have, bytes);
         // What a frame could not bring them, the stored copy does.
         tellOfHeldBack();
         return lacking;
@@ -5419,10 +5480,11 @@
         }
       }
     });
+    unsubOwed = realtime.onOwedToCopy(() => owedToCopy.note());
     unsubPatch = realtime.onRemotePatch(applyRemote);
     // Someone joined: the online copy is written with what this client had, and the
-    // newcomer is told to read it. A sync over the relay's 64 KiB never arrives, so
-    // without this the newcomer would never see a drawing bigger than that.
+    // newcomer is told to read it. A sync brings no more than one frame carries, so
+    // without this the newcomer would never see all of a drawing bigger than that.
     unsubJoin = realtime.onJoin((clientId, answers) => {
       if (!onPeerJoined) return;
       void (async () => {
@@ -5518,6 +5580,38 @@
    */
   let cameraIsFilms = false;
 
+  /**
+   * Her view, where it is not the engine's camera: the one from before a label zoomed in or a
+   * card came close to be written on, and where an eased move of the page's is going. Null when
+   * it is the camera. A pan asks at every frame: the engine is asked where it is going only
+   * while a card's view is there to compare.
+   */
+  function herViewElsewhere(): Camera | null {
+    if (cameraBeforeFocus) return cameraBeforeFocus;
+    const going = focusAnim?.heading() ?? pathAnim?.heading() ?? null;
+    if (!writingView || !engine) return going;
+    return viewToGoBackTo(writingView, going ?? engine.cameraTarget) ?? going;
+  }
+
+  /** The camera is at `camera`, or what it is for has changed: her view is to be kept. Not a
+   *  show's nor a followed one. A film being played or made is a show. */
+  function keepHerView(camera: Camera): void {
+    if (!presenting && !following) viewKeeper?.moved(herViewElsewhere() ?? camera);
+  }
+
+  /** Her view of this drawing, kept in this browser. */
+  const viewKeeper = untrack(() =>
+    keepsView && slug
+      ? new ViewKeeper({
+          slug,
+          storage: typeof localStorage === "undefined" ? undefined : localStorage,
+          heading: () =>
+            !engine || presenting || following ? null : (herViewElsewhere() ?? engine.cameraTarget),
+        })
+      : null,
+  );
+  onDestroy(() => viewKeeper?.leave());
+
   function onCameraChange(camera: Camera): void {
     // What moved is the film's. The board's is kept by the engine and given back without a
     // word, so what the page has of it stays right for as long as nothing here replaces it.
@@ -5525,6 +5619,7 @@
     // A follower's own pan — not `following`'s own drive, which sets `followDriving`
     // around every camera change it makes — is the "pan" that ends following.
     if (following && !followDriving) following = false;
+    keepHerView(camera);
     if (textEdit) editorRevision += 1;
     pending = camera;
     currentCamera = camera;
@@ -5970,13 +6065,15 @@
 <svelte:window
   onkeydown={onAppShortcut}
   onresize={onWindowResize}
+  onpagehide={() => viewKeeper?.write()}
   onfocus={() => void librarySession?.lookedAt()}
 />
 <svelte:document
   onfullscreenchange={onFullscreenChange}
   onvisibilitychange={() => {
     tabHidden = document.hidden;
-    if (!tabHidden) void librarySession?.lookedAt();
+    if (tabHidden) viewKeeper?.write();
+    else void librarySession?.lookedAt();
   }}
 />
 
@@ -6105,6 +6202,10 @@
       sendLaserCursorEdge(e, false);
     }}
     ondblclickcapture={(e) => {
+      // Not while a text is written (`App.tsx@1118751f:7190-7196`): the second press has opened
+      // its editor by now, and this one, in whole pixels, can be of the thing beside. Nor while
+      // the words of a card are: it has come close, and is no longer under the pointer.
+      if (textEdit || writingOn !== null) e.stopPropagation();
       // Two quick picked clicks are a double-click, which the board would answer by
       // opening a text or a line's points: it is stopped before the canvas hears it.
       if (swallowsDoubleClick(pick, performance.now())) e.stopPropagation();
@@ -6129,6 +6230,7 @@
       {onCameraChange}
       onReady={(next) => {
         engine = next;
+        viewKeeper?.restore(next);
         // The engine is up: the live link, waiting for it, may go.
         engineUpNow?.();
         // Known from the start rather than from the first pan: the cursor we send and
@@ -6979,23 +7081,9 @@
         const url = embedFrames.find((frame) => frame.id === id)?.url;
         if (url) editingEmbed = { id, url };
       }}
-      onInsertMermaid={(elements) => {
-        if (!engine) return;
-        // In the middle of the view, then the view fitted to it, zoomed out to hold it —
-        // the oracle's `position: "center", fit: "scale-down"` (`TTDDialog/common.ts@1118751f:159-164`).
-        // The AI's answer comes in here too, and a scene of it plays where it says.
-        const screen = viewportCentre();
-        if (!engine.insertScenes(sceneJson(elements), engine.screenToWorld(screen.x, screen.y))) {
-          return;
-        }
-        measureRoom();
-        engine.zoomToFitSelectionInViewport();
-      }}
+      onInsertMermaid={(elements) => addToView(sceneJson(elements), true)}
       onInsertTemplate={(file, template) => {
-        // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
-        // `scheduleWhole` is.
-        const room = (): Promise<void> => tick().then(() => measureRoom(true));
-        if (!engine || !addTo(engine, file, viewportCentre(), room)) return false;
+        if (!addToView(JSON.stringify(file))) return false;
         templateAdded = template;
         return true;
       }}
