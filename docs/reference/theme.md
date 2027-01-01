@@ -1,7 +1,8 @@
 # Theme: the board in a host's look
 
 What a page that mounts the board (`@hydrawn/board`, `mountBoard`) can restyle, and how.
-The app itself sets none of this and looks as it always did.
+The app itself sets none of this and keeps its own look: a green accent, and the material
+under "What the chrome is made of".
 
 ## The contract
 
@@ -40,6 +41,35 @@ Four tokens are ours and read a property of that list, so a host sets nothing mo
 A host that sets its accent is drawn in it alone, and sees to it that white and its own
 surface are both read against it. `--good` and `--warn` (live, connecting) follow no host.
 
+## What the chrome is made of
+
+Two things, and which one a part is says whether the drawing shows through it
+(`draw-chrome.css` › `.draw-panel`, the tokens under "Glass" in `board.css`).
+
+- **A bar is glass.** The tool bar, the zoom bar, the round buttons of the header and the
+  chip with one's name: a tinted, blurred capsule (`--glass-clear`, `--glass-blur`) with an
+  edge (`--glass-ring`) and a lit lip along its top (`--glass-rim`). It holds icons, and an
+  icon is read through a tint of 0.64.
+- **Everything that holds words is a sheet.** A panel, a menu, a popover, a dialog, the
+  timeline: opaque, `--chrome`, with the same edge, lip and shadow. Nothing is read through
+  words. `--chrome` is the host's surface where a host set one; in the app's dark theme it
+  is a shade lighter than the paper.
+- **On a phone nothing is glass.** A blur of what is under a bar is computed again on every
+  frame the drawing changes, so `.draw-chrome.phone` makes `--glass-clear` the sheet and
+  `--glass-blur` nothing, and every bar of a phone is a sheet.
+- **Where glass cannot be had, a bar is a sheet**: a browser without `backdrop-filter`,
+  `prefers-reduced-transparency`, `prefers-contrast: more` (with an edge in the ink), and a
+  forced palette.
+
+Inside a sheet: a choice of a few stands in a sunk track (`--track`) with the chosen one
+tinted and edged, what is raised out of a track is `--raised`, a button is a quiet track
+and never an outline, and a key is drawn as a key (`--keycap`, `--keycap-edge`,
+`--font-mono`). Corners are `--r-sm` for a control, `--r-md` a card, `--r-lg` a panel or a
+menu, `--r-xl` a window, and a bar is a capsule. A bar is `--h-bar` (44px) tall and what
+stands in one `--h-item` (36px).
+
+Headless WebKit draws no blur, so the glass of a bar has been seen in Chromium alone.
+
 ## What can be read
 
 - **Every text of the chrome reaches 4.5 to 1**, in both themes: `contrast.test.ts` holds the
@@ -47,7 +77,7 @@ surface are both read against it. `--good` and `--warn` (live, connecting) follo
 - **The accent says "chosen", and nothing else.** A chosen choice has `--accent-text` on
   `--accent-subtle` **and an edge** in `--accent`: the tint alone is 1.16 to 1 on the light
   surface. The one filled button (a tool in hand, Share) is white on `--fill`.
-- **Where the keys are is a ring in `--focus`**, 2 px, 2 px away; 4 px away round a colour
+- **Where the keys are is a ring in `--focus`**, 2 px, 2 px away; 5 px away round a colour
   that is also chosen, so that both rings are seen. Inside its row where a list would cut it.
 - **A letter on a swatch** is black or white, whichever is read on it (`readableOn`).
 - **A colour is called by its name** (`colorWords.ts`, English and French): "Red, shade 5".
