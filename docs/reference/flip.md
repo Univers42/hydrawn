@@ -133,7 +133,9 @@ the cursor in its words (`engine.zoomToWriteOn`).
   there. It stays when she has moved it herself, and when she goes on with a drag on the
   board, with another tool or with a right-click, whose menu is of that place.
 - **A show begun meanwhile**, hers or one she follows, has the view at once, and hers gives back
-  the one from before she wrote (`takeHerView`).
+  the one from before she wrote (`takeHerView`). That holds on the way there and on the way
+  back. A flight to a scene is another matter and is as it was: cut short by a show, it is over
+  where it is ([`export.md`](export.md), `e2e/filmCamera.spec.ts`).
 
 A card that has the room is written on where it is, and nothing moves.
 

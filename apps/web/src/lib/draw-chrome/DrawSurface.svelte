@@ -4109,11 +4109,16 @@
 
   /**
    * Ends what the page is doing with the view, for a show that borrows it: the writing it came
-   * close for, and a flight to a scene or back. Which view is hers is where that was going.
+   * close for, the way back from it, and a flight to a scene. Coming close and going back are
+   * finished for her: the view is where that was going. A flight to a scene is cut short and
+   * is over where it is (`docs/reference/export.md`, `e2e/filmCamera.spec.ts`): the next key
+   * goes on from the scene in view.
    */
   function takeHerView(board: DrawEngine): Camera {
-    const going = pathAnim?.heading() ?? board.cameraTarget;
-    const hers = viewToGoBackTo(writingView, going) ?? going;
+    const flight = pathAnim?.heading() ?? null;
+    const going = flight ?? board.cameraTarget;
+    const toScene = flight !== null && visiting !== null;
+    const hers = viewToGoBackTo(writingView, going) ?? (toScene ? board.camera : going);
     writingView = null;
     pathAnim?.cancel();
     visiting = null;
