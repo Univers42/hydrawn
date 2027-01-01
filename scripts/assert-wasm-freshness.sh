@@ -34,7 +34,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 PKG="engine/pkg/draw_engine.js"
 PROBE="engine/crates/draw-engine/src/camera.rs"
 
-if [ ! -f "${PROBE}" ]; then
+if [[ ! -f "${PROBE}" ]]; then
 	echo "[wasm-freshness] ${PROBE} is missing — is the engine submodule checked out?" >&2
 	echo "[wasm-freshness] run: git submodule update --init engine" >&2
 	exit 1
@@ -62,19 +62,19 @@ sum_of() { cksum <"$1" 2>/dev/null || true; }
 # and then a `mktemp` that fails must not leave the stub behind, where it would stand for
 # a built pkg.
 cleanup() {
-	if [ -n "${STAMPS}" ] && [ -f "${STAMPS}/probe" ] && [ "$(sum_of "${PROBE}")" = "${probe_sum}" ]; then
+	if [[ -n "${STAMPS}" ]] && [[ -f "${STAMPS}/probe" ]] && [[ "$(sum_of "${PROBE}")" == "${probe_sum}" ]]; then
 		touch -r "${STAMPS}/probe" "${PROBE}" 2>/dev/null || true
 	fi
-	if [ "${created_stub}" = "1" ]; then
+	if [[ "${created_stub}" == "1" ]]; then
 		# Only the empty stand-in: a pkg a build wrote meanwhile is not ours to remove.
-		if [ ! -s "${PKG}" ]; then
+		if [[ ! -s "${PKG}" ]]; then
 			rm -f "${PKG}"
 			rmdir "$(dirname "${PKG}")" 2>/dev/null || true
 		fi
-	elif [ -n "${STAMPS}" ] && [ -f "${STAMPS}/pkg" ] && [ "$(sum_of "${PKG}")" = "${pkg_sum}" ]; then
+	elif [[ -n "${STAMPS}" ]] && [[ -f "${STAMPS}/pkg" ]] && [[ "$(sum_of "${PKG}")" == "${pkg_sum}" ]]; then
 		touch -r "${STAMPS}/pkg" "${PKG}" 2>/dev/null || true
 	fi
-	if [ -n "${STAMPS}" ]; then
+	if [[ -n "${STAMPS}" ]]; then
 		rm -f "${STAMPS}/probe" "${STAMPS}/pkg"
 		rmdir "${STAMPS}" 2>/dev/null || true
 	fi
@@ -83,7 +83,7 @@ trap cleanup EXIT
 
 # A real pkg is not needed: only its mtime relative to the crate is being read, and a
 # stand-in avoids making the check depend on having built the thing it is checking.
-if [ ! -f "${PKG}" ]; then
+if [[ ! -f "${PKG}" ]]; then
 	created_stub=1
 	mkdir -p "$(dirname "${PKG}")"
 	touch "${PKG}"
@@ -92,7 +92,7 @@ fi
 STAMPS="$(mktemp -d "${TMPDIR:-/tmp}/wasm-freshness.XXXXXX")"
 probe_sum="$(sum_of "${PROBE}")"
 touch -r "${PROBE}" "${STAMPS}/probe"
-if [ "${created_stub}" = "0" ]; then
+if [[ "${created_stub}" == "0" ]]; then
 	pkg_sum="$(sum_of "${PKG}")"
 	touch -r "${PKG}" "${STAMPS}/pkg"
 fi
@@ -154,7 +154,7 @@ else
 	failures=$((failures + 1))
 fi
 
-if [ "${failures}" -ne 0 ]; then
+if [[ "${failures}" -ne 0 ]]; then
 	exit 1
 fi
 

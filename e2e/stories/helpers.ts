@@ -227,13 +227,16 @@ export async function renameFrame(board: Board, frame: SceneElement, name: strin
   await expect(input).toHaveCount(0);
 }
 
+/** How big a figure is dragged out where the spec does not say. */
+const FIGURE_SIZE = { w: 120, h: 90 };
+
 /** Picks the Shapes tool, chooses `kind` in the panel, drags it out, and labels it — the
  *  drag `figure.spec.ts`'s `placeFigure` uses: a click alone is discarded as too small. */
 export async function placeFigureAt(
   board: Board,
   kind: string,
   at: Pt,
-  size: { w: number; h: number } = { w: 120, h: 90 },
+  size: { w: number; h: number } = FIGURE_SIZE,
   label?: string,
 ): Promise<FigureElement> {
   const { page, box } = board;

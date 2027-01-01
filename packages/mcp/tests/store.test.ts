@@ -155,3 +155,25 @@ describe("the saved code", () => {
     expect(savedCode(files, mac)).toBe(CODE);
   });
 });
+
+describe("a settings folder written with separators at its end", () => {
+  const on = (folder: string) => linkFolder({ ...linux, env: { XDG_CONFIG_HOME: folder } });
+
+  it.each([
+    ["/cfg", "/cfg/hydrawn"],
+    ["/cfg/", "/cfg/hydrawn"],
+    ["/cfg//\\/", "/cfg/hydrawn"],
+    ["/a//b/", "/a//b/hydrawn"],
+    ["/", "/hydrawn"],
+    ["///", "/hydrawn"],
+  ])("%j is %j", (folder, expected) => {
+    expect(on(folder)).toBe(expected);
+  });
+
+  it("is read at once, however many there are", () => {
+    const long = `${"/".repeat(50_000)}x`;
+    const began = performance.now();
+    expect(on(long)).toBe(`${long}/hydrawn`);
+    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+  });
+});

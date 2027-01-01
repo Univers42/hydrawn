@@ -151,6 +151,16 @@ export interface SceneDiff {
 }
 
 /**
+ * The order of two keys, by code unit — what `sort()` does unasked — and never by
+ * `localeCompare`: that follows the machine's language, and two people comparing the same
+ * scenes on two machines have to be told the same list.
+ */
+function byCodeUnit(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/**
  * Compares two canonical scenes and says where they differ.
  *
  * Reports the **first** structural difference prominently: a count mismatch makes every
@@ -176,7 +186,7 @@ export function diffScenes(ours: readonly Json[], reference: readonly Json[]): S
       continue;
     }
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-    for (const key of [...keys].sort()) {
+    for (const key of [...keys].sort(byCodeUnit)) {
       const left = JSON.stringify(a[key]);
       const right = JSON.stringify(b[key]);
       if (left !== right) {

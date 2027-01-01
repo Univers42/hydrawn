@@ -31,7 +31,7 @@ const webServer = base.webServer as { command: string; url: string } | undefined
 export default defineConfig({
   ...base,
   testDir: ".",
-  testMatch: /.*\.check\.ts$/,
+  testMatch: /\.check\.ts$/,
   timeout: 60 * 60_000,
   expect: { timeout: 20_000 },
   reporter: [["list"]],

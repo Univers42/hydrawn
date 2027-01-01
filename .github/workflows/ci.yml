@@ -83,7 +83,7 @@ jobs:
           # Must match `wasm-bindgen = "=<version>"` in the crate. wasm-build.sh
           # asserts it, so a drift here fails loudly rather than at runtime.
           version=0.2.128
-          curl -sSL "https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" \
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sSfL "https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/wasm-bindgen-${version}-x86_64-unknown-linux-musl.tar.gz" \
             | sudo tar -xz -C /usr/local/bin --strip-components=1
           sudo chmod +x /usr/local/bin/wasm-bindgen
 
