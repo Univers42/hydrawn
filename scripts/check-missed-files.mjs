@@ -136,11 +136,12 @@ const drawings = (page) =>
   page.evaluate(
     () =>
       new Promise((done, fail) => {
+        const refuse = (what, cause) => fail(new Error(`${what}: ${cause?.message}`, { cause }));
         const open = indexedDB.open("drawnosaurus-drafts");
-        open.onerror = () => fail(open.error);
+        open.onerror = () => refuse("the drawings kept here did not open", open.error);
         open.onsuccess = () => {
           const rows = open.result.transaction("drawings").objectStore("drawings").count();
-          rows.onerror = () => fail(rows.error);
+          rows.onerror = () => refuse("the drawings kept here could not be counted", rows.error);
           rows.onsuccess = () => {
             open.result.close();
             done(rows.result);
