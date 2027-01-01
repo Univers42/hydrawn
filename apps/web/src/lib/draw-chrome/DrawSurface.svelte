@@ -5427,14 +5427,15 @@
   let cameraIsFilms = false;
 
   /** Her view of this drawing, kept in this browser: the camera while it is hers, and the one
-   *  from before a label zoomed in on, for a film's, a show's and a followed one are not. */
+   *  from before a label zoomed in on, for a show's and a followed one are not. A film being
+   *  played or made is a show. */
   const viewKeeper = untrack(() =>
     keepsView && slug
       ? new ViewKeeper({
           slug,
           storage: typeof localStorage === "undefined" ? undefined : localStorage,
           heading: () =>
-            !engine || presenting || following || cameraIsFilms
+            !engine || presenting || following
               ? null
               : (cameraBeforeFocus ??
                 focusAnim?.heading() ??

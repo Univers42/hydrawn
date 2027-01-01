@@ -87,7 +87,8 @@ server: false`). Ported from it:
 **Where**: `localStorage`, `drawnosaurus:view:<slug>`, beside the other keys and apart from the
 drawing's record. It is not in the scene document, a file, a request or a frame of the live link:
 who opens a link has her own first look. The oracle has one drawing and so one key. Deleting a
-drawing in the gallery deletes its view (`Gallery.svelte`).
+drawing in the gallery deletes its view (`Gallery.svelte`). A tab that still has it open writes one
+again if she pans there: one line of storage, which nothing reads.
 
 **Not hers, and not kept**: the camera of a presentation or a film while it plays, where following
 somebody takes her, and the zoom of focus mode, which is taken back when the label is left — what

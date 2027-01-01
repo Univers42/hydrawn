@@ -42,6 +42,34 @@ const SLIDE = [
 const keptIn = (page: Page, slug = "e2e"): Promise<Camera | null> =>
   page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null") as Camera | null, KEY + slug); // prettier-ignore
 
+/**
+ * What is kept when the page goes in the middle of an eased move that `begin` starts from a
+ * board at rest: on the first frame that has moved, and told by the page itself, for the move
+ * is over in a few tenths of a second.
+ */
+async function keptMidway(page: Page, begin: () => Promise<unknown>): Promise<Camera | null> {
+  const from = await waitForCameraStable(page);
+  const moved = page.evaluate(
+    (rest) =>
+      new Promise<void>((done) => {
+        const look = (): void => {
+          const { x, y, scale } = window.__drawEngine!.camera;
+          if (x === rest.x && y === rest.y && scale === rest.scale) {
+            requestAnimationFrame(look);
+            return;
+          }
+          window.dispatchEvent(new Event("pagehide"));
+          done();
+        };
+        look();
+      }),
+    from,
+  );
+  await begin();
+  await moved;
+  return keptIn(page);
+}
+
 /** Pans and zooms by the wheel, as a hand does, and says where that left the board. */
 async function wander(board: Board): Promise<Camera> {
   await wheelAt(board, MIDDLE, { x: 300, y: 250 });
@@ -154,6 +182,23 @@ test("what is not written yet is written as the page goes, and as the tab goes b
   expect(await keptIn(page), "the tab goes behind").toEqual({ x: 80, y: 0, scale: 1 });
 });
 
+test("an eased move is kept as where it is going: to a scene, and a fit", async ({ page }) => {
+  const two = { ...SLIDE[0]!, id: "f2", name: "Two", x: 1900, y: 1300 } as SceneElement;
+  const board = await openBoard(page, "e2e", { scene: [...SLIDE, two] });
+  await wander(board);
+  await focusBoard(board);
+  const scene = await keptMidway(page, () => page.keyboard.press("Alt+PageDown"));
+  const there = await waitForCameraStable(page);
+  // A flight works its last step out too, and lands a rounding away from the end it was given.
+  for (const part of ["x", "y", "scale"] as const)
+    expect(scene![part], `the scene, ${part}`).toBeCloseTo(there[part], 6);
+  const fit = await keptMidway(page, () => page.keyboard.press("Shift+Digit1"));
+  expect(fit, "the fit").toEqual(await waitForCameraLanded(page));
+  expect(fit, "it went nowhere").not.toEqual(scene);
+  await reopen(page);
+  expect(await camera(page)).toEqual(fit);
+});
+
 test("the view goes nowhere: in no request, and in no frame of the live link", async ({ page }) => {
   const sent: string[] = [];
   page.on("request", (request) => {
@@ -215,7 +260,14 @@ test("what she is shown by following somebody is not kept", async ({ page, brows
   const other = await colleagueOf(page, browser, live);
   await focusBoard({ ...board, page: other.page });
   await other.page.keyboard.press("Control+Alt+p");
-  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  // Just after a pan of her own, which is still to be written when the other's camera moves hers.
+  left.x += 7;
+  await page
+    .getByRole("button", { name: "Follow", exact: true })
+    .evaluate((follow: HTMLElement) => {
+      window.__drawEngine!.panBy(7, 0);
+      follow.click();
+    });
   await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(2);
   await waitForCameraStable(page);
   await page.waitForTimeout(600);
@@ -226,6 +278,8 @@ test("what she is shown by following somebody is not kept", async ({ page, brows
 });
 
 test("the library's own pictures keep no view", async ({ page }) => {
+  // It keeps an item as a Blob, which Playwright's WebKit never finishes storing (`library.ts`).
+  test.skip(process.env.E2E_BROWSER === "webkit", "no library in the image's WebKit");
   await openBoard(page, "e2e", { scene: SCENE });
   await select(page, ["r1"]);
   await openLibrary(page);
@@ -250,6 +304,10 @@ test("a label being written is not where she left the board", async ({ page }) =
   await expect(page.locator("textarea")).toBeFocused();
   await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(1);
   await page.waitForTimeout(800);
+  // Read here: as the page goes it is written again, and by then it could be right by that.
+  expect(await keptIn(page), "while it is written").toEqual({ x: -40, y: -30, scale: 1 });
+  const back = await keptMidway(page, () => page.keyboard.press("Escape"));
+  expect(back, "on the way back from it").toEqual({ x: -40, y: -30, scale: 1 });
   await reopen(page);
   expect(await camera(page)).toEqual({ x: -40, y: -30, scale: 1 });
 });
