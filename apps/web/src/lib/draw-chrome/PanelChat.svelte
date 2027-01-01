@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { draftFacts, type ChatMessage } from "../chat/chat.ts";
+  import { goesOn } from "../chat/groups.ts";
   import type { PersonRow } from "../chat/privateTalks.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
   import { ROOM, type ChatState } from "../chat/session.ts";
@@ -27,6 +28,10 @@
    * `pinned`, it fills its box on the board instead (`docs/reference/chat.md` › "How the
    * pinned box lays itself out"): the box she writes in at the foot, all that is to be read
    * in one part that rolls, and the conversations over it.
+   *
+   * How a conversation reads is the same in both (`docs/reference/chat.md` › "How a
+   * conversation is drawn"): hers on the trailing side and the others' on the leading one, and
+   * the lines one person adds in one breath under one name (`chat/groups.ts`).
    */
   let {
     chat,
@@ -81,6 +86,13 @@
     chat.people.filter(({ id }) => !chat.talks.some((each) => each.id === id)),
   );
   const closed = $derived(talk !== null && talk.presence !== "here");
+  /**
+   * What is said under the box is of two kinds: what she waits for, and what is wrong. Only the
+   * second is in the colour of an error — a link that is being made is not one.
+   */
+  const trouble = $derived(
+    talk ? talk.presence === "link-down" || talk.presence === "cannot" : chat.link === "down",
+  );
 
   const draft = $derived(drafts.get(chat.open) ?? "");
   let list = $state<HTMLOListElement>();
@@ -283,7 +295,7 @@
 <div class="chat" class:pinned {@attach keepTheKeys}>
   {#if pinned}<h4>{CHAT_WORDS.title}</h4>{/if}
   {#if !chat.available}
-    <p class="hint">
+    <p class="hint about">
       Chat is for the people drawing with you. Share this drawing, and whoever opens the link can
       talk here.
     </p>
@@ -312,14 +324,14 @@
     >
       <div class="roll" bind:this={roll} onscroll={pinned ? onScroll : undefined}>
         {#if pinned}
-          <p class="hint">{CHAT_WORDS.keptNowhere}</p>
+          <p class="hint line">{CHAT_WORDS.keptNowhere}</p>
           {#if !chat.audience}{@render people()}{/if}
         {/if}
         {#if talk}
           <ChatPrivacy {talk} />
         {/if}
         {#if messages.length === 0}
-          <p class="hint">
+          <p class="hint line none">
             {#if talk}{CHAT_WORDS.firstPrivate(talk.name)}
             {:else}{chat.alone ? CHAT_WORDS.alone : CHAT_WORDS.empty}{/if}
           </p>
@@ -327,6 +339,10 @@
           <!--
       A log: what arrives is announced, politely, without the list being read out again.
       Focusable, so the keyboard can scroll it.
+
+      A line that goes on the one over it is drawn under it without its name and its time.
+      Both stay in it for who does not see the list, and for the announcement of a line that
+      comes: out of sight, and the name no second button to the same person.
     -->
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <ol
@@ -338,12 +354,13 @@
             tabindex="0"
             onscroll={pinned ? undefined : onScroll}
           >
-            {#each messages as message (message.id)}
+            {#each messages as message, at (message.id)}
               {@const own = isOwn(message)}
-              {@const person = own ? undefined : writable(message)}
+              {@const joined = goesOn(messages[at - 1], message, chat.senders)}
+              {@const person = own || joined ? undefined : writable(message)}
               {@const delivery = own ? chat.deliveries.get(message.id) : undefined}
-              <li class:own>
-                <span class="who">
+              <li class:own class:joined>
+                <span class="who" class:sr-only={joined}>
                   <span class="dot" style:background={message.color} aria-hidden="true"></span>
                   {#if person}
                     <button
@@ -355,7 +372,9 @@
                       onclick={() => void writeTo(person.id)}>{message.name}</button
                     >
                   {:else}
-                    <span class="name" dir="auto">{own ? "You" : message.name}</span>
+                    <span class="name" class:sr-only={own} dir="auto"
+                      >{own ? "You" : message.name}</span
+                    >
                   {/if}
                   <time datetime={new Date(message.at).toISOString()}
                     >{time.format(message.at)}</time
@@ -387,6 +406,9 @@
         <!--
       Closed to writing and never `disabled`: a box that lost the keys the moment somebody
       left would hand the end of her sentence to the board, as shortcuts.
+
+      The field that is drawn is the form: the box has no edge of its own, and Send stands
+      beside it inside the form's, never over it — every point of the box is the box's.
     -->
         <textarea
           data-chat-box
@@ -401,75 +423,121 @@
           onfocus={follow}
           onkeydown={onKeydown}
         ></textarea>
-        <button type="submit" aria-label="Send message" disabled={closed || !facts.sendable}
-          >Send</button
-        >
+        <button type="submit" aria-label="Send message" disabled={closed || !facts.sendable}>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
+          </svg>
+        </button>
       </form>
       {#if facts.over > 0}
         <p class="too-long" role="status">{CHAT_WORDS.tooLong(facts.over)}</p>
       {/if}
-      <p class="status" role="status">
+      <p class="status" class:trouble role="status">
         {talk ? CHAT_WORDS.presence[talk.presence](talk.name) : CHAT_WORDS.link[chat.link]}
       </p>
-      {#if !pinned}<p class="hint" bind:this={foot}>{CHAT_WORDS.keptNowhere}</p>{/if}
+      {#if !pinned}<p class="hint kept" bind:this={foot}>{CHAT_WORDS.keptNowhere}</p>{/if}
     </div>
-    {#if onPin}
-      <button type="button" class="pin" bind:this={pin} onclick={onPin}
-        >Pin the chat to the board</button
-      >
-    {/if}
-    {#if switches}
-      <ChatSwitches tellSeen={chat.tellSeen} {...switches} />
+    <!-- What is set once and left: under the conversation, and apart from it. -->
+    {#if onPin || switches}
+      <div class="more">
+        {#if onPin}
+          <button type="button" class="pin" bind:this={pin} onclick={onPin}>
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M10.5 3.5 7 7l-2.5.2 4.3 4.3L9 9l3.5-3.5M9.5 2.5l4 4M6.6 9.4 3 13" />
+            </svg>
+            Pin the chat to the board
+          </button>
+        {/if}
+        {#if switches}
+          <ChatSwitches tellSeen={chat.tellSeen} {...switches} />
+        {/if}
+      </div>
     {/if}
   {/if}
 </div>
 
 <style>
+  /* A small grey line: what the chat says of itself. */
   .hint {
     margin: 6px 0 0;
-    font-size: var(--chat-small, 10px);
+    font-size: var(--chat-small, 11px);
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  /* In the middle, as what is nobody's line: that nothing was said yet, that nothing is kept. */
+  .line {
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  .none {
+    margin: 0;
+    padding: 10px 8px 4px;
+  }
+
+  .kept {
+    margin-inline: 2px;
+  }
+
+  .about {
+    margin: 0 0 10px;
+    font-size: 12px;
+  }
+
+  /* What she waits for is said quietly; what is wrong, in the colour of it. */
+  .too-long,
+  .status:not(:empty) {
+    margin: 6px 2px 0;
+    font-size: var(--chat-note, 11px);
+    line-height: 1.4;
+    color: var(--muted);
+    overflow-wrap: anywhere;
   }
 
   .too-long,
-  .status:not(:empty) {
-    margin: 6px 0 0;
-    font-size: var(--chat-note, 11px);
-    line-height: 1.4;
+  .status.trouble {
     color: var(--danger);
-    overflow-wrap: anywhere;
   }
 
   .status:empty {
     margin: 0;
   }
 
-  .share,
-  .composer button {
-    height: 30px;
+  .share {
+    width: 100%;
+    height: 32px;
     border: none;
     border-radius: var(--r-sm);
     background: var(--fill);
     color: #fff;
     font: inherit;
-    font-size: var(--chat-type, 12px);
+    font-size: 12px;
     font-weight: 600;
     cursor: pointer;
   }
 
-  .share {
-    width: 100%;
+  .more {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
   }
 
   .pin {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     width: 100%;
     height: 28px;
-    margin-top: 8px;
-    border: 1px solid transparent;
+    padding: 0 8px;
+    border: none;
     border-radius: var(--r-sm);
     background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -477,54 +545,114 @@
     background: var(--bg-hover);
   }
 
-  .pin:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
+  svg {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
+  /*
+    The conversation: bounded, and rolled in itself, so that what is said does not push the box
+    she writes in down the panel. No taller than two fifths of the window: on a phone the box
+    under it is still on the screen with the keyboard up.
+  */
   .messages {
     display: grid;
-    gap: 8px;
-    max-height: 240px;
+    grid-template-columns: minmax(0, 1fr);
+    max-height: min(280px, 40vh);
     margin: 0;
     padding: 2px;
     overflow-y: auto;
     list-style: none;
     border-radius: var(--r-sm);
+    scrollbar-width: thin;
   }
 
+  /* The others' lines on the leading side, and never the whole width: a side is told by it. */
   li {
+    position: relative;
     display: grid;
-    gap: 2px;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: start;
+    margin-top: 8px;
+    padding-right: 28px;
   }
 
+  li:first-child {
+    margin-top: 0;
+  }
+
+  /* A line that goes on the one over it is close under it. */
+  li.joined {
+    margin-top: 2px;
+  }
+
+  /*
+    Hers on the trailing side. The narrow column before a line is where the mark of how far an
+    older one got stands: always there, so that a line is as wide with the mark as without it.
+  */
   li.own {
+    grid-template-columns: 16px auto;
+    column-gap: 4px;
+    justify-content: end;
     justify-items: end;
+    padding: 0 0 0 8px;
+  }
+
+  li.own .who {
+    grid-area: 1 / 1 / auto / -1;
+  }
+
+  li.own .text {
+    grid-area: 2 / 2;
+  }
+
+  li.own > :global(.receipt) {
+    grid-area: 3 / 1 / auto / -1;
+    margin-top: 2px;
+    text-align: right;
+  }
+
+  li.own > :global(.receipt.mark) {
+    grid-area: 2 / 1;
+    align-self: end;
+    margin: 0 0 6px;
   }
 
   .who {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 5px;
-    position: relative;
-    font-size: var(--chat-small, 10px);
+    max-width: 100%;
+    margin-bottom: 2px;
+    padding-inline: 4px;
+    font-size: var(--chat-small, 11px);
+    line-height: 1.3;
     color: var(--muted);
   }
 
   .dot {
-    width: 7px;
-    height: 7px;
+    flex: none;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
   }
 
+  /* Her own are told by their side and their colour. */
+  li.own .dot {
+    display: none;
+  }
+
   .name {
-    max-width: 96px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 600;
-    color: var(--fg-strong);
   }
 
   button.name {
@@ -532,12 +660,14 @@
     border: none;
     border-radius: 3px;
     background: none;
+    color: inherit;
     font: inherit;
     font-weight: 600;
     cursor: pointer;
   }
 
   button.name:hover {
+    color: var(--fg-strong);
     text-decoration: underline;
   }
 
@@ -546,20 +676,32 @@
     outline-offset: 1px;
   }
 
-  textarea[aria-disabled="true"] {
-    background: var(--bg);
-    color: var(--muted);
+  time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
-  time {
-    font-variant-numeric: tabular-nums;
+  /* Said to who does not see the list, and not drawn: the name and the time of a line that
+     goes on another, and "You" over her own. */
+  .who.sr-only,
+  .name.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .text {
+    min-width: 0;
     max-width: 100%;
-    padding: 5px 8px;
-    border-radius: 8px;
-    background: var(--bg);
+    padding: 5px 10px 6px;
+    border-radius: 13px;
+    background: var(--track);
     color: var(--ink);
     font-size: var(--chat-type, 12px);
     line-height: 1.4;
@@ -571,40 +713,99 @@
     background: var(--accent-subtle);
   }
 
-  .composer {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    /* Clear of the box's focus ring, 4 px out. */
-    margin-top: 8px;
-    align-items: end;
+  /* The last line of a group points to the side it was said from. */
+  li:not(.own):not(:has(+ .joined)) .text {
+    border-bottom-left-radius: 4px;
   }
 
-  textarea {
-    min-width: 0;
-    padding: 6px 8px;
+  li.own:not(:has(+ .joined)) .text {
+    border-bottom-right-radius: 4px;
+  }
+
+  /*
+    The field she writes in is the form: one rounded edge round the box and Send. The box is
+    as tall as what is written in it, up to five lines, where the browser can size it so; two
+    lines where it cannot.
+  */
+  .composer {
+    display: flex;
+    align-items: flex-end;
+    /* Clear of the ring round it, 4 px out. */
+    margin-top: 8px;
     border: 1px solid var(--line);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-md);
     background: var(--surface);
+  }
+
+  .composer:has(textarea:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .composer:has(textarea[aria-disabled="true"]) {
+    background: var(--track);
+  }
+
+  /* Square, and with no edge: its corners are inside the form's, and a press there is its own. */
+  textarea {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 32px;
+    max-height: 104px;
+    padding: 7px 4px 7px 12px;
+    border: none;
+    border-radius: 0;
+    background: none;
     color: var(--ink);
     font: inherit;
     font-size: var(--chat-type, 12px);
-    line-height: 1.4;
+    line-height: 1.5;
     resize: none;
+    outline: none;
+    field-sizing: content;
   }
 
+  textarea[aria-disabled="true"] {
+    color: var(--muted);
+  }
+
+  /* A browser that cannot ask the form what is in it rings the box itself. */
+  @supports not selector(:has(*)) {
+    textarea:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+    }
+  }
+
+  /* The one filled button of the chat, round, at the field's trailing edge. */
   .composer button {
-    padding: 0 10px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin: 2px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--fill);
+    color: #fff;
+    cursor: pointer;
+  }
+
+  .composer svg {
+    stroke-width: 2;
   }
 
   .composer button:disabled {
-    opacity: 0.5;
+    background: var(--track);
+    color: var(--muted);
     cursor: default;
   }
 
   .messages:focus-visible,
-  textarea:focus-visible,
   .share:focus-visible,
+  .pin:focus-visible,
   .composer button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
@@ -631,10 +832,9 @@
     display: none;
     flex: none;
     margin: 0;
-    font-size: var(--chat-note);
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: calc(var(--chat-type) + 1px);
+    font-weight: 600;
+    letter-spacing: -0.005em;
     color: var(--fg-strong);
   }
 
@@ -666,6 +866,7 @@
 
   .pinned .roll > .hint {
     margin: 0 0 6px;
+    padding: 0;
   }
 
   /* The newest at the foot, though there be few. */
@@ -686,7 +887,12 @@
 
   /* One line to write in where the box is low, two, and three where there is room. */
   .pinned textarea {
-    height: calc(1.4em + 14px);
+    height: max(32px, calc(1.4em + 14px));
+    min-height: 0;
+    max-height: none;
+    padding-block: 7px;
+    line-height: 1.4;
+    field-sizing: fixed;
   }
 
   @container host-panel (min-height: 280px) {
@@ -707,16 +913,8 @@
   }
 
   @container host-panel (max-width: 239px) {
-    .pinned .composer {
-      gap: 6px;
-    }
-
     .pinned textarea {
-      padding-inline: 6px;
-    }
-
-    .pinned .composer button {
-      padding: 0 7px;
+      padding-inline: 8px 2px;
     }
   }
 
@@ -730,13 +928,26 @@
   /* A finger's size, not a pointer's. */
   @media (pointer: coarse) {
     .share,
-    .composer button,
     .pin {
       height: 40px;
     }
 
+    .composer button {
+      width: 40px;
+      height: 40px;
+    }
+
+    textarea,
     .pinned textarea {
-      min-height: 40px;
+      min-height: 44px;
+      padding-block: 13px;
+    }
+
+    /* Where the pinned box has lines to spare, they are for what is written. */
+    @container host-panel (min-height: 280px) {
+      .pinned textarea {
+        padding-block: 7px;
+      }
     }
 
     /* The name looks as it did; what a finger finds of it is larger, and goes into the gap. */

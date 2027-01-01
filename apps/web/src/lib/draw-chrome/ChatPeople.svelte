@@ -84,19 +84,21 @@
     overflow-y: auto;
   }
 
+  /* Small, and on a sunk track: who can be written to is beside the conversation, not it. */
   button {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     max-width: 130px;
-    height: 26px;
-    padding: 0 8px;
-    border: 1px solid transparent;
-    border-radius: 13px;
+    height: 24px;
+    padding: 0 9px 0 7px;
+    border: none;
+    border-radius: var(--r-full);
     background: var(--track);
-    color: var(--fg-strong);
+    color: var(--ink);
     font: inherit;
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
   }
 
@@ -104,9 +106,14 @@
     background: var(--bg-hover);
   }
 
+  /* Who cannot be written to is said in grey, at its full strength: why is under the row. */
   button:disabled {
-    opacity: 0.55;
+    color: var(--muted);
     cursor: default;
+  }
+
+  button:disabled .dot {
+    opacity: 0.45;
   }
 
   button:focus-visible {
@@ -123,15 +130,20 @@
 
   .dot {
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
   }
 
   .label,
   .hint {
-    font-size: var(--chat-small, 10px);
+    font-size: var(--chat-small, 11px);
+    line-height: 1.4;
     color: var(--muted);
+  }
+
+  .label {
+    margin-right: 2px;
   }
 
   .hint {
@@ -156,9 +168,14 @@
       max-height: 132px;
     }
 
+    /* What the row is has a line to itself: the names under it are a finger's height each. */
+    .label {
+      flex-basis: 100%;
+    }
+
     button {
       height: 40px;
-      border-radius: 20px;
+      padding: 0 12px 0 10px;
     }
   }
 </style>

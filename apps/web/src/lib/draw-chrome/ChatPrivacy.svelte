@@ -2,7 +2,11 @@
   import type { TalkRow } from "../chat/privateTalks.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
 
-  /** What is to be known of a private conversation: who reads it, and how to be sure of them. */
+  /**
+   * What is to be known of a private conversation: who reads it, and how to be sure of them.
+   * Nobody's lines, so they are said in the middle of the list, small and grey; what is wrong
+   * with a key is not small, and is an alert.
+   */
   let { talk }: { talk: TalkRow } = $props();
 </script>
 
@@ -28,10 +32,16 @@
   .note,
   .alarm {
     margin: 0 0 6px;
-    font-size: var(--chat-small, 10px);
+    font-size: var(--chat-small, 11px);
     line-height: 1.4;
     color: var(--muted);
     overflow-wrap: anywhere;
+  }
+
+  .note {
+    padding-inline: 6px;
+    text-align: center;
+    text-wrap: balance;
   }
 
   .alarm {
@@ -49,7 +59,9 @@
 
   summary {
     width: fit-content;
+    margin-inline: auto;
     border-radius: 4px;
+    font-weight: 500;
     color: var(--fg-strong);
     cursor: pointer;
   }
@@ -62,7 +74,7 @@
   .code {
     /* Three groups to a line, and one line of them under the other: to be read out. */
     max-width: 16ch;
-    margin: 6px 0;
+    margin: 6px auto;
     font-size: 15px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;

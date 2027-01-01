@@ -47,7 +47,7 @@
   .receipt {
     position: relative;
     border-radius: 3px;
-    font-size: var(--chat-small, 10px);
+    font-size: var(--chat-small, 11px);
     line-height: 1.4;
     color: var(--muted);
   }
@@ -79,12 +79,15 @@
     /* No wider than the list it is in, which cuts what is: the panel's, or a small pinned box's. */
     box-sizing: border-box;
     max-width: min(176px, 80cqw);
-    padding: 4px 6px;
+    padding: 4px 7px;
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
-    background: var(--surface);
+    /* A sheet of its own over the list, and never seen through. */
+    background: var(--chrome);
     color: var(--fg-strong);
     box-shadow: var(--shadow-sm);
+    /* The line it is over is at the trailing edge; its own words begin where words begin. */
+    text-align: start;
     opacity: 0;
     pointer-events: none;
   }
