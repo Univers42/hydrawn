@@ -598,6 +598,10 @@ names is not asked for a second time.
 
 `scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet, the
 engine and the features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
+So does every pull request (`ci.yml` › `public-site`, the same build and the same check): a
+check that only the deploy runs is first seen red on `main`, after the merge, with the site
+left on the release before (2027-01-01, when the templates' nine scene chunks looked like the
+story's one).
 The dev server the specs run on links no stylesheet and serves every module under its own
 name, so neither can be seen there.
 
