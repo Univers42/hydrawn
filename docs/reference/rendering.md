@@ -55,15 +55,15 @@ believed.
 `resetDebugCounters()`, in `debugSnapshot().rendering`. All but the first are counts, the same
 on every machine, so a browser that paints in software can hold them:
 
-| counter               | what it says                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it |
-| `mostElementsPainted` | the most elements one frame painted                                                                                       |
-| `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                            |
-| `clearStrokes`        | lines issued in a colour that paints nothing, counted where they are issued: 0 on a board, not in a film                  |
-| `pathsMade`           | `Path2D` objects made, kept or not: two for a shape with a fill and an outline                                            |
-| `coloursLookedUp`     | colours turned into a value of the page: one already set needs none                                                       |
-| `boxesWorkedOut`      | boxes worked out from an element, seen or not (`render/bounds.rs` › `render_bounds`)                                      |
+| counter               | what it says                                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it   |
+| `mostElementsPainted` | the most elements one frame painted                                                                                         |
+| `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                              |
+| `clearStrokes`        | lines issued in a colour that paints nothing, counted where they are issued: 0 on a board, not in a film                    |
+| `pathsMade`           | `Path2D` objects made, kept or not: two for a shape with a fill and an outline                                              |
+| `coloursLookedUp`     | colours turned into a value of the page: one already set needs none                                                         |
+| `boxesWorkedOut`      | boxes worked out from an element, seen or not; one is kept until its element changes (`render/bounds.rs` › `render_bounds`) |
 
 They are one engine's, and its frames' alone. An export is not in them, nor the gallery's
 picture, nor the small picture on a scene's card, nor an item's picture, which an engine of its
@@ -99,12 +99,24 @@ geometry fingerprint has started covering something it should not.
 **Since then** a moving camera does not repaint at all on most frames: it shows the
 picture it has, moved or scaled, and paints the edges that came into view
 (`render/scroll.rs` › `plan_motion`, `MotionBlit`). Those frames are the `scrolls`.
-`e2e/cameraBudget.spec.ts` prints the split for 2,000 elements — 15 frames repainted in
-full of 591 in a pan and 24 of 604 in a zoom, in the Playwright image on 2026-12-29 — and
-holds each against a 60 Hz frame. It holds 5,000 the same way: 16 of 589 and 26 of 613
-repainted in full, p95 1.1 ms in the pan and 9.9 ms in the zoom, where one frame in
-twenty of the window read is a full repaint of all 5,000 — inside a frame on that machine
-and held to four on CI, whose runner is three to four times slower. The 2026-09-23 figures above are of the renderer before
+
+**And a frame with nothing new to show is not a frame.** A camera that has moved is in
+motion for 140 ms, and the loop turns until the exact picture is painted; between the step
+and that picture nothing on the board has changed, so nothing is built, painted or counted
+(`engine/mod.rs` › `frame_due`, `e2e/motionTail.spec.ts`: six wheel steps 60 ms apart were
+30 frames and are at most 8). `needs_frame` says whether the loop turns; `frame_due` whether a
+turn paints. Whatever changes the picture asks for its frame by `request_draw`, the clock
+included, for a laser's stroke that has faded.
+
+`e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-01: of 151
+frames in a pan of 150 wheel steps 16 are repainted in full, and of 150 in a zoom 22, for
+2,000 elements and for 5,000 alike. That is more than one frame in twenty, so p95 is a
+full repaint — 10.2 and 4.4 ms for 2,000, 19.1 and 5.9 ms for 5,000 — and the spec holds
+three things apart: the ordinary frame (the medians, 0.2 to 0.3 ms) inside a 60 Hz frame
+on every machine, how many steps repaint in full, and what one repaint costs, with more
+room on CI, whose runner is three to four times slower. Until that date the repeats were
+painted and counted — the same 15 and 24 repaints among 591 and 604 frames — and hid the
+repaints past the 95th percentile. The 2026-09-23 figures above are of the renderer before
 that; what they show about the caches still holds.
 
 **On the canvas, what sticks out of a frame is cut off at its edge, wherever that edge is**
@@ -118,7 +130,13 @@ of its group is over the frame, and painted whole when none of it is (`cut_with_
 oracle hides it in both, but for one that is itself dragged, of which it asks what overlaps as we
 do (`frame.ts@1118751f:845-908`, `:926-976`, [`groups.md`](groups.md)). Such a thing is live while another of its
 group is dragged (`engine/live.rs` › `clipped_with`), here or by a peer: it does not change, but
-whether it is seen does. The groups are read once for a frame painted (`Sight`).
+whether it is seen does. The groups are read at most once for a frame painted (`Sight`).
+
+**Whether a still thing is cut is worked out once, not once a frame** (`engine/frame.rs` ›
+`CutsKept`): a yes or a no for each place in the stack, kept until the scene's
+`static_revision` moves, or any revision while a show is on. It is not kept for what is
+live, for what a peer is previewing, for a copy painted in place of the stored element, nor
+for an export; the frame and its edge are looked up at every frame.
 
 **What is dragged is cut by the frame that would take it**, not by the one it is still in, so it
 looks before the release as it will after (`landing`, `engine/membership.rs`;
@@ -253,8 +271,9 @@ whole cost of the frame. So the engine names what changes, the **live set**
 second canvas the size of the board, and a board at rest has no use for it.
 
 Both layers are keyed by `kept_key`: the zoom, the size and the resolution; the scene's
-`static_revision`, which moves when anything **outside** the live set changes and when
-the set itself does; the chrome less the moment of a show (`still_digest`), and with it
+`static_revision`, which moves when anything **outside** the live set changes, when
+the set itself does, and when an element is appended or discarded, live or not, since the
+places after it change; the chrome less the moment of a show (`still_digest`), and with it
 whether the picture is the board's or a film's ("What is not stroked"); what has not
 begun in a show (`waiting_revision`); which of the two it is; and **how many elements it
 holds** — a live element can leave the stack without anything else moving, deleted by
@@ -475,12 +494,12 @@ What it does not do:
 
 ## Frame cost is two different numbers
 
-**VERIFIED.** `medianFrameMs` is the wall interval between frames — display cadence plus
-everything else on the page, and meaningless when the browser is idle between scripted
-steps (it reads in the seconds). `medianBuildMs` + `medianPaintMs` is _our_ CPU. A slow
+**VERIFIED.** `medianFrameMs` is the wall interval between a frame and the turn of the loop
+before it, painted or not — display cadence plus everything else on the page, and
+meaningless when the browser is idle between scripted steps (it reads in the seconds). `medianBuildMs` + `medianPaintMs` is _our_ CPU. A slow
 interval with a fast paint means the time is going somewhere that is not us.
 
-Reported as median and p95 over a 120-frame ring, not as a mean: frame costs are a floor
+Reported as median and p95 over a ring of the last 120 frames painted, not as a mean: frame costs are a floor
 with occasional spikes, and a mean hides exactly the spikes anyone looking is hunting.
 
 ## What does not exist here
