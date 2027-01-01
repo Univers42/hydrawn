@@ -205,7 +205,13 @@ async function roomForNames(page: Page, { elements }: Scene): Promise<void> {
   const { elements: point } = draw("room", (b) => {
     b.box({ x: top.x + top.width / 2, y: top.y - NAME_ABOVE, w: 1, h: 1 });
   }).draw();
-  const unseen = { ...point[0], strokeColor: "transparent", backgroundColor: "transparent" };
+  // An id the kit gives to nothing: each of its own begins with what the thing is.
+  const unseen = {
+    ...point[0],
+    id: "room-for-names",
+    strokeColor: "transparent",
+    backgroundColor: "transparent",
+  };
   const taken = await page.evaluate(
     (json) => window.__drawEngine!.applyRemotePatch(json),
     JSON.stringify({ type: "osidraw", version: 1, elements: [unseen] }),
@@ -329,6 +335,24 @@ test("one of everything the kit draws is laid out, kept and opened", async ({ de
   expect(scene.elements.filter((element) => "created" in element)).toEqual([]);
   const oval = scene.elements.find((element) => element.id === "ellipse-in");
   expect(oval?.groupIds).toEqual(["group-4", "group-3"]);
+});
+
+test("room is made over the frames for their names, whatever the board's things are called", async ({
+  desk,
+}) => {
+  // A box of the name the point would have: refused once, on a board whose only word was "1".
+  const drawn = draw("first", (b) => {
+    b.box({ x: 0, y: 0, w: 140, h: 70 });
+    b.frame("Monday", { x: 0, y: 100, w: 640, h: 360 });
+  }).draw();
+  expect(drawn.elements[0]!.id).toBe("rectangle-1");
+  const scene = await laidOut(desk.page, drawn);
+  await opened(desk.page, "first", scene);
+  await roomForNames(desk.page, scene);
+  const there = JSON.parse(
+    await desk.page.evaluate(() => window.__drawEngine!.exportJson()),
+  ) as Scene;
+  expect(there.elements.map(({ type }) => type)).toEqual(["rectangle", "frame", "rectangle"]);
 });
 
 /**
