@@ -613,7 +613,7 @@
     display: flex;
     align-items: center;
     min-width: 0;
-    padding: 0 12px;
+    padding: 0 10px;
     border: 1px solid var(--glass-ring);
     border-radius: var(--r-full);
     background: var(--chrome);
@@ -677,7 +677,9 @@
     color: var(--muted);
     background: var(--chrome);
     border: 1px solid var(--glass-ring);
-    padding: 0 10px;
+    /* Two of them stand beside the title at 1280px, with the tool bar in the row: every
+       pixel of a chip's frame is one the plan (`topBar.ts`) cannot give the title. */
+    padding: 0 8px;
     border-radius: var(--r-full);
     display: flex;
     align-items: center;

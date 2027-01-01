@@ -259,17 +259,20 @@
     z-index: 20;
   }
 
-  /* A tool: its picture and its key side by side, in a pill that is filled when it is held. */
+  /*
+    A tool: its picture in a pill that is filled when it is held, and its key as a small
+    cap on the pill's lower corner. Not beside the picture: ten keys in a line made the bar
+    a third wider, and at 1280px the header's statuses folded away to make room for it.
+  */
   button {
     position: relative;
     flex: none;
-    min-width: var(--h-item);
+    width: 36px;
     height: var(--h-item);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    padding: 0 7px;
+    padding: 0;
     border-radius: var(--r-full);
     color: var(--ink);
     transition:
@@ -295,43 +298,29 @@
       0 1px 3px rgba(0, 0, 0, 0.28);
   }
 
-  /* A tablet held upright is 600px across, and the bar has to be all on it. */
-  :global(.draw-chrome.tablet) .bar {
-    gap: 0;
-  }
-
-  :global(.draw-chrome.tablet) .bar > button,
-  :global(.draw-chrome.tablet) .bar > .more > button {
-    gap: 3px;
-    padding: 0 5px;
-  }
-
-  :global(.draw-chrome.tablet) .bar > .rule {
-    margin: 0 3px;
-  }
-
   /* The tool's key, drawn as a key: the small grey at its full strength, on a cap. */
   .hotkey-badge {
-    flex: none;
+    position: absolute;
+    right: 0;
+    bottom: 0;
     display: grid;
     place-items: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 3px;
-    border-radius: 5px;
-    font-size: 11px;
-    font-weight: 600;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 2px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 700;
     line-height: 1;
     color: var(--muted);
-    background: var(--keycap);
+    background: var(--chrome);
     box-shadow: inset 0 0 0 1px var(--keycap-edge);
     pointer-events: none;
   }
 
   button.active .hotkey-badge {
-    color: #ffffff;
-    background: transparent;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .rule {
@@ -348,15 +337,15 @@
   }
 
   /* A small triangle in the corner, which is the near-universal sign that a button
-     opens something rather than doing something. The lower corner, past the key. */
+     opens something rather than doing something. The upper corner: the key has the lower. */
   .caret {
     position: absolute;
-    right: 3px;
-    bottom: 3px;
+    right: 4px;
+    top: 4px;
     width: 0;
     height: 0;
     border-left: 4px solid transparent;
-    border-bottom: 4px solid currentColor;
+    border-top: 4px solid currentColor;
     opacity: 0.55;
   }
 
