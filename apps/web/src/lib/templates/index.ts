@@ -189,6 +189,37 @@ const ALL: readonly Template[] = [
     load: scene(() => import("./pitch.osidraw.json")),
   },
   {
+    id: "storyboard-six",
+    name: "Storyboard",
+    description:
+      "Six scenes of a film, drawn simply, that tell a story by themselves. Press Play and it runs.",
+    group: "Slides and film",
+    useCase: "storyboard",
+    board:
+      "Six pictures: a girl finds a map, climbs a hill, meets a storm, takes a boat, reaches an island, and goes home with a friend. What is said in each scene is on its back, and above each stand its number and how long it lasts.",
+    shows: [
+      "scenes that play as a film",
+      "what is said over a scene",
+      "freehand drawing",
+      "download as a video",
+      "timeline",
+    ],
+    words: [
+      "storyboard",
+      "film",
+      "video",
+      "scenes",
+      "scénarimage",
+      "scénarios",
+      "vidéos",
+      "scènes",
+      "dessin animé",
+      "histoires",
+    ],
+    steps: 6,
+    load: scene(() => import("./storyboard-six.osidraw.json")),
+  },
+  {
     id: "mindmap",
     name: "Mind map",
     description: "A central idea with branches radiating out to it.",

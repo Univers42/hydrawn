@@ -109,7 +109,7 @@ test("a search finds by any word, and says so when there is nothing", async ({ p
   await expect(categories.getByRole("button", { name: "Games" })).toHaveCount(0);
 
   await categories.getByRole("button", { name: "Slides and film" }).click();
-  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveCount(2);
   // What is typed is looked for everywhere, whatever category was pressed before it.
   await box.fill("ORGANIGRAMME");
   await expect(cards).toHaveCount(1);

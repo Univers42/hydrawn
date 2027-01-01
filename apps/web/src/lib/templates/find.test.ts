@@ -107,6 +107,9 @@ const IN_FRENCH: Record<string, string[]> = {
   téléphone: ["wireframe-phone"],
   géométrie: ["maths-triangle"],
   mathématiques: ["maths-triangle"],
+  scénario: ["storyboard-six"],
+  vidéo: ["storyboard-six"],
+  "dessin animé": ["storyboard-six"],
 };
 
 describe("the templates, asked for in French", () => {
