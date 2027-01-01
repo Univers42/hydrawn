@@ -29,11 +29,12 @@ import { asFarAsFits, jsonBytes } from "./frameFit.ts";
 export type Inventory = Record<string, readonly number[]>;
 
 /**
- * The most elements a list of what a client has is made of. An entry is some thirty bytes, so
- * a longer list is over what a frame carries (`frameFit.ts`), and making it only to learn that
- * costs a large board tens of milliseconds at every join.
+ * The most elements a list of what a client has is made of. Some 1,400 of the ids the engine
+ * mints fill a sealed frame (`frameFit.ts`), and about this many of ids of three characters at
+ * their first version: a longer list is over it in practice, and making it only to learn
+ * that costs a large board tens of milliseconds at every join. Below, the channel weighs it.
  */
-export const MAX_INVENTORY = 2_000;
+export const MAX_INVENTORY = 4_000;
 
 /**
  * The longest big bytes that ride a frame, in characters of their `data:` URL.

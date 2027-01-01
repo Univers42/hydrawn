@@ -132,6 +132,17 @@ describe("a board larger than a frame", () => {
     expect(broadcaster.inventory()).toBeNull();
   });
 
+  it("joins with the list of what it has whenever a frame carries it, short ids included", async () => {
+    const { channel, wires, subscribe, said } = await room();
+    const broadcaster = new LiveSceneBroadcaster<StampedElement>();
+    broadcaster.reset(Array.from({ length: 2_200 }, (_, i) => el(`e${i}`)));
+    channel.setSceneSync({ inventory: () => broadcaster.inventory(), missing: () => [] });
+    subscribe();
+    const [join] = await said();
+    expect(heaviest(wires)).toBeLessThanOrEqual(RELAY_PAYLOAD_BYTES);
+    expect(Object.keys(join!.have ?? {})).toHaveLength(2_200);
+  });
+
   it("answers a join with as much as one frame carries, and reads no more of the board", async () => {
     const { channel, wires, said } = await room();
     const board = ids(1_900).map((id) => el(id, 300));
