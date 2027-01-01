@@ -247,16 +247,18 @@
   /** No time for the gallery's picture. A hidden tab has no hands on it. */
   const busyForPicture = (): boolean => surfaceBusy || (!document.hidden && hands.on());
 
+  let picturesAsked = 0;
   /**
    * The gallery's picture. In idle time and a step at a time, and never while a show, a
    * recording or an export runs, nor under the person's hands (`idleThumbnail.ts`): made in
    * one call it stopped a heavy board for seconds, three seconds after it opened. `urgent` —
    * the tab is being hidden — makes it at once, and only if every picture on the board is
    * already decoded: a thumbnail with a picture's faint box in it is worse than the one
-   * before.
+   * before. One that is asked for ends the one before it, which may still be waiting.
    */
   function renderThumbnail(urgent: boolean): Promise<Blob | null> {
     const from = engine;
+    const asked = ++picturesAsked;
     if (from === null) return Promise.resolve(null);
     if (urgent) return from.picturesReady() ? from.exportThumbnail() : Promise.resolve(null);
     return idleThumbnail({
@@ -264,7 +266,7 @@
       busy: busyForPicture,
       idle: browserIdle(window),
       later: (ms, work) => void setTimeout(work, ms),
-      abandoned: () => destroyed || engine !== from,
+      abandoned: () => destroyed || engine !== from || asked !== picturesAsked,
     });
   }
 

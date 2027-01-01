@@ -6,7 +6,7 @@ import { pageNow } from "./filmProbe.ts";
 /**
  * The gallery's picture is not made under the person's hands
  * (`apps/web/src/lib/thumbnail/handsOn.ts`): it is not begun, and one that was begun before
- * they came back waits for them.
+ * they came back waits for them. And one that waits is still made when the board is left.
  *
  * The board opens with something on it and no stored picture, so one is due three seconds
  * later. So small a board's is made in a step or two: the tests about one that was begun have
@@ -96,4 +96,23 @@ test("a picture that was begun waits for the stroke, unless the tab is hidden", 
   expect(uploadedThumbnails(page)).toHaveLength(0);
   await page.evaluate(() => ((window as unknown as Watched).__unfinished = false));
   await expect.poll(() => uploadedThumbnails(page).length, { timeout: 15_000 }).toBeGreaterThan(0);
+});
+
+test("a picture that was begun and waits for the hands is made when the board is left", async ({
+  page,
+}) => {
+  const { moveFor, steps } = await openWithPictureDue(page, { unfinished: true });
+  await expect.poll(steps, { message: "begun", timeout: 15_000 }).toBeGreaterThan(0);
+  await moveFor(1_000);
+  expect(uploadedThumbnails(page)).toHaveLength(0);
+
+  await page.route(/\/v1\/boards(\?.*)?$/, (route) =>
+    route.fulfill({ json: { boards: [], nextCursor: null } }),
+  );
+  // Nothing was edited since the picture was begun: only its never having been sent says
+  // that the stored one is out of date.
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: "My drawings" }).click();
+  await expect(page).toHaveURL(/\/gallery$/);
+  await expect.poll(() => uploadedThumbnails(page).length).toBe(1);
 });

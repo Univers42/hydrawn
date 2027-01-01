@@ -8,11 +8,10 @@ import { BUSY_WAIT_MS } from "./idleThumbnail.ts";
  *
  * **When** it is rendered is `idleThumbnail.ts`: in idle time, a step at a time, and never
  * while a show, a recording or an export runs, nor while the person's hands are on the
- * board (`handsOn.ts`). Nor is it *begun* then (`busy`): a picture that was begun and waits
- * is in flight, and the one asked for as the tab is hidden would be turned away for it.
- * Only a tab being hidden asks for it at once (`urgent`), and then only if it can be made
- * whole at once: a board whose pictures are not all decoded keeps its old picture until the
- * tab is back.
+ * board (`handsOn.ts`). Nor is it *begun* then (`busy`). Only leaving the board, or the tab
+ * being hidden, asks for it at once (`urgent`), in place of one that was begun and is not
+ * whole yet; and then only if it can be made whole at once: a board whose pictures are not
+ * all decoded keeps its old picture until the tab is back.
  *
  * Caveat: best effort, and stale in three known ways. A tab closed within 3s of the last
  * save leaves the previous picture (the `visibilitychange` flush covers a hide, not a
@@ -33,7 +32,8 @@ export interface ThumbnailUploaderDeps {
   /**
    * The picture. Not `urgent`: whenever the page has had the idle time to make it.
    * `urgent`: now, in one go — or null when it cannot be made whole yet, and it is then
-   * asked for again the ordinary way.
+   * asked for again the ordinary way. A call takes the place of the one before it, whose
+   * answer is no longer waited for.
    */
   render: (urgent: boolean) => Promise<Blob | null>;
   upload: (blob: Blob) => Promise<void>;
@@ -49,6 +49,10 @@ export class ThumbnailUploader {
   private readonly deps: ThumbnailUploaderDeps;
   private dirty = false;
   private inFlight = false;
+  /** The one in flight is being made in idle time: it may wait for the hands without end. */
+  private making = false;
+  /** Which run is the one in flight: one that was replaced has nothing left to say. */
+  private turn = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastAttemptAt = Number.NEGATIVE_INFINITY;
   private disposed = false;
@@ -73,9 +77,15 @@ export class ThumbnailUploader {
     this.schedule();
   }
 
-  /** For `visibilitychange` to hidden: no debounce, no spacing. */
+  /** For leaving the board, and `visibilitychange` to hidden: no debounce, no spacing. */
   async flushNow(): Promise<void> {
     this.cancelTimer();
+    if (this.making) {
+      // Begun and never delivered: the stored picture is out of date, edited since or not.
+      this.making = false;
+      this.inFlight = false;
+      this.dirty = true;
+    }
     await this.run(true);
   }
 
@@ -105,13 +115,17 @@ export class ThumbnailUploader {
 
   private async run(urgent = false): Promise<void> {
     if (this.disposed || this.inFlight || !this.dirty) return;
+    const turn = ++this.turn;
     this.inFlight = true;
+    this.making = !urgent;
     // Cleared before the render so an edit during it marks the picture dirty again.
     this.dirty = false;
     this.lastAttemptAt = this.deps.now();
     let failed = false;
     try {
       const blob = await this.deps.render(urgent);
+      if (turn !== this.turn) return;
+      this.making = false;
       if (blob === null) {
         // Asked for at once and not there to be had: still out of date.
         if (urgent) this.dirty = true;
@@ -120,13 +134,17 @@ export class ThumbnailUploader {
       if (blob.size > MAX_THUMBNAIL_BYTES) return;
       await this.deps.upload(blob);
     } catch (cause) {
+      if (turn !== this.turn) return;
       failed = true;
       this.dirty = true;
       console.debug("thumbnail upload failed; the next save retries", cause);
     } finally {
-      this.inFlight = false;
-      // An edit that landed mid-flight; a failure waits for the next save instead.
-      if (this.dirty && !failed) this.schedule();
+      if (turn === this.turn) {
+        this.inFlight = false;
+        this.making = false;
+        // An edit that landed mid-flight; a failure waits for the next save instead.
+        if (this.dirty && !failed) this.schedule();
+      }
     }
   }
 }

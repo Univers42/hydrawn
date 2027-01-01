@@ -23,8 +23,9 @@ The gallery (`apps/web/src/lib/gallery/Gallery.svelte`) shows a picture of each 
    engine owns the size (at most 480 px on the long side, never enlarged) and leaves the
    scene out of the PNG; the front passes no number but how long a step may take
    (`exportParity.test.ts` enforces the rest).
-4. `PUT /v1/boards/:slug/thumbnail` with `Content-Type: image/png`. A tab being hidden
-   asks for the picture at once, however lately it was drawn in, in one call
+4. `PUT /v1/boards/:slug/thumbnail` with `Content-Type: image/png`. A tab being hidden, or
+   the board being left inside the app, asks for the picture at once, however lately it was
+   drawn in and **in place of one that was begun and is not whole yet**, in one call
    (`engine.exportThumbnail()`), **and only if every picture on the board is already
    decoded** (`engine.picturesReady()`): otherwise nothing is sent, the stored picture
    stays, and it is made the ordinary way afterwards. A board with elements and no picture
@@ -88,8 +89,8 @@ the previous picture; edits inside the 10 s spacing wait for it, and a person wh
 pauses for half a second gets no new picture until they do or the tab is hidden; a scene
 whose PNG exceeds 512 KiB keeps its old picture (or none) because the upload is skipped. A board of many
 pictures takes seconds of idle time to make one (3.1 s for 490, in the test browser), and
-an edit, a font's arrival or another theme part-way starts it again; a tab hidden before
-then keeps the picture it had. What moves without the person is not waited for: a camera in
+an edit, a font's arrival or another theme part-way starts it again; a board left before
+all its pictures are decoded keeps the gallery picture it had. What moves without the person is not waited for: a camera in
 flight or following a colleague, and a colleague's edits. Idle time is the browser's word: a hidden tab is given a step about once a second, and Safari,
 which has no `requestIdleCallback`, takes a 6 ms step every 50 ms whether idle or not. The gallery falls
 back to the badge alone when the image fails to load (`onerror`).
