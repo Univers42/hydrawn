@@ -164,7 +164,9 @@ export interface NoteOptions extends Place, Words, Held {
  * they come out is the engine's to say and a script cannot centre what it cannot measure.
  *
  * `grows`: `w` is how wide these words come out, and says only where they stand. Whoever writes
- * longer ones there has them on one line. A word in a `w` cut to itself breaks a longer one.
+ * longer ones there has them on one line, and they grow away from the side they are set to
+ * (centred, to both). A word in a `w` cut to itself breaks a longer one. Mind what is there to
+ * grow into: `boardRules.ts` › `brokenBy` writes longer words in the place of each.
  */
 export type TextOptions = { x: number; y: number; text: string } & Held &
   Pick<Words, "size" | "font" | "ink"> &
@@ -362,6 +364,8 @@ export class Kit {
   private readonly elements: BoardElement[] = [];
   private readonly slides: string[] = [];
   private readonly loose = new Set<string>();
+  /** The texts that say `grows`. */
+  private readonly growing = new Set<string>();
   private readonly called = new Map<string, string>();
   /** What cannot hold an arrow, though it was handed one: a line, a stroke. */
   private readonly unheld = new Set<string>();
@@ -508,6 +512,7 @@ export class Kit {
         ...this.held(options),
       },
     );
+    if (options.grows) this.growing.add(element.id);
     return { id: element.id, x, y, ...guess };
   }
 
@@ -637,9 +642,12 @@ export class Kit {
     }
     const [side, along] = typeof anchor === "string" ? [anchor, 0.5] : anchor;
     const out = OUT[side];
+    // Kept as a share of the width, so a word five times as long would push its line five times as
+    // far off: on the edge itself the engine leaves its own gap, which is the same at any width.
+    const off = this.growing.has(to.id) ? 0 : OUTSIDE;
     const at: Pt = [
-      out[0] === 0 ? to.x + to.w * along : to.x + (out[0] > 0 ? to.w : 0) + out[0] * OUTSIDE,
-      out[1] === 0 ? to.y + to.h * along : to.y + (out[1] > 0 ? to.h : 0) + out[1] * OUTSIDE,
+      out[0] === 0 ? to.x + to.w * along : to.x + (out[0] > 0 ? to.w : 0) + out[0] * off,
+      out[1] === 0 ? to.y + to.h * along : to.y + (out[1] > 0 ? to.h : 0) + out[1] * off,
     ];
     const share = (value: number) => Math.round(value * 10_000) / 10_000;
     return {

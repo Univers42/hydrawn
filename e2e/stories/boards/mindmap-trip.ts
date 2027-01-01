@@ -6,11 +6,19 @@ import { board, type Kit, type Line, type Pt, type Thing } from "./kit.ts";
  *
  * A branch and its twigs have one colour. Three branches go right and three left, and the two
  * sides mirror each other about the bus.
+ *
+ * It is there to be written over, and holds a name of up to 24 letters. A name grows away from
+ * the bus and never towards it, so the bus's line stays where it is. A twig has one place on its
+ * way, close to its words and past the end of the longest name: with one nearer the bus, a long
+ * name ended beyond it and its twigs curled back. No closer than a seventh of the way either, or
+ * a short name's twigs run past their words and come back. `boardRules.ts` › `brokenBy` holds both.
  */
 
 const MIDDLE = 1000;
 /** How far from the middle the branches' names begin, and the twigs' words. */
-const [NAMES, TWIGS] = [370, 680] as const;
+const [NAMES, TWIGS] = [290, 910] as const;
+/** From a twig's words back to the place it goes through, and how near their height that is. */
+const TURN = { back: 76, down: 0.9 } as const;
 /** The middle of each row of branches. */
 const [HIGH, LEVEL, LOW] = [190, 590, 990] as const;
 const BUS = { x: MIDDLE - 190, y: 480, w: 380, h: 180 } as const;
@@ -80,8 +88,8 @@ const BRANCHES: readonly Branch[] = [
     draw: cloud,
   },
   {
-    name: "If it goes\nwrong",
-    w: 176,
+    name: "If it goes wrong",
+    w: 280,
     line: "red-5",
     side: "left",
     y: LOW,
@@ -103,7 +111,7 @@ function grow(b: Kit, bus: Thing, branch: Branch): void {
   const out = (far: number, wide: number) =>
     side === "right" ? MIDDLE + far : MIDDLE - far - wide;
 
-  const h = text.split("\n").length * 45;
+  const h = 45;
   const x = out(NAMES, w);
   const name = b.text({
     x,
@@ -112,7 +120,7 @@ function grow(b: Kit, bus: Thing, branch: Branch): void {
     text,
     size: 36,
     ink: line,
-    align: "center",
+    align: inward,
     grows: true,
   });
   branch.draw(b, x + w / 2, y - h / 2 - 62);
@@ -137,9 +145,9 @@ function grow(b: Kit, bus: Thing, branch: Branch): void {
       text: said,
       align: inward,
     });
-    const from: Pt = [side === "right" ? x + w : x, y];
     const to: Pt = [side === "right" ? words.x : words.x + wide, down];
-    const via = [bent(from, [from[0] + (to[0] - from[0]) * 0.45, down], to, 0.5)];
+    const back = side === "right" ? -TURN.back : TURN.back;
+    const via: Pt[] = [[to[0] + back, y + (down - y) * TURN.down]];
     b.arrow(name, words, { from: side, to: inward, kind: "curved", via, line, hand: "fine", head: "none" }); // prettier-ignore
   });
 }
