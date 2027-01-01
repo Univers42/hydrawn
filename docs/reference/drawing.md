@@ -500,7 +500,11 @@ is the engine's (`engine/pointer.rs`):
   is, with its pressure for a stroke that records one.
   - **A stroke that records pressure** gets that point always. A pen says 0 as it is lifted, and
     is nearly always lifted where it last moved, so its line thins over the last stretch: from
-    its last move, as smoothed, to the release.
+    its last move, as smoothed, to the release. **Not with Smoothing at 0**: nothing is then
+    between the two, the record is the same but both are one place, and a place is as wide as
+    the hardest press there (`render/sweep.rs` › `places`). Lifted further on, it thins there too.
+    **Nor for a pen that says one number all the way** (0.7, 0.7, 0.7 and then 0): it has no
+    record, by the third departure above, where the oracle keeps all four.
   - **Any other stroke** gets it when the release is further on than the last move, as a flick
     leaves it. Let go where it last moved, its last point is moved there and none is added. The
     oracle writes the same place twice there, which paints the same: 96 strokes painted both
