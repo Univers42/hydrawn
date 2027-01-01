@@ -45,6 +45,17 @@ owner's OK** on top of the age rule.
 `wasm-bindgen` is pinned to `=0.2.128` and Mermaid to 11.12.2 (11.17 breaks the converter's
 subgraphs). Don't bump either to chase a build error.
 
+## A script is bash or it is `sh`, and a sort says its order
+
+A script whose first line is bash, and that bash runs everywhere (the Makefile, CI, the image
+it is copied into), tests with `[[ … ]]` and quotes the right side of `==`, which is a pattern
+when it is not quoted. One that starts with `#!/bin/sh`, or that anything runs with `sh x.sh`,
+keeps `[ … ]` and `=`: an Alpine image has no bash. Never turn the second into the first for a
+linter. And where the order of a sort is compared, stored or read on another machine, write
+the compare out, by code unit (`a < b`): `localeCompare` follows the machine's language
+(`tools/editor-inspector/src/canonical.ts`, `apps/web/src/lib/chat/pairKey.ts`). It is for
+lists a person reads in their own language.
+
 ## Commits and branches
 
 Conventional, lowercase, with a scope: `feat(toolbar): …`, `test(e2e): …`, `fix(web): …`.
