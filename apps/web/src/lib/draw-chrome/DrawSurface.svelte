@@ -3183,8 +3183,8 @@
     sceneHolders = new Map(
       resolved.flatMap((peer) => peer.holds.map((id) => [id, peer.name] as const)),
     );
-    // Where a peer is taking a scene is in no scene change: it is a preview.
-    if (sceneBoxes.length > 0) scheduleEmbedRefresh();
+    // Where a peer is taking a scene or a page is in no scene change: it is a preview.
+    if (sceneBoxes.length > 0 || embedFrames.length > 0) scheduleEmbedRefresh();
     tellOfLostWords([...heldNotes.lost(noteOf), ...heldAbouts.lost(aboutOf)].join("\n"));
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
