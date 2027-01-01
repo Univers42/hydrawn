@@ -509,9 +509,19 @@ is the engine's (`engine/pointer.rs`):
     speed, the last stretch is short, and a fast stroke ended in a knob.
   - A press let go of where it was made is a dot, anywhere else a line. A pointer taken away or a
     release that never came gives no place, and the stroke ends at its last move.
-  - **Only the pointer that pressed says where.** A second finger lifted elsewhere ends the
-    stroke, as in the oracle (its listener is on the window and asks for no id, `:9015-9020`),
-    but at the stroke's last move (`pointerInput.ts` › `endGesture`).
+  - **Only the pointer that pressed says where**, as it goes and as it ends. Another one's moves
+    are nothing of the stroke's. Another one's lift ends it, as in the oracle (its listener is
+    on the window and asks for no id, `:9015-9020`), but at the stroke's last move
+    (`pointerInput.ts` › `endGesture`). So with a hand on the glass before the pen, lifting the
+    hand ends the stroke the pen is drawing. Not new.
+  - **Any press closes the gesture that is open** (`:8574`), where that one last was; with the
+    Draw tool, one that had not moved was no tap and leaves no dot. **While a pen is on the board no other pointer begins
+    one** (`:8772`): it is the hand that holds the pen. The stroke stops there, and what the pen
+    goes on to draw before it is lifted is not drawn. The oracle stops it too, and throws it away
+    under ten points when a finger pressed (`:8618-8660`); here what was drawn is kept.
+  - **A pen that comes down after the hand does draw**, where the oracle starts nothing with two
+    pointers down whatever they are. It always did here, and a hand that rests first would
+    otherwise keep the pen from writing.
   - The host sends what it was still holding for the frame first, so no move is lost.
 
   Tests: `ci_freehand_release.rs`, `pointerInput.test.ts`, `e2e/penRelease.spec.ts`.

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { draw, nextFrame, strokesOf, widthAt } from "./pen.ts";
 import type { Board } from "./board.ts";
@@ -10,48 +11,65 @@ import type { Board } from "./board.ts";
 
 type Place = readonly [x: number, y: number, pressure?: number];
 
+/** What one pointer does: `held` when the next thing comes in the same frame. */
+type Step = {
+  type: "pointerdown" | "pointermove" | "pointerup";
+  pointerType: "mouse" | "pen" | "touch";
+  id: number;
+  at: Place;
+  held?: boolean;
+};
+
+/** Sends the page what each pointer does, a frame let pass after every move. */
+async function send(board: Board, steps: readonly Step[]): Promise<void> {
+  await board.canvas.evaluate(
+    async (canvas, { steps, box }) => {
+      // Made here and not by the device, so there is nothing for the browser to capture.
+      canvas.setPointerCapture = () => {};
+      for (const { type, pointerType, id, at, held } of steps) {
+        const [x, y, pressure = 0.5] = at;
+        const up = type === "pointerup";
+        canvas.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: id,
+            pointerType,
+            isPrimary: true,
+            bubbles: true,
+            cancelable: true,
+            button: type === "pointermove" ? -1 : 0,
+            buttons: up ? 0 : 1,
+            pressure: up ? 0 : pressure,
+            clientX: box.x + x,
+            clientY: box.y + y,
+          }),
+        );
+        if (type === "pointermove" && !held) {
+          await new Promise((done) => requestAnimationFrame(done));
+        }
+      }
+    },
+    { steps, box: board.box },
+  );
+  await nextFrame(board.page);
+}
+
 /**
  * Presses at `from`, moves through `through`, and lifts at `lifted` with no move there: the
  * pointer that pressed, or `lifts`, another one. Each place may say how hard it was pressed.
  */
-async function flick(
+const flick = (
   board: Board,
   pointerType: "mouse" | "pen",
   from: Place,
   through: readonly Place[],
   lifted: Place,
   lifts = 1,
-): Promise<void> {
-  await board.canvas.evaluate(
-    async (canvas, { pointerType, from, through, lifted, lifts, box }) => {
-      const send = (type: string, [x, y, pressure = 0.5]: Place, buttons: number, pointerId = 1) =>
-        canvas.dispatchEvent(
-          new PointerEvent(type, {
-            pointerId,
-            pointerType,
-            isPrimary: true,
-            bubbles: true,
-            cancelable: true,
-            button: type === "pointermove" ? -1 : 0,
-            buttons,
-            pressure: buttons ? pressure : 0,
-            clientX: box.x + x,
-            clientY: box.y + y,
-          }),
-        );
-      // Made here and not by the device, so there is nothing for the browser to capture.
-      canvas.setPointerCapture = () => {};
-      send("pointerdown", from, 1);
-      for (const place of through) {
-        send("pointermove", place, 1);
-        await new Promise((done) => requestAnimationFrame(done));
-      }
-      send("pointerup", lifted, 0, lifts);
-    },
-    { pointerType, from, through, lifted, lifts, box: board.box },
-  );
-  await nextFrame(board.page);
-}
+): Promise<void> =>
+  send(board, [
+    { type: "pointerdown", pointerType, id: 1, at: from },
+    ...through.map((at): Step => ({ type: "pointermove", pointerType, id: 1, at })),
+    { type: "pointerup", pointerType, id: lifts, at: lifted },
+  ]);
 
 for (const pointerType of ["mouse", "pen"] as const) {
   test(`a stroke of the ${pointerType} reaches where it was let go`, async ({ page }) => {
@@ -107,4 +125,60 @@ test("another finger lifted elsewhere adds nothing to the stroke", async ({ page
   expect(others).toHaveLength(0);
   expect(stroke!.points!.at(-1)![0] - stroke!.points![0]![0]).toBeCloseTo(60, 3);
   expect(stroke!.height).toBeLessThan(2);
+});
+
+/** One stroke on the board, level, and `length` long. */
+async function expectOneLevelStroke(page: Page, length: number): Promise<void> {
+  const [stroke, ...others] = await strokesOf(page);
+  expect(others, "and nothing else").toHaveLength(0);
+  expect(stroke!.points!.at(-1)![0] - stroke!.points![0]![0]).toBeCloseTo(length, 3);
+  expect(stroke!.height, "no piece to where the hand was").toBeLessThan(2);
+}
+
+const penAt = (type: Step["type"], x: number): Step => ({
+  type,
+  pointerType: "pen",
+  id: 7,
+  at: [x, 300, 0.7],
+});
+const handAt = (type: Step["type"], x: number, y: number, held = false): Step => ({
+  type,
+  pointerType: "touch",
+  id: 9,
+  at: [x, y, 1],
+  held,
+});
+
+test("a hand that comes down while the pen draws leaves nothing on the board", async ({ page }) => {
+  const board = await draw(page);
+  await send(board, [
+    penAt("pointerdown", 500),
+    penAt("pointermove", 550),
+    penAt("pointermove", 600),
+    handAt("pointerdown", 800, 560),
+    penAt("pointermove", 620),
+    penAt("pointermove", 640),
+    handAt("pointerup", 800, 560),
+    penAt("pointerup", 640),
+  ]);
+  await expectOneLevelStroke(page, 100);
+  // With both gone, the next stroke is a stroke.
+  await flick(board, "pen", [500, 400], [[560, 400]], [560, 400]);
+  expect(await strokesOf(page)).toHaveLength(2);
+});
+
+test("a hand that rested before the pen came, and moves as it lifts, leaves nothing either", async ({
+  page,
+}) => {
+  const board = await draw(page);
+  await send(board, [
+    handAt("pointerdown", 800, 560),
+    penAt("pointerdown", 500),
+    penAt("pointermove", 550),
+    penAt("pointermove", 600),
+    handAt("pointermove", 802, 561, true),
+    handAt("pointerup", 802, 561),
+    penAt("pointerup", 600),
+  ]);
+  await expectOneLevelStroke(page, 100);
 });
