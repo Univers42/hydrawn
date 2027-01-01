@@ -155,6 +155,7 @@ declare global {
         } | null;
       };
       clearSelection(): void;
+      deleteSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
       canConvertSelection(): boolean;
       setReducedMotion(on: boolean): void;
@@ -164,6 +165,9 @@ declare global {
       sceneInView(): string | null;
       /** Flies to a scene's frame. */
       zoomToFitScene(id: string): void;
+      /** Goes near enough to a scene to write on its card. */
+      zoomToWriteOn(id: string, width: number, height: number): boolean;
+      setFontFamily(id: number): void;
       /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
       sceneBoxes(): {
         id: string;
@@ -178,6 +182,8 @@ declare global {
         visible: boolean;
         radius: number;
         sheet: { x: number; y: number; width: number; height: number };
+        /** None of its sheet is off the window or under the chrome. */
+        clear: boolean;
       }[];
     };
     /** The Mermaid dialog's converter, set beside `__drawEngine`. */

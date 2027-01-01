@@ -14,6 +14,7 @@ import {
   waitForCameraStable,
   type SceneElement,
 } from "./board.ts";
+import { back, pressMiddle } from "./sceneCards.ts";
 import { board as draw, type Kit } from "./stories/boards/kit.ts";
 import { NAME, add, card, dialog, newDrawings, openNew, openTemplates } from "./templatesWindow.ts";
 
@@ -489,6 +490,43 @@ test.describe("a template's black ink on the dark sheet", () => {
     // Well before its own twelve seconds are over.
     await expect(notice(page), "the sheet is light now").toHaveCount(0, { timeout: 2_000 });
   });
+
+  // Held sideways, a phone has no room for a card and the notice; the other has, and the same rule.
+  for (const [width, height] of [
+    [844, 390],
+    [1280, 800],
+  ] as const) {
+    test.describe(`${width} by ${height}`, () => {
+      test.use({ viewport: { width, height } });
+      test("goes when she writes on the back of one of its scenes, where it would lie", async ({
+        page,
+      }) => {
+        await inTheme(page, "dark");
+        await openBoard(page, "e2e");
+        await openTemplates(page);
+        await card(page, "Pitch an idea").click();
+        await add(page).click();
+        await expect(notice(page)).toHaveText(SAID);
+        const id = await page.evaluate(() => {
+          const engine = window.__drawEngine!;
+          const { id } = engine.sceneBoxes().find(({ name }) => name === "2. The problem")!;
+          engine.select([id]);
+          return id;
+        });
+        await page.keyboard.press("Alt+r");
+        await expect(back(page, "2. The problem")).toBeVisible();
+        await expect(notice(page), "turned over, it is still there to read").toBeVisible();
+        await pressMiddle(page, id);
+        await expect(back(page, "2. The problem").locator("textarea:focus")).toBeVisible();
+        // Well before its own twelve seconds are over.
+        await expect(notice(page), "she is writing").toHaveCount(0, { timeout: 2_000 });
+        await page.keyboard.type("An hour a day");
+        await expect(back(page, "2. The problem").locator("textarea:focus")).toHaveValue(
+          "An hour a day",
+        );
+      });
+    });
+  }
 
   test("waits for the window to shut when a guest had it added, and Escape puts it away", async ({
     page,

@@ -7,15 +7,16 @@ import { wordsFor } from "./wordsFor.ts";
 export interface BackWords {
   /** The button by a scene's name; whether it is turned is said by its state. */
   button: (name: string) => string;
-  /** What pressing it would do now: its tip, and the same as a command and a menu's row. */
-  over: string;
+  /**
+   * What pressing it would do now, in the same words wherever it is offered: its tip, the
+   * panel's row, the menu's and the command. By the side it shows, and never a word of turning
+   * or flipping: "Flip horizontal", "Retourner", is what is done to a shape.
+   */
   back: string;
-  /** In "Find a command…", where nothing on the screen says which scene. */
-  overThis: string;
-  backThis: string;
+  front: string;
   /** The command for every scene at once: in the Scenes section and in the palette. */
-  overAll: string;
-  backAll: string;
+  allBacks: string;
+  allFronts: string;
   /** The card itself, for a screen reader. */
   card: (name: string) => string;
   /** Where nothing is said yet: what the back is for, as a question. */
@@ -41,13 +42,11 @@ export interface BackWords {
 }
 
 export const BACK_WORDS_EN: BackWords = {
-  button: (name) => `Turn “${name}” over`,
-  over: "Turn over to what is said",
-  back: "Turn back to the drawing",
-  overThis: "Turn this scene over",
-  backThis: "Turn this scene back",
-  overAll: "Turn all scenes over",
-  backAll: "Turn all scenes back",
+  button: (name) => `Show the back of “${name}”`,
+  back: "Show the back of this scene",
+  front: "Show the front of this scene",
+  allBacks: "Show the back of all scenes",
+  allFronts: "Show the front of all scenes",
   card: (name) => `The back of ${name}`,
   empty: "What is said here?",
   shows: "What it shows",
@@ -61,17 +60,15 @@ export const BACK_WORDS_EN: BackWords = {
   saidBack: (name) => `${name}: what is said`,
   saidFront: (name) => `${name}: the drawing`,
   allScenes: "All scenes",
-  key: "Turn this scene over, or back",
+  key: "Show the back of this scene, or its front",
 };
 
 export const BACK_WORDS_FR: BackWords = {
-  button: (name) => `Retourner « ${name} »`,
-  over: "Retourner : ce qui est dit",
-  back: "Revenir au dessin",
-  overThis: "Retourner cette scène",
-  backThis: "Remettre cette scène côté dessin",
-  overAll: "Retourner toutes les scènes",
-  backAll: "Remettre toutes les scènes côté dessin",
+  button: (name) => `Voir le dos de « ${name} »`,
+  back: "Voir le dos de cette scène",
+  front: "Voir le devant de cette scène",
+  allBacks: "Voir le dos de toutes les scènes",
+  allFronts: "Voir le devant de toutes les scènes",
   card: (name) => `Le dos de ${name}`,
   empty: "Que dit-on ici ?",
   shows: "Ce qu'on voit",
@@ -85,7 +82,7 @@ export const BACK_WORDS_FR: BackWords = {
   saidBack: (name) => `${name} : ce qui est dit`,
   saidFront: (name) => `${name} : le dessin`,
   allScenes: "Toutes les scènes",
-  key: "Retourner cette scène, dans un sens ou dans l'autre",
+  key: "Voir le dos de cette scène, ou son devant",
 };
 
 export const BACK_WORDS: BackWords = wordsFor(BACK_WORDS_EN, BACK_WORDS_FR);

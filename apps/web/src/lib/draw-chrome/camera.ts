@@ -165,10 +165,11 @@ export function lerpCamera(from: CameraLike, to: CameraLike, t: number): CameraL
   };
 }
 
-/** What `setCameraExact` needs from an engine: read the camera, and the two setters the
- *  WASM boundary already exposes. */
+/** What `setCameraExact` needs from an engine: read the camera and where it is headed, and
+ *  the two setters the WASM boundary already exposes. */
 export interface CameraSetter {
   readonly camera: CameraLike;
+  readonly cameraTarget: CameraLike;
   panBy(dx: number, dy: number): void;
   zoomAt(sx: number, sy: number, factor: number): void;
 }
@@ -182,10 +183,15 @@ export interface CameraSetter {
  * only the scale: solving the engine's own `zoom_to` (`sx - (sx - camera.x) * ratio`) for
  * the anchor that leaves `x` unmoved gives `sx = camera.x`, so anchoring there moves
  * nothing but the scale. Composed, the two land on `target` exactly, up to floating point.
+ *
+ * An eased move of the engine's own ends here, as at any `panBy`, and also where there is
+ * nowhere to go: the first frame of `animateCamera` is where the camera is, and with that
+ * move left running the next one would take it for somebody else's, and stop.
  */
 export function setCameraExact(engine: CameraSetter, target: CameraLike): void {
   const before = engine.camera;
-  if (target.x !== before.x || target.y !== before.y) {
+  const easing = !sameCamera(engine.cameraTarget, before);
+  if (easing || target.x !== before.x || target.y !== before.y) {
     engine.panBy(target.x - before.x, target.y - before.y);
   }
   const after = engine.camera;

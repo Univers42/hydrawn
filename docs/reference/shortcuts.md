@@ -190,7 +190,7 @@ the bar over the board says for itself ("— Esc to cancel").
 | Alt+P                       | plays the scene that is meant and stops it, wherever the focus is but in a text |
 | Alt+Shift+P                 | plays the whole film from its first scene                                       |
 | Alt+Page Up, Alt+Page Down  | the scene before and after                                                      |
-| Alt+R                       | turns the scene that is meant over to what is said, and back (`flip.md`)        |
+| Alt+R                       | shows the back of the scene that is meant, and its front again (`flip.md`)      |
 | Space, while the film plays | pauses it, and goes on (`presentation.md`)                                      |
 
 - **The scene that is meant** is one answer for every key and command (`filmKeys.ts` ›
