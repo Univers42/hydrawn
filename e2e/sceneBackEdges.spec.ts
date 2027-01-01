@@ -443,6 +443,27 @@ test.describe("beside the library", () => {
     await expect.poll(notes).toEqual(["Half a tho", "Half a tho"]);
   });
 
+  test("they are in it when the scene's own menu keeps it, too", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: board() });
+    await openLibrary(page);
+    await turner(page, "Intro").click();
+    await pressMiddle(page, "one");
+    const field = words(page, "Intro");
+    await expect(field).toBeFocused();
+    await field.fill("Half a tho");
+    // On the line over the field, which is the card's and not a field's.
+    const { x, y, left, top } = await placeOf(page, "one");
+    await page.mouse.click(left + x + 160, top + y + 20, { button: "right" });
+    await page.getByRole("menuitem", { name: "Add to library" }).click();
+    await expect(tiles(page)).toHaveCount(1);
+    await tiles(page).first().click();
+    const notes = async () =>
+      (await sceneElements(page))
+        .filter((element) => element.type === "frame" && element.id !== "two")
+        .map((element) => element.scene?.note);
+    await expect.poll(notes).toEqual(["Half a tho", "Half a tho"]);
+  });
+
   test("Escape lets go of what is chosen in it, then turns the scene back", async ({ page }) => {
     const opened = await openBoard(page, "e2e", { scene: board() });
     await openLibrary(page);
