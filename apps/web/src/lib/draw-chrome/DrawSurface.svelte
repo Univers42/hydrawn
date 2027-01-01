@@ -2521,6 +2521,15 @@
   /** The press that may turn out to be a click on an embed. */
   let embedPress: { x: number; y: number; at: number } | null = null;
   const embedIframes: Record<string, HTMLIFrameElement> = {};
+  /** The embed the focus is in: it keeps it, in the view or out of it, until she leaves it. */
+  let heldEmbed = $state<string | null>(null);
+
+  /** Tab from a box that is out of sight goes to the board, and not on through the box. */
+  function onEmbedKey(event: KeyboardEvent, frame: EmbedFrame): void {
+    if (event.key !== "Tab" || frame.visible !== false) return;
+    event.preventDefault();
+    giveKeysBack(rootOf(chromeRoot));
+  }
   /** The embeds that have been on screen, and so stay mounted — see `framesToMount`. */
   const seenEmbeds = new Set<string>();
 
@@ -6210,12 +6219,17 @@
     Live pages, over the canvas. Each is laid out at its size on the board and scaled
     with the zoom, and none takes the pointer until a click in its middle hands it over —
     see `activeEmbed`. Until then a press on one is the board's, so an embed is selected,
-    moved and resized like any other shape.
+    moved and resized like any other shape. Out of the view it is out of reach of Tab too.
   -->
   {#each embedFrames as frame (frame.id)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="embed-frame"
       class:active={frame.id === activeEmbed}
+      inert={frame.visible === false && heldEmbed !== frame.id}
+      onfocusin={() => (heldEmbed = frame.id)}
+      onfocusout={() => (heldEmbed = null)}
+      onkeydown={(event) => onEmbedKey(event, frame)}
       style={`${frameStyle(frame)};--embed-scale:${frame.scale}`}
     >
       <!--

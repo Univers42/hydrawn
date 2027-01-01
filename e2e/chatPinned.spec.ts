@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { relay } from "./board.ts";
 import {
+  chatBox,
   chatSection,
   colleagueOf,
   memberOf,
@@ -220,4 +221,88 @@ test("in the least box a doubt about a key is in sight, and the last message wit
     ratio: 1,
   });
   expect(await cut(page)).toEqual([]);
+});
+
+/** Everything the canvas is in that has been rolled. */
+const rolled = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const out: string[] = [];
+    for (let at: Element | null = document.querySelector("canvas"); at; at = at.parentElement) {
+      if (at.scrollTop !== 0 || at.scrollLeft !== 0) {
+        out.push(
+          `${at.tagName}.${at.getAttribute("class") ?? ""} ${at.scrollLeft},${at.scrollTop}`,
+        );
+      }
+    }
+    return out;
+  });
+
+for (const how of ["Tab", "focus() on its field", "focus() on its edge in sight"] as const) {
+  test(`pinned and out of sight, ${how} rolls nothing of the app`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openBoard(page, "e2e", { live: relay().join });
+    await openChat(page);
+    await pinChat(page);
+    await chatBox(page).focus();
+    await page.keyboard.press("Escape");
+    const bar = page.locator(".draw-header");
+    const before = await bar.boundingBox();
+    const edge = how === "focus() on its edge in sight";
+    // Down and to the right, past the edge of the view; or so that its head alone is in it.
+    await page.evaluate(
+      ([dx, dy]) => window.__drawEngine!.panBy(dx!, dy!),
+      edge ? [0, 600] : [1_600, 1_200],
+    );
+    await expect
+      .poll(async () => (await pinnedFrame(page).boundingBox())!.y)
+      .toBeGreaterThan(edge ? 800 : 900);
+
+    const field = pinnedChat(page).locator("textarea");
+    if (how === "Tab") {
+      await page.getByRole("application").focus();
+      for (let at = 0; at < 60; at += 1) {
+        await page.keyboard.press("Tab");
+        expect(
+          await pinnedChat(page).evaluate((box) => box.contains(document.activeElement)),
+          `in the box, ${at + 1} on`,
+        ).toBe(false);
+      }
+    } else await field.evaluate((node: HTMLElement) => node.focus());
+
+    await page.waitForTimeout(200);
+    expect(await rolled(page)).toEqual([]);
+    expect(await bar.boundingBox()).toEqual(before);
+    const camera = await page.evaluate(() => window.__drawEngine!.camera.y);
+    await page.mouse.move(900, 500);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => page.evaluate(() => window.__drawEngine!.camera.y)).not.toBe(camera);
+    if (edge) return;
+
+    // Back in view it takes the keys as before.
+    await page.evaluate(() => window.__drawEngine!.panBy(-1_600, -1_100));
+    await expect(field).toBeInViewport();
+    await field.evaluate((node: HTMLElement) => node.focus());
+    await expect(field).toBeFocused();
+  });
+}
+
+test("a box that leaves the view under her hand keeps the keys until she leaves it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openBoard(page, "e2e", { live: relay().join });
+  await openChat(page);
+  await pinChat(page);
+  const field = pinnedChat(page).locator("textarea");
+  await field.focus();
+  await page.keyboard.type("half a");
+  await page.evaluate(() => window.__drawEngine!.panBy(1_600, 1_200));
+  await expect(pinnedFrame(page)).not.toBeInViewport();
+  await page.keyboard.type(" sentence");
+  await expect(field, "the rest of it went to the board, as shortcuts").toHaveValue(
+    "half a sentence",
+  );
+  expect(await rolled(page)).toEqual([]);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("application")).toBeFocused();
 });

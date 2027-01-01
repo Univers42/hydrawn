@@ -3,7 +3,10 @@
   position: relative;
   width: 100%;
   height: 100%;
+  /* `hidden` is still rolled by a focus or a script: a field off-screen took the whole app with
+     it, and nothing rolled it back. `clip` is not; `hidden` is for a browser without it. */
   overflow: hidden;
+  overflow: clip;
   user-select: none;
 }
 
@@ -460,7 +463,10 @@
   position: absolute;
   z-index: 1;
   overflow: hidden;
-  border-radius: 0.25rem;
+  overflow: clip;
+  /* Of the box as it is on the board: on one of a few units, looked at from near, 4px were a
+     circle that cut off all its corners. */
+  border-radius: min(0.25rem, 2%);
   background: var(--surface);
   pointer-events: none;
 }
