@@ -92,11 +92,6 @@ function thrown(b: Kit): void {
   for (let up = 1; up <= 5; up += 1) {
     b.text({ x: left - 34, y: y0 - up * metre - 10, w: 24, text: `${up}`, size: 16, align: "right" }); // prettier-ignore
   }
-  for (let along = 0; along <= 7; along += 1) {
-    const x = x0 + along * metre - 15;
-    b.text({ x, y: y0 + 17, w: 30, text: `${along}`, size: 16, align: "center" });
-  }
-  b.text({ x: right - 300, y: y0 + 40, w: 300, text: "How far, in metres", size: 16, align: "right" }); // prettier-ignore
 
   b.line([at(2, 4), at(2, 0)], { dash: "dashed" });
   b.text({ x: x0 + 2 * metre + 14, y: y0 - 2.2 * metre, w: 110, text: "4 metres", size: 20 });
@@ -105,6 +100,12 @@ function thrown(b: Kit): void {
   child(b, x0, y0);
   for (let along = 0; along <= 4; along += 1) {
     b.round(...at(along, height(along)), 12, 12, { fill: "red-3", wobble: 0.3 });
+  }
+  // After the balls on the ground, and the numbers last: a press near one of them is its own.
+  b.text({ x: right - 300, y: y0 + 40, w: 300, text: "How far, in metres", size: 16, align: "right" }); // prettier-ignore
+  for (let along = 0; along <= 7; along += 1) {
+    const x = x0 + along * metre - 15;
+    b.text({ x, y: y0 + 17, w: 30, text: `${along}`, size: 16, align: "center" });
   }
 
   b.group(() => {

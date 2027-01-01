@@ -490,6 +490,15 @@ export class Kit {
 
   // ------------------------------------------------------------ words and lines
 
+  /**
+   * Puts words above all that is drawn so far. A press reaches some way round a line, and the
+   * topmost of what it reaches is taken: small words with lines drawn after them are hard to press.
+   */
+  front({ id }: Thing): void {
+    const at = this.elements.findIndex((element) => element.id === id);
+    this.elements.push(...this.elements.splice(at, 1));
+  }
+
   /** Words on their own. */
   text(options: TextOptions): Thing {
     const { x, y, w, text, align = "left" } = options;

@@ -150,6 +150,7 @@ function grow(b: Kit, bus: Thing, branch: Branch): void {
     const via: Pt[] = [[to[0] + back, y + (down - y) * TURN.down]];
     b.arrow(name, words, { from: side, to: inward, kind: "curved", via, line, hand: "fine", head: "none" }); // prettier-ignore
   });
+  b.front(name);
 }
 
 /** The place a share `t` of the way from `from` to `to`, on the curve pulled towards `corner`. */

@@ -107,11 +107,6 @@ function lanes(b: Kit): void {
 
   const y = TOP + 18;
   const person = (x: number) => b.person({ x, y, h: 108, fill: "white" });
-  // Beside the drawings and in no group with them, so that each opens at the first double press.
-  WHO.forEach((text, at) => {
-    const w = 320;
-    b.text({ x: LEFT + (at + 0.5) * LANE - w / 2, y: y + 116, w, text, align: "center" });
-  });
   b.group(() => {
     person(TEACHER);
     // A book, held out.
@@ -134,6 +129,11 @@ function lanes(b: Kit): void {
     // The flag a guide is followed by.
     b.line([[MUSEUM + 24, y + 62], [MUSEUM + 24, y + 2]]); // prettier-ignore
     b.closed([[MUSEUM + 24, y + 2], [MUSEUM + 54, y + 13], [MUSEUM + 24, y + 24]], { fill: "red" }); // prettier-ignore
+  });
+  // In no group with the drawings, and after them: a press near the feet is the word's.
+  WHO.forEach((text, at) => {
+    const w = 320;
+    b.text({ x: LEFT + (at + 0.5) * LANE - w / 2, y: y + 116, w, text, align: "center" });
   });
 }
 

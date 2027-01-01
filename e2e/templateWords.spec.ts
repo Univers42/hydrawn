@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
@@ -14,7 +16,7 @@ import type { Board as Script } from "./stories/boards/kit.ts";
 import mindMap from "./stories/boards/mindmap-trip.ts";
 import tablet from "./stories/boards/wireframe-tablet.ts";
 import { editor } from "./textBoard.ts";
-import { sceneOf } from "./templatesWindow.ts";
+import { add, card, sceneOf } from "./templatesWindow.ts";
 
 /**
  * A template is there to be written over: its words replaced as a person replaces them, a double
@@ -23,9 +25,9 @@ import { sceneOf } from "./templatesWindow.ts";
  * of them through the page, and of the mind map at each length its names are to hold.
  */
 
-const open = async (page: Page, script: Script) => {
+const open = async (page: Page, { id }: Pick<Script, "id">) => {
   const server = boardServer();
-  const scene = await sceneOf(script.id);
+  const scene = await sceneOf(id);
   server.merge(scene);
   const board = await openBoard(page, "e2e", { server });
   await page.evaluate(() => window.__drawEngine!.zoomToFit());
@@ -34,9 +36,6 @@ const open = async (page: Page, script: Script) => {
 };
 
 const file = (elements: SceneElement[]): Scene => ({ type: "osidraw", version: 1, elements });
-
-/** How far from the left the style panel reaches, and a little more. */
-const PANEL = 320;
 
 /** Two presses on a word, where a person would put them. */
 async function pressWord({ page, box }: Board, id: string): Promise<void> {
@@ -51,14 +50,14 @@ async function pressWord({ page, box }: Board, id: string): Promise<void> {
       box.y + y + (word.y + word.height / 2) * scale,
     ] as const;
   };
-  // The first press chooses the word and its panel opens at the left: the second is not to land on it.
-  const [left] = await place();
-  if (left < PANEL) {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.wheel(left - PANEL, 0);
-    await expect.poll(async () => (await place())[0]).toBeGreaterThan(PANEL - 2);
-    await waitForCameraStable(page);
-  }
+  // In the middle: the first press chooses the word, and its panel is not to open under the second.
+  const middle = [box.x + box.width / 2, box.y + box.height / 2] as const;
+  const [left, top] = await place();
+  await page.mouse.move(...middle);
+  await page.mouse.wheel(left - middle[0], top - middle[1]);
+  await expect.poll(async () => Math.abs((await place())[0] - middle[0])).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await place())[1] - middle[1])).toBeLessThan(2);
+  await waitForCameraStable(page);
   await page.mouse.dblclick(...(await place()));
 }
 
@@ -161,4 +160,68 @@ test("the tablet's words open at the first double press, and keep their place wr
       expect.soft(brokenBy({ id, text }, file(scene), file(after), drawn)).toEqual([]);
     });
   }
+});
+
+/**
+ * What is drawn later lies above, and a press reaches a few pixels round a line: on a board seen
+ * whole, that of a line drawn after a word beside it is the word's own middle.
+ */
+test.describe("seen whole, a board opens at the first double press each word that is in no group:", () => {
+  const TEMPLATES = fileURLToPath(new URL("../apps/web/src/lib/templates/", import.meta.url));
+  const ENDS = ".osidraw.json";
+  const ids = readdirSync(TEMPLATES).filter((name) => name.endsWith(ENDS));
+
+  for (const id of ids.map((name) => name.slice(0, -ENDS.length))) {
+    test(id, async ({ page }) => {
+      test.setTimeout(90_000);
+      const { board, scene } = await open(page, { id });
+      const words = scene.filter(
+        (one) => one.type === "text" && !one.containerId && !one.groupIds?.length,
+      );
+      expect(words.length).toBeGreaterThan(0);
+      const others: string[] = [];
+      for (const word of words) {
+        await pressWord(board, word.id);
+        const wanted = word.originalText ?? word.text!;
+        const opened = await editor(board)
+          .inputValue({ timeout: 1000 })
+          .catch(() => null);
+        if (opened !== wanted) others.push(`${wanted}: ${opened}`);
+        await page.keyboard.press("Escape");
+        await expect(editor(board)).toHaveCount(0);
+        await page.evaluate(() => window.__drawEngine!.clearSelection());
+        await expect(page.getByRole("complementary", { name: "Style inspector" })).toHaveCount(0);
+      }
+      expect(others, "the word pressed, and what opened").toEqual([]);
+    });
+  }
+});
+
+test.describe("on a tablet, added to a drawing", () => {
+  test.use({ viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true });
+
+  test("the mind map's names open at two taps, and not the lines they hold", async ({ page }) => {
+    const board = await openBoard(page, "e2e");
+    await page.getByRole("button", { name: "Start from a template" }).click();
+    await card(page, "Mind map").first().click();
+    await add(page).click();
+    await expect.poll(async () => (await sceneElements(page)).length).toBeGreaterThan(0);
+    await waitForCameraStable(page);
+    const names = (await sceneElements(page)).filter((one) => one.fontSize === 36);
+    expect(names).toHaveLength(6);
+    for (const { x, y, width, height, text } of names) {
+      await page.evaluate(() => window.__drawEngine!.clearSelection());
+      // Two taps far enough in time from the last two to be no third.
+      await page.waitForTimeout(600);
+      const camera = await page.evaluate(() => window.__drawEngine!.camera);
+      const middle = [
+        board.box.x + camera.x + (x + width / 2) * camera.scale,
+        board.box.y + camera.y + (y + height / 2) * camera.scale,
+      ] as const;
+      await page.touchscreen.tap(...middle);
+      await page.touchscreen.tap(...middle);
+      await expect.soft(editor(board), text!).toHaveValue(text!, { timeout: 2000 });
+      await page.keyboard.press("Escape");
+    }
+  });
 });

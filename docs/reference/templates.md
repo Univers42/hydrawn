@@ -122,6 +122,13 @@ crossed-out time, the poster and the map of `wireframe-phone`, the flag of `gant
 "one month" of `flow-found` with its clock, the table of `maths-triangle`, the coin's 10. The minutes, the times and the remarks of the two
 screens, and the four heads of `flow-lanes`, are in none, and open at the first double press.
 
+**Small words are drawn after the lines beside them.** A press reaches some pixels round a line, and
+the topmost of what it reaches is taken. On a board seen whole that is the word's own middle: the
+heads of `flow-lanes` under the feet of their people, the mind map's names where their twigs begin,
+the numbers under the balls of `maths-triangle`. `templateWords.spec.ts` presses each word that is
+in no group, on every board seen whole. `kit.ts` › `front` is for a name that has to be there
+before its arrows.
+
 ## Adding one
 
 1. Write `e2e/stories/boards/<id>.ts`; `flow-found.ts` is the pattern, and `kit.ts` says what
@@ -235,7 +242,9 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   the set, the search, the two choices, the first look at a new drawing, when black ink is said.
 - `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
 - `e2e/templateWords.spec.ts`: words written over as a person does it: the mind map's names at 3, 12
-  and 24 letters and after a reload, what hangs on them at 40, the words of the bus stop's screen.
+  and 24 letters and after a reload, what hangs on them at 40, the words of the bus stop's screen;
+  each word in no group, on every board, opened at the first double press; the names by two taps
+  on a tablet. Run it with `-b webkit,chromium`: how far a press reaches differs by a hair.
 - `e2e/emptyBoard.spec.ts`: nothing of an empty board is read through a menu or a panel over it.
 - `e2e/templates.spec.ts`: the window: requests watched, both choices, a guest, a missing file,
   the deck and the storyboard presented, the keyboard, five sizes of screen in both themes, the
