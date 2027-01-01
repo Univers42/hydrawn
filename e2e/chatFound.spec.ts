@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { openBoard, relay } from "./board.ts";
+import { relay } from "./board.ts";
 import {
   chatBox,
   chatButton,
@@ -8,7 +8,9 @@ import {
   chatSection,
   colleagueOf,
   inspector,
+  openBoard,
   openChat,
+  reopen,
   say,
 } from "./chatRoom.ts";
 import { fillLibrary, openLibrary, tiles } from "./library.ts";
@@ -298,7 +300,7 @@ for (const [name, size, count] of [
     await openLibrary(page);
     await fillLibrary(page, count);
     // A new page has read nothing of it yet.
-    await page.reload();
+    await reopen(page);
     await openChat(page);
     await expect(tiles(page)).toHaveCount(count);
     await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
@@ -324,7 +326,7 @@ for (const how of ["pointer", "keyboard"] as const) {
     await fillLibrary(page, 60);
     const heading = page.locator('[aria-controls="panel-section-library"]');
     await heading.click();
-    await page.reload();
+    await reopen(page);
     await openChat(page);
     await expect(chatBox(page)).toBeInViewport({ ratio: 1 });
     await expect(heading).toBeInViewport({ ratio: 1 });
