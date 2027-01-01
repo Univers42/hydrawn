@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
-import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
+import { openBoard, rectangleElement, relay, type SceneElement } from "./board.ts";
+import { inspector, openChat } from "./chatRoom.ts";
 import { expect, test } from "./fixtures.ts";
+import { back, turner } from "./sceneCards.ts";
 
 /**
  * What `debugSnapshot().rendering` counts since a reset is what the canvas was given
@@ -20,6 +22,7 @@ interface Asked {
 
 interface Counts {
   frames: number;
+  mostElementsPainted: number;
   clearStrokes: number;
   pathsMade: number;
   coloursLookedUp: number;
@@ -204,4 +207,80 @@ test("a line in no colour is left out of the board's frames, and of nothing else
   // is what the canvas was given. The other two are no frames.
   expect(seen.film.counted, "as the engine counts them").toBe(seen.film.asked);
   expect([seen.png.counted, seen.small.counted]).toEqual([0, 0]);
+});
+
+test("the counts are the canvas's with a scene turned over, a film playing and the chat pinned", async ({
+  page,
+}) => {
+  await tapTheCanvas(page);
+  // What has no outline is there as the film begins: what comes in later is painted nowhere yet.
+  const noOutline = SCENE.filter((element) => element.strokeColor === "transparent");
+  const scene = SCENE.map((element) =>
+    noOutline.includes(element)
+      ? ({ ...element, enter: { kind: "none" } } as SceneElement)
+      : element,
+  );
+  await openBoard(page, "e2e", { live: relay().join, scene });
+  /** Counts from nothing while `act` is done, and the board painted whole in the middle. */
+  const during = async (act: () => Promise<unknown>) => {
+    await page.evaluate(() => {
+      const { __drawEngine: engine, __asked: asked } = window as unknown as Tapped;
+      Object.assign(asked, { clear: 0, paths: 0, styles: 0 });
+      engine.resetDebugCounters();
+    });
+    await act();
+    return page.evaluate(async () => {
+      const { __drawEngine: engine, __asked: asked } = window as unknown as Tapped;
+      const frames = async (count: number) => {
+        for (let i = 0; i < count; i += 1) await new Promise((done) => requestAnimationFrame(done));
+      };
+      engine.setGrid({ enabled: true });
+      await frames(10);
+      engine.setGrid({ enabled: false });
+      await frames(10);
+      // Read together, between two frames: a film goes on.
+      return { asked: { ...asked }, counted: engine.debugSnapshot().rendering };
+    });
+  };
+  const addsUp = ({ asked, counted }: Awaited<ReturnType<typeof during>>, why: string) => {
+    expect(
+      counted.mostElementsPainted,
+      `setup, ${why}: what has no outline was painted`,
+    ).toBeGreaterThanOrEqual(noOutline.length);
+    expect(counted.pathsMade, `${why}: paths`).toBe(asked.paths);
+    expect(asked.clear, `${why}: lines in no colour, as the canvas has them`).toBe(0);
+    expect(counted.clearStrokes, `${why}: and as the engine counts them`).toBe(0);
+    expect(counted.coloursLookedUp, `${why}: colours`).toBeLessThanOrEqual(asked.styles);
+  };
+
+  await page.evaluate(() => (window as unknown as Tapped).__drawEngine.zoomToFit());
+  const card = back(page, "Frame");
+  const turned = await during(async () => {
+    await turner(page, "Frame").click();
+    await expect(card).toBeVisible();
+    // The small picture of the front is a copy of the canvas, and no frame of the engine's.
+    await expect(card.locator("[data-picture]")).toBeVisible();
+  });
+  addsUp(turned, "a scene turned over");
+
+  // The film as it moves, and not the still pictures of who asks for less motion.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const film = await during(async () => {
+    // Not by a click: the card fills the view, and a click on it is to write.
+    await page.getByRole("application").focus();
+    await page.keyboard.press("Alt+Shift+p");
+    await expect(card, "a show has the front").toHaveCount(0);
+  });
+  expect(film.counted.frames, "setup: it moves").toBeGreaterThan(turned.counted.frames + 15);
+  addsUp(film, "a film playing");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeVisible();
+
+  const pinned = await during(async () => {
+    await openChat(page);
+    await inspector(page).getByRole("button", { name: "Pin the chat to the board" }).click();
+    await expect(page.locator('.embed-frame [data-panel="chat"]')).toHaveCount(1);
+  });
+  expect(pinned.counted.pathsMade, "setup: the box has paths of its own").toBeGreaterThan(0);
+  addsUp(pinned, "the chat pinned");
 });
