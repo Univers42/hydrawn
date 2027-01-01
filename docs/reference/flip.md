@@ -63,6 +63,13 @@ how wide its painted name is, how round its corners are, and the scene it lies i
 (`readView`), with the embeds: on a pan, a zoom, a drag of hers or of a peer's. The page works
 no place out; `SceneBacks.svelte` puts a sheet where it is told.
 
+**Its edge is where its front's is** (`engine.turnedSceneAt`): a press on the line, or up to
+10 px in or out of it, takes the scene, as on the front, and `pressScene` tells the engine that
+it is the scene that is taken and not a drawing that reaches there under the card. Never
+further in than a quarter of the card's shorter side, so the middle of the smallest still
+writes. A scene that is locked, or that somebody else has, has no edge to take: its card has
+the press. Nor has it one for another tool than Select.
+
 **Where the words go is the engine's too** (`sheet`): the whole of a card that fits in the
 room the chrome leaves; of a larger one, as much as that room holds, kept in sight for as long
 as the card reaches there. So a scene gone close to has its words in front of her. A click on a
@@ -83,8 +90,7 @@ cards are asked whether their words are longer than they are; the last line of t
 
 The layer takes no pointer but for the buttons and the field being written in, so the wheel, a
 pan and two fingers are the board's. A press on a card is claimed before the engine hears it
-(`cardUnder`: the engine's boxes, and the page's own list of which are turned, which is why
-the page and not the engine looks for it) — whatever is drawn under it — unless the tool is the hand or the laser, or the
+(`cardUnder`: the page says which are turned, and the engine which of them is there) — whatever is drawn under it — unless the tool is the hand or the laser, or the
 engine offers to resize there.
 
 What fits is decided by the size on the screen (`sceneBacks.ts` › `backLook`):

@@ -243,24 +243,6 @@ export function cardsOf(
 }
 
 /**
- * The card at a point of the screen, the one on top where two lie over each other. The back
- * covers its whole frame, so a press there is on the card and on nothing drawn under it.
- *
- * Looked for here and not in the engine, whose hit testing is of what it paints: it has no
- * back, and is not to have one (every show, export and picture is its own). The boxes and
- * which is on top are what it says.
- */
-export function cardAt(cards: Iterable<Card>, x: number, y: number): Card | null {
-  let top: Card | null = null;
-  for (const card of cards) {
-    const { box } = card;
-    const inside = x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
-    if (inside && (top === null || box.layer > top.box.layer)) top = card;
-  }
-  return top;
-}
-
-/**
  * Whether a press on a card is the card's. The hand moves the board and the laser points at
  * it from anywhere; and where the engine offers to resize, the scene is resized.
  */

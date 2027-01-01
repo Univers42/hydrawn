@@ -6,7 +6,6 @@ import {
   SMALLEST_PX,
   anyTurned,
   backLook,
-  cardAt,
   cardTakes,
   cardToTurnBack,
   cardsOf,
@@ -18,7 +17,6 @@ import {
   turningNow,
   turnsAsOne,
   underCards,
-  type Card,
   type CardFacts,
 } from "./sceneBacks.ts";
 
@@ -223,26 +221,6 @@ describe("the turn", () => {
 });
 
 describe("a press on a card", () => {
-  const card = (id: string, more: Partial<SceneBox>): Card => ({
-    box: box(id, more),
-    note: "",
-    about: "",
-    lengthMs: null,
-    voiced: false,
-    holder: null,
-  });
-  const under = card("under", { layer: 1 });
-  const over = card("over", { x: 200, layer: 5 });
-
-  it("is on the one on top, over the whole of its frame and nowhere else", () => {
-    expect(cardAt([over, under], 250, 100)?.box.id).toBe("over");
-    expect(cardAt([under, over], 250, 100)?.box.id).toBe("over");
-    expect(cardAt([under, over], 0, 200)?.box.id).toBe("under");
-    expect(cardAt([under, over], -1, 100)).toBeNull();
-    expect(cardAt([under, over], 100, 201)).toBeNull();
-    expect(cardAt([under], 321, 100), "past its right edge").toBeNull();
-  });
-
   it("is not the card's with the hand or the laser, nor where the scene is resized", () => {
     expect(cardTakes("select", "move")).toBe(true);
     expect(cardTakes("freedraw", "crosshair"), "nothing is drawn under a card").toBe(true);

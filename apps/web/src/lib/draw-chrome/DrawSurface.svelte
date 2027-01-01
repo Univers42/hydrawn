@@ -16,6 +16,7 @@
     StylePatch,
     TextEditRequest,
     SceneBox,
+    TurnedScene,
     VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -46,7 +47,6 @@
     backLook,
     allTurned,
     anyTurned,
-    cardAt,
     cardTakes,
     cardToTurnBack,
     cardsOf,
@@ -2604,11 +2604,12 @@
     // page's own frame never reaches the canvas at all.
     activeEmbed = null;
     // On the back of a scene the press is the card's, whatever is drawn under it: a click
-    // writes, and a drag does nothing.
+    // writes, and a drag does nothing. On its edge it takes the scene, as on the front.
     const card = cardUnder(point);
-    if (card !== null) {
+    if (card?.edge) engine?.pressScene(card.id);
+    else if (card) {
       embedPress = null;
-      cardPress = { id: card, ...point };
+      cardPress = { id: card.id, ...point };
       // A tap is followed by a mouse's press of its own, which would take the keys back from
       // the words while the card is still turning.
       if (event?.pointerType === "touch") event.preventDefault();
@@ -2617,11 +2618,11 @@
     const plain =
       !event ||
       (event.button === 0 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey);
-    embedPress = plain ? { x: point.x, y: point.y, at: performance.now() } : null;
+    embedPress = plain && card === null ? { x: point.x, y: point.y, at: performance.now() } : null;
     if (realtime && engine) {
       // A press on something another person holds does nothing to it; say why, rather
       // than leave it looking like the board stopped responding.
-      if (tool === "select" || tool === "eraser") {
+      if (card === null && (tool === "select" || tool === "eraser")) {
         const holder = engine.peerAt(point.x, point.y);
         if (holder) notify(heldNotice(peerStates.find((p) => p.clientId === holder)?.name));
       }
@@ -3920,12 +3921,12 @@
     void tick().then(readCardRoom);
   });
 
-  /** The card under a point of the canvas, when a press there is the card's. */
-  function cardUnder(point: { x: number; y: number }): string | null {
+  /** The card a point of the canvas is on, by its back or its edge, when a press there is its. */
+  function cardUnder(point: { x: number; y: number }): TurnedScene | null {
     if (sceneCards.size === 0 || !engine) return null;
-    const card = cardAt(sceneCards.values(), point.x, point.y);
+    const card = engine.turnedSceneAt([...sceneCards.keys()], point.x, point.y);
     if (card === null || !cardTakes(tool, engine.hoverCursor(point.x, point.y))) return null;
-    return card.box.id;
+    return card;
   }
 
   /** Enter on the board, with one scene selected and turned over: her next words are on it. */
@@ -5304,7 +5305,8 @@
       hoverPending = null;
       if (at && engine) {
         const card = cardUnder(at);
-        hoverCursor = card === null ? engine.hoverCursor(at.x, at.y) : "text";
+        if (card === null) hoverCursor = engine.hoverCursor(at.x, at.y);
+        else hoverCursor = card.edge ? "move" : "text";
         const over =
           card === null && !hoverButtons && tool === "select" && embedFrames.length > 0
             ? embedAt(at.x, at.y)
@@ -5895,8 +5897,8 @@
         if (!engine) return;
         // On the back of a scene the menu is the scene's, not that of what is drawn under it.
         const card = cardUnder(point);
-        if (card !== null) engine.select([card]);
-        const kind = card !== null && engine.getSelection().includes(card) ? "element" : hit;
+        if (card !== null) engine.select([card.id]);
+        const kind = card !== null && engine.getSelection().includes(card.id) ? "element" : hit;
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
