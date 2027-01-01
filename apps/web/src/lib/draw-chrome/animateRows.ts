@@ -103,10 +103,13 @@ export interface MotionRow {
 /**
  * The selection's motions, one row each — or `null` when what is selected does not all
  * move alike, and there is no one list to show.
+ *
+ * `null` in, as well: nothing selected can move any more. The rows can be told of it before
+ * they are taken away, when the selection goes while they are being drawn.
  */
-export function motionRows(motions: EnterFacts["motions"]): MotionRow[] | null {
-  if (motions === "mixed") return null;
-  return motions.map((motion: Motion, index) => {
+export function motionRows(enter: Pick<EnterFacts, "motions"> | null): MotionRow[] | null {
+  if (enter === null || enter.motions === "mixed") return null;
+  return enter.motions.map((motion: Motion, index) => {
     const offset = motion.offset ?? 0;
     return {
       index,

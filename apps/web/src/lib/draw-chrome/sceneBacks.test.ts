@@ -10,6 +10,7 @@ import {
   cardToTurnBack,
   cardsOf,
   isCardClick,
+  isSecondPress,
   isTurned,
   mayMoveScenes,
   roomToWrite,
@@ -235,6 +236,14 @@ describe("a press on a card", () => {
   it("writes when it ends where it began, however long it took", () => {
     expect(isCardClick({ x: 10, y: 10 }, { x: 13, y: 12 })).toBe(true);
     expect(isCardClick({ x: 10, y: 10 }, { x: 40, y: 10 })).toBe(false);
+  });
+
+  it("is the card's again just after, in the same place, wherever the card has gone", () => {
+    const first = { id: "one", part: "note", x: 10, y: 10, at: 1000 } as const;
+    expect(isSecondPress(first, { x: 12, y: 11 }, 1500)).toBe(true);
+    expect(isSecondPress(first, { x: 12, y: 11 }, 1501), "later").toBe(false);
+    expect(isSecondPress(first, { x: 30, y: 10 }, 1100), "elsewhere").toBe(false);
+    expect(isSecondPress(null, { x: 10, y: 10 }, 1000)).toBe(false);
   });
 });
 

@@ -16,6 +16,7 @@ import {
   zoomPercent,
   zoomReadout,
   type Box,
+  type CameraAnimation,
   type CameraSetter,
 } from "./camera.ts";
 
@@ -379,6 +380,24 @@ describe("animateCamera", () => {
       clock.tick(200);
       expect(engine.camera).toEqual(to);
       expect(animation.heading()).toBeNull();
+    });
+
+    it("is the end for who hears of the camera as it is moved", () => {
+      const clock = fakeClock();
+      const engine = fakeEngine({ x: 0, y: 0, scale: 1 });
+      const told: unknown[] = [];
+      const animation: CameraAnimation = animateCamera(
+        engine.camera,
+        to,
+        (camera) => {
+          engine.apply(camera);
+          if (camera.x > 0) told.push(animation.heading());
+        },
+        { durationMs: 400, source: engine, ...clock },
+      );
+      clock.tick(200);
+      clock.tick(200);
+      expect(told).toEqual([to, to]);
     });
 
     it("is nothing the moment something else has the camera, before the next frame says so", () => {

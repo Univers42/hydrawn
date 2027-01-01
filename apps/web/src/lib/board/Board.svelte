@@ -63,6 +63,7 @@
     oneInk = false,
     keptInk = [],
     readOnly = false,
+    keepsView = false,
     openBoard: openOther,
     galleryHref,
     projectHref,
@@ -97,6 +98,8 @@
     keptInk?: readonly string[];
     /** Nothing is written to the store: no save, no draft, no picture. */
     readOnly?: boolean;
+    /** The view she leaves the board in is kept in this browser. Off in someone else's page. */
+    keepsView?: boolean;
     /** Opens another board — a template picked here. Unset, a template is added to this one. */
     openBoard?: ((slug: string) => Promise<void>) | undefined;
     /** Where the main menu's "My drawings" goes; unset hides it. */
@@ -806,6 +809,7 @@
         status={saveLine(status, unread)}
         {onSceneChange}
         {onReady}
+        {keepsView}
         onBusy={(busy) => (surfaceBusy = busy)}
         onUnreadAway={(unread) => (unreadAway = unread)}
         {fetchLatest}

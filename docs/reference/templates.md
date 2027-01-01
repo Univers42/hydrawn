@@ -13,7 +13,8 @@ what the window does.
 | `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                       |
 | `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`         |
 | `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                      |
-| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                           |
+| `apps/web/src/lib/templates/open.ts`                     | the first choice: a new drawing                                            |
+| `apps/web/src/lib/draw-chrome/addInSight.ts`             | the second: into this one, in sight; a diagram's way in too                |
 | `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                     |
 | `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet             |
 | `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                              |
@@ -130,14 +131,16 @@ buttons is pressed, and a large picture is asked for when its card is opened.
 - **Open as a new drawing**: the file is read before the drawing is made, so one that cannot
   be fetched leaves no empty drawing behind. The new drawing has the template's name, and is
   **seen whole** the first time it opens, clear of the bars (`templates/whole.ts`): any other
-  drawing opens on its top left corner at 100%, and so does this one the next time. Going back
+  drawing opens on its top left corner at 100%. The next time it opens where it was left, as
+  every drawing does (`camera.md` › "The view is kept, in this browser"). Going back
   or shutting the window while it is being made leaves it among the person's drawings, and them
   where they are.
 - **Add to this drawing**: in the middle of the view, over whatever is there, as the oracle adds
   a library item (`App.tsx@1118751f:2794-2800`, `:4832-4843`); zoomed out if it is larger, one
   step of undo. What is added is selected and the style panel opens for it, so the room is
-  measured once the panel is there, and clear of the zoom bar (`open.ts` › `addTo`). It goes through `insertJson` and not `pasteJson`, which would put the template in
-  place of what the person had copied.
+  measured once the panel is there, and clear of the zoom bar: `draw-chrome/addInSight.ts`, which
+  a Mermaid diagram and a drawing by the AI go through too. It goes through `insertJson` and not
+  `pasteJson`, which would put the template in place of what the person had copied.
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.
 - **The slides of a board made of frames** come after those the drawing has, in their own order,

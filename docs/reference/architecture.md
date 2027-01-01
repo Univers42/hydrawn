@@ -540,7 +540,10 @@ does not happen if it failed; once the save line shows the failure, the next one
 **What a browser keeps beside its drawings** is in databases of its own, in both builds and
 never sent: the recordings, `hydrawn-voices` (`recording.md`), each by drawing, and
 `hydrawn-library` (`library.md`), one for every drawing opened here. All are `idb/slugDb.ts`,
-which says why they are not the drawings'. The chat keeps nothing (`chat.md`).
+which says why they are not the drawings'. The chat keeps nothing (`chat.md`). **The view a
+drawing was left in** is a line of `localStorage`, `drawnosaurus:view:<slug>`
+(`draw-chrome/keptView.ts`, `camera.md`): not in the drawing, its file, a link or what goes live,
+and deleted with the drawing.
 
 **The public build opens a drawing, and connects it to nothing.** Its `/` goes to the drawing
 last open in this browser, or to a new one (`lib/boards/lastDrawing.ts`; the gallery's delete
@@ -605,7 +608,8 @@ load … due to access control checks" to the console, which Playwright reports 
 page though nothing was thrown (it stopped the release of 2026-12-31). It is let go for a file of
 the site itself, and only from the moment the next page is asked for until that page is parsed.
 What that gets wrong: the same line from the next page, before it is parsed, is let go too.
-Both checks around a release let it go, by the one definition in `scripts/webkit-refusal.mjs`.
+Both checks around a release let it go, and so do the browser specs (`e2e/fixtures.ts`), by the one
+definition in `scripts/webkit-refusal.mjs`.
 
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way

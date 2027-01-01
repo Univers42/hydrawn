@@ -377,7 +377,7 @@
 
   // --- Moves ------------------------------------------------------------------------------
 
-  const motions = $derived(motionRows(enter.motions));
+  const motions = $derived(motionRows(enter));
   /** "+ It also…" is open: a row of kinds with none pressed, until one is picked. */
   let adding = $state(false);
   const mayAdd = $derived(canAddMotion(motions));
