@@ -305,6 +305,73 @@ describe("element reconciliation", () => {
   });
 });
 
+/** The title alone: no save before or after it is any the wiser (`docs/reference/architecture.md`). */
+describe("renaming", () => {
+  const rename = (slug: string, payload: object) =>
+    app.inject({ method: "PATCH", url: `/v1/boards/${slug}`, payload });
+  const save = (slug: string, elements: object[]) =>
+    app.inject({ method: "PATCH", url: `/v1/boards/${slug}/elements`, payload: { elements } });
+
+  it("changes the title, and neither the rev nor the date", async () => {
+    const slug = await createBoard(app);
+    const before = (await app.inject({ method: "GET", url: `/v1/boards/${slug}` })).json() as {
+      rev: number;
+      updatedAt: string;
+    };
+
+    const renamed = await rename(slug, { title: "  Blue boats " });
+
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.headers.etag).toBe(`"${before.rev}"`);
+    const { rev, updatedAt } = before;
+    expect(renamed.json()).toMatchObject({ slug, title: "Blue boats", rev, updatedAt });
+    expect(renamed.json()).not.toHaveProperty("scene");
+    const list = (await app.inject({ method: "GET", url: "/v1/boards" })).json() as {
+      boards: { slug: string; title: string }[];
+    };
+    expect(list.boards.find((board) => board.slug === slug)?.title).toBe("Blue boats");
+  });
+
+  it("leaves the next save accepted, and a save leaves the name", async () => {
+    const slug = await createBoard(app);
+    await save(slug, [element({ id: "a" })]);
+    await rename(slug, { title: "Blue boats" });
+
+    const saved = await save(slug, [element({ id: "b" })]);
+
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({ applied: 1, rejected: 0, title: "Blue boats" });
+    expect([...(await elementsById(slug)).keys()]).toEqual(["a", "b"]);
+  });
+
+  it("does not make a replace from before it a conflict", async () => {
+    const slug = await createBoard(app);
+    const { etag } = (await app.inject({ method: "GET", url: `/v1/boards/${slug}` })).headers;
+    await rename(slug, { title: "Blue boats" });
+
+    const replaced = await app.inject({
+      method: "PUT",
+      url: `/v1/boards/${slug}`,
+      headers: { "if-match": etag as string },
+      payload: { type: "osidraw", version: 1, elements: [element()] },
+    });
+
+    expect(replaced.statusCode).toBe(200);
+    expect(replaced.json()).toMatchObject({ title: "Blue boats", elementCount: 1 });
+  });
+
+  it("refuses what is no name, and a board there is not", async () => {
+    const slug = await createBoard(app);
+    for (const title of ["", "   ", "x".repeat(201), undefined]) {
+      expect((await rename(slug, { title })).statusCode).toBe(400);
+    }
+    expect((await rename(slug, { title: "x".repeat(200) })).statusCode).toBe(200);
+    expect((await rename("nosuchboard", { title: "Blue boats" })).statusCode).toBe(404);
+    await app.inject({ method: "DELETE", url: `/v1/boards/${slug}` });
+    expect((await rename(slug, { title: "Blue boats" })).statusCode).toBe(404);
+  });
+});
+
 describe("full replace", () => {
   it("requires If-Match, and 409s when the rev has moved on", async () => {
     const slug = await createBoard(app);

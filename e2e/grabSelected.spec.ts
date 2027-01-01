@@ -1,5 +1,13 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { OPEN_CANVAS, openBoard, pickTool, sceneElements, type Board } from "./board.ts";
+import {
+  OPEN_CANVAS,
+  openBoard,
+  pickTool,
+  rectangleElement,
+  sceneElements,
+  type Board,
+} from "./board.ts";
 
 /**
  * Picking a shape up from the middle of it.
@@ -188,5 +196,66 @@ test.describe("a shape with a background", () => {
     const after = await rect(board);
 
     expect(after.x - before.x).toBeCloseTo(50, 0);
+  });
+});
+
+/**
+ * Two things selected and a third, not selected, between them: inside the one box that is
+ * round the selection. Picked up there, the selection goes; clicked there, the third is
+ * taken alone (`App.tsx@1118751f:9572-9590`, `:12191-12349`; `ci_grab_selected.rs`).
+ */
+test.describe("something else inside the box round a selection", () => {
+  const places = { left: [500, 300], between: [660, 300], right: [820, 300] } as const;
+  const MIDDLE_OF = { x: 660 + 50, y: 300 + 40 };
+
+  async function twoOfThree(page: Page): Promise<Board> {
+    const scene = Object.entries(places).map(([id, [x, y]]) => ({
+      ...rectangleElement(id, x, y),
+      width: 100,
+      height: 80,
+      backgroundColor: "#ffc9c9",
+      fillStyle: "solid",
+    }));
+    const board = await openBoard(page, "box", { scene });
+    await pickTool(page, "Select");
+    await page.evaluate(() => window.__drawEngine!.select(["left", "right"]));
+    return board;
+  }
+
+  const selected = (page: Page) =>
+    page.evaluate(() => [...window.__drawEngine!.getSelection()].sort());
+
+  /** Where each is, from where it was put. */
+  async function moved(page: Page): Promise<Record<string, [number, number]>> {
+    const now = await sceneElements(page);
+    return Object.fromEntries(
+      Object.entries(places).map(([id, [x, y]]) => {
+        const el = now.find((one) => one.id === id)!;
+        return [id, [Math.round(el.x - x), Math.round(el.y - y)]];
+      }),
+    );
+  }
+
+  test("is left where it is by a drag, which carries the selection", async ({ page }) => {
+    const board = await twoOfThree(page);
+    const canvas = board.canvas;
+    const over = at(board, MIDDLE_OF.x, MIDDLE_OF.y);
+    await page.mouse.move(over.x, over.y);
+    await expect(canvas, "and the hand says so before the press").toHaveCSS("cursor", "move");
+
+    await dragFrom(board, MIDDLE_OF, { x: 40, y: 60 });
+
+    expect(await selected(page)).toEqual(["left", "right"]);
+    const by = await moved(page);
+    expect(by.between).toEqual([0, 0]);
+    expect(by.left).toEqual(by.right);
+    expect(by.left![1]).toBeGreaterThan(30);
+  });
+
+  test("is taken alone by a click", async ({ page }) => {
+    const board = await twoOfThree(page);
+    const on = at(board, MIDDLE_OF.x, MIDDLE_OF.y);
+    await page.mouse.click(on.x, on.y);
+    await expect.poll(() => selected(page)).toEqual(["between"]);
   });
 });

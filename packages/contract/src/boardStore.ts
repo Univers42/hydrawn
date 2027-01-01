@@ -41,6 +41,12 @@ export interface BoardStore {
   /** Full replace. `rev` is the one the caller last saw; a mismatch is a 409. */
   replace(slug: string, scene: OsidrawFile, rev: number): Promise<Board>;
   remove(slug: string): Promise<void>;
+  /**
+   * Changes the title and nothing else: not `rev`, so no save after it is a conflict, and not
+   * `updatedAt`. Left out where boards cannot be renamed, and the board's title is then plain
+   * text. Given a title as `renameBoardSchema` leaves it.
+   */
+  rename?(slug: string, title: string): Promise<void>;
   putThumbnail(slug: string, blob: Blob): Promise<void>;
   /**
    * Where the gallery loads a board's picture from, or null when there is none; `version`

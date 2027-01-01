@@ -55,13 +55,14 @@ instead of writing one: it implements `getBoard`, `replaceBoard`, `createBoard` 
 `putThumbnail` (`HostedBoardApi`) and the library merges each save by the contract's rule.
 Mounted, the board calls:
 
-| Call                          | When                                                                 |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `get(slug)`                   | once, on mount. Throw `new BoardStoreError(404, …)` for a new board. |
-| `patchElements`               | every autosave (800 ms debounce), and on `destroy()`.                |
-| `putThumbnail`                | after saves, with a PNG of the board.                                |
-| `create`, `replace`           | never — `openBoard` is not given, so templates insert in place.      |
-| `list`, `remove`, `thumbnail` | never — the gallery's.                                               |
+| Call                          | When                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `get(slug)`                   | once, on mount. Throw `new BoardStoreError(404, …)` for a new board.                                   |
+| `patchElements`               | every autosave (800 ms debounce), and on `destroy()`.                                                  |
+| `putThumbnail`                | after saves, with a PNG of the board.                                                                  |
+| `rename(slug, title)`         | when the title is changed in the header. Optional: a store without it gets a title that is plain text. |
+| `create`, `replace`           | never — `openBoard` is not given, so templates insert in place.                                        |
+| `list`, `remove`, `thumbnail` | never — the gallery's.                                                                                 |
 
 A failure the board must tell apart is a `BoardStoreError(status, code, message)`: 413 is
 too large, 400/422 refused (neither retried); anything else is retried.

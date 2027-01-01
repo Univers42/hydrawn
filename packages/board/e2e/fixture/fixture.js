@@ -59,7 +59,7 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(boardCss);
 shadow.adoptedStyleSheets = [sheet];
 
-window.__store = { boards, calls, thumbnails };
+window.__store = { boards, calls, thumbnails, store };
 window.__mount = (options = {}) => {
   window.__board = mountBoard(shadow, {
     store,

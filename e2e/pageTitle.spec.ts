@@ -55,3 +55,32 @@ test("a board says its name", async ({ page }) => {
   await expect(page).toHaveTitle("E2E · Hydrawn");
   await expect(titles(page)).toHaveCount(1);
 });
+
+test("the list of boards does not keep the name of the board she came from", async ({ page }) => {
+  await openBoard(page, "e2e");
+  await page.route(/\/v1\/boards\?/, (route) =>
+    route.fulfill({ json: { boards: [], nextCursor: null } }),
+  );
+  await expect(page).toHaveTitle("E2E · Hydrawn");
+  await page.getByRole("button", { name: "Open main menu" }).click();
+  await page.getByRole("menuitem", { name: "My drawings" }).click();
+  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(page).toHaveTitle("Your Boards · Hydrawn");
+  await expect(titles(page)).toHaveCount(1);
+});
+
+test("a board being made says so", async ({ page }) => {
+  // The page an osionos frame opens. Anywhere else it goes on to the first page at once, so
+  // what it was called on the way is listened for.
+  await page.addInitScript(() => {
+    const seen = ((window as unknown as { __titles: string[] }).__titles = []) as string[];
+    new MutationObserver(() => {
+      if (seen.at(-1) !== document.title) seen.push(document.title);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.route("**/v1/**", (route) => route.fulfill({ json: { boards: [] } }));
+  await page.goto("/new");
+  await expect(page).toHaveTitle("Your Boards · Hydrawn");
+  const seen = await page.evaluate(() => (window as unknown as { __titles: string[] }).__titles);
+  expect(seen).toContain("New board · Hydrawn");
+});

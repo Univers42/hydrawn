@@ -126,6 +126,41 @@ test("mounted in a shadow root, a drawn shape is saved, and destroy gives everyt
   ).toEqual([]);
 });
 
+test("a host whose store has no rename shows the title as text, and one that has is asked", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "__fixtureReady" in window);
+  await page.evaluate(() => (window as never as { __mount: () => void }).__mount());
+  const header = page.getByLabel("Canvas header");
+  await expect(header.getByText("Fixture board", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("Click to rename")).toHaveCount(0);
+  await header.getByText("Fixture board", { exact: true }).click();
+  await expect(page.getByLabel("Edit board title")).toHaveCount(0);
+  await page.evaluate(() =>
+    (window as never as { __board: { destroy(): Promise<void> } }).__board.destroy(),
+  );
+
+  await page.evaluate(() => {
+    const w = window as never as {
+      __mount: (options: object) => void;
+      __store: { store: object };
+      __names: string[][];
+    };
+    w.__names = [];
+    const rename = async (...given: string[]) => void w.__names.push(given);
+    w.__mount({ store: { ...w.__store.store, rename } });
+  });
+  await page.getByTitle("Click to rename").click();
+  await page.getByLabel("Edit board title").fill("Blue boats");
+  await page.getByLabel("Edit board title").press("Enter");
+  await expect(page.getByTitle("Click to rename")).toHaveText("Blue boats");
+  await expect(page.getByRole("application"), "the keys, inside a shadow root").toBeFocused();
+  expect(await page.evaluate(() => (window as never as { __names: string[][] }).__names)).toEqual([
+    ["fixture", "Blue boats"],
+  ]);
+});
+
 /** The fixture's host at another width: a pane beside a split editor. The window stays 1280. */
 const hostWidth = (page: Page, width: number): Promise<void> =>
   page.evaluate((px) => {

@@ -78,9 +78,10 @@ a drag and keeps everything (`drag.hasOccurred`, `App.tsx@1118751f:10926-10929`,
 **VERIFIED** — a shift-press on something already held changes nothing until the
 release: a click then takes it out, a drag moves everything held, it included
 (`App.tsx@1118751f:9664-9668`, `:12191-12268`). A shift-press on something not held adds it at
-once, so it can be dragged in the same gesture.
+once, so it can be dragged in the same gesture; in the selection's box, on the release.
 
-**VERIFIED** — a press inside the selection's box picks the selection up, hit or hole:
+**VERIFIED** — a press inside the selection's box picks the selection up, hit or hole, and
+whatever else lies there, selected or not (`selection.md` › "A press inside the selection's box"):
 a selected element is hit anywhere in its box and several in their common box
 (`App.tsx@1118751f:6784-6808`, `:9791-9814`), and the cursor says so. A drag from there moves it;
 a release with no drag was a click on nothing and lets go of it and of the edited group
@@ -372,6 +373,4 @@ caller.
 
 ## Open
 
-**Not done** — a shift-press on an unselected element inside the selection's box adds it
-at once, where the oracle waits for the release (`App.tsx@1118751f:9664-9668`). Z-order is
-frame-aware now: `zorder.md`.
+Z-order is frame-aware now: `zorder.md`.

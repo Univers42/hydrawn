@@ -1,5 +1,13 @@
 import { expect, test } from "./fixtures.ts";
-import { clickElement, focusBoard, openBoard, pickTool, type Board } from "./board.ts";
+import {
+  clickElement,
+  focusBoard,
+  openBoard,
+  pickTool,
+  rectangleElement,
+  type Board,
+  type SceneElement,
+} from "./board.ts";
 
 /**
  * The static layer, checked in pixels.
@@ -357,4 +365,139 @@ test.describe("adding to the board paints on top of the picture", () => {
 
     expect(await redraws(board)).toBeGreaterThan(before);
   });
+});
+
+test.describe("a press on something inside the selection's box", () => {
+  // `held1` and `held2` are selected and `third` lies between them. How often each step has
+  // the board drawn again: the press, the drag, the release. A press and a click leave the
+  // board as it is, so they never do. A drag takes what it carries out of the picture once,
+  // and puts it back over the picture when nothing lies over it: otherwise the board is drawn
+  // a second time. What a drag from `third` carries is the selection
+  // (`App.tsx@1118751f:9581-9590`, `:10872-10925`), so that is asked of `held1` and `held2`.
+
+  const shape = (id: string, x: number, y: number) =>
+    ({ ...rectangleElement(id, x, y), backgroundColor: "#ffc9c9" }) as SceneElement;
+  const under = shape("under", 560, 200);
+  const held = [shape("held1", 480, 240), shape("held2", 840, 480)];
+  const third = shape("third", 660, 360);
+  const thirdOnTop = [under, ...held, third];
+  const heldOnTop = [under, third, ...held];
+
+  interface Gesture {
+    what: string;
+    scene: SceneElement[];
+    key?: "Shift" | "Alt" | "Control";
+    /** Whether `held1` and `held2` are selected before it. */
+    selected?: false;
+    drag: boolean;
+    redraws: [press: number, drag: number, release: number];
+    after: string[];
+  }
+  const both = ["held1", "held2"];
+  const gestures: Gesture[] = [
+    { what: "a drag", scene: heldOnTop, drag: true, redraws: [0, 1, 0], after: both },
+    { what: "a drag from over it", scene: thirdOnTop, drag: true, redraws: [0, 1, 1], after: both },
+    {
+      what: "a Shift-drag",
+      scene: heldOnTop,
+      key: "Shift",
+      drag: true,
+      redraws: [0, 1, 0],
+      after: both,
+    },
+    {
+      what: "a Shift-drag from over it",
+      scene: thirdOnTop,
+      key: "Shift",
+      drag: true,
+      redraws: [0, 1, 1],
+      after: both,
+    },
+    // Each copy is put just over its original, so `held1`'s is under the rest
+    // (`duplicate.ts@1118751f:430-436`).
+    {
+      what: "an Alt-drag",
+      scene: thirdOnTop,
+      key: "Alt",
+      drag: true,
+      redraws: [0, 1, 1],
+      after: ["a copy", "a copy"],
+    },
+    { what: "a click", scene: heldOnTop, drag: false, redraws: [0, 0, 0], after: ["third"] },
+    {
+      what: "a click on what is over it",
+      scene: thirdOnTop,
+      drag: false,
+      redraws: [0, 0, 0],
+      after: ["third"],
+    },
+    {
+      what: "an Alt-click",
+      scene: thirdOnTop,
+      key: "Alt",
+      drag: false,
+      redraws: [0, 0, 0],
+      after: ["third"],
+    },
+    {
+      what: "a band drawn with Ctrl",
+      scene: thirdOnTop,
+      key: "Control",
+      drag: true,
+      redraws: [0, 0, 0],
+      after: ["third"],
+    },
+    {
+      what: "a drag with nothing selected",
+      scene: thirdOnTop,
+      selected: false,
+      drag: true,
+      redraws: [0, 1, 0],
+      after: ["third"],
+    },
+  ];
+
+  for (const { what, scene, key, selected, drag, redraws: expected, after } of gestures) {
+    test(`${what} draws the board ${expected.join(", ")} times, and ends exact`, async ({
+      page,
+    }) => {
+      const board = await openBoard(page, "in-the-box", { scene });
+      const ids = selected === false ? [] : both;
+      const at = await page.evaluate((ids) => {
+        const engine = window.__drawEngine!;
+        engine.select(ids);
+        const { x, y, scale } = engine.camera;
+        return { x: 720 * scale + x, y: 400 * scale + y };
+      }, ids);
+      await page.mouse.move(board.box.x + at.x, board.box.y + at.y);
+      await settle(board);
+
+      const counts: number[] = [];
+      let last = await redraws(board);
+      const step = async () => {
+        await twoFrames(board);
+        const now = await redraws(board);
+        counts.push(now - last);
+        last = now;
+      };
+      if (key) await page.keyboard.down(key);
+      await page.mouse.down();
+      await step();
+      if (drag) {
+        await page.mouse.move(board.box.x + at.x + 50, board.box.y + at.y + 30, { steps: 5 });
+      }
+      await step();
+      await page.mouse.up();
+      await step();
+      if (key) await page.keyboard.up(key);
+      const shown = await pixels(board);
+
+      const known = new Set(scene.map(({ id }) => id));
+      const now = await page.evaluate(() => window.__drawEngine!.getSelection());
+      expect(now.map((id) => (known.has(id) ? id : "a copy")).sort()).toEqual(after);
+      expect(counts, "the press, the drag and the release").toEqual(expected);
+      await forceFullRedraw(board);
+      expect(shown, "what is shown differs from drawing it all again").toBe(await pixels(board));
+    });
+  }
 });

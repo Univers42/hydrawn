@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { openBoard, sceneElements, type SceneElement } from "./board.ts";
+import { openBoard, rectangleElement, sceneElements, type SceneElement } from "./board.ts";
 import {
   back,
   board,
@@ -149,6 +149,69 @@ test("of two cards, the one on top has its edge where it lies over the other", a
   await page.mouse.move(left + x + 47, top + y + 110, { steps: 4 });
   await page.mouse.up();
   expect((await placeOf(page, "one")).x - x).toBeCloseTo(50, 0);
+});
+
+/**
+ * Two shapes selected outside the scene, and its right edge in the box round them: one more
+ * thing in that box (`grabSelected.spec.ts`; `ci_scene_edge_in_selection.rs`).
+ */
+test.describe("in the box round a selection", () => {
+  const PLACES = {
+    one: [460, 240],
+    "drawing-one": [460, 240],
+    above: [850, 180],
+    below: [560, 520],
+  };
+
+  /** The scene turned, the two selected, and the mouse on the edge. */
+  async function onTheEdge(page: Page) {
+    const shape = (id: "above" | "below") => ({
+      ...rectangleElement(id, ...(PLACES[id] as [number, number])),
+      backgroundColor: "#ffc9c9",
+    });
+    await openBoard(page, "e2e", {
+      scene: [frame("one", "Intro", 460), picture("one", 460), shape("above"), shape("below")],
+    });
+    await turn(page, "one");
+    await expect(back(page, "Intro")).toBeVisible();
+    await page.evaluate(() => window.__drawEngine!.select(["above", "below"]));
+    const at = await pointAt(page, "one", "right", -2);
+    await page.mouse.move(at.x, at.y);
+    await expect(page.locator(".canvas-host")).toHaveCSS("cursor", "move");
+    return at;
+  }
+
+  /** How far each is from where it was put. */
+  async function moved(page: Page) {
+    const now = await sceneElements(page);
+    return Object.fromEntries(
+      Object.entries(PLACES).map(([id, [x, y]]) => {
+        const element = now.find((one) => one.id === id)!;
+        return [id, [Math.round(element.x - x!), Math.round(element.y - y!)]];
+      }),
+    );
+  }
+
+  const STILL = { one: [0, 0], "drawing-one": [0, 0], above: [0, 0], below: [0, 0] };
+
+  test("a drag on it carries the selection and leaves the scene", async ({ page }) => {
+    const at = await onTheEdge(page);
+    expect(await moved(page)).toEqual(STILL);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 50, at.y + 30, { steps: 4 });
+    await page.mouse.up();
+    expect((await selection(page)).sort()).toEqual(["above", "below"]);
+    expect(await moved(page)).toEqual({ ...STILL, above: [50, 30], below: [50, 30] });
+  });
+
+  test("a click on it takes the scene alone", async ({ page }) => {
+    await onTheEdge(page);
+    await page.mouse.down();
+    expect((await selection(page)).sort(), "not at the press").toEqual(["above", "below"]);
+    await page.mouse.up();
+    await expect.poll(() => selection(page)).toEqual(["one"]);
+    expect(await moved(page)).toEqual(STILL);
+  });
 });
 
 test.describe("with a finger", () => {
