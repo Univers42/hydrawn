@@ -110,7 +110,7 @@
   .reload-notice button {
     padding: 6px 14px;
     border: 1px solid var(--fill);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--fill);
     color: #ffffff;
     font-size: 13px;

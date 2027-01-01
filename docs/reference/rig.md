@@ -894,8 +894,8 @@ each seam (`canvasPick.test.ts`):
 ### Acts in the panel
 
 One line an act — "After 1.2 s: turns 40°", or "as it was drawn" for an act with nothing
-set — and **one open at a time**: eight acts unfolded would be eight screens of a 216-pixel
-panel. The open one has
+set — and **one open at a time**: eight acts unfolded would be eight screens of a panel
+that is 216 pixels wide at its narrowest. The open one has
 
 | control                           | writes (`setAct(index, …)`)                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------- |
@@ -990,7 +990,7 @@ cannot know which of them is a leg.
 `presetGroups`, a preset named `‹id›-other` after the one before it). Thirteen buttons in
 a row that wraps ended a line on "Steps", and began the next with "Steps, other leg" and
 "Walks": the pairs read as three things. Each pair now wraps as one, which costs the
-216-pixel panel a sixth line, and the sheet of a phone 390 pixels wide none.
+panel at its narrowest (216 pixels) a sixth line, and the sheet of a phone 390 pixels wide none.
 
 A turn is clockwise when positive, so a raised arm is −70 for the arm on the right of a
 figure; the one on the left wants 70, which is what the Turn row is for. **Trails** is the
@@ -1027,7 +1027,8 @@ one played from the panel is let go at its end, because the panel is what is bei
   hover transition is off too.
 - Colours are the chrome's tokens (`board.css`), so both themes; a pressed picking button
   and the act shown on the board are in the accent.
-- The panel is 216 pixels wide at any width of window it is shown in. The bar is as wide
+- The panel is 264 pixels wide on a desktop and 216 on a tablet and a phone, at any width
+  of window it is shown in. The bar is as wide
   as its words and never wider than the board less 24 pixels.
 - The two buttons of **Bends** are each as wide as their words and share what is left:
   "Along its length" is twice "Not at all", and halves of the row left the one with no

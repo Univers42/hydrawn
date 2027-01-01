@@ -162,18 +162,18 @@
 </div>
 
 <style>
+  /* The same capsule as the tool bar, at the board's lower edge. */
   .bar {
     position: absolute;
     bottom: calc(14px + var(--chrome-bottom, 0px));
     left: 14px;
+    box-sizing: border-box;
+    height: var(--h-bar);
     display: flex;
     align-items: center;
-    gap: 3px;
-    padding: 4px 6px;
-    border-radius: var(--radius);
+    gap: 1px;
+    padding: 0 4px;
     z-index: 20;
-    box-shadow: var(--shadow-sm);
-    backdrop-filter: blur(8px);
   }
 
   .zoom-actions {
@@ -181,12 +181,13 @@
   }
 
   button {
-    height: 30px;
-    min-width: 30px;
+    flex: none;
+    height: var(--h-item);
+    min-width: var(--h-item);
     display: grid;
     place-items: center;
-    padding: 0 4px;
-    border-radius: 6px;
+    padding: 0 6px;
+    border-radius: var(--r-full);
     font-size: 12px;
     font-weight: 600;
     color: var(--ink);
@@ -196,7 +197,7 @@
   }
 
   button:hover {
-    background: var(--bg-hover);
+    background: var(--track);
   }
 
   button:active {
@@ -204,28 +205,30 @@
   }
 
   .pct {
-    min-width: 44px;
+    min-width: 52px;
     color: var(--fg-strong);
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    font-size: 11px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 
   .timeline[aria-expanded="true"] {
     background: var(--accent-subtle);
     color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
   .rule {
+    flex: none;
     width: 1px;
     height: 18px;
-    margin: 0 3px;
-    background: var(--line);
+    margin: 0 5px;
+    background: var(--glass-ring);
   }
 
   .back {
     display: flex;
     gap: 4px;
-    padding: 0 8px;
+    padding: 0 10px;
     color: var(--accent-text);
     font-weight: 700;
   }

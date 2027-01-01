@@ -726,7 +726,7 @@
     height: 26px;
     display: grid;
     place-items: center;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
 
   .tablet .tool {
@@ -762,7 +762,7 @@
     height: 28px;
     padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     color: var(--fg-strong);
     font-weight: 600;
   }
@@ -849,7 +849,7 @@
     overflow: hidden;
     padding: 0 6px;
     border: 1px solid var(--muted);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--bg-hover);
     color: var(--fg-strong);
     cursor: grab;
@@ -1042,7 +1042,7 @@
     right: 6px;
     padding: 2px 6px;
     border: 1px solid var(--accent);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--fg-strong);
     white-space: nowrap;

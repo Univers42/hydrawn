@@ -245,7 +245,7 @@
     min-height: 28px;
     padding: 5px 6px;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     color: var(--ink);
     font: inherit;
@@ -284,9 +284,9 @@
     width: 100%;
     height: 28px;
     margin-bottom: 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;

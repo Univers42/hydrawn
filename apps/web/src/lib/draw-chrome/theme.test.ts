@@ -270,6 +270,34 @@ describe("chromeForMode", () => {
     });
   });
 
+  it("keeps the app's own accent in the app: the frame round a selection is the colour of a chosen button", () => {
+    const app = tokens({
+      "--surface": "rgb(10, 20, 30)",
+      "--line": "rgba(255, 255, 255, 0.1)",
+      "--accent": "rgb(0, 200, 120)",
+      "--ink": "rgb(240, 240, 240)",
+    });
+    // The accent and nothing else: the paper, the grid and the ink stay the mode's own.
+    expect(chromeForMode("dark", null, undefined, app)).toEqual({
+      theme: { ...DARK_THEME, accent: "rgb(0, 200, 120)" },
+      ink: DEFAULT_INK.dark,
+    });
+    expect(chromeForMode("light", "#fffce8", undefined, app)).toEqual({
+      theme: { ...LIGHT_THEME, accent: "rgb(0, 200, 120)", background: "#fffce8" },
+      ink: DEFAULT_INK.light,
+    });
+  });
+
+  it("keeps the mode's accent where the app's tokens name none", () => {
+    expect(chromeForMode("dark", null, undefined, tokens({})).theme.accent).toBe(DARK_THEME.accent);
+  });
+
+  it("is read off a host's tokens alone where there is a host", () => {
+    const host = tokens({ "--accent": "rgb(0, 200, 120)" });
+    const app = tokens({ "--accent": "rgb(200, 0, 0)" });
+    expect(chromeForMode("dark", null, host, app).theme.accent).toBe("rgb(0, 200, 120)");
+  });
+
   it("is read off a host's tokens on every theme change, not only at first paint", () => {
     const hosted = chromeForMode(
       "dark",

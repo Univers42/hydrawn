@@ -48,9 +48,13 @@
 </div>
 
 <style>
+  /* A choice of a few: a sunk track, and the chosen one tinted and edged in it. */
   .seg {
     display: flex;
-    gap: 4px;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--track);
   }
 
   .seg.wrapped {
@@ -65,15 +69,21 @@
 
   button {
     flex: 1;
-    height: 30px;
-    border-radius: 6px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 8px;
     font-size: 12px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  button:hover:not(.on) {
+    background: var(--raised);
   }
 
   button.on {
     color: var(--accent-text);
+    font-weight: 600;
     background: var(--accent-subtle);
     border-color: var(--accent);
   }

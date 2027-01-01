@@ -774,7 +774,7 @@ test.describe("desktop 1280×800", () => {
     ).toHaveCount(0);
 
     const box = (await inspector.boundingBox())!;
-    expect(box.width, "the inspector's width").toBe(216);
+    expect(box.width, "the inspector's width").toBe(264);
     expect(box.x, "the inspector's left edge").toBe(14);
     expect(box.y, "the inspector's top edge").toBe(66);
 

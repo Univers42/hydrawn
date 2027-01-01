@@ -326,9 +326,9 @@
     width: 22px;
     height: 22px;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--ink);
     pointer-events: auto;
   }

@@ -63,9 +63,9 @@
     width: 100%;
     height: 28px;
     margin-bottom: 12px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--fg-strong);
     font: inherit;
     font-size: 12px;

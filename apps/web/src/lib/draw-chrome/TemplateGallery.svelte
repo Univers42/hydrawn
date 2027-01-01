@@ -627,7 +627,7 @@
 
   .shows li {
     padding: 2px 8px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--bg);
     font-size: 13px;
   }

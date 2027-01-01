@@ -203,10 +203,10 @@
   button {
     flex: 1;
     height: 30px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: 12px;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    border: 1px solid transparent;
+    background: var(--track);
   }
 
   button.on {

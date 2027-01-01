@@ -3,8 +3,8 @@ import { expect, test } from "./fixtures.ts";
 import { openBoard, rectangleElement, type SceneElement } from "./board.ts";
 
 /**
- * Faint words and the two purple rings (`docs/reference/theme.md` › "What can be read").
- * Purple says "this is the chosen one" and nothing else; where the keys are is a ring in
+ * Faint words and the two rings (`docs/reference/theme.md` › "What can be read").
+ * The accent says "this is the chosen one" and nothing else; where the keys are is a ring in
  * the text's colour. The ratios of the tokens are `board/contrast.test.ts`'s.
  */
 const inspector = (page: Page) => page.getByRole("complementary", { name: "Style inspector" });
@@ -18,11 +18,11 @@ const red = (): SceneElement =>
     strokeColor: "#e03131",
   }) as SceneElement;
 
-const LIGHT = { ink: "rgb(30, 30, 30)", accent: "rgb(105, 101, 219)", text: "rgb(87, 83, 208)" };
+const LIGHT = { ink: "rgb(30, 30, 30)", accent: "rgb(10, 155, 97)", text: "rgb(0, 100, 63)" };
 const DARK = {
   ink: "rgb(232, 234, 237)",
-  accent: "rgb(132, 140, 233)",
-  text: "rgb(168, 165, 255)",
+  accent: "rgb(47, 206, 139)",
+  text: "rgb(98, 223, 173)",
 };
 
 const look = (at: Locator) =>
@@ -67,10 +67,10 @@ for (const [theme, seen] of [
       expect(ring.boxShadow, "chosen").toContain(seen.accent);
       expect(ring.outlineColor, "the keys").toBe(seen.ink);
       expect(ring.outlineWidth).toBe("2px");
-      expect(parseFloat(ring.outlineOffset), "outside the purple").toBeGreaterThanOrEqual(3);
+      expect(parseFloat(ring.outlineOffset), "outside the accent").toBeGreaterThanOrEqual(3);
     });
 
-    test("a chosen word is darker than its purple, and has an edge", async ({ page }) => {
+    test("a chosen word is darker than its accent, and has an edge", async ({ page }) => {
       await open(page);
       const medium = inspector(page).getByRole("button", { name: "M", exact: true });
       await medium.click();
@@ -151,7 +151,7 @@ test("a page in high contrast keeps the colours of the swatches, and says which 
   expect(seen.map((each) => each.ring)).toEqual(["none", "solid", "none", "none", "none"]);
 });
 
-test("a host's own accent is every purple there is", async ({ page }) => {
+test("a host's own accent is every accent there is", async ({ page }) => {
   await open(page);
   await page.evaluate(() =>
     document.documentElement.style.setProperty("--hydrawn-accent", "rgb(0, 90, 60)"),

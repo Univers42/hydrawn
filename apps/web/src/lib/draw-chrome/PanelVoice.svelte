@@ -107,7 +107,7 @@
     margin: 0 0 8px;
     padding: 6px 8px;
     border: 1px solid var(--danger);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     font-size: 11px;
     line-height: 1.4;
     color: var(--fg-strong);

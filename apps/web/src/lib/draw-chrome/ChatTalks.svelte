@@ -163,23 +163,25 @@
     overflow-y: auto;
   }
 
+  /* A conversation is a capsule on a sunk track; the one she is in, tinted and edged. */
   button {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     max-width: 130px;
     height: 26px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 13px;
-    background: var(--surface);
-    color: var(--fg-strong);
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
     font: inherit;
     font-size: var(--chat-type, 12px);
+    font-weight: 500;
     cursor: pointer;
   }
 
-  button:hover,
+  button:hover:not([aria-selected="true"]),
   select:hover {
     background: var(--bg-hover);
   }
@@ -191,8 +193,10 @@
   }
 
   [aria-selected="true"] {
-    border-color: var(--fg-strong);
-    font-weight: 700;
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-weight: 600;
   }
 
   .left .name,
@@ -202,7 +206,7 @@
 
   .gone {
     flex: none;
-    font-size: var(--chat-small, 10px);
+    font-size: var(--chat-small, 11px);
     font-weight: 400;
   }
 
@@ -269,7 +273,7 @@
     height: 28px;
     padding: 0 6px;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
     color: var(--ink);
     font: inherit;
@@ -355,7 +359,7 @@
 
     button {
       height: 40px;
-      border-radius: 20px;
+      padding: 0 14px;
     }
 
     select {

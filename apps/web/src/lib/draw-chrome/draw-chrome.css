@@ -41,31 +41,91 @@
   cursor: not-allowed;
 }
 
+/*
+  What the chrome is made of (`board.css` › "Glass").
+
+  A bar (`.bar`: the tools, the zoom) is glass: a tinted, blurred capsule with a lit lip
+  along its top, and the drawing shows through it. It holds icons, and the ink of an icon
+  is read through a tint of 0.64.
+
+  Everything else is a sheet: a panel, a menu, a popover, the timeline. A sheet is opaque,
+  with the same edge, lip and shadow. Words are read on it, and a drawing or the welcome
+  text read through those words is a defect, not an effect; and the timeline is as wide as
+  the board and on screen while a film plays, where a blur is paid for on every frame.
+
+  Each rule is written twice over (`.draw-panel.draw-panel`) to be as strong as the two
+  theme rules it replaces, which a component's own `background` never beat.
+*/
 .draw-panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-md);
-  border-radius: var(--radius);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-ring);
+  border-radius: var(--r-lg);
   transition:
     background var(--transition),
     border-color var(--transition),
     box-shadow var(--transition);
 }
 
-:root.dark .draw-panel,
-.hydrawn-board.dark .draw-panel {
-  background: rgba(35, 35, 41, 0.88);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+:root .draw-panel.draw-panel,
+.hydrawn-board .draw-panel.draw-panel {
+  background: var(--chrome);
+  border-color: var(--glass-ring);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--glass-shadow-float);
 }
 
-:root:not(.dark) .draw-panel,
-.hydrawn-board:not(.dark) .draw-panel {
-  background: rgba(255, 255, 255, 0.92);
-  border-color: rgba(0, 0, 0, 0.08);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+:root .draw-panel.draw-panel.bar,
+.hydrawn-board .draw-panel.draw-panel.bar {
+  background: var(--glass-clear);
+  border-radius: var(--r-full);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+:root .draw-panel.draw-panel.band,
+.hydrawn-board .draw-panel.draw-panel.band {
+  box-shadow: var(--shadow-md);
+}
+
+/*
+  Where there is no glass to be had, a bar is a sheet: a browser without the filter, a
+  person who asked for less transparency or for more contrast, a forced palette.
+*/
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root .draw-panel.draw-panel.bar,
+  .hydrawn-board .draw-panel.draw-panel.bar {
+    background: var(--chrome);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root .draw-panel.draw-panel.bar,
+  .hydrawn-board .draw-panel.draw-panel.bar {
+    background: var(--chrome);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root .draw-panel.draw-panel,
+  .hydrawn-board .draw-panel.draw-panel {
+    border-color: var(--ink);
+  }
+}
+
+@media (forced-colors: active) {
+  :root .draw-panel.draw-panel,
+  .hydrawn-board .draw-panel.draw-panel {
+    background: Canvas;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 /*
@@ -75,9 +135,13 @@
   (`--island-bg-color`, `css/theme.scss@1118751f:25`, `:205`; `DropdownMenu.scss@1118751f:60`).
   As specific as the two rules above, and after them: a component's own `background` lost to
   those, as the eraser's menu's did.
+
+  The sheet's own colour (`--chrome`), which every `.draw-panel` already has from the rule
+  above: this one says it again for the three a drawing was read through, so that whatever
+  is done to a sheet later, these stay covered (`e2e/emptyBoard.spec.ts`).
 */
 :is(:root, .hydrawn-board) .draw-panel:is([role="menu"], [role="dialog"], .panel) {
-  background: var(--surface);
+  background: var(--chrome);
 }
 
 /*
@@ -133,6 +197,26 @@
   --chrome-panel-top: 122px;
   /* The word of a message is under the tool bar's row, not over it (`DrawHeader.svelte`). */
   --chat-preview-drop: 66px;
+}
+
+/*
+  The panel of a selection or of the board (`DrawInspector.svelte` › `.panel`) is 264px wide
+  on a desktop: a chat, a library and a row of colours are read in it without wrapping. On a
+  tablet and a phone it lies over a board that has no room to give, and keeps its 216px.
+*/
+.draw-chrome:is(.phone, .tablet) {
+  --chrome-panel-width: 216px;
+}
+
+/*
+  On a phone nothing is glass. A blur of the drawing under a bar is computed again on every
+  frame the drawing changes, and a phone is where a frame is dearest: the round buttons of
+  its header and the chip with her name are the same sheet the bars of its dock are. Every
+  rule that asks for glass reads these two, so this is the whole of it.
+*/
+.draw-chrome.phone {
+  --glass-clear: var(--chrome);
+  --glass-blur: none;
 }
 
 /*
@@ -196,7 +280,7 @@
   top: max(8px, env(safe-area-inset-top));
   left: max(8px, env(safe-area-inset-left));
   right: max(8px, env(safe-area-inset-right));
-  height: 40px;
+  height: 44px;
   gap: 8px;
 }
 
@@ -219,8 +303,11 @@
   white-space: nowrap;
 }
 
+/* Its icon alone, in a round button the size of its neighbours. */
 .draw-chrome.phone .draw-header .share-btn {
-  padding: 0 10px;
+  width: var(--h-bar);
+  padding: 0;
+  justify-content: center;
 }
 
 .draw-chrome.phone .draw-header .share-btn span {
@@ -230,10 +317,12 @@
 /* The way out of zen mode, and the notice about a refused image: both sit at the
    bottom of the desktop chrome, which on a phone is the dock. They move above it. */
 .draw-chrome.phone .exit-zen-mode {
-  bottom: calc(7.5rem + env(safe-area-inset-bottom));
+  bottom: calc(8.5rem + env(safe-area-inset-bottom));
   right: max(8px, env(safe-area-inset-right));
 }
 
+/* Over the dock, which is 122px tall, and under the word of a message that hangs from the
+   header: a phone on its side has 390px for all three (`e2e/templatesChat.spec.ts`). */
 .draw-chrome.phone .image-notice {
   bottom: calc(9rem + env(safe-area-inset-bottom));
 }
@@ -270,30 +359,7 @@
   overflow-y: auto;
 }
 
-/* Modal and dialog backdrops */
-.draw-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  display: grid;
-  place-items: center;
-  z-index: 100;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-}
-
 /* Animations */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes popIn {
   from {
     opacity: 0;
@@ -303,10 +369,6 @@
     opacity: 1;
     transform: scale(1);
   }
-}
-
-.fade-in {
-  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .pop-in {
@@ -409,7 +471,7 @@
   border: 1px solid var(--line);
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   font-size: 0.8125rem;
-  color: var(--text);
+  color: var(--ink);
   /* It reports; it is not something to aim at — but for a button in it. */
   pointer-events: none;
   /* Over the panels (15) and the sheets (40): a phone's board panel lies where it is, and
@@ -450,8 +512,8 @@
 /* Beside the open panel (`DrawInspector.svelte` › `.panel`): in the middle where there is room,
    and moved over, then narrowed, where there is not. */
 .image-notice.beside {
-  /* The panel's 216px, its 14px from the edge, and a gap. */
-  --panel-room: 238px;
+  /* The panel's width, its 14px from the edge, and a gap. */
+  --panel-room: calc(var(--chrome-panel-width, 264px) + 22px);
   --widest: min(32rem, calc(100% - var(--panel-room) - 8px));
   max-width: var(--widest);
   left: max(50%, calc(var(--panel-room) + var(--widest) / 2));
@@ -537,7 +599,7 @@
   padding: 0.375rem 0.75rem;
   border-radius: 999px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
   font-size: 0.8125rem;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
   pointer-events: none;

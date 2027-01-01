@@ -15,34 +15,69 @@
 :root,
 .hydrawn-board {
   --ink: var(--hydrawn-ink, #1e1e1e);
-  --muted: var(--hydrawn-muted, #5f6673);
-  --line: var(--hydrawn-line, #e5e7eb);
-  --accent: var(--hydrawn-accent, #6965db);
-  --accent-text: var(--hydrawn-accent, #5753d0);
-  --accent-subtle: var(--hydrawn-accent-subtle, #eef0ff);
+  --muted: var(--hydrawn-muted, #4f5954);
+  --line: var(--hydrawn-line, #e1e6e3);
+  /* Jade. The engine paints the frame round a selection in it (`theme.ts`). */
+  --accent: var(--hydrawn-accent, #0a9b61);
+  --accent-text: var(--hydrawn-accent, #00643f);
+  --accent-subtle: var(--hydrawn-accent-subtle, #dcf4e7);
   --surface: var(--hydrawn-surface, #ffffff);
-  --canvas: var(--hydrawn-canvas, #f8f9fb);
-  --fg-strong: var(--hydrawn-fg-strong, #111827);
-  --bg: var(--hydrawn-bg, #f3f4f6);
-  --bg-hover: var(--hydrawn-bg-hover, #edeef0);
+  --canvas: var(--hydrawn-canvas, #f5f7f6);
+  --fg-strong: var(--hydrawn-fg-strong, #0f1211);
+  --bg: var(--hydrawn-bg, #eef1ef);
+  --bg-hover: var(--hydrawn-bg-hover, #e4e9e6);
   --danger: var(--hydrawn-danger, #e03131);
   --good: #237032;
   --warn: #8f5200;
   /* White is read on it, in both themes: a filled button, which `--accent` is too light for. */
-  --fill: var(--hydrawn-accent, #6965db);
+  --fill: var(--hydrawn-accent, #007a49);
   --danger-fill: var(--hydrawn-danger, #e03131);
-  /* The ring round what has the keys. Purple says one thing only: this is the chosen one. */
+  /* The ring round what has the keys. The accent says one thing only: this is the chosen one. */
   --focus: var(--ink);
   /* The back of a scene (`SceneBacks.svelte`): paper, a shade warmer than the board. */
   --paper: #fffdf5;
   --paper-ink: #2b2a26;
   --paper-muted: #6b6759;
   --paper-line: #d9d3c0;
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.14);
+  --shadow-sm: 0 1px 2px rgba(15, 18, 17, 0.08), 0 4px 12px -4px rgba(15, 18, 17, 0.12);
+  --shadow-md: 0 2px 6px rgba(15, 18, 17, 0.06), 0 16px 40px -12px rgba(15, 18, 17, 0.22);
+  --shadow-lg: 0 4px 12px rgba(15, 18, 17, 0.08), 0 32px 80px -16px rgba(15, 18, 17, 0.34);
   --radius: var(--hydrawn-radius, 10px);
   --transition: 0.15s ease;
+
+  /*
+    Glass: what a bar of the chrome is made of (`draw-chrome.css` › `.draw-panel`). The tint
+    is as strong as it is so that the ink of an icon is read through it over any drawing:
+    0.52 is the least for the ink. Words to read stand on no glass at all, but on `--chrome`.
+  */
+  --glass-clear: rgba(246, 248, 247, 0.64);
+  --glass-blur: blur(20px) saturate(1.7);
+  /* Its edge, the lit lip along its top, and the two shadows it throws. */
+  --glass-ring: rgba(15, 18, 17, 0.1);
+  --glass-rim: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 1px 2px rgba(15, 18, 17, 0.07), 0 8px 22px -8px rgba(15, 18, 17, 0.2);
+  --glass-shadow-float: 0 2px 6px rgba(15, 18, 17, 0.05), 0 22px 48px -14px rgba(15, 18, 17, 0.26);
+  /* A sheet of the chrome, opaque: a panel, a menu, a dialog, the timeline. Not `--surface`,
+     which is the paper too: on a dark board a sheet is a shade lighter than the paper. A
+     host's surface is its sheets' as it is its paper's (`docs/reference/theme.md`). */
+  --chrome: var(--hydrawn-surface, #ffffff);
+  /* A sunk track (a choice of a few, a slider), what is raised out of one (the chosen tab),
+     and a key drawn as a key. */
+  --track: rgba(15, 18, 17, 0.06);
+  --raised: #ffffff;
+  --keycap: rgba(255, 255, 255, 0.72);
+  --keycap-edge: rgba(15, 18, 17, 0.16);
+  --scrim: rgba(10, 14, 12, 0.34);
+  /* Corners: a control, a card, a panel, a window; and a bar, which is a capsule. */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --r-full: 999px;
+  /* One height for every bar that floats on the board, one for what stands in a bar. */
+  --h-bar: 44px;
+  --h-item: 36px;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
   color-scheme: light;
   font-family: var(
@@ -62,31 +97,61 @@
 :root.dark,
 .hydrawn-board.dark {
   --ink: var(--hydrawn-ink, #e8eaed);
-  --muted: var(--hydrawn-muted, #9ca3af);
-  --line: var(--hydrawn-line, #3a3a3a);
-  --accent: var(--hydrawn-accent, #848ce9);
-  --accent-text: var(--hydrawn-accent, #a8a5ff);
-  --accent-subtle: var(--hydrawn-accent-subtle, rgba(132, 140, 233, 0.14));
-  --surface: var(--hydrawn-surface, #232329);
-  --canvas: var(--hydrawn-canvas, #191919);
-  --fg-strong: var(--hydrawn-fg-strong, #f0f0f0);
-  --bg: var(--hydrawn-bg, #2a2a30);
-  --bg-hover: var(--hydrawn-bg-hover, #33333a);
+  --muted: var(--hydrawn-muted, #b1bbb6);
+  --line: var(--hydrawn-line, #3a423f);
+  --accent: var(--hydrawn-accent, #2fce8b);
+  --accent-text: var(--hydrawn-accent, #62dfad);
+  --accent-subtle: var(--hydrawn-accent-subtle, #143d2d);
+  --surface: var(--hydrawn-surface, #151917);
+  --canvas: var(--hydrawn-canvas, #0e1110);
+  --fg-strong: var(--hydrawn-fg-strong, #f6f8f7);
+  --bg: var(--hydrawn-bg, #2f3633);
+  --bg-hover: var(--hydrawn-bg-hover, #394140);
   --danger: var(--hydrawn-danger, #ff6b6b);
   --good: #69db7c;
   --warn: #ffc078;
-  --fill: var(--hydrawn-accent, #6965db);
+  --fill: var(--hydrawn-accent, #007e4c);
   --danger-fill: var(--hydrawn-danger, #e03131);
   --focus: var(--ink);
   --paper: #2c2a25;
   --paper-ink: #f1eee4;
   --paper-muted: #b3ad9c;
   --paper-line: #4d493f;
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -4px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 40px -12px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.4), 0 32px 80px -16px rgba(0, 0, 0, 0.7);
+
+  /* Dark glass is dimmed as well as blurred: a white sheet under it would wash the ink out. */
+  --glass-clear: rgba(38, 44, 41, 0.68);
+  --glass-blur: blur(20px) saturate(1.5) brightness(0.7);
+  --glass-ring: rgba(0, 0, 0, 0.55);
+  --glass-rim: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -8px rgba(0, 0, 0, 0.6);
+  --glass-shadow-float: 0 2px 6px rgba(0, 0, 0, 0.35), 0 24px 56px -14px rgba(0, 0, 0, 0.7);
+  --chrome: var(--hydrawn-surface, #262c29);
+  --track: rgba(0, 0, 0, 0.24);
+  --raised: #3a423f;
+  --keycap: rgba(0, 0, 0, 0.42);
+  --keycap-edge: rgba(232, 234, 237, 0.2);
+  --scrim: rgba(0, 0, 0, 0.56);
 
   color-scheme: dark;
+}
+
+/*
+  The tint of the glass is the sheet's own colour, thinned: a host that set its surface has
+  bars of it. Where a browser cannot mix a colour, the literals above stand.
+*/
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  :root,
+  .hydrawn-board {
+    --glass-clear: color-mix(in srgb, var(--chrome) 64%, transparent);
+  }
+
+  :root.dark,
+  .hydrawn-board.dark {
+    --glass-clear: color-mix(in srgb, var(--chrome) 68%, transparent);
+  }
 }
 
 * {
