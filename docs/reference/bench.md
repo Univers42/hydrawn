@@ -69,7 +69,7 @@ sentence and by the bar beside it — and the figures after, for whoever is aske
 ## The heavy board
 
 `/bench` is not where a heavy board is measured: a phone would not get through one. That board
-is `perf/scene-heavy.ts` › `buildHeavyScene()`, 15,740 shapes and about 439,000 points on sheets
+is `perf/scene-heavy.ts` › `buildHeavyScene()`, 15,740 shapes and about 456,000 points on sheets
 of 1920 by 1080, made up from a seed and stored nowhere (it is 15 MB as a file). Nearly six
 in ten of its shapes have no outline. Give it 20,000 / 15,740 for the most a board may hold.
 
@@ -87,12 +87,13 @@ For times, a browser with a graphics card is needed, so not the Playwright image
    ten minutes, at two loads.
 
 On 2026-12-31, in Chrome and in WebKit on a developer's Mac, 1440 by 900 at two pixels a pixel,
-the middle of three turns:
+the middle of three turns (the second row is of the second zoom out, and counts a shape once
+however many paths it has, `pathCacheMisses`):
 
 |                                        | before (Chrome, WebKit) | now (Chrome, WebKit) |
 | -------------------------------------- | ----------------------- | -------------------- |
 | strokes in no colour, in one repaint   | 9,086                   | 0                    |
-| paths made in the second zoom out      | 23,847 and 23,871       | 0                    |
+| shapes whose paths it makes again      | 23,847 and 23,871       | 0                    |
 | whole repaints in the second zoom out  | 19 and 26               | 15                   |
 | longest frame of the second zoom out   | 158 and 166 ms          | 58 and 64 ms         |
 | one repaint of the whole board         | 69 and 108 ms           | 48 and 56 ms         |

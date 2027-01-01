@@ -1,6 +1,6 @@
 /**
  * A made-up board as heavy as the heaviest one people work on: 15,740 shapes and about
- * 439,000 points, laid out as sheets, so zooming out puts nearly all of it on screen at once.
+ * 456,000 points, laid out as sheets, so zooming out puts nearly all of it on screen at once.
  *
  * Nothing of a real board is in it. What it is made from is counts: how many of each kind,
  * how many points a shape has, how large the shapes are, how many have an outline or a fill,

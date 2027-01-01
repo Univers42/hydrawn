@@ -60,14 +60,22 @@ on every machine, so a browser that paints in software can hold them:
 | `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it |
 | `mostElementsPainted` | the most elements one frame painted                                                                                       |
 | `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                            |
-| `clearStrokes`        | strokes issued in a colour that paints nothing                                                                            |
-| `pathsMade`           | paths handed to the browser to be made, kept or not                                                                       |
+| `clearStrokes`        | lines issued in a colour that paints nothing, counted where they are issued: 0 on a board, not in a film                  |
+| `pathsMade`           | `Path2D` objects made, kept or not: two for a shape with a fill and an outline                                            |
+| `coloursLookedUp`     | colours turned into a value of the page: one already set needs none                                                       |
 | `boxesWorkedOut`      | boxes worked out from an element, seen or not (`render/bounds.rs` › `render_bounds`)                                      |
 
 They are one engine's, and its frames' alone. An export is not in them, nor the gallery's
 picture, nor an item's picture, which an engine of its own paints
 (`e2e/libraryPicture.spec.ts`). How to measure on a heavy board with them is in
-[`bench.md`](bench.md) › "The heavy board".
+[`bench.md`](bench.md) › "The heavy board". `e2e/ruler.spec.ts` holds three of them against
+the canvas itself: the paths made are the `Path2D` objects there were, and the clear lines
+counted are the ones the canvas was given, and no colour is looked up but to be set.
+
+What `clearStrokes` does not see: the letters of a text and the line that thickens them, and a
+clear colour that is not read as one ("What is not stroked"). `pathsMade` is not
+`pathCacheMisses`, which counts a shape once however many paths it has, and an arrow's head, made
+at each repaint, not at all.
 
 ## A pan rebuilds nothing
 
@@ -139,31 +147,47 @@ page, cut.
 **VERIFIED**, `render/ink.rs` › `stroke_is_painted`, `tests/ci_ink_calls.rs`. A line in no
 colour. An element without an outline has one all the same, stored as `transparent`, and a
 board of filled shapes is mostly those: 9,086 strokes in every repaint of the heavy board, and
-144 freehand inks, that left every pixel as it was. That function is the one place it is
-decided, for a frame, an export, the gallery's picture and a film: to paint files as they
-were before, it says how.
+144 freehand inks, that paint nothing. The board's own frames leave them out. **A file does
+not**: an export, the gallery's picture, an item's, a film and a colour picked off the board are
+given them as they always were (`PaintedFor::File`, `e2e/ruler.spec.ts`). That function
+is the one place it is decided.
 
 Only the call is left out. The colour, the width and the dash are set on the context as
 before, because what is painted next may set less ("Canvas state is sticky", below).
 
-**Nobody can see it, and in Safari it is not nothing.** The old engine and the new one were
-given the same boards and their pictures compared value for value (2026-12-31: 12 made-up boards
-of every kind of element, and the heavy board, at rest, as a PNG, as the gallery's picture and
-as a picture of a film). In Chrome none of 460 million values differs, painted by the graphics
-card or in software. In WebKit about one in a million does, by 1 or 2 of 255. It is
-the browser's rounding: with no engine at all, a stroke in no colour between two fills moves a
-value there now and then, and with those strokes painted again the two engines agree, but for four values of the heavy board's small picture.
+**Known limit: in Safari a board at rest is not the same picture to the last digit.** The old
+engine and the new one were given the same boards and their pictures compared value for value
+(2026-12-31 and 2027-01-01, made-up boards of every kind of element). In Chrome nothing differs,
+painted by the graphics card or in software, on 24 boards at one and two pixels a pixel. In
+WebKit two of those boards differ, in 875 of 242 million values: one by 1 of 255, the other by up
+to 17. Both hold SVG pictures, and differ in nothing without them; the heavy board, which has
+none, differs in up to 19 values of a picture by 1. The calls are the same but for the strokes
+left out, and it is the browser's doing: with no engine at all, a stroke in no colour between two
+fills moves a value there now and then. To give the board its strokes back as well,
+`stroke_is_painted` answers yes.
+
+That is why files are given the strokes: PNGs differed by up to 2 in WebKit without them. With
+them, the calls a canvas gets for a PNG, the gallery's picture and a film are the same ones, in
+the same order, as before (144 pictures, 930,000 calls).
 
 What it does not do: a clear colour written `rgba(0, 0, 0, 0)` is still stroked
-(`scene/geometry.rs` › `is_transparent` reads the word and the hex forms).
+(`scene/geometry.rs` › `is_transparent` reads the word and the hex forms). The letters of a text
+in no colour are still written, and the solid head of an arrow in no colour still filled.
 
 ## How many paths are kept
 
 **VERIFIED**, `render/kept_paths.rs` › `PathRoom`, `tests/ci_kept_paths.rs`. Twice the board's
 shapes, and four times its freehand strokes, which have a path for each detail they are looked
-at in; never fewer than 64. Past that, a whole repaint keeps what it painted and lets go of
+at in; never fewer than 64. A freehand loop with a colour is one of each: the colour is a shape's
+path, the ink a stroke's. Past that, a whole repaint keeps what it painted and lets go of
 the rest. It was twice what the repaint had painted, so zooming in on a corner let go of
 nearly every path, and the way out made 23,000 of them again, at each zoom out.
+
+**Four details are not always enough.** A zoom goes through more than four of them when it goes
+far enough, and where every stroke is on screen at each, all of them are made again: 20,000
+freehand strokes, zoomed in and then far out past the fitted zoom, made 87,448 paths in the second
+round as in the first (132,554 before, 2026-12-31). Room for more is memory: the four were the
+plan's.
 
 They are **one engine's** (`wasm/paint.rs` › `with_paths_of`): whoever paints says whose paths
 it paints from, and an item's go with its picture. The rough geometry they are made from
