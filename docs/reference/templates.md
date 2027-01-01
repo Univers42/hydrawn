@@ -131,7 +131,8 @@ screens, and the four heads of `flow-lanes`, are in none, and open at the first 
 the topmost of what it reaches is taken. On a board seen whole that is the word's own middle: the
 heads of `flow-lanes` under the feet of their people, the mind map's names where their twigs begin,
 the numbers under the balls of `maths-triangle`. `templateWords.spec.ts` presses each word that is
-in no group, on every board seen whole. `kit.ts` › `front` is for a name that has to be there
+in no group, on every board seen whole, with the word brought clear of the style panel first (the
+limits here say why, and which words a board **added** to a drawing still keeps). `kit.ts` › `front` is for a name that has to be there
 before its arrows.
 
 ## Adding one
@@ -197,7 +198,8 @@ buttons is pressed, and a large picture is asked for when its card is opened.
     drawing that held something showed it.
   - **It is moved, or written over, as it landed**, with no click beside it first: a press in the
     box round a selection is on the selection ([`selection.md`](selection.md)), so a drag from a
-    word or from a gap carries all of it, and a double press on a word in no group opens the word.
+    word or from a gap carries all of it, and a double press on a word in no group opens the word,
+    but for a few on a large board shown small (the limits here).
 - **Somebody who may not make a drawing** (a guest of the Docker build, whose `POST` the
   gateway answers with 403) has it added to the open one, and is told so.
 - **The slides of a board made of frames** come after those the drawing has, in their own order,
@@ -252,8 +254,21 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
   the arrows (`fonts_loaded`, `engine/text.rs`), and a drag of an arrow with what it holds on to puts
   its first point back at each move but not the places between (`move_selection`,
   `engine/pointer_move.rs`), so they go further off with every move. A template **added** is laid out
-  anew and has none of it. A name opened and left puts its own lines back. It is the engine's to put
+  anew and has none of it, unless its typeface took more than the three seconds it waits for. A name opened and left puts its own lines back. It is the engine's to put
   right.
+- **On a board seen whole, a word at the left edge is under the style panel once it is chosen.** The
+  first press chooses it, the panel opens over it, and the second lands on the panel: nothing opens,
+  and a control there may take it and change the word. At 1280 by 800, each board opened as a new
+  drawing and nothing moved, that is 32 of the 197 words in no group: 8 of `mindmap-trip`, 7 of
+  `deck-idea`, 6 of `gantt-fair`, 4 of `storyboard-six`, 2 of `lesson-water` and of `maths-triangle`,
+  one of `arch-services`, `retro-board` and `wireframe-phone`. Moved clear of the panel, each opens.
+  It is so for anything drawn there, and not the templates' to put right.
+- **Added to a drawing, a large board is shown smaller than when it is opened alone**, and a press
+  reaches as many pixels as before, so some small words give way to a neighbour at the first double
+  press: on a desktop, the heads of the three steps of `deck-idea`; at 768 by 1024 also the week
+  numbers of `gantt-fair` and "Weeks to go", the four heads of `sequence-bicycle`, the clock on the
+  screens of `wireframe-phone`, "How far, in metres" of `maths-triangle`, and in Chromium the
+  numbers of five pictures of `storyboard-six`. Zoomed in, they open.
 - An arrow has one label, so the numbers at the two ends of a line in the class diagram are
   free texts, and stay behind when a class is moved.
 - An arrow cannot hold on to a line or a stroke: those of the lesson's drawing are `loose`, and the
@@ -272,8 +287,8 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
 - `e2e/stories/boards.spec.ts`: the boards, the rules, and the storyboard's scenes and lengths.
 - `e2e/templateWords.spec.ts`: words written over as a person does it: the mind map's names at 3, 12
   and 24 letters and after a reload, what hangs on them at 40, the words of the bus stop's screen;
-  each word in no group, on every board, opened at the first double press; the names by two taps
-  on a tablet. Run it with `-b webkit,chromium`: how far a press reaches differs by a hair.
+  each word in no group, on every board, opened at the first double press with the word clear of the
+  style panel; the names by two taps on a tablet. Run it with `-b webkit,chromium`: how far a press reaches differs by a hair.
 - `e2e/templateAdded.spec.ts`: each board added to a drawing that holds shapes, and its word opened
   as it landed; the mind map dragged by a word and by a gap; two taps on a tablet, and with a second
   finger at rest. With `-b webkit,chromium` as well.
