@@ -122,6 +122,9 @@ the cursor in its words (`engine.zoomToWriteOn`).
   how near to come is asked, so the card lands clear of it, and the next key moves nothing.
 - **A scene larger than the window**, or long and thin, goes past it. Its words are in the part
   that is seen.
+- **A double click** is the card's whole: its second press comes when the card has left from under
+  the pointer, and would have ended the writing and opened a text on the board there
+  (`sceneBacks.ts` › `isSecondPress`).
 - **Zoomed out, or moved half away, while she writes**, the view is hers and the field keeps the
   keys. The next letter brings it close again, as a text editor goes back to its cursor.
 - **Tab**, from what is said to what it shows or back, is still writing: the view stays.

@@ -10,6 +10,7 @@
  * No oracle: Excalidraw has no scenes.
  */
 import type { SceneBox } from "@osionos/draw-engine/types";
+import { DOUBLE_CLICK_MS } from "./canvasPick.ts";
 
 export interface Turned {
   /** Turned one by one, in the order they were: each stays until it is turned back. */
@@ -268,6 +269,28 @@ const CLICK_PX = 6;
 
 export function isCardClick(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
   return Math.hypot(to.x - from.x, to.y - from.y) <= CLICK_PX;
+}
+
+/** A click that began the writing on card `id`, in the part `part`, and when. */
+export interface CardClick {
+  id: string;
+  part: Part;
+  x: number;
+  y: number;
+  at: number;
+}
+
+/**
+ * Whether a press at `point` is the second of a double one on a card. A small card has left
+ * from under the pointer by then, coming close to be written on, and the press would be the
+ * board's: the writing over, and a text opened where the card was.
+ */
+export function isSecondPress(
+  first: CardClick | null,
+  point: { x: number; y: number },
+  now: number,
+): first is CardClick {
+  return first !== null && now - first.at <= DOUBLE_CLICK_MS && isCardClick(first, point);
 }
 
 /**

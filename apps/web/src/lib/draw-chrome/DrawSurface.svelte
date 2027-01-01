@@ -52,6 +52,7 @@
     cardToTurnBack,
     cardsOf,
     isCardClick,
+    isSecondPress,
     isTurned,
     turnAll,
     turnOne,
@@ -62,6 +63,7 @@
     underCards,
     roomToWrite,
     WRITING,
+    type CardClick,
     type Part,
     type Turned,
   } from "./sceneBacks.ts";
@@ -2794,11 +2796,12 @@
     activeEmbed = null;
     // On the back of a scene the press is the card's, whatever is drawn under it: a click
     // writes, and a drag does nothing. On its edge it takes the scene, as on the front.
-    const card = cardUnder(point);
+    const again = (event?.button ?? 0) === 0 && isSecondPress(cardClick, point, performance.now());
+    const card = again ? { id: cardClick!.id, edge: false } : cardUnder(point);
     if (card?.edge) engine?.pressScene(card.id);
     else if (card) {
       embedPress = null;
-      cardPress = { id: card.id, ...point };
+      cardPress = { id: card.id, part: again ? cardClick!.part : undefined, ...point };
       // A tap is followed by a mouse's press of its own, which would take the keys back from
       // the words while the card is still turning.
       if (event?.pointerType === "touch") event.preventDefault();
@@ -2860,7 +2863,9 @@
         // The press is over, though the canvas host hears of it only after this: the style
         // panel opens for the scene now, so how near to come is asked with it in the way.
         dragging = false;
-        void writeOn(press.id, partAt(press.id, point.y));
+        const part = press.part ?? partAt(press.id, point.y);
+        cardClick = { id: press.id, part, ...point, at: performance.now() };
+        void writeOn(press.id, part);
       }
       return;
     }
@@ -4064,7 +4069,9 @@
 
   /** The scene whose words are being written on its back, and the press that may begin it. */
   let writingOn = $state<string | null>(null);
-  let cardPress: { id: string; x: number; y: number } | null = null;
+  let cardPress: { id: string; part?: Part | undefined; x: number; y: number } | null = null;
+  /** The last click on a card: a press just after it, there, is the card's too. */
+  let cardClick: CardClick | null = null;
 
   /**
    * Begins to write on the back of scene `id`, which is then selected: that is what tells the
@@ -6155,8 +6162,9 @@
     }}
     ondblclickcapture={(e) => {
       // Not while a text is written (`App.tsx@1118751f:7190-7196`): the second press has opened
-      // its editor by now, and this one, in whole pixels, can be of the thing beside.
-      if (textEdit) e.stopPropagation();
+      // its editor by now, and this one, in whole pixels, can be of the thing beside. Nor while
+      // the words of a card are: it has come close, and is no longer under the pointer.
+      if (textEdit || writingOn !== null) e.stopPropagation();
       // Two quick picked clicks are a double-click, which the board would answer by
       // opening a text or a line's points: it is stopped before the canvas hears it.
       if (swallowsDoubleClick(pick, performance.now())) e.stopPropagation();
