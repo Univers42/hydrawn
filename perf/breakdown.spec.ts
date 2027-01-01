@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { meter, sample, summarise } from "./measure.ts";
 import { buildScene } from "./scene.ts";
 
@@ -75,6 +75,19 @@ for (const fill of ["hachure", "solid", "none"] as const) {
       console.log(
         `  fill=${fill.padEnd(8)} task ${r.taskMs.toFixed(0)}ms  script ${r.scriptMs.toFixed(1)}ms  plans ${JSON.stringify(plans)}`,
       );
+      // No bound on a time: this is a measurement. But a figure that was never measured
+      // reads as a fast one — a counter Chrome renamed is 0 (`measure.ts`), and so are the
+      // plans of an engine that did not answer.
+      const figures = {
+        task: r.taskMs,
+        script: r.scriptMs,
+        redraws: plans.redraws,
+        scrolls: plans.scrolls,
+      };
+      const unmeasured = Object.entries(figures).filter(
+        ([, figure]) => !(Number.isFinite(figure) && Number(figure) > 0),
+      );
+      expect(unmeasured, "printed, and never measured").toEqual([]);
     }
     await m.detach();
   });

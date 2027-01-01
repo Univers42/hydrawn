@@ -36,11 +36,11 @@ cli_version="$(wasm-bindgen --version | awk '{print $2}')"
 
 for crate in "${CRATES[@]}"; do
 	crate_version="$(sed -n 's/^wasm-bindgen = "=\([0-9.]*\)".*/\1/p' "crates/${crate}/Cargo.toml" | head -1)"
-	if [ -z "${crate_version}" ]; then
+	if [[ -z "${crate_version}" ]]; then
 		echo "[wasm] cannot read the pinned wasm-bindgen version from crates/${crate}/Cargo.toml" >&2
 		exit 1
 	fi
-	if [ "${crate_version}" != "${cli_version}" ]; then
+	if [[ "${crate_version}" != "${cli_version}" ]]; then
 		echo "[wasm] version mismatch: ${crate} pins ${crate_version}, CLI is ${cli_version}" >&2
 		echo "[wasm] rebuild the image with --build-arg WASM_BINDGEN_VERSION=${crate_version}" >&2
 		exit 1
