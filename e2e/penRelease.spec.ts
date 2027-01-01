@@ -94,3 +94,17 @@ test("a pen lifted where it last moved ends as thin as it was lifted", async ({ 
   const y = stroke!.y + stroke!.points!.at(-1)![1];
   expect(await widthAt(page, end - 8, y)).toBeGreaterThan((await widthAt(page, end - 1, y)) + 0.5);
 });
+
+test("another finger lifted elsewhere adds nothing to the stroke", async ({ page }) => {
+  const board = await draw(page);
+  const through: Place[] = [
+    [520, 300],
+    [540, 300],
+    [560, 300],
+  ];
+  await flick(board, "pen", [500, 300], through, [900, 560], 9);
+  const [stroke, ...others] = await strokesOf(page);
+  expect(others).toHaveLength(0);
+  expect(stroke!.points!.at(-1)![0] - stroke!.points![0]![0]).toBeCloseTo(60, 3);
+  expect(stroke!.height).toBeLessThan(2);
+});

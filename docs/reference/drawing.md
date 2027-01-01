@@ -509,6 +509,9 @@ is the engine's (`engine/pointer.rs`):
     speed, the last stretch is short, and a fast stroke ended in a knob.
   - A press let go of where it was made is a dot, anywhere else a line. A pointer taken away or a
     release that never came gives no place, and the stroke ends at its last move.
+  - **Only the pointer that pressed says where.** A second finger lifted elsewhere ends the
+    stroke, as in the oracle (its listener is on the window and asks for no id, `:9015-9020`),
+    but at the stroke's last move (`pointerInput.ts` › `endGesture`).
   - The host sends what it was still holding for the frame first, so no move is lost.
 
   Tests: `ci_freehand_release.rs`, `pointerInput.test.ts`, `e2e/penRelease.spec.ts`.
