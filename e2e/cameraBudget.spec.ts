@@ -37,14 +37,14 @@ interface Rendering {
  * - **The ordinary frame moves the picture it had.** Its build and its paint are the
  *   medians, a fraction of a millisecond together, and are held to one frame on every
  *   machine. If every frame painted the board again, this is what would say so.
- * - **A full repaint**, when the kept picture no longer covers enough of the screen (a pan)
- *   or has been stretched too far (a zoom). It comes once in seven to ten wheel steps — 16
- *   of 151 frames in the pan and 22 of 150 in the zoom, on either board — which is more
- *   than one frame in twenty, so p95 **is** a full repaint: 10.2 ms for 2,000 and 19.1 ms
- *   for 5,000 in the pan, 4.4 and 5.9 ms in the zoom, in the Playwright image on a
- *   developer's machine (2027-01-01). How often is held by `REPAINTS_AT_MOST`; what one
- *   costs by `repaintMs`, three to four times dearer on GitHub's shared runner, so `CI`
- *   gets a tripwire and not a promise of sixty a second there.
+ * - **A full repaint**, when a zoom has stretched the kept picture too far. It comes once in
+ *   seven wheel steps — 22 of 150 frames, on either board — which is more than one frame in
+ *   twenty, so the zoom's p95 **is** a full repaint: 4.2 ms for 2,000 and 5.6 ms for 5,000,
+ *   in the Playwright image on a developer's machine (2027-01-01). A pan has none until it
+ *   rests: the picture follows it (`pannedPicture.spec.ts`), and its p95 is a strip painted,
+ *   1 ms. It had 16 of 151 until then, 10.2 and 19.1 ms each. How often is held by
+ *   `REPAINTS_AT_MOST`; what one costs by `repaintMs`, three to four times dearer on
+ *   GitHub's shared runner, so `CI` gets a tripwire and not a promise of sixty a second there.
  *
  * Until 2027-01-01 the repeats after each wheel step were painted and counted, four or so
  * a step, and hid the full repaints past the 95th percentile: the same 15 and 24 repaints
@@ -56,8 +56,11 @@ const BOARDS = [
   { count: 5000, name: "5,000", repaintMs: (CI ? 6 : 2) * FRAME_BUDGET_MS },
 ] as const;
 
-/** Of a phase's 150 wheel steps, how many may paint the whole board again: one in five. */
-const REPAINTS_AT_MOST = 30;
+/**
+ * Of a phase's 150 wheel steps, how many may paint the whole board again: one in five of a
+ * zoom's, and of a pan's only the picture it rests on, with one more for a slow machine.
+ */
+const REPAINTS_AT_MOST = { pan: 2, zoom: 30 };
 
 for (const { count, name, repaintMs } of BOARDS) {
   test(`${name} elements, all on screen, pan and zoom inside a 60Hz frame`, async ({ page }) =>
@@ -81,7 +84,7 @@ async function panAndZoom(page: Page, count: number, name: string, repaintMs: nu
   // The engine keeps the last 120 frames it painted. Each phase asks for more than that, a
   // frame for a wheel step, so the window it is judged on holds its own frames only —
   // never the first paint's.
-  const phase = async (gesture: string, run: () => Promise<void>) => {
+  const phase = async (gesture: keyof typeof REPAINTS_AT_MOST, run: () => Promise<void>) => {
     const before = await rendering();
     await run();
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
@@ -96,7 +99,7 @@ async function panAndZoom(page: Page, count: number, name: string, repaintMs: nu
     expect(after.frames - before.frames).toBeGreaterThanOrEqual(120);
     expect(after.elementsRendered).toBe(count);
     expect(after.medianBuildMs + after.medianPaintMs).toBeLessThan(FRAME_BUDGET_MS);
-    expect(after.redraws - before.redraws).toBeLessThanOrEqual(REPAINTS_AT_MOST);
+    expect(after.redraws - before.redraws).toBeLessThanOrEqual(REPAINTS_AT_MOST[gesture]);
     expect(after.p95CpuMs).toBeLessThan(repaintMs);
     return after;
   };
