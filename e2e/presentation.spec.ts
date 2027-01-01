@@ -3,7 +3,6 @@ import { expect, test } from "./fixtures.ts";
 import {
   activeTool,
   camera,
-  focusBoard,
   openBoard,
   pixelColor,
   regionInk,
@@ -154,7 +153,7 @@ test.describe("presentation", () => {
       const [width, height] = window;
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      const board = await openBoard(page);
+      await openBoard(page);
       const at = {
         type: "frame",
         y: 70,
@@ -207,7 +206,9 @@ test.describe("presentation", () => {
       await filled(2_000, "the last, by hand");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("group", { name: "Presentation controls" })).toBeHidden();
-      await focusBoard(board);
+      // The keys to the board, by a press inside this window whatever its size: `focusBoard`
+      // aims at a desktop's canvas, which is past the right edge of a phone's.
+      await page.mouse.click(width / 2, height - 200);
 
       await page.keyboard.press("Alt+Shift+p");
       await expect(page.getByRole("button", { name: "Pause the video" })).toBeVisible();
