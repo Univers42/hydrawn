@@ -69,6 +69,39 @@ Each rule is another's escape hatch (`ci_multi_select.rs`).
 **VERIFIED** — grabbing any member of a multi-selection carries the rest, and does not
 narrow the selection to it.
 
+### A press inside the selection's box
+
+**VERIFIED** — what is not selected and lies in the box round the selection is not taken by the
+press. **The selection stays, and a drag from there moves it; a click, which is a release with
+no drag before it, takes what was pressed and lets the rest go**
+(`App.tsx@1118751f:9581-9590`, `:9649-9668`, `:10872-10925`, `:12191-12349`; `engine/pointer.rs` ›
+`press_is_on_selection`, `ci_grab_selected.rs` › `something_else_in_the_box`). Before 2027-01-01
+the press took it at once and the drag carried the wrong thing.
+
+- **Where the box is.** Round two or more, their common box with the gap of its dashes (`:9791-9814`).
+  One selected thing has its own, turned with it, and no gap (`:6784-6808`,
+  `packages/element/src/collision.ts@1118751f:236-244`): so a small shape on top of a large
+  selected one goes with the large one when dragged, and is taken by a click first. That is
+  the oracle's, and so is a selected frame: dragging something in it moves the frame. A
+  selected thing that is itself under the press holds too, whatever lies over it (`:9572-9580`).
+- **Shift** does the same: a drag moves what was held, a click adds what was pressed. Added to
+  a selection that has its frame, the frame is let go of (`:12271-12315`).
+- **Alt** copies the selection, at the first move and not at the press (`:11152-11155`): an
+  Alt-click copies nothing.
+- **Ctrl or Cmd** carries nothing. It takes the one thing pressed, out of whatever groups it is
+  in, and steps into its innermost group; a drag from there is a band, which lets go of that
+  thing once it encloses something (`:9614-9638`, `:10943-10950`, `:11317-11325`,
+  `groups.ts@1118751f:272-284`). The cursor is then the plain one (`:8302-8303`). On a Mac it is
+  Cmd alone: Ctrl with a click asks for the menu (`pointerInput.ts`).
+- **In a group stepped into**, something outside the group is not carried either: the group is
+  left and a band starts (`:9649-9668`).
+- A handle is still the handle, a locked thing is a hole, and every other tool is as it was.
+
+**IMPLEMENTATION DETAIL, divergent** — a Shift-click on one of a group adds its whole group,
+where the oracle's release adds the one id and leaves half a group held (`:12317-12328`). What a pose shows elsewhere
+than where it is, is still clicked and not carried (`rig.md`). Ctrl with Alt is the oracle's
+lasso and does nothing of its own here.
+
 **VERIFIED** — a bound arrow moved on its own **releases** each end whose shape is not
 moving with it (`dragElements.ts@1118751f:110-157`). An end whose shape is in the drag stays bound.
 A lone arrow must first travel 10px (`DRAGGING_THRESHOLD`) so the click that selects it

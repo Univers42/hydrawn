@@ -495,9 +495,15 @@ is the engine's (`engine/pointer.rs`):
   beside its record and is drawn as a mouse's; at the release a record that never varied is
   dropped, as the oracle drops the pressures of a simulated stroke (`:11686-11688`). The
   oracle reads any press that is not a half.
-- The stroke ends where the pen was released, as the oracle's does (below, "Smoothing").
-  The oracle adds a point for it; here the last point is moved there, so the pressures stay
-  one for each and the last is the last move's.
+- The stroke ends where the pen was released, as the oracle's does (`:11670-11698`; below,
+  "Smoothing"). The release brings its own place, which a flick leaves further on than the last
+  move: the point is then added, with the pressure of the release for a stroke that records it
+  (a pen says 0 as it is lifted). Let go where it last moved, the last point is moved there and
+  none is added, where the oracle adds one more; the pressures stay one for each either way. A
+  press let go of where it was made is a dot, anywhere else a line. A pointer taken away or a
+  release that never came gives no place, and the stroke ends at its last move. The host sends
+  what it was still holding for the frame first (`pointerInput.ts` › `endGesture`), so no move
+  is lost. Tests: `ci_freehand_release.rs`, `pointerInput.test.ts`, `e2e/penRelease.spec.ts`.
 
 ### Constant and Variable
 
