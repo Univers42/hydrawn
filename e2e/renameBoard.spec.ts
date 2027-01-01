@@ -12,10 +12,11 @@ const title = (page: Page) => page.getByTitle("Click to rename");
 const field = (page: Page) => page.getByRole("textbox", { name: "Edit board title" });
 const canvas = (page: Page) => page.getByRole("application");
 
+const BOX = { ...rectangleElement("box", 500, 300), backgroundColor: "#ffc9c9" };
+
 /** A board with one shape on it, selected, and every rename it sends. */
-async function named(page: Page, status = 200): Promise<unknown[]> {
+async function named(page: Page, status = 200, scene = [BOX]): Promise<unknown[]> {
   const sent: unknown[] = [];
-  const scene = [{ ...rectangleElement("box", 500, 300), backgroundColor: "#ffc9c9" }];
   await openBoard(page, "named1", { scene });
   await page.route("**/v1/boards/named1", async (route) => {
     if (route.request().method() !== "PATCH") return route.fallback();
@@ -106,5 +107,15 @@ test("a press elsewhere keeps what was typed", async ({ page }) => {
   await field(page).fill("Blue boats");
   await page.getByRole("button", { name: "Board panel", exact: true }).click();
   await expect(title(page)).toHaveText("Blue boats");
+  await expect.poll(() => sent).toEqual([{ title: "Blue boats" }]);
+});
+
+test("a reload while a name is being typed sends it", async ({ page }) => {
+  // Nothing on it: a board with a shape is sending its picture too, and WebKit reports the
+  // reload that cuts that off as an error of the page.
+  const sent = await named(page, 200, []);
+  await title(page).click();
+  await field(page).fill("Blue boats");
+  await page.reload();
   await expect.poll(() => sent).toEqual([{ title: "Blue boats" }]);
 });

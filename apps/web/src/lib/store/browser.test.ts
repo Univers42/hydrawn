@@ -461,6 +461,70 @@ describe("browserStore", () => {
       expect(await store.get("unsaved1")).toMatchObject({ title: "Blue boats", elementCount: 1 });
     });
 
+    /** As much of `localStorage` as the store asks for. */
+    function notebook() {
+      const held = new Map<string, string>();
+      return {
+        held,
+        getItem: (key: string) => held.get(key) ?? null,
+        setItem: (key: string, value: string) => void held.set(key, value),
+        removeItem: (key: string) => void held.delete(key),
+        key: (at: number) => [...held.keys()][at] ?? null,
+        get length() {
+          return held.size;
+        },
+      };
+    }
+
+    it("is written by the next page when its own was gone before it could", async () => {
+      const notes = notebook();
+      const idb = new FakeIDBFactory();
+      const before = browserStore({ idb, notes });
+      await before.patchElements("gone1", { elements: [shape("a")] });
+      // The page goes: what it noted is there before anything is waited for, and no write ends.
+      const never = { ...idb, open: () => ({}) } as unknown as IDBFactory;
+      void browserStore({ idb: never, notes }).rename!("gone1", "Blue boats");
+
+      const after = browserStore({ idb, notes });
+      expect(await after.get("gone1")).toMatchObject({ title: "Blue boats", elementCount: 1 });
+      expect(notes.held.size, "and is not written twice").toBe(0);
+    });
+
+    it("leaves no note behind, kept or refused", async () => {
+      const notes = notebook();
+      const store = browserStore({ idb: new FakeIDBFactory(), notes });
+      await store.rename!("kept1", "Blue boats");
+      expect(notes.held.size).toBe(0);
+      const put = vi.spyOn(FakeIDBObjectStore.prototype, "put").mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+      await expect(store.rename!("kept1", "Red")).rejects.toThrow();
+      put.mockRestore();
+      expect(notes.held.size, "she was told, so the next visit does not rename it").toBe(0);
+      expect((await store.get("kept1")).title).toBe("Blue boats");
+    });
+
+    it("opens the drawings all the same where a noted name cannot be written, and storage throws", async () => {
+      const idb = new FakeIDBFactory();
+      await browserStore({ idb }).rename!("kept2", "Blue boats");
+      const throws = () => {
+        throw new DOMException("no", "SecurityError");
+      };
+      const shut = { ...notebook(), setItem: throws, removeItem: throws, key: throws, length: 1 };
+      const store = browserStore({ idb, notes: shut });
+      await store.rename!("kept2", "Red");
+      expect((await store.get("kept2")).title).toBe("Red");
+
+      const notes = notebook();
+      notes.setItem("drawnosaurus:givenName:kept2", "Green");
+      const put = vi.spyOn(FakeIDBObjectStore.prototype, "put").mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+      expect((await browserStore({ idb, notes }).get("kept2")).title).toBe("Red");
+      put.mockRestore();
+      expect((await browserStore({ idb, notes }).get("kept2")).title).toBe("Green");
+    });
+
     it("keeps the secret it was shared with", async () => {
       const { store } = fresh();
       const raw = crypto.getRandomValues(new Uint8Array(16));

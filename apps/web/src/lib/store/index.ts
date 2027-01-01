@@ -10,7 +10,10 @@ import type { BoardStore, SecretStore } from "./types.ts";
  * constants by build time, so the minifier keeps one branch and drops the others' code.
  */
 export const boards: BoardStore = BROWSER_MODE
-  ? browserStore({ idb: globalThis.indexedDB })
+  ? browserStore({
+      idb: globalThis.indexedDB,
+      notes: typeof localStorage === "undefined" ? undefined : localStorage,
+    })
   : HOST_MODE
     ? hostStore
     : serverStore;

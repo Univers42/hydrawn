@@ -279,6 +279,14 @@ spaces alone change nothing, and the field takes no more than 200 characters, so
 cut where it is typed and seen. The name shows at once; a store that refuses it gets the old
 one put back, and she is told.
 
+**A name being typed is kept when the page goes.** A reload and the browser's Back take the field
+away without a blur in time, so the header hears them itself (`DrawHeader.svelte` › `takeKeys`):
+Back before the router, whose list would otherwise read the old name. Against a server the list
+waits for the rename, and the request is a `keepalive` one (`store/server.ts`, `api/client.ts`).
+In the public build a write that the page does not live to finish is lost with it, so the name is
+noted in `localStorage` first and written by the next page (`store/givenNames.ts`). The note is
+gone once the store has answered, kept or refused.
+
 `rename` is optional on `BoardStore`: a host that has none gets a title that is plain text, with
 no field (the osionos bridge has no such route). A guest at the gateway may rename a board they
 were given the link to, as they may draw on it. Nobody else in the room is told: nothing of it

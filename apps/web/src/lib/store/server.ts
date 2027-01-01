@@ -2,6 +2,9 @@ import { FORMAT } from "@drawnosaurus/contract";
 import * as api from "../api/client.ts";
 import type { BoardStore } from "./types.ts";
 
+/** The last rename, over or not: a list asked for after it is read after it. */
+let renaming: Promise<unknown> = Promise.resolve();
+
 /**
  * The Docker build's store: each operation is the matching API call. A save says which
  * build it comes from, and the API refuses one older than the board's last (`older_app`).
@@ -9,7 +12,10 @@ import type { BoardStore } from "./types.ts";
  * service, and nothing says it takes a key it was not told of.
  */
 export const serverStore: BoardStore = {
-  list: api.listBoards,
+  list: async (limit, cursor) => {
+    await renaming;
+    return api.listBoards(limit, cursor);
+  },
   create: api.createBoard,
   get: api.getBoard,
   patchElements: (slug, patch) => {
@@ -21,7 +27,11 @@ export const serverStore: BoardStore = {
     return api.replaceBoard(slug, numbered, rev);
   },
   remove: api.deleteBoard,
-  rename: api.renameBoard,
+  rename: (slug, title) => {
+    const written = api.renameBoard(slug, title);
+    renaming = written.catch(() => undefined);
+    return written;
+  },
   putThumbnail: api.putThumbnail,
   thumbnail: async (slug, version) => api.thumbnailUrl(slug, version),
 };

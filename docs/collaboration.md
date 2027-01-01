@@ -105,6 +105,8 @@ heavily.
   Enter keeps it. On a board kept by a server the others read it when they next open the board.
   On the public site a shared link carries no name: whoever opens one keeps the name their own
   browser gave the drawing ("Drawing" and the day), and can give it another, for themselves.
+  A second tab of the same browser goes on showing the old name until it is reloaded; what is
+  drawn in it is saved under the new one.
 - **When someone leaves** — closes the tab, reloads, loses their connection — what they
   held is released at once. A tab duplicated from another is a second person, and the two
   see each other.

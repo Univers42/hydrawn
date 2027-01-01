@@ -70,6 +70,30 @@ test("a drawing never saved can be named, and is then in the list", async ({ pag
   await expect(title(page)).toHaveText("Empty for now");
 });
 
+test("a reload while a name is being typed keeps it", async ({ page }) => {
+  await openApp(page);
+  await title(page).click();
+  await field(page).fill("Blue boats");
+  await page.reload();
+  await drawingReady(page);
+  await expect(title(page)).toHaveText("Blue boats");
+});
+
+test("the browser's Back while a name is being typed: the list has it at once", async ({
+  page,
+}) => {
+  const { board, slug } = await openApp(page);
+  await drawAndSave(board);
+  await openMyDrawings(page);
+  await card(page, slug).click();
+  await drawingReady(page);
+  await title(page).click();
+  await field(page).fill("Blue boats");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(card(page, slug).locator(".title")).toHaveText("Blue boats");
+});
+
 test("Escape and spaces alone leave the name as it was", async ({ page }) => {
   await openApp(page);
   const was = await title(page).innerText();

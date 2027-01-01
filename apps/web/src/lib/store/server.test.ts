@@ -54,4 +54,23 @@ describe("the Docker build's rename", () => {
       },
     ]);
   });
+
+  it("outlives the page it is given on, and a list asked for after it is read after it", async () => {
+    const sent: { what: string; keepalive: boolean }[] = [];
+    let answer = (_: Response): void => undefined;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+      sent.push({ what: `${init.method ?? "GET"} ${url}`, keepalive: init.keepalive === true });
+      return new Promise<Response>((resolve) => (answer = resolve));
+    });
+    const refused = serverStore.rename!("abcdef", "Blue boats").catch(() => "refused");
+    const listed = serverStore.list(24);
+    await new Promise((done) => setTimeout(done));
+    expect(sent).toEqual([{ what: "PATCH /v1/boards/abcdef", keepalive: true }]);
+
+    answer(new Response("", { status: 500 }));
+    expect(await refused).toBe("refused");
+    await vi.waitFor(() => expect(sent.at(-1)?.what).toBe("GET /v1/boards?limit=24"));
+    answer(new Response('{"boards":[],"nextCursor":null}'));
+    expect(await listed).toEqual({ boards: [], nextCursor: null });
+  });
 });

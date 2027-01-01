@@ -98,10 +98,22 @@
     isEditing = true;
   }
 
+  /**
+   * What takes the page away with the field open, and the focus from nowhere, so that no blur
+   * says it in time. `beforeunload` comes while there is still time to write; `pagehide` is for
+   * the browsers that leave it out. Captured, so that a Back is heard before the router, whose
+   * list of drawings would read the old name.
+   */
+  const LEAVING = ["beforeunload", "pagehide", "popstate"] as const;
+
   /** The field on opening: the focus, and the whole name chosen, to be typed over. */
-  function takeKeys(field: HTMLInputElement): void {
+  function takeKeys(field: HTMLInputElement): () => void {
     field.focus();
     field.select();
+    for (const type of LEAVING) window.addEventListener(type, commitEdit, true);
+    return () => {
+      for (const type of LEAVING) window.removeEventListener(type, commitEdit, true);
+    };
   }
 
   function commitEdit(): void {
