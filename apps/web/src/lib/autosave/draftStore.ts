@@ -11,7 +11,7 @@
  */
 
 import { idbFailure } from "../idb/idbFailure.ts";
-import { BOARDS, ELEMENTS, openDraftDb } from "./draftDb.ts";
+import { BOARDS, DRAWINGS, ELEMENTS, openDraftDb } from "./draftDb.ts";
 
 /** Anything with an id: the store does not look inside elements. */
 export interface DraftElement {
@@ -191,7 +191,7 @@ export function indexedDbBackend(): DraftBackend {
   return {
     async write(slug, puts, deletes, stack) {
       const database = await db();
-      const tx = database.transaction([ELEMENTS, BOARDS], "readwrite");
+      const tx = database.transaction([ELEMENTS, BOARDS, DRAWINGS], "readwrite");
       const elements = tx.objectStore(ELEMENTS);
       for (const element of puts) elements.put({ slug, id: element.id, element });
       for (const id of deletes) elements.delete([slug, id]);
@@ -204,6 +204,13 @@ export function indexedDbBackend(): DraftBackend {
           boards.put({ slug, order: applyStack(stored, stack) });
         };
       }
+      // The public build's row for the same board, if this browser ever held one, no longer
+      // counts what is stored (`store/browser.ts` › `DrawingRow.exact`): its next save must.
+      const drawings = tx.objectStore(DRAWINGS);
+      const row = drawings.get(slug) as IDBRequest<{ exact?: boolean } | undefined>;
+      row.onsuccess = () => {
+        if (row.result?.exact) drawings.put({ ...row.result, exact: false });
+      };
       await done(tx);
     },
     async read(slug) {
