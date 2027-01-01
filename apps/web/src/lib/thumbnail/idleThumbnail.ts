@@ -6,7 +6,8 @@
  * it opened — every picture decoded at once, for a picture nobody had asked for. So the
  * engine makes it a step at a time (`thumbnailStep`: a few pictures decoded, then a few
  * elements painted), and this decides **when** a step is taken: in idle time, for as long
- * as the browser says it has, and never while a show, a recording or an export runs.
+ * as the browser says it has, and never while a show, a recording or an export runs, nor
+ * while the person's hands are on the board (`handsOn.ts`).
  *
  * Pure and injected, like the uploader it feeds: the engine's step, the idle callback and
  * the wait are handed in, so every path is a unit test.
@@ -21,7 +22,7 @@
 export const MAX_STEP_MS = 12;
 /** A step is given at least this, so a picture is finished even on a page never idle. */
 export const MIN_STEP_MS = 2;
-/** How long to wait before looking again while a show, a recording or an export runs. */
+/** How long to wait before looking again while it is no time for a picture (`busy`). */
 export const BUSY_WAIT_MS = 500;
 /** The longest the browser may put a step off: a hidden tab is never idle. */
 export const IDLE_TIMEOUT_MS = 1_000;
@@ -32,7 +33,8 @@ export const FALLBACK_STEP_MS = 6;
 export interface IdleThumbnailDeps {
   /** The engine's `thumbnailStep`: null until the picture is whole, then its PNG. */
   step: (budgetMs: number) => Promise<Blob | null> | null;
-  /** Whether a show, a recording or an export runs: nothing is made while one does. */
+  /** Whether a show, a recording or an export runs, or the person's hands are on the board:
+   *  nothing is made while one does. */
   busy: () => boolean;
   /** Runs `work` when the page is idle, with how many milliseconds it may take. */
   idle: (work: (budgetMs: number) => void) => void;

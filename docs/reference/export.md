@@ -273,7 +273,8 @@ one framing path's private arithmetic, which is what ours was. Taking the `Expor
 instead is what makes the divergence unrepresentable.
 
 `Scene::bounds()` is still the unrotated union, and two camera paths still use it —
-`fit` (`engine/style.rs:688`) and `content_in_view` (`:898`) — while the oracle's
+`fit` and `content_in_view` (`engine/style.rs`; the second through `Scene::bounds_until`,
+the same union kept per revision and stopped as soon as it meets the view) — while the oracle's
 `actionZoomToFit` measures with `getCommonBounds` (`actionCanvas.tsx@1118751f:307-311`). A fit
 that used a stored box would crop a turned element's corners. Not this task's; recorded here
 because it is the same mistake in a different place.
