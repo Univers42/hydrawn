@@ -404,25 +404,23 @@ export function browserStore({
           });
         };
 
-        /** Saves over an exact `row`, with the elements the patch names and no others. */
-        const overPatched = (row: DrawingRow): void => {
+        /** Saves over an exact `row` and its `order`, with no element the patch does not name. */
+        const overPatched = (row: DrawingRow, order: readonly string[]): void => {
           const named = [...new Set(incoming.map(({ id }) => id))].map(
             (id) => tx.objectStore(ELEMENTS).get([slug, id]) as IDBRequest<ElementRow | undefined>,
           );
-          const order = tx.objectStore(BOARDS).get(slug) as IDBRequest<OrderRow | undefined>;
-          // The last one asked, so the others have answered: see `readDrawing`.
-          order.onsuccess = step(() => {
+          const merge = step(() => {
             const stored = named.flatMap(({ result }) => (result ? [result.element] : []));
             const merged = mergeInto(stored, incoming);
             const { before, changed } = merged;
             const was = changed.flatMap(({ id }) => before.get(id) ?? []);
             const counted = tallyAfter(row, was, changed);
-            if (!counted || !order.result) return overAll();
+            if (!counted) return overAll();
             const added = changed.filter(({ id }) => !before.has(id));
             if (added.length === 0 && patch.order === undefined) {
               return write(row, counted, merged, null);
             }
-            const stack = [...order.result.order.map((id) => ({ id })), ...added];
+            const stack = [...order.map((id) => ({ id })), ...added];
             const next = patch.order === undefined ? stack : applyOrder(stack, patch.order);
             write(
               row,
@@ -431,10 +429,22 @@ export function browserStore({
               next.map(({ id }) => id),
             );
           });
+          // The last one asked, so the others have answered: see `readDrawing`.
+          const last = named.at(-1);
+          if (last) last.onsuccess = merge;
+          else merge();
         };
 
         const row = tx.objectStore(DRAWINGS).get(slug) as IDBRequest<DrawingRow | undefined>;
-        row.onsuccess = step(() => (row.result?.exact ? overPatched(row.result) : overAll()));
+        const stacked = tx.objectStore(BOARDS).get(slug) as IDBRequest<OrderRow | undefined>;
+        stacked.onsuccess = step(() => {
+          const order = stacked.result?.order;
+          // With most of the board named, one read of all of it costs about what one for each
+          // does, and moving everything lets go of an edge of the box: that would be both.
+          const few = order && incoming.length <= order.length / 2;
+          if (row.result?.exact && few) overPatched(row.result, order);
+          else overAll();
+        });
         return () => ack;
       }),
 

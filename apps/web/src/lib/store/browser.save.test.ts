@@ -113,6 +113,18 @@ describe("what a save asks of the database", () => {
     expect((await asked(() => store.patchElements("board1", drawn))).puts).toBe(3);
   });
 
+  it("is one read of the board, not two, when most of it is moved", async () => {
+    const store = await stored(20);
+    const all = Array.from({ length: 20 }, (_, i) =>
+      shape(`e${i}`, { version: 2, x: i * 20 + 5, ...(i === 0 ? { y: -20, height: 50 } : {}) }),
+    );
+
+    const cost = await asked(() => store.patchElements("board1", { elements: all }));
+
+    expect(cost.many, "reads of every element").toBe(1);
+    expect(cost.gets, "the row and the order, twice, and no element one by one").toBe(4);
+  });
+
   it("is a read of the board only when what held an edge of its box let go of it", async () => {
     const store = await stored(20);
     const save = (more: Partial<Shape>) =>
