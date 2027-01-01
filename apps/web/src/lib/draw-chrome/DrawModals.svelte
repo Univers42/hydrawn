@@ -33,6 +33,8 @@
     onDark = false,
     slug = "",
     peers = [],
+    writable = [],
+    onWritePrivately,
     connectionStatus = "disconnected",
     secret = null,
     profile = null,
@@ -76,6 +78,8 @@
     onTracePicture,
     onUntrace,
     onDoneTracing,
+    onTurnScene,
+    sceneTurned,
     onAddToLibrary,
     onPaletteRun,
     onPicturesRead,
@@ -87,6 +91,9 @@
     onDark?: boolean;
     slug?: string;
     peers?: PeerCursor[];
+    /** Which of them can be written to privately, by id, and the way there. */
+    writable?: readonly string[];
+    onWritePrivately?: ((id: string) => void) | undefined;
     connectionStatus?: ConnectionStatus;
     /** The public build's: the drawing's secret, when it is shared. */
     secret?: Uint8Array | null;
@@ -158,6 +165,9 @@
     /** And its rows on one that is traced: an ordinary picture again, or let go of. */
     onUntrace: (id: string) => void;
     onDoneTracing: () => void;
+    /** The scene menu's row that turns it over, and whether scene `id` is. */
+    onTurnScene: (id: string) => void;
+    sceneTurned: (id: string) => boolean;
     /** Keeps the selection in the library. Unset where the host keeps none. */
     onAddToLibrary?: (() => void) | undefined;
     onPaletteRun: (id: string) => void;
@@ -241,6 +251,8 @@
     <DrawShareModal
       {slug}
       {peers}
+      {writable}
+      onWrite={onWritePrivately}
       {connectionStatus}
       {profile}
       {named}
@@ -303,6 +315,11 @@
     y={menu.y}
     element={menu.element}
     tracing={menu.tracing}
+    sceneTurned={menu.element?.sceneId ? sceneTurned(menu.element.sceneId) : false}
+    onTurnScene={(id) => {
+      menu = null;
+      onTurnScene(id);
+    }}
     unlockAll={menu.unlockAll}
     onPickArrowhead={(patch) => {
       engine?.setArrowheads(patch);

@@ -15,6 +15,7 @@
     Scene,
     StylePatch,
     TextEditRequest,
+    SceneBox,
     VoiceFacts,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -36,13 +37,43 @@
     type CameraLike,
   } from "./camera.ts";
   import { readLayout } from "./layoutKeys.ts";
+  import { BACK_WORDS } from "./backWords.ts";
   import { escapeStep } from "./escapeOrder.ts";
+  import {
+    NONE_TURNED,
+    NONE_TURNING,
+    TURN_MS,
+    backLook,
+    allTurned,
+    anyTurned,
+    cardAt,
+    cardTakes,
+    cardToTurnBack,
+    cardsOf,
+    isCardClick,
+    isTurned,
+    turnAll,
+    turnOne,
+    BUTTON,
+    turners,
+    turningNow,
+    turnsAsOne,
+    underCards,
+    type Part,
+    type Turned,
+  } from "./sceneBacks.ts";
   import { ANIMATE_WORDS } from "./animateWords.ts";
   import { animateKey, choiceRowOf, sceneMeant, sceneStep, type AnimateRow } from "./filmKeys.ts";
   import { FIND_WORDS } from "./findWords.ts";
   import { boardPalette, followLink, goToMenu } from "./paletteBoard.ts";
   import type { PaletteMore } from "./paletteMore.ts";
-  import { focusWhenThere, ofTheBoard, placeControl, placeHeading } from "./panelPlaces.ts";
+  import {
+    CHAT_PLACE,
+    focusWhenThere,
+    ofTheBoard,
+    placeControl,
+    placeHeading,
+  } from "./panelPlaces.ts";
   import type { PanelPlace } from "./panelPlaces.ts";
   import { reportFromHere } from "./reportIssue.ts";
   import { BOARD, boardTakesKeys, keysHome, overlayOpen } from "./keysHome.ts";
@@ -199,6 +230,7 @@
   import {
     EVERYONE,
     RealtimeChannel,
+    peopleOf,
     type ConnectionStatus,
     type Peer,
     type PeerCursor,
@@ -263,7 +295,16 @@
   import { FILM_WORDS } from "../export/words.ts";
   import { browserRecordingSession } from "../recording/boardRecording.ts";
   import { UNSAVED, type RecordingSession, type RecordingState } from "../recording/session.ts";
-  import { browserChatSession } from "../chat/boardChat.ts";
+  import {
+    browserChatSession,
+    browserNotices,
+    forgetEarlierChats,
+    tellSeen,
+  } from "../chat/boardChat.ts";
+  import type { AwayNotices, NoticeSwitch } from "../chat/away.ts";
+  import { chatPress, showsPreview } from "../chat/chatButton.ts";
+  import { makePageKeys } from "../chat/pairKey.ts";
+  import { CHAT_WORDS } from "../chat/words.ts";
   import { browserLibrarySession, type LibraryHost } from "../library/boardLibrary.ts";
   import { LIBRARY_WORDS } from "../library/words.ts";
   import type { LibraryStore } from "../library/libraryStore.ts";
@@ -304,7 +345,7 @@
   import { WholeStep } from "./wholeStep.ts";
   import { browserScreen, holdScreenOn } from "../export/wakeLock.ts";
   import { PlanMaker } from "./drawPlans.ts";
-  import type { ChatSession, ChatState } from "../chat/session.ts";
+  import { ROOM, type ChatSession, type ChatState } from "../chat/session.ts";
   import {
     LOOK_OF_TOOL,
     keepCollapsed,
@@ -347,6 +388,7 @@
   import DrawModals from "./DrawModals.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import PeerCursors from "./PeerCursors.svelte";
+  import SceneBacks from "./SceneBacks.svelte";
   import CollabProfile from "./CollabProfile.svelte";
   import CollabInvite from "./CollabInvite.svelte";
   import "./draw-chrome.css";
@@ -374,6 +416,7 @@
     onSceneChange,
     onReady,
     onBusy,
+    onUnreadAway,
     fetchLatest,
     browser = false,
     collaboration = true,
@@ -458,6 +501,8 @@
     onReady?: (engine: DrawEngine) => void;
     /** Whether the board is being shown, recorded or exported (`showBusy.ts`). */
     onBusy?: (busy: boolean) => void;
+    /** How many messages of the chat are unread while the tab is hidden; 0 once it is not. */
+    onUnreadAway?: (unread: number) => void;
     /**
      * The board as the server has it now, deleted elements included — read after the
      * live connection comes back, to catch up on what peers did while it was down. The
@@ -1261,6 +1306,17 @@
    */
   let chatSession: ChatSession | null = null;
   let chat = $state<ChatState | null>(null);
+  /** The system's notifications of what she is told while in another tab (`chat/away.ts`). */
+  let chatNotices: AwayNotices | null = null;
+  let noticeSwitch = $state<NoticeSwitch>("impossible");
+  /** This tab is not the one in front: the unread go into its title. */
+  let tabHidden = $state(false);
+  $effect(() => onUnreadAway?.(tabHidden ? (chat?.unread ?? 0) : 0));
+
+  async function turnNotices(on: boolean): Promise<void> {
+    await chatNotices?.turn(on);
+    noticeSwitch = chatNotices?.state ?? "impossible";
+  }
 
   /**
    * How many places the chat is on screen: the panel's section, and each box of it pinned
@@ -1271,6 +1327,49 @@
     chatReaders = Math.max(0, chatReaders + (reading ? 1 : -1));
     chatSession?.setReading(chatReaders > 0);
   }
+
+  const chatShown = $derived(boardShown && !collapsedSections.includes("chat"));
+
+  /** Opens the one panel on the chat, with the keys in its box. */
+  function goToChat(): void {
+    // Zen mode has no panel to open it in (`zen.ts`): asking for the chat is asking out of it.
+    if (zenMode) toggleZenMode();
+    void goToPlace(CHAT_PLACE);
+  }
+
+  /** The Chat button and Alt+C (`chatButton.ts`). */
+  function pressChat(): void {
+    const has = rootOf(chromeRoot).activeElement;
+    const writing = has?.closest("#panel-section-chat") != null;
+    if (chatPress({ shown: chatShown, writing }) === "close") showPath = false;
+    else {
+      chatSession?.openUnread();
+      goToChat();
+    }
+  }
+
+  /** The word of a message by the button: to the conversation it is in. */
+  function pressChatPreview(): void {
+    if (chat?.preview) chatSession?.openTalk(chat.preview.talk);
+    goToChat();
+  }
+
+  /** From the people in the Share dialog, which it leaves. */
+  function writePrivately(id: string): void {
+    showShare = false;
+    chatSession?.openTalk(id);
+    goToChat();
+  }
+
+  // A chat pinned to the board is part of the show: the room's, and nothing private.
+  $effect(() => {
+    const audience = presenting;
+    untrack(() => chatSession?.setAudience(audience));
+  });
+
+  const chatPreviewShown = $derived.by(() =>
+    showsPreview({ presenting, filming, zen: zenMode, stopped }) ? (chat?.preview ?? null) : null,
+  );
 
   /** Puts the chat on the board as a box of its own, in the middle of the view. */
   function pinChat(): void {
@@ -1327,6 +1426,8 @@
   async function addToLibrary(how: { letGo?: boolean } = {}): Promise<void> {
     // A label begun and not ended is in it all the same.
     textEditor?.end(true);
+    // So are the words on the back of a scene, which are kept as their field loses the keys.
+    if (writingOn !== null && chromeRoot) giveKeysBack(chromeRoot);
     const added = await librarySession?.add(how);
     // The tile with a plus goes with the selection, and the keys would go with it.
     if (added && how.letGo && chromeRoot) giveKeysBack(chromeRoot);
@@ -1350,7 +1451,8 @@
     const camera = currentCamera;
     if (!showPath || presenting || !camera) return [];
     return pathStops.flatMap((stop, index) => {
-      if (!stop.bounds) return [];
+      // The back of a scene has its number on it.
+      if (!stop.bounds || (cardsUp && isTurned(turned, stop.frameId ?? ""))) return [];
       const at = worldToScreen(camera, stop.bounds.minX, stop.bounds.minY);
       return [{ id: stop.frameId, step: index + 1, x: at.x, y: at.y }];
     });
@@ -1594,6 +1696,8 @@
       at: moment !== null && moment.frameId === playScene?.frameId ? moment.tMs : null,
       onPlay: playSceneHere,
       onScrub: scrubSceneHere,
+      turned: playScene !== null && isTurned(turned, playScene.frameId),
+      onTurn: turnScene,
     };
   });
 
@@ -2456,7 +2560,10 @@
    * move of it, so a frame placed only on scene changes stayed where the drag started and
    * jumped at the end — the page looked as if it had come loose from the board.
    */
-  const scheduleEmbedRefresh = oncePerFrame(refreshEmbedFrames);
+  const scheduleEmbedRefresh = oncePerFrame(() => {
+    refreshEmbedFrames();
+    refreshSceneBoxes();
+  });
 
   /**
    * What is read of the board as the window shows it: whether anything on it is in sight,
@@ -2478,6 +2585,8 @@
     // An `<iframe>` is a real element over the canvas; it has to keep up with the
     // rectangle drawn under it or it slides away as soon as anyone pans.
     refreshEmbedFrames();
+    refreshSceneBoxes();
+    refreshDrawnBeside();
   }
   const scheduleView = oncePerFrame(readView);
 
@@ -2488,6 +2597,7 @@
   // the window has by then.
   $effect(() => {
     void scene;
+    drawingChanged = true;
     if (engine && !filming) scheduleView();
   });
 
@@ -2550,6 +2660,7 @@
     // A click the panel asked for is the panel's: claimed, the engine never hears of it.
     const picked = pressPick(pick, { button: event?.button ?? 0 });
     pick = picked.state;
+    cardPress = null;
     if (picked.claim) {
       activeEmbed = null;
       embedPress = null;
@@ -2565,6 +2676,17 @@
     // Any press on the board takes the pointer back from a page: a press inside the
     // page's own frame never reaches the canvas at all.
     activeEmbed = null;
+    // On the back of a scene the press is the card's, whatever is drawn under it: a click
+    // writes, and a drag does nothing.
+    const card = cardUnder(point);
+    if (card !== null) {
+      embedPress = null;
+      cardPress = { id: card, ...point };
+      // A tap is followed by a mouse's press of its own, which would take the keys back from
+      // the words while the card is still turning.
+      if (event?.pointerType === "touch") event.preventDefault();
+      return true;
+    }
     const plain =
       !event ||
       (event.button === 0 && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey);
@@ -2589,7 +2711,7 @@
   }
 
   function handleCanvasPointerMove(point: { x: number; y: number }): void {
-    if (embedFrames.length > 0) scheduleEmbedRefresh();
+    if (embedFrames.length > 0 || sceneBoxes.length > 0) scheduleEmbedRefresh();
     if (tool !== "eraser") return;
     eraserTrail.addPoint(point.x, point.y);
   }
@@ -2611,6 +2733,14 @@
       // can the engine say that it shows the selection where its scene does not.
       const warned = pickWarning(released.click.picking, answer, engine.posedOutOfScene());
       if (warned) notify(warned);
+      return;
+    }
+    if (cardPress) {
+      const press = cardPress;
+      cardPress = null;
+      if (event?.type !== "pointercancel" && isCardClick(press, point)) {
+        void writeOn(press.id, partAt(press.id, point.y));
+      }
       return;
     }
     // The engine's host ends a gesture whose release never reached the canvas, on the
@@ -2646,6 +2776,8 @@
     // The press a second finger interrupts is no click, and the selection dropped and
     // put back below is no change of selection.
     pick = holdPick(pick);
+    // Nor is it one on a card: the lift of the last finger is still heard, and would write.
+    cardPress = null;
     engine.cancelPointer();
     if (engine.getTool() !== held) {
       keepingTool = true;
@@ -2694,7 +2826,8 @@
     clearNotice();
     // The last save has these bytes, and is the board's to try again.
     heldBack?.dispose();
-    return heldNotes.forget();
+    const [notes, abouts] = [heldNotes.forget(), heldAbouts.forget()];
+    return notes || abouts;
   }
 
   function closeWhatIsOpen(): void {
@@ -2752,6 +2885,8 @@
   function openCanvasMenuAt(x: number, y: number): void {
     const canvas = canvasHost?.querySelector("canvas");
     if (!canvas || !engine) return;
+    // A finger held down is no click: its lift writes nothing.
+    cardPress = null;
     const selected = engine.getSelectedElements().map((element) => element.id);
     pick = holdPick(pick);
     engine.cancelPointer();
@@ -2871,6 +3006,7 @@
     refreshStyle();
     planMaker?.nudge();
     onSceneChange?.(json, "local");
+    drawingChanged = true;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -2926,9 +3062,19 @@
     peersTold = resolved;
     engine.setPeers(resolved as unknown as DrawPeer[]);
     editorRevision += 1;
+    sceneHolders = new Map(
+      resolved.flatMap((peer) => peer.holds.map((id) => [id, peer.name] as const)),
+    );
+    // Where a peer is taking a scene is in no scene change: it is a preview.
+    if (sceneBoxes.length > 0) scheduleEmbedRefresh();
+    tellOfLostWords([...heldNotes.lost(noteOf), ...heldAbouts.lost(aboutOf)].join("\n"));
     for (const { frameId, note } of heldNotes.due((id) => holderOf(id) !== undefined, noteOf)) {
       setSceneNote(frameId, note);
     }
+    for (const { frameId, note } of heldAbouts.due((id) => holderOf(id) !== undefined, aboutOf)) {
+      setSceneAbout(frameId, note);
+    }
+    waitingLooks += 1;
     // A sound that could not be put back on a scene somebody held (`onNotYet`).
     if (voicesRead === "") refreshVoices();
     // A picture somebody held is given no plan, and letting go of it changes nothing on the
@@ -3169,6 +3315,7 @@
       patch.order?.length ? engine.exportJson() : remotePatchToSceneEvent(patch),
       "remote",
     );
+    drawingChanged = true;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3700,6 +3847,234 @@
   let filmState = $state<FilmState | null>(null);
   /** While its pictures are taken the engine has the film's size and camera. */
   const filming = $derived((filmState?.making ?? null) !== null);
+
+  /**
+   * Which scenes are turned over to what is said (`docs/reference/flip.md`), and where each
+   * scene is painted. The first is this page's, for this visit; the second the engine's, read
+   * with the embeds and for their reason: a card is a real element over the canvas.
+   */
+  let turned = $state.raw(NONE_TURNED);
+  let sceneBoxes = $state.raw<SceneBox[]>([]);
+
+  function refreshSceneBoxes(): void {
+    if (filming) return;
+    sceneBoxes = engine?.sceneBoxes() ?? [];
+  }
+
+  /** The scenes with a drawing where their button would be. Read at once when the drawing has
+   *  changed, and when the camera has come to rest: it is a look at every element. */
+  let drawnBeside = $state.raw<ReadonlySet<string>>(new Set());
+  let drawingChanged = true;
+  let besideWait: ReturnType<typeof setTimeout> | undefined;
+  const turnPointer = $derived(formFactor === "desktop" ? "mouse" : "touch");
+
+  function readDrawnBeside(): void {
+    drawingChanged = false;
+    if (!engine || filming || sceneBoxes.length === 0) return;
+    drawnBeside = new Set(engine.scenesDrawnBeside(BUTTON.gap, BUTTON.size[turnPointer]));
+  }
+
+  function refreshDrawnBeside(): void {
+    clearTimeout(besideWait);
+    if (drawingChanged) readDrawnBeside();
+    else if (sceneBoxes.length > 0) besideWait = setTimeout(readDrawnBeside, 120);
+  }
+
+  /** Every show has the front: hers, which a film is made in, somebody else's she follows, a
+   *  scene played here or looked at, a voice, and a place being picked on the drawing. */
+  const cardsUp = $derived(
+    !presenting &&
+      !(following && presentingPeer !== null) &&
+      !playingHere &&
+      scrubbed === null &&
+      previewing.trying === null &&
+      pick.picking === null &&
+      voiceState.status !== "asking" &&
+      voiceState.status !== "recording",
+  );
+  /** The cards turning now, and what is said of the last that did. */
+  let turning = $state.raw(NONE_TURNING);
+  let turnSaid = $state("");
+  let turnEnds: ReturnType<typeof setTimeout> | undefined;
+
+  const covered = $derived(underCards(sceneBoxes, turned));
+  const scenesInSight = $derived(
+    cardsUp ? sceneBoxes.filter((box) => box.visible && !covered.has(box.id)) : [],
+  );
+  const sceneCards = $derived(
+    new Map(
+      cardsOf(
+        scenesInSight,
+        turned,
+        {
+          rows: scriptRows,
+          waiting: (id, part) => (
+            void waitingLooks,
+            (part === "note" ? heldNotes : heldAbouts).waitingFor(id)
+          ),
+          voiced: (id) => voiceFor(sceneVoices, id) !== null,
+          holder: (id) => sceneHolders.get(id) ?? null,
+        },
+        turning,
+      ).map((card) => [card.box.id, card]),
+    ),
+  );
+  const turnButtons = $derived(
+    new Set(
+      zenMode ? [] : turners(scenesInSight, turnPointer, drawnBeside, turned).map((box) => box.id),
+    ),
+  );
+
+  /** Who else has which scene, and that words wait for one: neither is a change of the board. */
+  let sceneHolders = $state.raw<ReadonlyMap<string, string>>(new Map());
+  let waitingLooks = $state(0);
+
+  /** The scene whose words are being written on its back, and the press that may begin it. */
+  let writingOn = $state<string | null>(null);
+  let cardPress: { id: string; x: number; y: number } | null = null;
+
+  /**
+   * Begins to write on the back of scene `id`, which is then selected: that is what tells the
+   * others it is taken, as it does for anything else here. A card too small to write on, or
+   * whose words are not all in sight, is gone to, and written on as it comes.
+   */
+  async function writeOn(id: string, part: Part = "note"): Promise<void> {
+    if (!engine || !sceneBoxes.some((each) => each.id === id)) return;
+    if (tool !== "select") handleToolSelect("select");
+    if (holderOf(id) === undefined) engine.select([id]);
+    writingOn = id;
+    await tick();
+    const card = backOf(id);
+    const field = card?.querySelector<HTMLTextAreaElement>(
+      part === "about" ? "[data-shows] textarea" : "textarea",
+    );
+    // Reached with Tab, a field has the keys already and its cursor where it was.
+    if (field && !card?.contains(rootOf(field).activeElement)) {
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
+    // Asked now: the panel may have opened for the scene, over its card.
+    readCardRoom();
+    const box = sceneBoxes.find((each) => each.id === id);
+    if (box && (!box.clear || backLook(box.sheet, 0).detail !== "whole")) void flyToScene(id);
+  }
+
+  const backOf = (id: string): HTMLElement | null =>
+    chromeRoot?.querySelector<HTMLElement>(`[data-back="${CSS.escape(id)}"]`) ?? null;
+
+  /** Which part of the card was clicked: the page's own, laid out by the browser. */
+  function partAt(id: string, y: number): Part {
+    const canvas = canvasHost?.querySelector("canvas")?.getBoundingClientRect();
+    const shows = backOf(id)?.querySelector("[data-shows]")?.getBoundingClientRect();
+    return canvas && shows && canvas.top + y >= shows.top ? "about" : "note";
+  }
+
+  /**
+   * The field of card `id` has lost the keys. With the card gone too — turned, off the
+   * window, deleted by somebody — nothing has them, and they are the board's.
+   */
+  async function stopWritingOn(id: string): Promise<void> {
+    writingOn = null;
+    await tick();
+    const active = rootOf(chromeRoot).activeElement;
+    if (!sceneCards.has(id) && (active === null || active === document.body)) {
+      giveKeysBack(rootOf(chromeRoot));
+    }
+  }
+
+  /** Where the words of a card go keeps clear of the chrome, as it is now. */
+  function readCardRoom(): void {
+    measureRoom();
+    refreshSceneBoxes();
+  }
+  $effect(() => {
+    if (!anyTurned(turned)) return;
+    void [panelVisible, showPath, bandShown, formFactor, zenMode];
+    void tick().then(readCardRoom);
+  });
+
+  /** The card under a point of the canvas, when a press there is the card's. */
+  function cardUnder(point: { x: number; y: number }): string | null {
+    if (sceneCards.size === 0 || !engine) return null;
+    const card = cardAt(sceneCards.values(), point.x, point.y);
+    if (card === null || !cardTakes(tool, engine.hoverCursor(point.x, point.y))) return null;
+    return card.box.id;
+  }
+
+  /** Enter on the board, with one scene selected and turned over: her next words are on it. */
+  function onCardKey(event: KeyboardEvent): boolean {
+    if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return false;
+    if ((eventOrigin(event) as Element | null)?.matches?.(BOARD) !== true) return false;
+    const [only, ...others] = engine?.getSelection() ?? [];
+    if (only === undefined || others.length > 0 || !sceneCards.has(only)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    void writeOn(only);
+    return true;
+  }
+
+  /** Turns scene `id` over to what is said, or back to its drawing. */
+  function turnScene(id: string): void {
+    const name = sceneBoxes.find((box) => box.id === id)?.name ?? "";
+    turnTo(turnOne(turned, id), name, [id]);
+  }
+
+  function turnTo(next: Turned, what: string, ids: readonly string[]): void {
+    turning = turningNow(
+      turned,
+      next,
+      scenesInSight.map((box) => box.id),
+    );
+    clearTimeout(turnEnds);
+    turnEnds = setTimeout(() => (turning = NONE_TURNING), TURN_MS);
+    turned = next;
+    turnSaid = allTurned(next, ids) ? BACK_WORDS.saidBack(what) : BACK_WORDS.saidFront(what);
+    putDownWhatIsUnder();
+    refreshPathStops();
+  }
+
+  /** Every scene of the film at once, on the screen or not. */
+  function turnScenes(): void {
+    refreshSceneBoxes();
+    turnTo(turnAll(turned, sceneIds), BACK_WORDS.allScenes, sceneIds);
+  }
+  const sceneIds = $derived(sceneBoxes.map((box) => box.id));
+  const scenesTurned = $derived(allTurned(turned, sceneIds));
+
+  /** What is selected in a scene that is now turned is out of sight: Delete would take it. */
+  function putDownWhatIsUnder(): void {
+    if (!engine) return;
+    const selected = engine.getSelectedElements() as {
+      id: string;
+      frameId?: string | null;
+    }[];
+    const seen = selected.filter(
+      ({ frameId }) => frameId == null || !(isTurned(turned, frameId) || covered.has(frameId)),
+    );
+    if (seen.length < selected.length) engine.select(seen.map((element) => element.id));
+    activeEmbed = null;
+  }
+
+  /** Alt+R and the palette: the scene meant (`filmKeys.ts`), the selected one first. */
+  function turnSceneNow(): void {
+    const id = sceneNow();
+    if (id === null) notify(FIND_WORDS.noScene);
+    else turnScene(id);
+  }
+
+  /** The card Escape would turn back, with the keys on `target`. */
+  function cardMeant(target: Element | null): string | null {
+    if (!cardsUp || tool !== "select" || dragging) return null;
+    const pressed = target?.closest?.<HTMLElement>("[data-turn]")?.dataset.turn;
+    if (pressed !== undefined && isTurned(turned, pressed)) return pressed;
+    const there = new Set(sceneBoxes.map((box) => box.id));
+    return cardToTurnBack(
+      turned,
+      engine?.getSelection() ?? [],
+      (id) => there.has(id) && !covered.has(id),
+    );
+  }
+
   /** The film as the board has it, read again when the scene changes (`refreshPathStops`). */
   let filmFacts = $state<FilmFacts>({ rate: 30, paper: null });
   /** The scenes in the order they are played, as of the same reading. */
@@ -3862,7 +4237,7 @@
 
   /** The scenes the board tab and the timeline list: the frames, in path order. */
   function refreshPathStops(): void {
-    if (!(showPath || bandOpen) || !engine) return;
+    if (!(showPath || bandOpen || anyTurned(turned)) || !engine) return;
     const elements = currentSlideElements();
     pathStops = slidesFromScene(elements).filter((s) => s.frameId);
     // The Script section's rows, from the same read: the sentences are the frames' own,
@@ -3902,11 +4277,15 @@
     if (!engine) return;
     if (sayHeld(frameId)) {
       heldNotes.keep(frameId, note, noteOf(frameId) ?? "");
+      waitingLooks += 1;
       return;
     }
     heldNotes.drop(frameId);
+    waitingLooks += 1;
+    const was = frameOf(frameId);
+    // Deleted by somebody while she typed on it.
+    if (!was) return tellOfLostWords(note);
     stopPlayingHere();
-    const was: Reworded = frameOf(frameId) ?? {};
     const after = engine.setSceneNote(frameId, note, wordsIn(note), followingName(was, note));
     const told = rewordedNotice(was, after, VIDEO_WORDS.kept);
     if (told) notify(told);
@@ -3914,11 +4293,40 @@
     refreshPathStops();
   }
 
+  /** What a scene shows, written on the back of its card: as a sentence is, but for its length
+   *  and its name, which go by what is said. */
+  function setSceneAbout(frameId: string, about: string): void {
+    if (!engine) return;
+    if (sayHeld(frameId)) {
+      heldAbouts.keep(frameId, about, aboutOf(frameId) ?? "");
+      waitingLooks += 1;
+      return;
+    }
+    heldAbouts.drop(frameId);
+    waitingLooks += 1;
+    if (!frameOf(frameId)) return tellOfLostWords(about);
+    stopPlayingHere();
+    engine.setSceneAbout(frameId, about);
+    refreshStyle();
+    refreshPathStops();
+  }
+
+  /** Words whose scene is gone are on no board: she is told, and may have them all back. */
+  function tellOfLostWords(words: string): void {
+    if (words.trim() === "") return;
+    const first = words.length > 90 ? `${words.slice(0, 90).trimEnd()}…` : words;
+    notify(BACK_WORDS.gone(first), {
+      label: BACK_WORDS.copy,
+      run: () => void navigator.clipboard.writeText(words).catch(() => notify(words)),
+    });
+  }
+
   /** Sentences typed for a scene someone else holds, for when they let go. */
   const heldNotes = new HeldNotes();
+  const heldAbouts = new HeldNotes();
 
   /** The scene `frameId` as it is on the board; `undefined` when there is no such scene. */
-  function frameOf(frameId: string): Reworded | undefined {
+  function frameOf(frameId: string): (SlideElement & Reworded) | undefined {
     const all = currentSlideElements() as (SlideElement & Reworded)[];
     return all.find((element) => element.id === frameId && !element.isDeleted);
   }
@@ -3927,6 +4335,12 @@
   function noteOf(frameId: string): string | undefined {
     const frame = frameOf(frameId);
     return frame && (frame.scene?.note ?? "");
+  }
+
+  /** What it shows, "" with nothing written of it. */
+  function aboutOf(frameId: string): string | undefined {
+    const frame = frameOf(frameId);
+    return frame && (frame.text ?? "");
   }
 
   /** How many words a sentence has, by the browser's own rules (`video/script.ts`). */
@@ -4325,12 +4739,15 @@
       remoteDesk?.close();
       return true;
     }
+    const card = cardMeant(target);
     const step = escapeStep({
       overlay: chromeRoot !== undefined && overlayOpen(chromeRoot),
       show: speaking || pick.picking !== null || playing,
       message: imageNotice !== null,
       choice: libraryHears(target),
-      home: target?.matches?.(BOARD) !== true,
+      // A card's own button is as good as the board: the card is what the key is about.
+      home: target?.matches?.(BOARD) !== true && target?.closest?.("[data-turn]") == null,
+      card: card !== null,
       selection:
         selectedCount > 0 ||
         tool !== "select" ||
@@ -4347,6 +4764,10 @@
     else if (step === "choice") librarySession?.letChoiceGo();
     else if (step === "home") giveKeysBack(rootOf(chromeRoot));
     else if (step === "panel") showPath = false;
+    else if (step === "card") {
+      if (card !== null) turnScene(card);
+      giveKeysBack(rootOf(chromeRoot));
+    }
     // What is said over a scene is kept: only Cancel throws a take away.
     else if (voiceState.status === "recording") voiceHost?.onStop();
     else if (speaking) voiceHost?.onCancel();
@@ -4474,7 +4895,6 @@
     void recordingSession.load();
     void readLayout();
     chatSession = browserChatSession({
-      slug: () => slug,
       who: () => {
         const mine = realtime?.profile ?? ownProfile;
         return { name: mine?.name ?? "", color: mine?.color ?? "" };
@@ -4482,6 +4902,16 @@
       send: (message) => realtime?.sendChat(message),
       sendSync: (to, messages) => realtime?.sendChatSync(to, messages),
       onChange: (state) => (chat = state),
+      onUnread: (talk, message) => {
+        if (!document.hidden || presenting || filming) return;
+        chatNotices?.tell(talk, message, talk !== ROOM);
+        noticeSwitch = chatNotices?.state ?? "impossible";
+      },
+      // Not over a show: its audience is not to read whom she writes to. The conversation
+      // itself goes on saying it.
+      onKeyAlarm: (name, alarm) => {
+        if (!presenting) notify(CHAT_WORDS.keyNotice[alarm](name), undefined, 15_000);
+      },
     });
     if (library) {
       librarySession = browserLibrarySession({
@@ -4499,7 +4929,13 @@
       libraryState = librarySession.current;
     }
     chat = chatSession.current;
-    void chatSession.load();
+    chatNotices = browserNotices(slug, (talk) => {
+      chatSession?.openTalk(talk);
+      goToChat();
+    });
+    noticeSwitch = chatNotices.state;
+    tabHidden = document.hidden;
+    void forgetEarlierChats();
     filmDownload = new FilmDownload({
       can: filmCan,
       ready: readyToFilm,
@@ -4702,7 +5138,8 @@
     // Someone invited joins once they have said who they are (`CollabInvite.svelte`).
     if (admitted) await admitted;
     if (liveCancelled) return;
-    const roomKey = await importRoomKey(raw);
+    // Made before the room is joined, so that the join itself says it can be written to.
+    const [roomKey, chatKeys] = await Promise.all([importRoomKey(raw), makePageKeys()]);
     if (liveCancelled) return;
     // Seeded again from the board as it is now. With no link, scene changes are not
     // folded into the broadcaster (`handleSceneChange`), so on the public build — whose
@@ -4713,6 +5150,8 @@
       liveBroadcast.reset(elements);
     }
     realtime = new RealtimeChannel(slug, roomKey);
+    realtime.announceChat(chatKeys?.publicKey ?? null);
+    chatSession?.begin({ id: realtime.profile.clientId, keys: chatKeys, slug, secret: raw });
     // Said again rather than read back from the store: a browser that keeps nothing
     // would otherwise join under a made-up name.
     if (invitedAs) realtime.setProfile(invitedAs);
@@ -4728,6 +5167,7 @@
     });
     unsubPeerState = realtime.onPeerState((list) => {
       peerStates = list;
+      chatSession?.setPeople(peopleOf(list));
       syncPeers();
       syncPresence(list);
     });
@@ -4762,6 +5202,7 @@
       }
       if (next === "connected") liveHistory.everConnected = true;
       liveStatus = next;
+      chatSession?.setLink(next === "connected");
       if (next === "connected") {
         // Ours first — what was drawn offline — then theirs, from the server.
         flushLive();
@@ -4812,7 +5253,7 @@
     });
     // The chat rides the same link: what the room says, what a newcomer is told.
     unsubChat = [
-      realtime.onChat((message) => chatSession?.hear(message)),
+      realtime.onChat((message, from) => chatSession?.hear(message, from)),
       realtime.onChatSync((messages) => chatSession?.hearSync(messages)),
       realtime.onJoin((clientId, answers) => chatSession?.joined(clientId, answers)),
     ];
@@ -4851,6 +5292,7 @@
     pathAnim?.cancel();
     eraserTrail.clear();
     realtime?.disconnect();
+    chatSession?.dispose();
     // Leaving mid-take ends the take and keeps it.
     void recordingSession?.finish();
     librarySession?.end();
@@ -4860,6 +5302,8 @@
     aiLink?.turnOff();
     aiPointer?.leave();
     webToolsGone = true;
+    clearTimeout(besideWait);
+    clearTimeout(turnEnds);
     webToolsSwitch?.stop();
     remoteGone = true;
     remoteDesk?.dispose();
@@ -4953,9 +5397,12 @@
       const at = hoverPending;
       hoverPending = null;
       if (at && engine) {
-        hoverCursor = engine.hoverCursor(at.x, at.y);
+        const card = cardUnder(at);
+        hoverCursor = card === null ? engine.hoverCursor(at.x, at.y) : "text";
         const over =
-          !hoverButtons && tool === "select" && embedFrames.length > 0 ? embedAt(at.x, at.y) : null;
+          card === null && !hoverButtons && tool === "select" && embedFrames.length > 0
+            ? embedAt(at.x, at.y)
+            : null;
         hoverEmbed = over && over.id !== activeEmbed ? over.id : null;
         if (hoverEmbed) hoverCursor = "pointer";
       }
@@ -5114,6 +5561,9 @@
       case "band":
         toggleBand(true);
         break;
+      case "chat":
+        pressChat();
+        break;
       case "copyAsPng":
         // The oracle's own chord, C with Alt and Shift
         // (`actionClipboard.tsx@1118751f:250`), and its chord for the raster only —
@@ -5146,6 +5596,9 @@
         break;
       case "sceneNext":
         stepScene(1);
+        break;
+      case "turnScene":
+        turnSceneNow();
         break;
       default: {
         // A `switch` over a string union with no `default` is NOT an exhaustiveness check:
@@ -5183,6 +5636,8 @@
       {
         scenes: hasScenes(),
         sceneNow: sceneNow(),
+        sceneTurned: isTurned(turned, sceneNow() ?? ""),
+        scenesTurned,
         canRecord: voiceHost?.canRecord ?? false,
         can: panelVisible && formFactor === "desktop" ? shapeActions : null,
         animate: enter !== null,
@@ -5200,6 +5655,8 @@
         playScene: playOrStop,
         playVideo: playFilm,
         step: stepScene,
+        turnScene: turnSceneNow,
+        turnScenes,
         goTo: (place) => void goToPlace(place),
       },
       {
@@ -5297,7 +5754,8 @@
 <svelte:document
   onfullscreenchange={onFullscreenChange}
   onvisibilitychange={() => {
-    if (document.visibilityState === "visible") void librarySession?.lookedAt();
+    tabHidden = document.hidden;
+    if (!tabHidden) void librarySession?.lookedAt();
   }}
 />
 
@@ -5313,7 +5771,8 @@
   style:cursor={pickCursor(pick) ?? hoverCursor ?? toolCursor}
   use:keysHome={() => presenting}
   onkeydowncapture={(e) => {
-    if (onEscape(e) || fieldDone(e) || onAnimateKey(e) || onChoiceKeydown(e)) return;
+    if (onEscape(e) || onCardKey(e) || fieldDone(e) || onAnimateKey(e) || onChoiceKeydown(e))
+      return;
     onFocusModeKeydown(e);
     if (!onPresentKeydown(e) && !onEraserKey(e)) {
       onStyleShortcut(e);
@@ -5345,7 +5804,15 @@
       onOpenShare={collaboration ? openShare : undefined}
       onOpenBoard={() => pickPanelTab(boardShown ? "selection" : "board")}
       boardOpen={boardShown}
-      boardUnread={chat?.unread ?? 0}
+      chat={chat?.available
+        ? {
+            unread: chat.unread,
+            on: chatShown,
+            preview: chatPreviewShown,
+            onPress: pressChat,
+            onPreview: pressChatPreview,
+          }
+        : null}
       onOpenShortcuts={() => (showShortcuts = true)}
       {toolbarWidth}
       phone={formFactor === "phone"}
@@ -5415,6 +5882,9 @@
       // Two quick picked clicks are a double-click, which the board would answer by
       // opening a text or a line's points: it is stopped before the canvas hears it.
       if (swallowsDoubleClick(pick, performance.now())) e.stopPropagation();
+      // Nor is one on the back of a scene for what is drawn under it.
+      const box = e.currentTarget.getBoundingClientRect();
+      if (cardUnder({ x: e.clientX - box.left, y: e.clientY - box.top })) e.stopPropagation();
     }}
     oncontextmenucapture={(e) => {
       // A right-click ends a picking with nothing done: no menu, and nothing selected.
@@ -5527,8 +5997,12 @@
         if (presenting) return;
         frameRename = request;
       }}
-      onContextMenu={(point, kind) => {
+      onContextMenu={(point, hit) => {
         if (!engine) return;
+        // On the back of a scene the menu is the scene's, not that of what is drawn under it.
+        const card = cardUnder(point);
+        if (card !== null) engine.select([card]);
+        const kind = card !== null && engine.getSelection().includes(card) ? "element" : hit;
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
@@ -5713,10 +6187,10 @@
             <PanelChat
               {chat}
               isOwn={(message) => chatSession?.isOwn(message) ?? false}
-              onSay={(text) => chatSession?.say(text) ?? false}
+              onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
+              onOpenTalk={(talk) => chatSession?.openTalk(talk)}
               onShare={collaboration ? openShare : undefined}
               onReading={readingChat}
-              visible={frame.visible !== false}
             />
           </div>
         {/if}
@@ -5743,6 +6217,29 @@
       >
     {/if}
   {/each}
+
+  <p class="sr-only" aria-live="polite" data-turn-said>{turnSaid}</p>
+  {#if scenesInSight.length > 0}
+    <SceneBacks
+      scenes={scenesInSight}
+      buttons={turnButtons}
+      cards={sceneCards}
+      {turned}
+      {turning}
+      asOne={turnsAsOne(turning)}
+      board={theme.background}
+      quiet={dragging || isDrawingTool(tool)}
+      writing={writingOn}
+      onTurn={turnScene}
+      onWriting={(id, on) => {
+        if (on && writingOn !== id) void writeOn(id);
+        else if (!on && writingOn === id) void stopWritingOn(id);
+      }}
+      onNote={setSceneNote}
+      onAbout={setSceneAbout}
+      onHistory={(step) => runOnEngine((board) => board[step]())}
+    />
+  {/if}
 
   {#if imageNotice}
     <p class="image-notice" role="status">
@@ -5939,6 +6436,8 @@
         stops={pathStops}
         onVisitStop={visitStop}
         onReorderStops={reorderPath}
+        {scenesTurned}
+        onTurnAll={turnScenes}
         onPresent={() => void enterPresent()}
         onPlayScenes={(fromSelection) => void playScenes(fromSelection)}
         picking={pick.picking}
@@ -5965,10 +6464,18 @@
         library={libraryHost}
         {chat}
         isOwnMessage={(message) => chatSession?.isOwn(message) ?? false}
-        onSay={(text) => chatSession?.say(text) ?? false}
+        onSay={(text, talk) => chatSession?.say(text, talk) ?? false}
+        onOpenTalk={(talk) => chatSession?.openTalk(talk)}
         onShare={collaboration ? openShare : undefined}
         onChatReading={readingChat}
         onPinChat={pinChat}
+        chatSwitches={{
+          notify: noticeSwitch,
+          onTellSeen: (on) => {
+            if (chatSession) tellSeen(chatSession, on);
+          },
+          onNotify: (on) => void turnNotices(on),
+        }}
         builtinPresets={BUILTIN_PRESETS}
         {userPresets}
         onApplyPreset={(preset) => applyStyle(presetPatch(preset.style))}
@@ -6178,6 +6685,8 @@
       onDark={themeMode === "dark" && theme.darkInk !== true}
       {slug}
       {peers}
+      writable={(chat?.people ?? []).filter((p) => p.privately === "yes").map((p) => p.id)}
+      onWritePrivately={writePrivately}
       connectionStatus={liveStatus}
       secret={roomSecret}
       profile={ownProfile}
@@ -6222,6 +6731,8 @@
       onTracePicture={tracePicture}
       onUntrace={untrace}
       onDoneTracing={doneAdjusting}
+      onTurnScene={turnScene}
+      sceneTurned={(id) => isTurned(turned, id)}
       onAddToLibrary={library ? () => void addToLibrary() : undefined}
       onEditEmbedLink={(id) => {
         const url = embedFrames.find((frame) => frame.id === id)?.url;

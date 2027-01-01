@@ -7,7 +7,7 @@
     StylePatch,
   } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
-  import { tick } from "svelte";
+  import { type ComponentProps, tick } from "svelte";
   import type { StylePreset } from "./stylePresets.ts";
   import PanelSection from "./PanelSection.svelte";
   import PanelScenes from "./PanelScenes.svelte";
@@ -129,6 +129,8 @@
     stops = [],
     onVisitStop = () => {},
     onReorderStops = () => {},
+    scenesTurned = false,
+    onTurnAll = () => {},
     onPresent = () => {},
     recording = null,
     onRecordToggle = () => {},
@@ -162,9 +164,11 @@
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
+    onOpenTalk = () => {},
     onShare,
     onChatReading = () => {},
     onPinChat,
+    chatSwitches,
   }: {
     summary: SelectionStyle;
     /**
@@ -217,6 +221,9 @@
     stops?: Slide[];
     onVisitStop?: (frameId: string) => void;
     onReorderStops?: (frameIds: string[]) => void;
+    /** Every scene is turned over to what is said, and the button that turns them all. */
+    scenesTurned?: boolean;
+    onTurnAll?: () => void;
     onPresent?: () => void;
     /** The board tab's Video section: the recording session's state, and its buttons. */
     recording?: RecordingState | null;
@@ -286,12 +293,16 @@
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
-    onSay?: (text: string) => boolean;
+    onSay?: (text: string, talk: string) => boolean;
+    /** Shows another of the chat's conversations. */
+    onOpenTalk?: (talk: string) => void;
     /** Opens the Share dialog from a drawing with no room yet; unset where there is none. */
     onShare?: (() => void) | undefined;
     onChatReading?: (reading: boolean) => void;
     /** Puts the chat on the board as a box; unset where there is no room to talk in. */
     onPinChat?: (() => void) | undefined;
+    /** Her choices about the chat (`ChatSwitches.svelte`). */
+    chatSwitches?: ComponentProps<typeof PanelChat>["switches"];
   } = $props();
 
   let tabRow = $state<HTMLElement>();
@@ -588,6 +599,8 @@
           onReorder={onReorderStops}
           {onPresent}
           onPlay={onPlayScenes ? () => onPlayScenes(false) : undefined}
+          allTurned={scenesTurned}
+          {onTurnAll}
         />
         <TracingRows place="board" tracing={summary.tracing} {run} />
       </PanelSection>
@@ -649,10 +662,11 @@
             {chat}
             isOwn={isOwnMessage}
             {onSay}
+            {onOpenTalk}
             {onShare}
             onReading={onChatReading}
-            visible={!collapsed.includes("chat")}
             onPin={chat.available ? onPinChat : undefined}
+            switches={chatSwitches}
           />
         </PanelSection>
       {/if}
@@ -1058,6 +1072,8 @@
               at={scenePlay.at}
               onPlay={scenePlay.onPlay}
               onScrub={scenePlay.onScrub}
+              turned={scenePlay.turned}
+              onTurn={scenePlay.onTurn}
             />
           {/if}
           <SceneLengthRow scene={summary.scene} {run} />

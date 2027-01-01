@@ -7,6 +7,7 @@ import {
   cursorInterval,
   presenceReplyDelay,
   previewPace,
+  receiptPace,
 } from "./roomPacing.ts";
 
 const ids = (count: number): string[] => Array.from({ length: count }, (_, i) => `user_${i}`);
@@ -74,5 +75,14 @@ describe("roomPacing", () => {
       answersJoin(self, "newcomer", [...room.filter((id) => id !== self), "newcomer"]),
     );
     expect(answering).toHaveLength(JOIN_RESPONDERS);
+  });
+});
+
+describe("how often a browser says what it has received", () => {
+  it("is once a second in a small room, and more seldom the more there are", () => {
+    expect(receiptPace(1)).toBe(1_000);
+    expect(receiptPace(SMALL_ROOM)).toBe(1_000);
+    expect(receiptPace(40)).toBe(5_000);
+    expect(receiptPace(500), "and never so seldom that it seems lost").toBe(10_000);
   });
 });

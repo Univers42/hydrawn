@@ -81,6 +81,14 @@ const STYLE_ROWS: readonly (readonly [string, string, keyof ShapeActions])[] = [
   ["piece", PIECE_WORDS.title, "nextPiece"],
 ];
 
+/** The room's chat: its box to write in, or Share where there is nobody to write to. */
+export const CHAT_PLACE: PanelPlace = {
+  id: "chat",
+  name: "Chat",
+  section: "chat",
+  control: "textarea, .share",
+};
+
 /** Every place there is now, in the panel's order. */
 export function panelPlaces(facts: PlaceFacts): PanelPlace[] {
   const { can } = facts;
@@ -127,10 +135,11 @@ export function panelPlaces(facts: PlaceFacts): PanelPlace[] {
     ["voice", SOUND_WORDS.title],
     ["video", "Video"],
     ["library", LIBRARY_WORDS.title],
-    ["chat", "Chat"],
+    ["chat", CHAT_PLACE.name],
   ];
   for (const [section, name] of board) {
-    if (facts.board.includes(section)) places.push({ id: section, name, section });
+    if (!facts.board.includes(section)) continue;
+    places.push(section === "chat" ? CHAT_PLACE : { id: section, name, section });
   }
   return places;
 }

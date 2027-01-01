@@ -94,9 +94,12 @@ what would be made, and hands the sentences and the answers to the surface
 | a text inside it          | the sentence, across the foot of the frame, centred, wrapped: a caption she can reword, move or delete  |
 | selected                  | the new frames, which the surface then fits in the view                                                 |
 
+Beside the sentence, the back has **what the scene shows**: what happens, what to draw. It is
+for whoever works on the board, and nothing but the back shows it (`flip.md`).
+
 The caption is a text like any other: it is written in when its scene is played, and
 rewording it on the board does not touch the note. The note is reworded in the Script
-section, which works the scene's length out again and rewords **the caption that still says
+section or **on the back of its scene** (`flip.md`), which are one field to the board: the engine works the scene's length out again and rewords **the caption that still says
 the old sentence, word for word**, in the same step of undo
 (`engine.setSceneNote(frameId, note, words)`): she is prompted to say what her video shows.
 One she has reworded on the board, or locked, is hers and is left; one left at the foot of
@@ -117,7 +120,7 @@ in the picture.
 
 `draw-chrome/PanelScript.svelte`, the first section of the board tab: each scene's
 sentence in play order, how long the scene lasts, and the total. A sentence is reworded
-where it stands (Enter, or leaving the field, writes it); its number flies the camera to
+where it stands (Enter, or leaving the field, writes it), or on the back of its scene (`flip.md`); its number flies the camera to
 its scene. The undo key pressed after Enter is the drawing's: the sentence, the length and
 the caption go back together. One typed for a scene someone else in the room has is kept, and written once
 they let go of it — unless they changed the sentence themselves (`video/heldNotes.ts`).

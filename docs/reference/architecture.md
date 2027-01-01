@@ -288,7 +288,9 @@ so a commit outranks it whichever arrives first. Frames go out in send order —
 async, and a preview landing after its end would freeze a shape mid-move. A text being typed
 is a gesture too: `engine.gestureElements()` carries it and the shape it grows, laid out per
 keystroke by `updateTextEdit` and committed once by `commitTextEdit`
-(`engine/crates/draw-engine/src/engine/text_session.rs`).
+(`engine/crates/draw-engine/src/engine/text_session.rs`). Letting go of an element goes out
+after what was done to it (`realtimeClient.ts` › `setClaims`): said first, a colleague's words
+waiting for a scene were written on one whose deletion was still on its way.
 
 The server only has what has been saved, so a `join` carries the newcomer's inventory (each
 id with its stamp) and everyone there answers with a `sync` of what it lacks plus their own
@@ -481,9 +483,9 @@ does not happen if it failed; once the save line shows the failure, the next one
 (`lib/boards/holdForSave.ts`).
 
 **What a browser keeps beside its drawings** is in databases of its own, in both builds and
-never sent: the recordings, `hydrawn-voices` (`recording.md`), `hydrawn-chat` (`chat.md`), each
-by drawing, and `hydrawn-library` (`library.md`), one for every drawing opened here. All are
-`idb/slugDb.ts`, which says why they are not the drawings'.
+never sent: the recordings, `hydrawn-voices` (`recording.md`), each by drawing, and
+`hydrawn-library` (`library.md`), one for every drawing opened here. All are `idb/slugDb.ts`,
+which says why they are not the drawings'. The chat keeps nothing (`chat.md`).
 
 **The public build opens a drawing, and connects it to nothing.** Its `/` goes to the drawing
 last open in this browser, or to a new one (`lib/boards/lastDrawing.ts`; the gallery's delete
@@ -541,6 +543,15 @@ files too, whatever the browser says of it, and a reload would then leave nothin
 `error.html`'s link loads the page as it stands — a link to "" would drop what follows the `#`,
 which for a shared drawing is its key.
 
+All of this is run before a release is published, by `scripts/check-missed-files.mjs`, which
+fails on any error a page reports. One line is let go. A page that has begun to load itself
+again may still ask for a file, the engine say; WebKit refuses, and writes "Fetch API cannot
+load … due to access control checks" to the console, which Playwright reports as an error of the
+page though nothing was thrown (it stopped the release of 2026-12-31). It is let go for a file of
+the site itself, and only from the moment the next page is asked for until that page is parsed.
+What that gets wrong: the same line from the next page, before it is parsed, is let go too.
+Both checks around a release let it go, by the one definition in `scripts/webkit-refusal.mjs`.
+
 After each release `scripts/check-live-site.mjs` opens the live site in three browsers and
 turns the deploy job red when the board does not come up, or showed an error on the way
 (`.github/workflows/deploy.yml`). It runs after the deploy and takes nothing back: a red job
@@ -585,8 +596,8 @@ whose diagrams import it by its first address, nor a feature whose own imports w
 there Reload is the only way, and it is what the sentence says. A copy that came under other
 names is not asked for a second time.
 
-`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet and the
-features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
+`scripts/check-missed-files.mjs` (`make check-missed-files`) holds the stylesheet, the
+engine and the features — the AI link, Mermaid, the story — on the built site, in three browsers, and the deploy job runs it before it deploys.
 The dev server the specs run on links no stylesheet and serves every module under its own
 name, so neither can be seen there.
 

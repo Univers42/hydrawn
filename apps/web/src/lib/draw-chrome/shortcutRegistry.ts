@@ -20,11 +20,13 @@ import type { DrawTool } from "@osionos/draw-engine/types";
 import { EYE_DROP_WORDS } from "./colors.ts";
 import { toolDef, toolKeys } from "./tools.ts";
 import { ERASER_WORDS } from "./eraserWords.ts";
+import { BACK_WORDS } from "./backWords.ts";
 import { FIND_WORDS } from "./findWords.ts";
 import { KEY_WORDS } from "./keyWords.ts";
 import { chordsHere } from "./layoutKeys.ts";
 import { TRACE_WORDS } from "./traceWords.ts";
 import { BAND_WORDS } from "./bandWords.ts";
+import { CHAT_WORDS } from "../chat/words.ts";
 import { PIECE_WORDS } from "./pieces.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
 
@@ -173,6 +175,8 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
 
   // Ours: the oracle has no tracing picture. Only while the board has one to show or hide.
   { id: "view.tracing", section: "View", label: TRACE_WORDS.shortcut, chords: ["Alt+T"] },
+  // Ours: the oracle has no chat (`docs/reference/chat.md`).
+  { id: "view.chat", section: "View", label: CHAT_WORDS.shortcut, chords: ["Alt+C"] },
 
   // --- Editor (HelpDialog.tsx's "Editor" island) --------------------------------------
   { id: "editor.delete", section: "Editor", label: "Delete", chords: ["Delete", "Backspace"] },
@@ -363,6 +367,7 @@ export const SHORTCUT_REGISTRY: readonly ShortcutEntry[] = [
     label: FIND_WORDS.keys.next,
     chords: ["Alt+PageDown"],
   },
+  { id: "video.turnScene", section: "Video", label: BACK_WORDS.key, chords: ["Alt+R"] },
 
   // --- Timeline (ours: the oracle makes no film) --------------------------------------
   { id: "band.toggle", section: "Timeline", label: BAND_WORDS.shortcut, chords: ["Alt+B"] },

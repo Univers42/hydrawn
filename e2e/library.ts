@@ -74,6 +74,32 @@ export const keepRows = (page: Page, items: readonly string[]): Promise<void> =>
     items,
   );
 
+/**
+ * As many tiles as `count`, for a spec about the room they take: rows with nothing in them,
+ * each a tile that says so. Without a Blob, which Playwright's WebKit never finishes storing.
+ */
+export const fillLibrary = (page: Page, count: number): Promise<void> =>
+  page.evaluate(
+    (many) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("hydrawn-library");
+        request.onerror = () => reject(new Error("no library"));
+        request.onsuccess = () => {
+          const tx = request.result.transaction("items", "readwrite");
+          for (let at = 0; at < many; at += 1) {
+            const row = { slug: "library", id: `empty-${at}`, created: at + 1 };
+            tx.objectStore("items").put({ ...row, item: null, picture: null });
+          }
+          tx.onabort = () => reject(new Error("not kept"));
+          tx.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+        };
+      }),
+    count,
+  );
+
 /** The checkbox on the tile at `at`, counted from one. */
 export const checkbox = (page: Page, at: number): Locator =>
   libraryBody(page).getByRole("checkbox", { name: new RegExp(`^Choose library item ${at} of `) });

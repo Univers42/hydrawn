@@ -6,8 +6,8 @@ import { cleanColor, cleanName } from "../realtime/collabProfile.ts";
  *
  * There is no server that keeps a chat (`mode.ts`). A message is one sealed frame on the
  * live link a shared drawing already has, relayed blind like every other; the history is
- * what each browser heard and kept (`chatStore.ts`), and a newcomer is brought up to date
- * by the people already there, the way they are brought the scene
+ * what each open page remembers, in memory only (`leftovers.ts`), and a newcomer is brought
+ * up to date by the people already there, the way they are brought the scene
  * (`docs/reference/architecture.md` › "Live").
  *
  * No oracle: Excalidraw has no chat. Pure on purpose — every rule here is a unit test.
@@ -23,8 +23,8 @@ export interface ChatMessage {
   /** Unique in the room: what makes a message heard twice one message. */
   id: string;
   /**
-   * Who wrote it, steadier than the live link's per-page client id: a random id this
-   * browser keeps, so her own messages are still hers after a reload. Never a name.
+   * Who wrote it, steadier than the live link's per-page client id: a random id this tab
+   * keeps, so her own messages are still hers after a reload. Never a name.
    */
   author: string;
   /** The name and colour its author had when it was sent. */
@@ -37,7 +37,7 @@ export interface ChatMessage {
 
 /** In characters. A message is a remark, not a document; and one must fit a frame. */
 export const MAX_CHAT_TEXT = 2000;
-/** How much of a room's talk one browser keeps for one drawing. */
+/** How much of a room's talk one page remembers. */
 export const MAX_HISTORY = 500;
 /** How many messages a newcomer is sent, at most. */
 export const SYNC_MESSAGES = 100;
@@ -55,6 +55,26 @@ const FALLBACK_NAME = "Someone";
 const clip = (value: string, characters: number): string =>
   Array.from(value).slice(0, characters).join("");
 
+/** How much of a message the word of it by the Chat button holds, in characters. */
+const FIRST_WORDS = 80;
+
+/** The start of a message on one line, for a glance. */
+export function firstWords(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  const start = clip(line, FIRST_WORDS);
+  return start === line ? line : `${start.trimEnd()}…`;
+}
+
+/**
+ * What is in the box, as far as sending it goes. Too long is said and not cut: a paste that
+ * lost its end without a word would be sent as if it were whole.
+ */
+export function draftFacts(draft: string): { sendable: boolean; over: number } {
+  const length = Array.from(draft.trim()).length;
+  const over = Math.max(0, length - MAX_CHAT_TEXT);
+  return { sendable: length > 0 && over === 0, over };
+}
+
 /** What she typed, as a message to send — or null when there is nothing to send. */
 export function composeChatMessage(
   typed: string,
@@ -68,7 +88,7 @@ export function composeChatMessage(
 }
 
 /**
- * A message as a peer sent it, made safe to keep and to show — or null when it is not one.
+ * A message as a peer sent it, made safe to hold and to show — or null when it is not one.
  * Everything is read as untrusted: the room's key keeps strangers out, not mistakes, and a
  * name goes into the page and a colour into a style.
  */

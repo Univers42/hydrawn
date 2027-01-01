@@ -116,6 +116,8 @@
 .draw-chrome.toolbar-row {
   --chrome-toolbar-top: 66px;
   --chrome-panel-top: 122px;
+  /* The word of a message is under the tool bar's row, not over it (`DrawHeader.svelte`). */
+  --chat-preview-drop: 66px;
 }
 
 /*
@@ -174,6 +176,8 @@
    over the bottom bar, which is the oracle's own rule (`MobileMenu.tsx@1118751f:150-153`:
    "the top bar is on top"). */
 .draw-chrome.phone .draw-header {
+  /* Under the chip with her name, which a phone has below its header. */
+  --chat-preview-drop: 56px;
   top: max(8px, env(safe-area-inset-top));
   left: max(8px, env(safe-area-inset-left));
   right: max(8px, env(safe-area-inset-right));

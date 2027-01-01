@@ -162,6 +162,23 @@ declare global {
       showInRoom(id: string | null): number;
       /** The scene that fills the view, by its frame's id. */
       sceneInView(): string | null;
+      /** Flies to a scene's frame. */
+      zoomToFitScene(id: string): void;
+      /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
+      sceneBoxes(): {
+        id: string;
+        name: string;
+        step: number;
+        layer: number;
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        nameWidth: number;
+        visible: boolean;
+        radius: number;
+        sheet: { x: number; y: number; width: number; height: number };
+      }[];
     };
     /** The Mermaid dialog's converter, set beside `__drawEngine`. */
     __mermaidToElements?: (definition: string) => Promise<Record<string, unknown>[]>;
@@ -440,13 +457,20 @@ export function relay(options: { payloadCap?: number } = {}) {
       });
       for (const other of sockets.keys()) if (other !== socket) other.send(event);
     });
-    socket.onClose(() => {
-      sockets.delete(socket);
-      for (const other of sockets.keys()) other.send(`{"type":"gone","socket":"${id}"}`);
-    });
+    socket.onClose(() => gone(socket));
+  };
+  /**
+   * What the relay says when a connection drops. A spec calls it for a page it has closed:
+   * Playwright's `onClose` does not fire then (measured in `collabPeople.spec.ts`).
+   */
+  const gone = (socket: WebSocketRoute) => {
+    const id = sockets.get(socket);
+    if (id === undefined) return;
+    sockets.delete(socket);
+    for (const other of sockets.keys()) other.send(`{"type":"gone","socket":"${id}"}`);
   };
   const hold = (id: string) => held.add(id);
-  return { join, frames, hold };
+  return { join, frames, hold, gone };
 }
 
 /**
