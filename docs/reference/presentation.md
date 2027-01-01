@@ -165,6 +165,25 @@ of the page over it (`recording.md` › "The canvas is the picture").
 
 `e2e/presentBar.spec.ts`.
 
+### How a scene fills the window
+
+A scene meets the window on its tight side with **nothing added round it** (`slideMargin`): one
+of 16:9 fills a 16:9 screen, as the video of it does. Where the two shapes differ, what is left
+over is the dimmed board, in the one grey it always was (the `dimBands` above). Ours, with no
+oracle: Excalidraw's own presentation has no source to read.
+
+There was a margin of 24 pixels on every side until 2027-01-01. All it held in the show was the
+frame's own border, half of whose line is outside the frame: stepped through by hand, a border
+on the window's edge now shows its inner half. Played, a scene has no border to lose. The margin
+is kept where something is over the board or ends at its edge:
+
+- a scene gone to from the Scenes list, and one followed on somebody else's screen, have the
+  board's chrome round them (`PRESENT_MARGIN`);
+- a drawing with no scenes is one slide that ends where its shapes do, whose lines are half
+  outside that box.
+
+Nothing keeps clear of a phone's notch, and nothing did: 24 pixels is less than one.
+
 ### Leaving
 
 Exiting — `Esc`, the bar's Exit button, the menu again, or **End** on a phone that is the
@@ -197,7 +216,7 @@ exactly, which is what `setCameraExact` in `camera.ts` composes them into.
 While someone presents, everyone else on the board sees "_name_ is presenting" with a
 **Follow** button (`DrawFollowNotice.svelte`) — once their own show is over, or the video
 they are making is. Following tracks their slide with the same
-fit and easing, until `Esc` or a pan of the follower's own — either lets go without
+easing, and a fit with 24 pixels to spare, until `Esc` or a pan of the follower's own — either lets go without
 fighting the gesture that caused it (`following` is cleared in `onCameraChange` unless the
 camera move was the follow's own, tracked by a `followDriving` flag around it).
 
@@ -226,5 +245,8 @@ who opens the board mid-show sees the notice at once rather than at the next sli
   slides — if they pan within one, a follower's camera does not move until the next
   `present`.
 - The phone remote moves the slides and no more: no play, no blanking, no pointer.
+- In WebKit the laser is not seen past some 390 per cent of zoom, on a board as in a show, so
+  not on a scene small enough to be shown that large. Seen 2027-01-01 in Playwright's WebKit;
+  the engine's painting, and not mended yet.
 - No pointer/telestration beyond the laser: this is the existing laser pointer, not a
   drawing tool for annotating over a presentation.

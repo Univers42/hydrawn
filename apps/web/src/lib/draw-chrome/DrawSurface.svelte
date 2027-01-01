@@ -87,6 +87,7 @@
     PRESENT_MARGIN,
     filmStep,
     presentKey,
+    slideMargin,
     slideNotes,
     slidesFromScene,
     stepSlideIndex,
@@ -3592,7 +3593,7 @@
         options.onDone?.();
         return;
       }
-      presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
+      presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), slideMargin(slide)), {
         instant: options.instant || !fly,
         onDone: options.onDone,
       });
