@@ -27,17 +27,53 @@ import { NAME, add, card, dialog, newDrawings, openNew, openTemplates } from "./
 
 const SCENE = "**/flow-found.osidraw.json*";
 
-const flowFound = async (): Promise<SceneElement[]> =>
+const sceneOf = async (id: string): Promise<SceneElement[]> =>
   (
     JSON.parse(
       await readFile(
-        fileURLToPath(
-          new URL("../apps/web/src/lib/templates/flow-found.osidraw.json", import.meta.url),
-        ),
+        fileURLToPath(new URL(`../apps/web/src/lib/templates/${id}.osidraw.json`, import.meta.url)),
         "utf8",
       ),
     ) as { elements: SceneElement[] }
   ).elements;
+const flowFound = (): Promise<SceneElement[]> => sceneOf("flow-found");
+
+/** The names of the open board's frames, in the order they are written in it. */
+const framesInOrder = (page: Page) =>
+  page.evaluate(() => {
+    const engine = window.__drawEngine!;
+    const { elements } = JSON.parse(engine.exportJson()) as {
+      elements: { id: string; name?: string }[];
+    };
+    const called = new Map(elements.map(({ id, name }) => [id, name]));
+    return engine.scenePlan().map(({ frameId }) => called.get(frameId));
+  });
+
+/** Presents the open board and steps to its end: `names` are its frames, one after another. */
+async function presents(page: Page, names: readonly string[]): Promise<void> {
+  /** The frame that is in the middle of the screen. */
+  const shown = () =>
+    page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      const canvas = document.querySelector("canvas")!.getBoundingClientRect();
+      const { x, y } = engine.screenToWorld(canvas.width / 2, canvas.height / 2);
+      const { elements } = JSON.parse(engine.exportJson()) as {
+        elements: (SceneElement & { name?: string })[];
+      };
+      return elements.find(
+        (one) =>
+          one.type === "frame" &&
+          Math.abs(one.x + one.width / 2 - x) < 5 &&
+          Math.abs(one.y + one.height / 2 - y) < 5,
+      )?.name;
+    });
+  await page.keyboard.press("Control+Alt+p");
+  for (const [at, name] of names.entries()) {
+    if (at > 0) await page.keyboard.press("ArrowRight");
+    await expect(page.getByText(`${at + 1} / ${names.length}`)).toBeVisible();
+    await expect.poll(shown).toBe(name);
+  }
+}
 
 /** Puts a board of the test's own in place of the template's scene, as its file is served. */
 async function serveInstead(page: Page, script: (b: Kit) => void): Promise<SceneElement[]> {
@@ -724,9 +760,20 @@ test.describe("on a small phone", () => {
   });
 });
 
-test("added to a drawing with slides of its own, a template's come after them in their own order", async ({
-  page,
-}) => {
+/** The boards that are shown a frame at a time, and their frames in order. */
+const SHOWN = {
+  "Pitch an idea": [
+    "1. Title",
+    "2. The problem",
+    "3. The idea",
+    "4. How it works",
+    "5. The plan",
+    "6. The ask",
+  ],
+  Storyboard: ["The map", "The hill", "The storm", "The boat", "The island", "Home"],
+};
+
+test.describe("added to a drawing with slides of its own, a template's come after them in their own order", () => {
   const slide = (id: string, step: number): SceneElement & Record<string, unknown> => ({
     ...rectangleElement(id, step * 400, -2000),
     type: "frame",
@@ -735,62 +782,90 @@ test("added to a drawing with slides of its own, a template's come after them in
     name: id,
     pathStep: step,
   });
-  await openBoard(page, "e2e", { scene: [slide("Mine 1", 0), slide("Mine 2", 1)] });
-  // Not in the order they stand from left to right, nor of their names: the file's is theirs.
-  const names = ["Second", "Third", "First"];
-  await serveInstead(page, (b) => {
-    for (const [at, x] of [1000, 0, 2000].entries()) {
-      b.frame(names[at]!, { x, y: 0, w: 640, h: 360 });
-    }
-  });
-  await openTemplates(page);
-  await card(page).click();
-  await add(page).click();
-  await expect(dialog(page)).toBeHidden();
+  const addTo = async (page: Page, name: string) => {
+    await openTemplates(page);
+    await card(page, name).click();
+    await add(page).click();
+    await expect(dialog(page)).toBeHidden();
+  };
+  const mine = [slide("Mine 1", 0), slide("Mine 2", 1)];
 
-  const shown = await page.evaluate(() => {
-    const engine = window.__drawEngine!;
-    const { elements } = JSON.parse(engine.exportJson()) as {
-      elements: { id: string; name?: string }[];
-    };
-    const called = new Map(elements.map(({ id, name }) => [id, name]));
-    return engine.scenePlan().map(({ frameId }) => called.get(frameId));
+  test("whatever places they stand at", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: mine });
+    // Not in the order they stand from left to right, nor of their names: the file's is theirs.
+    const names = ["Second", "Third", "First"];
+    await serveInstead(page, (b) => {
+      for (const [at, x] of [1000, 0, 2000].entries()) {
+        b.frame(names[at]!, { x, y: 0, w: 640, h: 360 });
+      }
+    });
+    await addTo(page, NAME);
+    expect(await framesInOrder(page)).toEqual(["Mine 1", "Mine 2", ...names]);
   });
-  expect(shown).toEqual(["Mine 1", "Mine 2", ...names]);
+
+  for (const [name, frames] of Object.entries(SHOWN)) {
+    test(name, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openBoard(page, "e2e", { scene: mine });
+      await addTo(page, name);
+      const all = ["Mine 1", "Mine 2", ...frames];
+      expect(await framesInOrder(page)).toEqual(all);
+      await presents(page, all);
+    });
+  }
 });
 
-test("a note has no date in a new drawing, and today's when it is added to one", async ({
+for (const [name, frames] of Object.entries(SHOWN)) {
+  test(`${name}, opened as a new drawing, is presented from its first frame to its last`, async ({
+    page,
+  }) => {
+    // No flight: the camera is where it lands.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const board = await openBoard(page, "e2e");
+    await newDrawings(page);
+    await openTemplates(page);
+    await card(page, name).click();
+    await openNew(page).click();
+    await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
+    await expect.poll(() => framesInOrder(page)).toEqual(frames);
+
+    await focusBoard(board);
+    await presents(page, frames);
+  });
+}
+
+test("the notes of a template have no date in a new drawing, and today's when they are added to one", async ({
   page,
 }) => {
   await openBoard(page, "e2e");
   const made = await newDrawings(page);
-  await serveInstead(
-    page,
-    (b) => void b.note({ x: 0, y: 0, w: 200, h: 200, text: "Bring a cake" }),
-  );
-  const note = async () =>
-    (await sceneElements(page)).find(({ type }) => type === "stickynote") as
-      { id: string; created?: number | null } | undefined;
+  type Note = SceneElement & { created?: number | null };
+  const notes = (elements: SceneElement[]) =>
+    elements.filter(({ type }) => type === "stickynote") as Note[];
+  const name = "Look back at the work";
+  const file = notes(await sceneOf("retro-board"));
+  expect(file.length, "a board of notes").toBeGreaterThan(10);
 
   await openTemplates(page);
-  await card(page).click();
+  await card(page, name).click();
   await add(page).click();
-  await expect.poll(note).toBeDefined();
-  const added = (await note())!;
-  expect(new Date(added.created!).toDateString()).toBe(new Date().toDateString());
+  await expect.poll(async () => notes(await sceneElements(page)).length).toBe(file.length);
+  const today = new Date().toDateString();
+  for (const { created } of notes(await sceneElements(page))) {
+    expect(new Date(created!).toDateString()).toBe(today);
+  }
 
   await openTemplates(page);
-  await card(page).click();
+  await card(page, name).click();
   await openNew(page).click();
   await expect(page).toHaveURL(/\/boards\/new-board(?:$|[?#])/);
-  const kept = made.filled.find(({ type }) => type === "stickynote")!;
-  expect(kept).not.toHaveProperty("created");
-  // The address changes before the canvas does, and the drawing she left has a note with
-  // today's date: "a note is there" would be true of that one. The new drawing's note is known
-  // by its id, the file's own, which the one added above was not given.
-  expect(added.id).not.toBe(kept.id);
-  await expect.poll(async () => (await note())?.id).toBe(kept.id);
-  expect((await note())!.created ?? null).toBeNull();
+  expect(notes(made.filled)).toHaveLength(file.length);
+  for (const note of notes(made.filled)) expect(note).not.toHaveProperty("created");
+  // The address changes before the canvas does, and the drawing she left has notes with today's
+  // date. The new drawing's are known by their ids, the file's own.
+  const ids = (list: Note[]) => list.map(({ id }) => id).sort();
+  await expect.poll(async () => ids(notes(await sceneElements(page)))).toEqual(ids(file));
+  for (const { created } of notes(await sceneElements(page))) expect(created ?? null).toBeNull();
 });
 
 test("what is on the board is where it was when nothing was chosen", async ({ page }) => {
