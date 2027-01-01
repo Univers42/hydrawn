@@ -32,12 +32,12 @@ paths its exports made included; the three `shape*` counters are still the page'
 that kept both its layers is a `reuse` too, and it replays every live element between them
 ("Kept layers round what is live", below). What a frame painted is its own counter:
 
-| counter                | what it says                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `elementsRendered`     | what the frame was **handed**: what is on screen after culling. The same whether it painted all or none of it |
-| `elementsPainted`      | what the last frame **painted**: none on a kept layer, the live ones in a gesture or a show, all on a repaint |
-| `elementsPaintedTotal` | the same over every frame since the engine started; read it either side of a run and divide by the frames     |
-| `keptLayers`           | board-sized offscreen canvases held: one at rest, two while something sits over what is live or a pan is on   |
+| counter                | what it says                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `elementsRendered`     | what the frame was **handed**: what is on screen after culling. The same whether it painted all or none of it                                             |
+| `elementsPainted`      | what the last frame **painted**: none on a kept layer, the live ones in a gesture or a show, all on a repaint                                             |
+| `elementsPaintedTotal` | the same over every frame since the engine started; read it either side of a run and divide by the frames                                                 |
+| `keptLayers`           | board-sized offscreen canvases held: one at rest, two while something sits over what is live, a pan is on, or a heavy board's exact picture is on its way |
 
 `elementsPaintedTotal` counts this engine's frames only. An export paints elements too, on
 a canvas of its own — the autosaver's thumbnail does, in the middle of whatever is being
@@ -116,6 +116,31 @@ show, and is at rest on the frame it lands on (`engine/style.rs` › `tick_camer
 Held in `ci_scroll.rs`, `ci_drag_keeps_picture.rs`, `scripts/painter.test.mjs` and
 `e2e/pannedPicture.spec.ts`.
 
+**A heavy board keeps its picture through a zoom.** A frame of 2,000 elements or more
+(`render/scroll.rs` › `HEAVY_VIEW`) is not painted again inside a frame, and a light frame's
+rule — the picture at most a quarter larger or smaller than it was painted, and over five
+sixths of the screen — asked for that once in seven wheel steps. Such a frame shows its
+picture stretched up to three times and shrunk to an eighth while the camera moves
+(`Reach::HEAVY`), soft until the hand rests, and what the picture leaves bare is judged by
+what is there, 256 elements at most (`strips_are_light`), not by how much of the screen it
+is: a board seen whole is drawn back from without painting anything. Past that the picture
+is carried, or painted further out, as on a light frame. Held in `ci_scroll.rs`.
+
+**And its exact picture is painted a part a frame.** The camera is at rest 140 ms after
+each notch of a wheel, and the exact picture of a heavy board, painted in that one frame,
+was a stall at every notch: 50 to 80 ms for 18,500 elements. It is painted into the second
+canvas instead, 6 ms or 2,000 elements a frame (`render/append.rs` › `plan_slices`,
+`Slices`; `wasm/paint.rs` › `paint_slice`), under the picture the board had, shown where the
+camera is as the last frame of the move showed it. The same operations in the same order as
+the board painted at once, so the same picture; when it is whole the two canvases change
+places, and that frame is the `wholeRepaint`. The engine stays `dirty` until then, so
+whatever waits for the board at rest waits for the exact picture. A frame that is anything
+else — the camera moving again, a hand on something, an edit, a theme, a picture decoded —
+takes the second canvas back and the picture is begun again when the board is next at rest;
+an edit is never made to wait, it is painted at once as before. Not above one device pixel
+a pixel yet: there the board at rest is another size than the one that moved, and no
+picture outlives that. Held in `ci_scroll.rs` and `scripts/painter.test.mjs`.
+
 **And a frame with nothing new to show is not a frame.** A camera that has moved is in
 motion for 140 ms, and the loop turns until the exact picture is painted; between the step
 and that picture nothing on the board has changed, so nothing is built, painted or counted
@@ -124,10 +149,12 @@ and that picture nothing on the board has changed, so nothing is built, painted 
 turn paints. Whatever changes the picture asks for its frame by `request_draw`, the clock
 included, for a laser's stroke that has faded.
 
-`e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-01: of 150
-frames in a zoom of 150 wheel steps 22 are repainted in full, for 2,000 elements and for
-5,000 alike. That is more than one frame in twenty, so the zoom's p95 is a full repaint —
-4.6 ms for 2,000, 5.6 ms for 5,000. A pan repaints none until it rests, and its p95 is a
+`e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-02: of 150
+frames in a zoom of 150 wheel steps 21 are repainted in full for 2,000 elements and 18 for
+5,000 — 22 for both until a heavy board kept its picture through a zoom, and not many fewer
+since, because that zoom goes in to where fewer than 2,000 are in sight, and a frame that
+light keeps the light rule. That is more than one frame in twenty, so the zoom's p95 is a
+full repaint — 4.7 ms for 2,000, 6.4 ms for 5,000. A pan repaints none until it rests, and its p95 is a
 strip painted, 1.0 and 1.1 ms; until the picture followed it, 16 of its 151 frames were
 repainted in full, at 10.2 and 19.1 ms. The spec holds three things apart: the ordinary
 frame (the medians, 0.2 to 0.3 ms) inside a 60 Hz frame on every machine, how many steps
@@ -544,8 +571,8 @@ with occasional spikes, and a mean hides exactly the spikes anyone looking is hu
 whole, so "half the screen updated" is not a failure this architecture can have. No spatial
 index — hit testing is a linear scan. No per-element bitmaps: the only offscreen pictures
 are the static layer and the one kept over what is live ("Kept layers round what is
-live"), which is also the one a pan carries its picture through, each the size of the
-board. No more than those two: when a show's movers are
+live"), which is also the one a pan carries its picture through and the one the exact
+picture of a heavy board is painted into a part a frame, each the size of the board. No more than those two: when a show's movers are
 spread through the stack, what lies between the first and the last is painted each frame.
 
 **IMPLEMENTATION DETAIL:** Excalidraw splits static and interactive rendering across two
