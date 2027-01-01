@@ -35,6 +35,10 @@ describe("unfence", () => {
     ["backticks and nothing else", "`".repeat(50_000)],
     ["backticks, and one line more", `${"`".repeat(50_000)}\n`],
     ["fences of both kinds, none closed after the first", `\`\`\`\n${"~~~ ".repeat(25_000)}`],
+    [
+      "fences nobody closed, and a long text of shorter ones",
+      `${"~~~ ".repeat(25_000)}\n${"~~ ".repeat(50_000)}`,
+    ],
   ])("reads a hostile reply at once: %s", (_what, reply) => {
     const began = performance.now();
     unfence(reply);

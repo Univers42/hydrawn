@@ -51,8 +51,6 @@ function fenced(reply: string): string[] {
     const close = lineEnd < 0 ? -1 : reply.indexOf(mark, lineEnd + 1);
     if (close < 0) {
       unclosed.add(mark);
-      // A longer run of the same mark holds others, one character on.
-      marks.lastIndex = open.index + 1;
       continue;
     }
     // The line break before the closing mark is the fence's, where there is one.
