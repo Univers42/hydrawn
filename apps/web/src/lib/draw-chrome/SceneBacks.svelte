@@ -27,11 +27,13 @@
     quiet,
     writing,
     onTurn,
+    drawing,
     onWriting,
     onTyped,
     onNote,
     onAbout,
     onHistory,
+    onPicture,
   }: {
     /** The scenes in sight, in the film's order. */
     scenes: readonly SceneBox[];
@@ -50,6 +52,8 @@
     /** The scene whose words are being written on its back. */
     writing: string | null;
     onTurn: (id: string) => void;
+    /** Which drawing this is: it goes up with every change of the board. */
+    drawing: number;
     onWriting: (id: string, on: boolean) => void;
     /** Something was typed on the back of a scene. */
     onTyped: (id: string) => void;
@@ -57,6 +61,14 @@
     onAbout: (id: string, about: string) => void;
     /** The board's own undo and redo, for words with nothing typed since they were kept. */
     onHistory: (step: "undo" | "redo") => void;
+    /** Paints what is drawn in a scene, so many dots on its longer side, unless that is the
+     *  picture `was` which is there; and says which it is. The engine does. */
+    onPicture: (
+      id: string,
+      canvas: HTMLCanvasElement,
+      longest: number,
+      was: string,
+    ) => string | undefined;
   } = $props();
 
   const boardCanvas = (at: Node): HTMLCanvasElement | null =>
@@ -100,32 +112,21 @@
   const PICTURE_DOTS = 320;
 
   /**
-   * The small picture of a front: what the engine has painted under the card, taken as it is.
-   * Only of a scene that is all in the window; the picture taken last stays otherwise.
+   * The small pictures of the fronts, one a frame: one of thousands of shapes takes as long as
+   * all of a frame has. The engine paints again only what has changed.
    */
-  function takePicture(picture: HTMLCanvasElement, canvas: HTMLCanvasElement): void {
-    const { x, y, width, height } = scenes.find(({ id }) => id === picture.dataset.picture) ?? {};
-    if (x === undefined || y === undefined || !width || !height) return;
-    const { clientWidth, clientHeight } = canvas;
-    if (x < 0 || y < 0 || x + width > clientWidth || y + height > clientHeight) return;
-    const dots = canvas.width / clientWidth;
-    const small = Math.min(1, PICTURE_DOTS / (Math.max(width, height) * dots));
-    picture.width = Math.round(width * dots * small);
-    picture.height = Math.round(height * dots * small);
-    picture
-      .getContext("2d")
-      ?.drawImage(
-        canvas,
-        x * dots,
-        y * dots,
-        width * dots,
-        height * dots,
-        0,
-        0,
-        picture.width,
-        picture.height,
-      );
-    picture.hidden = false;
+  let pictureWait = 0;
+  function takePictures(pictures: HTMLCanvasElement[]): void {
+    const of = `${drawing} ${board}`;
+    const next = pictures.findIndex((picture) => picture.dataset.of !== of);
+    if (next < 0) return;
+    const picture = pictures[next]!;
+    picture.dataset.of = of;
+    const { picture: id = "", stamp = "" } = picture.dataset;
+    const now = onPicture(id, picture, PICTURE_DOTS, stamp);
+    picture.hidden = now === undefined;
+    picture.dataset.stamp = now ?? "";
+    pictureWait = requestAnimationFrame(() => takePictures(pictures.slice(next + 1)));
   }
 
   /**
@@ -134,20 +135,19 @@
    * one reading of the page, and none in a pan.
    */
   function settle(cards: HTMLElement): void {
-    const canvas = boardCanvas(cards);
-    if (canvas) {
-      for (const picture of cards.querySelectorAll<HTMLCanvasElement>("[data-picture]"))
-        takePicture(picture, canvas);
-    }
+    takePictures([...cards.querySelectorAll<HTMLCanvasElement>("[data-picture]")]);
     const fields = [...cards.querySelectorAll("textarea")];
     const longer = fields.map((field) => field.scrollHeight > field.clientHeight + 1);
     fields.forEach((field, i) => field.toggleAttribute("data-more", longer[i]));
   }
 
   $effect(() => {
-    void [scenes, cards, writing];
+    void [scenes, cards, writing, drawing, board];
     const still = setTimeout(() => layer && settle(layer), SETTLED_MS);
-    return () => clearTimeout(still);
+    return () => {
+      clearTimeout(still);
+      cancelAnimationFrame(pictureWait);
+    };
   });
 
   const tip = (label: string): string => `${label} (${shortcutFor("video.turnScene")})`;

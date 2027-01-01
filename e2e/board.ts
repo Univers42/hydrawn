@@ -155,6 +155,7 @@ declare global {
         } | null;
       };
       clearSelection(): void;
+      deleteSelection(): void;
       /** Whether Tab has anything to switch in the current selection. */
       canConvertSelection(): boolean;
       setReducedMotion(on: boolean): void;

@@ -9,6 +9,7 @@ import {
   type SceneElement,
 } from "./board.ts";
 import { checkbox, openLibrary, plusTile, tiles } from "./library.ts";
+import { drawnPicture } from "./pictures.ts";
 import {
   SAID,
   about,
@@ -285,6 +286,62 @@ test.describe("words with no scene", () => {
     await turner(page, "Intro").click();
     await expect(back(page, "Intro")).toHaveCount(0);
     expect(await noteOf(page, "one")).toBe("Half a tho");
+  });
+});
+
+test.describe("the small picture of the front", () => {
+  /** How many of its dots are mostly of one colour, in tenths of it. */
+  const share = (page: Page, colour: "red" | "green") =>
+    page.locator('[data-picture="one"]').evaluate((picture: HTMLCanvasElement, colour) => {
+      if (picture.hidden || picture.width === 0) return -1;
+      const { data } = picture.getContext("2d")!.getImageData(0, 0, picture.width, picture.height);
+      let dots = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [red, green] = [data[i]!, data[i + 1]!];
+        if (colour === "red" ? red > 200 && green < 80 : green > 150 && red < 80) dots += 1;
+      }
+      return Math.round((dots * 40) / data.length);
+    }, colour);
+
+  const overlapping = () => [
+    frame("one", "Intro", 460),
+    { ...picture("one", 460), width: 160, backgroundColor: "#00c000", strokeColor: "#00c000" },
+    // As an item of the library lands: over the scene it was made from.
+    frame("two", "Beach", 540, { y: 260 }),
+    { ...picture("two", 540), y: 260 },
+  ];
+
+  test("has what is drawn in it, and nothing of a scene that lies over it", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: overlapping() });
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Alt+r");
+    await expect.poll(() => share(page, "green")).toBe(5);
+    expect(await share(page, "red")).toBe(0);
+  });
+
+  test("is there for a scene turned over while part of it is off the window", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: overlapping() });
+    await page.evaluate(() => {
+      window.__drawEngine!.select(["one"]);
+      window.__drawEngine!.panBy(0, -300);
+    });
+    await page.keyboard.press("Alt+r");
+    await expect.poll(() => share(page, "green")).toBe(5);
+    // And it is the drawing as it is now.
+    await page.evaluate(() => {
+      window.__drawEngine!.select(["drawing-one"]);
+      window.__drawEngine!.deleteSelection();
+    });
+    await expect.poll(() => share(page, "green")).toBe(0);
+  });
+
+  test("has an image in it that is off the window", async ({ page }) => {
+    const dataUrl = await drawnPicture(page, { width: 1600, height: 2000 }, [], [], "#00c000");
+    const image = { ...picture("one", -200), type: "image", width: 160, dataUrl } as SceneElement;
+    await openBoard(page, "e2e", { scene: [frame("one", "Intro", -200), image] });
+    await page.evaluate(() => window.__drawEngine!.select(["one"]));
+    await page.keyboard.press("Alt+r");
+    await expect.poll(() => share(page, "green")).toBe(5);
   });
 });
 

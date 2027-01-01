@@ -84,9 +84,11 @@ element, taken when the drawing changes and when the camera has come to rest, ne
 A scene inside a turned one is under its card with all it holds (`underCards`): no button, no
 card of its own, nothing in it left selected.
 
-The small picture is the engine's: what it has painted under the card, taken again a tenth of a
-second after the cards stand still (`SceneBacks.svelte` › `takePicture`). In the same moment the
-cards are asked whether their words are longer than they are; the last line of those fades.
+The small picture is the engine's (`paintScenePicture`): what is drawn in the scene, in a scene
+in it, and over it in no scene; and nothing of another scene that lies over it, as an item of
+the library does when it lands. It is painted a tenth of a second after the cards stand still,
+one scene a frame, and again only when what is drawn in **that** scene has changed
+(`scene_picture_stamp`): a word written on a card paints none. In the same moment the cards are asked whether their words are longer than they are; the last line of those fades.
 
 The layer takes no pointer but for the buttons and the field being written in, so the wheel, a
 pan and two fingers are the board's. A press on a card is claimed before the engine hears it
@@ -135,6 +137,11 @@ Playwright image on an Apple laptop with other work on it. The page's time a fra
 shapes it was 4.7 to 8.2 ms before and 7.6 to 11 after, the first pan of each run left out, and
 a frame every 16.7 ms on both. The shipped build was not measured against the one before.
 
+An edit holds the page for as long as the board takes to paint, which grows with what is drawn
+and not with the cards: about 60 ms with 25 cards in sight on a board of 600 elements, and 0.5 s
+with six scenes of 2,600 shapes, the same as before the pictures were the engine's (2027-01-01,
+same machine). An edit in a scene of thousands of shapes also paints that scene's small picture.
+
 ## Limits
 
 - What lies **over** a turned frame on the board is under its card.
@@ -142,8 +149,8 @@ a frame every 16.7 ms on both. The shipped build was not measured against the on
   down what was selected in it, so that Delete takes nothing out of sight.
 - The type is sized by **counting** letters and not by measuring them: long words can put the end of
   a sentence past the foot of a card. It fades there, and writing on it reaches it.
-- The small picture has what lies over the scene on the board too, and is as old as the last
-  time the whole scene was in the window; a scene never seen whole since it was turned has none.
+- The small picture has none of the scene's frame, and of an image the browser had not decoded yet
+  its faint box, until something in the scene changes.
 - What it shows is on the back only, for everyone on the board: the Script section, an export and the AI's tools have
   none of it.
 - What it shows is a frame's `text`, so a program that reads the file and shows the text of any
@@ -160,14 +167,17 @@ a frame every 16.7 ms on both. The shipped build was not measured against the on
 
 ## Files and proofs
 
-| what                                                           | where                                                                          |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| where every scene is painted                                   | `engine/…/src/engine/scene_boxes.rs`; `tests/ci_scene_boxes.rs`                |
-| which are turned, what fits, whose a press is                  | `apps/web/src/lib/draw-chrome/sceneBacks.ts` and its test                      |
-| the cards and the buttons; the field                           | `SceneBacks.svelte`; `BackWords.svelte`                                        |
-| the words, English and French                                  | `backWords.ts`                                                                 |
-| the paper's colours, light and dark                            | `apps/web/src/lib/board/board.css` › `--paper…`                                |
-| what a scene shows, written and kept                           | `engine/…/src/engine/script.rs` › `set_scene_about`; `tests/ci_scene_about.rs` |
-| all of it with a mouse, keys and a finger, and with another    | `e2e/sceneBack.spec.ts`                                                        |
-| two fingers, close to, a scene in a scene, words with no scene | `e2e/sceneBackEdges.spec.ts`                                                   |
-| every show has the front                                       | `e2e/sceneBackShows.spec.ts`                                                   |
+| what                                                           | where                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| where every scene is painted                                   | `engine/…/src/engine/scene_boxes.rs`; `tests/ci_scene_boxes.rs`                 |
+| what a press on a card is on; how close to come; its picture   | the same two files; `style.rs` › `zoom_to_write_on`                             |
+| which are turned, what fits                                    | `apps/web/src/lib/draw-chrome/sceneBacks.ts` and its test                       |
+| the cards and the buttons; the field                           | `SceneBacks.svelte`; `BackWords.svelte`                                         |
+| the words, English and French                                  | `backWords.ts` and its test                                                     |
+| which view to go back to                                       | `writingView.ts` and its test                                                   |
+| the paper's colours, light and dark                            | `apps/web/src/lib/board/board.css` › `--paper…`                                 |
+| what a scene shows, written and kept                           | `engine/…/src/engine/script.rs` › `set_scene_about`; `tests/ci_scene_about.rs`  |
+| all of it with a mouse, keys and a finger, and with another    | `e2e/sceneBack.spec.ts`                                                         |
+| its edge; small cards; its one name                            | `e2e/sceneBackGrab.spec.ts`, `sceneBackSmall.spec.ts`, `sceneBackNames.spec.ts` |
+| two fingers, close to, a scene in a scene, words with no scene | `e2e/sceneBackEdges.spec.ts`                                                    |
+| every show has the front                                       | `e2e/sceneBackShows.spec.ts`                                                    |

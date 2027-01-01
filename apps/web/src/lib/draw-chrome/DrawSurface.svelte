@@ -2939,6 +2939,7 @@
     planMaker?.nudge();
     onSceneChange?.(json, "local");
     drawingChanged = true;
+    drawings += 1;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3248,6 +3249,7 @@
       "remote",
     );
     drawingChanged = true;
+    drawings += 1;
     scheduleView();
     refreshPathStops();
     refreshVoices();
@@ -3797,6 +3799,8 @@
    *  changed, and when the camera has come to rest: it is a look at every element. */
   let drawnBeside = $state.raw<ReadonlySet<string>>(new Set());
   let drawingChanged = true;
+  /** Counted up with it: a picture taken of the drawing is of one of these. */
+  let drawings = $state(0);
   let besideWait: ReturnType<typeof setTimeout> | undefined;
   const turnPointer = $derived(formFactor === "desktop" ? "mouse" : "touch");
 
@@ -6181,6 +6185,8 @@
       {turning}
       asOne={turnsAsOne(turning)}
       board={theme.background}
+      drawing={drawings}
+      onPicture={(...asked) => engine?.paintScenePicture(...asked)}
       quiet={dragging || isDrawingTool(tool)}
       writing={writingOn}
       onTurn={turnScene}
