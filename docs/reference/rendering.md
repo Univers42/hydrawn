@@ -160,6 +160,15 @@ away, and a video recorded live (`recording/capture.ts` › `captureBoard`,
 [`recording.md`](recording.md)). What is said below of the board at rest in Safari is so of them
 too. The film that gets its clear strokes is the one exported frame by frame.
 
+**Which of the two a picture is for is part of what a kept layer is** (`PaintView::painted_for`,
+read by `render/scroll.rs` › `digest`, `tests/ci_film.rs`). A film is painted on the board's own
+canvas and out of the same kept layers, so at the film's size, camera and moment its first picture
+was the board's, without the clear strokes. Now the first picture of a film is painted whole, and
+so is the board's first after it; the pictures between them are kept as ever (ten of one still
+moment: one painted whole, nine reused, `e2e/ruler.spec.ts`). The app never asked for one in that
+state: it ends the show before it begins a film, which is another picture already
+(`DrawSurface.svelte` › `readyToFilm`). Another host may.
+
 Only the call is left out. The colour, the width and the dash are set on the context as
 before, because what is painted next may set less ("Canvas state is sticky", below).
 
@@ -233,11 +242,12 @@ whole cost of the frame. So the engine names what changes, the **live set**
 second canvas the size of the board, and a board at rest has no use for it.
 
 Both layers are keyed by `kept_key`: the zoom, the size and the resolution; the scene's
-`static_revision`, which moves when anything **outside** the live set changes and when the
-set itself does; the chrome less the moment of a show (`still_digest`); what has not begun
-in a show (`waiting_revision`); which of the two it is; and **how many elements it holds**
-— a live element can leave the stack without anything else moving, deleted by someone
-else in the middle of a drag, and the cut moves with it.
+`static_revision`, which moves when anything **outside** the live set changes and when
+the set itself does; the chrome less the moment of a show (`still_digest`), and with it
+whether the picture is the board's or a film's ("What is not stroked"); what has not
+begun in a show (`waiting_revision`); which of the two it is; and **how many elements it
+holds** — a live element can leave the stack without anything else moving, deleted by
+someone else in the middle of a drag, and the cut moves with it.
 
 ### While a gesture runs
 

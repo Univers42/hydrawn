@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { openBoard, rectangleElement, relay, type SceneElement } from "./board.ts";
+import { openBoard, rectangleElement, relay, type Camera, type SceneElement } from "./board.ts";
 import { inspector, openChat } from "./chatRoom.ts";
 import { expect, test } from "./fixtures.ts";
 import { back, turner } from "./sceneCards.ts";
@@ -23,6 +23,7 @@ interface Asked {
 interface Counts {
   frames: number;
   mostElementsPainted: number;
+  wholeRepaints: number;
   clearStrokes: number;
   pathsMade: number;
   coloursLookedUp: number;
@@ -40,6 +41,11 @@ interface Tapped {
     filmScene(frameId: string, tMs: number, showMs: number): boolean;
     paintFilm(): void;
     endFilm(): void;
+    filmFit(frameId: string, width: number, height: number): Camera | null;
+    setPlayback(frameId: string, tMs: number, showMs: number): void;
+    readonly camera: Camera;
+    zoomAt(sx: number, sy: number, factor: number): void;
+    panBy(dx: number, dy: number): void;
     resetDebugCounters(): void;
     debugSnapshot(): { rendering: Counts & { dirty: boolean } };
   };
@@ -207,6 +213,72 @@ test("a line in no colour is left out of the board's frames, and of nothing else
   // is what the canvas was given. The other two are no frames.
   expect(seen.film.counted, "as the engine counts them").toBe(seen.film.asked);
   expect([seen.png.counted, seen.small.counted]).toEqual([0, 0]);
+});
+
+test("a film is not handed the board's picture of the same moment: one whole picture on the way in, one on the way back", async ({
+  page,
+}) => {
+  await tapTheCanvas(page);
+  await openBoard(page);
+  await firstPictures(page, SCENE);
+  const seen = await page.evaluate(async () => {
+    const { __drawEngine: engine, __asked: asked } = window as unknown as Tapped;
+    const atRest = async () => {
+      do await new Promise((done) => requestAnimationFrame(done));
+      while (engine.debugSnapshot().rendering.dirty);
+    };
+    const during = async (paint: () => unknown) => {
+      asked.clear = 0;
+      engine.resetDebugCounters();
+      await paint();
+      const { wholeRepaints, clearStrokes } = engine.debugSnapshot().rendering;
+      return { whole: wholeRepaints, clear: clearStrokes, asked: asked.clear };
+    };
+    // The scene played on the board as its film shows it: a film of the canvas's own size,
+    // through the film's camera, with no grid, at a moment everything has arrived by.
+    const { width, height } = document.querySelector("canvas")!;
+    const fit = engine.filmFit("scene", width, height)!;
+    engine.setGrid({ enabled: false });
+    for (let go = 0; go < 5 && engine.camera.scale !== fit.scale; go += 1) {
+      engine.zoomAt(0, 0, fit.scale / engine.camera.scale);
+    }
+    engine.panBy(fit.x - engine.camera.x, fit.y - engine.camera.y);
+    const [boardAt, now] = [engine.camera, 60_000];
+    const board = await during(async () => {
+      engine.setPlayback("scene", now, now);
+      await atRest();
+    });
+    const picture = (ms: number) => () => {
+      engine.filmScene("scene", now + ms, now + ms);
+      engine.paintFilm();
+    };
+    engine.beginFilm(width, height);
+    const first = await during(picture(0));
+    const filmAt = engine.camera;
+    const nineMore = await during(() => {
+      for (let ms = 1; ms < 10; ms += 1) picture(ms)();
+    });
+    engine.endFilm();
+    const after = await during(async () => {
+      engine.setPlayback("scene", now, now);
+      await atRest();
+    });
+    return { fit, boardAt, filmAt, board, first, nineMore, after };
+  });
+  expect(seen.boardAt.scale, "setup: the board is at the film's zoom").toBe(seen.fit.scale);
+  expect(seen.boardAt.x, "setup: and place").toBeCloseTo(seen.fit.x, 7);
+  expect(seen.boardAt.y).toBeCloseTo(seen.fit.y, 7);
+  expect(seen.filmAt, "setup: as the film is").toEqual(seen.fit);
+  expect(seen.board, "the board's picture of the moment").toEqual({ whole: 1, clear: 0, asked: 0 });
+  expect(seen.first.whole, "the film's first picture is painted whole").toBe(1);
+  expect(seen.first.asked, "with its lines in no colour").toBeGreaterThanOrEqual(6);
+  expect(seen.first.clear, "as the engine counts them").toBe(seen.first.asked);
+  expect(seen.nineMore, "and kept for the nine after it").toEqual({ whole: 0, clear: 0, asked: 0 });
+  expect(seen.after, "the board paints its own again, once").toEqual({
+    whole: 1,
+    clear: 0,
+    asked: 0,
+  });
 });
 
 test("the counts are the canvas's with a scene turned over, a film playing and the chat pinned", async ({
