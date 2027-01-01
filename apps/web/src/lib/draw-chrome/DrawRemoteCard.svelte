@@ -157,6 +157,8 @@
 </div>
 
 <style>
+  /* A sheet of the chrome like the windows' (`DrawShortcutsDialog.svelte`), with no scrim: it
+     lies over the show, and the show goes on behind it. */
   .remote-card {
     position: absolute;
     inset: 0;
@@ -164,14 +166,17 @@
     height: fit-content;
     /* Over a blanked screen (`.present-blank`, 95): the code can be scanned from there. */
     z-index: 96;
+    box-sizing: border-box;
     width: min(440px, calc(100% - 32px));
     max-height: calc(100% - 32px);
     overflow-y: auto;
     padding: 24px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
     color: var(--ink);
     font-size: 15px;
     line-height: 1.45;
@@ -195,7 +200,7 @@
   .qr {
     width: min(340px, 60vh, 100%);
     aspect-ratio: 1;
-    border-radius: 8px;
+    border-radius: var(--r-md);
     background: #ffffff;
   }
 
@@ -206,8 +211,9 @@
 
   h2 {
     margin: 0 0 12px;
-    font-size: 19px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--fg-strong);
   }
 
@@ -223,9 +229,14 @@
   input {
     width: 3.2em;
     padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
+    color: var(--fg-strong);
     text-align: center;
+    font-family: var(--font-mono);
     font-size: 30px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.12em;
     font-variant-numeric: tabular-nums;
   }
@@ -258,10 +269,14 @@
     gap: 8px;
   }
 
+  /* A quiet button; they are a finger tall, for the card is as often pressed as clicked. */
   .remote-card .actions button {
     min-height: 40px;
-    padding: 0 16px;
-    border: 1px solid var(--line);
+    padding: 0 18px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
     font-size: 14px;
     font-weight: 600;
   }
@@ -270,14 +285,20 @@
     background: var(--bg-hover);
   }
 
+  /* The one filled button of the sheet. */
   .remote-card .actions .main {
-    border-color: var(--fill);
     background: var(--fill);
     color: #ffffff;
   }
 
   .remote-card .actions .main:hover:not(:disabled) {
     background: var(--fill);
-    filter: brightness(0.92);
+    filter: brightness(0.94);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .remote-card {
+      animation: none;
+    }
   }
 </style>

@@ -68,6 +68,8 @@
 </div>
 
 <style>
+  /* The scrim and the sheet of every window of the board (`DrawShortcutsDialog.svelte`),
+     over the other windows: a question is asked from inside one too. */
   .confirm-backdrop {
     position: fixed;
     inset: 0;
@@ -75,32 +77,34 @@
     display: grid;
     place-items: center;
     padding: 1rem;
-    background: color-mix(in srgb, var(--canvas, #fff) 45%, transparent);
-    backdrop-filter: blur(5px);
+    background: var(--scrim);
   }
 
   .confirm-card {
+    box-sizing: border-box;
     width: min(22rem, 100%);
-    padding: 1.25rem 1.25rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: 0.875rem;
-    background: var(--surface);
+    padding: 22px 24px 20px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
     color: var(--ink);
     box-shadow:
-      0 1px 2px rgb(0 0 0 / 8%),
-      0 18px 48px rgb(0 0 0 / 18%);
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
     outline: none;
   }
 
   h3 {
-    margin: 0 0 0.375rem;
-    font-size: 0.9375rem;
+    margin: 0 0 6px;
+    font-size: 17px;
     font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   p {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: 13px;
     line-height: 1.5;
     color: var(--muted);
   }
@@ -108,24 +112,27 @@
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1.125rem;
+    gap: 8px;
+    margin-top: 20px;
   }
 
+  /* The quiet answer, and the safe one. */
   .actions button {
     min-width: 5rem;
-    padding: 0.4375rem 0.875rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-    background: var(--surface);
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
     font: inherit;
-    font-size: 0.8125rem;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
 
   .actions button:hover {
-    background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+    background: var(--bg-hover);
   }
 
   .actions button:focus-visible {
@@ -133,14 +140,25 @@
     outline-offset: 2px;
   }
 
+  /* The one filled button of the sheet, and what it does cannot be undone from here. */
   .actions .danger {
-    border-color: var(--danger-fill);
     background: var(--danger-fill);
-    color: #fff;
+    color: #ffffff;
   }
 
   .actions .danger:hover {
-    border-color: #c92a2a;
-    background: #c92a2a;
+    background: var(--danger-fill);
+    filter: brightness(0.92);
+  }
+
+  /* A finger needs more than a pointer does; and on a phone each answer is half the row. */
+  @media (pointer: coarse) {
+    .actions button {
+      height: 44px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .actions button {
+    flex: 1;
   }
 </style>

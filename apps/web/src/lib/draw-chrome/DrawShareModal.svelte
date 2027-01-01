@@ -213,7 +213,16 @@
           {statusLabel}
         </span>
       </div>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <p class="lead">Send this link. Whoever opens it draws on this board with you, live.</p>
@@ -314,28 +323,31 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(4px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 24px;
+    box-sizing: border-box;
     width: 460px;
     max-width: 90vw;
     /* Taller than a small screen once its sections are open: it scrolls, not the page. */
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
-    box-shadow: var(--shadow-lg);
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   /* The card is focused only so the dialog keeps the keys; a ring round the whole card
@@ -348,46 +360,52 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
     margin-bottom: 12px;
   }
 
   .title-with-status {
     display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    min-width: 0;
   }
 
   .modal-header h3 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--fg-strong);
   }
 
+  /* Whether the board is live: in the chrome's green while it is, and in its greys while not. */
   .live-pill {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: var(--r-full);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
     font-size: 11px;
-    font-weight: 700;
-    color: var(--good);
-    background: rgba(47, 158, 68, 0.12);
-    padding: 2px 8px;
-    border-radius: 999px;
+    font-weight: 600;
   }
 
   .live-pill--connecting {
     color: var(--warn);
-    background: rgba(240, 140, 0, 0.12);
+    background: var(--track);
   }
 
   .live-pill--connecting .pulse-dot {
-    background: #f08c00;
+    background: var(--warn);
   }
 
   .live-pill--offline {
     color: var(--muted);
-    background: rgba(128, 128, 128, 0.12);
+    background: var(--track);
   }
 
   .live-pill--offline .pulse-dot {
@@ -399,7 +417,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #2f9e44;
+    background: var(--accent);
     animation: pulse 1.2s infinite alternate;
   }
 
@@ -413,18 +431,27 @@
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    font-size: 16px;
-    cursor: pointer;
-    color: var(--muted);
-    padding: 6px 10px;
-    border-radius: var(--r-sm);
-    transition: background var(--transition);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
   }
 
   .close-btn:hover {
     background: var(--bg-hover);
+  }
+
+  .lead {
+    margin: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
   }
 
   .link-row {
@@ -446,6 +473,7 @@
 
   .link-hint {
     font-size: 12px;
+    line-height: 1.45;
     color: var(--muted);
   }
 
@@ -461,55 +489,181 @@
   }
 
   .link-box input {
+    box-sizing: border-box;
     flex: 1;
-    padding: 8px 12px;
-    border-radius: var(--radius);
+    min-width: 0;
+    height: 36px;
+    padding: 0 12px;
     border: 1px solid var(--line);
-    background: var(--bg);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
     color: var(--ink);
     font-size: 13px;
   }
 
-  .copy-btn {
-    padding: 8px 16px;
-    background: var(--fill);
-    color: #ffffff;
-    border: none;
-    border-radius: var(--radius);
+  .link-row--primary .link-box input {
     font-weight: 600;
-    font-size: 13px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all var(--transition);
   }
 
-  .copy-btn:hover {
-    filter: brightness(0.92);
+  /* A quiet button: the link of a row that is not the one to send, and its code. */
+  .copy-btn,
+  .qr-btn,
+  .internet-btn {
+    flex: none;
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .copy-btn:hover,
+  .qr-btn:hover:not([aria-pressed="true"]),
+  .internet-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
+
+  /* The one filled button of the sheet: the link to send. */
+  .link-row--primary .copy-btn {
+    padding: 0 18px;
+    background: var(--fill);
+    color: #ffffff;
+  }
+
+  .link-row--primary .copy-btn:hover {
+    background: var(--fill);
+    filter: brightness(0.94);
+  }
+
+  .qr-btn {
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .qr-btn[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+  }
+
+  .qr {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .qr img {
+    flex: none;
+    width: 148px;
+    height: 148px;
+    background: #ffffff;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-md);
+    padding: 6px;
+    image-rendering: pixelated;
+  }
+
+  details.more,
+  details.help {
+    margin: 0 0 14px;
+    font-size: 13px;
+  }
+
+  details summary {
+    cursor: pointer;
+    color: var(--ink);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  details.help ol {
+    margin: 0 0 8px;
+    padding-left: 18px;
+    color: var(--ink);
+    line-height: 1.5;
+  }
+
+  details.help p {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  details.help code {
+    font-family: var(--font-mono);
+  }
+
+  .internet {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    margin: 4px 0 14px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .internet p {
+    margin: 0 0 8px;
+    line-height: 1.5;
+  }
+
+  .internet-btn:disabled {
+    cursor: progress;
+  }
+
+  .text-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .tunnel-error {
+    color: var(--danger);
+  }
+
+  .peers-section {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
   }
 
   .peers-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .peers-section h4 {
     margin: 0;
     font-size: 13px;
     font-weight: 600;
-    color: var(--muted);
+    color: var(--fg-strong);
   }
 
   .count-badge {
-    font-size: 11px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
 
   .peers-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 4px;
     max-height: 150px;
     overflow-y: auto;
     padding: 2px;
@@ -524,9 +678,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-height: 32px;
     font-size: 13px;
-    padding: 4px 6px;
-    border-radius: 8px;
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
   }
 
   .write {
@@ -554,119 +709,44 @@
     white-space: nowrap;
   }
 
-  .lead {
-    font-size: 13px;
-    color: var(--ink);
-    margin: 0 0 14px;
-    line-height: 1.45;
+  @media (prefers-reduced-motion: reduce) {
+    .modal-card,
+    .pulse-dot {
+      animation: none;
+    }
   }
 
-  .link-row--primary .link-box input {
-    font-size: 14px;
-    font-weight: 600;
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    .link-box input,
+    .copy-btn,
+    .qr-btn,
+    .internet-btn {
+      height: 44px;
+    }
+
+    details summary {
+      padding: 10px 0;
+      margin-bottom: 0;
+    }
+
+    .peer-item {
+      min-height: 40px;
+    }
   }
 
-  .qr-btn {
-    padding: 8px 10px;
-    background: var(--bg);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-weight: 600;
-    font-size: 12px;
-    cursor: pointer;
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 20px;
   }
 
-  .qr-btn[aria-pressed="true"] {
-    border-color: var(--accent);
-    color: var(--accent-text);
-  }
-
-  .qr {
-    margin-top: 10px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .qr img {
-    width: 148px;
-    height: 148px;
-    background: #ffffff;
-    border-radius: 8px;
-    padding: 6px;
-    image-rendering: pixelated;
-  }
-
-  details.more,
-  details.help {
-    margin: 0 0 14px;
-    font-size: 13px;
-  }
-
-  details summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-weight: 600;
-    margin-bottom: 8px;
-  }
-
-  details.help ol {
-    margin: 0 0 8px;
-    padding-left: 18px;
-    color: var(--ink);
-    line-height: 1.5;
-  }
-
-  details.help p {
-    margin: 0;
-    color: var(--muted);
-    line-height: 1.45;
-  }
-
-  .internet {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-    margin: 4px 0 14px;
-    font-size: 13px;
-    color: var(--ink);
-  }
-
-  .internet p {
-    margin: 0 0 8px;
-    line-height: 1.45;
-  }
-
-  .internet-btn {
-    padding: 8px 14px;
-    background: var(--bg);
-    color: var(--accent-text);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    font-weight: 600;
-    font-size: 13px;
-    cursor: pointer;
-  }
-
-  .internet-btn:disabled {
-    opacity: 0.6;
-    cursor: progress;
-  }
-
-  .text-btn {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--accent-text);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: underline;
-  }
-
-  .tunnel-error {
-    color: var(--danger);
+  /* On a phone the code is under its words, not beside them: there is no room beside. */
+  :global(.draw-chrome.phone) .qr {
+    flex-direction: column;
+    align-items: flex-start;
   }
 </style>

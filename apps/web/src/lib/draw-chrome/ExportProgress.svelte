@@ -47,7 +47,7 @@
       aria-valuemax="100"
       aria-valuenow={percent}
     >
-      <div class="done" style:width={`${percent}%`}></div>
+      <div class="done" style:transform={`scaleX(${percent / 100})`}></div>
     </div>
     <div class="row">
       <span class="percent" aria-hidden="true">{percent}%</span>
@@ -69,14 +69,19 @@
     background: transparent;
   }
 
+  /* A small sheet of the chrome (`draw-chrome.css` › "What the chrome is made of"): opaque,
+     with the lit lip and the shadow of what floats over the board. */
   .card {
+    box-sizing: border-box;
     width: 300px;
     max-width: calc(100% - 32px);
     padding: 14px 16px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-lg);
+    background: var(--chrome);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow-float);
     color: var(--ink);
     outline: none;
   }
@@ -90,16 +95,18 @@
 
   .track {
     height: 6px;
-    border-radius: 3px;
-    background: var(--bg);
+    border-radius: var(--r-full);
+    background: var(--track);
     overflow: hidden;
   }
 
+  /* As long as the track and scaled to how far it is: a width would lay the card out again
+     at every step of a video that is being made on the same thread. */
   .done {
     height: 100%;
-    border-radius: 3px;
     background: var(--accent);
-    transition: width 0.15s linear;
+    transform-origin: 0 50%;
+    transition: transform 0.15s linear;
   }
 
   .row {
@@ -117,11 +124,11 @@
 
   button {
     height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--surface);
-    color: var(--fg-strong);
+    padding: 0 14px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
     font: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -147,6 +154,13 @@
   @media (prefers-reduced-motion: reduce) {
     .done {
       transition: none;
+    }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    button {
+      height: 40px;
     }
   }
 </style>

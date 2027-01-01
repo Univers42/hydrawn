@@ -31,6 +31,9 @@
 </p>
 
 <style>
+  /* A notice over the board: a small opaque capsule of the chrome, with the lit lip and the
+     shadow of what floats. Opaque, for its words are read over any drawing; and edged in the
+     accent, for the board is the panel's for one click. */
   .pick-hint {
     position: absolute;
     /* Under the top bar, in the middle: the line the panel hangs from. */
@@ -44,13 +47,17 @@
     width: fit-content;
     max-width: calc(100% - 24px);
     margin: 0 auto;
-    padding: 7px 14px;
+    padding: 8px 16px;
     border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: var(--shadow-md);
+    /* A capsule while it is one line, and still a rounded sheet when its words wrap. */
+    border-radius: var(--r-lg);
+    background: var(--chrome);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow-float);
     color: var(--ink);
     font-size: 13px;
+    font-weight: 500;
     line-height: 1.35;
     text-align: center;
     pointer-events: none;
@@ -60,22 +67,26 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 5px 5px 5px 14px;
+    padding: 4px 4px 4px 16px;
     text-align: left;
   }
 
   .pick-hint button {
     flex: none;
-    height: 28px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--surface);
-    color: var(--fg-strong);
+    height: 32px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
     pointer-events: auto;
+  }
+
+  .pick-hint button:hover {
+    background: var(--bg-hover);
   }
 
   .pick-hint button:focus-visible {
@@ -86,5 +97,17 @@
   /* A recording's pill and the notice of someone presenting hang from the same line. */
   .pick-hint.lower {
     top: calc(var(--chrome-panel-top, 66px) + 46px);
+  }
+
+  /* A finger needs more than a pointer does, and a phone and a tablet are where the button
+     most often is. */
+  @media (pointer: coarse) {
+    .pick-hint button {
+      height: 40px;
+    }
+  }
+
+  :global(.draw-chrome:is(.phone, .tablet)) .pick-hint button {
+    height: 40px;
   }
 </style>

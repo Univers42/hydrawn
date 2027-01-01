@@ -384,7 +384,16 @@
   <div class="modal-card" tabindex="-1" bind:this={card}>
     <div class="modal-header">
       <h3 id="vectorize-title">Vectorize image</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <div class="preview" aria-busy={busy}>
@@ -500,27 +509,29 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(3px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    padding: 1.25rem;
+    box-sizing: border-box;
     width: min(30rem, calc(100vw - 2rem));
     max-height: calc(100dvh - 2rem);
     overflow: auto;
-    box-sizing: border-box;
-    box-shadow: 0 16px 48px rgb(0 0 0 / 24%);
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   .modal-card:focus {
@@ -531,20 +542,33 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.875rem;
+    gap: 12px;
+    margin-bottom: 14px;
   }
 
   h3 {
     margin: 0;
-    font-size: 1rem;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: none;
-    cursor: pointer;
-    font-size: 0.875rem;
-    color: var(--muted);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
+  }
+
+  .close-btn:hover {
+    background: var(--bg-hover);
   }
 
   .preview {
@@ -554,9 +578,8 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     height: 13rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-    background: var(--bg);
+    border-radius: var(--r-md);
+    background: var(--track);
     overflow: hidden;
   }
 
@@ -582,8 +605,8 @@
   .stats,
   .warning,
   .error {
-    margin: 0.5rem 0 0;
-    font-size: 0.75rem;
+    margin: 8px 0 0;
+    font-size: 12px;
     line-height: 1.5;
   }
 
@@ -597,27 +620,28 @@
   }
 
   .notes {
-    margin: 0.375rem 0 0;
-    padding-left: 1.125rem;
-    font-size: 0.75rem;
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--muted);
   }
 
+  /* Not used for this choice: the dials are still, and look it. */
   .dials.off {
     opacity: 0.5;
   }
 
   .error {
-    color: var(--danger, #e03131);
+    color: var(--danger);
   }
 
   .controls {
     display: flex;
     flex-direction: column;
-    gap: 0.625rem;
-    margin-top: 0.875rem;
-    font-size: 0.8125rem;
+    gap: 10px;
+    margin-top: 14px;
+    font-size: 13px;
   }
 
   .slider {
@@ -627,17 +651,30 @@
     gap: 0.5rem;
   }
 
-  .slider.off {
+  .slider .name,
+  legend {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  .slider.off input {
     opacity: 0.5;
   }
 
+  /* A slider is not a field: it has none of a field's edge and padding (`board.css` › `input`). */
   .slider input {
     width: 100%;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
     accent-color: var(--accent);
   }
 
   .end {
-    font-size: 0.6875rem;
+    font-size: 11px;
     color: var(--muted);
   }
 
@@ -668,38 +705,115 @@
     gap: 0.375rem;
   }
 
+  fieldset input,
+  .check input {
+    margin: 0;
+    accent-color: var(--fill);
+  }
+
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
+    gap: 8px;
+    margin-top: 20px;
   }
 
-  .actions button,
-  .small {
-    padding: 0.4375rem 0.875rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--line);
-    background: var(--surface);
+  /* A quiet button; and the one filled one, which is what the dialog is for. */
+  .actions button {
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
-    font-size: 0.8125rem;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
 
-  .small {
-    padding: 0.25rem 0.625rem;
-    font-size: 0.75rem;
+  .actions button:hover:not(:disabled) {
+    background: var(--bg-hover);
   }
 
-  .btn-primary {
+  .actions .btn-primary {
+    padding: 0 18px;
     background: var(--fill);
-    border-color: var(--fill);
-    color: #fff;
+    color: #ffffff;
+  }
+
+  .actions .btn-primary:hover:not(:disabled) {
+    background: var(--fill);
+    filter: brightness(0.94);
+  }
+
+  /* Over the picture: a sheet of its own, so that it is read on any picture. */
+  .small {
+    flex: none;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-full);
+    background: var(--chrome);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .btn-primary:disabled,
   .small:disabled {
-    opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn,
+    .small {
+      height: 40px;
+    }
+
+    .close-btn {
+      width: 40px;
+    }
+
+    .actions button {
+      height: 44px;
+    }
+
+    fieldset label,
+    .check {
+      min-height: 40px;
+    }
+
+    .slider {
+      min-height: 40px;
+    }
+
+    /* The three kinds of trace are the panel's own control (`InspectorSegmented.svelte`),
+       which is a pointer's size: in this window a finger chooses among them. */
+    .dials :global(button) {
+      height: 40px;
+    }
+  }
+
+  /*
+    A phone: the picture is shorter, and the button that puts the drawing on the board stays
+    at the foot of the sheet whatever is rolled above it.
+  */
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 0;
+  }
+
+  :global(.draw-chrome.phone) .preview {
+    height: min(13rem, 24dvh);
+  }
+
+  :global(.draw-chrome.phone) .actions {
+    position: sticky;
+    bottom: 0;
+    margin: 14px -16px 0;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--chrome);
   }
 </style>

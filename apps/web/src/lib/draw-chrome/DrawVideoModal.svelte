@@ -96,7 +96,16 @@
   >
     <div class="modal-header">
       <h3 id="video-title">{words.title}</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
     <p class="description">{words.lead}</p>
 
@@ -172,55 +181,72 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(3px);
+    background: var(--scrim);
   }
 
   .modal-card {
     box-sizing: border-box;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 24px;
     width: 860px;
     max-width: 94vw;
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
-    box-shadow: var(--shadow-lg);
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
+  }
+
+  .modal-card:focus {
+    outline: none;
   }
 
   .modal-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
   }
 
   .modal-header h3 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    font-size: 16px;
-    cursor: pointer;
-    color: var(--muted);
-    padding: 4px 8px;
-    border-radius: var(--r-sm);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
+  }
+
+  .close-btn:hover {
+    background: var(--bg-hover);
   }
 
   .description {
     margin: 8px 0 16px;
     font-size: 13px;
+    line-height: 1.5;
     color: var(--muted);
   }
 
@@ -241,27 +267,31 @@
   .panel-title {
     padding: 0;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--muted);
   }
 
   textarea,
   .scenes {
     box-sizing: border-box;
-    border-radius: 8px;
-    border: 1px solid var(--line);
-    background: var(--bg);
+    border-radius: var(--r-md);
   }
 
   textarea {
     width: 100%;
     height: 200px;
     padding: 10px 12px;
+    border: 1px solid var(--line);
+    background: var(--chrome);
     font: inherit;
     font-size: 14px;
     line-height: 1.45;
     color: var(--ink);
     resize: vertical;
+  }
+
+  textarea::placeholder {
+    color: var(--muted);
   }
 
   .question {
@@ -278,6 +308,7 @@
     margin-top: 6px;
   }
 
+  /* One answer of a few: a quiet card, and the chosen one tinted and edged. */
   .answer {
     flex: 1 1 96px;
     min-width: 0;
@@ -285,17 +316,22 @@
     justify-items: center;
     gap: 2px;
     padding: 8px 6px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: var(--track);
     font-size: 13px;
     text-align: center;
     cursor: pointer;
   }
 
+  .answer:hover:not(.on) {
+    background: var(--bg-hover);
+  }
+
   .answer.on {
     border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
   }
 
   /* The radio is the control; the card is what is seen. Kept in the tree for the keys. */
@@ -344,21 +380,23 @@
     margin: 4px 0;
   }
 
+  /* What the words will be cut into: a list to read, sunk, not a field to type in. */
   .scenes {
     flex: 1;
     min-height: 120px;
     max-height: 340px;
     margin: 0;
-    padding: 6px;
+    padding: 6px 10px;
     overflow-y: auto;
     list-style: none;
+    background: var(--track);
   }
 
   .scenes li {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 5px 4px;
+    padding: 6px 0;
     font-size: 13px;
     line-height: 1.4;
   }
@@ -375,7 +413,7 @@
     flex: none;
     min-width: 18px;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--muted);
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -420,33 +458,43 @@
     justify-content: flex-end;
     align-items: center;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 16px;
   }
 
   .btn-primary,
   .btn-secondary {
-    padding: 8px 16px;
-    border-radius: 8px;
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-full);
     font: inherit;
     font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
   }
 
+  /* The one filled button of the sheet. */
   .btn-primary {
+    padding: 0 18px;
     background: var(--fill);
     color: #ffffff;
-    border: none;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(0.94);
   }
 
   .btn-secondary {
-    background: var(--surface);
-    color: var(--fg-strong);
-    border: 1px solid var(--line);
+    background: var(--track);
+    color: var(--ink);
+  }
+
+  .btn-secondary:hover {
+    background: var(--bg-hover);
   }
 
   .btn-primary:disabled {
-    opacity: 0.5;
     cursor: default;
   }
 
@@ -469,5 +517,26 @@
   textarea:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+
+  /*
+    A phone: the button that makes the scenes stays at the foot of the sheet, whatever is
+    rolled above it, and the box to write in leaves room for the answers under it.
+  */
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 0;
+  }
+
+  :global(.draw-chrome.phone) textarea {
+    height: 140px;
+  }
+
+  :global(.draw-chrome.phone) .actions {
+    position: sticky;
+    bottom: 0;
+    margin: 12px -16px 0;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--chrome);
   }
 </style>
