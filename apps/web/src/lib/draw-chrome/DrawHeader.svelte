@@ -5,7 +5,6 @@
   import { unreadBadge } from "../chat/chatButton.ts";
   import { ROOM, type ChatPreview } from "../chat/session.ts";
   import { CHAT_WORDS } from "../chat/words.ts";
-  import { goesHome } from "./keysHome.ts";
   import { nameFrom } from "./renameTitle.ts";
   import { rootOf } from "./shadowRoot.ts";
   import { shortcutFor } from "./shortcutRegistry.ts";
@@ -86,12 +85,15 @@
   let isEditing = $state(false);
   let editValue = $state("");
 
-  /** The keys were the board's when the field was opened, and go back to it. */
-  let fromBoard = false;
+  /** The keys go to the board when the field is left, and not to the title. */
+  let toBoard = false;
 
-  function startEdit(): void {
-    const { activeElement } = rootOf(root);
-    fromBoard = activeElement !== titleButton || goesHome(activeElement, null);
+  /**
+   * A mouse's press has put the focus on the title by the time of its click, as Tab does, so
+   * the focus alone does not tell them apart: a click that counts no presses is a key's.
+   */
+  function startEdit(event: MouseEvent): void {
+    toBoard = event.detail > 0 || rootOf(root).activeElement !== titleButton;
     editValue = title;
     isEditing = true;
   }
@@ -121,7 +123,7 @@
     if (e.key === "Enter") commitEdit();
     else isEditing = false;
     await tick();
-    if (fromBoard) giveKeysBack(rootOf(root));
+    if (toBoard) giveKeysBack(rootOf(root));
     else titleButton?.focus();
   }
 

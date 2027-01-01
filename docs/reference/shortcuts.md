@@ -416,7 +416,10 @@ Nineteen overlays in this app. Seventeen focus themselves on open and hand it ba
 The drawing's name in the header is no overlay, and follows the same rule. The press or the
 Enter that opens its field puts the focus in it with the whole name chosen; Enter keeps the name
 and Escape the old one, and then the keys are the board's again, or the name's button's for
-whoever came to it by Tab (`DrawHeader.svelte`; `e2e/renameBoard.spec.ts`). Left by a press
+whoever opened it there with a key (`DrawHeader.svelte`; `e2e/renameBoard.spec.ts`). Which it was
+is read from the click, not from the focus: a mouse's press puts the focus on the button too, and
+in a host's page, where the board does not take the focus on opening, nothing else tells them
+apart (`packages/board/e2e/mount.spec.ts`). Left by a press
 elsewhere or by Tab, what was typed is kept and the focus is where it was put. While it is open
 it is a field, and no key of the board's is heard.
 
