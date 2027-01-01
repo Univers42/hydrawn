@@ -25,6 +25,29 @@ async function pipe(bytes: Uint8Array, through: CompressionStream | Decompressio
 export const compress = (bytes: Uint8Array): Promise<Uint8Array> =>
   pipe(bytes, new CompressionStream("gzip"));
 
+/**
+ * `compress` of the `blocks` one after the other, with `rest` after each. The browser compresses
+ * on the thread that asks (Chromium 154: 250 ms of it for a board of 18 MB, in one task), so a
+ * block is done when its write has answered, and the page is free in between.
+ */
+export async function compressBlocks(
+  blocks: Iterable<Uint8Array<ArrayBuffer>>,
+  rest: () => Promise<void>,
+): Promise<Uint8Array> {
+  const gzip = new CompressionStream("gzip");
+  const made = new Response(gzip.readable).arrayBuffer();
+  const writer = gzip.writable.getWriter();
+  const write = async () => {
+    for (const block of blocks) {
+      await writer.write(block);
+      await rest();
+    }
+    await writer.close();
+  };
+  const [bytes] = await Promise.all([made, write()]);
+  return new Uint8Array(bytes);
+}
+
 /** Rejects bytes that are not gzip, or are cut short. */
 export const decompress = (bytes: Uint8Array): Promise<Uint8Array> =>
   pipe(bytes, new DecompressionStream("gzip"));

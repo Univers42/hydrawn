@@ -4,6 +4,7 @@ import { ApiClientError } from "../api/client.ts";
 import type { FailureKind } from "../autosave/autosaver.ts";
 import { PictureLedger } from "../autosave/pictures.ts";
 import type { ScenePatch, StampedElement } from "../autosave/sceneDiff.ts";
+import { breathe } from "../breathe.ts";
 import {
   deriveWriteToken,
   importRoomKey,
@@ -12,7 +13,7 @@ import {
   sealBytes,
   type RoomKey,
 } from "../realtime/roomCrypto.ts";
-import { compress, decompress, gzipAsIs } from "./compress.ts";
+import { compress, compressBlocks, decompress, gzipAsIs } from "./compress.ts";
 import { placeNew, type Stacked } from "./placeNew.ts";
 
 /**
@@ -41,6 +42,11 @@ import { placeNew, type Stacked } from "./placeNew.ts";
  *   not compressed, and sealed by `@noble`, whose bytes are Web Crypto's. The browser's own
  *   compressor and cipher answer from another thread, and a page that is reloaded can be
  *   gone by then.
+ * - Any other save is made in blocks, the page free to draw between them (`rests`): a board of
+ *   18,000 shapes held it for a third of a second, every twenty seconds of editing. What is
+ *   written is what this save merged before the first of them; an edit made meanwhile is the next
+ *   save's. Nobody waits for a page that is leaving or hidden, and a save it is in the middle of
+ *   goes on without a rest.
  * - A failure is an `ApiClientError`, as the API client's are, so the page tells them
  *   apart the way it does for the Docker build (`classifyShared`).
  */
@@ -50,6 +56,16 @@ const ATTEMPTS = 5;
 
 /** The most a request may carry while the page is closing (`fetch` with `keepalive`). */
 const KEEPALIVE_BYTES = 64 * 1024;
+
+/** How long a save works before the page may draw: a quarter of a frame. */
+const WORK_MS = 4;
+
+/**
+ * How much of the scene's JSON is written, encoded and compressed at once, at least: a shape is
+ * never cut. About a millisecond, so a save stops soon after WORK_MS.
+ * ponytail: one shape of megabytes is one block; cut its bytes if a board ever has one.
+ */
+const BLOCK_CHARS = 64 * 1024;
 
 /** A picture sealed as its data URL's header, a newline, then the bytes the URL encodes. */
 const DECODED = 1;
@@ -110,6 +126,9 @@ export interface StoredCopyOptions {
   /** The drawing's 32-byte secret, from its link. */
   secret: Uint8Array;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+  /** The clock a save is timed by, in milliseconds, and its rest when it has worked WORK_MS. */
+  now?: () => number;
+  breathe?: () => Promise<void>;
 }
 
 /** Part 1 of an item moved while it was read: read it again from part 0. */
@@ -283,6 +302,21 @@ function isDocument(value: unknown): value is CopyDocument<unknown> {
   );
 }
 
+/** `JSON.stringify(doc)`, encoded and in blocks: the same bytes, one block after the other. */
+function* blocksOf(doc: CopyDocument<unknown>): Generator<Uint8Array<ArrayBuffer>> {
+  // All of it but the shapes, whose array is the first there is.
+  const around = JSON.stringify({ ...doc, elements: [] });
+  const open = around.indexOf("[") + 1;
+  let block = around.slice(0, open);
+  for (const [at, element] of doc.elements.entries()) {
+    block += (at > 0 ? "," : "") + JSON.stringify(element);
+    if (block.length < BLOCK_CHARS) continue;
+    yield textEncoder.encode(block);
+    block = "";
+  }
+  yield textEncoder.encode(block + around.slice(open));
+}
+
 /** What the page's autosaver makes of a failure: the same answers as the Docker build's. */
 export function classifyShared(error: unknown): FailureKind {
   if (!(error instanceof ApiClientError)) return "retry";
@@ -300,6 +334,8 @@ export class StoredCopy<T extends StampedElement> {
   private readonly base: string;
   private readonly secret: Uint8Array;
   private readonly fetch: (input: string, init?: RequestInit) => Promise<Response>;
+  private readonly now: () => number;
+  private readonly breathe: () => Promise<void>;
   private sealing: Promise<RoomKey> | null = null;
   private token: Promise<string> | null = null;
   /** The copy as last read or written, without pictures; null when it must be read. */
@@ -311,10 +347,12 @@ export class StoredCopy<T extends StampedElement> {
   /** Stored id → its data URL, for every picture and sound the store is known to hold. */
   private readonly stored = new Map<string, string>();
 
-  constructor({ slug, secret, fetch: send }: StoredCopyOptions) {
+  constructor({ slug, secret, fetch: send, ...timing }: StoredCopyOptions) {
     this.base = `/store/v1/drawings/${slug}`;
     this.secret = secret;
     this.fetch = send ?? ((input, init) => fetch(input, init));
+    this.now = timing.now ?? (() => performance.now());
+    this.breathe = timing.breathe ?? breathe;
   }
 
   /**
@@ -391,6 +429,7 @@ export class StoredCopy<T extends StampedElement> {
       else if (known === null || (known.large && !this.leaving)) {
         read = (await this.readScene()) ?? known;
       }
+      const rest = this.rests();
       const base = read ?? { rev: named, elements: [], refs: noRefs() };
       const merged = reconcileElements(base.elements, incoming).elements;
       const elements =
@@ -398,7 +437,7 @@ export class StoredCopy<T extends StampedElement> {
           ? placeNew(base.elements, merged, stack())
           : applyOrder(merged, patch.order);
       const refs = refsFor(elements, sent, this.placed, base.refs);
-      const sealed = await this.seal(elements, refs);
+      const sealed = await this.seal(elements, refs, rest);
       const written = await this.writeScene(sealed, base.rev);
       if (written.landed) {
         this.current = { rev: written.rev, elements, refs, large: isLarge(sealed) };
@@ -509,7 +548,21 @@ export class StoredCopy<T extends StampedElement> {
     throw unreadable();
   }
 
-  private async seal(elements: T[], refs: Refs): Promise<Uint8Array> {
+  /**
+   * A rest to be asked for between two pieces of work, which is one only when there have been
+   * WORK_MS since the last. None while the page is leaving, and none in a hidden tab: there is
+   * nothing to draw, and the tab can be stopped. Asked each time, since either can come between.
+   */
+  private rests(): () => Promise<void> {
+    let since = this.now();
+    return async () => {
+      if (this.now() - since < WORK_MS || this.leaving || globalThis.document?.hidden) return;
+      await this.breathe();
+      since = this.now();
+    };
+  }
+
+  private async seal(elements: T[], refs: Refs, rest: () => Promise<void>): Promise<Uint8Array> {
     const doc: CopyDocument<T> = {
       type: "hydrawn-copy",
       version: 1,
@@ -518,8 +571,15 @@ export class StoredCopy<T extends StampedElement> {
       // Not written at all for a drawing with no voices: its copy is what it always was.
       ...(refs.sounds.size > 0 ? { sounds: Object.fromEntries(refs.sounds) } : {}),
     };
+    if (!this.leaving) {
+      const small = await compressBlocks(blocksOf(doc), rest);
+      await rest();
+      const sealed = await sealBytes(await this.key(), small);
+      await rest();
+      return sealed;
+    }
     const plain = textEncoder.encode(JSON.stringify(doc));
-    if (this.leaving && plain.byteLength < KEEPALIVE_BYTES) {
+    if (plain.byteLength < KEEPALIVE_BYTES) {
       // Nothing here waits for anything but promises already settled (the module's header).
       const sealed = await sealBytes(await importRoomKey(this.secret, null), gzipAsIs(plain));
       if (sealed.byteLength <= KEEPALIVE_BYTES) return sealed;

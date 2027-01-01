@@ -86,6 +86,17 @@ awaited from another thread. Until 2026-12-30 it waited for
 edit; and in WebKit all did, because the bytes were read out of a Blob, which WebKit loads by
 a `blob:` URL and refuses by then (`e2e/public/lastEdit.spec.ts`).
 
+**A save does not hold the page while it is made.** The scene is written out, encoded and
+compressed in blocks of some 64 KB, and the page is free between two of them once 4 ms have gone
+by (`storedCopy.ts` › `rests`, `compress.ts` › `compressBlocks`): Chromium compresses on the
+thread that asks for it, whatever `CompressionStream` looks like. Measured 2027-01-01 in the
+Playwright image, on 18,504 generated shapes, 18 MB of JSON: the longest task of a save went from
+371 ms to 14 ms, and what the store is sent is the same bytes, sealed. What is written is what was
+merged before the first block, so an edit made meanwhile is the next save's. A page that is leaving
+or a hidden tab takes no rest, and a save it is in the middle of goes on without one. Reading a
+copy is still in one piece: about 90 ms for the same board, 41 of them to decompress it and 37 to
+parse it, when the drawing is opened and when somebody else's save landed first.
+
 **What moved in the stack is in the copy too.** The sealed document is the elements in their
 order, and a save that carries an `order` puts them in it (`storedCopy.ts` › `save`, with the
 contract's `applyOrder`). A z-order command, a shape that joins a frame, a duplicate placed

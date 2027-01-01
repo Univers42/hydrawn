@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { gunzipSync } from "node:zlib";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { handle } from "@drawnosaurus/store/handlers";
 import { EXPIRY_MS, PART_BYTES } from "@drawnosaurus/store/limits";
 import { memoryStore } from "@drawnosaurus/store/memory";
 import type { StampedElement } from "../autosave/sceneDiff.ts";
 
 const { ApiClientError } = await import("../api/client.ts");
+const { importRoomKey, openBytes } = await import("../realtime/roomCrypto.ts");
 const { classifyShared, StoredCopy } = await import("./storedCopy.ts");
 
 interface Shape extends StampedElement {
@@ -127,6 +129,67 @@ async function failure(promise: Promise<unknown>): Promise<InstanceType<typeof A
     return error as InstanceType<typeof ApiClientError>;
   }
   throw new Error("expected a rejection");
+}
+
+/** The scene as the store holds it, opened with the drawing's secret and still JSON text. */
+async function copyText(net: ReturnType<typeof network>, raw: Uint8Array): Promise<string> {
+  const read = async (path: string) => net.fetch(`/store/v1/drawings/${SLUG}${path}`);
+  const first = await read("");
+  const parts = [Buffer.from(await first.arrayBuffer())];
+  for (let n = 1; n < Number(first.headers.get("x-parts") ?? 1); n++) {
+    parts.push(Buffer.from(await (await read(`/parts/${n}`)).arrayBuffer()));
+  }
+  const opened = await openBytes(await importRoomKey(raw), new Uint8Array(Buffer.concat(parts)));
+  return gunzipSync(opened!).toString();
+}
+
+/**
+ * A page whose clock goes on with the work a save does and with nothing else: a tenth of a
+ * millisecond for each shape written out, and one for every 64 KB encoded and compressed.
+ * `breaths` are what it did between one rest and the next.
+ */
+function slowPage(net: ReturnType<typeof network>, raw: Uint8Array) {
+  let clock = 0;
+  let rested = 0;
+  const breaths: number[] = [];
+  const encode = TextEncoder.prototype.encode;
+  vi.spyOn(TextEncoder.prototype, "encode").mockImplementation(function (this: TextEncoder, text) {
+    const bytes = encode.call(this, text);
+    clock += bytes.byteLength / 65_536;
+    return bytes;
+  });
+  /** Frozen, so a save that writes on a shape it was given throws. */
+  const costly = (element: Shape): Shape =>
+    Object.freeze(
+      Object.defineProperty({ ...element }, "toJSON", {
+        value(this: Shape) {
+          clock += 0.1;
+          return { ...this };
+        },
+      }),
+    );
+  let onRest: (nth: number) => void = () => undefined;
+  const copy = new StoredCopy<Shape>({
+    slug: SLUG,
+    secret: raw,
+    fetch: net.fetch,
+    now: () => clock,
+    breathe: async () => {
+      breaths.push(clock - rested);
+      rested = clock;
+      onRest(breaths.length);
+    },
+  });
+  return {
+    copy,
+    costly,
+    breaths,
+    /** What was done since the last rest, the save being over. */
+    last: () => clock - rested,
+    onRest: (next: typeof onRest) => {
+      onRest = next;
+    },
+  };
 }
 
 describe("StoredCopy", () => {
@@ -528,6 +591,96 @@ describe("StoredCopy", () => {
     await copy.save({ elements: [shape("new")] });
 
     expect(ids((await copyOf(net, raw).read())!.elements)).toEqual(["new"]);
+  });
+
+  describe("a large board's save", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    /** Some 1 KB each, as the shapes of a real board are: 3 MB, 48 of the 64 KB. */
+    const many = (count = 3_000): Shape[] =>
+      Array.from({ length: count }, (_, i) => shape(`s${i}`, 1, { text: `${i} `.repeat(200) }));
+
+    it("does no more between two rests than the page has to spare in a frame", async () => {
+      const net = network();
+      const raw = secret();
+      const { copy, costly, breaths, last } = slowPage(net, raw);
+
+      await copy.save({ elements: many().map(costly) });
+
+      // Four milliseconds, and the block that was being made when they were over.
+      expect(Math.max(...breaths, last())).toBeLessThan(16);
+      // And not a rest for each block either: 300 ms of shapes alone.
+      expect(breaths.length).toBeLessThanOrEqual(90);
+      expect((await copyOf(net, raw).read())?.elements).toEqual(many());
+    });
+
+    it("rests by the time that went by, whatever a shape takes: a small board never", async () => {
+      const { copy, costly, breaths } = slowPage(network(), secret());
+      await copy.save({ elements: many(10).map(costly) });
+      expect(breaths).toEqual([]);
+    });
+
+    it.each(["the page is leaving", "the tab is hidden"])(
+      "rests no more once %s, and is written whole",
+      async (why) => {
+        const net = network();
+        const raw = secret();
+        const { copy, costly, breaths, onRest } = slowPage(net, raw);
+        onRest((nth) => {
+          if (nth !== 3) return;
+          if (why === "the page is leaving") copy.leaving = true;
+          else vi.stubGlobal("document", { hidden: true });
+        });
+
+        await copy.save({ elements: many().map(costly) });
+
+        expect(breaths).toHaveLength(3);
+        expect((await copyOf(net, raw).read())?.elements).toEqual(many());
+      },
+    );
+
+    it("never rests in a tab that was hidden before it began", async () => {
+      vi.stubGlobal("document", { hidden: true });
+      const { copy, costly, breaths } = slowPage(network(), secret());
+      await copy.save({ elements: many().map(costly) });
+      expect(breaths).toEqual([]);
+    });
+  });
+
+  it.each<[string, Shape[]]>([
+    ["no shape at all", []],
+    ["one shape", [shape("a")]],
+    ["a shape larger than a block", [shape("a"), shape("b", 1, { text: "b".repeat(300_000) })]],
+    ["tombstones", [shape("a", 2, { isDeleted: true }), shape("b"), shape("c", 1)]],
+    [
+      "what JSON escapes, and characters of four bytes, across blocks",
+      Array.from({ length: 400 }, (_, i) =>
+        shape(`s${i}`, 1, { text: `"],"pictures":{}}\n\u2028\ud800 ${"\u{1f58d}é[".repeat(i)}` }),
+      ),
+    ],
+    ["pictures and sounds", [image("i", picture(50)), shape("a"), scene("f", "take1", voice(50))]],
+  ])("writes %s as the JSON of the whole, byte for byte", async (_, elements) => {
+    const net = network();
+    const raw = secret();
+    await copyOf(net, raw).save({ elements });
+
+    const text = await copyText(net, raw);
+    const { pictures, sounds } = JSON.parse(text) as { pictures: object; sounds?: object };
+    const bare = elements.map(({ dataUrl: _picture, sound: _sound, ...rest }) => rest);
+    expect(text).toBe(
+      JSON.stringify({
+        type: "hydrawn-copy",
+        version: 1,
+        elements: bare,
+        pictures,
+        ...(sounds ? { sounds } : {}),
+      }),
+    );
+    expect(Object.keys(pictures)).toEqual(elements.some(({ dataUrl }) => dataUrl) ? ["i"] : []);
+    expect(Object.keys(sounds ?? {})).toEqual(elements.some(({ sound }) => sound) ? ["f"] : []);
   });
 
   it("says a drawing too large for its online copy is too large, as the Docker build does", async () => {
