@@ -37,6 +37,7 @@
     type CameraAnimation,
     type CameraLike,
   } from "./camera.ts";
+  import { ViewKeeper } from "./keptView.ts";
   import { readLayout } from "./layoutKeys.ts";
   import { BACK_WORDS } from "./backWords.ts";
   import { escapeStep } from "./escapeOrder.ts";
@@ -424,6 +425,7 @@
     ariaLabel = "Drawing canvas",
     onSceneChange,
     onReady,
+    keepsView = false,
     onBusy,
     onUnreadAway,
     fetchLatest,
@@ -508,6 +510,8 @@
      */
     onSceneChange?: (json: string, origin: "local" | "remote") => void;
     onReady?: (engine: DrawEngine) => void;
+    /** Whether the view is kept in this browser and found again (`keptView.ts`). */
+    keepsView?: boolean;
     /** Whether the board is being shown, recorded or exported (`showBusy.ts`). */
     onBusy?: (busy: boolean) => void;
     /** How many messages of the chat are unread while the tab is hidden; 0 once it is not. */
@@ -1420,14 +1424,14 @@
     if (engine.insertEmbed(CHAT_PANEL_URL, centre.x, centre.y) === null) return;
     refreshEmbedFrames();
     refreshStyle();
-  }
-
-  /**
-   * The library (`docs/reference/library.md`): the same in every drawing of this browser.
     // A phone's sheet lies over the drawing: the box is under it, as with the library.
     if (formFactor !== "phone") return;
     showPath = false;
     void tick().then(() => chromeRoot && giveKeysBack(chromeRoot));
+  }
+
+  /**
+   * The library (`docs/reference/library.md`): the same in every drawing of this browser.
    * The session decides everything; this holds its last state for the panel to draw.
    */
   let librarySession: LibrarySession | null = null;
@@ -3221,14 +3225,6 @@
     engine.setViewportOffsets(measureViewportOffsets(chromeRoot, canvasHost, corners));
   }
 
-  /** Rows have opened over the board: what they are about is moved out from under them. */
-  function showSelectionBeside(rows: Element): void {
-    if (!engine || !canvasHost) return;
-    measureRoom();
-    engine.showSelectionBeside(coveredBy(rows, canvasHost));
-  }
-
-  function measureRevealRoom(event: KeyboardEvent): void {
   /** A template or a diagram into this drawing, all of it in sight (`addInSight.ts`). */
   function addToView(scene: string): boolean {
     // Once the panel has opened for it, and clear of the zoom bar as well: a first look, as
@@ -3237,6 +3233,14 @@
     return engine !== null && addInSight(engine, scene, viewportCentre(), room);
   }
 
+  /** Rows have opened over the board: what they are about is moved out from under them. */
+  function showSelectionBeside(rows: Element): void {
+    if (!engine || !canvasHost) return;
+    measureRoom();
+    engine.showSelectionBeside(coveredBy(rows, canvasHost));
+  }
+
+  function measureRevealRoom(event: KeyboardEvent): void {
     const reveal =
       event.key.startsWith("Arrow") && (event.ctrlKey || event.metaKey || event.altKey);
     const fit = event.shiftKey && /^Digit[123]$/.test(event.code);
@@ -5422,6 +5426,25 @@
    */
   let cameraIsFilms = false;
 
+  /** Her view of this drawing, kept in this browser: the camera while it is hers, and the one
+   *  from before a label zoomed in on, for a film's, a show's and a followed one are not. */
+  const viewKeeper = untrack(() =>
+    keepsView && slug
+      ? new ViewKeeper({
+          slug,
+          storage: typeof localStorage === "undefined" ? undefined : localStorage,
+          heading: () =>
+            !engine || presenting || following || cameraIsFilms
+              ? null
+              : (cameraBeforeFocus ??
+                focusAnim?.heading() ??
+                pathAnim?.heading() ??
+                engine.cameraTarget),
+        })
+      : null,
+  );
+  onDestroy(() => viewKeeper?.leave());
+
   function onCameraChange(camera: Camera): void {
     // What moved is the film's. The board's is kept by the engine and given back without a
     // word, so what the page has of it stays right for as long as nothing here replaces it.
@@ -5429,6 +5452,7 @@
     // A follower's own pan — not `following`'s own drive, which sets `followDriving`
     // around every camera change it makes — is the "pan" that ends following.
     if (following && !followDriving) following = false;
+    if (!presenting && !following) viewKeeper?.moved(camera);
     if (textEdit) editorRevision += 1;
     pending = camera;
     currentCamera = camera;
@@ -5873,13 +5897,15 @@
 <svelte:window
   onkeydown={onAppShortcut}
   onresize={onWindowResize}
+  onpagehide={() => viewKeeper?.write()}
   onfocus={() => void librarySession?.lookedAt()}
 />
 <svelte:document
   onfullscreenchange={onFullscreenChange}
   onvisibilitychange={() => {
     tabHidden = document.hidden;
-    if (!tabHidden) void librarySession?.lookedAt();
+    if (tabHidden) viewKeeper?.write();
+    else void librarySession?.lookedAt();
   }}
 />
 
@@ -6003,6 +6029,9 @@
       sendLaserCursorEdge(e, false);
     }}
     ondblclickcapture={(e) => {
+      // Not while a text is written (`App.tsx@1118751f:7190-7196`): the second press has opened
+      // its editor by now, and this one, in whole pixels, can be of the thing beside.
+      if (textEdit) e.stopPropagation();
       // Two quick picked clicks are a double-click, which the board would answer by
       // opening a text or a line's points: it is stopped before the canvas hears it.
       if (swallowsDoubleClick(pick, performance.now())) e.stopPropagation();
@@ -6027,6 +6056,7 @@
       {onCameraChange}
       onReady={(next) => {
         engine = next;
+        viewKeeper?.restore(next);
         // The engine is up: the live link, waiting for it, may go.
         engineUpNow?.();
         // Known from the start rather than from the first pan: the cursor we send and
@@ -6041,9 +6071,6 @@
         bootPen(next, penPrefs);
         next.setOnionSkin(onionSkin);
         planMaker?.stop();
-      // Not while a text is written (`App.tsx@1118751f:7190-7196`): the second press has opened
-      // its editor by now, and this one, in whole pixels, can be of the thing beside.
-      if (textEdit) e.stopPropagation();
         planMaker = new PlanMaker(next);
         styleRevision = next.styleRevision();
         exposeForDevTools(next);

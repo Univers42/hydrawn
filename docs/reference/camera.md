@@ -56,6 +56,58 @@ current. Set, every eased camera move — this one and the flowchart's reveal �
 once. Wheel and pinch zoom are untouched: they are a finger or a wheel notch tracking in
 real time, not a discrete jump, so they were never the thing this asks to be smoothed.
 
+## The view is kept, in this browser
+
+A drawing is found as it was left: where it was panned to and how close, after a reload, by the
+list and back, and in a tab opened days later. Each drawing has its own.
+`apps/web/src/lib/draw-chrome/keptView.ts` has all of it; `DrawSurface.svelte` says when the
+camera moved and when it is hers.
+
+**The oracle's.** `scrollX`, `scrollY` and `zoom` are kept in the browser, and are neither
+exported nor sent (`appState.ts@1118751f:250-251` and `:274`, each `browser: true, export: false,
+server: false`). Ported from it:
+
+- **What**: the camera as the engine reports it, `{x, y, scale}`, and nothing else.
+- **When it is written**: 300 ms after the last move (`SAVE_TO_LOCAL_STORAGE_TIMEOUT`,
+  `excalidraw-app/app_constants.ts@1118751f:2`; the debounce, `data/LocalData.ts@1118751f:118-134`),
+  and at once as the page is hidden or goes (`excalidraw-app/App.tsx@1118751f:656-663`). So a pan
+  writes nothing while it moves and once when it stops, and a drawing that was only opened writes
+  nothing. An eased move is kept as where it is going.
+- **When it is given back**: as the engine comes up, before the first frame, through
+  `setCameraExact`. What is read is put there as it is.
+- **The window has another size**: nothing is done about it. The oracle restores the three numbers
+  whatever the size is now: the top left corner is where it was.
+- **Nothing is in sight any more**, because the drawing changed elsewhere: the view is given back
+  all the same, and "Scroll back to content" is offered, as it is after a pan (the oracle's
+  `scrolledOutside`, `components/LayerUI.tsx@1118751f:666-692`).
+- **What cannot be read is as if there were none**: another shape, a number that is not finite, a
+  zoom outside the engine's limits. The oracle bounds the zoom (`restore.ts@1118751f:1345-1352`)
+  and logs what is no JSON; here nothing is said.
+
+**Where**: `localStorage`, `drawnosaurus:view:<slug>`, beside the other keys and apart from the
+drawing's record. It is not in the scene document, a file, a request or a frame of the live link:
+who opens a link has her own first look. The oracle has one drawing and so one key. Deleting a
+drawing in the gallery deletes its view (`Gallery.svelte`).
+
+**Not hers, and not kept**: the camera of a presentation or a film while it plays, where following
+somebody takes her, and the zoom of focus mode, which is taken back when the label is left — what
+is kept during each is the view she had before. The library's small engine has no
+`DrawSurface`, and no view. Nor is one kept for a board in somebody else's page (`mountBoard`):
+the oracle's package keeps nothing either, its app does. `Board.svelte` › `keepsView` is the switch.
+
+**A drawing never opened in this browser** has the first look it always had: the top left corner at
+100%, and a template just opened as a new drawing is whole in sight (`templates/whole.ts`), which is
+then what is kept. Here the oracle does otherwise: a link and a file are opened with their content
+in the middle, at 100% (`scene.scrollToContent = true`, `excalidraw-app/App.tsx@1118751f:283`;
+`data/blob.ts@1118751f:173-176`; `getScrollToContentState`, `viewport.ts@1118751f:426-460`: the
+middle of everything, or of what is nearest when everything is larger than the window). **Not
+ported**: the engine has fits, and no method that centres what there is without changing the zoom.
+
+**Two tabs on one drawing** keep one view, of whichever moved last. The oracle's tabs also take each
+other's when they come to the front (`excalidraw-app/App.tsx@1118751f:597-620`); here each stays where it is.
+
+Proof: `keptView.test.ts`, `e2e/keptView.spec.ts`, `e2e/public/keptView.spec.ts`.
+
 ## Focus mode
 
 Pressing **Enter** on a selected shape or text (`prompt/shortkey.md`'s "type in the node")

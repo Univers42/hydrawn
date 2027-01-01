@@ -1,0 +1,277 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures.ts";
+import {
+  camera,
+  focusBoard,
+  openBoard,
+  rectangleElement,
+  relay,
+  waitForCameraLanded,
+  waitForCameraStable,
+  wheelAt,
+  type Board,
+  type Camera,
+  type SceneElement,
+} from "./board.ts";
+import { colleagueOf, goAway, reopen } from "./chatRoom.ts";
+import { openLibrary, plusTile, select, tiles } from "./library.ts";
+
+/**
+ * The view of a drawing is kept in this browser, and found again
+ * (`docs/reference/camera.md` › "The view is kept, in this browser"). The public build's half,
+ * with the gallery and the templates, is `public/keptView.spec.ts`.
+ */
+
+const KEY = "drawnosaurus:view:";
+const FIRST: Camera = { x: 0, y: 0, scale: 1 };
+const MIDDLE = { x: 800, y: 400 };
+const SCENE = [rectangleElement("r1", 560, 300)];
+
+/** A frame that is a slide, and something in it. */
+const SLIDE = [
+  {
+    ...rectangleElement("f1", 500, 260),
+    type: "frame",
+    width: 320,
+    height: 200,
+    name: "One",
+  } as SceneElement,
+  { ...rectangleElement("r1", 560, 300), width: 80, height: 60, frameId: "f1" },
+];
+
+const keptIn = (page: Page, slug = "e2e"): Promise<Camera | null> =>
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null") as Camera | null, KEY + slug); // prettier-ignore
+
+/** Pans and zooms by the wheel, as a hand does, and says where that left the board. */
+async function wander(board: Board): Promise<Camera> {
+  await wheelAt(board, MIDDLE, { x: 300, y: 250 });
+  await wheelAt(board, MIDDLE, { y: -180 }, { ctrl: true });
+  await expect.poll(async () => (await camera(board.page)).scale).toBeGreaterThan(1.05);
+  const left = await waitForCameraStable(board.page);
+  expect(Math.abs(left.x), "the wheel did not pan").toBeGreaterThan(100);
+  return left;
+}
+
+test("a drawing is found as it was left: after a reload, and in a tab opened later", async ({
+  page,
+}) => {
+  const left = await wander(await openBoard(page, "e2e", { scene: SCENE }));
+  // At once: what is still to be written is written as the page goes.
+  await reopen(page);
+  expect(await camera(page), "after a reload").toEqual(left);
+
+  const later = await page.context().newPage();
+  await page.close();
+  await openBoard(later, "e2e", { scene: SCENE });
+  expect(await camera(later), "in a tab opened later").toEqual(left);
+});
+
+test("two drawings keep two views, and one never opened here has its first look", async ({
+  page,
+}) => {
+  const one = await wander(await openBoard(page, "one", { scene: SCENE }));
+  const second = await openBoard(page, "two", { scene: SCENE });
+  expect(await camera(page), "never opened").toEqual(FIRST);
+  await wheelAt(second, MIDDLE, { x: -140, y: 90 });
+  await expect.poll(async () => (await camera(page)).x).toBe(140);
+  const two = await camera(page);
+  await openBoard(page, "one", { scene: SCENE });
+  expect(await camera(page)).toEqual(one);
+  await openBoard(page, "two", { scene: SCENE });
+  expect(await camera(page)).toEqual(two);
+});
+
+test("a window of another size changes nothing of it, nor does a drawing that is elsewhere now", async ({
+  page,
+}) => {
+  const left = await wander(await openBoard(page, "e2e", { scene: SCENE }));
+  await page.setViewportSize({ width: 760, height: 600 });
+  await reopen(page);
+  expect(await camera(page), "in a smaller window").toEqual(left);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openBoard(page, "e2e", { scene: [rectangleElement("r2", 90_000, 90_000)] });
+  expect(await camera(page), "with nothing in it").toEqual(left);
+  // The way back is offered, as it is to whoever pans away.
+  await page.getByRole("button", { name: "Scroll back to content" }).click();
+  await waitForCameraLanded(page);
+  expect((await camera(page)).x).toBeLessThan(-10_000);
+});
+
+test("nothing is written while she pans, and once when she stops", async ({ page }) => {
+  await page.addInitScript((prefix) => {
+    const writes: string[] = [];
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith(prefix)) writes.push(value);
+      set.call(this, key, value);
+    };
+    Object.assign(window, { __viewWrites: writes });
+  }, KEY);
+  const writes = () =>
+    page.evaluate(() => (window as unknown as { __viewWrites: string[] }).__viewWrites.length);
+  await openBoard(page, "e2e", { scene: SCENE });
+
+  // Ninety frames of it, one move a frame, counted by the page itself.
+  const during = await page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        let frames = 0;
+        const step = (): void => {
+          window.__drawEngine!.panBy(3, 2);
+          frames += 1;
+          if (frames < 90) requestAnimationFrame(step);
+          else done((window as unknown as { __viewWrites: string[] }).__viewWrites.length);
+        };
+        requestAnimationFrame(step);
+      }),
+  );
+  expect(during, "written while it moved").toBe(0);
+  await expect.poll(writes).toBe(1);
+  expect(await keptIn(page)).toEqual({ x: 270, y: 180, scale: 1 });
+
+  // Opened again and not moved, it is not written again.
+  await reopen(page);
+  expect(await camera(page)).toEqual({ x: 270, y: 180, scale: 1 });
+  await page.waitForTimeout(800);
+  expect(await writes(), "written with nothing moved").toBe(0);
+});
+
+test("what is not written yet is written as the page goes, and as the tab goes behind", async ({
+  page,
+}) => {
+  await openBoard(page, "e2e", { scene: SCENE });
+  const panned = (x: number) => page.evaluate((by) => window.__drawEngine!.panBy(by, 0), x);
+  // No pause: the clock stands still, and the wait after the last move never ends.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await panned(50);
+  expect(await keptIn(page)).toBeNull();
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await keptIn(page), "the page goes").toEqual({ x: 50, y: 0, scale: 1 });
+  await panned(30);
+  await goAway(page, true);
+  expect(await keptIn(page), "the tab goes behind").toEqual({ x: 80, y: 0, scale: 1 });
+});
+
+test("the view goes nowhere: in no request, and in no frame of the live link", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (!request.url().includes("/v1/")) return;
+    sent.push(`${request.url()} ${request.postDataBuffer()?.toString("latin1") ?? ""}`);
+  });
+  const live = relay();
+  const board = await openBoard(page, "e2e", { live: live.join, scene: SCENE });
+  const left = await wander(board);
+  await expect.poll(() => keptIn(page)).toEqual(left);
+  // Something to save, so that there is a request to look in.
+  await page.evaluate(() => window.__drawEngine!.insertDefaultShape("rectangle", 700, 400));
+  await expect.poll(() => sent.some((each) => each.includes('"elements"'))).toBe(true);
+  const everything = [...sent, ...live.frames].join("\n");
+  for (const figure of [left.x, left.y, left.scale])
+    expect(everything, "the view was sent").not.toContain(String(figure));
+});
+
+test("who opens the link has her own first look, not the host's view", async ({
+  page,
+  browser,
+}) => {
+  const live = relay();
+  const left = await wander(await openBoard(page, "e2e", { live: live.join }));
+  await expect.poll(() => keptIn(page)).toEqual(left);
+  const guest = await colleagueOf(page, browser, live);
+  expect(await camera(guest.page)).toEqual(FIRST);
+  await guest.close();
+});
+
+test("a presentation's camera is not kept, nor is a film's", async ({ page }) => {
+  const board = await openBoard(page, "e2e", { scene: SLIDE });
+  const left = await wander(board);
+  await expect.poll(() => keptIn(page)).toEqual(left);
+  await focusBoard(board);
+  await page.keyboard.press("Control+Alt+p");
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(2);
+  await waitForCameraStable(page);
+  // Longer than a view waits to be written.
+  await page.waitForTimeout(600);
+  expect(await keptIn(page), "the presentation's").toEqual(left);
+  await reopen(page);
+  expect(await camera(page), "left in the middle of the show").toEqual(left);
+
+  await focusBoard(board);
+  await page.keyboard.press("Alt+Shift+p");
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(2);
+  await page.waitForTimeout(600);
+  expect(await keptIn(page), "the film's").toEqual(left);
+  await reopen(page);
+  expect(await camera(page), "left in the middle of the film").toEqual(left);
+});
+
+test("what she is shown by following somebody is not kept", async ({ page, browser }) => {
+  const live = relay();
+  const board = await openBoard(page, "e2e", { live: live.join, scene: SLIDE });
+  const left = await wander(board);
+  await expect.poll(() => keptIn(page)).toEqual(left);
+  const other = await colleagueOf(page, browser, live);
+  await focusBoard({ ...board, page: other.page });
+  await other.page.keyboard.press("Control+Alt+p");
+  await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(2);
+  await waitForCameraStable(page);
+  await page.waitForTimeout(600);
+  expect(await keptIn(page)).toEqual(left);
+  await reopen(page);
+  expect(await camera(page)).toEqual(left);
+  await other.close();
+});
+
+test("the library's own pictures keep no view", async ({ page }) => {
+  await openBoard(page, "e2e", { scene: SCENE });
+  await select(page, ["r1"]);
+  await openLibrary(page);
+  await plusTile(page).click();
+  await expect(tiles(page).first().locator("img")).toBeVisible();
+  await page.waitForTimeout(600);
+  const views = await page.evaluate(
+    (prefix) => Object.keys(localStorage).filter((key) => key.startsWith(prefix)),
+    KEY,
+  );
+  expect(views).toEqual([]);
+});
+
+test("a label being written is not where she left the board", async ({ page }) => {
+  const board = await openBoard(page, "e2e", { scene: SCENE });
+  await wheelAt(board, MIDDLE, { x: 40, y: 30 });
+  await expect.poll(() => keptIn(page)).toEqual({ x: -40, y: -30, scale: 1 });
+  // The keys before the selection: a press on the empty board lets go of what is selected.
+  await focusBoard(board);
+  await select(page, ["r1"]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("textarea")).toBeFocused();
+  await expect.poll(async () => (await camera(page)).scale).toBeGreaterThan(1);
+  await page.waitForTimeout(800);
+  await reopen(page);
+  expect(await camera(page)).toEqual({ x: -40, y: -30, scale: 1 });
+});
+
+for (const [what, kept] of [
+  ["no JSON", "{x:1"],
+  ["an older shape", '{"scrollX":5,"scrollY":6,"zoom":{"value":2}}'],
+  ["a number that is not finite", '{"x":1e999,"y":0,"scale":1}'],
+  ["a zoom past the engine's limits", '{"x":10,"y":10,"scale":1e12}'],
+  ["no zoom at all", '{"x":10,"y":10,"scale":0}'],
+] as const) {
+  test(`a kept view that cannot be read, ${what}, is ignored without a word`, async ({ page }) => {
+    const said: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error" || message.type() === "warning") said.push(message.text());
+    });
+    await page.addInitScript(
+      ([key, value]) => localStorage.setItem(key!, value!),
+      [`${KEY}e2e`, kept],
+    );
+    await openBoard(page, "e2e", { scene: SCENE });
+    expect(await camera(page)).toEqual(FIRST);
+    expect(said.filter((each) => /view|JSON|camera/i.test(each))).toEqual([]);
+  });
+}

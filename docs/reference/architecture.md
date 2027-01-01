@@ -485,7 +485,10 @@ does not happen if it failed; once the save line shows the failure, the next one
 **What a browser keeps beside its drawings** is in databases of its own, in both builds and
 never sent: the recordings, `hydrawn-voices` (`recording.md`), each by drawing, and
 `hydrawn-library` (`library.md`), one for every drawing opened here. All are `idb/slugDb.ts`,
-which says why they are not the drawings'. The chat keeps nothing (`chat.md`).
+which says why they are not the drawings'. The chat keeps nothing (`chat.md`). **The view a
+drawing was left in** is a line of `localStorage`, `drawnosaurus:view:<slug>`
+(`draw-chrome/keptView.ts`, `camera.md`): not in the drawing, its file, a link or what goes live,
+and deleted with the drawing.
 
 **The public build opens a drawing, and connects it to nothing.** Its `/` goes to the drawing
 last open in this browser, or to a new one (`lib/boards/lastDrawing.ts`; the gallery's delete

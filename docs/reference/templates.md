@@ -131,7 +131,8 @@ buttons is pressed, and a large picture is asked for when its card is opened.
 - **Open as a new drawing**: the file is read before the drawing is made, so one that cannot
   be fetched leaves no empty drawing behind. The new drawing has the template's name, and is
   **seen whole** the first time it opens, clear of the bars (`templates/whole.ts`): any other
-  drawing opens on its top left corner at 100%, and so does this one the next time. Going back
+  drawing opens on its top left corner at 100%. The next time it opens where it was left, as
+  every drawing does (`camera.md` › "The view is kept, in this browser"). Going back
   or shutting the window while it is being made leaves it among the person's drawings, and them
   where they are.
 - **Add to this drawing**: in the middle of the view, over whatever is there, as the oracle adds

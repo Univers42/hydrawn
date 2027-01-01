@@ -70,6 +70,7 @@
     store={boards}
     {secrets}
     {slug}
+    keepsView
     browser={BROWSER_MODE}
     collaboration={!HOST_MODE}
     newTitle={HOST_MODE ? newBoardTitle(page.url.searchParams) : undefined}
