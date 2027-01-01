@@ -175,3 +175,24 @@ describe("BoardRecorder", () => {
     expect(await recorder.stop()).toBeNull();
   });
 });
+
+describe("the drawing's name in the file's", () => {
+  const at = new Date(2026, 11, 28, 9, 5);
+  const stem = (title: string) => recordingFileName(title, at, "mp4").replace(/-2026-.*$/, "");
+
+  it.each([
+    ["A film", "A-film"],
+    ["--A--film--", "A-film"],
+    ["  (L'été) ", "L-été"],
+    ["-", "drawing"],
+    ["", "drawing"],
+    ["日本 1", "日本-1"],
+    ["a\u{1F600}b\u{1F600}", "a-b"],
+  ])("%j is %j", (title, expected) => {
+    expect(stem(title)).toBe(expected);
+  });
+
+  it("has one dash for a run of 50,000", () => {
+    expect(stem(`a${"-".repeat(50_000)}b`)).toBe("a-b");
+  });
+});

@@ -228,6 +228,27 @@ describe("indent and outdent", () => {
     expect(marked(indent(text("o|ne\ntwo\nth|ree")))).toBe("    o|ne\n    two\n    th|ree");
   });
 
+  it.each([
+    ["|", "    |"],
+    ["|\na", "    |\na"],
+    ["\n|", "\n    |"],
+    ["a\n|\nb", "a\n    |\nb"],
+    ["a\n\n|", "a\n\n    |"],
+    ["a\r\nb|", "a\r\n    b|"],
+    ["a\u2028b|", "    a\u2028b|"],
+    ["a|b\nc|d", "    a|b\n    c|d"],
+  ])("finds the line the caret is on: %j", (before, after) => {
+    expect(marked(indent(text(before)))).toBe(after);
+  });
+
+  it("finds it at once under a line of 50,000 letters", () => {
+    const value = `${"x".repeat(50_000)}\n`;
+    const began = performance.now();
+    const indented = indent({ value, selectionStart: value.length, selectionEnd: value.length });
+    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+    expect(indented.value).toBe(`${value}    `);
+  });
+
   it("outdents up to four spaces a line, leaving an unindented line alone", () => {
     expect(marked(outdent(text("      a|b")))).toBe("  a|b");
     // As the oracle, which moves the caret back a whole tab (`:757-775`).

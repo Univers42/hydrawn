@@ -171,8 +171,7 @@ const LEADING_TAB = new RegExp(`^ {1,${TAB_SIZE}}`);
 
 /** Where each line the selection touches starts, last first (`:778-806`). */
 function selectedLineStarts({ value, selectionStart, selectionEnd }: EditorText): number[] {
-  const before = value.slice(0, selectionStart).match(/[^\n]*$/)?.[0].length ?? 0;
-  let start = selectionStart - before;
+  let start = value.slice(0, selectionStart).lastIndexOf("\n") + 1;
   const starts = [start];
   for (const line of value.slice(start, selectionEnd).split("\n").slice(0, -1)) {
     start += line.length + 1;

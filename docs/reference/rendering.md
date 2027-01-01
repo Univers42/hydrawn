@@ -25,8 +25,8 @@ paths up too: the gallery's small picture is taken three seconds after a board i
 each. Counted page-wide, those misses landed in whatever was being measured at the time —
 on a slow machine, in the middle of `e2e/motion.spec.ts`'s hundred moments. They are
 summed over frames now, as `elementsPaintedTotal` is (`wasm/mod.rs` › `FrameLog`), and that
-spec takes a thumbnail half-way through to hold it. `pathCacheLen` and the three `shape*`
-counters are still the page's.
+spec takes a thumbnail half-way through to hold it. `pathCacheLen` is this engine's too, the
+paths its exports made included; the three `shape*` counters are still the page's.
 
 **A `reuse` is not "nothing was painted".** While a gesture runs or a show is on, a frame
 that kept both its layers is a `reuse` too, and it replays every live element between them
@@ -47,6 +47,37 @@ This cost real time to work out. The first version of the instrumentation report
 `shapeCacheHits: 0, shapeCacheMisses: 6` and nothing else, which reads as "the cache is
 broken" and means the opposite. A metric that lies is worse than no metric, because it is
 believed.
+
+## The ruler
+
+**VERIFIED**, `render/ruler.rs` › `Ruler`, `wasm/mod.rs` › `paint_frame`,
+`tests/ci_ruler.rs`, `e2e/heavyBoard.spec.ts`. What the board's frames cost since
+`resetDebugCounters()`, in `debugSnapshot().rendering`. All but the first are counts, the same
+on every machine, so a browser that paints in software can hold them:
+
+| counter               | what it says                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `longestFrameMs`      | our own time in the longest frame: the list put together and the drawing issued. What the browser does after is not in it |
+| `mostElementsPainted` | the most elements one frame painted                                                                                       |
+| `wholeRepaints`       | frames that painted everything that is kept again, rather than move or copy it                                            |
+| `clearStrokes`        | lines issued in a colour that paints nothing, counted where they are issued: 0 on a board, not in a film                  |
+| `pathsMade`           | `Path2D` objects made, kept or not: two for a shape with a fill and an outline                                            |
+| `coloursLookedUp`     | colours turned into a value of the page: one already set needs none                                                       |
+| `boxesWorkedOut`      | boxes worked out from an element, seen or not (`render/bounds.rs` › `render_bounds`)                                      |
+
+They are one engine's, and its frames' alone. An export is not in them, nor the gallery's
+picture, nor an item's picture, which an engine of its own paints
+(`e2e/libraryPicture.spec.ts`). How to measure on a heavy board with them is in
+[`bench.md`](bench.md) › "The heavy board". `e2e/ruler.spec.ts` holds three of them against
+the canvas itself: the paths made are the `Path2D` objects there were, and the clear lines
+counted are the ones the canvas was given, and no colour is looked up but to be set. The same
+with a scene turned over ([`flip.md`](flip.md)), a film playing and the chat pinned on the board:
+what the page lays over the canvas is no frame of the engine's.
+
+What `clearStrokes` does not see: the letters of a text and the line that thickens them, and a
+clear colour that is not read as one ("What is not stroked"). `pathsMade` is not
+`pathCacheMisses`, which counts a shape once however many paths it has, and an arrow's head, made
+at each repaint, not at all.
 
 ## A pan rebuilds nothing
 
@@ -113,6 +144,88 @@ elements are rendered as DOM overlays and are not visually clipped by their cont
 (`App.tsx@1118751f:6749-6751`, `e2e/embed.spec.ts`). A picture of the board has the box and no
 page, cut.
 
+## What is not stroked
+
+**VERIFIED**, `render/ink.rs` › `stroke_is_painted`, `tests/ci_ink_calls.rs`. A line in no
+colour. An element without an outline has one all the same, stored as `transparent`, and a
+board of filled shapes is mostly those: 9,086 strokes in every repaint of the heavy board, and
+144 freehand inks, that paint nothing. The board's own frames leave them out. **A file does
+not**: an export, the gallery's picture, an item's, a film and a colour picked off the board are
+given them as they always were (`PaintedFor::File`, `e2e/ruler.spec.ts`). That function
+is the one place it is decided.
+
+**What copies the canvas has the board's picture and not a file's**: the small picture on the
+back of a scene, taken by the page (`SceneBacks.svelte` › `takePicture`), the front that turns
+away, and a video recorded live (`recording/capture.ts` › `captureBoard`,
+[`recording.md`](recording.md)). What is said below of the board at rest in Safari is so of them
+too. The film that gets its clear strokes is the one exported frame by frame.
+
+**Which of the two a picture is for is part of what a kept layer is** (`PaintView::painted_for`,
+read by `render/scroll.rs` › `digest`, `tests/ci_film.rs`). A film is painted on the board's own
+canvas and out of the same kept layers, so at the film's size, camera and moment its first picture
+was the board's, without the clear strokes. Now the first picture of a film is painted whole, and
+so is the board's first after it; the pictures between them are kept as ever (ten of one still
+moment: one painted whole, nine reused, `e2e/ruler.spec.ts`). The app was not seen to ask for one
+in that state (2027-01-01, in Chromium: a WebM with nothing played before it, and after the slider,
+a scene playing, one played to its end and a whole show; a GIF after the slider): it ends the show
+before it begins a film, which is another picture already (`DrawSurface.svelte` › `readyToFilm`).
+An MP4 was not tried; it goes the same way (`export/boardExport.ts` › `exportFilm`). Another host
+may ask.
+
+Only the call is left out. The colour, the width and the dash are set on the context as
+before, because what is painted next may set less ("Canvas state is sticky", below).
+
+**Known limit: in Safari a board at rest is not the same picture to the last digit.** The old
+engine and the new one were given the same boards and their pictures compared value for value
+(2026-12-31 and 2027-01-01, made-up boards of every kind of element). In Chrome nothing differs,
+painted by the graphics card or in software, on 24 small boards at one and two pixels a pixel
+(the heavy board is the next limit). In WebKit two of those boards differ, in 875 of 242 million
+values: one by 1 of 255, the other by up to 17. Both hold SVG pictures, and differ in nothing
+without them; the heavy board, which has none, differs in up to 19 values of a picture by 1. The
+calls are the same but for the strokes left out, and it is the browser's doing: with no engine at
+all, a stroke in no colour between two fills moves a value there now and then. To give the board
+its strokes back as well, `stroke_is_painted` answers yes.
+
+That is why files are given the strokes: PNGs differed by up to 2 in WebKit without them. With
+them, the calls a canvas gets for a PNG, the gallery's picture and a film are the same ones, in
+the same order, as before (144 pictures, 930,000 calls).
+
+**Known limit: in Chrome the graphics card does not paint the heavy board the same twice.** One
+engine, the old one too, asked for the same picture again with nothing done between, gives a few
+hundred values differently, by up to 61 of 255: the board at rest and the gallery's picture of it
+(2027-01-01). With the card off (`--disable-accelerated-2d-canvas`) nothing differs: painted
+again, after a zoom in and out, or the old engine against the new one. So it is the card's
+drawing and not the engine's, and two pictures of a heavy board are compared exactly only in
+software.
+
+What it does not do: a clear colour written `rgba(0, 0, 0, 0)` is still stroked
+(`scene/geometry.rs` › `is_transparent` reads the word and the hex forms). The letters of a text
+in no colour are still written, and the solid head of an arrow in no colour still filled.
+
+## How many paths are kept
+
+**VERIFIED**, `render/kept_paths.rs` › `PathRoom`, `tests/ci_kept_paths.rs`. Twice the board's
+shapes, and four times its freehand strokes, which have a path for each detail they are looked
+at in; never fewer than 64. A freehand loop with a colour is one of each: the colour is a shape's
+path, the ink a stroke's. Past that, a whole repaint keeps what it painted and lets go of
+the rest. It was twice what the repaint had painted, so zooming in on a corner let go of
+nearly every path, and the way out made 23,000 of them again, at each zoom out.
+
+**Four details are not always enough.** A zoom goes through more than four of them when it goes
+far enough, and where every stroke is on screen at each, all of them are made again: 20,000
+freehand strokes, zoomed in and then far out past the fitted zoom, made 87,448 paths in the second
+round as in the first (132,554 before, 2026-12-31). Room for more is memory: the four were the
+plan's.
+
+They are **one engine's** (`wasm/paint.rs` › `with_paths_of`): whoever paints says whose paths
+it paints from, and an item's go with its picture. The rough geometry they are made from
+(`SHAPES`) is the page's, and still goes by what is on screen: an arrow's head is read from it
+at each repaint, so the heads are worked out again on the way out.
+
+**The grid's step is in the kept picture's key only while the grid is on**
+(`render/scroll.rs` › `digest`, `tests/ci_scroll.rs`): off, a zoom past a step used to paint
+the whole board again for a grid nobody sees.
+
 ## Kept layers round what is live
 
 **VERIFIED**, `wasm/paint.rs` › `paint_live`, `render/scroll.rs` › `kept_key`,
@@ -132,11 +245,12 @@ whole cost of the frame. So the engine names what changes, the **live set**
 second canvas the size of the board, and a board at rest has no use for it.
 
 Both layers are keyed by `kept_key`: the zoom, the size and the resolution; the scene's
-`static_revision`, which moves when anything **outside** the live set changes and when the
-set itself does; the chrome less the moment of a show (`still_digest`); what has not begun
-in a show (`waiting_revision`); which of the two it is; and **how many elements it holds**
-— a live element can leave the stack without anything else moving, deleted by someone
-else in the middle of a drag, and the cut moves with it.
+`static_revision`, which moves when anything **outside** the live set changes and when
+the set itself does; the chrome less the moment of a show (`still_digest`), and with it
+whether the picture is the board's or a film's ("What is not stroked"); what has not
+begun in a show (`waiting_revision`); which of the two it is; and **how many elements it
+holds** — a live element can leave the stack without anything else moving, deleted by
+someone else in the middle of a drag, and the cut moves with it.
 
 ### While a gesture runs
 

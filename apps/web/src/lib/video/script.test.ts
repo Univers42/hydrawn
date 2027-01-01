@@ -201,3 +201,99 @@ describe("the board's scenes as the Script section lists them", () => {
     expect(scriptTotal([])).toBe(0);
   });
 });
+
+describe("where a piece ends", () => {
+  /** Cuts where the test says: what is joined back is this module's doing. */
+  const cutAt = (...pieces: string[]): Segments => ({ sentences: () => pieces, words: () => 1 });
+  const joined = (...pieces: string[]) =>
+    splitScript("x", "sentence", cutAt(...pieces)).map((scene) => scene.note);
+
+  it.each([
+    ["M. ", true],
+    ["Chez Mme. ", true],
+    ["J. ", true],
+    ["É.", true],
+    ["j. ", false],
+    ["Fin. ", false],
+    ["Dr.", true],
+    ["Dr", false],
+    [". ", false],
+    ["St.. ", false],
+    ["«Dr. ", false],
+    ["vs.\u00a0", true],
+    // Of a long piece, only the end is read.
+    [`${"a".repeat(30)} Dr. `, true],
+    [`${"a".repeat(30)}Dr. `, false],
+  ])("%j goes on with the next: %j", (piece, goesOn) => {
+    expect(joined(piece, "Dupont")).toHaveLength(goesOn ? 1 : 2);
+  });
+
+  it("is the end of what was joined, not of the last piece alone", () => {
+    expect(joined("M.", "Dr.", "Dupont")).toEqual(["M.Dr.", "Dupont"]);
+  });
+
+  it.each([
+    ["a".repeat(31) + ", et la suite", "a".repeat(31) + "…"],
+    ["Le camion, … - la moto et le vélo", "Le camion, … - la moto et le…"],
+    ["Regardez bien la route, les amis ! Oui", "Regardez bien la route, les amis…"],
+    ["Regardez bien la route, amis !?… - Oui", "Regardez bien la route, amis…"],
+    ["Regardez bien la route, amis: (ici) Oui", "Regardez bien la route, amis…"],
+    ["Le petit camion passe le pont - puis la ville", "Le petit camion passe le pont…"],
+    ["!".repeat(40), "…"],
+  ])("%j is called %j", (note, name) => {
+    expect(sceneName(note)).toBe(name);
+  });
+
+  // What is read is cut short first: by an expression, the whole of this takes seconds.
+  it("is found at once in 50,000 full stops", () => {
+    const dots = `${".".repeat(50_000)}x`;
+    const began = performance.now();
+    joined(dots, "y");
+    sceneName(dots);
+    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+  });
+
+  it("is found at once in a line of 70,000 initials, which is one sentence", () => {
+    const pieces = Array<string>(70_000).fill("M. ");
+    const began = performance.now();
+    const scenes = splitScript("x", "sentence", { sentences: () => pieces, words: () => 1 });
+    const took = performance.now() - began;
+    expect(scenes.map((scene) => scene.note)).toEqual([pieces.join("").trim()]);
+    expect(took, "milliseconds").toBeLessThan(250);
+  });
+});
+
+describe("a browser with no segmenter of its own", () => {
+  const { sentences } = (() => {
+    const own = Intl.Segmenter;
+    try {
+      Object.defineProperty(Intl, "Segmenter", { value: undefined, configurable: true });
+      return browserSegments("fr");
+    } finally {
+      Object.defineProperty(Intl, "Segmenter", { value: own, configurable: true, writable: true });
+    }
+  })();
+
+  it.each([
+    ["", [""]],
+    ["Un", ["Un"]],
+    ["Un. Deux.", ["Un. ", "Deux."]],
+    ["Un.  Deux ! Trois… Quatre ?", ["Un.  ", "Deux ! ", "Trois… ", "Quatre ?"]],
+    ["Un.Deux", ["Un.Deux"]],
+    ["Il dit « Va. » Il va.", ["Il dit « Va. ", "» Il va."]],
+    ['Il dit "Va." Il va. ', ['Il dit "Va." ', "Il va. "]],
+    ["(Un.) [Deux.] “Trois.” Quatre", ["(Un.) ", "[Deux.] ", "“Trois.” ", "Quatre"]],
+    ["  Un. Deux", ["  Un. ", "Deux"]],
+    [". a", [". ", "a"]],
+    ["   ", ["   "]],
+  ])("cuts %j after a stop and a space", (text, pieces) => {
+    expect(sentences(text)).toEqual(pieces);
+  });
+
+  it("cuts 50,000 spaces at once", () => {
+    const text = `${" ".repeat(50_000)}x`;
+    const began = performance.now();
+    expect(sentences(text)).toEqual([text]);
+    expect(performance.now() - began, "milliseconds").toBeLessThan(250);
+  });
+});
