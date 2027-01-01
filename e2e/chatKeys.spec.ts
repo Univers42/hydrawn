@@ -61,6 +61,40 @@ test("Alt+C in the chat's box shuts the panel, types nothing, and the keys are t
   await expect(chatBox(page), "the caret is not at its end").toHaveValue("half a word");
 });
 
+for (const safari of [false, true]) {
+  test(`after a switch or the pin was pressed in the chat, one press of the button shuts it${safari ? ", where a pressed control is given no focus" : ""}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openBoard(page, "e2e", { live: relay().join });
+    // Safari on a Mac focuses no button and no switch that is pressed: the focus goes to what
+    // is around it that can have it. Playwright's WebKit on Linux does focus them.
+    if (safari) {
+      await page.evaluate(() =>
+        window.addEventListener("mousedown", (event) => {
+          const pressed = (event.target as Element).closest("button, input, label");
+          if (!pressed || event.defaultPrevented) return;
+          event.preventDefault();
+          const around = pressed.parentElement?.closest<HTMLElement>("[tabindex]");
+          if (around) around.focus({ preventScroll: true });
+          else (document.activeElement as HTMLElement | null)?.blur();
+        }),
+      );
+    }
+    const section = chatSection(page);
+    for (const pressed of [
+      section.getByRole("switch").first(),
+      section.getByText("Tell others when I have seen their messages"),
+      section.getByRole("button", { name: "Pin the chat to the board" }),
+    ]) {
+      await openChat(page);
+      await pressed.click();
+      await chatButton(page).click();
+      await expect(section, String(pressed)).toHaveCount(0);
+    }
+  });
+}
+
 test("what is half written is there when the panel is opened again, each in its conversation", async ({
   page,
   browser,

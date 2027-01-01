@@ -135,8 +135,9 @@ bar, from a tap on the eraser or a finger held on it and slid up to a row. It is
 the dock and not of the button's slot, so that it never covers what the strip holds, and the
 finger's first stroke on the board shuts it and rubs out. `eraser.md`.
 
-**The board panel is shut** by taking any tool but Select, by going to a scene and by "Go to"
-a row of the sheet: it covers the drawing. Its button brings it back, rolled where it was (`panelTabs.ts` › `Look`).
+**The board panel is shut** by taking any tool but Select, by going to a scene, by "Go to" a row
+of the sheet, and by what puts something on the board from it, an item of the library or the
+pinned chat: it covers the drawing. Its button brings it back, rolled where it was (`panelTabs.ts` › `Look`).
 
 ## Animate and Scene
 

@@ -8,6 +8,7 @@
   import type { NoticeSwitch } from "../chat/away.ts";
   import { SMALL_ROOM } from "../realtime/roomPacing.ts";
   import { rollDownTo, scrollerOf } from "./keepInView.ts";
+  import { rootOf } from "./shadowRoot.ts";
   import ChatPeople from "./ChatPeople.svelte";
   import ChatPrivacy from "./ChatPrivacy.svelte";
   import ChatReceipt from "./ChatReceipt.svelte";
@@ -89,8 +90,9 @@
   const roller = $derived(pinned ? roll : list);
   let composer = $state<HTMLFormElement>();
   let box = $state<HTMLTextAreaElement>();
-  /** The last thing said under the box: what is kept in sight with it. */
+  /** The last thing said under the box, and the pin under that: what is kept in sight with it. */
   let foot = $state<HTMLParagraphElement>();
+  let pin = $state<HTMLButtonElement>();
   let onScreen = $state(false);
   const facts = $derived(draftFacts(draft));
 
@@ -117,7 +119,8 @@
    */
   function follow(): void {
     following = true;
-    if (foot) rollDownTo(foot);
+    const last = pin ?? foot;
+    if (last) rollDownTo(last);
     rolled = panel?.scrollTop ?? 0;
   }
 
@@ -233,6 +236,19 @@
     box?.focus({ preventScroll: true });
   }
 
+  /**
+   * A switch or a button that was pressed has the focus, in every browser: WebKit gives it to
+   * neither, and the Chat button would take her for somebody who is not at the chat.
+   */
+  function keepTheKeys(part: HTMLElement): () => void {
+    const onClick = (event: Event): void => {
+      const pressed = (event.target as Element).closest<HTMLElement>("button, input");
+      if (!part.contains(rootOf(part).activeElement)) pressed?.focus({ preventScroll: true });
+    };
+    part.addEventListener("click", onClick);
+    return () => part.removeEventListener("click", onClick);
+  }
+
   /** Opens the conversation with `id`, with the keys in its box. */
   async function writeTo(id: string): Promise<void> {
     onOpenTalk(id);
@@ -264,7 +280,7 @@
   {/if}
 {/snippet}
 
-<div class="chat" class:pinned>
+<div class="chat" class:pinned {@attach keepTheKeys}>
   {#if pinned}<h4>{CHAT_WORDS.title}</h4>{/if}
   {#if !chat.available}
     <p class="hint">
@@ -398,7 +414,9 @@
       {#if !pinned}<p class="hint" bind:this={foot}>{CHAT_WORDS.keptNowhere}</p>{/if}
     </div>
     {#if onPin}
-      <button type="button" class="pin" onclick={onPin}>Pin the chat to the board</button>
+      <button type="button" class="pin" bind:this={pin} onclick={onPin}
+        >Pin the chat to the board</button
+      >
     {/if}
     {#if switches}
       <ChatSwitches tellSeen={chat.tellSeen} {...switches} />
