@@ -86,7 +86,8 @@ export function recordingFileName(title: string, at: Date, ext: string): string 
     title
       .normalize("NFC")
       .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "") || "drawing";
+      // One dash at most at either end: the line above makes one of any run.
+      .replace(/^-|-$/g, "") || "drawing";
   const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
   return `${stem}-${day}-${two(at.getHours())}${two(at.getMinutes())}.${ext}`;
 }

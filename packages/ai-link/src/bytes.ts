@@ -42,7 +42,7 @@ export function toBase64Url(bytes: Uint8Array): string {
   for (let at = 0; at < bytes.length; at += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
 }
 
 /** Null for what is not base64url — a length no encoding produces included. */

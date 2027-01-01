@@ -8,6 +8,8 @@
  * this browser holds would be gone.
  */
 
+import { idbFailure } from "../idb/idbFailure.ts";
+
 export const ELEMENTS = "elements";
 export const BOARDS = "boards";
 export const DRAWINGS = "drawings";
@@ -41,6 +43,7 @@ export function openDraftDb(idb: IDBFactory): Promise<IDBDatabase> {
       database.onversionchange = () => database.close();
       resolve(database);
     };
-    request.onerror = () => reject(request.error);
+    request.onerror = () =>
+      reject(idbFailure(request.error, "the drawings' database did not open"));
   });
 }

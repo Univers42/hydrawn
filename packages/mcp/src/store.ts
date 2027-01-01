@@ -50,7 +50,9 @@ export function linkFolder(machine: Machine): string {
   const root = windows
     ? machine.env.APPDATA?.trim() || `${machine.home}\\AppData\\Roaming`
     : machine.env.XDG_CONFIG_HOME?.trim() || `${machine.home}/.config`;
-  return `${root.replace(/[\\/]+$/, "")}${separator}${FOLDER}`;
+  let end = root.length;
+  while (end > 0 && (root[end - 1] === "/" || root[end - 1] === "\\")) end -= 1;
+  return `${root.slice(0, end)}${separator}${FOLDER}`;
 }
 
 export function linkFile(machine: Machine): string {

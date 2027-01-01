@@ -64,15 +64,34 @@ const NOT_AN_END = new Set([
   "vs",
 ]);
 
-/** Whether `piece` ends on an abbreviation or an initial, so the sentence goes on. */
-function endsOnAbbreviation(piece: string): boolean {
-  // Only its end is looked at: an abbreviation is short, and from the whole piece a run of
-  // sixty thousand full stops took four seconds.
-  const last = /(\S+)\.\s*$/u.exec(piece.slice(-24))?.[1];
-  if (last === undefined) return false;
+/** How much of a sentence's end is read for an abbreviation, which is short. */
+const END_LENGTH = 24;
+
+/** Whether a sentence whose last characters are `end` stops on an abbreviation or an initial. */
+function endsOnAbbreviation(end: string): boolean {
+  const word = end.trimEnd().split(/\s/u).at(-1) ?? "";
+  if (word.length < 2 || !word.endsWith(".")) return false;
+  const last = word.slice(0, -1);
   // An initial: "J. Dupont". One capital letter and its full stop.
   if (/^\p{Lu}$/u.test(last)) return true;
   return NOT_AN_END.has(last.toLowerCase());
+}
+
+/** A word that ends a sentence: its stop, and the marks that close after it. */
+const ENDS = /[.!?…]["»”)\]]*$/u;
+
+/** `text` cut where a word that ends a sentence is followed by a space and another word. */
+function cutAfterEnds(text: string): string[] {
+  const pieces = [""];
+  let ended = false;
+  // Each word with the space after it, and the space before the first, as the browser's
+  // own pieces have.
+  for (const [word] of text.matchAll(/(?:^\s+)|(?:\S+\s*)/gu)) {
+    if (ended) pieces.push(word);
+    else pieces.push(pieces.pop()! + word);
+    ended = ENDS.test(word.trimEnd());
+  }
+  return pieces;
 }
 
 /**
@@ -84,8 +103,7 @@ export function browserSegments(locale?: string): Segments {
   const Segmenter = typeof Intl === "undefined" ? undefined : Intl.Segmenter;
   if (!Segmenter) {
     return {
-      // Each with the space after it, as the browser's own pieces have.
-      sentences: (text) => text.split(/(?<=[.!?…]["»”)\]]*\s+)(?=\S)/u),
+      sentences: cutAfterEnds,
       words: (text) => text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length,
     };
   }
@@ -120,24 +138,38 @@ const GOES_ON = /^\s*[\p{Ll},;:)]/u;
  */
 function sentencesOf(line: string, segments: Segments): string[] {
   const out: string[] = [];
+  // The end of the last one, kept beside it: looked up in the whole, a line of 70,000
+  // initials, which is one sentence, was read from its start at each and took two seconds.
+  let end = "";
+  const begin = (text: string) => {
+    out.push(text);
+    end = text.slice(-END_LENGTH);
+  };
+  const goOn = (text: string) => {
+    out.push(out.pop()! + text);
+    end = (end + text).slice(-END_LENGTH);
+  };
   let open = false;
   for (const piece of segments.sentences(line)) {
     const mark = out.length > 0 ? CLOSING.exec(piece)?.[0] : undefined;
     let rest = piece;
     if (mark !== undefined) {
-      out.push(out.pop()! + mark);
+      goOn(mark);
       rest = piece.slice(mark.length);
       open = GOES_ON.test(rest);
     }
     if (rest.trim() !== "") {
-      if (open) out.push(out.pop()! + rest);
-      else out.push(rest);
+      if (open) goOn(rest);
+      else begin(rest);
       open = false;
     }
-    open ||= endsOnAbbreviation(out.at(-1) ?? "");
+    open ||= endsOnAbbreviation(end);
   }
   return out;
 }
+
+/** What a name cut short does not end on: a space, a stop, a dash. */
+const LOOSE = /[\s,;:.!?…-]/u;
 
 /**
  * What a scene is called: its sentence, cut at a word once it is past `NAME_LENGTH`. Her
@@ -148,7 +180,9 @@ export function sceneName(note: string): string {
   if (flat.length <= NAME_LENGTH) return flat;
   const cut = flat.slice(0, NAME_LENGTH + 1);
   const at = cut.lastIndexOf(" ");
-  return `${cut.slice(0, at > 0 ? at : NAME_LENGTH).replace(/[\s,;:.!?…-]+$/u, "")}…`;
+  let end = at > 0 ? at : NAME_LENGTH;
+  while (end > 0 && LOOSE.test(cut.charAt(end - 1))) end -= 1;
+  return `${cut.slice(0, end)}…`;
 }
 
 /**

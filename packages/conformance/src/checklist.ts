@@ -23,14 +23,31 @@ export interface ChecklistItem {
   line: number;
 }
 
-/** `- [ ] Foo` or `- [x] Foo`, at any indentation. */
-const CHECKBOX = /^\s*-\s*\[[ xX]\]\s*(.+?)\s*$/;
-/** `## Heading` or `### Heading`. */
-const HEADING = /^#{2,4}\s+(.+?)\s*$/;
+/** What `- [ ] Foo` or `- [x] Foo` starts with, at any indentation. */
+const CHECKBOX = /^\s*-\s*\[[ xX]\]/;
+/** What `## Heading` or `### Heading` starts with. */
+const HEADING = /^#{2,4}\s/;
 /** `18. Binding system` — design.md numbers its sections instead of heading them. */
-const NUMBERED_SECTION = /^(\d+\.\s+\S.*?)\s*$/;
+const NUMBERED_SECTION = /^\d+\.\s+(?=\S)/;
 /** A bare indented bullet: design.md's checkboxes with their markers lost. */
-const BARE_BULLET = /^ {1,3}(\S.*?)\s*$/;
+const BARE_BULLET = /^ {1,3}(?=\S)/;
+
+/** What ends a line beside the `\n` the document is cut at: no text goes over one. */
+const LINE_ENDS = /[\r\u2028\u2029]/g;
+
+/**
+ * What is written after `marker` at the start of `raw`, without the space around it, or
+ * null where `raw` does not start with it or nothing follows. Spaces and nothing else
+ * count as one: `- [ ] ` is a checkbox nobody filled in, and not a bullet.
+ */
+function after(marker: RegExp, raw: string): string | null {
+  const found = marker.exec(raw);
+  if (!found) return null;
+  const rest = raw.slice(found[0].length);
+  const text = rest.trim();
+  if (text === "") return rest.replace(LINE_ENDS, "").at(-1) ?? null;
+  return text.search(LINE_ENDS) < 0 ? text : null;
+}
 
 /**
  * Lines that look like bullets but are not features.
@@ -70,25 +87,25 @@ export function parseChecklist(source: string, markdown: string): ChecklistItem[
     }
     if (inFence) return;
 
-    const heading = HEADING.exec(raw);
-    if (heading?.[1]) {
-      section = heading[1];
+    const heading = after(HEADING, raw);
+    if (heading !== null) {
+      section = heading;
       return;
     }
-    const numbered = NUMBERED_SECTION.exec(raw);
-    if (numbered?.[1]) {
-      section = numbered[1];
+    if (after(NUMBERED_SECTION, raw) !== null) {
+      section = raw.trimEnd();
       return;
     }
 
-    const checkbox = CHECKBOX.exec(raw);
-    const text = checkbox?.[1] ?? (checkbox ? undefined : BARE_BULLET.exec(raw)?.[1]);
+    const checkbox = after(CHECKBOX, raw);
+    const text = checkbox ?? after(BARE_BULLET, raw);
     if (!text || !isFeature(text)) return;
 
     // A wrapped continuation line — the documents wrap long items — belongs to the item
     // above rather than being one of its own.
     const previous = items[items.length - 1];
-    if (!checkbox && previous && previous.line === index && previous.source === source) return;
+    if (checkbox === null && previous && previous.line === index && previous.source === source)
+      return;
 
     items.push({ source, section, text, line: index + 1 });
   });
