@@ -199,6 +199,12 @@ could write no entrance, no rhythm and no hand, only hand its owner a document t
   nothing else. Scenes of one call keep their order. The path editor numbers from 0 and an AI
   may number from 1: only the order is read, so either works, and "the step of the scene it
   is to play before" is right in both. `ci_scene_places.rs`, `aiScenes.spec.ts`.
+  - **On a board nobody ordered there is no step to give.** The scenes there play in the order
+    they were made and none has a `pathStep`, so a new one that says any step plays before
+    them all. The guide and the tool's own text say what to do instead: add the scene without
+    a step, then give it its `place`.
+  - **A `pathStep` on anything but a frame is refused by name**, as the other fields of one
+    kind only are (`aiTools.ts` › `ONLY_ON`): the board would drop it in silence.
 - `animate_elements` says, by id, how things already there come in and leave (`enter`, with
   `stay`) and how a frame is played (`scene`: `place`, `step`, `enter`, `hold`, `transition`
   and `pen`, which is the whole film's whichever frame it is said on). The engine does each as

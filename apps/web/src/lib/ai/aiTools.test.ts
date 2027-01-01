@@ -943,6 +943,7 @@ describe("add_scenes", () => {
       [[whole("a", { containerId: "b" })], /elements\[0\]\.containerId names nothing/],
       [[whole("a", { type: "frame", pressures: [1] })], /\]\.pressures means nothing on a frame/],
       [[whole("a", { underlay: true })], /\]\.underlay means nothing on a rectangle/],
+      [[whole("a", { pathStep: 2 })], /\]\.pathStep means nothing on a rectangle/],
       [[whole("a", { endBindMode: "inside" })], /\]\.endBindMode means nothing on a rectangle/],
       [
         [whole("a", { type: "arrow", startFixedPoint: [0.5, 0.5] })],

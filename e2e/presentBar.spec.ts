@@ -176,6 +176,46 @@ test("the end of the film brings it back, for good", async ({ page }) => {
   await expectSeen(page, "over");
   const over = await framesSeen(page, 2_800);
   expect(over.seen).toBe(over.of);
+
+  // From here the scenes are stepped by hand again, and the bar is as it is by hand.
+  await sentAwayByAPress(page);
+  await expectAwayAtEachStep(page, ["ArrowLeft", "ArrowRight"]);
+});
+
+/** A press on the picture takes the keys from the bar, which then fades as it always did. */
+const sentAwayByAPress = async (page: Page): Promise<void> => {
+  await page.mouse.click(600, 300);
+  await expectGone(page);
+};
+
+/** Each key steps, and in none of the frames after it is the bar over the scene. */
+const expectAwayAtEachStep = async (page: Page, keys: readonly string[]): Promise<void> => {
+  for (const key of keys) {
+    const from = await scene(page);
+    await page.keyboard.press(key);
+    const after = await framesSeen(page, 700);
+    expect(after.seen, `${key}: seen in ${after.seen} of ${after.of} frames`).toBe(0);
+    expect(await scene(page), `${key} stepped`).not.toBe(from);
+  }
+};
+
+test("stepped by hand, a bar that a press on the picture sent away is not brought back by the keys that step", async ({
+  page,
+}) => {
+  await openBoard(page, "bar", { scene: FILM });
+  await page.keyboard.press("Control+Alt+p");
+  await expectSeen(page, "it is up");
+  // It has the keys, and stays for as long as it has them.
+  const kept = await framesSeen(page, 2_800);
+  expect(kept.seen, "with the keys, it stays").toBe(kept.of);
+
+  await sentAwayByAPress(page);
+  await expectAwayAtEachStep(page, ["ArrowRight", "PageDown", "ArrowLeft"]);
+
+  // The pointer is how it is asked for.
+  await page.mouse.move(400, 300);
+  await page.mouse.move(410, 300);
+  await expectSeen(page, "the pointer moved");
 });
 
 test("asked for less motion, it cuts", async ({ page }) => {

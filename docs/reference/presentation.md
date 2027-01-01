@@ -159,6 +159,8 @@ same, until it is back and takes it again. With less motion asked for it goes at
 
 **Stepping by hand it stays**, as it did: it has the focus from the start, and fades only when
 something else has taken it (a click on the board). It is then over the bottom of the scene.
+Once it has faded, the keys that step do not bring it back, as they never did: the pointer
+does. That is so again when a film is over and its scenes are stepped through by hand.
 
 A recording never shows it, seen or not: what is filmed is the canvas, and the bar is a part
 of the page over it (`recording.md` › "The canvas is the picture").

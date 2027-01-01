@@ -232,6 +232,9 @@ add_elements and edit_elements draw things that stand still. Two tools say how t
   A step another scene has is given up to the new one, and that scene and those right behind
   it move on by one. So to put a scene before another, give it that one's \`pathStep\`, which
   get_board shows; to replace one, delete it and add the new one with its \`pathStep\`.
+  Where get_board shows no \`pathStep\`, nobody has ordered the board, and a scene given one
+  would play before all the others: add it without, then give it its \`place\` with
+  animate_elements.
 
 Then any element may carry:
 

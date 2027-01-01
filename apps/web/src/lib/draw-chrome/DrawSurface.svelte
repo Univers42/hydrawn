@@ -5107,7 +5107,10 @@
       if (whose !== "show" || appShortcut(event, false) === "band") return true;
       const { action, typed } = presentKey(event, typedSlide, play.status);
       typedSlide = typed;
-      if (action !== null || typed !== "") presentBar?.wake();
+      // While a film is on, a key the show answers brings the bar back. Stepped by hand it
+      // does not: the bar is there for as long as it has the keys, and once a press on the
+      // picture has taken them, it is the pointer that asks for it.
+      if (filmOn && (action !== null || typed !== "")) presentBar?.wake();
       runPresent(action);
       return true;
     }

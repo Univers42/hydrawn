@@ -571,6 +571,7 @@ const NAMES_ANOTHER = ["startBinding", "endBinding", "containerId", "boundTextId
 
 /** What the board keeps on some kinds only, and would let go of without a word on another. */
 const ONLY_ON: Partial<Record<keyof DrawElementDto, readonly string[]>> = {
+  pathStep: ["frame"],
   pressures: ["freedraw"],
   strokeOptions: ["freedraw"],
   underlay: ["image"],
