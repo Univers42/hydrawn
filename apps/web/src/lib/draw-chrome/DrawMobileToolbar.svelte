@@ -288,7 +288,7 @@
       nobody could see it.)
     */
     border-radius: 26px;
-    background: var(--chrome);
+    background: var(--glass-sheen), var(--chrome);
     border: 1px solid var(--glass-ring);
     box-shadow:
       inset 0 1px 0 var(--glass-rim),
@@ -313,8 +313,8 @@
   /* The tool in hand is filled, as on the bar of a wider screen. */
   .tool.active {
     color: #fff;
-    background: var(--fill);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    background: var(--fill-sheen), var(--fill);
+    box-shadow: var(--fill-shadow);
   }
 
   /* The sign that a button opens something, as on the bar of a wider screen. */

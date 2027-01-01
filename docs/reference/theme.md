@@ -10,33 +10,40 @@ A host sets CSS custom properties on the element it mounts the board into (the s
 or any ancestor of it). Each is read by one token in `apps/web/src/lib/board/board.css`,
 which keeps the app's own value when the property is unset:
 
-| Host property             | Token it fills    | Drawn with it                                         |
-| ------------------------- | ----------------- | ----------------------------------------------------- |
-| `--hydrawn-surface`       | `--surface`       | panels, menus, dialogs; **the canvas's paper**        |
-| `--hydrawn-ink`           | `--ink`           | text and icons; **the default stroke of a new shape** |
-| `--hydrawn-line`          | `--line`          | borders and separators; **the canvas's grid**         |
-| `--hydrawn-accent`        | `--accent`        | what is chosen; **the canvas's accent**               |
-| `--hydrawn-accent-subtle` | `--accent-subtle` | the fill behind an active item                        |
-| `--hydrawn-muted`         | `--muted`         | secondary text                                        |
-| `--hydrawn-fg-strong`     | `--fg-strong`     | headings                                              |
-| `--hydrawn-bg`            | `--bg`            | wells and inputs                                      |
-| `--hydrawn-bg-hover`      | `--bg-hover`      | a hovered row or button                               |
-| `--hydrawn-canvas`        | `--canvas`        | the page behind a board that has not loaded           |
-| `--hydrawn-danger`        | `--danger`        | destructive actions                                   |
-| `--hydrawn-radius`        | `--radius`        | corner radius of the chrome, and the most any has     |
-| `--hydrawn-font`          | `font-family`     | the chrome's typeface                                 |
+| Host property             | Token it fills    | Drawn with it                                                                             |
+| ------------------------- | ----------------- | ----------------------------------------------------------------------------------------- |
+| `--hydrawn-surface`       | `--surface`       | **the canvas's paper**, and a field to write in; the sheets too, through `--chrome` below |
+| `--hydrawn-ink`           | `--ink`           | text and icons; **the default stroke of a new shape**                                     |
+| `--hydrawn-line`          | `--line`          | separators and the edge of a field; **the canvas's grid**                                 |
+| `--hydrawn-accent`        | `--accent`        | what is chosen; **the canvas's accent**                                                   |
+| `--hydrawn-accent-subtle` | `--accent-subtle` | the fill behind an active item                                                            |
+| `--hydrawn-muted`         | `--muted`         | secondary text                                                                            |
+| `--hydrawn-fg-strong`     | `--fg-strong`     | headings                                                                                  |
+| `--hydrawn-bg`            | `--bg`            | wells and inputs                                                                          |
+| `--hydrawn-bg-hover`      | `--bg-hover`      | a hovered row or button                                                                   |
+| `--hydrawn-canvas`        | `--canvas`        | the page behind a board that has not loaded                                               |
+| `--hydrawn-danger`        | `--danger`        | destructive actions                                                                       |
+| `--hydrawn-radius`        | `--radius`        | the corner of a button or a field that sets none, and the most a corner token has         |
+| `--hydrawn-font`          | `font-family`     | the chrome's typeface                                                                     |
 
 `apps/web/src/lib/board/boardTokens.test.ts` holds the list: a token added to the table
 without a host property, or a host property the table does not name, fails it.
 
-Four tokens are ours and read a property of that list, so a host sets nothing more:
+The rest of the tokens are ours. These read a property of that list, so a host sets nothing
+more:
 
-| Token           | Reads              | Drawn with it                                      |
-| --------------- | ------------------ | -------------------------------------------------- |
-| `--fill`        | `--hydrawn-accent` | a filled button, under white                       |
-| `--accent-text` | `--hydrawn-accent` | the words of a chosen choice, a link, a category   |
-| `--danger-fill` | `--hydrawn-danger` | a filled button that deletes or stops, under white |
-| `--focus`       | `--ink`            | the ring round what has the keys                   |
+| Token                 | Reads               | Drawn with it                                             |
+| --------------------- | ------------------- | --------------------------------------------------------- |
+| `--chrome`            | `--hydrawn-surface` | every sheet of the chrome: a panel, a menu, a window      |
+| `--glass-clear`       | `--chrome`          | the tint of a bar: the sheet's colour, thinned            |
+| `--fill`              | `--hydrawn-accent`  | a filled button, under white                              |
+| `--accent-text`       | `--hydrawn-accent`  | the words of a chosen choice, a link, a category          |
+| `--danger-fill`       | `--hydrawn-danger`  | a filled button that deletes or stops, under white        |
+| `--focus`             | `--ink`             | the ring round what has the keys                          |
+| `--r-sm` … `--r-full` | `--hydrawn-radius`  | the corners of the chrome, each the lesser of ours and it |
+
+`--glass-clear` is mixed from `--chrome` where the browser can mix a colour (`color-mix`);
+where it cannot, a bar keeps the app's own tint, whatever the host's surface.
 
 A host that sets its accent is drawn in it alone, and sees to it that white and its own
 surface are both read against it. `--good` and `--warn` (live, connecting) follow no host.
@@ -47,32 +54,61 @@ Two things, and which one a part is says whether the drawing shows through it
 (`draw-chrome.css` › `.draw-panel`, the tokens under "Glass" in `board.css`).
 
 - **A bar is glass.** The tool bar, the zoom bar, the round buttons of the header and the
-  chip with one's name: a tinted, blurred capsule (`--glass-clear`, `--glass-blur`) with an
-  edge (`--glass-ring`) and a lit lip along its top (`--glass-rim`). It holds icons, and an
-  icon is read through a tint of 0.64.
-- **Everything that holds words is a sheet.** A panel, a menu, a popover, a dialog, the
-  timeline: opaque, `--chrome`, with the same edge, lip and shadow. Nothing is read through
-  words. `--chrome` is the host's surface where a host set one; in the app's dark theme it
-  is a shade lighter than the paper.
-- **On a phone nothing is glass.** A blur of what is under a bar is computed again on every
-  frame the drawing changes, so `.draw-chrome.phone` makes `--glass-clear` the sheet and
-  `--glass-blur` nothing, and every bar of a phone is a sheet.
-- **Where glass cannot be had, glass is a sheet**: a browser without `backdrop-filter`,
-  `prefers-reduced-transparency`, `prefers-contrast: more` (with an edge in the ink), and a
-  forced palette. Said of the two tokens (`--glass-clear`, `--glass-blur`) on the chrome's
-  root, so that it holds for the header's round buttons and the chip as for the bars.
+  chip with one's name: a lens over the drawing — tinted, and what is under it softened
+  and its colours deepened (`--glass-clear`, `--glass-blur`) — with an edge
+  (`--glass-ring`) and a lit lip along its top (`--glass-rim`). It holds icons, and an
+  icon is read through a tint of 0.54, 0.58 in the dark theme; 0.52 is the least the ink
+  allows. Glass has a body as well, which is what is seen of it on an empty board, where
+  there is nothing to see through it: the light that lies on it (`--glass-sheen`, a
+  gradient laid over the tint: white along the upper edge, a shade of the accent toward
+  the lower) and, inside `--glass-shadow`, its lower lip, the light round its edge and its
+  thickness. None of that is a filter: it is painted once, and costs a frame nothing.
+- **What is filled and stands on glass is a drop of the accent.** The tool in hand and
+  Share: `--fill` under `--fill-sheen`, with `--fill-shadow`. The light of the sheen stops
+  short of the middle of the button, where the white of a word is read.
+- **Everything that holds words is a sheet.** A panel, a menu, a popover, a window, the
+  timeline: opaque, on `--chrome` and not on `--surface`, with the glass's edge
+  (`--glass-ring`) and not `--line`. Nothing is read through words. `--chrome` is the
+  host's surface where a host set one; in the app's dark theme it is a shade lighter than
+  the paper. What a sheet throws is its own: a panel, a menu and a popover have the lip and
+  `--glass-shadow-float` (`.draw-panel`); the timeline has `--shadow-md` and no lip.
+- **A window is a sheet on a scrim.** Its card has the lip, `--shadow-lg` and the largest
+  corners (`--r-xl`), and the board behind it is dimmed by `--scrim` and blurred by
+  nothing. The command palette is the same a size smaller (`--r-lg`): a list to pick from,
+  not a window. The card to present from a phone is a window's with no scrim under it.
+- **On a phone nothing is seen through.** A blur of what is under a bar is computed again
+  on every frame the drawing changes, so `.draw-chrome.phone` makes `--glass-clear` the
+  sheet and `--glass-blur` nothing, and every bar of a phone is a sheet. It keeps the
+  body of the glass — the sheen and what `--glass-shadow` throws inside it — which is
+  paint and not a filter.
+- **Where glass cannot be had, glass is a sheet**: a browser without `backdrop-filter`
+  (`@supports not`), `prefers-reduced-transparency`, `prefers-contrast: more`, and a forced
+  palette. Said of the two tokens on the chrome's root (`.draw-chrome`), as on a phone —
+  `--glass-clear` becomes `--chrome` and `--glass-blur` nothing — so that it holds for the
+  header's round buttons and the chip as for the bars. Who asked for more contrast has an
+  edge in the ink as well, round a bar, a panel and a menu (`.draw-panel`, the main menu):
+  not round a window, a round button of the header or the chip, which keep `--glass-ring`.
+  In a forced palette those same three are written in the system's own colours (`Canvas`,
+  `CanvasText`) with no shadow, and no light lies on anything there (`--glass-sheen` and `--fill-sheen`
+  are nothing).
 
 Inside a sheet: a choice of a few stands in a sunk track (`--track`) with the chosen one
 tinted and edged, what is raised out of a track is `--raised`, a button is a quiet track
 and never an outline, and a key is drawn as a key (`--keycap`, `--keycap-edge`,
-`--font-mono`). Corners are `--r-sm` for a control, `--r-md` a card, `--r-lg` a panel or a
-menu, `--r-xl` a window, and a bar is a capsule (`--r-full`). Each of the five is rounded
-no more than a host's `--hydrawn-radius`: a host that asks for 2px has it on its bars as on
-its dialogs. A bar is `--h-bar` (44px) tall and what stands in one `--h-item` (36px).
+`--font-mono`): one cap a key, so a chord is as many caps as it has keys (`mainMenu.ts` ›
+`chordCaps`; `e2e/menuGroups.spec.ts` reads them off the menus, `e2e/welcomeHero.spec.ts`
+off the welcome). Corners are `--r-sm` for a control, `--r-md` a card, `--r-lg` a panel or
+a menu, `--r-xl` a window, and a bar is a capsule (`--r-full`). Each of the five is rounded
+no more than a host's `--hydrawn-radius` (`boardTokens.test.ts`): a host that asks for 2px
+has it on its bars as on its dialogs. A corner written as a number of its own — a round
+button, a message's bubble, a keycap — is no token and follows no host. A bar is `--h-bar`
+(44px) tall and what stands in one `--h-item` (36px).
 
-The sunk track, the raised segment and the keycap are tints of black and white and not of a
-host's surface: on a host's surface that is nearly black already, a track has nothing to
-sink into and the choices in it are told apart by the chosen one's tint and edge alone.
+The edge and the lip of the chrome, the scrim, the sunk track, what is raised out of one
+and the keycap are ours in both themes and not of a host's surface — tints of black and
+white, but for what is raised in the dark theme, which is one fixed grey. On a host's
+surface that is nearly black already, a track has nothing to sink into and the choices in
+it are told apart by the chosen one's tint and edge alone.
 
 Headless WebKit draws no blur, so the glass of a bar has been seen in Chromium alone.
 
@@ -95,7 +131,10 @@ Headless WebKit draws no blur, so the glass of a bar has been seen in Chromium a
 
 Light and dark stay the host's call through `mountBoard({ theme })` and
 `BoardHandle.setTheme(theme)`. The `dark` class they set still decides what no property
-covers: the shadows, `color-scheme`, and the panel rules in `draw-chrome.css`.
+covers, all of it in `board.css`: the shadows, `color-scheme`, `--good` and `--warn`, the
+paper of a scene's back, and the material's own tokens — the glass, the track, what is
+raised, the keycap, the scrim, and `--chrome` where the host set no surface.
+`draw-chrome.css` has no rule of its own for the dark theme.
 
 ## The canvas follows when told
 

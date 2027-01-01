@@ -150,7 +150,7 @@
     padding: 0 14px 0 12px;
     border: 1px solid var(--glass-ring);
     border-radius: var(--r-full);
-    background: var(--glass-clear);
+    background: var(--glass-sheen), var(--glass-clear);
     box-shadow:
       inset 0 1px 0 var(--glass-rim),
       var(--glass-shadow);

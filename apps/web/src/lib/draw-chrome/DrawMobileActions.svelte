@@ -568,7 +568,7 @@
     padding: 4px 6px;
     /* A sheet, not glass: see the tool bar under it (`DrawMobileToolbar.svelte`). */
     border-radius: 24px;
-    background: var(--chrome);
+    background: var(--glass-sheen), var(--chrome);
     border: 1px solid var(--glass-ring);
     box-shadow:
       inset 0 1px 0 var(--glass-rim),

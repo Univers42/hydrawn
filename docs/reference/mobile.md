@@ -70,8 +70,9 @@ thresholds (`MIN_WIDTH + 1/2/3 * ADDITIONAL_WIDTH`, `MobileToolbar.tsx@1118751f:
 The widths are the oracle's and the heights are ours: a tool is 44px tall in its 36px
 slot, a button of the style strip 40px in its 32px slot, and the header's round buttons
 are 44px. Both rows are opaque sheets with a round end, with no blur behind them: on a
-phone nothing is glass ([`theme.md`](theme.md)), because a blur is computed again on
-every frame the drawing under it changes.
+phone nothing is seen through ([`theme.md`](theme.md)), because a blur is computed again
+on every frame the drawing under it changes. They keep the light and the thickness of
+the glass, which are paint.
 
 What does not fit is behind **More**, whose trigger wears the active extra tool's own
 icon (`MobileToolbar.tsx@1118751f:135-154`): a row of identical squares is a scanning
@@ -355,6 +356,56 @@ when the form factor is not `"phone"`
 (`dropdownMenu/DropdownMenuItemContent.tsx@1118751f:28-29`). There is no keyboard on a
 phone, and a chord there is noise where the row's name should be. `mainMenu.ts` holds the
 chords and the rule; a tablet and a desktop keep every one of them.
+
+**DESIGN** — the rows stand in named groups: File, Create, Share and present, Help, then
+"Reset the canvas" alone, then Preferences. The oracle's menu is one list
+(`main-menu/DefaultItems.tsx@1118751f`); the groups are ours, and what a row is called, the
+order the rows come in and what a key does to them are the oracle's still. A group is a
+`role="group"` named by the word written over it (`mainMenu.ts` › `MENU_WORDS`, in English
+and in French). The written word is no row, so the arrow keys never stop on it. What
+Preferences holds — the theme, the switches, the grid, the colour of the paper — is no row
+either: the arrow keys pass it by and Tab goes to it.
+
+**DESIGN** — one column on a phone, two on a tablet and a desktop
+(`DrawMainMenu.svelte` › `.dropdown-menu-container`). File, Create and Share and present
+are the first; Help, "Reset the canvas", Preferences and the build's stamp are the second,
+which on a phone comes under the first.
+
+A row is as high as `--row` says, once for a pointer and again for a finger
+(`DrawMainMenu.svelte` › `.dropdown-menu`):
+
+| the menu is…                                                                | a row | a group's name |
+| --------------------------------------------------------------------------- | ----- | -------------- |
+| a phone's (`.phone`)                                                        | 44 px | 28 px          |
+| a tablet's (`.finger`), or a desktop's under a finger (`(pointer: coarse)`) | 40 px | 24 px          |
+| a desktop's under a mouse                                                   | 32 px | 24 px          |
+
+Under a finger what Preferences holds answers 40 px high at the least: a choice of the
+theme or of the grid is that high (`--choice`), and a switch and a colour of the paper
+answer past their own edge (`--reach`, `--dot-reach`).
+
+Where the sheet ends:
+
+- **On a phone** it hangs 8 px under the header and is `clamp(232px, 100vw - 126px, 280px)`
+  wide — 264 px of a screen of 390 — so that it stops short of the card with one's name,
+  which stands under the header's far end. A card reaches it all the same with a long name
+  or on a narrow screen — under 358 px the sheet is at its least width and gives way no
+  more — and the open sheet is then over the card (`draw-chrome.css` ›
+  `.draw-header:has(.main-menu)`). Its height is at most `100dvh - 52px` less the two
+  safe-area insets, 8 px each at the least: it may run to 8 px short of the screen's foot,
+  over the dock.
+- **On a tablet and a desktop** it starts 66 px down and is at most
+  `100dvh - 132px - var(--chrome-bottom)` high: it ends over the zoom bar, which stands on
+  the timeline when that is open (`--chrome-bottom` is the room the timeline takes at the
+  foot then — its height and the gap under it — and nothing without one).
+
+What does not fit is scrolled to inside the sheet, and the scroll stays in it
+(`overscroll-behavior: contain`).
+
+Held by `e2e/menuGroups.spec.ts` — the groups and the order of their rows, the arrow keys,
+the sheet over the zoom bar, the keys and the wheel moving it in a short window, and on a
+phone the rows' 44 px, the one column and a finger's 40 px on what Preferences holds — and
+by `e2e/mobile.spec.ts` (`expectMenuIsUsable`).
 
 ## The overlays
 
