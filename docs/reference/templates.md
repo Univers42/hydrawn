@@ -6,21 +6,22 @@ what the window does.
 
 ## Where things are
 
-| File                                                     | Holds                                                                         |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `apps/web/src/lib/templates/index.ts`                    | each template's name, category, description, search words, and how to load it |
-| `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                          |
-| `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`            |
-| `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                         |
-| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                              |
-| `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                        |
-| `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet                |
-| `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                                 |
-| `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                         |
-| `draw-chrome/WelcomeTemplates.svelte`                    | the button on an empty board, shown by the hints' rule (`welcomeHints.ts`)    |
-| `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                             |
-| `e2e/stories/boards/kit.ts`                              | what a script draws with                                                      |
-| `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                        |
+| File                                                     | Holds                                                                      |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `apps/web/src/lib/templates/boards.json`                 | each template's name, category, description and search words               |
+| `apps/web/src/lib/templates/index.ts`                    | the categories, and the templates made of that file and of the scenes      |
+| `apps/web/src/lib/templates/<id>.osidraw.json`           | its scene, fetched when it is chosen                                       |
+| `apps/web/static/templates/<id>.webp`, `<id>-large.webp` | its card and its large picture; `<id>-1.webp`, `-2` … with `steps`         |
+| `apps/web/src/lib/templates/find.ts`                     | the search, the categories present, previous and next                      |
+| `apps/web/src/lib/templates/open.ts`                     | the two choices: a new drawing, or into this one                           |
+| `apps/web/src/lib/templates/whole.ts`                    | a new drawing seen whole when it opens                                     |
+| `apps/web/src/lib/templates/darkSheet.ts`                | whether she is told that its ink is hard to read on this sheet             |
+| `draw-chrome/TemplateGallery.svelte`                     | search, cards, large view. It knows no window                              |
+| `draw-chrome/DrawTemplatesModal.svelte`                  | the window round it, and what the two choices do here                      |
+| `draw-chrome/WelcomeTemplates.svelte`                    | the button on an empty board, shown by the hints' rule (`welcomeHints.ts`) |
+| `e2e/stories/boards/<id>.ts`                             | the script a template is drawn by                                          |
+| `e2e/stories/boards/kit.ts`                              | what a script draws with                                                   |
+| `e2e/stories/boardRules.ts`, `boards.spec.ts`            | what every board is held to, and what writes the files                     |
 
 ## How one is made
 
@@ -98,10 +99,14 @@ Every template has a script now, and no story writes one.
 
 3. **Open the pictures.** The card must say what kind of board it is, and every word of the
    large one must be readable. Read the description beside it: all it names is there.
-4. Add its entry to `index.ts`, with the French words for what it is and what it is for, and
+4. Add its entry to `boards.json`, with the French words for what it is and what it is for, and
    those words to the table in `find.test.ts`, which refuses a board no French word finds. A word
    is found in part: write the plural, and the singular finds it too. Commit the script, the
    scene and the pictures together. Add `steps` for a board looked through frame by frame.
+   `index.test.ts` has the order of the gallery written out: add it there too. A category that is
+   not one of `GROUPS`, or an entry with no scene, stops the app at once and every test of the
+   templates; a scene with no entry only fails `index.test.ts`, so the app opens while a board is
+   being drawn.
 
 A new category also needs its name in both languages (`draw-chrome/templateWords.ts`).
 
@@ -165,7 +170,7 @@ The keys of the window are in `docs/reference/shortcuts.md` › "The templates' 
     button took the presses meant for the chat's box. Nothing is said under the light theme, on a
     canvas colour she chose (they are all light), or where the host has one ink. The drawing
     opened again later says nothing.
-  - `ownGround` in `index.ts` is for a template whose every word and line stands on a light fill;
+  - `ownGround` in `boards.json` is for a template whose every word and line stands on a light fill;
     it brings no notice. **None of the fourteen has it.** `lesson-water` and `wireframe-tablet` look
     as if they did, but the four words explained, and the title and the three remarks, are on the
     bare sheet. `index.test.ts` works it out from each scene, by boxes, and holds the field to it.
