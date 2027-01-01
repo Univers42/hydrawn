@@ -124,6 +124,15 @@
 }
 
 /*
+  The panel of a selection or of the board (`DrawInspector.svelte` › `.panel`) is 264px wide
+  on a desktop: a chat, a library and a row of colours are read in it without wrapping. On a
+  tablet and a phone it lies over a board that has no room to give, and keeps its 216px.
+*/
+.draw-chrome:is(.phone, .tablet) {
+  --chrome-panel-width: 216px;
+}
+
+/*
   The timeline along the bottom (`DrawBand.svelte`), while it is open. What stands at the
   bottom of the screen stands on it: each of those rules reads
   `var(--chrome-bottom, 0px)`, so with no timeline each is what it always was.
@@ -411,8 +420,8 @@
 /* Beside the open panel (`DrawInspector.svelte` › `.panel`): in the middle where there is room,
    and moved over, then narrowed, where there is not. */
 .image-notice.beside {
-  /* The panel's 216px, its 14px from the edge, and a gap. */
-  --panel-room: 238px;
+  /* The panel's width, its 14px from the edge, and a gap. */
+  --panel-room: calc(var(--chrome-panel-width, 264px) + 22px);
   --widest: min(32rem, calc(100% - var(--panel-room) - 8px));
   max-width: var(--widest);
   left: max(50%, calc(var(--panel-room) + var(--widest) / 2));

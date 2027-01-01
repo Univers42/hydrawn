@@ -1284,7 +1284,8 @@
     */
     top: var(--chrome-panel-top, 66px);
     left: 14px;
-    width: 216px;
+    /* A desktop's; a tablet's and a phone's keep the narrower one (`draw-chrome.css`). */
+    width: var(--chrome-panel-width, 264px);
     padding: 14px;
     border-radius: 12px;
     /* Down to the zoom bar, which stands on the board's lower edge: 54px to its top. */
