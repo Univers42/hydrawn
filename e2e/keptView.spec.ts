@@ -140,22 +140,31 @@ test("nothing is written while she pans, and once when she stops", async ({ page
     page.evaluate(() => (window as unknown as { __viewWrites: string[] }).__viewWrites.length);
   await openBoard(page, "e2e", { scene: SCENE });
 
-  // Ninety frames of it, one move a frame, counted by the page itself.
+  // Ninety frames of it, one move a frame, counted by the page itself. A machine that gives no
+  // frame for as long as a view waits has her stop there, and a write for that is right.
   const during = await page.evaluate(
     () =>
-      new Promise<number>((done) => {
+      new Promise<{ written: number; stops: number }>((done) => {
         let frames = 0;
+        let stops = 0;
+        let last = performance.now();
         const step = (): void => {
+          const now = performance.now();
+          if (now - last > 290) stops += 1;
+          last = now;
           window.__drawEngine!.panBy(3, 2);
           frames += 1;
           if (frames < 90) requestAnimationFrame(step);
-          else done((window as unknown as { __viewWrites: string[] }).__viewWrites.length);
+          else {
+            const { length } = (window as unknown as { __viewWrites: string[] }).__viewWrites;
+            done({ written: length, stops });
+          }
         };
         requestAnimationFrame(step);
       }),
   );
-  expect(during, "written while it moved").toBe(0);
-  await expect.poll(writes).toBe(1);
+  expect(during.written, "written while it moved").toBeLessThanOrEqual(during.stops);
+  await expect.poll(writes).toBe(during.written + 1);
   expect(await keptIn(page)).toEqual({ x: 270, y: 180, scale: 1 });
 
   // Opened again and not moved, it is not written again.
