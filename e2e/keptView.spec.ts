@@ -6,6 +6,7 @@ import {
   openBoard,
   rectangleElement,
   relay,
+  sceneElements,
   waitForCameraLanded,
   waitForCameraStable,
   wheelAt,
@@ -267,6 +268,8 @@ test("what she is shown by following somebody is not kept", async ({ page, brows
   const left = await wander(board);
   await expect.poll(() => keptIn(page)).toEqual(left);
   const other = await colleagueOf(page, browser, live);
+  // The drawing reaches her by the link: a show begun before it has come has no slide to follow.
+  await expect.poll(async () => (await sceneElements(other.page)).length).toBe(SLIDE.length);
   await focusBoard({ ...board, page: other.page });
   await other.page.keyboard.press("Control+Alt+p");
   // Just after a pan of her own, which is still to be written when the other's camera moves hers.
