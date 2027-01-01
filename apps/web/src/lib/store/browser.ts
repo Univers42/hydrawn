@@ -42,6 +42,14 @@ interface DrawingRow {
    * what `summary` or `board` return: it stays in this browser, as the link does.
    */
   secret?: Uint8Array;
+  /**
+   * That `elementCount` and `bounds` are of every element stored, and that the stored order
+   * names each of them and nothing else: what lets a save go without reading them. Only a
+   * save that has made it so says it, so a row without it — made for a name or a secret over
+   * drafts nobody counted, replaced, or written before this field — is counted afresh by the
+   * next one. The drafts take it back when they write under a row (`draftStore.ts`).
+   */
+  exact?: boolean;
 }
 
 /** The drafts' rows, as `indexedDbBackend` writes them. */
@@ -95,16 +103,69 @@ const newRow = (slug: string, title: string, at: Date): DrawingRow => ({
   bounds: null,
 });
 
-/** The row once `elements` are saved: counted and framed from what is live, as the API's. */
-function savedRow(row: DrawingRow, elements: readonly DrawElementDto[], at: Date): DrawingRow {
+type Tally = Pick<DrawingRow, "elementCount" | "bounds">;
+
+/** What the gallery says of `elements`: counted and framed from what is live, as the API's. */
+function tally(elements: readonly DrawElementDto[]): Tally {
   const live = liveElements(elements);
+  return { elementCount: live.length, bounds: sceneBounds(live) };
+}
+
+/**
+ * The tally of a whole board once its elements `was` have become `is`, or null when only the
+ * whole board can say: something that reached an edge of its box no longer does, and how far
+ * in the edge goes is up to all the others.
+ */
+function tallyAfter(
+  { elementCount, bounds }: Tally,
+  was: readonly DrawElementDto[],
+  is: readonly DrawElementDto[],
+): Tally | null {
+  const gone = tally(was);
+  const come = tally(is);
+  const count = elementCount - gone.elementCount + come.elementCount;
+  const [box, left, now] = [bounds, gone.bounds, come.bounds];
+  if (left) {
+    // Asked as "does it hold" rather than "has it moved": a NaN answers no, and is read.
+    const holds =
+      box &&
+      (left.minX > box.minX || (now && now.minX <= box.minX)) &&
+      (left.minY > box.minY || (now && now.minY <= box.minY)) &&
+      (left.maxX < box.maxX || (now && now.maxX >= box.maxX)) &&
+      (left.maxY < box.maxY || (now && now.maxY >= box.maxY));
+    if (!holds) return null;
+  }
+  if (!box || !now) return { elementCount: count, bounds: box ?? now };
   return {
-    ...row,
-    updatedAt: at.toISOString(),
-    rev: row.rev + 1,
-    elementCount: live.length,
-    bounds: sceneBounds(live),
+    elementCount: count,
+    bounds: {
+      minX: Math.min(box.minX, now.minX),
+      minY: Math.min(box.minY, now.minY),
+      maxX: Math.max(box.maxX, now.maxX),
+      maxY: Math.max(box.maxY, now.maxY),
+    },
   };
+}
+
+/** The row once a save has left the drawing with this tally. */
+const savedRow = (row: DrawingRow, counted: Tally, at: Date): DrawingRow => ({
+  ...row,
+  ...counted,
+  updatedAt: at.toISOString(),
+  rev: row.rev + 1,
+});
+
+/** `incoming` merged into `stored`: every element of both, and the ones to write. */
+function mergeInto(stored: readonly DrawElementDto[], incoming: readonly DrawElementDto[]) {
+  const before = new Map(stored.map((element) => [element.id, element]));
+  // The newer stamp wins per element; a tombstone is an edit like any other, kept so the
+  // delete goes on winning.
+  const { elements, applied, rejected } = reconcileElements(stored, incoming);
+  // An image edited after its picture was saved arrives without it (`PictureLedger.strip`),
+  // and keeps the one stored.
+  const kept = fillPictures(elements, (id) => before.get(id));
+  const changed = kept.filter((element) => before.get(element.id) !== element);
+  return { before, kept, changed, counts: { applied, rejected } };
 }
 
 const summary = (row: DrawingRow): BoardSummary => ({
@@ -305,30 +366,75 @@ export function browserStore({
         // Typed as the contract's: the API validates them on the way in, and here they
         // come from this page's own engine.
         const incoming = patch.elements as unknown as DrawElementDto[];
-        const stored = readDrawing(tx, slug);
         let ack: PatchAck;
-        stored.last.onsuccess = step(() => {
-          const { row, elements } = stored.result();
-          const before = new Map(elements.map((element) => [element.id, element]));
-          // The newer stamp wins per element; a tombstone is an edit like any other, kept
-          // so the delete goes on winning.
-          const merged = reconcileElements(elements, incoming);
-          // An image edited after its picture was saved arrives without it
-          // (`PictureLedger.strip`), and keeps the one stored.
-          const kept = fillPictures(merged.elements, (id) => before.get(id));
-          const next = patch.order === undefined ? kept : applyOrder(kept, patch.order);
-          for (const element of next) {
-            if (before.get(element.id) === element) continue;
+
+        /** Writes what the save changed; `order` is null where the stack did not move. */
+        const write = (
+          row: DrawingRow | undefined,
+          counted: Tally,
+          { changed, counts }: Pick<ReturnType<typeof mergeInto>, "changed" | "counts">,
+          order: string[] | null,
+        ): void => {
+          for (const element of changed) {
             tx.objectStore(ELEMENTS).put({ slug, id: element.id, element } satisfies ElementRow);
           }
-          tx.objectStore(BOARDS).put({ slug, order: next.map(({ id }) => id) } satisfies OrderRow);
+          if (order) tx.objectStore(BOARDS).put({ slug, order } satisfies OrderRow);
           // A slug never passed to `create` — a drawing opened at its address — gets its
           // row with its first save.
           const at = now();
-          const saved = savedRow(row ?? newRow(slug, untitled(at), at), next, at);
-          tx.objectStore(DRAWINGS).put(saved);
-          ack = { ...summary(saved), applied: merged.applied, rejected: merged.rejected };
-        });
+          const saved = savedRow(row ?? newRow(slug, untitled(at), at), counted, at);
+          tx.objectStore(DRAWINGS).put({ ...saved, exact: true } satisfies DrawingRow);
+          ack = { ...summary(saved), ...counts };
+        };
+
+        /** Saves over everything stored, read: always right, and the board's length to do. */
+        const overAll = (): void => {
+          const stored = readDrawing(tx, slug);
+          stored.last.onsuccess = step(() => {
+            const { row, elements } = stored.result();
+            const merged = mergeInto(elements, incoming);
+            const next =
+              patch.order === undefined ? merged.kept : applyOrder(merged.kept, patch.order);
+            write(
+              row,
+              tally(next),
+              merged,
+              next.map(({ id }) => id),
+            );
+          });
+        };
+
+        /** Saves over an exact `row`, with the elements the patch names and no others. */
+        const overPatched = (row: DrawingRow): void => {
+          const named = [...new Set(incoming.map(({ id }) => id))].map(
+            (id) => tx.objectStore(ELEMENTS).get([slug, id]) as IDBRequest<ElementRow | undefined>,
+          );
+          const order = tx.objectStore(BOARDS).get(slug) as IDBRequest<OrderRow | undefined>;
+          // The last one asked, so the others have answered: see `readDrawing`.
+          order.onsuccess = step(() => {
+            const stored = named.flatMap(({ result }) => (result ? [result.element] : []));
+            const merged = mergeInto(stored, incoming);
+            const { before, changed } = merged;
+            const was = changed.flatMap(({ id }) => before.get(id) ?? []);
+            const counted = tallyAfter(row, was, changed);
+            if (!counted || !order.result) return overAll();
+            const added = changed.filter(({ id }) => !before.has(id));
+            if (added.length === 0 && patch.order === undefined) {
+              return write(row, counted, merged, null);
+            }
+            const stack = [...order.result.order.map((id) => ({ id })), ...added];
+            const next = patch.order === undefined ? stack : applyOrder(stack, patch.order);
+            write(
+              row,
+              counted,
+              merged,
+              next.map(({ id }) => id),
+            );
+          });
+        };
+
+        const row = tx.objectStore(DRAWINGS).get(slug) as IDBRequest<DrawingRow | undefined>;
+        row.onsuccess = step(() => (row.result?.exact ? overPatched(row.result) : overAll()));
         return () => ack;
       }),
 
@@ -352,8 +458,9 @@ export function browserStore({
           }
           const order = scene.elements.map(({ id }) => id);
           tx.objectStore(BOARDS).put({ slug, order } satisfies OrderRow);
-          const saved = savedRow(row, scene.elements, now());
-          tx.objectStore(DRAWINGS).put(saved);
+          // Not `exact`: a file may name an element twice, and the board then holds it once.
+          const saved = { ...savedRow(row, tally(scene.elements), now()), exact: false };
+          tx.objectStore(DRAWINGS).put(saved satisfies DrawingRow);
           replaced = board(saved, liveElements(scene.elements));
         });
         return () => replaced;
