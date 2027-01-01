@@ -171,6 +171,15 @@ export const createBoard = (title: string, slug?: string): Promise<BoardSummary>
 export const getBoard = (slug: string, options: { tombstones?: boolean } = {}): Promise<Board> =>
   request<Board>(`/v1/boards/${slug}${options.tombstones ? "?include=tombstones" : ""}`);
 
+/** Changes the title and nothing else of it. `keepalive`: it may be the page's last act. */
+export const renameBoard = async (slug: string, title: string): Promise<void> => {
+  await request<BoardSummary>(`/v1/boards/${slug}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+    keepalive: true,
+  });
+};
+
 export const deleteBoard = (slug: string): Promise<void> =>
   request<void>(`/v1/boards/${slug}`, { method: "DELETE" }, "Deleting boards is turned off here");
 

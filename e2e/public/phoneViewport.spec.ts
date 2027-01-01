@@ -56,3 +56,14 @@ test("the page is the oracle's: not scalable by the browser, and under the phone
     expect(terms, `the viewport meta lacks ${term}`).toContain(term);
   }
 });
+
+test("the list of drawings is no wider than a phone, its New Board button included", async ({
+  page,
+}) => {
+  await page.goto("/gallery");
+  const button = page.getByRole("button", { name: "+ New Board" });
+  await expect(button).toBeVisible();
+  const { x, width } = (await button.boundingBox())!;
+  expect(x + width, "where the button ends").toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

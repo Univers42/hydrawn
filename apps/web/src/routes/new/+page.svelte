@@ -38,6 +38,8 @@
   });
 </script>
 
+<svelte:head><title>New board · Hydrawn</title></svelte:head>
+
 <p class="status" role={error ? "alert" : "status"}>
   {error ?? "Creating board…"}
 </p>

@@ -495,9 +495,40 @@ is the engine's (`engine/pointer.rs`):
   beside its record and is drawn as a mouse's; at the release a record that never varied is
   dropped, as the oracle drops the pressures of a simulated stroke (`:11686-11688`). The
   oracle reads any press that is not a half.
-- The stroke ends where the pen was released, as the oracle's does (below, "Smoothing").
-  The oracle adds a point for it; here the last point is moved there, so the pressures stay
-  one for each and the last is the last move's.
+- The stroke ends where the pen was released, as the oracle's does (`:11670-11698`; below,
+  "Smoothing"). The release brings its own place, and the oracle adds it as a point wherever it
+  is, with its pressure for a stroke that records one.
+  - **A stroke that records pressure** gets that point always. A pen says 0 as it is lifted, and
+    is nearly always lifted where it last moved, so its line thins over the last stretch: from
+    its last move, as smoothed, to the release. **Not with Smoothing at 0**: nothing is then
+    between the two, the record is the same but both are one place, and a place is as wide as
+    the hardest press there (`render/sweep.rs` › `places`). Lifted further on, it thins there too.
+    **Nor for a pen that says one number all the way** (0.7, 0.7, 0.7 and then 0): it has no
+    record, by the third departure above, where the oracle keeps all four.
+  - **Any other stroke** gets it when the release is further on than the last move, as a flick
+    leaves it. Let go where it last moved, its last point is moved there and none is added. The
+    oracle writes the same place twice there, which paints the same: 96 strokes painted both
+    ways, of a mouse and a finger, constant and variable, had no pixel between them (2027-01-01).
+    A second point kept short of the release as a pen's is would not: the width comes from the
+    speed, the last stretch is short, and a fast stroke ended in a knob.
+  - A press let go of where it was made is a dot, anywhere else a line. A pointer taken away or a
+    release that never came gives no place, and the stroke ends at its last move.
+  - **Only the pointer that pressed says where**, as it goes and as it ends. Another one's moves
+    are nothing of the stroke's. Another one's lift ends it, as in the oracle (its listener is
+    on the window and asks for no id, `:9015-9020`), but at the stroke's last move
+    (`pointerInput.ts` › `endGesture`). So with a hand on the glass before the pen, lifting the
+    hand ends the stroke the pen is drawing. Not new.
+  - **Any press closes the gesture that is open** (`:8574`), where that one last was; with the
+    Draw tool, one that had not moved was no tap and leaves no dot. **While a pen is on the board no other pointer begins
+    one** (`:8772`): it is the hand that holds the pen. The stroke stops there, and what the pen
+    goes on to draw before it is lifted is not drawn. The oracle stops it too, and throws it away
+    under ten points when a finger pressed (`:8618-8660`); here what was drawn is kept.
+  - **A pen that comes down after the hand does draw**, where the oracle starts nothing with two
+    pointers down whatever they are. It always did here, and a hand that rests first would
+    otherwise keep the pen from writing.
+  - The host sends what it was still holding for the frame first, so no move is lost.
+
+  Tests: `ci_freehand_release.rs`, `pointerInput.test.ts`, `e2e/penRelease.spec.ts`.
 
 ### Constant and Variable
 

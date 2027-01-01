@@ -10,7 +10,7 @@ import type { BoardDoc } from "../mongo.ts";
  * Document to wire shape. Nothing internal crosses the boundary: `_id`, `ownerId`,
  * and `deletedAt` stay server-side, and dates go out as ISO strings.
  */
-export function toSummary(doc: BoardDoc): BoardSummary {
+export function toSummary(doc: Omit<BoardDoc, "elements">): BoardSummary {
   return {
     slug: doc.slug,
     title: doc.title,

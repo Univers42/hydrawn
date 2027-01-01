@@ -186,6 +186,20 @@ export class BoardRepository {
     await this.boards.updateOne({ _id: id }, { $set: { thumbnailAt: at } });
   }
 
+  /**
+   * Changes the title. Touches neither `rev` nor `updatedAt`, as `markThumbnail` does not, and
+   * no save writes the title (`commit`): so neither is a conflict for the other.
+   */
+  async rename(ownerId: string, slug: string, title: string): Promise<Omit<BoardDoc, "elements">> {
+    const doc = await this.boards.findOneAndUpdate(
+      this.scope(ownerId, slug),
+      { $set: { title } },
+      { returnDocument: "after", projection: { elements: 0 } },
+    );
+    if (doc === null) throw notFound();
+    return doc;
+  }
+
   async softDelete(ownerId: string, slug: string): Promise<void> {
     const result = await this.boards.updateOne(this.scope(ownerId, slug), {
       $set: { deletedAt: new Date(), updatedAt: new Date() },
