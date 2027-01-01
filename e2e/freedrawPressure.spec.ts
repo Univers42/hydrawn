@@ -132,7 +132,12 @@ test("a pen's stroke is thin where it touched lightly and thick where it pressed
   const points = stroke!.points!;
   expect(stroke!.pressures, "the pen's pressure reached the stroke").toBeDefined();
   const pressures = stroke!.pressures!;
-  expect(points.length, "a point for every sample").toBe(harder.length);
+  // The pen is lifted where it last moved, and the release is a point of its own there, pressed
+  // on nothing, as the oracle writes one (`App.tsx@1118751f:11670-11698`).
+  expect(points.length, "a point for every sample, and one for the release").toBe(
+    harder.length + 1,
+  );
+  expect(pressures.at(-1), "pressed on nothing as it was lifted").toBe(0);
   // One for each point, in the order drawn, as the pen pressed: to a thousandth.
   expect(pressures.length).toBe(points.length);
   for (const [index, sample] of harder.entries()) {

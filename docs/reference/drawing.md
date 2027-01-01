@@ -496,14 +496,22 @@ is the engine's (`engine/pointer.rs`):
   dropped, as the oracle drops the pressures of a simulated stroke (`:11686-11688`). The
   oracle reads any press that is not a half.
 - The stroke ends where the pen was released, as the oracle's does (`:11670-11698`; below,
-  "Smoothing"). The release brings its own place, which a flick leaves further on than the last
-  move: the point is then added, with the pressure of the release for a stroke that records it
-  (a pen says 0 as it is lifted). Let go where it last moved, the last point is moved there and
-  none is added, where the oracle adds one more; the pressures stay one for each either way. A
-  press let go of where it was made is a dot, anywhere else a line. A pointer taken away or a
-  release that never came gives no place, and the stroke ends at its last move. The host sends
-  what it was still holding for the frame first (`pointerInput.ts` › `endGesture`), so no move
-  is lost. Tests: `ci_freehand_release.rs`, `pointerInput.test.ts`, `e2e/penRelease.spec.ts`.
+  "Smoothing"). The release brings its own place, and the oracle adds it as a point wherever it
+  is, with its pressure for a stroke that records one.
+  - **A stroke that records pressure** gets that point always. A pen says 0 as it is lifted, and
+    is nearly always lifted where it last moved, so its line thins over the last stretch: from
+    its last move, as smoothed, to the release.
+  - **Any other stroke** gets it when the release is further on than the last move, as a flick
+    leaves it. Let go where it last moved, its last point is moved there and none is added. The
+    oracle writes the same place twice there, which paints the same: 96 strokes painted both
+    ways, of a mouse and a finger, constant and variable, had no pixel between them (2027-01-01).
+    A second point kept short of the release as a pen's is would not: the width comes from the
+    speed, the last stretch is short, and a fast stroke ended in a knob.
+  - A press let go of where it was made is a dot, anywhere else a line. A pointer taken away or a
+    release that never came gives no place, and the stroke ends at its last move.
+  - The host sends what it was still holding for the frame first, so no move is lost.
+
+  Tests: `ci_freehand_release.rs`, `pointerInput.test.ts`, `e2e/penRelease.spec.ts`.
 
 ### Constant and Variable
 
