@@ -141,6 +141,29 @@ test("a drawing deleted takes its view with it", async ({ page }) => {
   expect(await views(page)).toEqual([]);
 });
 
+test("a drawing renamed keeps its view, under its new name and until it is deleted", async ({
+  page,
+}) => {
+  const { board, slug } = await openApp(page);
+  await drawAndSave(board);
+  await page.getByTitle("Click to rename").click();
+  const name = page.getByRole("textbox", { name: "Edit board title" });
+  await name.fill("Blue boats");
+  await name.press("Enter");
+  await expect(page.getByTitle("Click to rename")).toHaveText("Blue boats");
+  const left = await wander(board);
+  await page.reload();
+  await drawingReady(page);
+  await expect(page.getByTitle("Click to rename")).toHaveText("Blue boats");
+  expect(await camera(page)).toEqual(left);
+  expect(await views(page)).toEqual([`${KEY}${slug}`]);
+  await openMyDrawings(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await card(page, slug).getByTitle("Delete board").click();
+  await expect(card(page, slug)).toHaveCount(0);
+  expect(await views(page)).toEqual([]);
+});
+
 test("a shared drawing's link gives its guest a first look of her own", async ({
   page,
   browser,
