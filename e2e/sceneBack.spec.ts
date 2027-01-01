@@ -91,7 +91,7 @@ test.describe("one card", () => {
 
     // The menu of the card itself: a right-click on it is on the scene, not on its drawing.
     await pressMiddle(page, "two", { button: "right" });
-    await page.getByRole("menuitem", { name: "Turn back to the drawing" }).click();
+    await page.getByRole("menuitem", { name: "Show the front of this scene" }).click();
     await expect(back(page, "Beach")).toHaveCount(0);
     expect(await selection(page)).toEqual(["two"]);
   });
@@ -302,10 +302,10 @@ test.describe("all of them", () => {
 
     // The same from the Scenes section, which now offers the way back.
     await openScenes(page);
-    await page.getByRole("button", { name: "Turn all scenes back" }).click();
+    await page.getByRole("button", { name: "Show the front of all scenes" }).click();
     await expect(back(page, "Intro")).toHaveCount(0);
     await expect(back(page, "Beach")).toBeVisible();
-    await page.getByRole("button", { name: "Turn all scenes over" }).click();
+    await page.getByRole("button", { name: "Show the back of all scenes" }).click();
     await expect(back(page, "Intro")).toBeVisible();
   });
 });
@@ -622,12 +622,12 @@ for (const [form, viewport] of [
       await expect(page.getByRole("menu", { name: "Canvas menu" })).toBeVisible();
       await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await expect(words(page, "Intro")).not.toBeFocused();
-      await page.getByRole("menuitem", { name: "Turn back to the drawing" }).tap();
+      await page.getByRole("menuitem", { name: "Show the front of this scene" }).tap();
       await expect(back(page, "Intro")).toHaveCount(0);
       await expect(words(page, "Intro")).toHaveCount(0);
 
       await page.getByRole("button", { name: "Scene", exact: true }).tap();
-      await page.getByRole("button", { name: "Turn over to what is said", exact: true }).tap();
+      await page.getByRole("button", { name: "Show the back of this scene", exact: true }).tap();
       await expect(back(page, "Intro")).toBeVisible();
     });
   });

@@ -170,15 +170,18 @@
             class:quiet
             aria-label={BACK_WORDS.button(scene.name)}
             aria-pressed={isTurned(turned, scene.id)}
-            title={tip(isTurned(turned, scene.id) ? BACK_WORDS.back : BACK_WORDS.over)}
+            title={tip(isTurned(turned, scene.id) ? BACK_WORDS.front : BACK_WORDS.back)}
             data-turn={scene.id}
             onmousedown={(event) => event.preventDefault()}
             onclick={() => onTurn(scene.id)}
           >
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <path d="M8 1.5v13" stroke-dasharray="1.6 1.6" />
-              <path d="M5.5 4H3.2A1.2 1.2 0 0 0 2 5.2v5.6A1.2 1.2 0 0 0 3.2 12h2.3" />
-              <path d="M10.5 4h2.3A1.2 1.2 0 0 1 14 5.2v5.6a1.2 1.2 0 0 1-1.2 1.2h-2.3" />
+              <!-- A sheet with words, its corner turned up. -->
+              <path
+                d="M9.5 13.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5"
+              />
+              <path d="M9.5 13.5v-2.5a1.5 1.5 0 0 1 1.5-1.5h2.5z" />
+              <path d="M5.3 5.8h5.4M5.3 8.6h2.6" />
             </svg>
           </button>
         </div>
@@ -330,6 +333,7 @@
     stroke: currentColor;
     stroke-width: 1.4;
     stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .turn:hover {

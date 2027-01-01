@@ -81,7 +81,7 @@
       onmousedown={(event) => event.preventDefault()}
       onclick={() => onTurn(frameId)}
     >
-      {turned ? BACK_WORDS.back : BACK_WORDS.over}
+      {turned ? BACK_WORDS.front : BACK_WORDS.back}
     </button>
   {/if}
 </div>

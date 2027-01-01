@@ -265,13 +265,13 @@ export function moreCommands(more: PaletteMore): Command[] {
       },
       {
         id: "film:turnScene",
-        label: film.sceneTurned ? BACK_WORDS.backThis : BACK_WORDS.overThis,
+        label: film.sceneTurned ? BACK_WORDS.front : BACK_WORDS.back,
         shortcut: shortcutFor("video.turnScene"),
         run: film.turnScene,
       },
       {
         id: "film:turnScenes",
-        label: film.scenesTurned ? BACK_WORDS.backAll : BACK_WORDS.overAll,
+        label: film.scenesTurned ? BACK_WORDS.allFronts : BACK_WORDS.allBacks,
         run: film.turnScenes,
       },
       { id: "film:record", label: words.film.record, run: film.record },

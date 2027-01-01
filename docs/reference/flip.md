@@ -9,12 +9,17 @@ it stands on the board, read or written on, and turned back.
 
 | to…                                   | she…                                                                                                                                           |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| turn one scene over, or back          | presses the button beside its name; or **Alt+R**, its menu, "Turn this scene over" in Find a command…, or the button of its Scene rows         |
+| turn one scene over, or back          | presses the button beside its name; or **Alt+R**, or **Show the back of this scene** in its menu, its Scene rows and Find a command…           |
 | turn it back                          | the same again, or **Escape** (`shortcuts.md` › "What Escape does")                                                                            |
 | write what is said                    | clicks in the upper part of the card, or presses Enter with it selected. Enter keeps the words, Escape keeps them and gives the board its keys |
 | write what it shows                   | clicks in the lower part, or Tab from what is said. Enter is a new line there; Escape and leaving the field keep the words                     |
-| turn every scene over, or back        | **Turn all scenes over** in the Scenes section, or the same in Find a command…                                                                 |
+| turn every scene over, or back        | **Show the back of all scenes** in the Scenes section, or the same in Find a command…                                                          |
 | move, resize or select a turned scene | takes it by its edge or its name, as ever                                                                                                      |
+
+**One name everywhere** (`backWords.ts`): "Show the back of this scene", "Show the front of this
+scene"; in French "Voir le dos", "Voir le devant". By the side it shows, and no word of turning
+or flipping on any button: "Flip horizontal" (« Retourner ») is what is done to a shape. "Turn over" and "flip the
+card" still find it in Find a command….
 
 The back has the scene's number and name, how long it lasts, whether it has a recorded voice,
 and two parts. **What is said** is as large as it fits; with nothing yet it asks "What is said
@@ -122,7 +127,7 @@ a frame every 16.7 ms on both. The shipped build was not measured against the on
 - A frame narrower than 48 px on the screen (72 on a phone or a tablet), or with something
   drawn beside its name, has no button; the key, the
   menu and the palette still turn it. Zen mode hides the buttons too.
-- A scene made after "Turn all scenes over" shows its front, to be drawn on.
+- A scene made after "Show the back of all scenes" shows its front, to be drawn on.
 - Escape turns back the scene that is selected or, with nothing selected, the last one turned by
   itself; those turned together go back by the command that turned them.
 

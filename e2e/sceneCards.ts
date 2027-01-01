@@ -58,7 +58,7 @@ export const board = (): SceneElement[] => [
 ];
 
 export const turner = (page: Page, name: string): Locator =>
-  page.getByRole("button", { name: `Turn “${name}” over` });
+  page.getByRole("button", { name: `Show the back of “${name}”` });
 export const back = (page: Page, name: string): Locator =>
   page.getByRole("group", { name: `The back of ${name}` });
 export const words = (page: Page, name: string): Locator =>
