@@ -9,6 +9,7 @@ import {
   liveElements,
   reconcileElements,
   sceneBounds,
+  type Board,
   type DrawElementDto,
   type OsidrawFile,
   type PatchAck,
@@ -128,10 +129,11 @@ describe("what a save asks of the database", () => {
 });
 
 /**
- * `patchElements` as it was while it read the whole board for every save, kept word for
- * word: what a save means is what this answers and stores.
+ * Every write to a board as it was while `patchElements` read the whole board for each save,
+ * kept word for word: what a write means is what these answer and store. None of it goes
+ * through the store or the drafts under test, which would be wrong on both sides at once.
  */
-function patchAsBefore(idb: IDBFactory, now: () => Date) {
+function writesAsBefore(idb: IDBFactory, now: () => Date) {
   interface Row {
     slug: string;
     title: string;
@@ -142,62 +144,56 @@ function patchAsBefore(idb: IDBFactory, now: () => Date) {
     bounds: WorldBounds | null;
     thumbnailAt?: string;
   }
-  return async (slug: string, patch: ScenePatch<Shape>): Promise<PatchAck> => {
+  const newRow = (slug: string, title: string, at: Date): Row => ({
+    slug,
+    title,
+    createdAt: at.toISOString(),
+    updatedAt: at.toISOString(),
+    rev: 1,
+    elementCount: 0,
+    bounds: null,
+  });
+  const savedRow = (row: Row, elements: readonly DrawElementDto[], at: Date): Row => {
+    const live = liveElements(elements);
+    return {
+      ...row,
+      updatedAt: at.toISOString(),
+      rev: row.rev + 1,
+      elementCount: live.length,
+      bounds: sceneBounds(live),
+    };
+  };
+  const summary = (row: Row) => ({
+    slug: row.slug,
+    title: row.title,
+    elementCount: row.elementCount,
+    bounds: row.bounds,
+    rev: row.rev,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    thumbnailAt: row.thumbnailAt ?? null,
+  });
+
+  /** Reads the board whole, and hands it to `body` to write in the same transaction. */
+  async function over<T>(
+    slug: string,
+    body: (tx: IDBTransaction, row: Row | undefined, elements: DrawElementDto[]) => T,
+  ): Promise<T> {
     const database = await openDraftDb(idb);
     const tx = database.transaction(["elements", "boards", "drawings"], "readwrite");
-    const incoming = patch.elements as unknown as DrawElementDto[];
-    const rowRequest = tx.objectStore("drawings").get(slug) as IDBRequest<Row | undefined>;
+    const row = tx.objectStore("drawings").get(slug) as IDBRequest<Row | undefined>;
     const rows = tx.objectStore("elements").index("slug").getAll(slug) as IDBRequest<
       { element: DrawElementDto }[]
     >;
     const order = tx.objectStore("boards").get(slug) as IDBRequest<{ order: string[] } | undefined>;
-    let ack!: PatchAck;
+    let answer!: T;
     order.onsuccess = () => {
       try {
         const elements = applyOrder(
           rows.result.map((stored) => stored.element),
           order.result?.order ?? [],
         );
-        const before = new Map(elements.map((element) => [element.id, element]));
-        const merged = reconcileElements(elements, incoming);
-        const kept = fillPictures(merged.elements, (id) => before.get(id));
-        const next = patch.order === undefined ? kept : applyOrder(kept, patch.order);
-        for (const element of next) {
-          if (before.get(element.id) === element) continue;
-          tx.objectStore("elements").put({ slug, id: element.id, element });
-        }
-        tx.objectStore("boards").put({ slug, order: next.map(({ id }) => id) });
-        const at = now();
-        const row: Row = rowRequest.result ?? {
-          slug,
-          title: untitled(at),
-          createdAt: at.toISOString(),
-          updatedAt: at.toISOString(),
-          rev: 1,
-          elementCount: 0,
-          bounds: null,
-        };
-        const live = liveElements(next);
-        const saved = {
-          ...row,
-          updatedAt: at.toISOString(),
-          rev: row.rev + 1,
-          elementCount: live.length,
-          bounds: sceneBounds(live),
-        };
-        tx.objectStore("drawings").put(saved);
-        ack = {
-          slug: saved.slug,
-          title: saved.title,
-          elementCount: saved.elementCount,
-          bounds: saved.bounds,
-          rev: saved.rev,
-          createdAt: saved.createdAt,
-          updatedAt: saved.updatedAt,
-          thumbnailAt: saved.thumbnailAt ?? null,
-          applied: merged.applied,
-          rejected: merged.rejected,
-        };
+        answer = body(tx, row.result, elements);
       } catch {
         tx.abort();
       }
@@ -210,7 +206,69 @@ function patchAsBefore(idb: IDBFactory, now: () => Date) {
     } finally {
       database.close();
     }
-    return ack;
+    return answer;
+  }
+
+  return {
+    patchElements: (slug: string, patch: ScenePatch<Shape>): Promise<PatchAck> =>
+      over(slug, (tx, row, elements) => {
+        const incoming = patch.elements as unknown as DrawElementDto[];
+        const before = new Map(elements.map((element) => [element.id, element]));
+        const merged = reconcileElements(elements, incoming);
+        const kept = fillPictures(merged.elements, (id) => before.get(id));
+        const next = patch.order === undefined ? kept : applyOrder(kept, patch.order);
+        for (const element of next) {
+          if (before.get(element.id) === element) continue;
+          tx.objectStore("elements").put({ slug, id: element.id, element });
+        }
+        tx.objectStore("boards").put({ slug, order: next.map(({ id }) => id) });
+        const at = now();
+        const saved = savedRow(row ?? newRow(slug, untitled(at), at), next, at);
+        tx.objectStore("drawings").put(saved);
+        return { ...summary(saved), applied: merged.applied, rejected: merged.rejected };
+      }),
+
+    replace: (slug: string, scene: OsidrawFile, rev: number): Promise<Board> =>
+      over(slug, (tx, row, elements) => {
+        if (row?.rev !== rev) throw new Error("no such board, or it has moved on");
+        for (const { id } of elements) tx.objectStore("elements").delete([slug, id]);
+        for (const element of scene.elements) {
+          tx.objectStore("elements").put({ slug, id: element.id, element });
+        }
+        tx.objectStore("boards").put({ slug, order: scene.elements.map(({ id }) => id) });
+        const saved = savedRow(row, scene.elements, now());
+        tx.objectStore("drawings").put(saved);
+        const live = liveElements(scene.elements);
+        return { ...summary(saved), scene: { type: "osidraw", version: 1, elements: live } };
+      }),
+
+    rename: (slug: string, title: string): Promise<void> =>
+      over(slug, (tx, row) => {
+        tx.objectStore("drawings").put({ ...(row ?? newRow(slug, title, now())), title });
+      }),
+
+    /** What the drafts write (`indexedDbBackend`), which knew nothing of the row. */
+    draft: (
+      slug: string,
+      puts: readonly Shape[],
+      gone: readonly string[],
+      appended: readonly string[] | null,
+    ): Promise<void> =>
+      over(slug, (tx) => {
+        for (const element of puts) {
+          tx.objectStore("elements").put({ slug, id: element.id, element });
+        }
+        for (const id of gone) tx.objectStore("elements").delete([slug, id]);
+        if (!appended) return;
+        const current = tx.objectStore("boards").get(slug) as IDBRequest<
+          { order: string[] } | undefined
+        >;
+        current.onsuccess = () => {
+          const order = current.result?.order ?? [];
+          const added = appended.filter((id) => !order.includes(id));
+          tx.objectStore("boards").put({ slug, order: [...order, ...added] });
+        };
+      }),
   };
 }
 
@@ -239,15 +297,20 @@ function dice(seed: number) {
 describe("a save means what it meant when it read the whole board", () => {
   const SLUGS = ["board1", "board2"];
 
-  /** Every element and every order the database holds, as stored. */
+  /** All the database holds, as stored; `exact` is the one thing a row did not say before. */
   async function raw(idb: IDBFactory) {
     const database = await openDraftDb(idb);
-    const tx = database.transaction(["elements", "boards"], "readonly");
+    const tx = database.transaction(["elements", "boards", "drawings"], "readonly");
     const elements = tx.objectStore("elements").getAll();
     const orders = tx.objectStore("boards").getAll();
+    const rows = tx.objectStore("drawings").getAll() as IDBRequest<{ exact?: boolean }[]>;
     await new Promise((resolve) => (tx.oncomplete = resolve));
     database.close();
-    return { elements: elements.result as unknown[], orders: orders.result as unknown[] };
+    return {
+      elements: elements.result as unknown[],
+      orders: orders.result as unknown[],
+      rows: rows.result.map(({ exact: _, ...row }) => row),
+    };
   }
 
   const said = (promise: Promise<unknown>) =>
@@ -260,7 +323,9 @@ describe("a save means what it meant when it read the whole board", () => {
     const [ours, before] = [new FakeIDBFactory(), new FakeIDBFactory()];
     const now = () => new Date(2026, 9, 20);
     const first = { elements: [shape("z"), shape("a", { x: 50 }), shape("m", { x: 90 })] };
-    for (const idb of [ours, before]) await patchAsBefore(idb, now)("board1", first);
+    for (const idb of [ours, before]) {
+      await writesAsBefore(idb, now).patchElements("board1", first);
+    }
     const store = browserStore({ idb: ours, now });
     const reads = vi.spyOn(FakeIDBIndex.prototype, "getAll");
 
@@ -269,7 +334,7 @@ describe("a save means what it meant when it read the whole board", () => {
       reads.mockClear();
       const ack = await store.patchElements("board1", patch);
       expect(reads).toHaveBeenCalledTimes(whole);
-      expect(ack).toEqual(await patchAsBefore(before, now)("board1", patch));
+      expect(ack).toEqual(await writesAsBefore(before, now).patchElements("board1", patch));
       expect(await raw(ours)).toEqual(await raw(before));
     }
   });
@@ -290,7 +355,7 @@ describe("a save means what it meant when it read the whole board", () => {
       };
       const ours = side();
       const before = side();
-      const reference = patchAsBefore(before.idb, now);
+      const reference = writesAsBefore(before.idb, now);
 
       /** What the page last knew of each board's elements: what the next edit starts from. */
       const known = new Map(SLUGS.map((slug) => [slug, new Map<string, Shape>()]));
@@ -347,23 +412,26 @@ describe("a save means what it meant when it read the whole board", () => {
           // The drafts of another build: elements put and dropped with no word to the order.
           const puts = [element(slug), element(slug)];
           const gone = known.get(slug)!.size > 0 ? [pick([...known.get(slug)!.keys()])] : [];
-          const stack = chance(0.5) ? { appended: puts.map(({ id }) => id) } : null;
-          for (const { drafts } of [ours, before]) await drafts.write(slug, puts, gone, stack);
+          const appended = chance(0.5) ? puts.map(({ id }) => id) : null;
+          await ours.drafts.write(slug, puts, gone, appended && { appended });
+          await reference.draft(slug, puts, gone, appended);
         } else if (kind === 1) {
           const title = `Named ${turn}`;
-          for (const { store } of [ours, before]) await store.rename!(slug, title);
+          await ours.store.rename!(slug, title);
+          await reference.rename(slug, title);
         } else if (kind === 2) {
           // The last one twice: a file may say so, and the board then holds it once.
           const scene = [shape("r1", place()), shape("r2", place()), shape("r2", place())];
-          const swap = async ({ store }: typeof ours) =>
-            store.replace(slug, file(scene), (await store.get(slug)).rev);
-          expect(await said(swap(ours)), where).toEqual(await said(swap(before)));
+          const swap = async (replace: typeof reference.replace) =>
+            replace(slug, file(scene), (await before.store.get(slug)).rev);
+          const swapped = await said(swap(ours.store.replace));
+          expect(swapped, where).toEqual(await said(swap(reference.replace)));
         } else if (kind === 3) {
           // One that cannot be stored, after one that can: refused, and nothing half written.
           const broken = { ...element(slug), x: (() => 0) as unknown as number, version: 999 };
           const patch = { elements: [shape(`half${turn}`), broken] };
           expect(await said(ours.store.patchElements(slug, patch)), where).toBe("refused");
-          expect(await said(reference(slug, patch)), where).toBe("refused");
+          expect(await said(reference.patchElements(slug, patch)), where).toBe("refused");
         } else if (kind === 4) {
           // Both tabs at once.
           const [one, two] = [patchFor(slug), patchFor(slug)];
@@ -371,7 +439,10 @@ describe("a save means what it meant when it read the whole board", () => {
             ours.tabs[0].patchElements(slug, one),
             ours.tabs[1].patchElements(slug, two),
           ]);
-          expect(acks, where).toEqual([await reference(slug, one), await reference(slug, two)]);
+          expect(acks, where).toEqual([
+            await reference.patchElements(slug, one),
+            await reference.patchElements(slug, two),
+          ]);
         } else {
           const patch = patchFor(slug);
           const reads = vi.spyOn(FakeIDBIndex.prototype, "getAll");
@@ -379,7 +450,7 @@ describe("a save means what it meant when it read the whole board", () => {
           saves += 1;
           whole += Math.min(1, reads.mock.calls.length);
           reads.mockRestore();
-          expect(ack, where).toEqual(await reference(slug, patch));
+          expect(ack, where).toEqual(await reference.patchElements(slug, patch));
         }
 
         expect(await ours.store.list(), where).toEqual(await before.store.list());
