@@ -239,6 +239,7 @@
 </div>
 
 <style>
+  /* One capsule of glass along the top, as tall as the header's buttons beside it. */
   .bar {
     position: absolute;
     /*
@@ -249,23 +250,27 @@
     top: var(--chrome-toolbar-top, 14px);
     left: 50%;
     transform: translateX(-50%);
+    box-sizing: border-box;
+    height: var(--h-bar);
     display: flex;
     align-items: center;
-    gap: 3px;
-    padding: 5px;
-    border-radius: 12px;
+    gap: 1px;
+    padding: 0 4px;
     z-index: 20;
-    box-shadow: var(--shadow-md);
-    transition: box-shadow var(--transition);
   }
 
+  /* A tool: its picture and its key side by side, in a pill that is filled when it is held. */
   button {
     position: relative;
-    width: 36px;
-    height: 36px;
-    display: grid;
-    place-items: center;
-    border-radius: 8px;
+    flex: none;
+    min-width: var(--h-item);
+    height: var(--h-item);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 7px;
+    border-radius: var(--r-full);
     color: var(--ink);
     transition:
       background var(--transition),
@@ -274,41 +279,67 @@
   }
 
   button:active {
-    transform: scale(0.92);
+    transform: scale(0.94);
   }
 
   button:hover:not(.active) {
-    background: var(--bg-hover);
+    background: var(--track);
   }
 
   button.active {
-    color: var(--accent-text);
-    background: var(--accent-subtle);
-    font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--accent);
+    color: #ffffff;
+    background: var(--fill);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.2),
+      0 1px 3px rgba(0, 0, 0, 0.28);
   }
 
+  /* A tablet held upright is 600px across, and the bar has to be all on it. */
+  :global(.draw-chrome.tablet) .bar {
+    gap: 0;
+  }
+
+  :global(.draw-chrome.tablet) .bar > button,
+  :global(.draw-chrome.tablet) .bar > .more > button {
+    gap: 3px;
+    padding: 0 5px;
+  }
+
+  :global(.draw-chrome.tablet) .bar > .rule {
+    margin: 0 3px;
+  }
+
+  /* The tool's key, drawn as a key: the small grey at its full strength, on a cap. */
   .hotkey-badge {
-    position: absolute;
-    right: 3px;
-    bottom: 2px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border-radius: 5px;
     font-size: 11px;
     font-weight: 600;
-    color: var(--muted);
-    pointer-events: none;
     line-height: 1;
-    font-family: ui-monospace, SFMono-Regular, monospace;
+    color: var(--muted);
+    background: var(--keycap);
+    box-shadow: inset 0 0 0 1px var(--keycap-edge);
+    pointer-events: none;
   }
 
   button.active .hotkey-badge {
-    color: var(--accent-text);
+    color: #ffffff;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
   }
 
   .rule {
+    flex: none;
     width: 1px;
-    height: 22px;
-    margin: 0 3px;
-    background: var(--line);
+    height: 18px;
+    margin: 0 5px;
+    background: var(--glass-ring);
   }
 
   .more {
@@ -317,17 +348,16 @@
   }
 
   /* A small triangle in the corner, which is the near-universal sign that a button
-     opens something rather than doing something. The top corner: a tool's key is in the
-     other one. */
+     opens something rather than doing something. The lower corner, past the key. */
   .caret {
     position: absolute;
     right: 3px;
-    top: 3px;
+    bottom: 3px;
     width: 0;
     height: 0;
     border-left: 4px solid transparent;
-    border-top: 4px solid currentColor;
-    opacity: 0.5;
+    border-bottom: 4px solid currentColor;
+    opacity: 0.55;
   }
 
   .active .caret {
@@ -342,14 +372,13 @@
 
   .menu {
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + 10px);
     /* Right-aligned: the trigger is the last thing on the bar, so a left-aligned menu
        would hang off the edge of a narrow window. */
-    right: 0;
+    right: -4px;
     min-width: 232px;
-    padding: 4px;
-    border-radius: 10px;
-    box-shadow: var(--shadow-md);
+    padding: 6px;
+    border-radius: var(--r-lg);
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -359,19 +388,22 @@
   .menu-item {
     width: 100%;
     height: 2rem;
-    display: flex;
-    align-items: center;
+    justify-content: flex-start;
     gap: 0.625rem;
-    padding: 0 0.5rem;
-    border-radius: 6px;
-    font-size: 0.875rem;
+    padding: 0 0.625rem;
+    border-radius: var(--r-sm);
+    font-size: 0.8125rem;
     color: var(--ink);
     text-align: left;
   }
 
+  .menu-item:active {
+    transform: none;
+  }
+
   .menu-item:hover,
   .menu-item:focus-visible {
-    background: var(--bg-hover);
+    background: var(--track);
   }
 
   .menu-item.on {
@@ -385,9 +417,19 @@
   }
 
   kbd {
-    font-family: ui-monospace, SFMono-Regular, monospace;
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 5px;
+    font-family: inherit;
     font-size: 0.6875rem;
+    font-weight: 600;
     color: var(--muted);
+    background: var(--keycap);
+    box-shadow: inset 0 0 0 1px var(--keycap-edge);
     /* The key is a reminder, not a target: it is why the menu need not be opened again. */
     pointer-events: none;
   }

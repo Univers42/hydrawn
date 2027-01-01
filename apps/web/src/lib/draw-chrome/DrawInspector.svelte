@@ -1287,12 +1287,12 @@
     /* A desktop's; a tablet's and a phone's keep the narrower one (`draw-chrome.css`). */
     width: var(--chrome-panel-width, 264px);
     padding: 14px;
-    border-radius: 12px;
-    /* Down to the zoom bar, which stands on the board's lower edge: 54px to its top. */
-    max-height: calc(100% - 54px - var(--chrome-panel-top, 66px) - var(--chrome-bottom, 0px));
+    border-radius: var(--r-lg);
+    /* Down to the zoom bar, which stands on the board's lower edge: 58px to its top, and
+       10px of board between the two. */
+    max-height: calc(100% - 68px - var(--chrome-panel-top, 66px) - var(--chrome-bottom, 0px));
     overflow-y: auto;
     z-index: 15;
-    box-shadow: var(--shadow-md);
     transition: opacity 0.15s ease;
   }
 
