@@ -672,8 +672,8 @@ app positions nothing.
   frame in a pose", below.
 - **Never in a show, never in an export.** `joint_marks` and `pinned_to` are empty while a
   scene is played — the selection may stand, a show has no editor over it — and an
-  export's view is stripped of them with the rest of the chrome (`frame.rs` ›
-  `without_editor_chrome`). A video is copied off the board's canvas while it plays, so
+  export's view never has them: it starts from a view with no editor chrome in it
+  (`frame.rs` › `empty_view`). A video is copied off the board's canvas while it plays, so
   it has none either. **Nor is the selection itself drawn in a show**: no frame, no
   handles, no trace of each selected thing (`frame.rs` › `paint_view`). "Play this scene"
   is only offered with a selection, and with a figure selected every stroke of it was
@@ -730,7 +730,7 @@ it rests — moved, turned, sized or hidden (`engine/rig.rs` › `selection_pose
 - **A pose that leaves all of the selection as it is drawn changes none of this** — an act
   with nothing set, or one that moves only something else of the rig: the frame and its
   handles are where the thing is, and work.
-- Never in a show and never in an export (`without_editor_chrome` clears it).
+- Never in a show and never in an export (`empty_view`, which an export starts from, has none).
 
 ## The panel
 

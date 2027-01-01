@@ -77,7 +77,7 @@ in ten of its shapes have no outline. Give it 20,000 / 15,740 for the most a boa
 For times, a browser with a graphics card is needed, so not the Playwright image:
 
 1. Serve the app, open the board, press Shift+1, and put the gallery's picture off
-   (`requestIdleCallback`), which is a minute of idle work on this board.
+   (`requestIdleCallback`), which is idle work on paths of its own in the middle of what is timed.
 2. `engine.resetDebugCounters()`, 150 wheel events with Ctrl down, one an animation frame, then
    wait until `debugSnapshot().rendering.dirty` is false.
 3. Read `debugSnapshot().rendering`. Zoom in, out, in and out: the first way out makes paths,

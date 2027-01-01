@@ -185,7 +185,7 @@ A circle at the pointer, as wide as the size, painted by the engine in the overl
   is picked, without waiting for the pointer to move. It asks for frames only while the
   eraser is the tool.
 - It goes when the tool changes or the pointer leaves, and an export never has one
-  (`without_editor_chrome`).
+  (`frame.rs` › `empty_view`, which an export starts from).
 - The cursor is still the crosshair. The ring is two strokes, light under dark, because it
   crosses whatever is on the board.
 

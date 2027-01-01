@@ -1,10 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import {
+  OPEN_CANVAS,
   camera,
   focusBoard,
   openBoard,
   patchedElements,
+  pickTool,
   sceneElements,
   waitForCameraLanded,
   wheelAt,
@@ -386,6 +388,61 @@ test.describe("it stays on its frame", () => {
       .toBeGreaterThan(20);
     await expect.poll(() => astray(page, "one")).toBeLessThan(1);
     await page.mouse.up();
+  });
+
+  test("where the scenes are is read while one is dragged, and not while a pen draws", async ({
+    page,
+  }) => {
+    // Nothing in it: a press on its edge is a press on the scene.
+    const { box } = await openBoard(page, "e2e", { scene: [frame("one", "Intro", 460)] });
+    await page.evaluate(() => {
+      const counted = window as unknown as { __reads: number };
+      const engine = window.__drawEngine!;
+      counted.__reads = 0;
+      const read = engine.sceneBoxes.bind(engine);
+      engine.sceneBoxes = () => {
+        counted.__reads += 1;
+        return read();
+      };
+    });
+    // Two frames on, so that what was asked for has been done; then the count starts again.
+    const readsSince = () =>
+      page.evaluate(async () => {
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        await frame();
+        await frame();
+        const counted = window as unknown as { __reads: number };
+        const reads = counted.__reads;
+        counted.__reads = 0;
+        return reads;
+      });
+    const movesFrom = async (x: number, y: number) => {
+      for (let at = 1; at <= 12; at += 1) {
+        await page.mouse.move(x + at * 5, y + at * 2);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+      }
+    };
+
+    await pickTool(page, "Draw");
+    const pen = { x: box.x + OPEN_CANVAS.left + 60, y: box.y + OPEN_CANVAS.bottom - 80 };
+    await page.mouse.move(pen.x, pen.y);
+    await page.mouse.down();
+    await readsSince();
+    await movesFrom(pen.x, pen.y);
+    expect(await readsSince(), "during the stroke").toBe(0);
+    await page.mouse.up();
+    await expect.poll(readsSince, { message: "after the stroke" }).toBeGreaterThan(0);
+
+    await pickTool(page, "Select");
+    const { x, y, height, left, top } = await placeOf(page, "one");
+    const edge = { x: left + x, y: top + y + height / 2 };
+    await page.mouse.move(edge.x, edge.y);
+    await page.mouse.down();
+    await readsSince();
+    await movesFrom(edge.x, edge.y);
+    expect(await readsSince(), "while the scene is dragged").toBeGreaterThan(0);
+    await page.mouse.up();
+    expect((await placeOf(page, "one")).x, "the scene was dragged").toBeGreaterThan(x + 20);
   });
 
   test("a press on the card is on nothing that is under it", async ({ page }) => {

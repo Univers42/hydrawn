@@ -38,8 +38,8 @@ interface Engine {
 }
 
 async function openHeavyBoard(page: Page, scene: SceneElement[]): Promise<void> {
-  // The camera lands at once. And the gallery's small picture is put off: it is a minute of
-  // idle work on this board, on paths of its own, in the middle of whatever is counted.
+  // The camera lands at once. And the gallery's small picture is put off: it is idle work on
+  // paths of its own, in the middle of whatever is counted.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     window.requestIdleCallback = () => 0;
