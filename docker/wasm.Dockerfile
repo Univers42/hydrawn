@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
-# The only place WASM is built. Produces engine/pkg/ (the wasm-bindgen glue plus
-# draw_engine_bg.wasm), which every other image consumes as a plain artifact —
-# no other Dockerfile carries a Rust toolchain.
+# Where WASM is built on a developer's machine. Produces engine/pkg/ (the
+# wasm-bindgen glue plus draw_engine_bg.wasm), which every other image consumes as
+# a plain artifact — no other Dockerfile carries a Rust toolchain.
 #
 #   make wasm   -> runs this image with engine/ bind-mounted, so pkg/ lands on the host
-#   CI          -> runs it once and uploads engine/pkg as a job artifact
+#   CI, deploy  -> do not build it: they run scripts/wasm-build.sh on their own machine
 
 FROM rust:1-slim-bookworm
 
