@@ -58,14 +58,26 @@ const sent = (relay: RemoteRelay, from: string): string[] =>
 const payloadBytes = (text: string): number =>
   Buffer.byteLength(JSON.stringify((JSON.parse(text) as { payload: unknown }).payload));
 
-/** Each answer the store gives `page` about the drawing itself: its status, in order. */
-function readsOf(page: Page, slug: string): number[] {
+/**
+ * From here on, each answer the store gives `page` about the drawing itself: its status, in
+ * order. As the page's own `fetch` has it: Playwright's `response.status()` is 200 in WebKit
+ * for a question the server answered 304.
+ */
+async function readsOf(page: Page, slug: string): Promise<number[]> {
   const reads: number[] = [];
-  page.on("response", (response) => {
-    if (response.request().method() !== "GET") return;
-    if (new URL(response.url()).pathname !== `/store/v1/drawings/${slug}`) return;
-    reads.push(response.status());
-  });
+  await page.exposeFunction("__readAnswered", (status: number) => void reads.push(status));
+  await page.addInitScript((path) => {
+    const ask = window.fetch;
+    window.fetch = async (input, init) => {
+      const answer = await ask(input, init);
+      if ((init?.method ?? "GET") === "GET" && new URL(answer.url).pathname === path) {
+        (window as unknown as { __readAnswered(status: number): void }).__readAnswered(
+          answer.status,
+        );
+      }
+      return answer;
+    };
+  }, `/store/v1/drawings/${slug}`);
   return reads;
 }
 
@@ -90,7 +102,7 @@ test("with a real relay and 3,000 elements, a join reaches the peer and runs its
 
   const theirs = await (await browser.newContext()).newPage();
   await relay.join(theirs, "newcomer");
-  const reads = readsOf(theirs, slug);
+  const reads = await readsOf(theirs, slug);
   await openLink(theirs, link);
 
   // `stored` is what the join listener ends with: the copy is written, go and read it.
