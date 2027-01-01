@@ -195,6 +195,14 @@ any peer whose Follow was tracking this show that it ended (`present-end`).
 In fullscreen the browser keeps `Esc` for itself and the page never sees it, so leaving
 fullscreen — by `Esc` or any other way — ends the show too (`onFullscreenChange`).
 
+Neither way into or out of fullscreen is instant — most of a second each on a Mac — and the
+browser answers only when it is done. `showFullscreen.ts` keeps the two apart: a show begun
+while the last one's fullscreen is still leaving waits for it to go before asking for its
+own (asked at once, the browser says yes to the one that is about to go, and the show used
+to end with it), and a fullscreen that comes for a show already over is given back. The
+wait can cost that show its fullscreen where the browser wants a fresher press; it then
+goes on in the window.
+
 ## From a phone
 
 A phone can be the show's remote: Next, Previous, the slide's number, its notes and the time

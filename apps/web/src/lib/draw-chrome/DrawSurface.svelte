@@ -333,6 +333,7 @@
   import { boardPreview, type PreviewHost } from "./previewHost.ts";
   import { arrowGoesOn, rowTakesKey } from "./choiceRow.ts";
   import { showBusy } from "./showBusy.ts";
+  import { browserFullscreen, showFullscreen } from "./showFullscreen.ts";
   import { HeldNotes } from "../video/heldNotes.ts";
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
@@ -4859,12 +4860,8 @@
     letScreenGo ??= holdScreenOn(browserScreen());
     presentShared = true;
     showSlide(0, { instant: false });
-    try {
-      await themeHost().requestFullscreen?.();
-      presentFullscreen = document.fullscreenElement !== null;
-    } catch {
-      // Refused, or unavailable in this browser — presenting still works without it.
-    }
+    const show = presentId;
+    await showScreen.enter(() => presenting && presentId === show);
   }
 
   /** This show: which one it is, when it began, and what each slide's scene says. */
@@ -4878,8 +4875,8 @@
   /** Whether the others in the room were told of this presentation, and so of its end. */
   let presentShared = false;
 
-  /** Whether Present put the page in fullscreen, so that leaving it leaves the show. */
-  let presentFullscreen = false;
+  /** The fullscreen Present asks for, whose end is the show's (`showFullscreen.ts`). */
+  const showScreen = showFullscreen(browserFullscreen(themeHost));
 
   /** A blanked screen while presenting (B / W), and the slide number typed so far. */
   let blank = $state<Blank | null>(null);
@@ -4888,7 +4885,7 @@
   /** The browser keeps Esc for itself while fullscreen: the key that ends the show never
    *  reaches the page — only the end of the fullscreen it was shown in does. */
   function onFullscreenChange(): void {
-    if (presenting && presentFullscreen && !document.fullscreenElement) void exitPresent();
+    if (presenting && showScreen.lost()) void exitPresent();
   }
 
   async function exitPresent(): Promise<void> {
@@ -4917,14 +4914,7 @@
     }
     if (realtime && presentShared) realtime.sendPresentEnd();
     presentShared = false;
-    presentFullscreen = false;
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-      } catch {
-        // Already left, or the browser refuses — nothing left to do either way.
-      }
-    }
+    await showScreen.leave();
     await tick();
     if (!presenting) boardTakesKeys(chromeRoot);
   }

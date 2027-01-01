@@ -390,6 +390,93 @@ test.describe("presentation", () => {
     expect(await activeTool(page)).toBe(toolBefore);
   });
 
+  test("a show begun while the last one's fullscreen is still leaving is not ended by it", async ({
+    page,
+  }) => {
+    await openThreeFrameBoard(page);
+    // Leaving fullscreen takes about a second on a Mac and a frame in a headless browser:
+    // it is held back here, so that the next show begins inside it every time.
+    await page.evaluate(() => {
+      const seen: boolean[] = [];
+      (window as unknown as { fullscreenSeen: boolean[] }).fullscreenSeen = seen;
+      document.addEventListener("fullscreenchange", () => {
+        seen.push(document.fullscreenElement !== null);
+      });
+      const leave = document.exitFullscreen.bind(document);
+      document.exitFullscreen = async () => {
+        await new Promise((done) => setTimeout(done, 400));
+        await leave();
+      };
+    });
+    const seen = (): Promise<boolean[]> =>
+      page.evaluate(() => (window as unknown as { fullscreenSeen: boolean[] }).fullscreenSeen);
+    const full = (): Promise<boolean> => page.evaluate(() => document.fullscreenElement !== null);
+    const controls = page.getByRole("group", { name: "Presentation controls" });
+
+    await page.keyboard.press("Control+Alt+p");
+    await expect(controls).toBeVisible();
+    await expect.poll(full).toBe(true);
+    // Ended from the bar, so that it is the page that leaves: a browser in fullscreen may
+    // keep Esc for itself, and be out before the page hears of it.
+    await page.getByRole("button", { name: "Exit presentation" }).click();
+    await expect(controls).toBeHidden();
+    expect(await full(), "the first show's fullscreen is still on its way out").toBe(true);
+
+    await page.keyboard.press("Control+Alt+p");
+    await expect(controls).toBeVisible();
+
+    // The old fullscreen goes, and the new show is given one of its own: it used to take
+    // the old one for its own, and end when that went. Three changes, then — counted, and
+    // not read: one browser tells of the way out only once the page is back in.
+    await expect
+      .poll(async () => (await seen()).length, "in, out with the first show, in for the second")
+      .toBe(3);
+    expect(await full()).toBe(true);
+    await expect(controls).toBeVisible();
+    await expect(page.getByText("1 / 3")).toBeVisible();
+
+    // And that one is the show's: leaving it ends the show.
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(controls).toBeHidden();
+  });
+
+  test("a show ended before its fullscreen came does not keep the screen", async ({ page }) => {
+    await openThreeFrameBoard(page);
+    // Going to fullscreen takes most of a second on a Mac: held back here, so that the
+    // show is over before the browser answers.
+    await page.evaluate(() => {
+      const state = { answered: false };
+      (window as unknown as { fullscreenAsk: { answered: boolean } }).fullscreenAsk = state;
+      const ask = Element.prototype.requestFullscreen;
+      Element.prototype.requestFullscreen = async function (options) {
+        await new Promise((done) => setTimeout(done, 400));
+        try {
+          await ask.call(this, options);
+        } finally {
+          state.answered = true;
+        }
+      };
+    });
+    const controls = page.getByRole("group", { name: "Presentation controls" });
+
+    await page.keyboard.press("Control+Alt+p");
+    await expect(controls).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(controls).toBeHidden();
+
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { fullscreenAsk: { answered: boolean } }).fullscreenAsk.answered,
+        ),
+      )
+      .toBe(true);
+    // Nothing is being shown: the page is not left filling the screen.
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
+    await expect(controls).toBeHidden();
+  });
+
   test("a board with no frames presents as a single slide fit to everything on it", async ({
     page,
   }) => {
