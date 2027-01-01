@@ -292,7 +292,7 @@ const oneOfEach = (b: Kit): void => {
       y: 0,
       w: 1280,
       h: 720,
-      scene: { note: "Mia finds a map.", hold: 2, enter: "pop", transition: "cut" },
+      scene: { note: "Mia finds a map.", hold: 4.03, enter: "pop", transition: "cut" },
     }),
   ];
   b.inside(monday, () => {

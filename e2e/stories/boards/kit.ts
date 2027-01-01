@@ -370,7 +370,10 @@ export class Kit {
     );
     if (scene) {
       const { hold, ...rest } = scene;
-      frame["scene"] = { ...rest, ...(hold === undefined ? {} : { hold: hold * 1000 }) };
+      frame["scene"] = {
+        ...rest,
+        ...(hold === undefined ? {} : { hold: Math.round(hold * 1000) }),
+      };
     }
     this.slides.push(frame.id);
     return { id: frame.id, x, y, w, h };
