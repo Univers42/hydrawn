@@ -103,6 +103,21 @@ test("is set in the chrome's own type, and a key in it is drawn as a key", async
   expect(shown.join("\n")).not.toMatch(/tap|finger|pinch/i);
 });
 
+// The welcome was once written in the face the board's own words are drawn in, and that is
+// what fetched it. Typeset, it has to ask: or the first words of a new board are laid out in
+// a fallback, and a shape that grew round them keeps the growth (`fonts.ts`).
+test("the face a new board's first words are written in is there before they are", async ({
+  page,
+}) => {
+  await openBoard(page, "hero");
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.fonts.check("20px Excalifont")), {
+      message: "nothing has been written yet",
+    })
+    .toBe(true);
+});
+
 for (const [width, height, rows, door] of [
   [390, 844, true, true],
   [320, 640, true, true],
