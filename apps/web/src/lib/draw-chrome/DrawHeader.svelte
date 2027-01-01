@@ -587,8 +587,14 @@
     border-color: var(--accent);
   }
 
+  /* It stands over the board, and the board's words are not to be read through it: covered, as
+     the save status beside it is. */
+  .board-title-btn,
+  .board-title-plain {
+    background: var(--surface);
+  }
+
   .board-title-btn {
-    background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
     padding: 3px 6px;
@@ -607,6 +613,7 @@
     align-items: center;
     min-width: 0;
     padding: 4px 7px;
+    border-radius: 6px;
   }
 
   .board-title-btn:hover {

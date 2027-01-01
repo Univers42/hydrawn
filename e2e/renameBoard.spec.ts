@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { activeTool, openBoard, rectangleElement, sceneElements } from "./board.ts";
+import { shownThrough } from "./readThrough.ts";
 
 /**
  * Renaming a board from its header, in the build with a server: what is sent, and where the
@@ -119,3 +120,46 @@ test("a reload while a name is being typed sends it", async ({ page }) => {
   await page.reload();
   await expect.poll(() => sent).toEqual([{ title: "Blue boats" }]);
 });
+
+/**
+ * The name is over the board, in the row of the buttons, and a drawing goes on under it: its
+ * words on the lines of a drawing were a riddle. What holds it covers what is under it, as the
+ * save status beside it does and as the menus do (`emptyBoard.spec.ts`).
+ */
+/**
+ * The board in its opposite colours. Not taken away: a phone's Chromium then draws the edges of
+ * the letters over it another way, and that is nothing of the board.
+ */
+const INVERTED = "canvas { filter: invert(1) }";
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+  [1440, 900],
+] as const) {
+  test.describe(`on ${width} by ${height}, nothing of a drawing is read through its name`, () => {
+    const hand = width < 1000;
+    test.use({ viewport: { width, height }, hasTouch: hand, isMobile: hand });
+
+    for (const theme of ["light", "dark"] as const) {
+      test(`at rest or while it is typed, ${theme}`, async ({ page }) => {
+        await page.addInitScript((mode) => localStorage.setItem("drawnosaurus:theme", mode), theme);
+        const stripes = Array.from({ length: 80 }, (_, at) => ({
+          ...rectangleElement(`stripe-${at}`, at * 20 - 40, -200),
+          width: 10,
+          height: 700,
+          backgroundColor: at % 2 ? "#e03131" : "#1971c2",
+          fillStyle: "solid",
+        }));
+        await openBoard(page, "e2e", { scene: stripes });
+        // That there is something to read: the row itself lets it through between its parts.
+        expect(await shownThrough(page, page.locator(".draw-header"), INVERTED)).toBeGreaterThan(999); // prettier-ignore
+        expect.soft(await shownThrough(page, title(page), INVERTED, 4), "at rest").toBe(0);
+        await title(page).click();
+        await expect(field(page)).toBeFocused();
+        // The caret comes and goes, and it is not of the board.
+        await field(page).evaluate((input) => (input.style.caretColor = "transparent"));
+        expect(await shownThrough(page, field(page), INVERTED, 4), "being typed").toBe(0);
+      });
+    }
+  });
+}
