@@ -86,7 +86,7 @@ function cutAfterEnds(text: string): string[] {
   let ended = false;
   // Each word with the space after it, and the space before the first, as the browser's
   // own pieces have.
-  for (const [word] of text.matchAll(/^\s+|\S+\s*/gu)) {
+  for (const [word] of text.matchAll(/(?:^\s+)|(?:\S+\s*)/gu)) {
     if (ended) pieces.push(word);
     else pieces.push(pieces.pop()! + word);
     ended = ENDS.test(word.trimEnd());
