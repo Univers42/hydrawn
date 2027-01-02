@@ -164,8 +164,11 @@ async function isExact(board: Board, what = "what is shown differs from drawing 
 for (const dpr of [1, 2]) {
   test.describe(`at ${dpr} device pixels a pixel`, () => {
     test.use({ deviceScaleFactor: dpr });
-    /** Above one, the board is painted at a lower resolution as the camera starts to move. */
-    const asItStarts = dpr - 1;
+    /**
+     * A board of 3,000 moves at the size it rests at, whatever the screen's: at a lower one
+     * it was painted whole as the camera started to move, and again when it stopped.
+     */
+    const asItStarts = 0;
 
     for (const [way, step] of [
       ["straight", { x: 40, y: 0 }],
@@ -178,9 +181,8 @@ for (const dpr of [1, 2]) {
         // With everything in sight the picture the pan began with holds the whole board, and
         // a board of 3,000 keeps it however far it is moved (`Reach::HEAVY`): it is never
         // carried, and where the pan ends, which is where it began, it is the exact one.
-        // Above one device pixel a pixel the board at rest is another size, and is painted.
         const kept = scale === ALL;
-        const atRest = kept && dpr === 1 ? 0 : 1;
+        const atRest = kept ? 0 : 1;
         test(`a long ${way} pan ${view} paints the board whole ${asItStarts} times and ${atRest} at rest, and ends exact`, async ({
           page,
         }) => {
@@ -196,7 +198,7 @@ for (const dpr of [1, 2]) {
           console.log(`  ${way}, ${view}, dpr ${dpr}:`, moved, `${rest.wholeRepaints} in all`);
           // A frame the machine brought after the motion had run out is painted as one at rest
           // is, and the next starts again.
-          const late = moved.late * dpr;
+          const late = moved.late;
           expect(moved.first, "as it starts").toBe(asItStarts);
           expect(moved.whole, "on the way").toBeLessThanOrEqual(asItStarts + late);
           expect(rest.wholeRepaints - moved.whole, "the picture at rest").toBe(atRest);
@@ -305,7 +307,7 @@ for (const dpr of [1, 2]) {
       });
     }
 
-    test(`a stroke begun before the board has come to rest paints it whole ${dpr === 1 ? "once" : "twice"}, and ends exact`, async ({
+    test(`a stroke begun before the board has come to rest paints it whole once, and ends exact`, async ({
       page,
     }) => {
       const board = await open(page);
@@ -348,9 +350,8 @@ for (const dpr of [1, 2]) {
           const painted = (await rendering(page)).wholeRepaints - pressed.whole;
           console.log(`  a stroke, dpr ${dpr}: ${painted} whole repaints from the press on`);
           // The picture carried here is not one to paint on top of, so the board is painted
-          // for the stroke. Above one pixel a pixel it was painted at a lower resolution while
-          // it moved, and is painted again at its own when the motion runs out.
-          expect(painted, "whole repaints from the press on").toBe(dpr);
+          // for the stroke: once, at any number of pixels a pixel.
+          expect(painted, "whole repaints from the press on").toBe(1);
         }
       }
       expect(begun, "setup: a press came in before the rest").toBe(true);

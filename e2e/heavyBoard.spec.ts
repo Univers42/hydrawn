@@ -173,9 +173,9 @@ test("a second zoom out finds the paths the first one made", async ({ page }) =>
     firstIn!.pathsMade + firstOut!.pathsMade,
     "setup: paths of their own for the details a zoom goes through",
   ).toBeGreaterThan(1_000);
-  expect(second!.mostElementsPainted, "setup: it ends on the whole board").toBeGreaterThanOrEqual(
-    SHAPES,
-  );
+  // Never in one frame: a part a frame, until the picture is whole.
+  expect(second!.wholeRepaints, "setup: the board is painted on the way out").toBeGreaterThan(0);
+  expect(second!.mostElementsPainted, "shapes painted in one frame").toBeLessThanOrEqual(2_000);
   expect(second!.pathsMade, "paths made again in the second zoom out").toBeLessThan(1_000);
   expect(second!.clearStrokes).toBe(0);
   // Not a promise, which no browser painting in software can hold: a tripwire.
@@ -271,17 +271,20 @@ for (const dpr of [1, 2]) {
           pan,
           `rest ${rest}`,
         );
-        // Above one, the board is painted at a lower resolution as the camera starts to move.
-        expect(pan.first, "whole repaints in the first frame").toBe(dpr - 1);
-        expect(pan.whole, "and on the way").toBeLessThanOrEqual(dpr - 1 + pan.late * dpr);
+        // At any number of pixels a pixel: a heavy board moves at the size it rests at.
+        expect(pan.first, "whole repaints in the first frame").toBe(0);
+        expect(pan.whole, "and on the way").toBeLessThanOrEqual(pan.late);
         // With everything in sight the picture the pan began with holds the whole board: it is
         // moved, never carried, and where the pan ends, which is where it began, it is the
-        // exact one. Above one device pixel a pixel the board at rest is another size.
-        expect(rest, "and at rest").toBe(scale === null && dpr === 1 ? 0 : 1);
+        // exact one.
+        expect(rest, "and at rest").toBe(scale === null ? 0 : 1);
         // A time, and this machine's, painting in software: a strip fits in a frame, where the
         // whole board took several. GitHub's runner is three to four times slower.
+        // And by the pixels: at two a pixel the picture moved and the strips painted are four
+        // times as many, where they were as many while the board moved at a lower resolution —
+        // which cost the whole board painted as the move began, and again as it ended.
         expect(pan.longestMs, "the longest frame that painted strips").toBeLessThan(
-          process.env["CI"] ? 50 : 16.7,
+          (process.env["CI"] ? 50 : 16.7) * dpr * dpr,
         );
       }
     });
@@ -315,6 +318,48 @@ test("the board come to rest after a notch of zoom is painted a part a frame, an
   );
   console.log(`  at rest after a notch: at most ${mostElementsPainted} painted in a frame`);
   expect(wholeRepaints, "the picture is whole once").toBe(1);
+  expect(mostElementsPainted, "setup: it was painted").toBeGreaterThan(0);
+  expect(mostElementsPainted, "shapes painted in one frame").toBeLessThanOrEqual(2_000);
+  const shown = await pixels(board);
+  await forceFullRedraw(board);
+  expect(shown === (await pixels(board)), "what is shown differs from drawing it all again").toBe(
+    true,
+  );
+});
+
+test("the board drawn back from is painted further out a part a frame, and exactly", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const board = await openHeavyBoard(page, buildHeavyScene() as unknown as SceneElement[]);
+  // Closer first, so that there is a board around the screen to draw back into.
+  await page.evaluate(() => {
+    const engine = window.__drawEngine as unknown as Engine & {
+      zoomAt(x: number, y: number, factor: number): void;
+    };
+    const { width, height } = document.querySelector("canvas")!.getBoundingClientRect();
+    engine.zoomAt(width / 2, height / 2, 3);
+  });
+  await atRest(page);
+  await page.evaluate(async () => {
+    const engine = window.__drawEngine as unknown as Engine & {
+      zoomAt(x: number, y: number, factor: number): void;
+    };
+    const { width, height } = document.querySelector("canvas")!.getBoundingClientRect();
+    engine.resetDebugCounters();
+    // Four notches of a wheel, a few frames apart: each one while the last is still in hand.
+    for (let notch = 0; notch < 4; notch += 1) {
+      engine.zoomAt(width / 2, height / 2, 1 / 1.2);
+      for (let frame = 0; frame < 3; frame += 1) {
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+    }
+  });
+  await atRest(page);
+  const { mostElementsPainted } = await page.evaluate(
+    () => (window.__drawEngine as unknown as Engine).debugSnapshot().rendering,
+  );
+  console.log(`  drawn back from: at most ${mostElementsPainted} painted in a frame`);
   expect(mostElementsPainted, "setup: it was painted").toBeGreaterThan(0);
   expect(mostElementsPainted, "shapes painted in one frame").toBeLessThanOrEqual(2_000);
   const shown = await pixels(board);

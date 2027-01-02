@@ -38,9 +38,9 @@ interface Rendering {
  *   medians, a fraction of a millisecond together, and are held to one frame on every
  *   machine. If every frame painted the board again, this is what would say so.
  * - **A full repaint**, when a zoom has stretched the kept picture too far. It comes once in
- *   seven or eight wheel steps — 21 of 150 frames for 2,000 and 18 for 5,000 — which is more
- *   than one frame in twenty, so the zoom's p95 **is** a full repaint: 4.7 ms for 2,000 and
- *   6.4 ms for 5,000, in the Playwright image on a developer's machine (2027-01-02). With
+ *   seven or eight wheel steps — 23 of 150 frames for 2,000 and 19 for 5,000 — which is more
+ *   than one frame in twenty, so the zoom's p95 **is** a full repaint: 5.7 ms for 2,000 and
+ *   4.2 ms for 5,000, in the Playwright image on a developer's machine (2027-01-02). With
  *   2,000 or more in sight the picture is kept stretched to three times (`Reach::HEAVY`);
  *   this zoom goes in to where fewer are, and a frame that light keeps the light rule. A pan has none until it
  *   rests: the picture follows it (`pannedPicture.spec.ts`), and its p95 is a strip painted,

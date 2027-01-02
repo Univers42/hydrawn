@@ -124,7 +124,8 @@ picture stretched up to three times and shrunk to an eighth while the camera mov
 (`Reach::HEAVY`), soft until the hand rests, and what the picture leaves bare is judged by
 what is there, 256 elements at most (`strips_are_light`), not by how much of the screen it
 is: a board seen whole is drawn back from without painting anything. Past that the picture
-is carried, or painted further out, as on a light frame. Held in `ci_scroll.rs`.
+is carried, as on a light frame, or painted further out, a part a frame (below). Held in
+`ci_scroll.rs`.
 
 **And its exact picture is painted a part a frame.** The camera is at rest 140 ms after
 each notch of a wheel, and the exact picture of a heavy board, painted in that one frame,
@@ -137,9 +138,40 @@ places, and that frame is the `wholeRepaint`. The engine stays `dirty` until the
 whatever waits for the board at rest waits for the exact picture. A frame that is anything
 else — the camera moving again, a hand on something, an edit, a theme, a picture decoded —
 takes the second canvas back and the picture is begun again when the board is next at rest;
-an edit is never made to wait, it is painted at once as before. Not above one device pixel
-a pixel yet: there the board at rest is another size than the one that moved, and no
-picture outlives that. Held in `ci_scroll.rs` and `scripts/painter.test.mjs`.
+an edit is never made to wait, it is painted at once as before. Held in `ci_scroll.rs` and
+`scripts/painter.test.mjs`.
+
+**At the size it rests at, on any screen.** Above one device pixel a pixel a board in
+motion is painted at a lower resolution (`engine/mod.rs` › `interactive_dpr`): fewer
+pixels, at every frame of the move. A board of 2,000 elements or more is not painted at
+every frame, it keeps its picture, and a picture of another size is not kept: the whole
+board was painted as a move began and again as it ended, 100 to 280 ms each for 18,500
+elements at two pixels a pixel, at every notch of a wheel. It moves at the size it rests at
+(`engine/frame.rs` › `paint_view`), so all of the above holds on every screen. What that
+costs is the pixels of a frame in motion, four times as many at two a pixel: a picture
+moved, and the strips painted beside it. Held in `ci_scroll.rs`, `e2e/heavyBoard.spec.ts`
+and `e2e/pannedPicture.spec.ts`.
+
+**And a picture that lacks nothing is kept wherever a pan takes it.** On a board of 2,000
+elements or more, panned, with nothing in what the picture leaves bare
+(`render/scroll.rs` › `strips_hold_at_most`): slid half off the screen the frame is a light
+one, and carried, the picture was cut down to the window — the rest of the board was
+painted again to pan back to.
+
+**So is the picture it is drawn back from into.** A camera drawing back from a part of a
+heavy board brings more into sight than is painted at every frame, and the board was
+painted further out in that one frame, at each notch: up to 18,500 elements. Now the picture
+it has is shown, shrunk, with what it does not reach left as paper, and the board twice as
+far out as the camera (`HEAVY_AHEAD`; a fifth further on a light frame) is painted a part a
+frame into the second canvas (`render/append.rs` › `Kept::Later`, `wasm/paint.rs` ›
+`paint_later`). The steps after go on with that picture for as long as it would cover what
+they show. When it is whole it is the kept picture, stretched up to twice until the board
+is at rest and exact. A frame is heavy by what is on the screen (`Reach::of`), and a camera
+drawing back by what the picture further out would hold (`is_heavy_at`): a few things may
+have the crowd all around them. For it, a frame in motion on a board of 2,000 elements or
+more takes as much again on every side from the scene (`ahead_of`, `motion_cull`), where a
+smaller board takes a fifth. At rest the paper stays where the frames before left it, until
+the exact picture is whole. Held in `ci_scroll.rs` and `scripts/painter.test.mjs`.
 
 **And a frame with nothing new to show is not a frame.** A camera that has moved is in
 motion for 140 ms, and the loop turns until the exact picture is painted; between the step
@@ -150,11 +182,11 @@ turn paints. Whatever changes the picture asks for its frame by `request_draw`, 
 included, for a laser's stroke that has faded.
 
 `e2e/cameraBudget.spec.ts` prints the split, in the Playwright image on 2027-01-02: of 150
-frames in a zoom of 150 wheel steps 21 are repainted in full for 2,000 elements and 18 for
-5,000 — 22 for both until a heavy board kept its picture through a zoom, and not many fewer
+frames in a zoom of 150 wheel steps 23 are repainted in full for 2,000 elements and 19 for
+5,000 — 22 for both until a heavy board kept its picture through a zoom, and about as many
 since, because that zoom goes in to where fewer than 2,000 are in sight, and a frame that
 light keeps the light rule. That is more than one frame in twenty, so the zoom's p95 is a
-full repaint — 4.7 ms for 2,000, 6.4 ms for 5,000. A pan repaints none until it rests, and its p95 is a
+full repaint — 5.7 ms for 2,000, 4.2 ms for 5,000. A pan repaints none until it rests, and its p95 is a
 strip painted, 1.0 and 1.1 ms; until the picture followed it, 16 of its 151 frames were
 repainted in full, at 10.2 and 19.1 ms. The spec holds three things apart: the ordinary
 frame (the medians, 0.2 to 0.3 ms) inside a 60 Hz frame on every machine, how many steps
