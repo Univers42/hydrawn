@@ -160,6 +160,11 @@ export function pointing(board: AiBoard, onPoint: (at: BoardPoint) => void): AiB
       if (placed) tell(at);
       return placed;
     },
+    insertScenes(json, at) {
+      const placed = board.insertScenes(json, at);
+      if (placed) tell(at);
+      return placed;
+    },
     insertPlaced(json) {
       const placed = board.insertPlaced(json);
       if (placed && placed.length > 0) tell(placedAt(json));

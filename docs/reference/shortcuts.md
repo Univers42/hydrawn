@@ -140,7 +140,8 @@ mouse. The next letter is then a tool, and Ctrl+Z an undo.
   them; a board in a host's page never takes them by itself. A presentation that is left gives
   them back the same way (`boardTakesKeys`).
 - **Reached by Tab, the board shows a thin ring just inside its edge** (`data-by-tab`,
-  `draw-chrome.css`). Never for the mouse, nor for keys that came home.
+  `draw-chrome.css`). Never for the mouse, nor for keys that came home, nor in a show, where
+  it would be a frame round the film.
 
 `e2e/keysComeHome.spec.ts` is one test a row; `e2e/contrast.spec.ts` has the ring.
 

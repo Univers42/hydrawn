@@ -21,8 +21,8 @@ Its tools:
 - `add_elements`: shapes, text, lines, arrows and freehand pen strokes, as one undo step; exactly placed and joined to what is already there when asked.
 - `add_mermaid`: a Mermaid diagram, laid out, as editable shapes.
 - `edit_elements`: move, resize, turn, restyle and rewrite elements by id, as one undo step.
-- `add_scenes`: a drawing that is played as a film — frames as its scenes, how each thing comes in, a rhythm, a hand seen drawing it.
-- `animate_elements`: the same for what is already on the board, by id.
+- `add_scenes`: a drawing that is played as a film — frames as its scenes, where each plays, how each thing comes in, a rhythm, a hand seen drawing it.
+- `animate_elements`: the same for what is already on the board, by id, and a scene moved to another place in the film.
 - `screenshot`: a picture of the drawing, to check your work.
 - `delete_elements`: remove elements by id.
 

@@ -10,14 +10,19 @@ import type { DrawEngine } from "@osionos/draw-engine/engine";
  * What is added is selected, and the style panel opens for it: `measureRoom` is to wait until
  * it is there, or the fit puts the board under it. The oracle keeps that room for a panel not
  * drawn yet by its last width (`reserve.stylesPanel`, `App.viewport.ts@1118751f:558-583`).
+ *
+ * `insert` is for what comes in another way than `insertJson`: an answer of the AI, whose scenes
+ * play where they say (`DrawEngine.insertScenes`). Where it lands and what is seen are the same.
  */
 export function addInSight(
   engine: Pick<DrawEngine, "insertJson" | "screenToWorld" | "zoomToFitSelectionInViewport">,
   scene: string,
   middle: { x: number; y: number },
   measureRoom: () => Promise<void>,
+  insert: (json: string, at: { x: number; y: number }) => boolean = (json, at) =>
+    engine.insertJson(json, at),
 ): boolean {
-  if (!engine.insertJson(scene, engine.screenToWorld(middle.x, middle.y))) return false;
+  if (!insert(scene, engine.screenToWorld(middle.x, middle.y))) return false;
   void measureRoom().then(() => engine.zoomToFitSelectionInViewport());
   return true;
 }

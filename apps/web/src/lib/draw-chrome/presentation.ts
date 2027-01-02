@@ -10,8 +10,11 @@ import { elementBounds, sceneBounds, type WorldBounds } from "@drawnosaurus/cont
  * lives in `camera.ts`, which this does not depend on.
  */
 
-/** The margin `fitCamera` frames a slide with — small, unlike the 96px the engine's own
- *  whole-scene `fit`/`zoomToSelection` default to: a slide is meant to fill the screen. */
+/**
+ * The margin a scene is looked at with from outside a show — gone to from the panel, or
+ * followed on someone else's screen: the board's chrome is over it there. Small, unlike the
+ * 96px the engine's own whole-scene `fit`/`zoomToSelection` default to.
+ */
 export const PRESENT_MARGIN = 24;
 
 /** As much of an element as picking out slides needs. */
@@ -41,6 +44,13 @@ export interface Slide {
   /** What the camera fits to — `null` only when there is nothing on the board to fit. */
   bounds: WorldBounds | null;
 }
+
+/**
+ * The margin the show itself fits a slide with. None for a scene: a film made at 16:9 fills
+ * a 16:9 screen, as the video of it does. The whole board of a drawing with no scenes keeps
+ * one: its box ends at its shapes, whose lines are half outside it.
+ */
+export const slideMargin = (slide: Slide): number => (slide.frameId === null ? PRESENT_MARGIN : 0);
 
 /**
  * The board's slides: its frames, in path order — by the step the path editor gave each

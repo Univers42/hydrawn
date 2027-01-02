@@ -128,11 +128,18 @@ async function frames(page: Page) {
   });
 }
 
-/** The engine's camera is on slide `at`: the frame fitted to the canvas, 24 px round it. */
-async function expectCameraOn(page: Page, at: number): Promise<void> {
+/** What is left round a scene followed on somebody else's screen, whose board has its buttons. */
+const ROUND_IT = 24;
+
+/** The engine's camera is on slide `at`: the frame fills the canvas on its tight side, but for
+ *  what is left `round` it. */
+async function expectCameraOn(page: Page, at: number, round = 0): Promise<void> {
   const frame = (await frames(page))[at]!;
   const canvas = (await page.locator("canvas").first().boundingBox())!;
-  const scale = Math.min((canvas.width - 48) / frame.width, (canvas.height - 48) / frame.height);
+  const scale = Math.min(
+    (canvas.width - round * 2) / frame.width,
+    (canvas.height - round * 2) / frame.height,
+  );
   await expect
     .poll(
       async () => {
@@ -716,7 +723,7 @@ test("the room sees nobody new, and Follow follows what the phone does", async (
   await page.keyboard.type(await digitsOn(phone));
   await friend.getByRole("button", { name: /Follow/ }).click();
   await next(phone).tap();
-  await expectCameraOn(friend, 1);
+  await expectCameraOn(friend, 1, ROUND_IT);
   // The phone said nothing on the drawing's topic: it is not in the room.
   const topics = new Set(
     relay.published.filter(({ from }) => from === "phone").map(({ topic }) => topic.split("/")[0]),
@@ -743,7 +750,7 @@ test("a drawing shared from the card tells the room of the show already on", asy
   await expect(invitation(friend)).toBeVisible();
   await acceptInvite(friend, "Friend");
   await friend.getByRole("button", { name: /Follow/ }).click();
-  await expectCameraOn(friend, 1);
+  await expectCameraOn(friend, 1, ROUND_IT);
 });
 
 const timeline = (page: Page) => page.getByRole("region", { name: "Timeline" });

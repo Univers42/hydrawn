@@ -71,8 +71,8 @@ function firstPictures(film: PictureFilm) {
   );
 }
 
-// The study's own window: a scene of 960 by 540 with a margin of 24 round it.
-test.use({ viewport: { width: 1008, height: 588 } });
+// The study's own picture: a scene of 960 by 540, shown at its own size.
+test.use({ viewport: { width: 960, height: 540 } });
 
 test("a 50 MB board of pictures, opened and left alone, never stops for 100 ms, and its gallery picture is whole", async ({
   page,
