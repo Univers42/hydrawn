@@ -13,6 +13,14 @@
   MediaQueryList.prototype.addEventListener = function (type, listener, options) {
     mqListeners.add(listener);
     live.mediaListeners = mqListeners.size;
+    // A listener given a signal is taken off by it, with no call to removeEventListener.
+    // Kept here it would also keep alive everything it closes over.
+    const forget = () => {
+      mqListeners.delete(listener);
+      live.mediaListeners = mqListeners.size;
+    };
+    if (options?.signal?.aborted) forget();
+    else options?.signal?.addEventListener("abort", forget, { once: true });
     return mqAdd.call(this, type, listener, options);
   };
   MediaQueryList.prototype.removeEventListener = function (type, listener, options) {

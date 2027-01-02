@@ -13,7 +13,9 @@ export function attach(name: string, root?: HTMLElement) {
     layer.dataset.meniscusLayer = "";
     layer.ariaHidden = "true";
     layer.style.cssText =
-      (root ? "position:absolute;" : "position:fixed;") +
+      // A field's shadow reaches past its shapes: cut at the root's edge, or a bar near
+      // that edge makes the root wider than it is, and something to scroll.
+      (root ? "position:absolute;overflow:clip;" : "position:fixed;") +
       "inset:0;pointer-events:none;z-index:var(--meniscus-layer,10)";
     home.append(layer);
     layers.set(home, layer);
