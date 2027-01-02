@@ -25,6 +25,14 @@ const boardDialog = (page: Page) => page.getByRole("dialog", { name: "Board" });
 const timeline = (page: Page) => page.getByRole("region", { name: "Timeline" });
 const canvasMenu = (page: Page) => page.getByRole("menu", { name: "Canvas menu" });
 
+/** Chooses a presentation from the Board panel's chip and waits for the menu to shut. */
+async function choosePresentation(page: Page, name: string): Promise<void> {
+  await boardPanel(page).locator(".film-chip").first().click();
+  const menu = page.getByRole("dialog", { name: CHOOSE_DIALOG });
+  await menu.getByRole("button", { name: new RegExp(name) }).click();
+  await expect(menu).toHaveCount(0);
+}
+
 /** A single-finger long press on the screen until the canvas menu opens. */
 async function longPress(page: Page, at: { x: number; y: number }): Promise<void> {
   const hand = await fingers(page);
@@ -234,6 +242,7 @@ test("a scene is taken out from the canvas menu, and the numbers after it close 
 test("a rename changes every scene and closes the menu", async ({ page }) => {
   await threeFamilies(page);
   await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await choosePresentation(page, "Launch");
   await page.locator(".film-chip").first().click();
   const menu = page.getByRole("dialog", { name: CHOOSE_DIALOG });
   await menu.getByRole("button", { name: "Rename…" }).click();
@@ -253,6 +262,7 @@ test('the Board tab, the timeline and Present speak of the current presentation 
   await page.emulateMedia({ reducedMotion: "reduce" });
   const board = await threeFamilies(page);
   await findFilmCommand(page, "Scenes");
+  await choosePresentation(page, "Launch");
   await expect(boardDialog(page).locator(".stop")).toHaveCount(7);
   await expect(boardDialog(page).locator(".stop .name")).toHaveText([
     "Launch 1",
@@ -292,6 +302,7 @@ test("a corner number is where the engine says its scene is, and stays on a fram
   await page.emulateMedia({ reducedMotion: "reduce" });
   await threeFamilies(page);
   await findFilmCommand(page, "Scenes");
+  await choosePresentation(page, "Launch");
   await page.evaluate(() => window.__drawEngine!.showInRoom("frame-0"));
   await waitForCameraLanded(page);
 
@@ -431,15 +442,19 @@ test("while a presentation plays, a scene of another presentation in the picture
   expect(await inkOf(aBox), "Alpha's shape is drawn at rest").toBeGreaterThan(0.5);
   expect(await inkOf(bBox), "Beta's shape is drawn at rest").toBeGreaterThan(0.5);
 
+  await page.evaluate(() => window.__drawEngine!.select(["frame-a"]));
   await focusBoard(board);
   await page.keyboard.press("Alt+Shift+P");
-  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  const bar = page.getByRole("group", { name: "Presentation controls" });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("button", { name: /^Pause/ })).toBeVisible();
   await expect
     .poll(() => inkOf(bBox), { message: "Beta is blank paper while Alpha plays" })
     .toBe(0);
   expect(await inkOf(aBox), "Alpha's shape stays visible").toBeGreaterThan(0.5);
 
   await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
   await expect.poll(() => inkOf(bBox), { message: "Beta returns at rest" }).toBeGreaterThan(0.5);
 });
 
@@ -518,7 +533,6 @@ test('"New presentation…" on a board with scenes makes a presentation of its o
     window.__drawEngine!.sceneBoxes().filter((b) => b.film === "First idea"),
   );
   expect(made.map((b) => b.step)).toEqual([1, 2]);
-  await page.getByRole("button", { name: "Board panel", exact: true }).click();
   await expect(boardPanel(page).locator(".film-chip")).toContainText("First idea");
 
   await page.getByRole("application").focus();
@@ -534,6 +548,7 @@ test("a frame drawn while a presentation is current is in none, and one press ad
 }) => {
   const board = await threeFamilies(page);
   await findFilmCommand(page, "Scenes");
+  await choosePresentation(page, "Launch");
   await expect(boardPanel(page).locator(".film-chip")).toContainText("Launch");
   await expect(boardDialog(page).locator(".stop")).toHaveCount(7);
 
@@ -645,12 +660,14 @@ test("a peer's rename is followed: the chip changes its word and the list does n
   try {
     await openBoard(peer, "peer-rename", { scene, live: live.join, hash });
     await page.getByRole("button", { name: "Board panel", exact: true }).click();
+    await choosePresentation(page, "Launch");
     const chip = boardPanel(page).locator(".film-chip");
     await expect(chip).toContainText("Launch");
     await expect(boardDialog(page).locator(".stop")).toHaveCount(7);
     const before = await camera(page);
 
     await peer.getByRole("button", { name: "Board panel", exact: true }).click();
+    await choosePresentation(peer, "Launch");
     await peer.locator(".film-chip").first().click();
     const peerMenu = peer.getByRole("dialog", { name: CHOOSE_DIALOG });
     await peerMenu.getByRole("button", { name: "Rename…" }).click();
@@ -687,7 +704,7 @@ test("in French the chip, the menu and the row say « présentation »", async (
   await threeFamilies(page);
   await page.getByRole("button", { name: "Board panel", exact: true }).click();
   const chip = boardPanel(page).locator(".film-chip");
-  await expect(chip).toHaveAttribute("aria-label", /Présentation : Launch/);
+  await expect(chip).toHaveAttribute("aria-label", /Présentation : Pitch/);
   await chip.click();
   const menu = page.getByRole("dialog", { name: "Les présentations de ce dessin" });
   await expect(menu).toBeVisible();

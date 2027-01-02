@@ -233,10 +233,12 @@
 
   function onWindowPointerDown(event: PointerEvent): void {
     const target = eventOrigin(event) as Node | null;
-    // A press on the row or in the open sheet is a press on its controls. The sheet is the
-    // row's sibling: unless it is spared too, it shuts under the finger and the control
-    // that was pressed is gone before its click.
-    if (target && (row?.contains(target) || sheet?.contains(target))) return;
+    // A press on the row, in the open sheet, or inside a child presentation menu is a press
+    // on its controls. Each sits outside the sheet in the DOM: unless spared, the sheet shuts
+    // under the finger before the click lands.
+    const pressed = target instanceof Element ? target : target?.parentElement;
+    const inFilm = Boolean(pressed?.closest(".film-menu"));
+    if (target && (row?.contains(target) || sheet?.contains(target) || inFilm)) return;
     pressCloses(open !== null || openPicker !== null || openFont);
     open = null;
     openPicker = null;

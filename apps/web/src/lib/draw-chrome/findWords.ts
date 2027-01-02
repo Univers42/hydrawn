@@ -287,7 +287,6 @@ export const ALSO: Readonly<Record<string, readonly string[]>> = {
     "family",
     "famille",
     "diaporama",
-    "group presentation",
     "regrouper présentation",
     "video presentation",
     "vidéo présentation",

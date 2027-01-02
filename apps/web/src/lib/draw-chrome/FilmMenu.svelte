@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { pressThatCloses } from "./closingPress.ts";
   import { takeFocus } from "./focusHandback.ts";
   import { choiceForKey, initials } from "./choiceRow.ts";
   import { cleanName, matches, type FilmName, type Film } from "./films.ts";
   import { FILMS_WORDS as w } from "./filmsWords.ts";
+  import { eventOrigin } from "./shadowRoot.ts";
   let {
     use,
     at,
@@ -38,11 +40,22 @@
     message = $state(""),
     confirmed = $state(false);
   let card: HTMLDivElement;
+  const pressCloses = pressThatCloses();
+  const inline = $derived(phone && use === "choose");
   const found = $derived(matches(films, typed));
   const rows = $derived(use === "choose" ? films : found.rows);
   const name = $derived(cleanName(typed));
   const joins = $derived(films.some((f) => f.name === name && name !== from));
   const namedMeant = $derived(names.filter((n): n is string => Boolean(n)));
+  function onOutside(event: PointerEvent): void {
+    if (inline) return;
+    const target = eventOrigin(event) as Node | null;
+    if (target && card?.contains(target)) return;
+    const el = target instanceof Element ? target : target?.parentElement;
+    if (use === "choose" && el?.closest(".film-chip")) return;
+    pressCloses(true);
+    onClose();
+  }
   async function rename() {
     if (!from || !name) {
       message = w.needsName;
@@ -81,20 +94,36 @@
       buttons[index]?.focus();
     }
   }
-  onMount(() => takeFocus(card.querySelector<HTMLElement>("input,button")));
+  onMount(() => {
+    const floating = !inline;
+    if (floating) {
+      try {
+        card.showPopover();
+      } catch {
+        /* Fallback to fixed positioning when the Popover API is unavailable. */
+      }
+    }
+    const handBack = takeFocus(card.querySelector<HTMLElement>("input,button"));
+    return () => {
+      if (floating) {
+        try {
+          if (card.matches(":popover-open")) card.hidePopover();
+        } catch {
+          /* Already detached or unsupported. */
+        }
+      }
+      handBack();
+    };
+  });
 </script>
 
-{#if !(phone && use === "choose")}<button
-    type="button"
-    class="veil"
-    aria-label={w.cancel}
-    tabindex="-1"
-    onclick={onClose}
-  ></button>{/if}
+<svelte:window onpointerdown={onOutside} />
+
 <div
   class="film-menu"
   class:phone
-  class:inline={phone && use === "choose"}
+  class:inline
+  popover={inline ? undefined : "manual"}
   role="dialog"
   aria-label={use === "put" ? w.put.title(count) : w.list}
   tabindex="-1"
@@ -102,7 +131,7 @@
   bind:this={card}
   onkeydown={keys}
   style:left={at ? `clamp(8px, ${at.left}px, calc(100vw - 15rem - 8px))` : "8px"}
-  style:top={at ? `min(${at.bottom}px, calc(100dvh - 336px))` : "8px"}
+  style:top={at ? `clamp(8px, ${at.bottom}px, calc(100dvh - 336px))` : "8px"}
 >
   {#if use === "put" || from}
     <label class="field-label"
@@ -190,15 +219,10 @@
 </div>
 
 <style>
-  .veil {
-    position: fixed;
-    inset: 0;
-    background: transparent;
-    border: 0;
-    z-index: 100;
-  }
   .film-menu {
     position: fixed;
+    inset: auto;
+    margin: 0;
     z-index: 101;
     display: flex;
     flex-direction: column;

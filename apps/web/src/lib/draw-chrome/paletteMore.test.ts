@@ -335,4 +335,15 @@ it("offers the membership actions the board has in either language", () => {
   for (const id of ["film:put", "film:out", "film:choose", "film:select", "film:split"]) {
     expect(filterCommands(namedCommands, "présentation").map((c) => c.id)).toContain(id);
   }
+  const oneInScene = buildCommands(
+    paletteHost({
+      selection: {
+        ...everythingSelected,
+        element: { ...everythingSelected.element, multi: false },
+      },
+      more: { ...wholeBoard(), presentation: plain },
+    }),
+  );
+  expect(filterCommands(oneInScene, "group")).toEqual([]);
+  expect(whyNothing(oneInScene, "group")).toBe(FIND_WORDS_EN.nothing.selectSeveral);
 });

@@ -18,6 +18,7 @@ import {
   withFilm,
   readKeptFilm,
   keepFilm,
+  sceneAt,
 } from "./films.ts";
 
 const boxes = [
@@ -108,5 +109,15 @@ describe("presentation names", () => {
     expect(readKeptFilm(null, "one")).toBeNull();
     expect(readKeptFilm({ getItem: () => "{bad" }, "one")).toBeNull();
     expect(readKeptFilm({ getItem: () => JSON.stringify({ name: 5 }) }, "one")).toBeNull();
+  });
+  it("finds the topmost visible scene under a point", () => {
+    const list = [
+      { id: "back", x: 0, y: 0, width: 200, height: 200, layer: 1, visible: true },
+      { id: "front", x: 50, y: 50, width: 100, height: 100, layer: 3, visible: true },
+      { id: "hidden", x: 60, y: 60, width: 80, height: 80, layer: 5, visible: false },
+    ];
+    expect(sceneAt(list, 10, 10)).toBe("back");
+    expect(sceneAt(list, 80, 80)).toBe("front");
+    expect(sceneAt(list, 250, 10)).toBeNull();
   });
 });

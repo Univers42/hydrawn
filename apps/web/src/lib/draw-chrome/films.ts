@@ -173,3 +173,18 @@ export function keepFilm(
     /* Storage is optional on a host page. */
   }
 }
+/** Topmost visible scene box containing canvas-relative point `(x, y)`, or `null`. */
+export function sceneAt(
+  boxes: readonly Pick<SceneBox, "id" | "x" | "y" | "width" | "height" | "layer" | "visible">[],
+  x: number,
+  y: number,
+): string | null {
+  let hit: { id: string; layer: number } | null = null;
+  for (const box of boxes) {
+    if (!box.visible || x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height) {
+      continue;
+    }
+    if (hit === null || box.layer >= hit.layer) hit = { id: box.id, layer: box.layer };
+  }
+  return hit?.id ?? null;
+}

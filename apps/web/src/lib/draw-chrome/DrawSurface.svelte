@@ -309,6 +309,7 @@
     readKeptFilm,
     keepFilm,
     isNamed,
+    sceneAt,
     type KeptFilm,
     type Film,
     type FilmName,
@@ -1005,6 +1006,10 @@
     filmSaid = fw.said.now(name ?? fw.rest, film.scenes.length);
   }
   function openFilms(use: "choose" | "put", at: DOMRect | null = null) {
+    if (use === "choose" && filmMenu?.use === "choose") {
+      filmMenu = null;
+      return;
+    }
     const ids = scenesMeant(engine?.getSelectedElements() ?? []).ids;
     filmMenu = { use, at, ids };
     menu = null;
@@ -3169,6 +3174,8 @@
    * the selection it clears is put back afterwards, unless the menu's own hit test
    * found something to select instead.
    */
+  let touchMenuSelection: readonly string[] | null = null;
+
   function openCanvasMenuAt(x: number, y: number): void {
     const canvas = canvasHost?.querySelector("canvas");
     if (!canvas || !engine) return;
@@ -3178,15 +3185,20 @@
     pick = holdPick(pick);
     engine.cancelPointer();
     const rect = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(
-      new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: rect.left + x,
-        clientY: rect.top + y,
-        button: 2,
-      }),
-    );
+    touchMenuSelection = selected;
+    try {
+      canvas.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + x,
+          clientY: rect.top + y,
+          button: 2,
+        }),
+      );
+    } finally {
+      touchMenuSelection = null;
+    }
     if (selected.length > 0 && engine.getSelectedElements().length === 0) {
       engine.select(selected);
     }
@@ -6158,12 +6170,11 @@
             choose: isNamed(films)
               ? () => {
                   openPath();
-                  void tick().then(() =>
-                    openFilms(
-                      "choose",
-                      chromeRoot?.querySelector(".film-chip")?.getBoundingClientRect() ?? null,
-                    ),
-                  );
+                  void tick().then(() => {
+                    const chip = chromeRoot?.querySelector<HTMLElement>(".film-chip");
+                    chip?.scrollIntoView({ block: "nearest" });
+                    openFilms("choose", chip?.getBoundingClientRect() ?? null);
+                  });
                 }
               : null,
             select: isNamed(films) ? selectScenes : null,
@@ -6588,7 +6599,17 @@
         // On the back of a scene the menu is the scene's, not that of what is drawn under it.
         const card = cardUnder(point);
         if (card !== null) engine.select([card.id]);
-        const kind = card !== null && engine.getSelection().includes(card.id) ? "element" : hit;
+        let kind: "canvas" | "element" =
+          card !== null && engine.getSelection().includes(card.id) ? "element" : hit;
+        // On touch, a long press inside an unfilled scene frame acts on that scene, keeping any
+        // prior multi-selection that already included it.
+        if (kind === "canvas" && touchMenuSelection !== null) {
+          const under = sceneAt(engine.sceneBoxes(), point.x, point.y);
+          if (under !== null) {
+            engine.select(touchMenuSelection.includes(under) ? [...touchMenuSelection] : [under]);
+            kind = engine.getSelection().length > 0 ? "element" : "canvas";
+          }
+        }
         // "canvas" opens the board menu even when a selection is kept from before this
         // right-click (a right-click never clears it) — the menu kind is the hit's own,
         // not read back off whatever is still selected.
