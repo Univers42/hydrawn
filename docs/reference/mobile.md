@@ -323,7 +323,7 @@ What a finger presses in it, under a coarse pointer, on a phone and a tablet ali
 
 | what                                                                                    | tall  |
 | --------------------------------------------------------------------------------------- | ----- |
-| New presentation's Make the scenes, Cancel and close; the prompter's two buttons               | 44 px |
+| New presentation's Make the scenes, Cancel and close; the prompter's two buttons        | 44 px |
 | the button that turns a scene over (seen at 32 px), 72 px of frame and up               | 44 px |
 | the steps; Download and every answer under it, the papers; Record the board, the video  | 40 px |
 | Show the back of all scenes                                                             | 40 px |

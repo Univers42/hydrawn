@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import {takeFocus} from "./focusHandback.ts";
+  import { takeFocus } from "./focusHandback.ts";
   import { choiceForKey, initials } from "./choiceRow.ts";
   import { cleanName, matches, type FilmName, type Film } from "./films.ts";
   import { FILMS_WORDS as w } from "./filmsWords.ts";
@@ -79,14 +79,19 @@
       buttons[index]?.focus();
     }
   }
-  onMount(()=>takeFocus(card.querySelector<HTMLElement>("input,button")));
+  onMount(() => takeFocus(card.querySelector<HTMLElement>("input,button")));
 </script>
 
-{#if !(phone && use==="choose")}<button class="veil" aria-label={w.cancel} tabindex="-1" onclick={onClose}></button>{/if}
+{#if !(phone && use === "choose")}<button
+    class="veil"
+    aria-label={w.cancel}
+    tabindex="-1"
+    onclick={onClose}
+  ></button>{/if}
 <div
   class="film-menu"
   class:phone
-  class:inline={phone && use==="choose"}
+  class:inline={phone && use === "choose"}
   role="dialog"
   aria-label={use === "put" ? w.put.title(count) : w.list}
   tabindex="-1"
@@ -220,5 +225,10 @@
       font-size: 16px;
     }
   }
-  .film-menu.inline{position:static;width:100%;max-width:100%;box-shadow:none;}
+  .film-menu.inline {
+    position: static;
+    width: 100%;
+    max-width: 100%;
+    box-shadow: none;
+  }
 </style>

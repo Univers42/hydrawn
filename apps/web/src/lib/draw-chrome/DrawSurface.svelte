@@ -1008,7 +1008,7 @@
     menu = null;
   }
   function putIn(ids: string[], name: FilmName) {
-    const previous=filmsMeant(ids,membership);
+    const previous = filmsMeant(ids, membership);
     const done = engine?.putScenesInFilm(ids, name) ?? 0;
     refreshFilms();
     filmSaid =
@@ -1017,8 +1017,8 @@
         : done === ids.length
           ? fw.said.put(done, name)
           : fw.said.part(done, ids.length, name);
-    const gone=previous.filter(n=>n && !films.some(f=>f.name===n));
-    if(gone.length)filmSaid+=" "+gone.map(n=>fw.said.gone(n!)).join(" ");
+    const gone = previous.filter((n) => n && !films.some((f) => f.name === n));
+    if (gone.length) filmSaid += " " + gone.map((n) => fw.said.gone(n!)).join(" ");
     if (name && done) chooseFilm({ name, frameId: ids[0] ?? null });
     filmMenu = null;
     notify(filmSaid);
@@ -1031,7 +1031,9 @@
     filmMenu = null;
   }
   setContext<FilmUI>(FILM_UI, {
-    get inline(){return formFactor==="phone" && filmMenu?.use==="choose"?filmPicker:undefined;},
+    get inline() {
+      return formFactor === "phone" && filmMenu?.use === "choose" ? filmPicker : undefined;
+    },
     get list() {
       return films;
     },
@@ -6238,7 +6240,8 @@
     return formFactor === "phone" ? withoutKeys(commands) : commands;
   });
 </script>
-  {#snippet filmPicker()}{#if filmMenu}<FilmMenu
+
+{#snippet filmPicker()}{#if filmMenu}<FilmMenu
       use={filmMenu.use}
       at={filmMenu.at}
       phone={formFactor === "phone"}
@@ -6255,12 +6258,17 @@
       }}
       onClose={() => (filmMenu = null)}
       onRename={(from, to) => {
-        const joining=films.some(f=>f.name===to && to!==null);
+        const joining = films.some((f) => f.name === to && to !== null);
         const done = engine?.renameFilm(from, to) ?? 0;
         refreshFilms();
         if (done) {
           pickFilm(to);
-          filmSaid=to?(joining?fw.said.joined(to,films.find(f=>f.name===to)?.scenes.length??done):fw.said.renamed(from,to)):fw.said.apart(from,done);notify(filmSaid, {
+          filmSaid = to
+            ? joining
+              ? fw.said.joined(to, films.find((f) => f.name === to)?.scenes.length ?? done)
+              : fw.said.renamed(from, to)
+            : fw.said.apart(from, done);
+          notify(filmSaid, {
             label: fw.undo,
             run: () => engine?.undo(),
           });
@@ -6637,7 +6645,8 @@
     {/if}
     {#each pathBadges as badge (badge.id)}
       <span
-        class="path-badge" data-frame={badge.id}
+        class="path-badge"
+        data-frame={badge.id}
         aria-hidden="true"
         style:left={`${badge.x}px`}
         style:top={`${badge.y}px`}>{badge.step}</span
@@ -7346,17 +7355,22 @@
   {/if}
   <span class="sr-only" aria-live="polite">{filmSaid}</span>
 
-  {#if filmMenu && (formFactor!=="phone" || filmMenu.use!=="choose")}{@render filmPicker()}{/if}
+  {#if filmMenu && (formFactor !== "phone" || filmMenu.use !== "choose")}{@render filmPicker()}{/if}
   {#if showSplit}<FilmSplit
       scenes={membership.filter((b) => !b.film).sort((a, b) => a.step - b.step)}
       taken={films.flatMap((f) => f.name ?? [])}
       onClose={() => (showSplit = false)}
       onMake={(parts) => {
-        const asked=parts.reduce((sum,p)=>sum+p.ids.length,0);const done=engine?.putScenesInFilms(parts)??0;
+        const asked = parts.reduce((sum, p) => sum + p.ids.length, 0);
+        const done = engine?.putScenesInFilms(parts) ?? 0;
         refreshFilms();
         pickFilm(parts[0]!.film);
         showSplit = false;
-        filmSaid=done===asked?fw.said.made(parts.length):fw.said.part(done,asked,parts.map(p=>p.film).join(", "));notify(filmSaid);
+        filmSaid =
+          done === asked
+            ? fw.said.made(parts.length)
+            : fw.said.part(done, asked, parts.map((p) => p.film).join(", "));
+        notify(filmSaid);
       }}
     />{/if}
 </div>

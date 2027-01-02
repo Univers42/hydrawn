@@ -18,7 +18,7 @@
         >{w.count(ui.chip.scenes.length)}</small
       >{/if}<span aria-hidden="true">⌄</span>
   </button>
-{#if ui.inline && !compact}{@render ui.inline()}{/if}
+  {#if ui.inline && !compact}{@render ui.inline()}{/if}
 {/if}
 
 <style>

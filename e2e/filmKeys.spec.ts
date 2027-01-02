@@ -319,7 +319,9 @@ test("a mouse at rest where the list is drawn does not change what Enter takes",
 
 test("Go to … leads to every row the panel has", async ({ page }) => {
   test.setTimeout(120_000);
-  const board = await openBoard(page, "film-keys", { scene: FILM.map(el=>el.type==="frame"?{...el,film:"Draft"}:el) });
+  const board = await openBoard(page, "film-keys", {
+    scene: FILM.map((el) => (el.type === "frame" ? { ...el, film: "Draft" } : el)),
+  });
   await clickElement(board, 1);
   await page.keyboard.press("Control+/");
   // By its name: a row may show its key beside it, as the chat's does.
@@ -329,8 +331,11 @@ test("Go to … leads to every row the panel has", async ({ page }) => {
     .allTextContents();
   await page.keyboard.press("Escape");
   expect(places.length).toBeGreaterThan(18);
-  await page.evaluate(()=>window.__drawEngine!.select(["one"]));await canvas(page).focus();
-  await find(page,"Go to The presentation a scene is in");await expect(inspector(page).locator("[data-place=sceneFilm]")).toBeFocused();await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__drawEngine!.select(["one"]));
+  await canvas(page).focus();
+  await find(page, "Go to The presentation a scene is in");
+  await expect(inspector(page).locator("[data-place=sceneFilm]")).toBeFocused();
+  await page.keyboard.press("Escape");
   for (const place of places) {
     await page.evaluate(() => window.__drawEngine!.select(["a"]));
     await canvas(page).focus();
@@ -355,7 +360,7 @@ test("Go to … leads to every row the panel has", async ({ page }) => {
 /** The row's label, or the section's id, that "Go to `name`" is to end in. */
 function expectedPlace(name: string): RegExp {
   const row: Record<string, string> = {
-    "The presentation a scene is in":"In the presentation",
+    "The presentation a scene is in": "In the presentation",
     "Speed it appears": "Speed",
     "When it starts": "Start",
     Script: "\\|script$",

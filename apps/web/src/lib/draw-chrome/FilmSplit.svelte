@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, onMount } from "svelte";
-  import {takeFocus} from "./focusHandback.ts";
+  import { takeFocus } from "./focusHandback.ts";
   import { freeName, splitParts, sameName } from "./films.ts";
   import { FILMS_WORDS as w } from "./filmsWords.ts";
   let {
@@ -66,8 +66,12 @@
               }
             }}
           />{/if}
-        {#if i>0 && names[i]!==undefined}<button class="join" aria-label={w.split.join} onclick={()=>cut(i)}>×</button>{/if}
-        {#if names[i]!==undefined && !names[i]?.trim()}<small>{w.split.noName}</small>{/if}
+        {#if i > 0 && names[i] !== undefined}<button
+            class="join"
+            aria-label={w.split.join}
+            onclick={() => cut(i)}>×</button
+          >{/if}
+        {#if names[i] !== undefined && !names[i]?.trim()}<small>{w.split.noName}</small>{/if}
         <button
           aria-pressed={names[i] !== undefined}
           aria-label={w.split.start(i + 1, scene.name)}
@@ -92,8 +96,19 @@
 </div>
 
 <style>
-  .modal-backdrop{position:fixed;inset:0;display:grid;place-items:center;z-index:101;background:var(--scrim);}
-  .modal-card {border-radius:var(--r-xl);box-shadow:var(--shadow-lg);border:1px solid var(--glass-ring);color:var(--ink);
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    z-index: 101;
+    background: var(--scrim);
+  }
+  .modal-card {
+    border-radius: var(--r-xl);
+    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--glass-ring);
+    color: var(--ink);
     display: flex;
     flex-direction: column;
     max-height: 85dvh;
@@ -102,7 +117,10 @@
     background: var(--chrome);
     padding: 16px;
   }
-  .runs .join{width:44px;text-align:center;}
+  .runs .join {
+    width: 44px;
+    text-align: center;
+  }
   .runs {
     overflow: auto;
     min-height: 0;

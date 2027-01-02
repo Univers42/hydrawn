@@ -131,7 +131,8 @@ export const FILMS_WORDS_FR = (() => {
     renameField: (name: string): string => `Nouveau nom de «\u00a0${name}\u00a0»`,
     renameGo: "Renommer",
     needsName: "Une présentation a besoin d'un nom.",
-    joins: (name: string): string => `«\u00a0${name}\u00a0» existe déjà. Les deux n'en feront plus qu'une.`,
+    joins: (name: string): string =>
+      `«\u00a0${name}\u00a0» existe déjà. Les deux n'en feront plus qu'une.`,
     joinGo: "Les réunir",
     select: "Sélectionner ses scènes",
     selectRest: "Sélectionner ces scènes",
@@ -170,7 +171,8 @@ export const FILMS_WORDS_FR = (() => {
       name: "Nom",
       nameAria: "Nom de la présentation",
       own: "Une présentation à part.",
-      into: (name: string, n: number): string => `Ajoutées à «\u00a0${name}\u00a0», après ses ${count(n)}.`,
+      into: (name: string, n: number): string =>
+        `Ajoutées à «\u00a0${name}\u00a0», après ses ${count(n)}.`,
       here: (n: number): string => (n === 1 ? `La scène déjà là` : `Les ${n} scènes déjà là`),
       after: (n: number): string => `Ajoutées après les ${count(n)} déjà là.`,
       intoRest: "Ajoutées aux autres scènes.",
@@ -186,7 +188,8 @@ export const FILMS_WORDS_FR = (() => {
       join: "Réunir avec celle du dessus",
       noName: "Sans nom : ces scènes restent en dehors.",
       same: "Deux présentations ne peuvent pas porter le même nom.",
-      taken: (name: string): string => `Il existe déjà une présentation nommée «\u00a0${name}\u00a0».`,
+      taken: (name: string): string =>
+        `Il existe déjà une présentation nommée «\u00a0${name}\u00a0».`,
       sum: (p: number, n: number): string =>
         p === 1 ? `1 présentation, ${count(n)}` : `${p} présentations, ${count(n)}`,
       out: (m: number): string =>
@@ -196,8 +199,10 @@ export const FILMS_WORDS_FR = (() => {
     cancel: "Annuler",
     undo: "Annuler",
     said: {
-      now: (name: string, n: number): string => `Affiche maintenant «\u00a0${name}\u00a0», ${count(n)}`,
-      presenting: (name: string, n: number): string => `Vous présentez «\u00a0${name}\u00a0», ${count(n)}`,
+      now: (name: string, n: number): string =>
+        `Affiche maintenant «\u00a0${name}\u00a0», ${count(n)}`,
+      presenting: (name: string, n: number): string =>
+        `Vous présentez «\u00a0${name}\u00a0», ${count(n)}`,
       put: (n: number, name: string): string =>
         n === 1
           ? `1 scène est maintenant dans «\u00a0${name}\u00a0»`
@@ -209,7 +214,8 @@ export const FILMS_WORDS_FR = (() => {
           ? `1 scène retirée. Elle est avec les autres scènes.`
           : `${n} scènes retirées. Elles sont avec les autres scènes.`,
       made: (p: number): string => (p === 1 ? `1 présentation créée` : `${p} présentations créées`),
-      renamed: (was: string, name: string): string => `«\u00a0${was}\u00a0» s'appelle maintenant «\u00a0${name}\u00a0»`,
+      renamed: (was: string, name: string): string =>
+        `«\u00a0${was}\u00a0» s'appelle maintenant «\u00a0${name}\u00a0»`,
       joined: (name: string, n: number): string =>
         `Plus qu'une seule présentation : «\u00a0${name}\u00a0», ${count(n)}`,
       apart: (name: string, n: number): string =>
@@ -217,8 +223,10 @@ export const FILMS_WORDS_FR = (() => {
       gone: (name: string): string => `«\u00a0${name}\u00a0» n'a plus de scène.`,
       meanwhile: (name: string): string =>
         `«\u00a0${name}\u00a0» a été renommée ou vidée entre-temps. Rien n'a changé.`,
-      selected: (n: number, name: string): string => `${count(n)} de «\u00a0${name}\u00a0» sélectionnées`,
-      template: (name: string): string => `Ajouté comme une présentation à part : «\u00a0${name}\u00a0».`,
+      selected: (n: number, name: string): string =>
+        `${count(n)} de «\u00a0${name}\u00a0» sélectionnées`,
+      template: (name: string): string =>
+        `Ajouté comme une présentation à part : «\u00a0${name}\u00a0».`,
     },
     slide: (name: string, at: number, of: number): string => `${name}, diapositive ${at} sur ${of}`,
     present: (name: string): string => `Présenter «\u00a0${name}\u00a0»`,

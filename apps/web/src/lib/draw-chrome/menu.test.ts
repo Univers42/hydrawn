@@ -251,7 +251,7 @@ describe("textMenu", () => {
 });
 
 it("takes the selected frames first and otherwise takes their holders", () => {
-  const child = {...el({ id: "a", type: "rectangle"}),frameId:"parent"};
+  const child = { ...el({ id: "a", type: "rectangle" }), frameId: "parent" };
   const frame = el({ id: "b", type: "frame" });
   const scenes = (selection: DrawElement[]) =>
     menuElementFromSelection(selection, false, false, undefined, (id) =>
