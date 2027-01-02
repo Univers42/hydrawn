@@ -21,6 +21,7 @@ export interface Story {
 }
 
 const worldTour = feature(() => import("./worldTour.osidraw.json"), "default");
+const lastLight = feature(() => import("./lastLight.osidraw.json"), "default");
 
 export const STORIES: readonly Story[] = [
   {
@@ -29,5 +30,13 @@ export const STORIES: readonly Story[] = [
     description: "Two friends, five countries, seven scenes — drawn in front of you as it is told.",
     length: "under a minute",
     load: async () => (await worldTour()).default as OsidrawFile,
+  },
+  {
+    id: "lastLight",
+    name: "The last light",
+    description:
+      "A boy, a dead lighthouse, a broken bridge: an anime short made with the skills below.",
+    length: "21 seconds",
+    load: async () => (await lastLight()).default as OsidrawFile,
   },
 ] as const;
