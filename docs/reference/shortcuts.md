@@ -482,7 +482,11 @@ Five things of its own (`DrawTemplatesModal.svelte`, `TemplateGallery.svelte`), 
 `e2e/templates.spec.ts`:
 
 - **It takes the focus on its card, not on its search box**, which on a phone would bring up
-  the keyboard over the templates. Tab goes round the window and not behind it
+  the keyboard over the templates. Opened on a template, from the Library's row
+  ([`library.md`](library.md) › "The templates in it"), it takes it on the large view instead,
+  the region named after that template, as after Enter on its card: Escape then goes to that
+  template's card, and a second one shuts the window and gives the focus back to the button
+  that was pressed (`e2e/libraryTemplates.spec.ts`). Tab goes round the window and not behind it
   (`focusHandback.ts` › `tabStaysIn`), and a press beside the window leaves the focus in it: with
   the focus on nothing, `Alt+C` opened the chat behind it (`e2e/templatesChat.spec.ts`).
 - **Escape has two steps.** From a large template it goes back to the cards, with the focus on

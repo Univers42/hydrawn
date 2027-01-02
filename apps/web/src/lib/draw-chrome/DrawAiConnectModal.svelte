@@ -106,7 +106,16 @@
   <div class="modal-card pop-in" tabindex="-1" bind:this={card}>
     <div class="modal-header">
       <h3 id="ai-connect-title">{AI_CONNECT_LABEL}</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <p class="lead">
@@ -271,29 +280,36 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(2px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    box-shadow: var(--shadow-lg);
-    padding: 20px;
-    width: min(560px, calc(100vw - 32px));
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 14px;
+    width: min(560px, calc(100vw - 32px));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
     color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
+  }
+
+  .modal-card:focus {
+    outline: none;
   }
 
   .modal-header {
@@ -305,23 +321,27 @@
 
   .modal-header h3 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    color: var(--muted);
-    font-size: 15px;
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: var(--radius);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
   }
 
   .close-btn:hover {
     background: var(--bg-hover);
-    color: var(--ink);
   }
 
   .lead,
@@ -332,15 +352,15 @@
     color: var(--muted);
   }
 
+  /* The link itself: what it is doing, and the button that changes that. */
   .link {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 10px 10px 10px 14px;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--r-md);
   }
 
   .pill {
@@ -353,6 +373,7 @@
   }
 
   .dot {
+    flex: none;
     width: 8px;
     height: 8px;
     border-radius: 50%;
@@ -361,19 +382,19 @@
 
   .pill[data-tone="waiting"] .dot,
   .pill[data-tone="asking"] .dot {
-    background: #f08c00;
+    background: var(--warn);
   }
 
   .pill[data-tone="live"] .dot {
-    background: #2f9e44;
+    background: var(--accent);
   }
 
-  .primary,
-  .copy-btn {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: var(--radius);
+  /* The one filled button of the sheet: the link is turned on, or an AI is let in. */
+  .primary {
+    height: 36px;
+    padding: 0 18px;
     border: none;
+    border-radius: var(--r-full);
     background: var(--fill);
     color: #ffffff;
     font-size: 13px;
@@ -382,30 +403,31 @@
     white-space: nowrap;
   }
 
-  .primary:hover,
-  .copy-btn:hover {
-    filter: brightness(0.92);
+  .primary:hover:not(:disabled) {
+    filter: brightness(0.94);
   }
 
   .primary:disabled,
   .quiet:disabled {
-    opacity: 0.6;
     cursor: default;
   }
 
-  .quiet {
-    height: 32px;
-    padding: 0 12px;
-    border-radius: var(--radius);
-    border: 1px solid var(--line);
-    background: var(--surface);
+  .quiet,
+  .copy-btn {
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
   }
 
-  .quiet:hover:not(:disabled) {
+  .quiet:hover:not(:disabled),
+  .copy-btn:hover {
     background: var(--bg-hover);
   }
 
@@ -426,39 +448,45 @@
     gap: 12px;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px;
+    padding: 10px 10px 10px 14px;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-radius: var(--r-md);
   }
 
   .browser-ai h4 {
     margin: 0 0 2px;
     font-size: 13px;
+    font-weight: 600;
+    color: var(--fg-strong);
   }
 
   .browser-ai p {
     margin: 0;
     color: var(--muted);
     font-size: 12px;
+    line-height: 1.45;
   }
 
+  /* It says On or Off in words; on, it is the chrome's one chosen state. */
   .switch {
     flex: none;
-    min-width: 52px;
-    padding: 5px 10px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--surface);
+    min-width: 56px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
     font: inherit;
     font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
   }
 
   .switch[aria-checked="true"] {
-    border-color: var(--fill);
-    background: var(--fill);
-    color: #ffffff;
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
   }
 
   .steps {
@@ -474,7 +502,9 @@
   }
 
   .steps li::marker {
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
   }
 
   .steps li > * + * {
@@ -484,14 +514,15 @@
   .steps h4 {
     margin: 0;
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
+    color: var(--fg-strong);
   }
 
   .once {
     margin-left: 6px;
-    padding: 1px 6px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
+    padding: 2px 8px;
+    border-radius: var(--r-full);
+    background: var(--track);
     font-size: 11px;
     font-weight: 500;
     color: var(--muted);
@@ -499,6 +530,8 @@
 
   .steps a {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .clients {
@@ -509,23 +542,25 @@
 
   .client {
     height: 28px;
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--surface);
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
   }
 
-  .client:hover {
+  .client:hover:not([aria-pressed="true"]) {
     background: var(--bg-hover);
   }
 
   .client[aria-pressed="true"] {
-    border-color: var(--fill);
-    background: var(--fill);
-    color: #ffffff;
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-weight: 600;
   }
 
   .cmd {
@@ -534,17 +569,19 @@
     gap: 8px;
   }
 
+  /* What is typed in a terminal: sunk, and in the terminal's own letters. */
   .cmd pre {
     flex: 1;
     min-width: 0;
+    min-height: 36px;
+    box-sizing: border-box;
     margin: 0;
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
+    padding: 9px 12px;
+    border-radius: var(--r-sm);
+    background: var(--track);
     color: var(--ink);
     font-size: 12px;
-    font-family: var(--font-mono, monospace);
+    font-family: var(--font-mono);
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -561,7 +598,7 @@
   .note {
     margin: 0;
     border-top: 1px solid var(--line);
-    padding-top: 10px;
+    padding-top: 12px;
     font-size: 12px;
     line-height: 1.5;
     color: var(--muted);
@@ -573,6 +610,36 @@
     flex-wrap: wrap;
     gap: 8px;
     font-size: 12px;
+    line-height: 1.45;
     color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .modal-card {
+      animation: none;
+    }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn,
+    .client,
+    .switch {
+      height: 40px;
+    }
+
+    .close-btn {
+      width: 40px;
+    }
+
+    .primary,
+    .quiet,
+    .copy-btn {
+      height: 44px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 20px;
   }
 </style>

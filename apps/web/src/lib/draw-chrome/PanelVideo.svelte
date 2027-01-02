@@ -272,8 +272,11 @@
     cursor: default;
   }
 
+  /* On the sheet and not on a track: the red of a recording is read at 4.5 to 1 on the
+     one and at 4 to 1 on the other. */
   .record.active {
     border-color: var(--danger);
+    background: var(--chrome);
     color: var(--danger);
   }
 

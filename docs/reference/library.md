@@ -29,9 +29,48 @@ character with its joints, a tree, a logo. Ported from Excalidraw's library at t
 - **Find it again.** It is there after a reload and in every other drawing opened in this
   browser. A tab shown again, or a window given the focus, has what another one added
   (`excalidraw-app/App.tsx@1118751f:660-676`). "Go to Library" is in Find a
-  command.
+  command: it gives the keys to her first tile, or with none kept to "See all 14".
 
 The newest is first. A tile's picture is on white in both themes.
+
+## The templates in it
+
+Under her own items the section has the boards that come with the app
+([`templates.md`](templates.md)), so that it is never empty: a row named **Templates**, one
+button each, a small picture over its name, in the gallery's order. The row goes sideways, and
+the one cut by the panel's edge says there are more. Beside its name, **See all 14** opens the
+templates' window on its cards.
+
+- **A press opens the templates' window on that one**, large, with the keys on it: ← and →
+  turn to the next, Escape goes to the cards and then shuts the window, and the keys come back
+  to the button that was pressed. What goes on the board, and how, is the window's two choices.
+- **It puts nothing on the board by itself**, and fetches no scene: looking makes nothing, as
+  in the window.
+- **A template is not an item.** It is never written to the library's store, so it is not
+  counted in "item 2 of 5", cannot be chosen, and "Remove" and "Reset library" cannot take it.
+  The list is hers alone: the templates are a group of buttons beside it, and the one line said
+  of an empty library is still said.
+- **Its pictures are the app's own files** (`static/templates/<id>.webp`, the window's cards),
+  asked for when they come on screen: none while the section is folded or under the fold of the
+  panel, and those further along the row when it is turned to them (`loading="lazy"`). Each has
+  its room from the start, so nothing under the row moves when one comes.
+- **Not before her own are read.** Until the first read of the store the row has its room and no
+  button: "Go to Library" gives the keys to the first button of the section, which is to be her
+  first tile (`panelPlaces.ts` › `placeControl`).
+- **It makes nothing wider.** The row goes out to the panel's two edges, over the panel's own
+  padding, and rolls inside itself. That reach is paint, and not something to scroll to
+  (`PanelLibrary.svelte` › `.shipped`, `contain: layout`): the board tab is no wider for it and
+  the panel does not roll sideways, on a desktop or on the narrowest phone
+  (`e2e/libraryTemplates.spec.ts`; `e2e/voice.spec.ts` measures the tab on a phone). The foot
+  that stays in sight while something is chosen goes out to the same edges without that line:
+  the tab then measures wider than it shows, though the panel does not roll either.
+- **Where there is no library there are no templates in it**: the row is a part of the section.
+  Nor is it there in a page that has no pictures of them (`templatePicturesHref` unset): the
+  window's gallery already is the list of their names.
+
+Which one the window opens on is said by the button and heard once by the window
+(`templates/first.ts`), as a new drawing's first look is (`templates/whole.ts`): the menu's
+"Templates…" opens on the cards as before.
 
 ## What an item is
 
@@ -105,7 +144,8 @@ a tile that says so and inserts nothing; the others are not touched by it.
 | which items are chosen, and what a press on one puts in      | `library/choice.ts`               |
 | the browser and the engine, named once                       | `library/boardLibrary.ts`         |
 | every sentence                                               | `library/words.ts`                |
-| the tiles                                                    | `draw-chrome/PanelLibrary.svelte` |
+| the tiles, and the row of templates under them               | `draw-chrome/PanelLibrary.svelte` |
+| which template the window opens on                           | `templates/first.ts`              |
 
 The store is passed in: the route `/boards/[slug]` gives it to `Board.svelte`, which gives it to
 `DrawSurface.svelte`. With none, there is no section, no menu row and no command.
@@ -134,8 +174,10 @@ plus what it was written in stays selected, to be taken with it.
 - **A database of its own**, and not a new version of the drawings': an old tab can block that
   upgrade.
 - **No order by hand**, as in the oracle, which has none either. The newest is first.
-- **One list.** The oracle has two, its own and the ones from its site; the row's `status` is
-  kept for the file they are exchanged by, and is not shown.
+- **One list, and the app's templates beside it.** The oracle has two lists, its own and the
+  ones from its site; the row's `status` is kept for the file they are exchanged by, and is not
+  shown. Ours has the boards that come with the app under hers, as a door to their window and not
+  as items ("The templates in it").
 - **One light picture on a light tile, in both themes.** The oracle turns its pictures over in
   the dark, which would make negatives of photographs.
 - **Not in the board library** (`packages/board`): the storage there is the host page's. A host
@@ -147,7 +189,8 @@ plus what it was written in stays selected, to be taken with it.
 - **"Remove" and "Reset library" are under the tiles.** The oracle has them in a menu behind three
   dots. There is a "Let go" beside them, for a finger, which has no Escape.
 - **No shortcut.** The oracle took its own away (`CHANGELOG.md@1118751f:1747`).
-- **No libraries from the web.** Nothing here goes out to fetch one.
+- **No libraries from the web.** Nothing here goes out to fetch one. A template's picture and
+  scene are files of the app itself.
 
 ## Limits
 

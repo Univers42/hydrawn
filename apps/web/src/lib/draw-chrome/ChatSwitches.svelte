@@ -79,7 +79,11 @@
     cursor: default;
   }
 
-  /* A track and a knob in it. Off, the track is the grey of what is not chosen. */
+  /*
+    A track and a knob in it. Off, the track is the grey of what is not chosen, and dark enough
+    to be told from the sheet it is on and from the white knob in it: three to one at the least,
+    which the edge of a control needs.
+  */
   input {
     appearance: none;
     position: relative;
@@ -88,10 +92,19 @@
     height: 18px;
     margin: 0;
     border-radius: var(--r-full);
-    /* The second where the browser can mix a colour; the first where it cannot. */
-    background: var(--bg-hover);
-    background: color-mix(in srgb, var(--muted) 36%, transparent);
+    background: var(--muted);
     cursor: pointer;
+  }
+
+  /*
+    Thinned where the browser can mix a colour. Asked of it, and not written as a second
+    `background` under the first: a value with a `var()` in it is never refused as it is read,
+    so a browser that cannot mix would be left with no track at all, and not with the grey above.
+  */
+  @supports (background: color-mix(in srgb, red 50%, transparent)) {
+    input {
+      background: color-mix(in srgb, var(--muted) 68%, transparent);
+    }
   }
 
   input::before {

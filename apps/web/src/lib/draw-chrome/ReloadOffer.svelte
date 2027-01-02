@@ -36,26 +36,42 @@
 {/if}
 
 <style>
+  /* A quiet button of the chrome, beside the sentence it answers. Every part of it is said
+     here: it is drawn in the gallery too, where the board's own reset does not reach. */
   button {
+    height: 28px;
     margin-left: 8px;
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--surface);
+    padding: 0 12px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
     font:
-      600 13px system-ui,
+      600 12px "Inter",
+      system-ui,
       sans-serif;
+    vertical-align: middle;
     cursor: pointer;
   }
 
+  button:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
+
   button:disabled {
-    opacity: 0.5;
     cursor: default;
   }
 
   button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    button {
+      height: 40px;
+      padding: 0 16px;
+    }
   }
 </style>

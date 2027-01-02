@@ -291,11 +291,8 @@
 
   button.active {
     color: #ffffff;
-    background: var(--fill);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.2),
-      0 1px 3px rgba(0, 0, 0, 0.28);
+    background: var(--fill-sheen), var(--fill);
+    box-shadow: var(--fill-shadow);
   }
 
   /* The tool's key, drawn as a key: the small grey at its full strength, on a cap. */
@@ -390,9 +387,16 @@
     transform: none;
   }
 
-  .menu-item:hover,
+  /* A row of the one family of menus (`DrawMainMenu.svelte`): the same ground under the
+     pointer, and none left behind by a finger that has lifted. */
   .menu-item:focus-visible {
-    background: var(--track);
+    background: var(--bg-hover);
+  }
+
+  @media (hover: hover) {
+    .menu-item:hover {
+      background: var(--bg-hover);
+    }
   }
 
   .menu-item.on {
@@ -413,7 +417,7 @@
     height: 18px;
     padding: 0 4px;
     border-radius: 5px;
-    font-family: inherit;
+    font-family: var(--font-mono);
     font-size: 0.6875rem;
     font-weight: 600;
     color: var(--muted);

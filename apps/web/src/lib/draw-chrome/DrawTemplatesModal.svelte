@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import type { OsidrawFile } from "@drawnosaurus/contract";
   import { getBoardHost } from "../board/host.ts";
   import type { Look } from "../templates/find.ts";
+  import { firstLook, forgetFirst } from "../templates/first.ts";
   import { TEMPLATES, type Template } from "../templates/index.ts";
   import { openAsNew } from "../templates/open.ts";
   import { openWhole } from "../templates/whole.ts";
@@ -30,15 +31,23 @@
 
   const host = getBoardHost();
 
-  let looking = $state<Look | null>(null);
+  /** The cards, unless the one she pressed in the library was named (`templates/first.ts`). */
+  let looking = $state<Look | null>(firstLook(TEMPLATES));
   let card: HTMLDivElement | undefined;
+  let gallery = $state<ReturnType<typeof TemplateGallery>>();
 
   /**
    * An open dialog takes the focus and hands it back on close — `takeFocus`, and why it
    * is two things and not one, in `focusHandback.ts`. The card and not the search box: on a
-   * phone that would bring up the keyboard, over the templates.
+   * phone that would bring up the keyboard, over the templates. Opened on a template, the
+   * keys are that one's, as after Enter on its card: the arrows turn to the next.
    */
-  onMount(() => takeFocus(card));
+  onMount(() => {
+    const handBack = takeFocus(card);
+    if (looking) gallery?.takeKeys();
+    return handBack;
+  });
+  onDestroy(forgetFirst);
 
   /** Escape: from a large template to the cards. False when there is nothing to go back from. */
   export function back(): boolean {
@@ -93,9 +102,19 @@
   >
     <div class="modal-header">
       <h3 id="templates-title">{words.title}</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
     <TemplateGallery
+      bind:this={gallery}
       templates={TEMPLATES}
       pictures={host.templatePicturesHref}
       reload={host.reload}
@@ -107,14 +126,18 @@
 </div>
 
 <style>
+  /*
+    The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`): a scrim
+    with no blur, which a phone pays for in frames, and an opaque sheet with the chrome's edge
+    and lit lip. Its sizes are its own.
+  */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--scrim);
     display: grid;
     place-items: center;
     z-index: 100;
-    backdrop-filter: blur(3px);
   }
 
   .modal-card {
@@ -123,11 +146,13 @@
     width: min(1040px, 94vw);
     max-height: 90dvh;
     padding: 20px 24px 24px;
-    background: var(--surface);
+    background: var(--chrome);
     color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   .modal-card.large {
@@ -152,19 +177,32 @@
 
   .modal-header h3 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
     min-width: 32px;
     min-height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    font-size: 16px;
-    color: var(--muted);
-    padding: 4px 8px;
-    border-radius: var(--r-sm);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
+  }
+
+  .close-btn:hover {
+    background: var(--bg-hover);
+  }
+
+  .close-btn:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   @media (pointer: coarse) {
@@ -186,6 +224,8 @@
         max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       border: none;
       border-radius: 0;
+      /* The whole screen has no edge to light, and nothing under it to shade. */
+      box-shadow: none;
     }
 
     .modal-header {

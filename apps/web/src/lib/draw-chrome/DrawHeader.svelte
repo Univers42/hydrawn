@@ -575,7 +575,7 @@
     padding: 0;
     border-radius: var(--r-full);
     border: 1px solid var(--glass-ring);
-    background: var(--glass-clear);
+    background: var(--glass-sheen), var(--glass-clear);
     color: var(--ink);
     display: grid;
     place-items: center;
@@ -762,15 +762,13 @@
     padding: 0 18px 0 15px;
     border-radius: var(--r-full);
     border: none;
-    background: var(--fill);
+    background: var(--fill-sheen), var(--fill);
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.3),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-      0 1px 2px rgba(0, 0, 0, 0.18),
+      var(--fill-shadow),
       0 8px 18px -8px rgba(0, 0, 0, 0.35);
     transition:
       filter var(--transition),

@@ -112,6 +112,8 @@
 </div>
 
 <style>
+  /* The scrim and the sheet of every window of the board (`DrawShortcutsDialog.svelte`),
+     over all of them. No blur: the drawing they were sent is seen behind it, as it is. */
   .invite-backdrop {
     position: fixed;
     inset: 0;
@@ -120,25 +122,26 @@
     place-items: center;
     padding: 16px;
     overflow-y: auto;
-    /* Light enough to see there is a drawing behind, and that it is the one they were sent. */
-    background: color-mix(in srgb, var(--canvas) 45%, transparent);
-    backdrop-filter: blur(5px);
-    animation: invite-fade 0.18s ease-out;
+    background: var(--scrim);
+    animation: invite-fade 0.15s ease-out;
   }
 
   .invite-card {
+    box-sizing: border-box;
     width: min(380px, 100%);
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
-    background: var(--surface);
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
     color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    box-shadow: var(--shadow-lg);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
     text-align: center;
-    animation: invite-rise 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+    animation: invite-rise 0.15s ease-out;
   }
 
   /* Where their cursor is shown as the others will see it, on a wash of its colour. */
@@ -147,8 +150,8 @@
     place-items: center;
     height: 84px;
     padding: 0 16px 10px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--you) 12%, var(--surface));
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--you) 12%, var(--chrome));
     transition: background var(--transition);
     overflow: hidden;
   }
@@ -156,7 +159,7 @@
   h2 {
     margin: 4px 0 0;
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.01em;
     color: var(--fg-strong);
   }
@@ -174,11 +177,13 @@
     font-weight: 600;
   }
 
+  /* The one filled button of the sheet, and the one way out of it: in. */
   .join {
+    height: 40px;
     margin-top: 4px;
-    padding: 10px 16px;
+    padding: 0 18px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--r-full);
     background: var(--fill);
     color: #ffffff;
     font-size: 14px;
@@ -186,11 +191,7 @@
   }
 
   .join:hover {
-    filter: brightness(0.92);
-  }
-
-  .join:active {
-    filter: brightness(0.96);
+    filter: brightness(0.94);
   }
 
   .join[aria-disabled="true"] {
@@ -233,5 +234,16 @@
     .stage {
       transition: none;
     }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .join {
+      height: 48px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .invite-card {
+    padding: 20px 16px;
   }
 </style>

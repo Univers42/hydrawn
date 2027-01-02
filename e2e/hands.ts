@@ -68,6 +68,41 @@ export async function aPinchLeavesTheTool(page: Page, board: Board, tool: string
   expect(await drawn(page)).toEqual([]);
 }
 
+/**
+ * Two fingers land, at `first` and at `second`, and come a third of the way together: a pinch
+ * that leaves neither finger anywhere it was not already between.
+ *
+ * `creeps`: the first is alone on the glass for 140 ms and slides 6 px along and 3 down before
+ * the second lands, a finger not yet still: the gesture a drag was first seen kept by (made
+ * fingers, in Android's Chrome, 2027-01-02). The waits are a frame and more each, so the
+ * board has made every move the finger has.
+ */
+export async function pinchBetween(
+  page: Page,
+  first: Point,
+  second: Point,
+  creeps = false,
+): Promise<void> {
+  const hand = await fingers(page);
+  let from = first;
+  if (creeps) {
+    await hand.down(first);
+    await page.waitForTimeout(50);
+    await hand.move(at(first, 3, 2));
+    await page.waitForTimeout(45);
+    from = at(first, 6, 3);
+    await hand.move(from);
+    await page.waitForTimeout(45);
+  }
+  await hand.down(from, second);
+  const sixth = { x: (second.x - from.x) / 6, y: (second.y - from.y) / 6 };
+  for (let step = 1; step <= 4; step += 1) {
+    const by = step / 4;
+    await hand.move(at(from, sixth.x * by, sixth.y * by), at(second, -sixth.x * by, -sixth.y * by));
+  }
+  await hand.up();
+}
+
 /** A finger that rests before it draws: no menu, and the line from where it rested. */
 export async function aSlowStartIsAStroke(page: Page, board: Board): Promise<void> {
   await page.evaluate(() => window.__drawEngine!.setTool("freedraw"));

@@ -19,6 +19,15 @@
  * what to discard — everything it was holding, where the oracle keeps ten-point
  * strokes. See the report's concerns for the narrowed semantics.
  *
+ * **Nor is the press the first finger made a click.** The oracle ends it as a release: the
+ * second press runs the first one's pointer-up (`App.tsx@1118751f:8574`, the handler kept at
+ * `:9014-9016`, replayed with the pointer-down event, `:11420-11424`) and is itself refused
+ * (`:8771-8774`), so a shape the first finger landed on stays selected (taken at its press,
+ * `:9646-9775`) and what was selected before it is let go of (at the same press,
+ * `:9580-9589`). Here two fingers are the camera's and nothing else's: the board is read as
+ * the first finger lands (`beforePress`), which is before the board has heard of that press
+ * — the caller listens on the capture phase — and `cancelGesture` is handed it to put back.
+ *
  * A single finger that loiters past the long-press opens the context menu where it
  * rests (`maybeOpenContextMenuAfterPointerDownOnTouchDevices`, `:9093-9110`): a
  * synthetic menu event the board routes through its own menu path. Travel past a
@@ -32,13 +41,21 @@
  * sees a thing. Mouse pointers are none of its business and pass untouched.
  */
 
-export type TouchHooks = {
+export type TouchHooks<Before> = {
   /** Zoom the engine's camera: focal point in screen pixels, a multiplicative factor. */
   zoomAt: (screenX: number, screenY: number, factor: number) => void;
   /** Pan the engine's camera, in screen pixels. */
   panBy: (dx: number, dy: number) => void;
-  /** The engine drops whatever it was holding from the swallowed first finger. */
-  cancelGesture: () => void;
+  /**
+   * What a second finger is to find again. Asked once a gesture, as its first finger lands
+   * and before the board has heard of that press: it is on every touch, so it is to be cheap.
+   */
+  beforePress: () => Before;
+  /**
+   * The engine drops whatever it was holding from the swallowed first finger, and the board
+   * is put back to `before`, which is what `beforePress` answered as that finger landed.
+   */
+  cancelGesture: (before: Before) => void;
   /** Open the canvas menu at a screen position, in the board's own path. */
   openContextMenu: (screenX: number, screenY: number) => void;
   /** Whether a finger at rest may open a menu: with a tool that draws, it is about to. */
@@ -76,8 +93,10 @@ type TrackedPointer = {
   moved: boolean;
 };
 
-export function createTouchController(hooks: TouchHooks) {
+export function createTouchController<Before>(hooks: TouchHooks<Before>) {
   const pointers = new Map<number, TrackedPointer>();
+  /** The board as the first finger found it, while that finger may yet be one of two. */
+  let found: { before: Before } | null = null;
   /** Two fingers down (counting down), or a long-press: everything touch is swallowed. */
   let engaged = false;
   /** The press fired and traded its pointer-up for the menu. */
@@ -97,6 +116,7 @@ export function createTouchController(hooks: TouchHooks) {
   }
 
   function resetGesture(): void {
+    found = null;
     engaged = false;
     menuFired = false;
     lastDistance = 0;
@@ -147,6 +167,9 @@ export function createTouchController(hooks: TouchHooks) {
         return swallow(true);
       }
       if (pointers.size === 0) {
+        // Now, and not when the second finger lands: by then the board's own press has
+        // taken what is under this finger, or let go of everything on the open board.
+        found = { before: hooks.beforePress() };
         pointers.set(event.pointerId, { x: event.x, y: event.y, moved: false });
         pressAnchor = { x: event.x, y: event.y };
         pressTimer = setTimeout(() => {
@@ -160,9 +183,10 @@ export function createTouchController(hooks: TouchHooks) {
         return swallow(false);
       }
       // A second finger instead of a menu: the first finger's stroke is no longer
-      // wanted — the engine decides what its own pointer was holding.
+      // wanted — the engine decides what its own pointer was holding — and its press
+      // was no click: the board goes back to what that finger found.
       clearPressTimer();
-      if (pointers.size === 1) hooks.cancelGesture();
+      if (pointers.size === 1 && found !== null) hooks.cancelGesture(found.before);
       pointers.set(event.pointerId, { x: event.x, y: event.y, moved: false });
       engageGesture();
       return swallow(true);
