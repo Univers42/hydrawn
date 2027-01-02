@@ -69,10 +69,12 @@ Text is promoted from 316px, image from 356, frame from 396 — the oracle's own
 thresholds (`MIN_WIDTH + 1/2/3 * ADDITIONAL_WIDTH`, `MobileToolbar.tsx@1118751f:112-114`).
 The widths are the oracle's and the heights are ours: a tool is 44px tall in its 36px
 slot, a button of the style strip 40px in its 32px slot, and the header's round buttons
-are 44px. Both rows are opaque sheets with a round end, with no blur behind them: on a
-phone nothing is seen through ([`theme.md`](theme.md)), because a blur is computed again
-on every frame the drawing under it changes. They keep the light and the thickness of
-the glass, which are paint.
+are 44px. Both rows are glass with a round end, as the bars of a wider screen are, and the
+tool in hand lies on a drop of it ([`glass.md`](glass.md)); a phone's glass is painted, and
+nothing under it is blurred. On a phone that is spared the
+glass, or was told to have none, both are opaque sheets with no blur behind them
+([`theme.md`](theme.md)): a blur is computed again on every frame the drawing under it
+changes.
 
 What does not fit is behind **More**, whose trigger wears the active extra tool's own
 icon (`MobileToolbar.tsx@1118751f:135-154`): a row of identical squares is a scanning

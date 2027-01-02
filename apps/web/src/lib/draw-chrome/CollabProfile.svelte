@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liquid } from "../glass/liquid.ts";
   import { cleanName, type ChosenProfile, type CursorShape } from "../realtime/collabProfile.ts";
   import CursorBadge from "./CursorBadge.svelte";
   import { takeFocus } from "./focusHandback.ts";
@@ -113,6 +114,7 @@
     bind:this={chip}
     type="button"
     class="chip"
+    use:liquid={{ field: "me", id: "me", interactive: true }}
     hidden={open}
     aria-label="Your name and cursor: {profile.name}"
     title="Change your name and cursor"

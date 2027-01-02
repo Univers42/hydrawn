@@ -53,19 +53,22 @@ surface are both read against it. `--good` and `--warn` (live, connecting) follo
 Two things, and which one a part is says whether the drawing shows through it
 (`draw-chrome.css` › `.draw-panel`, the tokens under "Glass" in `board.css`).
 
-- **A bar is glass.** The tool bar, the zoom bar, the round buttons of the header and the
-  chip with one's name: a lens over the drawing — tinted, and what is under it softened
-  and its colours deepened (`--glass-clear`, `--glass-blur`) — with an edge
-  (`--glass-ring`) and a lit lip along its top (`--glass-rim`). It holds icons, and an
-  icon is read through a tint of 0.54, 0.58 in the dark theme; 0.52 is the least the ink
-  allows. Glass has a body as well, which is what is seen of it on an empty board, where
-  there is nothing to see through it: the light that lies on it (`--glass-sheen`, a
-  gradient laid over the tint: white along the upper edge, a shade of the accent toward
-  the lower) and, inside `--glass-shadow`, its lower lip, the light round its edge and its
-  thickness. None of that is a filter: it is painted once, and costs a frame nothing.
-- **What is filled and stands on glass is a drop of the accent.** The tool in hand and
-  Share: `--fill` under `--fill-sheen`, with `--fill-shadow`. The light of the sheen stops
-  short of the middle of the button, where the white of a word is read.
+- **A bar is glass.** The tool bar, the zoom bar, the round buttons of the header, the chip
+  with one's name, and a phone's dock. Where the glass is liquid — nearly everywhere: what
+  decides is [`glass.md`](glass.md) › "Where it is" — a bar is a shape of an optical field,
+  which draws its body, its light and its shadow and bends what is under its rim, and none
+  of the tokens below is on it. Where it is not, a bar is the same thing by CSS alone: a
+  tint over what is under it, softened and its colours deepened (`--glass-clear`,
+  `--glass-blur`), with an edge (`--glass-ring`), a hairline of light along its top
+  (`--glass-rim`) and a shadow (`--glass-shadow`). It holds icons, and an icon is read
+  through a tint of 0.54, 0.58 in the dark theme; 0.52 is the least the ink allows.
+- **Nothing in the chrome is embossed.** No light is painted on a bar or a sheet
+  (`--glass-sheen` and `--fill-sheen` are `none`, kept as layers a host can lay its own in),
+  and a shadow is thrown outside and never carved inside. What a bar has of light is the
+  liquid glass's own, at its rim.
+- **What is filled is the accent, flat.** Share, and the tool in hand where the glass is not
+  liquid: `--fill`, with `--fill-shadow` under it. Where it is liquid the tool in hand lies
+  on a drop of the glass tinted with `--fill` (`GlassDrop.svelte`).
 - **Everything that holds words is a sheet.** A panel, a menu, a popover, a window, the
   timeline: opaque, on `--chrome` and not on `--surface`, with the glass's edge
   (`--glass-ring`) and not `--line`. Nothing is read through words. `--chrome` is the
@@ -76,11 +79,10 @@ Two things, and which one a part is says whether the drawing shows through it
   corners (`--r-xl`), and the board behind it is dimmed by `--scrim` and blurred by
   nothing. The command palette is the same a size smaller (`--r-lg`): a list to pick from,
   not a window. The card to present from a phone is a window's with no scrim under it.
-- **On a phone nothing is seen through.** A blur of what is under a bar is computed again
-  on every frame the drawing changes, so `.draw-chrome.phone` makes `--glass-clear` the
-  sheet and `--glass-blur` nothing, and every bar of a phone is a sheet. It keeps the
-  body of the glass — the sheen and what `--glass-shadow` throws inside it — which is
-  paint and not a filter.
+- **On a phone a bar that is not liquid is a sheet.** A blur of what is under a bar is
+  computed again on every frame the drawing changes, so `.draw-chrome.phone` makes
+  `--glass-clear` the sheet and `--glass-blur` nothing: a phone whose glass is not liquid —
+  one that is spared it, or was told "off" — has opaque bars, and no blur by CSS.
 - **Where glass cannot be had, glass is a sheet**: a browser without `backdrop-filter`
   (`@supports not`), `prefers-reduced-transparency`, `prefers-contrast: more`, and a forced
   palette. Said of the two tokens on the chrome's root (`.draw-chrome`), as on a phone —
@@ -89,8 +91,8 @@ Two things, and which one a part is says whether the drawing shows through it
   edge in the ink as well, round a bar, a panel and a menu (`.draw-panel`, the main menu):
   not round a window, a round button of the header or the chip, which keep `--glass-ring`.
   In a forced palette those same three are written in the system's own colours (`Canvas`,
-  `CanvasText`) with no shadow, and no light lies on anything there (`--glass-sheen` and `--fill-sheen`
-  are nothing).
+  `CanvasText`) with no shadow. In all of these the glass is not liquid either
+  (`glass.md` › "Where it is").
 
 Inside a sheet: a choice of a few stands in a sunk track (`--track`) with the chosen one
 tinted and edged, what is raised out of a track is `--raised`, a button is a quiet track
@@ -110,7 +112,8 @@ white, but for what is raised in the dark theme, which is one fixed grey. On a h
 surface that is nearly black already, a track has nothing to sink into and the choices in
 it are told apart by the chosen one's tint and edge alone.
 
-Headless WebKit draws no blur, so the glass of a bar has been seen in Chromium alone.
+Headless WebKit draws no blur, so the glass of a bar has been seen in Chromium alone
+(`glass.md` › "Limits").
 
 ## What can be read
 
