@@ -173,6 +173,16 @@ more takes as much again on every side from the scene (`ahead_of`, `motion_cull`
 smaller board takes a fifth. At rest the paper stays where the frames before left it, until
 the exact picture is whole. Held in `ci_scroll.rs` and `scripts/painter.test.mjs`.
 
+**And the one it is drawn nearer into.** More than three times nearer than it was painted,
+the picture is softer than a frame in motion keeps it, and the board was painted where the
+camera is in that one frame: 9,079 of 15,740 elements in one frame of
+`e2e/heavyBoard.spec.ts`'s zoom in. The picture is shown all the same (`Reach::MEANWHILE`),
+and the board where the camera is is made a part a frame, as the one further out is; the
+steps after go on with that picture while they stretch it less than three times. At rest
+the exact picture is made under the one the board has, however soft. Where fewer than
+2,000 are left in sight the frame is a light one: painted at once, and sharp. Held in
+`ci_scroll.rs`, `scripts/painter.test.mjs` and `e2e/heavyBoard.spec.ts`.
+
 **And a frame with nothing new to show is not a frame.** A camera that has moved is in
 motion for 140 ms, and the loop turns until the exact picture is painted; between the step
 and that picture nothing on the board has changed, so nothing is built, painted or counted
