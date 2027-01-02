@@ -192,6 +192,12 @@ a sketch:
   and downloaded on; and `"pen"`, what it is seen drawn with: `"right"` or `"left"`, a hand
   holding a marker, or `"pen"`, the marker alone (nothing when left out). What a hand draws
   takes a little longer to come in.
+- **Where a scene plays** is the frame's own `"pathStep"`, a whole number from 0, beside its
+  `name` and not in `scene` (`"step"` there is a rhythm, never a place): the lowest plays
+  first, and scenes with none play last, in the order you list them. On a board that has
+  scenes, one that has the same `pathStep` as yours moves on, with those right behind it, and
+  yours plays before it. For more than one answer can hold, number the scenes across all of
+  them: `"pathStep": 1`, `"pathStep": 2`, and so on.
 
 Then any element may carry:
 

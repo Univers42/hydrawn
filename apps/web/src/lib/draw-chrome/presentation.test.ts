@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PRESENT_MARGIN,
+  slideMargin,
   presentingNotice,
   moveStop,
   filmStep,
@@ -248,5 +249,10 @@ describe("PRESENT_MARGIN", () => {
   it("is a small, positive margin", () => {
     expect(PRESENT_MARGIN).toBeGreaterThan(0);
     expect(PRESENT_MARGIN).toBeLessThan(96);
+  });
+
+  it("is not added to a scene in the show, only round a drawing that has none", () => {
+    expect(slideMargin({ frameId: "F1", name: "One", bounds: null })).toBe(0);
+    expect(slideMargin({ frameId: null, name: "Board", bounds: null })).toBe(PRESENT_MARGIN);
   });
 });

@@ -13,7 +13,6 @@ import { camera, focusBoard, openBoard, sceneElements, type Board } from "./boar
  */
 
 const FRAME_BUDGET_MS = 1000 / 60;
-const PRESENT_MARGIN = 24;
 
 type Frame = { id: string; name: string; x: number; y: number; width: number; height: number };
 
@@ -88,13 +87,10 @@ async function stopNames(page: Page): Promise<string[]> {
   return labels.map((label) => label.trim());
 }
 
-/** The camera `fitCamera` gives a frame — a second copy, as `presentation.spec.ts` keeps. */
+/** The camera the show gives a frame, which fills the window on its tight side — a second copy, as `presentation.spec.ts` keeps. */
 function fitFor(frame: Frame, board: Board) {
   const { width, height } = board.box;
-  const scale = Math.min(
-    (width - PRESENT_MARGIN * 2) / frame.width,
-    (height - PRESENT_MARGIN * 2) / frame.height,
-  );
+  const scale = Math.min(width / frame.width, height / frame.height);
   return {
     scale,
     x: width / 2 - (frame.x + frame.width / 2) * scale,

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { focusBoard, openBoard, sceneElements, type Board } from "./board.ts";
+import { focusBoard, openBoard, rectangleElement, sceneElements, type Board } from "./board.ts";
 
 /**
  * Draw with your AI (`DrawAiModal.svelte`, `ai/reply.ts`): the app has no AI of its own.
@@ -144,6 +144,38 @@ test("a pasted sketch lands as editable shapes, its scenes in the order it tells
   await focusBoard(board);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await sceneElements(page)).length).toBe(0);
+});
+
+test("the scenes of a pasted document play where they say, and one undo takes them back", async ({
+  page,
+}) => {
+  const frame = (name: string, pathStep: number, x: number) => ({
+    ...rectangleElement(name, x, 0),
+    type: "frame",
+    name,
+    pathStep,
+  });
+  const board = await openBoard(page, "ai", {
+    scene: [frame("One", 1, 0), frame("Three", 3, 600), frame("Four", 4, 1200)],
+  });
+  const names = async (): Promise<string[]> =>
+    (
+      await page.getByRole("dialog", { name: "Board" }).locator(".stop .name").allTextContents()
+    ).map((name) => name.trim());
+  await openAi(board);
+  // The second scene, which the board is missing, and a new third, whose place is taken.
+  const document = { type: "osidraw", version: 1, elements: [] as unknown[] };
+  document.elements = [frame("New third", 3, 600), frame("Two", 2, 0)];
+  await answer(page).fill(`\`\`\`json\n${JSON.stringify(document)}\n\`\`\``);
+  await expect(insert(page)).toBeEnabled();
+  await insert(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Board panel", exact: true }).click();
+  await expect.poll(names).toEqual(["One", "Two", "New third", "Three", "Four"]);
+  await focusBoard(board);
+  await page.keyboard.press("Control+z");
+  await expect.poll(names).toEqual(["One", "Three", "Four"]);
 });
 
 test("an answer that is not a drawing is refused in words, and nothing is placed", async ({

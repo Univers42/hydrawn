@@ -24,6 +24,11 @@ export interface AiBoard {
    */
   insertJson(json: string, at: { x: number; y: number }): boolean;
   /**
+   * `insertJson`, each frame at the step of the show it came with; what had that step moves
+   * on by one (`DrawEngine.insertScenes`).
+   */
+  insertScenes(json: string, at: { x: number; y: number }): boolean;
+  /**
    * Places a scene exactly where its coordinates say, attached to what is already on the
    * board, as one undo step, the selection left alone. The id each element was given,
    * paired with the one it came with; null when nothing was placed
@@ -62,6 +67,7 @@ export interface BoardEngine {
   exportJson(): string;
   getSelection(): string[];
   insertJson(json: string, at?: { x: number; y: number }): boolean;
+  insertScenes(json: string, at?: { x: number; y: number }): boolean;
   insertPlaced(json: string): [string, string][] | null;
   editElements(json: string): EngineEdits | null;
   screenToWorld(sx: number, sy: number): { x: number; y: number };
@@ -97,6 +103,7 @@ export function engineBoard(deps: BoardDeps): AiBoard {
     exportJson: () => engine().exportJson(),
     getSelection: () => engine().getSelection(),
     insertJson: (json, at) => engine().insertJson(json, at),
+    insertScenes: (json, at) => engine().insertScenes(json, at),
     insertPlaced: (json) => engine().insertPlaced(json),
     editElements: (json) => engine().editElements(json),
     screenToWorld: (sx, sy) => engine().screenToWorld(sx, sy),

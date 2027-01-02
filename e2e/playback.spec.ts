@@ -759,6 +759,8 @@ test("the show has one clock: a cloud of the first scene drifts on through the f
       { message: "the second scene never got going", timeout: 20_000 },
     )
     .toBeGreaterThan(1800);
+  // The bar is out of the picture by now, and back when the pointer moves.
+  await page.mouse.move(600, 300);
   await bar(page).getByRole("button", { name: "Pause the video" }).click();
   await expect(bar(page).getByRole("button", { name: "Play the video" })).toBeVisible();
 

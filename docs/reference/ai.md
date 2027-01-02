@@ -28,7 +28,7 @@ Nothing typed or pasted in the dialog leaves the browser.
 | what a reply _is_: Mermaid, a sketch, a scene, or why not  | `ai/reply.ts`                 |
 | a reply as elements                                        | `ai/place.ts`                 |
 | the conversion of a sketch's shapes — the Mermaid import's | `mermaid/skeleton.ts`         |
-| placing, text layout, arrow routing                        | the engine: `insertJson`      |
+| placing, text layout, arrow routing                        | the engine: `insertScenes`    |
 
 ## The sketch format is the Mermaid import's skeleton
 
@@ -46,6 +46,12 @@ every label out in the board's fonts and routes every bound arrow.
 it, so three frames come out third, second, first, and a frame nobody placed on the path is
 presented in array order (`docs/reference/presentation.md`). A sketch's scenes are put back
 in the order it lists them.
+
+A whole document (`{"type": "osidraw", …}`) is placed the same way, and a frame of it that says
+its `pathStep` plays there: Insert is `engine.insertScenes`, the connected AI's `add_scenes`
+(`docs/reference/ai-connect.md` › "Where a scene plays"). That is how a film of more shapes
+than one answer holds is added in several, in any order. Unlike that tool, the dialog refuses
+no field it does not know: what the engine does not read is dropped.
 
 ## The reader is forgiving, and says why when it is not
 
