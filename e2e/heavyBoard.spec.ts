@@ -173,9 +173,13 @@ test("a second zoom out finds the paths the first one made", async ({ page }) =>
     firstIn!.pathsMade + firstOut!.pathsMade,
     "setup: paths of their own for the details a zoom goes through",
   ).toBeGreaterThan(1_000);
-  // Never in one frame: a part a frame, until the picture is whole.
+  // Never in one frame, in nor out: a part a frame, until the picture is whole.
   expect(second!.wholeRepaints, "setup: the board is painted on the way out").toBeGreaterThan(0);
-  expect(second!.mostElementsPainted, "shapes painted in one frame").toBeLessThanOrEqual(2_000);
+  for (const [index, { mostElementsPainted }] of zooms.entries()) {
+    expect(mostElementsPainted, `shapes painted in one frame, zoom ${index}`).toBeLessThanOrEqual(
+      2_000,
+    );
+  }
   expect(second!.pathsMade, "paths made again in the second zoom out").toBeLessThan(1_000);
   expect(second!.clearStrokes).toBe(0);
   // Not a promise, which no browser painting in software can hold: a tripwire.
