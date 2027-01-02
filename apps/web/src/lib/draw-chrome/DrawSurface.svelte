@@ -2849,6 +2849,8 @@
     notify(TEMPLATE_WORDS.hardToRead, { label, run, stands, besidePanel: true });
   }
 
+  const scheduleFilms = oncePerFrame(() => refreshFilms());
+
   // A scene the page hands in is not reported back — the page already has it — so it is
   // read here. In the next frame: the canvas has taken the scene by then, and has not yet
   // when the engine arrives (`oncePerFrame`), so a read in `onReady` is of an empty board.
@@ -2859,6 +2861,7 @@
     drawingChanged = true;
     if (engine && !filming) scheduleView();
     if (engine) scheduleWhole();
+    if (engine) scheduleFilms();
   });
 
   function insertEmbed(url: string): void {

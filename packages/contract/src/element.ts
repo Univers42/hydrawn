@@ -639,7 +639,12 @@ export const drawElementSchema = z.object({
   // ones in the order it was made — how every frame was presented before the path existed.
   pathStep: finiteInt.min(0).max(MAX_ELEMENTS_PER_BOARD).optional(),
   // A frame outside a named presentation carries no name.
-  film: z.string().min(1).max(MAX_FILM_NAME_LENGTH).optional(),
+  // Measured as the engine measures it, in UTF-16 units: `max` counts an emoji as one.
+  film: z
+    .string()
+    .min(1)
+    .refine((name) => name.length <= MAX_FILM_NAME_LENGTH, { message: "is too long" })
+    .optional(),
   // How an element comes in when its scene is played, and a frame's timing as a scene.
   // Optional and undefaulted like every field beside them: an element nobody animated
   // carries neither. Absent from this schema they would be stripped on the way in, as
