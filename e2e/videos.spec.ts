@@ -716,6 +716,7 @@ test("in French the chip, the menu and the row say « présentation »", async (
     window.__drawEngine!.showInRoom("frame-0");
   });
   await waitForCameraLanded(page);
+  await boardPanel(page).getByRole("tab", { name: "Frame" }).click();
   await expect(boardPanel(page)).toContainText("Dans la présentation");
   await expect(boardPanel(page).locator("[data-place=sceneFilm]")).toHaveAttribute(
     "aria-label",
@@ -932,10 +933,10 @@ test.describe("on a tablet", () => {
     await page.evaluate(() => window.__drawEngine!.zoomToFit());
     await waitForCameraLanded(page);
     await page.evaluate(() => window.__drawEngine!.select(["frame-0"]));
-    await page
+    const opens = page
       .getByRole("complementary", { name: "Style panel" })
-      .getByRole("button", { name: "Scene", exact: true })
-      .tap();
+      .getByRole("button", { name: "Scene", exact: true });
+    await opens.tap();
     const popover = page.getByRole("dialog", { name: "Scene", exact: true });
     await expect(popover).toBeVisible();
     const row = popover.locator("[data-place=sceneFilm]");
@@ -948,6 +949,9 @@ test.describe("on a tablet", () => {
     await expect(putMenu).toHaveCount(0);
     expect((await sceneElements(page)).find((el) => el.id === "frame-0")?.film).toBe("Pitch");
 
+    // The popover stays for another change, over where the timeline opens: put away first.
+    await opens.tap();
+    await expect(popover).toHaveCount(0);
     await page.getByRole("application").focus();
     await page.keyboard.press("Alt+KeyB");
     await expect(timeline(page)).toBeVisible();
