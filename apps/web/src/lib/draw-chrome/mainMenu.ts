@@ -14,10 +14,51 @@
  * that top bar is on top". The menu opens from the top bar, so it paints over the
  * bottom bar rather than under it — which is `draw-chrome.css`'s rule, and the reason
  * every row of the menu can be reached on a phone.
+ *
+ * The groups the rows stand in are ours: the oracle's menu is one list. Seventeen rows are
+ * read one by one; five groups with a name each are looked over. The names are here, in
+ * English and in French, and so is how a chord is cut into the keys it is drawn as
+ * (`chordCaps`), which the board's own menu draws the same way.
  */
 import type { FormFactor } from "./formFactor.ts";
+import { KEY_WORDS } from "./keyWords.ts";
 import { chordsHere } from "./layoutKeys.ts";
 import { IS_MAC, shortcutLabel } from "./shortcuts.ts";
+import { wordsFor } from "./wordsFor.ts";
+
+/** The words the menu has that no other part of the chrome has: the names of its groups. */
+export interface MenuWords {
+  /** Written small over each group of rows, and said of it. Never the name of a row. */
+  groups: {
+    file: string;
+    create: string;
+    together: string;
+    help: string;
+    preferences: string;
+  };
+}
+
+export const MENU_WORDS_EN: MenuWords = {
+  groups: {
+    file: "File",
+    create: "Create",
+    together: "Share and present",
+    help: "Help",
+    preferences: "Preferences",
+  },
+};
+
+export const MENU_WORDS_FR: MenuWords = {
+  groups: {
+    file: "Fichier",
+    create: "Créer",
+    together: "Partager et présenter",
+    help: "Aide",
+    preferences: "Préférences",
+  },
+};
+
+export const MENU_WORDS: MenuWords = wordsFor(MENU_WORDS_EN, MENU_WORDS_FR);
 
 /** The chord each of the menu's rows carries, in `shortcutLabel`'s syntax. */
 const MENU_CHORDS = {
@@ -61,6 +102,38 @@ export function menuShortcuts(
   if (formFactor === "phone") return {};
   // Asked again as the menu opens: the keyboard is known by then, and not at load.
   return labels(mac);
+}
+
+/** One way to press something, as a menu draws it. */
+export interface ChordCaps {
+  /** Its keys, one to a cap, as they are written: `Ctrl`, `⌘`, `]`, `Page Down`. */
+  keys: string[];
+  /** A `+` is written between two caps: off a Mac, where a chord is words joined by one. */
+  plus: boolean;
+}
+
+/** The glyphs a Mac writes its modifiers with, run together ahead of the key (`shortcuts.ts`). */
+const MAC_MODIFIERS = "⌘⌥⇧⌃";
+
+/**
+ * A chord a menu prints, cut into the keys it is drawn as — from the line itself
+ * (`shortcutLabel`, `zOrderShortcut`, `shortcutFor`), and not from the chord again: the
+ * caps then read, one after the other, as exactly the line that was printed before there
+ * were caps, which is what a test reads off a row and presses.
+ *
+ * Off a Mac a chord is words joined by `+`, and a `+` that nothing follows is the key
+ * (`Ctrl++`). On a Mac it is glyphs run together, and each modifier's glyph is a key.
+ * Two ways to press the same thing are parted at the word between them (`keyWords.ts`).
+ */
+export function chordCaps(line: string, or: string = KEY_WORDS.or): ChordCaps[] {
+  return line.split(` ${or} `).map((chord) => {
+    if (/.\+./.test(chord)) return { keys: chord.split(/\+(?=.)/), plus: true };
+    let modifiers = 0;
+    while (modifiers < chord.length - 1 && MAC_MODIFIERS.includes(chord.charAt(modifiers))) {
+      modifiers += 1;
+    }
+    return { keys: [...chord.slice(0, modifiers), chord.slice(modifiers)], plus: false };
+  });
 }
 
 /**

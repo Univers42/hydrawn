@@ -16,9 +16,10 @@ import { createTouchController, isRestingPress, type TouchHooks } from "./touchG
  * camera — zoom through `zoomAt`, pan through `panBy`.
  */
 
-function makeHooks(): TouchHooks & {
+function makeHooks(): TouchHooks<string[]> & {
   zoomAt: ReturnType<typeof vi.fn>;
   panBy: ReturnType<typeof vi.fn>;
+  beforePress: ReturnType<typeof vi.fn<() => string[]>>;
   cancelGesture: ReturnType<typeof vi.fn>;
   openContextMenu: ReturnType<typeof vi.fn>;
   mayOpenMenu: ReturnType<typeof vi.fn<() => boolean>>;
@@ -26,6 +27,7 @@ function makeHooks(): TouchHooks & {
   return {
     zoomAt: vi.fn(),
     panBy: vi.fn(),
+    beforePress: vi.fn(() => []),
     cancelGesture: vi.fn(),
     openContextMenu: vi.fn(),
     mayOpenMenu: vi.fn(() => true),
@@ -105,6 +107,51 @@ describe("createTouchController", () => {
       true,
     );
     expect(hooks.cancelGesture).toHaveBeenCalledOnce();
+  });
+
+  it("a second finger is handed the board as it was before the first one's press", () => {
+    const hooks = makeHooks();
+    // What the board has selected. The controller hears of a press before the board does
+    // (the capture phase), and the board's press then selects what is under the finger.
+    let selected: string[] = [];
+    hooks.beforePress.mockImplementation(() => selected);
+    const c = createTouchController(hooks);
+
+    down(c, 1, 100, 200);
+    selected = ["the shape under the first finger"];
+    down(c, 2, 200, 200);
+
+    // Not what that press made of it: the press a second finger interrupts is no click.
+    expect(hooks.cancelGesture).toHaveBeenCalledOnce();
+    expect(hooks.cancelGesture).toHaveBeenCalledWith([]);
+  });
+
+  it("reads the board once a gesture, as its first finger lands, and never for a mouse", () => {
+    const hooks = makeHooks();
+    const c = createTouchController(hooks);
+    c.down({ pointerId: 9, x: 10, y: 10, pointerType: "mouse" } as never);
+    expect(hooks.beforePress).not.toHaveBeenCalled();
+
+    down(c, 1, 100, 200);
+    expect(hooks.beforePress).toHaveBeenCalledOnce();
+    // Not as it creeps, not for the second finger nor a third, not as they lift.
+    move(c, 1, 103, 202);
+    down(c, 2, 200, 200);
+    move(c, 1, 90, 200);
+    move(c, 2, 210, 200);
+    down(c, 3, 300, 300);
+    up(c, 3, 300, 300);
+    up(c, 2, 210, 200);
+    up(c, 1, 90, 200);
+    expect(hooks.beforePress).toHaveBeenCalledOnce();
+
+    // The next gesture is handed what it found, and nothing of the last one.
+    hooks.cancelGesture.mockClear();
+    hooks.beforePress.mockReturnValue(["what the last pinch left selected"]);
+    down(c, 4, 100, 200);
+    down(c, 5, 200, 200);
+    expect(hooks.beforePress).toHaveBeenCalledTimes(2);
+    expect(hooks.cancelGesture).toHaveBeenCalledWith(["what the last pinch left selected"]);
   });
 
   it("swallows the whole two-finger gesture: the board draws nothing under it", () => {

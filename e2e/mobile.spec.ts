@@ -24,7 +24,12 @@ import {
 } from "./smallRig.ts";
 import { plannedPictureScene, setsTheOrderByATap } from "./pictures.ts";
 import { colourFilm } from "./film.ts";
-import { aPinchLeavesTheTool, aSlowStartIsAStroke, oneTapShutsTheMenu } from "./hands.ts";
+import {
+  aPinchLeavesTheTool,
+  aSlowStartIsAStroke,
+  oneTapShutsTheMenu,
+  pinchBetween,
+} from "./hands.ts";
 
 /**
  * The phone layout.
@@ -412,6 +417,117 @@ test.describe("phone portrait 390×844", () => {
     expect(stroke, "the shape's stroke is the colour that was picked").toBe("#e03131");
   });
 
+  test("a strip with more than it has room for is rolled, and none of its buttons is squeezed", async ({
+    page,
+  }) => {
+    // A box, an arrow and a line of words, all selected: the strip has the rows of each.
+    const arrow = {
+      ...rectangleElement("arrow", 60, 420),
+      type: "arrow",
+      width: 200,
+      height: 0,
+      points: [
+        [0, 0],
+        [200, 0],
+      ],
+    } as unknown as SceneElement;
+    const words = {
+      ...rectangleElement("words", 90, 500),
+      type: "text",
+      width: 120,
+      height: 25,
+      text: "A line",
+      originalText: "A line",
+      fontSize: 20,
+      fontFamily: 5,
+      textAlign: "left",
+      verticalAlign: "top",
+    } as unknown as SceneElement;
+    await openBoard(page, "e2e", { scene: [rectangleElement("box", 80, 260), arrow, words] });
+    await page.evaluate(() => {
+      const engine = window.__drawEngine!;
+      engine.select(
+        (JSON.parse(engine.exportJson()).elements as { id: string }[]).map(({ id }) => id),
+      );
+    });
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    await expect(strip).toBeVisible();
+
+    const read = await strip.evaluate((row) => ({
+      holds: row.scrollWidth,
+      shows: row.clientWidth,
+      buttons: [...row.querySelectorAll<HTMLElement>(":scope > button, :scope > .slot button")]
+        .filter((button) => !button.closest(".swatches"))
+        .map((button) => ({
+          name: button.getAttribute("aria-label") ?? button.title,
+          wide: button.getBoundingClientRect().width,
+          high: button.getBoundingClientRect().height,
+        })),
+    }));
+    expect(read.buttons.length, "the buttons of the strip").toBeGreaterThan(6);
+    for (const { name, wide, high } of read.buttons) {
+      expect(wide, `${name} is as wide as a slot of the plan`).toBeGreaterThanOrEqual(32);
+      expect(high, `${name} is a finger tall`).toBeGreaterThanOrEqual(40);
+    }
+    // Squeezed, they all fitted, and the last two were too narrow for a thumb: what does
+    // not fit is rolled to (`.mobile-strip-row` › `overflow-x`).
+    expect(read.holds, "this selection asks for more than the strip shows").toBeGreaterThan(
+      read.shows,
+    );
+  });
+
+  test("a colour of the strip answers a finger beside its drop", async ({ page }) => {
+    await openBoard(page, "e2e", { scene: [rectangleElement("box", 80, 260)] });
+    await page.evaluate(() => window.__drawEngine!.select(["box"]));
+    const strip = page.getByRole("toolbar", { name: "Shape actions" });
+    for (const name of ["Stroke", "Background"]) {
+      const drop = strip.getByRole("button", { name });
+      const box = await drop.boundingBox();
+      if (!box) throw new Error(`no ${name} in the strip`);
+      // The drop is smaller than a finger; what answers for it is not: a finger tall, and
+      // wide up to halfway to the drop beside it.
+      const reached = await drop.evaluate(
+        (button, { x, y }) => {
+          const at = (dx: number, dy: number) => {
+            const hit = document.elementFromPoint(x + dx, y + dy);
+            return hit !== null && button.contains(hit);
+          };
+          return { over: at(0, -18), under: at(0, 18), before: at(-12, 0), after: at(12, 0) };
+        },
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      );
+      expect(reached, `${name}: a finger 18px over or under, 12px beside`).toEqual({
+        over: true,
+        under: true,
+        before: true,
+        after: true,
+      });
+    }
+  });
+
+  test("a fold of the board panel answers a finger over and under its words", async ({ page }) => {
+    await openBoard(page);
+    await page.locator(".draw-header").getByRole("button", { name: "Board panel" }).click();
+    const folds = page.locator("#panel-board h3 > button");
+    await expect(folds.first()).toBeVisible();
+    const reached = await folds.evaluateAll((all) =>
+      all.map((fold) => {
+        fold.scrollIntoView({ block: "center" });
+        const box = fold.getBoundingClientRect();
+        const at = (dy: number) => {
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + dy);
+          return hit !== null && fold.contains(hit);
+        };
+        // A finger's height about the words: 40px, of which the line itself is 24.
+        return { name: fold.textContent?.trim(), over: at(-18), under: at(18) };
+      }),
+    );
+    expect(reached.length, "the folds of the panel").toBeGreaterThan(3);
+    for (const fold of reached) {
+      expect(fold, `the fold "${fold.name}"`).toMatchObject({ over: true, under: true });
+    }
+  });
+
   /** What the button of a colour says it is: `Background: #ffc9c9`. */
   const colourOf = (page: Page, name: string) =>
     page
@@ -482,6 +598,104 @@ test.describe("phone portrait 390×844", () => {
     for (const tool of ["freedraw", "rectangle", "arrow"]) {
       await aPinchLeavesTheTool(page, board, tool);
     }
+  });
+
+  /**
+   * Two filled shapes, one under the other, with open board to their right: what two fingers
+   * land on (`docs/reference/mobile.md` › "The touch"). Where each is on the glass is the
+   * engine's to say (`shapeScreenBox`).
+   */
+  const filled = (id: string, y: number): SceneElement => ({
+    ...rectangleElement(id, 60, y),
+    backgroundColor: "#a5d8ff",
+  });
+  const UNDER_TWO_FINGERS = [filled("upper", 300), filled("lower", 460)];
+
+  /** The middle of the upper shape, and a place on the open board level with it. */
+  async function landings(page: Page): Promise<{ on: Point; beside: Point }> {
+    const box = await shapeScreenBox(page, 0);
+    const y = (box.top + box.bottom) / 2;
+    return { on: { x: (box.left + box.right) / 2, y }, beside: { x: box.right + 60, y } };
+  }
+
+  test("a pinch whose first finger lands on a shape selects nothing and moves nothing", async ({
+    page,
+  }) => {
+    await openBoard(page, "two-fingers", { scene: UNDER_TWO_FINGERS });
+    const { on, beside } = await landings(page);
+    // One finger alone there is on the shape: its tap takes it, and a tap beside lets go.
+    await tapAt(page, on);
+    expect(await selection(page)).toEqual(["upper"]);
+    await tapAt(page, beside);
+    expect(await selection(page)).toEqual([]);
+
+    const before = await sceneElements(page);
+    const zoom = (await camera(page)).scale;
+    await pinchBetween(page, on, beside);
+    expect((await camera(page)).scale, "the two fingers zoomed").toBeLessThan(zoom);
+    expect(await selection(page), "the press a second finger interrupts is no click").toEqual([]);
+    expect(await sceneElements(page), "and nothing of the drawing is changed").toEqual(before);
+  });
+
+  test("what was selected before a pinch is selected after it, wherever its first finger lands", async ({
+    page,
+  }) => {
+    await openBoard(page, "two-fingers", { scene: UNDER_TWO_FINGERS });
+    await page.evaluate(() => window.__drawEngine!.select(["lower"]));
+    const before = await sceneElements(page);
+
+    // On the open board, where one finger alone lets go of what is selected.
+    const open = (await landings(page)).beside;
+    const further = { x: open.x + 120, y: open.y };
+    expect(further.x, "both of them on the glass").toBeLessThan(page.viewportSize()!.width - 10);
+    let zoom = (await camera(page)).scale;
+    await pinchBetween(page, open, further);
+    expect((await camera(page)).scale, "the two fingers zoomed").toBeLessThan(zoom);
+    expect(await selection(page), "a pinch begun on the open board").toEqual(["lower"]);
+
+    // On another shape, where one finger alone takes that one in its place.
+    const shape = await landings(page);
+    zoom = (await camera(page)).scale;
+    await pinchBetween(page, shape.on, shape.beside);
+    expect((await camera(page)).scale, "and zoomed again").toBeLessThan(zoom);
+    expect(await selection(page), "a pinch begun on another shape").toEqual(["lower"]);
+    expect(await sceneElements(page), "and nothing of the drawing is changed").toEqual(before);
+  });
+
+  // FIXME, and not for the web app to mend: it needs an engine method that is not there.
+  //
+  // Red as it stands (2027-01-02): `upper` goes from (60, 300) to (66, 303), the 6 px by 3
+  // the first finger crept before the second landed. The first finger's press picked the
+  // shape up and its moves dragged it, as one finger's should, with no wait for a second.
+  // The second finger's arrival then has one way out of that drag, `engine.cancelPointer()`,
+  // and for a drag that is a commit: `cancel_pointer_step` settles an `Interaction::Move`
+  // where it was left, as a step of history that is saved and sent
+  // (`engine/crates/draw-engine/src/engine/pointer_end.rs`).
+  //
+  // What it needs: the engine's own `abandon_gesture` (`src/engine/peers.rs` beside it,
+  // private, reached today only when a peer takes what is being dragged) behind a binding —
+  // an `abandonPointer()` beside `cancelPointer()` in `src/wasm/input.rs` — that ends the
+  // press, puts back everything it changed from the scene's baseline, takes no step, and
+  // leaves the selection as it was before the press and the tool in hand.
+  // `DrawSurface.svelte` › `cancelEngineGesture` then calls that and nothing else.
+  //
+  // Not `undo()` after the commit: it would leave the move as a step to redo, drop what was
+  // there to redo, and write every element twice (its version 1 is 2 after the pinch and 3
+  // after an undo) — which the last line but one would catch.
+  test.fixme("a first finger that creeps on a shape before the second lands moves nothing", async ({
+    page,
+  }) => {
+    await openBoard(page, "two-fingers", { scene: UNDER_TWO_FINGERS });
+    const { on, beside } = await landings(page);
+    const before = await sceneElements(page);
+    const zoom = (await camera(page)).scale;
+    await pinchBetween(page, on, beside, true);
+    expect((await camera(page)).scale, "the two fingers zoomed").toBeLessThan(zoom);
+    const places = (elements: SceneElement[]) => elements.map(({ id, x, y }) => ({ id, x, y }));
+    expect(places(await sceneElements(page)), "no element changed place").toEqual(places(before));
+    // Nor was one put back by a second edit: its stamp is the one it had.
+    expect(await sceneElements(page), "nor was one written again").toEqual(before);
+    expect(await selection(page)).toEqual([]);
   });
 
   test("a finger that rests before it draws opens no menu and loses no stroke", async ({

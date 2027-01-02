@@ -64,7 +64,10 @@
 </div>
 
 <style>
-  /* The notices' own look (`DrawFollowNotice.svelte`), over everything the board draws. */
+  /* The notices' own look (`DrawFollowNotice.svelte`), over everything the board draws: a
+     small opaque sheet with the lit lip and the shadow of what floats. Every part of a
+     button is said here: this is drawn outside the board's chrome, whose reset does not
+     reach it. */
   .reload-notice {
     position: absolute;
     top: calc(72px + env(safe-area-inset-top, 0px));
@@ -80,12 +83,15 @@
     box-sizing: border-box;
     width: max-content;
     max-width: min(34rem, calc(100% - 24px));
-    padding: 10px 14px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-md);
-    font-size: 14px;
+    padding: 10px 10px 10px 16px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-lg);
+    background: var(--chrome);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow-float);
+    font-size: 13px;
+    line-height: 1.45;
     color: var(--ink);
   }
 
@@ -103,14 +109,16 @@
   }
 
   .line {
-    font-size: 13px;
+    font-size: 12px;
     color: var(--muted);
   }
 
+  /* The one filled button of the sheet: what ends it. */
   .reload-notice button {
-    padding: 6px 14px;
-    border: 1px solid var(--fill);
-    border-radius: var(--r-sm);
+    height: 36px;
+    padding: 0 18px;
+    border: none;
+    border-radius: var(--r-full);
     background: var(--fill);
     color: #ffffff;
     font-size: 13px;
@@ -118,15 +126,28 @@
   }
 
   .reload-notice button.second {
-    background: transparent;
-    color: var(--accent-text);
+    padding: 0 16px;
+    background: var(--track);
+    color: var(--ink);
   }
 
   .reload-notice button:hover:enabled {
-    filter: brightness(1.08);
+    filter: brightness(0.94);
+  }
+
+  .reload-notice button.second:hover:enabled {
+    background: var(--bg-hover);
+    filter: none;
   }
 
   .reload-notice button:disabled {
     opacity: 0.5;
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .reload-notice button {
+      height: 44px;
+    }
   }
 </style>

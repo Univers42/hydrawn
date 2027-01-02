@@ -178,22 +178,32 @@
 </div>
 
 <style>
+  /* The bar of a show: a small opaque capsule of the chrome, with the lit lip and the shadow
+     of what floats. No blur under it: it is on screen while slides fly, where a blur is
+     paid for on every frame (`e2e/flightBudget.spec.ts`). */
   .present-bar {
     position: absolute;
     bottom: 20px;
     left: 50%;
     transform: translateX(-50%);
+    z-index: 90;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    z-index: 90;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow-md);
-    border-radius: var(--radius);
-    backdrop-filter: blur(12px);
-    transition: opacity 0.25s ease;
+    gap: 2px;
+    box-sizing: border-box;
+    height: var(--h-bar);
+    padding: 0 4px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-full);
+    background: var(--chrome);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow-float);
+    transition: opacity 0.15s ease;
+  }
+
+  .present-bar:focus {
+    outline: none;
   }
 
   .present-bar.faded {
@@ -201,36 +211,47 @@
     pointer-events: none;
   }
 
+  /* A button in a bar: no ground of its own until it is under the pointer. */
   .present-bar button {
-    height: 30px;
-    min-width: 30px;
+    flex: none;
+    height: var(--h-item);
+    min-width: var(--h-item);
     padding: 0 10px;
-    border-radius: var(--r-sm);
-    font-size: 14px;
+    border: none;
+    border-radius: var(--r-full);
+    background: transparent;
+    font-size: 16px;
     font-weight: 600;
+    line-height: 1;
     color: var(--ink);
   }
 
   .present-bar button:hover {
-    background: var(--bg-hover);
+    background: var(--track);
   }
 
   .counter {
     min-width: 52px;
     text-align: center;
-    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--fg-strong);
   }
 
   .rule {
+    flex: none;
     width: 1px;
     height: 18px;
-    background: var(--line);
+    margin: 0 5px;
+    background: var(--glass-ring);
   }
 
-  .exit {
-    color: var(--danger, #e03131);
+  .present-bar .exit {
+    padding: 0 14px;
+    font-size: 13px;
+    color: var(--danger);
   }
 
   .record {
@@ -238,7 +259,7 @@
     place-items: center;
   }
 
-  .play {
+  .present-bar .play {
     font-size: 11px;
   }
 
@@ -266,11 +287,29 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: var(--danger, #e03131);
+    background: var(--danger);
   }
 
   /* Recording: the dot becomes the square every recorder stops with. */
   .record.on .record-dot {
     border-radius: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .present-bar {
+      transition: none;
+    }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .present-bar {
+      height: 48px;
+    }
+
+    .present-bar button {
+      height: 40px;
+      min-width: 40px;
+    }
   }
 </style>

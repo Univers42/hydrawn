@@ -161,6 +161,7 @@
     onRecordVideo,
     download = null,
     library = null,
+    onOpenTemplates,
     chat = null,
     isOwnMessage = () => false,
     onSay = () => false,
@@ -291,6 +292,8 @@
     download?: DownloadHost | null;
     /** The board tab's Library section; `null` where the host keeps none. */
     library?: LibraryHost | null;
+    /** Opens the templates' window, for the Library's row of them; unset, it has none. */
+    onOpenTemplates?: (() => void) | undefined;
     /** The board tab's Chat section: the room's conversation, and what its box does. */
     chat?: ChatState | null;
     isOwnMessage?: (message: ChatMessage) => boolean;
@@ -651,7 +654,11 @@
           collapsed={collapsed.includes("library")}
           onToggle={onToggleSection}
         >
-          <PanelLibrary {library} visible={!collapsed.includes("library")} />
+          <PanelLibrary
+            {library}
+            visible={!collapsed.includes("library")}
+            onTemplates={onOpenTemplates}
+          />
         </PanelSection>
       {/if}
       {#if chat}
@@ -1302,6 +1309,15 @@
     left: auto;
     right: 12px;
     max-height: calc(100% - 120px - var(--chrome-bottom, 0px));
+  }
+
+  /*
+    A phone's ends over its dock (`draw-chrome.css` › `.mobile-dock`), as far from the tool
+    bar as it starts under the header, 12px: the bar is 54px tall and stands 6px off the
+    bottom of the screen, and off what the screen keeps for itself there.
+  */
+  :global(.draw-chrome.phone) .panel.right {
+    max-height: calc(100% - 64px - 72px - env(safe-area-inset-bottom));
   }
 
   /* What is brought into sight stops under the row that stays. */

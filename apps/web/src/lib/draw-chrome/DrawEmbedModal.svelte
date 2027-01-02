@@ -77,7 +77,16 @@
   <div class="modal-card">
     <div class="modal-header">
       <h3 id="embed-title">{editing ? "Change the embedded link" : "Embed a web page"}</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <input
@@ -117,54 +126,76 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(3px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    padding: 1.25rem;
+    box-sizing: border-box;
     width: min(34rem, calc(100vw - 2rem));
-    box-shadow: 0 16px 48px rgb(0 0 0 / 24%);
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   .modal-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.875rem;
+    gap: 12px;
+    margin-bottom: 14px;
   }
 
   h3 {
     margin: 0;
-    font-size: 1rem;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: none;
-    cursor: pointer;
-    font-size: 0.875rem;
-    color: var(--muted);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
+  }
+
+  .close-btn:hover {
+    background: var(--bg-hover);
   }
 
   input {
-    width: 100%;
     box-sizing: border-box;
-    padding: 0.5rem 0.625rem;
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 0.5rem;
-    background: var(--surface);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
     color: var(--ink);
-    font-size: 0.875rem;
+    font-size: 13px;
+  }
+
+  input::placeholder {
+    color: var(--muted);
   }
 
   input[aria-invalid="true"] {
@@ -174,8 +205,8 @@
   .hint,
   .resolved,
   .error-msg {
-    margin: 0.625rem 0 0;
-    font-size: 0.75rem;
+    margin: 10px 0 0;
+    font-size: 12px;
     line-height: 1.5;
     color: var(--muted);
   }
@@ -187,34 +218,63 @@
   /* The resolved URL is often long, and wrapping it is better than a scrollbar in a
      line of prose. */
   .resolved code {
+    font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
 
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
-    margin-top: 1rem;
+    gap: 8px;
+    margin-top: 20px;
   }
 
+  /* A quiet button; and the one filled one, which is what the dialog is for. */
   .actions button {
-    padding: 0.4375rem 0.875rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--line);
-    background: var(--surface);
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--track);
     color: var(--ink);
-    font-size: 0.8125rem;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
 
-  .btn-primary {
-    background: var(--fill);
-    border-color: var(--fill);
-    color: #fff;
+  .actions button:hover:not(:disabled) {
+    background: var(--bg-hover);
   }
 
-  .btn-primary:disabled {
-    opacity: 0.5;
+  .actions .btn-primary {
+    padding: 0 18px;
+    background: var(--fill);
+    color: #ffffff;
+  }
+
+  .actions .btn-primary:hover:not(:disabled) {
+    background: var(--fill);
+    filter: brightness(0.94);
+  }
+
+  .actions .btn-primary:disabled {
     cursor: not-allowed;
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    input,
+    .actions button {
+      height: 44px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 20px;
   }
 </style>

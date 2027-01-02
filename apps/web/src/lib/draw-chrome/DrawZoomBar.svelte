@@ -225,11 +225,18 @@
     background: var(--glass-ring);
   }
 
+  /* On a plate of the sheet: the accent's words on glass were read through to the paper,
+     and over a dark paper they were not read. */
   .back {
     display: flex;
     gap: 4px;
     padding: 0 10px;
     color: var(--accent-text);
+    background: var(--chrome);
     font-weight: 700;
+  }
+
+  .back:hover {
+    background: var(--bg-hover);
   }
 </style>

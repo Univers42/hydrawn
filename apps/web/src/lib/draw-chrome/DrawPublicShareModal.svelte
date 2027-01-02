@@ -104,7 +104,16 @@
   <div class="modal-card pop-in" tabindex="-1" bind:this={card}>
     <div class="modal-header">
       <h3 id="public-share-title">Live collaboration</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     {#if shown}
@@ -160,40 +169,36 @@
 </div>
 
 <style>
-  .me {
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
-  }
-
-  .me h4 {
-    margin: 0 0 6px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(2px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    box-shadow: var(--shadow-lg);
-    padding: 20px;
-    width: min(460px, calc(100vw - 32px));
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 14px;
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
     color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
+  }
+
+  .modal-card:focus {
+    outline: none;
   }
 
   .modal-header {
@@ -205,28 +210,33 @@
 
   .modal-header h3 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    color: var(--muted);
-    font-size: 15px;
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: var(--radius);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
   }
 
   .close-btn:hover {
     background: var(--bg-hover);
-    color: var(--ink);
   }
 
   .lead {
     margin: 0;
     font-size: 13px;
+    line-height: 1.5;
     color: var(--muted);
   }
 
@@ -238,24 +248,27 @@
   }
 
   .link-row input {
+    box-sizing: border-box;
     flex: 1;
     min-width: 0;
-    height: 34px;
-    padding: 0 10px;
-    font-size: 12px;
-    font-family: var(--font-mono, monospace);
+    height: 36px;
+    padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
     color: var(--ink);
+    font-size: 12px;
+    font-family: var(--font-mono);
   }
 
+  /* The one filled button of the sheet: the drawing is shared, and then its link is taken. */
   .copy-btn,
   .start-btn {
-    height: 34px;
-    padding: 0 14px;
-    border-radius: var(--radius);
+    flex: none;
+    height: 36px;
+    padding: 0 18px;
     border: none;
+    border-radius: var(--r-full);
     background: var(--fill);
     color: #ffffff;
     font-size: 13px;
@@ -264,19 +277,23 @@
     white-space: nowrap;
   }
 
+  .start-btn {
+    height: 40px;
+  }
+
   .copy-btn:hover,
-  .start-btn:hover {
-    filter: brightness(0.92);
+  .start-btn:hover:not(:disabled) {
+    filter: brightness(0.94);
   }
 
   .start-btn:disabled {
-    opacity: 0.6;
     cursor: default;
   }
 
   .copy-failed {
     margin: 0;
     font-size: 12px;
+    line-height: 1.5;
     color: var(--danger);
   }
 
@@ -289,8 +306,8 @@
     align-self: center;
     padding: 16px;
     background: #fff;
-    border-radius: 8px;
-    border: 1px solid #e0e0e0;
+    border-radius: var(--r-md);
+    border: 1px solid var(--glass-ring);
     width: 150px;
     height: 150px;
   }
@@ -300,12 +317,48 @@
     height: 150px;
   }
 
+  .me {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .me h4 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
   .note {
     margin: 0;
     border-top: 1px solid var(--line);
-    padding-top: 10px;
+    padding-top: 12px;
     font-size: 12px;
     line-height: 1.5;
     color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .modal-card {
+      animation: none;
+    }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    .link-row input,
+    .copy-btn,
+    .start-btn {
+      height: 44px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 20px;
   }
 </style>

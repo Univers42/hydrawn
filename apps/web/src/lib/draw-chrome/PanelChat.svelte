@@ -943,6 +943,11 @@
       padding-block: 13px;
     }
 
+    /* Five whole lines still, in the panel: the most it grows to has a finger's padding too. */
+    textarea {
+      max-height: 116px;
+    }
+
     /* Where the pinned box has lines to spare, they are for what is written. */
     @container host-panel (min-height: 280px) {
       .pinned textarea {

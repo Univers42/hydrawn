@@ -568,7 +568,7 @@
     padding: 4px 6px;
     /* A sheet, not glass: see the tool bar under it (`DrawMobileToolbar.svelte`). */
     border-radius: 24px;
-    background: var(--chrome);
+    background: var(--glass-sheen), var(--chrome);
     border: 1px solid var(--glass-ring);
     box-shadow:
       inset 0 1px 0 var(--glass-rim),
@@ -588,8 +588,11 @@
     flex: 0 0 auto;
   }
 
-  /* As wide as the plan counts it (`mobileActions.ts`), and a finger tall. */
+  /* As wide as the plan counts it (`mobileActions.ts`), and a finger tall. Never narrower:
+     a row with more than it has room for is rolled, and squeezed its last buttons — undo,
+     redo, delete — were half a thumb wide. */
   .tool {
+    flex: none;
     width: 32px;
     height: 40px;
     display: grid;

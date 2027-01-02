@@ -62,3 +62,40 @@ test("Enter runs the first result, not the row that came under a still pointer",
   await expect(input).toHaveCount(0);
   expect((await sceneElements(page)).map(({ type }) => type)).toEqual(["rectangle"]);
 });
+
+/**
+ * A press beside the palette closes it.
+ *
+ * Escape did, and nothing else: a phone has no Escape, and whoever opened the palette there
+ * from the main menu could leave it only by running a command. The oracle's palette is a
+ * dialog that closes on a press outside (`CommandPalette.tsx@1118751f:882-884`,
+ * `Modal.tsx@1118751f:58-61`).
+ */
+for (const phone of [false, true]) {
+  test.describe(phone ? "on a phone" : "with a pointer", () => {
+    if (phone) test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("a press beside the palette closes it, and draws nothing", async ({ page }) => {
+      const board = await openBoard(page);
+      await focusBoard(board);
+      // The rectangle tool: a press that reached the board would start one.
+      await page.keyboard.press("r");
+      await page.keyboard.press("Control+/");
+      const input = page.getByRole("combobox", { name: "Command palette" });
+      await expect(input).toBeVisible();
+
+      // A press on its own card is not one beside it.
+      const card = await page.locator(".palette-card").boundingBox();
+      if (!card) throw new Error("the palette has no card");
+      await page.mouse.click(card.x + card.width / 2, card.y + 8);
+      await expect(input, "a press on the card left it open").toBeVisible();
+
+      // Under the card, where nothing but the dimmed board is.
+      const under = Math.min(card.y + card.height + 40, (page.viewportSize()?.height ?? 0) - 30);
+      if (phone) await page.touchscreen.tap(card.x + card.width / 2, under);
+      else await page.mouse.click(card.x + card.width / 2, under);
+      await expect(input).toHaveCount(0);
+      expect(await sceneElements(page), "nothing was drawn by that press").toEqual([]);
+    });
+  });
+}
