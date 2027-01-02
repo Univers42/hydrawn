@@ -160,7 +160,7 @@ life of the process.
 | `add_elements`     | `skeletonToElements` → `insertJson` (centred), or → `insertPlaced` with `exact` |
 | `add_mermaid`      | `mermaidToElements` → `insertJson` → `zoomToFitSelectionInViewport`             |
 | `edit_elements`    | `editElements`: every edit in one call                                          |
-| `add_scenes`       | `insertJson` (centred) → `zoomToFitSelectionInViewport`                         |
+| `add_scenes`       | `insertScenes` (centred) → `zoomToFitSelectionInViewport`                       |
 | `animate_elements` | `editElements`, with an `enter` or a `scene` for each id                        |
 | `screenshot`       | `exportPng`, at the first scale whose file is small enough                      |
 | `delete_elements`  | `editElements`, a delete for each id                                            |
@@ -183,11 +183,41 @@ could write no entrance, no rhythm and no hand, only hand its owner a document t
   otherwise be a thing that is not animated and nobody told. Refused too: a picture's bytes,
   a voice, a page to embed and a `drawPlan`, a `frameId` or a pin that names nothing in the
   call, and one id used twice. A thing that enters or moves in no frame is drawn and warned of.
+  Since 2027-01-01 refused too, where they went without a word: a field the board keeps on
+  another kind only (`pressures` on a frame), a binding or a label that names nothing in the
+  call, and a thing said to be deleted. `e2e/public/aiScenes.spec.ts` sends a scene with every
+  field of the contract, one at a time, and each is kept or refused by its name; the list is
+  the schema's, so a new field fails it until it has a value there. **Limit:** it asks that of
+  a frame, and not of the other kinds.
+- **Where a scene plays** is the frame's `pathStep`, and `add_scenes` keeps it
+  (`engine.insertScenes`, `present_path.rs` › `take_steps`). It used to be lost: the tool
+  placed through `insertJson`, which is a paste, and a paste's frames start off the path
+  (`edit/clipboard.rs` › `materialize`) — right for Ctrl+V, where a copy at its original's
+  step would be two scenes in one place, and wrong for a scene that says where it goes. The
+  rule for a step that is taken is the path editor's for a stop dropped on another's place:
+  it is the newcomer's, and what was there moves on by one, with what is then in the way and
+  nothing else. Scenes of one call keep their order. The path editor numbers from 0 and an AI
+  may number from 1: only the order is read, so either works, and "the step of the scene it
+  is to play before" is right in both. `ci_scene_places.rs`, `aiScenes.spec.ts`.
+  - **On a board nobody ordered there is no step to give.** The scenes there play in the order
+    they were made and none has a `pathStep`, so a new one that says any step plays before
+    them all. The guide and the tool's own text say what to do instead: add the scene without
+    a step, then give it its `place`.
+  - **A `pathStep` on anything but a frame is refused by name**, as the other fields of one
+    kind only are (`aiTools.ts` › `ONLY_ON`): the board would drop it in silence.
 - `animate_elements` says, by id, how things already there come in and leave (`enter`, with
-  `stay`) and how a frame is played (`scene`: `step`, `enter`, `hold`, `transition` and
-  `pen`, which is the whole film's whichever frame it is said on). The engine does each as
+  `stay`) and how a frame is played (`scene`: `place`, `step`, `enter`, `hold`, `transition`
+  and `pen`, which is the whole film's whichever frame it is said on). The engine does each as
   the Enter and Scene rows do, in `editElements`' one step.
-- `get_board` says both back — `enter`, `leave` and `scene` — as they are stored.
+  - **`place` is where the scene plays, from 1; `step` is its rhythm**, how many pictures of
+    the video one step lasts. `{"scene":{"place":1}}` plays it first, `{"scene":{"step":2}}`
+    moves it two pictures at a time. The word is the one this project's pages have for it ("a
+    frame's place on the path"), and the number is the one the Scenes list and the frame's
+    corner show. It is the list's move, by the list's call (`setPresentationPath`). Several in
+    one call are made one after the other. Out of the board's count of scenes: refused.
+- `get_board` says both back — `enter`, `leave` and `scene` — as they are stored, and for
+  every scene its `place`, on a board nobody ordered too, where it is the order of making. A
+  frame that has a `pathStep` shows that as well: what a new scene gives to play before it.
 
 `aiTools.test.ts` › "add_scenes", "animate_elements"; `ci_edit_elements.rs` ›
 `says_how_a_thing_enters_and_how_its_scene_is_played`.

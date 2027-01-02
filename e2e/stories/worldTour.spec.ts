@@ -460,6 +460,8 @@ test("the story is seven scenes in order, drawn by the script, and plays itself 
   await panel(page).getByRole("button", { name: "▶ Play" }).click();
   await expect(page.getByText("1 / 7")).toBeVisible();
   await waitForCameraStable(page);
+  // The bar may have left the picture meanwhile, and is back when the pointer moves.
+  await page.mouse.move(600, 300);
   await page.getByRole("button", { name: "Pause the video" }).click();
   for (const stop of ["Home", "France", "Egypt", "Japan", "Brazil"]) {
     expect(await inkIn(board, frame(stop)), `${stop} before the story gets there`).toBeLessThan(

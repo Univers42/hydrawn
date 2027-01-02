@@ -90,6 +90,7 @@
     PRESENT_MARGIN,
     filmStep,
     presentKey,
+    slideMargin,
     slideNotes,
     slidesFromScene,
     stepSlideIndex,
@@ -332,6 +333,7 @@
   import { boardPreview, type PreviewHost } from "./previewHost.ts";
   import { arrowGoesOn, rowTakesKey } from "./choiceRow.ts";
   import { showBusy } from "./showBusy.ts";
+  import { browserFullscreen, showFullscreen } from "./showFullscreen.ts";
   import { HeldNotes } from "../video/heldNotes.ts";
   import { followingName, rewordedNotice, type Reworded } from "../video/reworded.ts";
   import { VIDEO_WORDS } from "../video/words.ts";
@@ -3290,10 +3292,18 @@
    *  as well: a first look, as `scheduleWhole` is. */
   const roomForAdded = (): Promise<void> => tick().then(() => measureRoom(true));
 
-  /** A diagram into this drawing, all of it in sight (`addInSight.ts`). A template goes the same
-   *  way once its typefaces are there (`templates/open.ts`). */
+  /**
+   * A diagram into this drawing, all of it in sight (`addInSight.ts`). Its way in is the AI's
+   * answer's too, and a scene of it plays where it says (`insertScenes`). A template is put in
+   * sight the same way once its typefaces are there (`templates/open.ts`), but as a paste is:
+   * its scenes start off the path.
+   */
   function addToView(scene: string): boolean {
-    return engine !== null && addInSight(engine, scene, viewportCentre(), roomForAdded);
+    if (engine === null) return false;
+    const board = engine;
+    return addInSight(board, scene, viewportCentre(), roomForAdded, (json, at) =>
+      board.insertScenes(json, at),
+    );
   }
 
   /** Rows have opened over the board: what they are about is moved out from under them. */
@@ -3646,7 +3656,7 @@
         options.onDone?.();
         return;
       }
-      presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), PRESENT_MARGIN), {
+      presentAnim = flyCamera(fitCamera(slide.bounds, viewportSize(), slideMargin(slide)), {
         instant: options.instant || !fly,
         onDone: options.onDone,
       });
@@ -4862,12 +4872,8 @@
     letScreenGo ??= holdScreenOn(browserScreen());
     presentShared = true;
     showSlide(0, { instant: false });
-    try {
-      await themeHost().requestFullscreen?.();
-      presentFullscreen = document.fullscreenElement !== null;
-    } catch {
-      // Refused, or unavailable in this browser — presenting still works without it.
-    }
+    const show = presentId;
+    await showScreen.enter(() => presenting && presentId === show);
   }
 
   /** This show: which one it is, when it began, and what each slide's scene says. */
@@ -4881,8 +4887,8 @@
   /** Whether the others in the room were told of this presentation, and so of its end. */
   let presentShared = false;
 
-  /** Whether Present put the page in fullscreen, so that leaving it leaves the show. */
-  let presentFullscreen = false;
+  /** The fullscreen Present asks for, whose end is the show's (`showFullscreen.ts`). */
+  const showScreen = showFullscreen(browserFullscreen(themeHost));
 
   /** A blanked screen while presenting (B / W), and the slide number typed so far. */
   let blank = $state<Blank | null>(null);
@@ -4891,7 +4897,7 @@
   /** The browser keeps Esc for itself while fullscreen: the key that ends the show never
    *  reaches the page — only the end of the fullscreen it was shown in does. */
   function onFullscreenChange(): void {
-    if (presenting && presentFullscreen && !document.fullscreenElement) void exitPresent();
+    if (presenting && showScreen.lost()) void exitPresent();
   }
 
   async function exitPresent(): Promise<void> {
@@ -4920,14 +4926,7 @@
     }
     if (realtime && presentShared) realtime.sendPresentEnd();
     presentShared = false;
-    presentFullscreen = false;
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-      } catch {
-        // Already left, or the browser refuses — nothing left to do either way.
-      }
-    }
+    await showScreen.leave();
     await tick();
     if (!presenting) boardTakesKeys(chromeRoot);
   }
@@ -5084,6 +5083,7 @@
   function onPresentKeydown(event: KeyboardEvent): boolean {
     if (!presenting && !following) return false;
     if (event.key === "Tab") {
+      if (presenting) presentBar?.wake();
       if (presenting && remoteCardUp !== null && !filmState?.making) tabInRemote(event);
       return false;
     }
@@ -5113,6 +5113,10 @@
       if (whose !== "show" || appShortcut(event, false) === "band") return true;
       const { action, typed } = presentKey(event, typedSlide, play.status);
       typedSlide = typed;
+      // While a film is on, a key the show answers brings the bar back. Stepped by hand it
+      // does not: the bar is there for as long as it has the keys, and once a press on the
+      // picture has taken them, it is the pointer that asks for it.
+      if (filmOn && (action !== null || typed !== "")) presentBar?.wake();
       runPresent(action);
       return true;
     }
@@ -6187,6 +6191,7 @@
     bind:this={canvasHost}
     class="canvas-host"
     class:filming
+    class:presenting
     onpointermove={onCanvasPointerMove}
     onmouseleave={onCanvasPointerLeave}
     onpointerdowncapture={(e) => {
@@ -6966,6 +6971,7 @@
       onTogglePlay={slides.some((slide) => slide.frameId) ? togglePlay : undefined}
       onRemote={remoteIsOffered ? () => void presentFromPhone() : undefined}
       phone={remote.phone}
+      onYieldKeys={() => giveKeysBack(rootOf(chromeRoot))}
     />
   {:else if presentingPeer && !presenting}
     <DrawFollowNotice name={presentingPeer.name} {following} onToggle={toggleFollow} />

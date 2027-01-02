@@ -9,7 +9,8 @@
 
 /**
  * What the two ends must agree on to work at all. Raised when a tool is removed or
- * changes what it takes; a tool added needs no new number, only a newer bridge.
+ * changes what it takes; a tool added, or a field one may leave out, needs no new number,
+ * only a newer bridge.
  */
 export const LINK_PROTO = 1;
 
@@ -290,7 +291,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     name: "add_scenes",
     title: "Draw something that moves",
     description:
-      "Adds whole elements, frames included, as one undo step: scenes that are played, with how each thing enters, leaves, moves and acts, a rhythm, and the hand that draws. Read the part of read_guide called Drawings that move first: every element is written out in full, as its examples are, and nothing is laid out for you. The layout is kept and centred on `at` or in the middle of the person's view. Anything that enters or moves names the frame it is in as its `frameId`. For things already on the board, use animate_elements.",
+      "Adds whole elements, frames included, as one undo step: scenes that are played, with how each thing enters, leaves, moves and acts, a rhythm, and the hand that draws. Read the part of read_guide called Drawings that move first: every element is written out in full, as its examples are, and nothing is laid out for you. The layout is kept and centred on `at` or in the middle of the person's view. Anything that enters or moves names the frame it is in as its `frameId`. A frame's `pathStep`, a whole number from 0, says where its scene plays: lowest first, and the scenes with none last, in the order they were made. Give a new scene the `pathStep` of the one it is to play before, and that one and those right behind it move on. Where get_board shows no `pathStep`, nobody has ordered the board: add the scene without one, then give it its `place` with animate_elements. For things already on the board, use animate_elements.",
     inputSchema: {
       type: "object",
       properties: {
@@ -321,7 +322,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     name: "animate_elements",
     title: "Say how things come in and how a scene is played",
     description:
-      "Changes how elements already on the board are played, by the ids get_board gave, all as one undo step. `enter`, on anything but a frame: how it comes in, and how long it stays. `scene`, on a frame: how that scene is played, and what the whole video is seen drawn with. Only what you give is changed. A thing in no frame is never played: get_board says which `frame` each is in. Says which ids it changed and which it had to leave.",
+      "Changes how elements already on the board are played, by the ids get_board gave, all as one undo step. `enter`, on anything but a frame: how it comes in, and how long it stays. `scene`, on a frame: where that scene plays in the film (`place`), how it is played, and what the whole video is seen drawn with. Only what you give is changed. A thing in no frame is never played: get_board says which `frame` each is in. Says which ids it changed and which it had to leave.",
     inputSchema: {
       type: "object",
       properties: {
@@ -367,12 +368,18 @@ export const TOOLS: readonly ToolDefinition[] = [
               scene: {
                 type: "object",
                 properties: {
+                  place: {
+                    type: "integer",
+                    minimum: 1,
+                    description:
+                      "Where it plays in the film: 1 is first, and the others make room, as when it is dragged in the board's list of scenes. get_board gives each scene's. Several in one call are moved one after the other, in the order given: to set a whole order, list every scene from the first to the last.",
+                  },
                   step: {
                     type: "integer",
                     minimum: 0,
                     maximum: 12,
                     description:
-                      "Its rhythm: pictures of the video to a step, at 30 a second. 2 or 3 is a cut-out film's; 0 is smooth.",
+                      "Its rhythm, and not where it plays: pictures of the video to a step, at 30 a second. 2 or 3 is a cut-out film's; 0 is smooth.",
                   },
                   enter: {
                     enum: entrances,

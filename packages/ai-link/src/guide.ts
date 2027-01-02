@@ -178,14 +178,20 @@ small legend when it is not obvious.
 add_elements and edit_elements draw things that stand still. Two tools say how things move:
 
 - **animate_elements** — for what is on the board already, the user's own drawing or yours:
-  how each thing enters and how long it stays, a scene's rhythm, and the hand that draws.
+  how each thing enters and how long it stays, where a scene plays, its rhythm, and the hand
+  that draws.
   It wants the ids get_board gives, and takes the words below: \`enter\` with \`stay\` in
   it (0 or more milliseconds, null for to the end), and on a frame \`scene\`. A thing plays
   only inside a frame; get_board says which \`frame\` each is in, and add_scenes makes one.
+  In \`scene\`, \`place\` is where the scene plays in the film (\`"place": 1\` is first, and the
+  others make room), and \`step\` is its rhythm, never its place (\`"step": 2\` is two pictures
+  of the video to a step). get_board gives every scene's \`place\`. Several in one call are
+  moved one after the other: for a whole new order, list every scene from first to last.
 
 \`\`\`json
 { "edits": [
   { "id": "el-3", "scene": { "step": 2, "enter": "cut", "pen": "right" } },
+  { "id": "el-7", "scene": { "place": 1 } },
   { "id": "el-4", "enter": { "kind": "pieces" } },
   { "id": "el-9", "enter": { "kind": "wipe", "from": "top", "stay": 800 } }
 ] }
@@ -220,6 +226,15 @@ add_elements and edit_elements draw things that stand still. Two tools say how t
   and downloaded on; and \`"pen"\`, what it is seen drawn with: \`"right"\` or \`"left"\`, a hand
   holding a marker, or \`"pen"\`, the marker alone (nothing when left out). What a hand draws
   takes a little longer to come in.
+- **Where a scene plays** is the frame's own \`"pathStep"\`, a whole number from 0, beside its
+  \`name\` and not in \`scene\`: the lowest plays first, and scenes with none play last, in the
+  order they were made. A film added a scene at a time, in any order, plays by its steps.
+  A step another scene has is given up to the new one, and that scene and those right behind
+  it move on by one. So to put a scene before another, give it that one's \`pathStep\`, which
+  get_board shows; to replace one, delete it and add the new one with its \`pathStep\`.
+  Where get_board shows no \`pathStep\`, nobody has ordered the board, and a scene given one
+  would play before all the others: add it without, then give it its \`place\` with
+  animate_elements.
 
 Then any element may carry:
 

@@ -23,6 +23,7 @@ function board(over: Partial<AiBoard> = {}): AiBoard {
       }),
     getSelection: () => [],
     insertJson: () => true,
+    insertScenes: () => true,
     insertPlaced: () => [["a", "el-1"]],
     editElements: () => ({ edited: [], deleted: [], skipped: [] }),
     screenToWorld: (sx, sy) => ({ x: sx, y: sy }),
@@ -47,7 +48,11 @@ describe("where the AI is pointing", () => {
   it("is the point it asked a batch to be centred on", () => {
     const { board, points } = watched();
     board.insertJson("{}", { x: 310, y: -25 });
-    expect(points).toEqual([{ x: 310, y: -25 }]);
+    board.insertScenes("{}", { x: 7, y: 8 });
+    expect(points).toEqual([
+      { x: 310, y: -25 },
+      { x: 7, y: 8 },
+    ]);
   });
 
   it("is where the first thing it placed exactly was told to be", () => {
@@ -100,6 +105,7 @@ describe("where the AI is pointing", () => {
 
   it.each([
     ["a batch the board refused", (b: AiBoard) => b.insertJson("{}", { x: 1, y: 2 })],
+    ["scenes the board refused", (b: AiBoard) => b.insertScenes("{}", { x: 1, y: 2 })],
     [
       "an exact batch the board refused",
       (b: AiBoard) => b.insertPlaced('{"elements":[{"x":1,"y":2}]}'),
@@ -111,6 +117,7 @@ describe("where the AI is pointing", () => {
   ])("does not move for %s", (_what, act) => {
     const { board, points } = watched({
       insertJson: () => false,
+      insertScenes: () => false,
       insertPlaced: () => null,
       editElements: () => null,
     });

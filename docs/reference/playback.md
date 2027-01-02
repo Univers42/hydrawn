@@ -718,7 +718,8 @@ nothing), so whoever cuts one short tells the player: a window resized mid-fligh
 the camera on the slide and calls `ScenePlayer.arrive()`.
 
 **▶ Play** is in the panel's Scenes section and on the presentation bar, which also pauses
-it. **An arrow, Next or a page key goes to that scene and the film stays what it was**
+it. While the film plays the bar is out of the picture, and the scene fills the window on its
+tight side (`presentation.md` › "The bar", "How a scene fills the window"). **An arrow, Next or a page key goes to that scene and the film stays what it was**
 (`filmStep`, `ScenePlayer.goTo`): playing, it plays on from the scene's start; paused, the
 scene waits **as it is once drawn** — empty paper was taken for a drawing that is gone — its
 pictures asked for a frame at a time until they are there, and Space then draws it from its

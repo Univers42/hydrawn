@@ -185,7 +185,7 @@ test("it draws scenes that are played, as its guide shows them, and says how wha
     frame?: string;
     scene?: Record<string, unknown>;
   }[];
-  expect(listed.find((el) => el.id === sea!.id)!.scene).toEqual({ pen: "right" });
+  expect(listed.find((el) => el.id === sea!.id)!.scene).toEqual({ place: 2, pen: "right" });
   const drawn = (await plan())[1]!.drawMs;
   const changed = answer(
     await bridge.call("animate_elements", {

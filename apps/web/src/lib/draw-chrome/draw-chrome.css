@@ -606,8 +606,10 @@
 /*
   The board has the keys and Tab brought them (`keysHome.ts`): a thin ring just inside its
   edge, in the text's colour like every other. Drawn over the canvas, which fills the board.
+  Not in a show: the keys are the board's there while the bar is away, and it would be a frame
+  round the film.
 */
-.draw-chrome [data-by-tab]:focus::after {
+.draw-chrome .canvas-host:not(.presenting) [data-by-tab]:focus::after {
   content: "";
   position: absolute;
   inset: 0;
