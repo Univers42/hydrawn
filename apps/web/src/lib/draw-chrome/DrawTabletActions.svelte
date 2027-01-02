@@ -252,7 +252,9 @@
 
   function onWindowPointerDown(event: PointerEvent): void {
     const target = eventOrigin(event) as Node | null;
-    if (target && (panel?.contains(target) || dialog?.contains(target))) return;
+    const pressed = target instanceof Element ? target : target?.parentElement;
+    const inFilm = Boolean(pressed?.closest(".film-menu"));
+    if (target && (panel?.contains(target) || dialog?.contains(target) || inFilm)) return;
     pressCloses(open !== null || openPicker !== null || openFont);
     open = null;
     openPicker = null;

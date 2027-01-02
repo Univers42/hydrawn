@@ -29,7 +29,7 @@ export interface FilmFile extends FilmSize {
 /** What is asked of the engine: the film's rate, its picture, and a scene laid in it. */
 export interface FilmMeasure extends FilmFits {
   filmFacts(): Pick<FilmFacts, "rate">;
-  filmSize(shape: FilmShape, shortSide: number, widest?: number): FilmSize | null;
+  filmSize(shape: FilmShape, shortSide: number, widest?: number, ofScene?: string): FilmSize | null;
 }
 
 /** What of the Download rows' picks decides the film's picture, and so the camera's glides. */
@@ -42,7 +42,7 @@ function laidOut(
   picks: PicturePicks,
   widest?: number,
 ): { size: FilmSize; places: ScenePlace[] } | null {
-  const size = engine.filmSize(picks.shape, picks.side, widest);
+  const size = engine.filmSize(picks.shape, picks.side, widest, scenes[0]?.frameId);
   if (!size || scenes.length === 0) return null;
   const wayTo = filmFlights((index) => filmFitOf(engine, scenes[index]!.frameId, size), size);
   return { size, places: filmPlaces(scenes, (_, to) => wayTo(to).durationMs) };

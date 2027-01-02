@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { clipName } from "./films.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import { onMount, tick } from "svelte";
   import type { Arrowhead } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
@@ -192,6 +196,43 @@
     <div class="rule" aria-hidden="true"></div>
   {/if}
 
+  {#if element && ui?.meant.ids.length}
+    {@const namedMeant = ui.names.filter((n): n is string => Boolean(n))}
+    <button
+      type="button"
+      role="menuitem"
+      onclick={(e) => {
+        const at = e.currentTarget.getBoundingClientRect();
+        onClose();
+        ui.openMenu("put", at);
+      }}
+    >
+      <span
+        >{ui.meant.own
+          ? fw.menu.put
+          : ui.meant.ids.length === 1
+            ? fw.menu.putIts
+            : fw.menu.putTheirs}</span
+      >
+    </button>
+    {#if namedMeant.length > 0}
+      <button
+        type="button"
+        role="menuitem"
+        onclick={() => {
+          ui.put(null);
+          onClose();
+        }}
+      >
+        <span
+          >{namedMeant.length === 1
+            ? fw.put.out(clipName(namedMeant[0]!))
+            : fw.put.outSeveral}</span
+        >
+      </button>
+    {/if}
+    <div class="rule" aria-hidden="true"></div>
+  {/if}
   {#if vectorize}
     <button type="button" role="menuitem" onclick={() => onVectorize(vectorize.elementId)}>
       <span>{vectorize.label}</span>

@@ -1,5 +1,5 @@
 /**
- * Every word the "make a video" flow shows — the New video dialog, the strip of steps at
+ * Every word the "make a video" flow shows — the New presentation dialog, the strip of steps at
  * the top of the board tab, the Script section, and Play with its slider at the top of a
  * scene's rows — in one place, in English and in French, so the translation layer can
  * take them all at once. Nothing here is logic: a name, a button, a sentence, and how a
@@ -94,8 +94,8 @@ function tenths(seconds: number): string {
 
 export const VIDEO_WORDS_EN: VideoWords = {
   newVideo: {
-    menu: "New video…",
-    title: "New video",
+    menu: "New presentation…",
+    title: "New presentation",
     lead: "Paste what you are going to say. You get a scene for each sentence, with the sentence written in it.",
     script: "Your script",
     placeholder: "Paste or type what you will say…",
@@ -173,8 +173,8 @@ export const VIDEO_WORDS_EN: VideoWords = {
 
 export const VIDEO_WORDS_FR: VideoWords = {
   newVideo: {
-    menu: "Nouvelle vidéo…",
-    title: "Nouvelle vidéo",
+    menu: "Nouvelle présentation…",
+    title: "Nouvelle présentation",
     lead: "Collez ce que vous allez dire. Vous obtenez une scène par phrase, avec la phrase écrite dedans.",
     script: "Votre texte",
     placeholder: "Collez ou écrivez ce que vous allez dire…",

@@ -296,3 +296,49 @@ describe("in French", () => {
     ]);
   });
 });
+
+it("offers the membership actions the board has in either language", () => {
+  const plain = {
+    name: null,
+    actions: { put: () => {}, out: null, choose: null, select: null, split: () => {} },
+  };
+  const plainCommands = buildCommands(
+    paletteHost({ more: { ...wholeBoard(), presentation: plain } }),
+  );
+  for (const search of ["presentation", "présentation", "split", "répartir"]) {
+    const ids = filterCommands(plainCommands, search).map((c) => c.id);
+    expect(ids, search).toContain("film:split");
+  }
+  for (const search of ["presentation", "présentation", "famille"]) {
+    const ids = filterCommands(plainCommands, search).map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(["film:put", "film:split"]));
+    for (const id of ["film:choose", "film:out", "film:select"]) expect(ids).not.toContain(id);
+  }
+  expect(new Set(plainCommands.map((c) => c.id)).size).toBe(plainCommands.length);
+  const labelOf = (commands: ReturnType<typeof buildCommands>, id: string) =>
+    commands.find((c) => c.id === id)?.label;
+  expect(labelOf(plainCommands, "view:present")).toBe("Present");
+  expect(labelOf(plainCommands, "film:playVideo")).toBe("Play the video");
+  expect(labelOf(plainCommands, "film:download")).toBe("Download the video…");
+
+  const named = {
+    name: "Launch",
+    actions: { put: () => {}, out: () => {}, choose: () => {}, select: () => {}, split: () => {} },
+  };
+  const namedCommands = buildCommands(
+    paletteHost({ more: { ...wholeBoard(), presentation: named } }),
+  );
+  expect(new Set(namedCommands.map((c) => c.id)).size).toBe(namedCommands.length);
+  expect(labelOf(namedCommands, "view:present")).toBe("Present “Launch”");
+  expect(labelOf(namedCommands, "film:playVideo")).toBe("Play “Launch”");
+  expect(labelOf(namedCommands, "film:download")).toBe("Download “Launch”…");
+  for (const id of ["film:put", "film:out", "film:choose", "film:select", "film:split"]) {
+    expect(filterCommands(namedCommands, "présentation").map((c) => c.id)).toContain(id);
+  }
+  // "group" is the drawing's own word: no presentation command answers to it, so a board with
+  // one thing selected still says why it cannot (`e2e/filmKeys.spec.ts`).
+  for (const commands of [plainCommands, namedCommands]) {
+    const ids = filterCommands(commands, "group").map((c) => c.id);
+    expect(ids.filter((id) => id.startsWith("film:"))).toEqual([]);
+  }
+});

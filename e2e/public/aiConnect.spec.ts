@@ -155,7 +155,7 @@ test("it draws scenes that are played, as its guide shows them, and says how wha
     .map((match) => match[1]!)
     .filter((block) => block.includes('"osidraw"'));
   const { elements } = JSON.parse(documents.at(-1)!) as { elements: SceneElement[] };
-  const adding = bridge.call("add_scenes", { elements });
+  const adding = bridge.call("add_scenes", { elements, film: "Voyage" });
   await dialog.getByRole("button", { name: "Allow" }).click();
   const added = await adding;
   expect(added.isError, JSON.stringify(added.content)).toBe(false);
@@ -185,7 +185,11 @@ test("it draws scenes that are played, as its guide shows them, and says how wha
     frame?: string;
     scene?: Record<string, unknown>;
   }[];
-  expect(listed.find((el) => el.id === sea!.id)!.scene).toEqual({ place: 2, pen: "right" });
+  expect(listed.find((el) => el.id === sea!.id)!.scene).toEqual({
+    film: "Voyage",
+    place: 2,
+    pen: "right",
+  });
   const drawn = (await plan())[1]!.drawMs;
   const changed = answer(
     await bridge.call("animate_elements", {
@@ -203,6 +207,10 @@ test("it draws scenes that are played, as its guide shows them, and says how wha
     (await sceneElements(page)).filter((el) => el.type === "frame").map((el) => el.scene?.pen),
     "and no hand in any scene",
   ).toEqual([undefined, undefined]);
+  await bridge.call("add_scenes", { elements });
+  expect((await sceneElements(page)).filter((el) => el.type === "frame" && !el.film)).toHaveLength(
+    2,
+  );
 });
 
 test("it adds beside what is there, joins it and moves it, and the person's selection is theirs", async ({

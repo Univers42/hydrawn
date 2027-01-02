@@ -5,6 +5,8 @@ command, **Start from a template** on an empty board, or the row of them in the 
 **Library**. This page says how one is made, what is guaranteed about it, how to add one, and
 what the window does.
 
+A template with frames added to a board with scenes forms a presentation named after the template. A numeric suffix makes the name free. The insert and the name are one undo step. See [Several presentations on one board](videos.md).
+
 ## Where things are
 
 | File                                                     | Holds                                                                      |

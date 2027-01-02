@@ -16,7 +16,7 @@ import {
 import { regionPixels } from "./pictures.ts";
 
 /**
- * "New video": a script and a shape become scenes (`docs/reference/make-a-video.md`).
+ * "New presentation": a script and a shape become scenes (`docs/reference/make-a-video.md`).
  *
  * The roadmap's proof, through the dialog a person uses: seven French sentences pasted
  * with Vertical are seven frames of 1080 by 1920 in order, each with its sentence as its
@@ -50,7 +50,7 @@ const steps = (page: Page) => page.getByRole("navigation", { name: "The steps of
 const section = (page: Page, name: string) =>
   boardTab(page).getByRole("heading", { name, exact: true }).getByRole("button");
 
-/** Opens "New video" from the main menu and writes the script and the shape in. */
+/** Opens "New presentation" from the main menu and writes the script and the shape in. */
 async function writeVideo(
   page: Page,
   shape: Shape,
@@ -59,8 +59,8 @@ async function writeVideo(
 ): Promise<Locator> {
   const press = (target: Locator) => (tap ? target.tap() : target.click());
   await press(page.getByRole("button", { name: "Open main menu" }));
-  await press(page.getByRole("menuitem", { name: "New video…" }));
-  const dialog = page.getByRole("dialog", { name: "New video" });
+  await press(page.getByRole("menuitem", { name: "New presentation…" }));
+  const dialog = page.getByRole("dialog", { name: "New presentation" });
   await dialog.getByRole("textbox", { name: "Your script" }).fill(script);
   // The card is the control a person presses; the radio under it is what is checked.
   await press(dialog.getByText(shape, { exact: true }));
@@ -398,7 +398,9 @@ const scenesInSight = (page: Page) =>
 test.describe("laptop 1366×768", () => {
   test.use({ viewport: { width: 1366, height: 768 } });
 
-  test("the scenes New video made are beside the panel, and not under it", async ({ page }) => {
+  test("the scenes New presentation made are beside the panel, and not under it", async ({
+    page,
+  }) => {
     await openBoard(page, "new-video");
     await makeVideo(page, "Landscape", false, SENTENCES.slice(0, 3).join(" "));
     await waitForCameraLanded(page);
@@ -426,7 +428,7 @@ test("a board of frames nobody scripted keeps a quiet Script section, until she 
   await expect(page.getByRole("application")).toBeFocused();
   await expect(boardTab(page).getByText(/^No script yet\./)).toBeVisible();
   await expect(boardTab(page).getByLabel(/^What is said in scene/)).toHaveCount(0);
-  await expect(boardTab(page).getByRole("button", { name: "New video…" })).toBeVisible();
+  await expect(boardTab(page).getByRole("button", { name: "New presentation…" })).toBeVisible();
 
   // Asked for, there is a field for each scene, and a sentence gives its scene a length.
   await boardTab(page).getByRole("button", { name: "Write what each scene says" }).click();
@@ -618,7 +620,7 @@ test("a thing in a scene has Play and the slider at the top of its Animate rows,
 test.describe("phone 390×844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("New video fits the screen, makes the scenes, and a scene's sheet plays it and shows a moment", async ({
+  test("New presentation fits the screen, makes the scenes, and a scene's sheet plays it and shows a moment", async ({
     page,
   }) => {
     await openBoard(page, "new-video");
@@ -743,7 +745,7 @@ test.describe("phone 390×844", () => {
 test.describe("tablet 820×1180", () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
 
-  test("New video makes the scenes, the strip is in the board tab, and a scene's popover has Play and the slider", async ({
+  test("New presentation makes the scenes, the strip is in the board tab, and a scene's popover has Play and the slider", async ({
     page,
   }) => {
     await openBoard(page, "new-video");

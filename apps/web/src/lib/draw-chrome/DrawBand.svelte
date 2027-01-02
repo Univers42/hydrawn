@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FilmChip from "./FilmChip.svelte";
   import { flushSync, onMount, tick } from "svelte";
   import { sameMoment, type Moment } from "../video/scrub.ts";
   import type { LengthAnswer } from "../video/bandWrites.ts";
@@ -455,6 +456,7 @@
 >
   <div class="head">
     <h2>{words.title}</h2>
+    <FilmChip compact />
     {#if blocks.length > 0}
       <span class="time">{words.time(words.clock(markMs), words.clock(totalMs))}</span>
     {/if}

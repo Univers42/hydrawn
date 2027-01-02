@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  import { freeName, cleanName } from "./films.ts";
+  const ui = filmControls();
   /**
    * "New video": her script and a shape in, a scene for each sentence out
    * (`docs/reference/make-a-video.md`).
@@ -34,7 +38,7 @@
     /** The engine's estimate for a sentence of so many words, in milliseconds. */
     targetMs: (words: number) => number;
     /** Makes the scenes. The dialog closes itself afterwards. */
-    onMake: (sentences: Sentence[], answers: VideoAnswers) => void;
+    onMake: (sentences: Sentence[], answers: VideoAnswers, film: string | null) => void;
     onClose: () => void;
   } = $props();
 
@@ -68,9 +72,19 @@
     keepAnswers(storage, answers);
   }
 
+  let edited = $state<string | null>(null);
+  const nameRow = $derived(ui?.list.length && (!ui.more || ui.chip));
+  const proposed = $derived(
+    ui?.more
+      ? (ui.chip?.name ?? "")
+      : freeName(sentences[0]?.name ?? "", ui?.list.flatMap((f) => f.name ?? []) ?? []),
+  );
+  const name = $derived(cleanName(edited ?? proposed));
+  const existing = $derived(ui?.list.find((f) => f.name === name));
+  const restCount = $derived(ui?.list.find((f) => f.name === null)?.scenes.length ?? 0);
   function make(): void {
     if (sentences.length === 0) return;
-    onMake(sentences, answers);
+    onMake(sentences, answers, nameRow ? name : null);
     script = "";
     keepDraft(storage, "");
     onClose();
@@ -95,7 +109,9 @@
     onkeydown={onKeydown}
   >
     <div class="modal-header">
-      <h3 id="video-title">{words.title}</h3>
+      <h3 id="video-title">
+        {ui?.more && ui.chip ? fw.dialog.more(ui.chip.name ?? fw.rest) : words.title}
+      </h3>
       <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
           <path
@@ -109,6 +125,44 @@
     </div>
     <p class="description">{words.lead}</p>
 
+    {#if nameRow && ui}<div class="membership">
+        <label class="membership-field"
+          ><span class="panel-title">{fw.dialog.name}</span><input
+            type="text"
+            aria-label={fw.dialog.nameAria}
+            maxlength="64"
+            autocapitalize="off"
+            autocorrect="off"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="done"
+            value={edited ?? proposed}
+            oninput={(e) => (edited = e.currentTarget.value)}
+          /></label
+        >
+        <div class="membership-chips">
+          {#each ui.list as f (f.name)}<button
+              type="button"
+              class="membership-chip"
+              class:on={(f.name ?? null) === name}
+              title={f.name ?? (ui.chip ? fw.rest : fw.dialog.here(f.scenes.length))}
+              onclick={() => (edited = f.name ?? "")}
+              ><span class="chip-name"
+                >{f.name ?? (ui.chip ? fw.rest : fw.dialog.here(f.scenes.length))}</span
+              >{#if f.name !== null || ui.chip}<span class="chip-count">{f.scenes.length}</span
+                >{/if}</button
+            >{/each}
+        </div>
+        <p class="membership-status" role="status">
+          {name
+            ? existing
+              ? fw.dialog.into(name, existing.scenes.length)
+              : fw.dialog.own
+            : ui.chip
+              ? fw.dialog.intoRest
+              : fw.dialog.after(restCount)}
+        </p>
+      </div>{/if}
     <div class="panels">
       <div class="panel">
         <label class="panel-title" for="video-script">{words.script}</label>
@@ -181,6 +235,86 @@
 </div>
 
 <style>
+  .membership {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .membership-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .membership input {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 16px;
+  }
+  .membership input:focus-visible,
+  .membership-chip:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .membership-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 112px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .membership-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    max-width: 100%;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .membership-chip:hover:not(.on) {
+    background: var(--bg-hover);
+  }
+  .membership-chip.on {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+  }
+  .chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip-count {
+    flex: none;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .membership-status {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
   /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;

@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "fields": [
     "acts",
     "acts.at",
@@ -103,6 +103,7 @@
     "fillStyle=hachure",
     "fillStyle=solid",
     "fillStyle=zigzag",
+    "film",
     "fixedSegments",
     "fixedSegments.end",
     "fixedSegments.index",

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FilmChip from "./FilmChip.svelte";
   import type {
     ActPatch,
     Arrowhead,
@@ -573,6 +574,7 @@
         Ours: the order a video is made in. A step opens its section and folds the other
         steps' (`PanelSteps.svelte`); the sections under it are all still there.
       -->
+      <FilmChip />
       <PanelSteps
         {steps}
         current={step}

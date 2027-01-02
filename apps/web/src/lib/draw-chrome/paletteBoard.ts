@@ -40,7 +40,7 @@ const voiceButton = (frameId: string | null, take: "record" | "bring"): PanelPla
 export function boardPalette(
   facts: BoardFacts,
   act: BoardActions,
-  rest: Pick<PaletteMore, "animate" | "menu">,
+  rest: Pick<PaletteMore, "animate" | "menu" | "presentation">,
 ): PaletteMore {
   const { scenes, sceneNow } = facts;
   const voice = scenes && facts.board.includes("voice");

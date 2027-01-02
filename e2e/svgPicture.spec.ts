@@ -702,6 +702,50 @@ test("Export asks which scene when there are several, starts on the one selected
   expect(download.suggestedFilename()).toBe("the-harbour.svg");
 });
 
+test("the scene picker groups the scenes by presentation", async ({ page }) => {
+  const board = await openBoard(page);
+  const frame = (
+    id: string,
+    name: string,
+    x: number,
+    pathStep: number,
+    film?: string,
+  ): SceneElement =>
+    ({
+      ...rectangleElement(id, x, 200),
+      width: 300,
+      height: 200,
+      type: "frame",
+      name,
+      pathStep,
+      ...(film ? { film } : {}),
+    }) as SceneElement;
+  await load(page, [
+    frame("l1", "Opening", 0, 0, "Launch"),
+    frame("l2", "Closing", 340, 1, "Launch"),
+    frame("p1", "Problem", 680, 0, "Pitch"),
+    frame("p2", "Answer", 1020, 1, "Pitch"),
+    frame("s1", "Scratch", 1360, 0),
+  ]);
+  await board.canvas.focus();
+  await page.keyboard.press("Control+Shift+E");
+  const select = page.getByRole("dialog", { name: "Export Drawing" }).getByRole("combobox", {
+    name: "Scene",
+  });
+  await expect(select).toBeVisible();
+  const groups = await select.evaluate((node) =>
+    Array.from(node.querySelectorAll("optgroup"), (group) => ({
+      label: group.label,
+      options: Array.from(group.querySelectorAll("option"), (opt) => opt.textContent?.trim()),
+    })),
+  );
+  expect(groups).toEqual([
+    { label: "Launch", options: ["1. Opening", "2. Closing"] },
+    { label: "Pitch", options: ["1. Problem", "2. Answer"] },
+    { label: "Other scenes", options: ["1. Scratch"] },
+  ]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
 

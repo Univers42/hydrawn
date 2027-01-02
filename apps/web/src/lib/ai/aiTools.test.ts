@@ -229,6 +229,24 @@ describe("get_board", () => {
     ]);
   });
 
+  it("reports each frame's presentation name and place within its own presentation", async () => {
+    const board = new FakeBoard();
+    board.elements = [
+      stored("a1", { type: "frame", film: "Alpha", pathStep: 0 }),
+      stored("b1", { type: "frame", film: "Beta", pathStep: 0 }),
+      stored("a2", { type: "frame", film: "Alpha", pathStep: 1 }),
+    ];
+    const listed = dataOf(await runTool(board, "get_board", {})).elements as {
+      id: string;
+      scene?: Record<string, unknown>;
+    }[];
+    expect(listed.map((el) => [el.id, el.scene])).toEqual([
+      ["a1", { film: "Alpha", place: 1 }],
+      ["b1", { film: "Beta", place: 1 }],
+      ["a2", { film: "Alpha", place: 2 }],
+    ]);
+  });
+
   it("lists what is there, compactly, with a shape's label on the shape", async () => {
     const board = new FakeBoard();
     board.elements = [
@@ -893,12 +911,26 @@ describe("add_scenes", () => {
     whole("card", { frameId: "one", enter: { kind: "wipe", from: "top" } }),
   ];
 
+  it("takes one presentation name for every frame and lists it in scene.film", async () => {
+    const board = new FakeBoard();
+    const result = dataOf(
+      await runTool(board, "add_scenes", { elements: scene(), film: "  New   deck  " }),
+    );
+    expect(result.added).toMatchObject([{ scene: { film: "New deck" } }, {}]);
+    expect(board.elements[1]).not.toHaveProperty("film");
+  });
+  it("refuses a presentation name on an element of the call", async () => {
+    const elements = scene();
+    elements[0]!.film = "Bad";
+    expect((await runTool(new FakeBoard(), "add_scenes", { elements })).ok).toBe(false);
+  });
   it("places a document whole, as one step, and brings it into view", async () => {
     const board = new FakeBoard();
     const answer = dataOf(await runTool(board, "add_scenes", { elements: scene() }));
     expect(board.log).toEqual(["insert:2"]);
     expect(board.insertedAt).toEqual([{ x: 1800, y: 2600 }]);
     expect(board.revealed).toBe(1);
+    expect(board.elements[0]).not.toHaveProperty("film");
     expect(board.elements[0]!.scene).toEqual({ step: 2, enter: "cut", pen: "right" });
     // And it is read back as it is played, for the next call to change.
     expect(answer.added).toMatchObject([
@@ -980,7 +1012,15 @@ describe("animate_elements", () => {
       { id: "card", enter: { kind: "wipe", from: "round", speed: "slow", stay: null } },
       {
         id: "one",
-        scene: { place: 1, step: 0, enter: "cut", hold: 300, transition: "cut", pen: "none" },
+        scene: {
+          film: "",
+          place: 1,
+          step: 0,
+          enter: "cut",
+          hold: 300,
+          transition: "cut",
+          pen: "none",
+        },
       },
       { id: "gone", enter: { kind: "cut", stay: 800, with: true, order: "down" } },
     ];
@@ -990,6 +1030,11 @@ describe("animate_elements", () => {
     ]);
     expect(answer.edited).toEqual(["card", "one"]);
     expect(answer.skipped).toEqual(["gone"]);
+
+    await runTool(board, "animate_elements", {
+      edits: [{ id: "one", scene: { film: "  Deck   One " } }],
+    });
+    expect(board.edits.at(-1)).toEqual([{ id: "one", scene: { film: "Deck One" } }]);
   });
 
   it("refuses a word, a number or a field that is not one of its own", async () => {

@@ -10,7 +10,7 @@ import { openBoard, rectangleElement, relay } from "./board.ts";
  * a window is a finger tall — the small things too: a row that opens, words that are
  * pressed, the notice that someone presents. That a window is no wider than the screen is
  * `mobile.spec.ts` › "every dialog, the menus and the vectorizer fit inside 360 px", and
- * that New video makes its scenes from a phone is `newVideo.spec.ts`'s.
+ * that New presentation makes its scenes from a phone is `newVideo.spec.ts`'s.
  *
  * `/v1/**` is stubbed (`openBoard`) and so is the live link (`relay`): nothing here depends
  * on a server, and the second person of the last test is a second page.
@@ -215,12 +215,12 @@ test("what a finger presses in a window is a finger tall", async ({ page }) => {
   await expect(question).toBeHidden();
 });
 
-test("New video keeps the button that makes the scenes on the screen, whatever is rolled", async ({
+test("New presentation keeps the button that makes the scenes on the screen, whatever is rolled", async ({
   page,
 }) => {
   await openBoard(page);
-  await run(page, "New video");
-  const dialog = page.getByRole("dialog", { name: "New video" });
+  await run(page, "New presentation");
+  const dialog = page.getByRole("dialog", { name: "New presentation" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("textbox", { name: "Your script" }).fill(SCRIPT.join(" "));
   await expect(
@@ -269,16 +269,16 @@ test("the small things of a window are a finger tall too", async ({ page }) => {
     tunnel: { state: "on" },
   });
 
-  // An answer of a few, in New video. The card is what a finger presses; the radio under
+  // An answer of a few, in New presentation. The card is what a finger presses; the radio under
   // it is what is checked, and has no size of its own.
-  await run(page, "New video");
-  const video = page.getByRole("dialog", { name: "New video" });
+  await run(page, "New presentation");
+  const video = page.getByRole("dialog", { name: "New presentation" });
   await expect(video).toBeVisible();
   for (const answer of ["Landscape", "Vertical", "Square", "Sentence", "Line"]) {
     const card = video
       .locator("label")
       .filter({ has: page.getByRole("radio", { name: new RegExp(`^${answer}`) }) });
-    await expectTall(card, ACTION, `New video: the answer ${answer}`);
+    await expectTall(card, ACTION, `New presentation: the answer ${answer}`);
   }
   await page.keyboard.press("Escape");
   await expect(video).toBeHidden();

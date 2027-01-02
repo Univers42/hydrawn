@@ -244,6 +244,7 @@ test("a scene that is there is moved by its place, as the Scenes list moves it, 
 const SAMPLES: Record<keyof typeof drawElementSchema.shape, unknown> = {
   id: "it",
   type: "frame",
+  film: "Launch",
   x: 40,
   y: 50,
   width: 400,

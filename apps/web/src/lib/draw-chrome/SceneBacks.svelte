@@ -19,6 +19,7 @@
   let {
     scenes,
     buttons,
+    tags,
     cards,
     turned,
     turning,
@@ -39,6 +40,7 @@
     scenes: readonly SceneBox[];
     /** Those with room for the button beside their name. */
     buttons: ReadonlySet<string>;
+    tags: ReadonlyMap<string, string>;
     /** Those that are turned over, by their id. */
     cards: ReadonlyMap<string, Card>;
     turned: Turned;
@@ -163,30 +165,34 @@
       style:height={`${scene.height}px`}
       style:z-index={scene.layer}
     >
-      {#if buttons.has(scene.id)}
+      {#if buttons.has(scene.id) || tags.has(scene.id)}
         <div class="over-name">
           <!-- As wide as the name the canvas paints here, and giving way before the button. -->
           <span class="name-room" style:width={`${scene.nameWidth}px`}></span>
-          <button
-            type="button"
-            class="turn"
-            class:quiet
-            aria-label={BACK_WORDS.button(scene.name)}
-            aria-pressed={isTurned(turned, scene.id)}
-            title={tip(isTurned(turned, scene.id) ? BACK_WORDS.front : BACK_WORDS.back)}
-            data-turn={scene.id}
-            onmousedown={(event) => event.preventDefault()}
-            onclick={() => onTurn(scene.id)}
-          >
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              <!-- A sheet with words, its corner turned up. -->
-              <path
-                d="M9.5 13.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5"
-              />
-              <path d="M9.5 13.5v-2.5a1.5 1.5 0 0 1 1.5-1.5h2.5z" />
-              <path d="M5.3 5.8h5.4M5.3 8.6h2.6" />
-            </svg>
-          </button>
+          {#if buttons.has(scene.id)}
+            <button
+              type="button"
+              class="turn"
+              class:quiet
+              aria-label={BACK_WORDS.button(scene.name)}
+              aria-pressed={isTurned(turned, scene.id)}
+              title={tip(isTurned(turned, scene.id) ? BACK_WORDS.front : BACK_WORDS.back)}
+              data-turn={scene.id}
+              onmousedown={(event) => event.preventDefault()}
+              onclick={() => onTurn(scene.id)}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                <!-- A sheet with words, its corner turned up. -->
+                <path
+                  d="M9.5 13.5H4A1.5 1.5 0 0 1 2.5 12V4A1.5 1.5 0 0 1 4 2.5h8A1.5 1.5 0 0 1 13.5 4v5.5"
+                />
+                <path d="M9.5 13.5v-2.5a1.5 1.5 0 0 1 1.5-1.5h2.5z" />
+                <path d="M5.3 5.8h5.4M5.3 8.6h2.6" />
+              </svg>
+            </button>{/if}
+          {#if tags.has(scene.id)}<span class="film-tag" aria-hidden="true"
+              >{tags.get(scene.id)}</span
+            >{/if}
         </div>
       {/if}
       {#if card}
@@ -302,6 +308,16 @@
     left: 0;
   }
 
+  .film-tag {
+    pointer-events: none;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--chrome);
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .over-name {
     position: absolute;
     right: 0;

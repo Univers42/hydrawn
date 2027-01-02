@@ -30,8 +30,10 @@ export const SUPPORTED_OSIDRAW_VERSION = 1;
  * - 3: a piece's `enter.at` and `enter.wait`, a tracing picture's `underlay`, and
  *   `strokeOptions.variability`.
  * - 4: a frame's `scene.pen`, what the film is seen drawn with.
+ * - 5: a frame's `film`, the name of its presentation.
  */
-export const FORMAT = 4;
+export const FORMAT = 5;
+export const MAX_FILM_NAME_LENGTH = 64;
 
 /**
  * What a build that says no number is taken for, on a save and in a live room alike.

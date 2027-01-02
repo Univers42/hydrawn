@@ -35,8 +35,8 @@ for (const { on, viewport, phone } of [
       };
       await openBoard(page, "first");
       await page.getByRole("button", { name: "Open main menu" }).click();
-      await page.getByRole("menuitem", { name: "New video…" }).click();
-      const dialog = page.getByRole("dialog", { name: "New video" });
+      await page.getByRole("menuitem", { name: "New presentation…" }).click();
+      const dialog = page.getByRole("dialog", { name: "New presentation" });
       await dialog.getByRole("textbox").fill(SCRIPT);
       await dialog.getByText("Vertical", { exact: true }).click();
       await dialog.getByRole("button", { name: "Make the scenes" }).click();

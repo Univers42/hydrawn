@@ -1,5 +1,6 @@
 import type { BoardStore, BoardSummary, OsidrawFile } from "@drawnosaurus/contract";
 import { ApiClientError } from "../api/client.ts";
+import { withFilm } from "../draw-chrome/films.ts";
 import { addInSight } from "../draw-chrome/addInSight.ts";
 import { openStory } from "../stories/open.ts";
 import type { Template } from "./index.ts";
@@ -45,6 +46,7 @@ export async function addTo(
   engine: Parameters<typeof addInSight>[0],
   file: OsidrawFile,
   how: {
+    film?: string | undefined;
     /** Settled once what its texts are drawn in is there. */
     faces: () => Promise<unknown>;
     /** The middle of the view, asked for when it goes in. */
@@ -59,5 +61,10 @@ export async function addTo(
   await Promise.race([how.faces(), longEnough]);
   clearTimeout(timer);
   if (!how.stands()) return false;
-  return addInSight(engine, JSON.stringify(file), how.middle(), how.measureRoom);
+  return addInSight(
+    engine,
+    JSON.stringify(how.film ? { ...file, elements: withFilm(file.elements, how.film) } : file),
+    how.middle(),
+    how.measureRoom,
+  );
 }

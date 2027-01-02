@@ -917,7 +917,7 @@ const SHOWN = {
   Storyboard: ["The map", "The hill", "The storm", "The boat", "The island", "Home"],
 };
 
-test.describe("added to a drawing with slides of its own, a template's come after them in their own order", () => {
+test.describe("added to a drawing with slides of its own, a template's slides form a presentation of their own", () => {
   const slide = (id: string, step: number): SceneElement & Record<string, unknown> => ({
     ...rectangleElement(id, step * 400, -2000),
     type: "frame",
@@ -944,7 +944,9 @@ test.describe("added to a drawing with slides of its own, a template's come afte
       }
     });
     await addTo(page, NAME);
-    expect(await framesInOrder(page)).toEqual(["Mine 1", "Mine 2", ...names]);
+    const boxes = await page.evaluate(() => window.__drawEngine!.sceneBoxes());
+    expect(boxes.filter((b) => !b.film).map((b) => b.name)).toEqual(["Mine 1", "Mine 2"]);
+    expect(boxes.filter((b) => b.film === NAME).map((b) => b.name)).toEqual(names);
   });
 
   for (const [name, frames] of Object.entries(SHOWN)) {
@@ -952,9 +954,20 @@ test.describe("added to a drawing with slides of its own, a template's come afte
       await page.emulateMedia({ reducedMotion: "reduce" });
       await openBoard(page, "e2e", { scene: mine });
       await addTo(page, name);
-      const all = ["Mine 1", "Mine 2", ...frames];
-      expect(await framesInOrder(page)).toEqual(all);
-      await presents(page, all);
+      const boxes = await page.evaluate(() => window.__drawEngine!.sceneBoxes());
+      expect(boxes.filter((b) => !b.film).map((b) => b.name)).toEqual(["Mine 1", "Mine 2"]);
+      expect(boxes.filter((b) => b.film === name).map((b) => b.name)).toEqual(frames);
+      await presents(page, frames);
+      await page.keyboard.press("Escape");
+      await page.getByRole("application").focus();
+      await page.keyboard.press("Control+/");
+      await page.keyboard.type("Choose the presentation");
+      await page.keyboard.press("Enter");
+      await page
+        .getByRole("dialog", { name: "The presentations of this drawing" })
+        .getByRole("button", { name: /Other scenes/ })
+        .click();
+      await presents(page, ["Mine 1", "Mine 2"]);
     });
   }
 });

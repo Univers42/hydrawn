@@ -3,6 +3,7 @@
  * dialog says of it. The file itself is the engine's, timing and all
  * (`engine.exportSceneSvg`; `docs/reference/export.md` › "A scene that draws itself").
  */
+import { filmsOf } from "./films.ts";
 import { slidesFromScene, type SlideElement } from "./presentation.ts";
 
 export interface SceneChoice {
@@ -74,4 +75,20 @@ export function sceneFileName(name: string): string {
     .replace(/\s+/g, "-")
     .toLowerCase();
   return `${safe || "scene"}.svg`;
+}
+
+export function sceneChoiceGroups(elements: readonly SlideElement[]) {
+  const frames = elements.filter((el) => el.type === "frame" && !el.isDeleted);
+  if (frames.length === 0) return [];
+  const byId = new Map(frames.map((el) => [el.id, el]));
+  const ordered = slidesFromScene(frames).flatMap(({ frameId }) =>
+    frameId ? [byId.get(frameId)!] : [],
+  );
+  return filmsOf(
+    ordered.map((el, index) => ({
+      id: el.id,
+      film: el.film ?? undefined,
+      step: index + 1,
+    })),
+  ).map((f) => ({ film: f.name, choices: sceneChoices(f.scenes.map((id) => byId.get(id)!)) }));
 }

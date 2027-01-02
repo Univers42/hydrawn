@@ -30,6 +30,7 @@ export interface SlideElement {
   name?: string | null;
   /** A frame's place on the presentation path (`engine.setPresentationPath`). */
   pathStep?: number;
+  film?: string | null;
   /** A frame's: what its scene shows, written on the back of its card. */
   text?: string;
   /** A scene's sentence, read as the speaker's notes. */
@@ -190,4 +191,11 @@ export function slideCounterText(index: number, count: number): string {
 /** What the Follow notice says — the same shape as `notices.ts`'s `heldNotice`. */
 export function presentingNotice(name: string | undefined): string {
   return `${name?.trim() || "Someone"} is presenting — Follow`;
+}
+
+export function slidesOfFilm(elements: readonly SlideElement[], film: string | null): Slide[] {
+  const frames = elements.filter((el) => el.type === "frame" && !el.isDeleted);
+  if (!frames.length && film === null) return slidesFromScene(elements);
+  const own = frames.filter((el) => (el.film ?? null) === film);
+  return own.length ? slidesFromScene(own) : [];
 }

@@ -8,6 +8,8 @@ the two, and what each end does when the other is gone.
 Excalidraw+ has a phone remote and no source to read, so this is a design of our own
 (**DESIGN**), not a port.
 
+The phone counts the slides of the presentation being shown. A follower can still follow any frame id on the board. See [Several presentations on one board](videos.md).
+
 ## What a person does
 
 1. Main menu, **Present from your phone** (also in the command palette, and as the phone

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import { formatBytes } from "../recording/recorder.ts";
   import { voiceFor, voicesWeight, type SceneVoiceHost } from "../sound/voiceHost.ts";
   import { SOUND_WORDS } from "../sound/words.ts";
@@ -84,8 +87,12 @@
       </li>
     {/each}
   </ol>
-  {#if voiced > 0}
-    <p class="total">{words.weight(voiced, rows.length, formatBytes(weight))}</p>
+  {#if voiced > 0 || (ui?.chip && weight > 0)}
+    <p class="total">
+      {ui?.chip
+        ? fw.voices(voiced, rows.length, formatBytes(weight))
+        : words.weight(voiced, rows.length, formatBytes(weight))}
+    </p>
   {/if}
   {#if sharedOver && sharedCap !== null}
     <p class="notice" role="alert">{words.sharedOver(formatBytes(sharedCap))}</p>

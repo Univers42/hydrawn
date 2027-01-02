@@ -36,6 +36,7 @@ import {
   say,
   type ToolResult,
 } from "@hydrawn/ai-link";
+import { cleanName, withFilm } from "../draw-chrome/films.ts";
 import { slidesFromScene } from "../draw-chrome/presentation.ts";
 import { isMissingFile } from "../host/startAgain.ts";
 import { sceneJson } from "../mermaid/importMermaid.ts";
@@ -123,7 +124,16 @@ function placesOf(scene: readonly DrawElementDto[]): Map<string | null, number> 
   const frames = scene.filter((element) => element.type === "frame");
   // None, and the board is one slide that is no scene.
   if (frames.length === 0) return new Map();
-  return new Map(slidesFromScene(frames).map(({ frameId }, index) => [frameId, index + 1]));
+  const counts = new Map<string | undefined, number>();
+  const names = new Map(frames.map((f) => [f.id, f.film]));
+  return new Map(
+    slidesFromScene(frames).map(({ frameId }) => {
+      const film = names.get(frameId!);
+      const place = (counts.get(film) ?? 0) + 1;
+      counts.set(film, place);
+      return [frameId, place];
+    }),
+  );
 }
 
 /**
@@ -165,9 +175,15 @@ function listed(scene: DrawElementDto[], only?: ReadonlySet<string>): Json[] {
     if (element.leave) line.leave = element.leave;
     const { step, enter, hold, transition, pen } = element.scene ?? {};
     const place = places.get(element.id);
-    const scene = Object.entries({ place, step, enter, hold, transition, pen }).filter(
-      ([, said]) => said !== undefined,
-    );
+    const scene = Object.entries({
+      film: element.type === "frame" ? element.film : undefined,
+      place,
+      step,
+      enter,
+      hold,
+      transition,
+      pen,
+    }).filter(([, said]) => said !== undefined);
     if (scene.length > 0) line.scene = Object.fromEntries(scene);
     // A scene's voice: that it has one, how long the take is and the ends it is trimmed
     // to, as they are stored. Never the sound itself, which is megabytes, nor how loud it
@@ -541,6 +557,7 @@ function unknownField(given: unknown, kept: unknown, path: string): string | nul
 function documentElement(value: unknown, index: number): DrawElementDto {
   const what = `elements[${index}]`;
   const el = record(value, what);
+  if ("film" in el) throw new BadArgs("give the name once, as film on the call");
   if (typeof el.type !== "string" || !IN_SCENES.has(el.type)) {
     throw new BadArgs(`${what}.type must be one of ${[...IN_SCENES].join(", ")}`);
   }
@@ -632,7 +649,14 @@ function addScenes(board: AiBoard, args: Json): ToolResult {
     }
   });
   if (board.busy()) return refusal(BUSY);
-  const placed = place(board, elements, at ?? viewCentre(board), "insertScenes");
+  const film =
+    args.film === undefined ? null : cleanName(string(args.film, "film", Number.MAX_SAFE_INTEGER));
+  const placed = place(
+    board,
+    film ? withFilm(elements, film) : elements,
+    at ?? viewCentre(board),
+    "insertScenes",
+  );
   if (!placed) return refusal(REFUSED_BATCH);
   board.reveal();
   return content({ ...placed, ...(warnings.length > 0 ? { warnings } : {}) });
@@ -685,6 +709,8 @@ const ENTER_FIELDS = {
 
 /** `scenes` is how many there are to be placed among. */
 const sceneFields = (scenes: () => number) => ({
+  film: (given: unknown, at: string) =>
+    given === null ? null : (cleanName(string(given, at, Number.MAX_SAFE_INTEGER)) ?? ""),
   place: (given: unknown, at: string) => whole(given, at, scenes(), 1),
   step: (given: unknown, at: string) => whole(given, at, MAX_SCENE_STEP),
   enter: (given: unknown, at: string) => oneOf(given, at, ENTER_KINDS),

@@ -4,7 +4,8 @@
   import { downloadBlob } from "./download.ts";
   import { takeFocus } from "./focusHandback.ts";
   import type { SlideElement } from "./presentation.ts";
-  import { SCENE_SVG_WORDS, sceneChoices, sceneFileName, startingScene } from "./sceneSvg.ts";
+  import { FILMS_WORDS } from "./filmsWords.ts";
+  import { SCENE_SVG_WORDS, sceneChoiceGroups, sceneFileName, startingScene } from "./sceneSvg.ts";
 
   let {
     engine,
@@ -68,9 +69,10 @@
   function readScenes() {
     if (!engine) return [];
     const { elements = [] } = JSON.parse(engine.exportJson()) as { elements?: SlideElement[] };
-    return sceneChoices(elements);
+    return sceneChoiceGroups(elements);
   }
-  const scenes = readScenes();
+  const groups = readScenes();
+  const scenes = groups.flatMap((g) => g.choices);
   let sceneId = $state(
     startingScene(
       scenes,
@@ -247,9 +249,16 @@
             <label class="option-row">
               <span>{SCENE_SVG_WORDS.scene}</span>
               <select bind:value={sceneId}>
-                {#each scenes as choice (choice.frameId)}
-                  <option value={choice.frameId}>{choice.label}</option>
-                {/each}
+                {#if groups.some((g) => g.film)}{#each groups as group (group.film)}<optgroup
+                      label={group.film ?? FILMS_WORDS.rest}
+                      >{#each group.choices as choice (choice.frameId)}<option
+                          value={choice.frameId}>{choice.label}</option
+                        >{/each}</optgroup
+                    >{/each}{:else}
+                  {#each scenes as choice (choice.frameId)}
+                    <option value={choice.frameId}>{choice.label}</option>
+                  {/each}
+                {/if}
               </select>
             </label>
           {/if}

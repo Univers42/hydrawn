@@ -11,6 +11,8 @@ prints) and `shortcuts.ts` (the pure decisions: `styleShortcut`, `appShortcut`,
 `isTextField`, `insideDialog`, `insideOverlay`). The engine owns the canvas keys and the
 keymap (`engine/src/host/keys.ts`); nothing below moves a key from the engine or adds one.
 
+Alt+Page Up and Alt+Page Down step inside the presentation of the scene meant. The presentation menu and split dialog own their keys. See [Several presentations on one board](videos.md).
+
 ## Where a key goes
 
 A **canvas** key — a tool, a nudge, a z-order chord — reaches the board only while the
@@ -107,7 +109,7 @@ engine takes them as it always did; anywhere else `onAppShortcut` does, on the w
 engine has not already.
 
 Of the canvas's keys these two alone, and the reason is what they take back: as often as
-not a thing the **panel** did. New video makes its scenes and opens the board tab, which
+not a thing the **panel** did. New presentation makes its scenes and opens the board tab, which
 takes the focus; Remove the voice takes its own button away; Enter in the Script section
 leaves the field, and the focus on nothing. In the first two the key did nothing. In the
 third it did worse: a browser with nothing focused gives the key to the last text box typed

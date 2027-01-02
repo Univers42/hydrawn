@@ -4,6 +4,8 @@
 test is reproducible or it is worthless.** Every number below is in `playwright.config.ts`
 unless it says otherwise.
 
+The threeFamilies helper in e2e/videos.ts opens 21 frames in three interleaved presentations. e2e/videos.spec.ts exercises membership, undo and scoped playback. See [Several presentations on one board](videos.md).
+
 ## The config is the contract
 
 **No retries, one worker, fixed 1280×800 viewport.** A flaky spec is a bug to fix, never to

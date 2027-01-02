@@ -107,6 +107,16 @@ export function wholeBoard(): PaletteMore {
   return {
     ...emptyBoard(),
     film,
+    presentation: {
+      name: null,
+      actions: {
+        put: nothing,
+        out: nothing,
+        choose: nothing,
+        select: nothing,
+        split: nothing,
+      },
+    },
     animate: { now: NOT_ANIMATED, keep: nothing },
     places: panelPlaces({
       can: everyRow(),

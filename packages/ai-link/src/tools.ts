@@ -295,6 +295,10 @@ export const TOOLS: readonly ToolDefinition[] = [
     inputSchema: {
       type: "object",
       properties: {
+        film: {
+          type: "string",
+          description: "The presentation name for every frame in this call.",
+        },
         elements: {
           type: "array",
           description:
@@ -368,6 +372,10 @@ export const TOOLS: readonly ToolDefinition[] = [
               scene: {
                 type: "object",
                 properties: {
+                  film: {
+                    type: ["string", "null"],
+                    description: "The presentation name. An empty string takes the frame out.",
+                  },
                   place: {
                     type: "integer",
                     minimum: 1,

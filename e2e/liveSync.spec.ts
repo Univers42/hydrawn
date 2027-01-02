@@ -552,7 +552,7 @@ test("a scene's voice reaches the other screen once, and the scene is renamed, r
   const other = await colleague(browser, live, hash, undefined, server);
   const theirs = other.board.page;
 
-  // Two scenes, drawn by the engine as "New video" draws them.
+  // Two scenes, drawn by the engine as "New presentation" draws them.
   const [first, second] = await page.evaluate(() =>
     (
       window.__drawEngine as unknown as {

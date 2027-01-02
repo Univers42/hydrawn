@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import { tick } from "svelte";
   import { BACK_WORDS } from "./backWords.ts";
   import { moveStop, type Slide } from "./presentation.ts";
@@ -123,6 +126,12 @@
       </li>
     {/each}
   </ol>
+  {#if ui?.chip?.name && ui.names.length === 1 && ui.names[0] === null}<button
+      type="button"
+      class="turn-all"
+      onclick={() => ui.put(ui.chip?.name ?? null)}
+      >{fw.addSelected(ui.meant.ids.length, ui.chip.name)}</button
+    >{/if}
   <div class="go">
     {#if onPlay}
       <button type="button" class="present" onclick={onPlay}>▶ Play</button>
@@ -233,6 +242,18 @@
     flex: none;
     padding: 0;
     font-size: 13px;
+  }
+
+  :global(.draw-chrome.phone) .nudge {
+    width: 40px;
+    height: 40px;
+  }
+
+  @media (pointer: coarse) {
+    .nudge {
+      width: 40px;
+      height: 40px;
+    }
   }
 
   .go {

@@ -3,20 +3,24 @@ import { openBoard, rectangleElement, sceneElements, type SceneElement } from ".
 import { add, card, dialog, openTemplates } from "./templatesWindow.ts";
 
 /**
- * A template added to a drawing is a paste, not scenes somebody sent: its scenes start off
- * the path and play last, in their own order, and the order the drawing had is left alone
- * (`docs/reference/presentation.md` › "Slides: the path"). The storyboard is the template to
- * ask: its six scenes say steps 0 to 5 in its file, which are the steps taken here.
+ * A template added to a drawing with slides of its own arrives as a presentation of its own,
+ * leaving the drawing's existing scenes and their order untouched (`docs/reference/videos.md`).
+ * The storyboard is the template to ask: its six scenes keep their file order under the
+ * presentation name "Storyboard", while the drawing's own scenes stay in "Other scenes".
  */
 
 const steps = async (
   page: Parameters<typeof sceneElements>[0],
-): Promise<[string, number | undefined][]> =>
+): Promise<[string, number | undefined, string | undefined][]> =>
   (await sceneElements(page))
     .filter((element) => element.type === "frame")
-    .map((frame) => [String(frame.name), (frame as { pathStep?: number }).pathStep]);
+    .map((frame) => [
+      String(frame.name),
+      (frame as { pathStep?: number }).pathStep,
+      (frame as { film?: string }).film,
+    ]);
 
-test("a storyboard added to a drawing with an order of its own leaves that order alone, and plays after it", async ({
+test("a storyboard added to a drawing with an order of its own leaves that order alone, and plays as a presentation of its own", async ({
   page,
 }) => {
   const mine = [0, 1].map(
@@ -39,24 +43,21 @@ test("a storyboard added to a drawing with an order of its own leaves that order
   await expect.poll(async () => (await steps(page)).length, "its six scenes are in").toBe(8);
 
   expect(await steps(page)).toEqual([
-    ["Mine 1", 0],
-    ["Mine 2", 1],
-    ["The map", undefined],
-    ["The hill", undefined],
-    ["The storm", undefined],
-    ["The boat", undefined],
-    ["The island", undefined],
-    ["Home", undefined],
+    ["Mine 1", 0, undefined],
+    ["Mine 2", 1, undefined],
+    ["The map", undefined, "Storyboard"],
+    ["The hill", undefined, "Storyboard"],
+    ["The storm", undefined, "Storyboard"],
+    ["The boat", undefined, "Storyboard"],
+    ["The island", undefined, "Storyboard"],
+    ["Home", undefined, "Storyboard"],
   ]);
 
-  // And the show plays them so: hers first, then the six as the storyboard tells them.
+  // The storyboard is current and lists its six scenes in file order; the drawing's own stay
+  // untouched in "Other scenes".
   await page.getByRole("button", { name: "Board panel", exact: true }).click();
-  const names = (
-    await page.getByRole("dialog", { name: "Board" }).locator(".stop .name").allTextContents()
-  ).map((name) => name.trim());
-  expect(names).toEqual([
-    "Mine 1",
-    "Mine 2",
+  const stops = page.getByRole("dialog", { name: "Board" }).locator(".stop .name");
+  await expect(stops).toHaveText([
     "The map",
     "The hill",
     "The storm",
@@ -64,4 +65,10 @@ test("a storyboard added to a drawing with an order of its own leaves that order
     "The island",
     "Home",
   ]);
+  await page.locator(".film-chip").first().click();
+  await page
+    .getByRole("dialog", { name: "The presentations of this drawing" })
+    .getByRole("button", { name: /Other scenes/ })
+    .click();
+  await expect(stops).toHaveText(["Mine 1", "Mine 2"]);
 });

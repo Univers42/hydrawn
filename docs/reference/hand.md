@@ -6,6 +6,8 @@ fresh design, 2026-12-30, on the timeline of [`playback.md`](playback.md). Every
 tool that was read has a hand; none of them has it go from one stroke to the next, which is
 the part here that is this project's own.
 
+Choosing a hand changes how long scenes last in every presentation on the drawing. See [Several presentations on one board](videos.md).
+
 ## The choice
 
 **Drawn with: Nothing, Pen, Right hand, Left hand** — a row of a selected scene, on a

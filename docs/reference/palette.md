@@ -6,6 +6,8 @@ shortcut beside each entry (`CommandPalette.tsx@1118751f:560-779`) — built fro
 the Svelte dialog, so the fuzzy matching, the grouping and the registry itself are unit
 tested without mounting anything. `DrawCommandPalette.svelte` is a thin list over it.
 
+Find a command offers Put in a presentation, Take out, Choose the presentation, Select its scenes and Split the scenes into presentations when the board and selection support them. See [Several presentations on one board](videos.md).
+
 ## Opening it
 
 `Ctrl/Cmd+/` and `Ctrl/Cmd+Shift+P` — the oracle's own toggle chord

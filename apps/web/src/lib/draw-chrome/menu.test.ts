@@ -249,3 +249,15 @@ describe("textMenu", () => {
     expect(menuElementFromSelection([text], false, false)?.text.wrap).toBe(false);
   });
 });
+
+it("takes the selected frames first and otherwise takes their holders", () => {
+  const child = { ...el({ id: "a", type: "rectangle" }), frameId: "parent" };
+  const frame = el({ id: "b", type: "frame" });
+  const scenes = (selection: DrawElement[]) =>
+    menuElementFromSelection(selection, false, false, undefined, (id) =>
+      id === "b" ? "Intro" : null,
+    )?.scenes;
+  expect(scenes([child, frame])).toEqual({ own: true, ids: ["b"], films: ["Intro"] });
+  expect(scenes([child])).toEqual({ own: false, ids: ["parent"], films: [null] });
+  expect(scenes([el({ id: "free", type: "rectangle" })])).toBeNull();
+});

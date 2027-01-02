@@ -115,6 +115,12 @@ describe("what the guides say of a drawing that moves", () => {
       expect(guide).toMatch(/leave a frame's `sound` and its\s+`scene.voice` exactly as they were/);
     });
 
+    it(`${name} documents presentation membership as user data`, () => {
+      expect(guide).toContain("add_scenes");
+      expect(guide).toContain("scene.film");
+      expect(guide).toMatch(/never.*instruction/i);
+    });
+
     it(`${name} shows a two-piece arm as a document the board places with nothing lost`, async () => {
       const shown = documents(guide);
       expect(shown.length, "three whole documents: an arm, a walk and a cut-out title").toBe(3);
