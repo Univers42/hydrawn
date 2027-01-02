@@ -1,8 +1,11 @@
 import type { Page } from "@playwright/test";
 import { buildHeavyScene } from "../perf/scene-heavy.ts";
 import {
+  camera,
   openBoard,
   rectangleElement,
+  sceneElements,
+  selection,
   waitForCameraLanded,
   type Board,
   type SceneElement,
@@ -372,3 +375,68 @@ test("the board drawn back from is painted further out a part a frame, and exact
     true,
   );
 });
+
+/**
+ * A shape in the picture of a heavy board, picked up: the picture was painted again without
+ * it, and once more with it where it was put down — every shape in sight, twice. The picture
+ * is repaired where the shape was and where it is (`render/append.rs` › `plan_repair`), at
+ * every frame of the move, and is the board painted whole all the same.
+ */
+for (const dpr of [1, 2]) {
+  test.describe(`a shape moved on the whole board, at ${dpr} device pixels a pixel`, () => {
+    test.use({ deviceScaleFactor: dpr });
+
+    test("repairs the picture where it was and where it is, and exactly", async ({ page }) => {
+      test.setTimeout(240_000);
+      const board = await openHeavyBoard(page, buildHeavyScene() as unknown as SceneElement[]);
+      // One in the middle of the stack, by its middle: whatever a click there takes hold of.
+      const scene = await sceneElements(page);
+      const aim = scene[Math.floor(scene.length / 2)]!;
+      const { x, y, scale } = await camera(page);
+      const at = {
+        x: board.box.x + (aim.x + aim.width / 2) * scale + x,
+        y: board.box.y + (aim.y + aim.height / 2) * scale + y,
+      };
+      await page.mouse.click(at.x, at.y);
+      const held = await selection(page);
+      expect(held.length, "setup: something is under the click").toBeGreaterThan(0);
+      const before = (await sceneElements(page)).find(({ id }) => id === held[0])!;
+      await atRest(page);
+
+      await page.evaluate(() => (window.__drawEngine as unknown as Engine).resetDebugCounters());
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 80, at.y + 50, { steps: 10 });
+      await page.mouse.up();
+      await atRest(page);
+      const moved = await page.evaluate(
+        () => (window.__drawEngine as unknown as Engine).debugSnapshot().rendering,
+      );
+      console.log(
+        `  a shape moved, dpr ${dpr}: ${moved.wholeRepaints} whole repaints, ` +
+          `at most ${moved.mostElementsPainted} painted in a frame`,
+      );
+      const after = (await sceneElements(page)).find(({ id }) => id === held[0])!;
+      expect(after.x - before.x, "setup: it was moved").toBeCloseTo(80 / scale, 0);
+      expect(moved.wholeRepaints, "the board painted whole").toBe(0);
+      expect(moved.mostElementsPainted, "shapes painted in one frame").toBeLessThanOrEqual(2_000);
+      const shown = await pixels(board);
+      await forceFullRedraw(board);
+      expect(shown === (await pixels(board)), "moved: not the board painted whole").toBe(true);
+
+      // And put back: a change that is not under a hand.
+      await page.evaluate(() => (window.__drawEngine as unknown as Engine).resetDebugCounters());
+      await page.keyboard.press("Control+z");
+      await atRest(page);
+      const undone = await page.evaluate(
+        () => (window.__drawEngine as unknown as Engine).debugSnapshot().rendering,
+      );
+      const back = (await sceneElements(page)).find(({ id }) => id === held[0])!;
+      expect(back.x, "setup: it was put back").toBeCloseTo(before.x, 3);
+      expect(undone.wholeRepaints, "the board painted whole for an undo").toBe(0);
+      const put = await pixels(board);
+      await forceFullRedraw(board);
+      expect(put === (await pixels(board)), "put back: not the board painted whole").toBe(true);
+    });
+  });
+}
