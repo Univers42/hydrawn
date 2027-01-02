@@ -183,6 +183,29 @@ the exact picture is made under the one the board has, however soft. Where fewer
 2,000 are left in sight the frame is a light one: painted at once, and sharp. Held in
 `ci_scroll.rs`, `scripts/painter.test.mjs` and `e2e/heavyBoard.spec.ts`.
 
+**And a change to it repairs its picture, where it changed.** A shape in the picture of a
+heavy board, picked up, had the board painted again without it, and once more when it was
+put down: every element in sight, twice — 79 and 67 ms for 18,500. So had an undo, a
+colour, a peer's edit to something already there. The scene's journal keeps where each
+change found its element (`scene/store.rs` › `was_since`), and the picture is repaired
+there and where the element is now (`render/append.rs` › `plan_repair`): everything with
+ink in those parts (`is_inked_in`), in the order of the stack, up to 2,000 elements. Not in
+place under a clip: a canvas cut to a box smooths what crosses its edge another way, all
+along a line that crosses it, and a part painted so is a shade off the board painted whole
+— 85 to 881 pixels of it, for one group moved. Each thing is painted uncut into the second
+canvas, which is never shown, and whole pixels of the parts are copied from it
+(`wasm/paint.rs` › `repair_picture`). While a hand is on something the picture holds what
+is live too, in its place in the stack, and is repaired at every frame of the move: there
+is no picture below and none above. Not all that is live is in the journal: a peer's
+preview is in no scene, the pieces an eraser leaves are in none before the release, and a
+thing that stands still is cut off by one that moves. So what is live is painted again
+where it is shown, where the scene has it, and where the repair before showed it
+(`Repair::live`), and such a picture is the board's under no revision (`HOLDS_LIVE`): the
+frame it comes to rest at repairs it once more. A light board is painted inside a frame, as before; so
+is a change of order that is not said of its elements (`Change::Rearranged`), one the
+journal no longer reaches, and anything under a moving camera, in a show or for a film.
+Held in `ci_scroll.rs`, `scripts/painter.test.mjs` and `e2e/heavyBoard.spec.ts`.
+
 **And a frame with nothing new to show is not a frame.** A camera that has moved is in
 motion for 140 ms, and the loop turns until the exact picture is painted; between the step
 and that picture nothing on the board has changed, so nothing is built, painted or counted
