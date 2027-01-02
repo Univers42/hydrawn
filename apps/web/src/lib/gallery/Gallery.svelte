@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { asset, resolve } from "$app/paths";
   import type { BoardSummary, WorldBounds } from "@drawnosaurus/contract";
@@ -10,6 +10,7 @@
   import { forgetEarlierChats } from "$lib/chat/boardChat.ts";
   import { takeStore } from "$lib/sound/boardVoice.ts";
   import { cardPicture } from "./cardPicture.ts";
+  import SkillsSection from "./SkillsSection.svelte";
   import ReloadOffer from "$lib/draw-chrome/ReloadOffer.svelte";
   import { troubleWith, type Trouble } from "$lib/host/feature.ts";
   import { reloadIfAnswered } from "$lib/host/startAgain.ts";
@@ -48,7 +49,12 @@
   }
 
   onMount(() => {
-    void load();
+    // The boards push what is under them down as they come: an address that names a section
+    // (`/gallery#skills`) is gone to once they have.
+    void load().then(async () => {
+      await tick();
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    });
   });
 
   async function add(event: SubmitEvent): Promise<void> {
@@ -252,6 +258,8 @@
       {/each}
     </div>
   </section>
+
+  <SkillsSection />
 </div>
 
 <style>

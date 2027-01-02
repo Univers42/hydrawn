@@ -8,6 +8,12 @@ The person opens **Draw with your AI** in the board's main menu, copies a prompt
 
 - [Guide for AI assistants](/ai-guide.md): the formats, with examples, and what each error means.
 
+## To make a film, an animation or an illustration
+
+Five skills teach the work of an animation studio here: storyboard, cinematography, drawing, character animation and anime effects, with scripts that draw figures, effects and camera moves, and one that plays the result back to you as pictures. Read the one that fits before you draw.
+
+- [The library](https://github.com/univers42/skills-hydrawn): start with [the storyboard skill](https://raw.githubusercontent.com/univers42/skills-hydrawn/main/skills/hydrawn-storyboard/SKILL.md), which says when to open the others.
+
 ## If you can run tools (MCP)
 
 The person opens **Connect your AI** in the board's main menu. It gives them two lines to run: one fetches a small bridge from this site, the other registers it with their AI client. They then turn the link on, and allow you the first time you call a tool. The link is sealed between their browser tab and the bridge on their machine; nothing in between can read it.

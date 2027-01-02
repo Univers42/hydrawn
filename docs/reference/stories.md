@@ -14,7 +14,7 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
   hundred elements, and nobody wants to find one in their own board. Opening it again is
   another fresh copy, so playing with one costs nothing.
 - **It is fetched when it is opened.** A story is not in `TEMPLATES` and not in the app's
-  bundle: `worldTour.osidraw.json` is four tenths of a megabyte of freehand points, loaded by
+  bundle: `worldTour.osidraw.json` is four tenths of a megabyte, and `lastLight` nine, loaded by
   `import()` on the click. Until then the gallery has its name and its picture
   (`static/stories/<id>.png`). Where the file is gone from the site, in a tab left open
   across a release, that is said beside the stories with a Reload (`lib/host/feature.ts`).
@@ -22,6 +22,15 @@ Under "Your Boards" in the gallery, a section of its own (`gallery/Gallery.svelt
   empty board behind (`open.test.ts`).
 - It works in every build through the board store: the public build's is this browser's
   IndexedDB, so nothing leaves the page.
+
+## "The last light"
+
+The second story is an anime short: eight shots, 21 seconds, cuts and no flights, every shot
+with a clock of its own. It is the example film of the skills library
+(`docs/reference/skills.md`), drawn by `examples/lighthouse/film.mjs` there, and the file here
+is what that script wrote with its coordinates rounded to a tenth. Change it there, and copy it
+over again. It obeys the same rules as the other (`stories/index.test.ts`): nothing in it that
+the panel's rows could not have written.
 
 ## The story: "Mia & Pip go around the world"
 

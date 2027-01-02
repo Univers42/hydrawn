@@ -260,6 +260,10 @@ And a frame, as a scene, may carry `scene`:
   document and write it back, leave a frame's `sound` and its
   `scene.voice` exactly as they were, or its narration is lost.
 
+To make more than a figure that waves (a film with shots, a camera, acting and effects), read the
+skills at https://github.com/univers42/skills-hydrawn first: they have the craft, and scripts
+that write this format for you.
+
 What makes a figure work:
 
 - **Pin the parts in a chain, and act on the part that carries the rest.** Upper arm pinned

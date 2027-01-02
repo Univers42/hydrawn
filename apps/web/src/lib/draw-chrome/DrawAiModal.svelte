@@ -44,6 +44,8 @@
   const { aiGuideHref } = host;
   const guideUrl = aiGuideHref ? new URL(aiGuideHref, location.href).href : null;
   const prompt = aiPrompt(guideUrl);
+  /** Skills from Hydrawn, in the gallery beside the guide (`gallery/SkillsSection.svelte`). */
+  const skillsUrl = guideUrl ? new URL("gallery#skills", guideUrl).href : null;
 
   let answer = $state(takeAnswer(tabStorage()));
   let elements = $state.raw<DrawElementDto[]>([]);
@@ -163,6 +165,11 @@
         {#if guideUrl}
           <a class="link" {...{ href: guideUrl }} target="_blank" rel="noopener noreferrer"
             >Read the full guide</a
+          >
+        {/if}
+        {#if skillsUrl}
+          <a class="link" {...{ href: skillsUrl }} target="_blank" rel="noopener noreferrer"
+            >Skills to make a film</a
           >
         {/if}
         <span class="said" role="status" aria-live="polite">
