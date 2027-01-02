@@ -1,6 +1,7 @@
 import type { SceneBox } from "@osionos/draw-engine/types";
 import { describe, expect, it } from "vitest";
 import {
+  BUTTON,
   NONE_TURNED,
   allTurned,
   SMALLEST_PX,
@@ -17,6 +18,7 @@ import {
   turnAll,
   turnOne,
   turners,
+  ROOM_FOR_TAG,
   tagged,
   turningNow,
   turnsAsOne,
@@ -321,4 +323,21 @@ it("labels only named scenes with room beside their painted name", () => {
   expect([...tagged(boxes, new Set(["tight"]), new Set(["ink"]), "touch")]).toEqual([
     ["wide", "Draft"],
   ]);
+
+  const edge = (width: number) => box(`w${width}`, { width, nameWidth: 40, film: "Deck" });
+  // Without a turn button, room is width - nameWidth - BUTTON.gap (6).
+  const exact = 40 + BUTTON.gap + ROOM_FOR_TAG;
+  expect([...tagged([edge(exact), edge(exact - 1)], new Set(), new Set(), "mouse")]).toEqual([
+    [`w${exact}`, "Deck"],
+  ]);
+  // With a mouse turn button (22 + 6), a wider frame is needed than without one.
+  const withMouse = exact + BUTTON.size.mouse + BUTTON.gap;
+  expect([
+    ...tagged(
+      [edge(withMouse), edge(withMouse - 1)],
+      new Set([`w${withMouse}`, `w${withMouse - 1}`]),
+      new Set(),
+      "mouse",
+    ),
+  ]).toEqual([[`w${withMouse}`, "Deck"]]);
 });

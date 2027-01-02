@@ -81,6 +81,7 @@
   );
   const name = $derived(cleanName(edited ?? proposed));
   const existing = $derived(ui?.list.find((f) => f.name === name));
+  const restCount = $derived(ui?.list.find((f) => f.name === null)?.scenes.length ?? 0);
   function make(): void {
     if (sentences.length === 0) return;
     onMake(sentences, answers, nameRow ? name : null);
@@ -125,24 +126,41 @@
     <p class="description">{words.lead}</p>
 
     {#if nameRow && ui}<div class="membership">
-        <label
-          >{fw.dialog.name}<input
+        <label class="membership-field"
+          ><span class="panel-title">{fw.dialog.name}</span><input
+            type="text"
             aria-label={fw.dialog.nameAria}
             maxlength="64"
             autocapitalize="off"
+            autocorrect="off"
+            autocomplete="off"
+            spellcheck="false"
+            enterkeyhint="done"
             value={edited ?? proposed}
             oninput={(e) => (edited = e.currentTarget.value)}
           /></label
         >
-        {#each ui.list as f (f.name)}<button onclick={() => (edited = f.name ?? "")}
-            >{f.name ?? (ui.chip ? fw.rest : fw.dialog.here(f.scenes.length))}</button
-          >{/each}
-        <p role="status">
+        <div class="membership-chips">
+          {#each ui.list as f (f.name)}<button
+              type="button"
+              class="membership-chip"
+              class:on={(f.name ?? null) === name}
+              title={f.name ?? (ui.chip ? fw.rest : fw.dialog.here(f.scenes.length))}
+              onclick={() => (edited = f.name ?? "")}
+              ><span class="chip-name"
+                >{f.name ?? (ui.chip ? fw.rest : fw.dialog.here(f.scenes.length))}</span
+              >{#if f.name !== null || ui.chip}<span class="chip-count">{f.scenes.length}</span
+                >{/if}</button
+            >{/each}
+        </div>
+        <p class="membership-status" role="status">
           {name
             ? existing
               ? fw.dialog.into(name, existing.scenes.length)
               : fw.dialog.own
-            : fw.dialog.intoRest}
+            : ui.chip
+              ? fw.dialog.intoRest
+              : fw.dialog.after(restCount)}
         </p>
       </div>{/if}
     <div class="panels">
@@ -217,12 +235,85 @@
 </div>
 
 <style>
-  .membership button {
-    min-height: 40px;
+  .membership {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .membership-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   .membership input {
-    font-size: 16px;
+    box-sizing: border-box;
+    width: 100%;
     max-width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--fg-strong);
+    font: inherit;
+    font-size: 16px;
+  }
+  .membership input:focus-visible,
+  .membership-chip:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .membership-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 112px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .membership-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    max-width: 100%;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--r-full);
+    background: var(--track);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .membership-chip:hover:not(.on) {
+    background: var(--bg-hover);
+  }
+  .membership-chip.on {
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+  }
+  .chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip-count {
+    flex: none;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .membership-status {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
   }
   /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {

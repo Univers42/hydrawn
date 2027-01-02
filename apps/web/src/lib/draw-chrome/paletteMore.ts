@@ -210,6 +210,14 @@ const PLACE_ALSO: Readonly<Record<string, readonly string[]>> = {
   stays: ["durée à l'écran", "leaves", "part après"],
   joint: ["joint", "pivot", "où il pivote", "hinge"],
   acts: ["gesture", "geste", "acts", "à un moment"],
+  sceneFilm: [
+    "presentation",
+    "présentation",
+    "in the presentation",
+    "dans la présentation",
+    "video presentation",
+    "vidéo présentation",
+  ],
   sceneHold: ["durée de la scène", "length of the scene", "seconds of the scene"],
   sceneNext: ["transition", "passer à la suivante"],
   sceneShows: ["everything from the start", "tout dès le début"],
@@ -245,16 +253,6 @@ export function moreCommands(more: PaletteMore): Command[] {
       ...Object.entries(more.presentation?.actions ?? {}).map(([id, run]) => ({
         id: "film:" + id,
         label: fw.find[id as keyof typeof fw.find],
-        keywords: [
-          "presentation",
-          "présentation",
-          "deck",
-          "film",
-          "slides",
-          "split",
-          "famille",
-          "répartir",
-        ],
         run,
       })),
       {

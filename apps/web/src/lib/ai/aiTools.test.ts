@@ -229,6 +229,24 @@ describe("get_board", () => {
     ]);
   });
 
+  it("reports each frame's presentation name and place within its own presentation", async () => {
+    const board = new FakeBoard();
+    board.elements = [
+      stored("a1", { type: "frame", film: "Alpha", pathStep: 0 }),
+      stored("b1", { type: "frame", film: "Beta", pathStep: 0 }),
+      stored("a2", { type: "frame", film: "Alpha", pathStep: 1 }),
+    ];
+    const listed = dataOf(await runTool(board, "get_board", {})).elements as {
+      id: string;
+      scene?: Record<string, unknown>;
+    }[];
+    expect(listed.map((el) => [el.id, el.scene])).toEqual([
+      ["a1", { film: "Alpha", place: 1 }],
+      ["b1", { film: "Beta", place: 1 }],
+      ["a2", { film: "Alpha", place: 2 }],
+    ]);
+  });
+
   it("lists what is there, compactly, with a shape's label on the shape", async () => {
     const board = new FakeBoard();
     board.elements = [
@@ -1012,6 +1030,11 @@ describe("animate_elements", () => {
     ]);
     expect(answer.edited).toEqual(["card", "one"]);
     expect(answer.skipped).toEqual(["gone"]);
+
+    await runTool(board, "animate_elements", {
+      edits: [{ id: "one", scene: { film: "  Deck   One " } }],
+    });
+    expect(board.edits.at(-1)).toEqual([{ id: "one", scene: { film: "Deck One" } }]);
   });
 
   it("refuses a word, a number or a field that is not one of its own", async () => {

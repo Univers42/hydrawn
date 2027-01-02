@@ -127,6 +127,7 @@
     {/each}
   </ol>
   {#if ui?.chip?.name && ui.names.length === 1 && ui.names[0] === null}<button
+      type="button"
       class="turn-all"
       onclick={() => ui.put(ui.chip?.name ?? null)}
       >{fw.addSelected(ui.meant.ids.length, ui.chip.name)}</button
@@ -236,17 +237,23 @@
     font-size: 12px;
   }
 
-  @media (pointer: coarse) {
-    .nudge {
-      min-width: 40px;
-      min-height: 40px;
-    }
-  }
   .nudge {
     width: 24px;
     flex: none;
     padding: 0;
     font-size: 13px;
+  }
+
+  :global(.draw-chrome.phone) .nudge {
+    width: 40px;
+    height: 40px;
+  }
+
+  @media (pointer: coarse) {
+    .nudge {
+      width: 40px;
+      height: 40px;
+    }
   }
 
   .go {

@@ -42,6 +42,7 @@
   const rows = $derived(use === "choose" ? films : found.rows);
   const name = $derived(cleanName(typed));
   const joins = $derived(films.some((f) => f.name === name && name !== from));
+  const namedMeant = $derived(names.filter((n): n is string => Boolean(n)));
   async function rename() {
     if (!from || !name) {
       message = w.needsName;
@@ -56,6 +57,7 @@
   function keys(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       onClose();
       return;
     }
@@ -83,6 +85,7 @@
 </script>
 
 {#if !(phone && use === "choose")}<button
+    type="button"
     class="veil"
     aria-label={w.cancel}
     tabindex="-1"
@@ -102,13 +105,16 @@
   style:top={at ? `min(${at.bottom}px, calc(100dvh - 336px))` : "8px"}
 >
   {#if use === "put" || from}
-    <label
-      >{from ? w.renameField(from) : w.put.title(count)}<input
+    <label class="field-label"
+      ><span class="heading">{from ? w.renameField(from) : w.put.title(count)}</span><input
+        type="text"
         aria-label={from ? w.renameField(from) : w.put.fieldAria}
         placeholder={w.put.field}
         maxlength="64"
         autocapitalize="off"
+        autocorrect="off"
         autocomplete="off"
+        spellcheck="false"
         enterkeyhint="done"
         bind:value={typed}
         oninput={() => {
@@ -119,44 +125,68 @@
     >
   {/if}
   {#if from}
-    <p role="status">{message || (joins ? w.joins(name ?? "") : "")}</p>
-    <button onclick={rename}>{confirmed ? w.joinGo : w.renameGo}</button>
+    <p class="status" role="status">{message || (joins ? w.joins(name ?? "") : "")}</p>
+    <button type="button" class="confirm" onclick={rename}
+      >{confirmed ? w.joinGo : w.renameGo}</button
+    >
   {:else}
-    {#each rows as row (row.name)}
-      <button onclick={() => (use === "choose" ? onChoose(row.name) : onPut(row.name))}
-        ><span
-          >{(use === "choose" ? row.name === current : names.includes(row.name))
-            ? use === "put" && names.length > 1
-              ? "–"
-              : "✓"
-            : ""}</span
-        >{row.name ?? w.rest}<small>{row.scenes.length}</small></button
-      >
-    {/each}
+    <div class="list">
+      {#each rows as row, index (row.name)}
+        {#if use === "choose" && row.name === null && index > 0}<hr />{/if}
+        <button
+          type="button"
+          onclick={() => (use === "choose" ? onChoose(row.name) : onPut(row.name))}
+          ><span class="mark" aria-hidden="true"
+            >{(use === "choose" ? row.name === current : names.includes(row.name))
+              ? use === "put" && names.length > 1
+                ? "–"
+                : "✓"
+              : ""}</span
+          ><span class="name" title={row.name ?? w.rest}>{row.name ?? w.rest}</span><small
+            >{row.scenes.length}</small
+          ></button
+        >
+      {/each}
+      {#if use === "put" && found.create}
+        <button type="button" onclick={() => onPut(found.create)}
+          ><span class="name" title={found.create}>{w.put.create(found.create)}</span></button
+        >
+      {/if}
+    </div>
     {#if use === "put"}
-      {#if found.create}<button onclick={() => onPut(found.create)}
-          >{w.put.create(found.create)}</button
-        >{/if}
-      {#if names.some(Boolean)}<button onclick={() => onPut(null)}
-          >{names.length === 1 ? w.put.out(names[0]!) : w.put.outSeveral}</button
-        >{/if}
-      {#if !films.some((f) => f.name)}<p>{w.put.first}</p>
-        {#if (films[0]?.scenes.length ?? 0) > 1}<button onclick={onSplit}>{w.put.split}</button
-          >{/if}{/if}
+      {#if namedMeant.length > 0}
+        {#if rows.length > 0 || found.create}<hr />{/if}
+        <button type="button" onclick={() => onPut(null)}
+          ><span class="name"
+            >{namedMeant.length === 1 ? w.put.out(namedMeant[0]!) : w.put.outSeveral}</span
+          ></button
+        >
+      {/if}
+      {#if !films.some((f) => f.name)}
+        <p class="hint">{w.put.first}</p>
+        {#if (films[0]?.scenes.length ?? 0) > 1}
+          <button type="button" onclick={onSplit}><span class="name">{w.put.split}</span></button>
+        {/if}
+      {/if}
     {:else}
       <hr />
-      {#if current}<button
-          onclick={async () => {
-            from = current;
-            typed = current ?? "";
-            await tick();
-            card.querySelector("input")?.select();
-          }}>{w.rename}</button
-        >{:else}<button onclick={onSplit}>{w.nameRest}</button>{/if}
-      <button onclick={onSelect}>{current ? w.select : w.selectRest}</button>
-      {#if current}<button onclick={() => current && onRename(current, null)}>{w.apart}</button
-        >{/if}
-    {/if}{/if}
+      <div class="foot">
+        {#if current}<button
+            type="button"
+            onclick={async () => {
+              from = current;
+              typed = current ?? "";
+              await tick();
+              card.querySelector("input")?.select();
+            }}>{w.rename}</button
+          >{:else}<button type="button" onclick={onSplit}>{w.nameRest}</button>{/if}
+        <button type="button" onclick={onSelect}>{current ? w.select : w.selectRest}</button>
+        {#if current}<button type="button" onclick={() => current && onRename(current, null)}
+            >{w.apart}</button
+          >{/if}
+      </div>
+    {/if}
+  {/if}
 </div>
 
 <style>
@@ -170,17 +200,59 @@
   .film-menu {
     position: fixed;
     z-index: 101;
+    display: flex;
+    flex-direction: column;
     width: 15rem;
     max-width: calc(100vw - 16px);
     box-sizing: border-box;
     padding: 8px;
     max-height: min(320px, 90dvh);
-    overflow: auto;
+    overflow: hidden;
     background: var(--chrome);
     color: var(--fg-strong);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: 0 6px 24px #0002;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-lg);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--glass-shadow-float);
+    font-size: 13px;
+  }
+  .list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex: 1 1 auto;
+    min-height: 0;
+    scrollbar-width: thin;
+  }
+  .foot {
+    flex: none;
+  }
+  .field-label {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .heading {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  hr {
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .status,
+  .hint {
+    margin: 4px 2px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .status:empty {
+    display: none;
   }
   .film-menu button,
   input {
@@ -195,26 +267,63 @@
     gap: 6px;
     padding: 4px 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: transparent;
     text-align: left;
     cursor: pointer;
   }
-  .film-menu button:hover,
-  .film-menu button:focus-visible {
-    background: var(--hover);
+  .film-menu button.confirm {
+    justify-content: center;
+    margin-top: 4px;
+    background: var(--fill);
+    color: #fff;
+    font-weight: 600;
+  }
+  .film-menu button:hover:not(.confirm),
+  .film-menu button:focus-visible:not(.confirm) {
+    background: var(--bg-hover);
+  }
+  .film-menu button:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .mark {
+    flex: none;
+    width: 12px;
+    text-align: center;
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   small {
+    flex: none;
     margin-left: auto;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   input {
     box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--fg-strong);
   }
   .phone {
     top: 8px !important;
     left: 8px !important;
     width: calc(100vw - 16px);
+  }
+  .phone button,
+  .phone input {
+    min-height: 44px;
+  }
+  .phone input {
+    font-size: 16px;
   }
   @media (pointer: coarse) {
     .film-menu button,
@@ -229,6 +338,7 @@
     position: static;
     width: 100%;
     max-width: 100%;
+    margin: 4px 0 8px;
     box-shadow: none;
   }
 </style>

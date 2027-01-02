@@ -26,6 +26,15 @@ export function cleanName(raw: string): FilmName {
       .trimEnd() || null
   );
 }
+export function clipName(name: string, max = 24): string {
+  if (name.length <= max) return name;
+  return (
+    name
+      .slice(0, max - 1)
+      .replace(/[\uD800-\uDBFF]$/u, "")
+      .trimEnd() + "…"
+  );
+}
 export function foldName(name: string) {
   return (cleanName(name) ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }

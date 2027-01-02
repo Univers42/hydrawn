@@ -980,6 +980,7 @@
   function refreshFilms() {
     if (!engine) return;
     membership = engine.sceneBoxes();
+    if (!filming) sceneBoxes = membership;
     films = filmsOf(membership);
     if (!membership.length) {
       current = { name: null, frameId: null };
@@ -1004,10 +1005,15 @@
     filmSaid = fw.said.now(name ?? fw.rest, film.scenes.length);
   }
   function openFilms(use: "choose" | "put", at: DOMRect | null = null) {
-    filmMenu = { use, at, ids: [...meant.ids] };
+    const ids = scenesMeant(engine?.getSelectedElements() ?? []).ids;
+    filmMenu = { use, at, ids };
     menu = null;
   }
   function putIn(ids: string[], name: FilmName) {
+    if (!ids.length) {
+      filmMenu = null;
+      return;
+    }
     const previous = filmsMeant(ids, membership);
     const done = engine?.putScenesInFilm(ids, name) ?? 0;
     refreshFilms();
@@ -1027,6 +1033,7 @@
     if (chip) {
       engine?.select(chip.scenes);
       engine?.showInRoom(null);
+      filmSaid = fw.said.selected(chip.scenes.length, chip.name ?? fw.rest);
     }
     filmMenu = null;
   }
@@ -5020,6 +5027,7 @@
     // `showSlide` reads that box, so it has to wait for Svelte to apply the change first.
     await tick();
     if (quietly) return;
+    if (isNamed(films)) filmSaid = fw.said.presenting(film ?? fw.rest, slides.length);
     // A talk may stay minutes on one slide with nobody touching the computer.
     letScreenGo ??= holdScreenOn(browserScreen());
     presentShared = true;
@@ -6147,7 +6155,12 @@
             choose: isNamed(films)
               ? () => {
                   openPath();
-                  openFilms("choose");
+                  void tick().then(() =>
+                    openFilms(
+                      "choose",
+                      chromeRoot?.querySelector(".film-chip")?.getBoundingClientRect() ?? null,
+                    ),
+                  );
                 }
               : null,
             select: isNamed(films) ? selectScenes : null,
@@ -6263,6 +6276,7 @@
         refreshFilms();
         if (done) {
           pickFilm(to);
+          filmMenu = null;
           filmSaid = to
             ? joining
               ? fw.said.joined(to, films.find((f) => f.name === to)?.scenes.length ?? done)
@@ -6270,8 +6284,15 @@
             : fw.said.apart(from, done);
           notify(filmSaid, {
             label: fw.undo,
-            run: () => engine?.undo(),
+            run: () => {
+              engine?.undo();
+              clearNotice();
+            },
           });
+        } else if (to === null) {
+          filmSaid = fw.said.meanwhile(from);
+          filmMenu = null;
+          notify(filmSaid);
         }
         return done;
       }}
@@ -6791,7 +6812,7 @@
   {#if scenesInSight.length > 0}
     <SceneBacks
       scenes={scenesInSight}
-      tags={films.length > 1
+      tags={!zenMode && isNamed(films) && films.length > 1
         ? tagged(scenesInSight, turnButtons, drawnBeside, turnPointer)
         : noTags}
       buttons={turnButtons}
@@ -7361,6 +7382,10 @@
       taken={films.flatMap((f) => f.name ?? [])}
       onClose={() => (showSplit = false)}
       onMake={(parts) => {
+        if (!parts.length) {
+          showSplit = false;
+          return;
+        }
         const asked = parts.reduce((sum, p) => sum + p.ids.length, 0);
         const done = engine?.putScenesInFilms(parts) ?? 0;
         refreshFilms();

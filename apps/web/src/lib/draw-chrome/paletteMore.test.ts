@@ -298,15 +298,41 @@ describe("in French", () => {
 });
 
 it("offers the membership actions the board has in either language", () => {
-  const presentation = {
+  const plain = {
     name: null,
     actions: { put: () => {}, out: null, choose: null, select: null, split: () => {} },
   };
-  const commands = buildCommands(paletteHost({ more: { ...wholeBoard(), presentation } }));
-  for (const search of ["presentation", "présentation"]) {
-    const ids = filterCommands(commands, search).map((c) => c.id);
+  const plainCommands = buildCommands(
+    paletteHost({ more: { ...wholeBoard(), presentation: plain } }),
+  );
+  for (const search of ["presentation", "présentation", "split", "répartir"]) {
+    const ids = filterCommands(plainCommands, search).map((c) => c.id);
+    expect(ids, search).toContain("film:split");
+  }
+  for (const search of ["presentation", "présentation", "famille"]) {
+    const ids = filterCommands(plainCommands, search).map((c) => c.id);
     expect(ids).toEqual(expect.arrayContaining(["film:put", "film:split"]));
     for (const id of ["film:choose", "film:out", "film:select"]) expect(ids).not.toContain(id);
   }
-  expect(new Set(commands.map((c) => c.id)).size).toBe(commands.length);
+  expect(new Set(plainCommands.map((c) => c.id)).size).toBe(plainCommands.length);
+  const labelOf = (commands: ReturnType<typeof buildCommands>, id: string) =>
+    commands.find((c) => c.id === id)?.label;
+  expect(labelOf(plainCommands, "view:present")).toBe("Present");
+  expect(labelOf(plainCommands, "film:playVideo")).toBe("Play the video");
+  expect(labelOf(plainCommands, "film:download")).toBe("Download the video…");
+
+  const named = {
+    name: "Launch",
+    actions: { put: () => {}, out: () => {}, choose: () => {}, select: () => {}, split: () => {} },
+  };
+  const namedCommands = buildCommands(
+    paletteHost({ more: { ...wholeBoard(), presentation: named } }),
+  );
+  expect(new Set(namedCommands.map((c) => c.id)).size).toBe(namedCommands.length);
+  expect(labelOf(namedCommands, "view:present")).toBe("Present “Launch”");
+  expect(labelOf(namedCommands, "film:playVideo")).toBe("Play “Launch”");
+  expect(labelOf(namedCommands, "film:download")).toBe("Download “Launch”…");
+  for (const id of ["film:put", "film:out", "film:choose", "film:select", "film:split"]) {
+    expect(filterCommands(namedCommands, "présentation").map((c) => c.id)).toContain(id);
+  }
 });

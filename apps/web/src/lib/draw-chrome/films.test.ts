@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   cleanName,
+  clipName,
+  foldName,
   sameName,
   filmsOf,
+  isNamed,
+  filmOfScene,
   resolveCurrent,
   followSelection,
   scenesMeant,
@@ -27,8 +31,13 @@ describe("presentation names", () => {
     expect(cleanName("  De\u0301mo\n  \u0000 day ")).toBe("Démo day");
     expect(cleanName("a" + "😀".repeat(32))).toBe("a" + "😀".repeat(31));
     expect(cleanName(" \n")).toBeNull();
+    expect(clipName("Short")).toBe("Short");
+    expect(clipName("a".repeat(24))).toBe("a".repeat(24));
+    expect(clipName("a".repeat(30))).toBe("a".repeat(23) + "…");
+    expect(clipName("😀".repeat(15), 10)).toBe("😀".repeat(4) + "…");
   });
   it("folds a search while keeping distinct names in the list", () => {
+    expect(foldName("  Été\n 2027 ")).toBe("ete 2027");
     expect(sameName("LaUnch", "launch")).toBe(true);
     expect(sameName("Intro", "Intro 2")).toBe(false);
     const films = filmsOf(boxes);
@@ -37,10 +46,19 @@ describe("presentation names", () => {
       { name: "Deck 10", scenes: ["c", "b"] },
       { name: null, scenes: ["z"] },
     ]);
+    expect(isNamed(films)).toBe(true);
+    expect(isNamed(filmsOf([{ id: "z", step: 1 }]))).toBe(false);
+    expect(filmOfScene(boxes, "a")).toBe("Deck 2");
+    expect(filmOfScene(boxes, "z")).toBeNull();
+    expect(filmOfScene(boxes, "missing")).toBeUndefined();
     expect(filmsOf([...boxes].reverse())).toEqual(films);
     expect(filmsOf(boxes.filter((b) => b.film))).toHaveLength(2);
     expect(matches(films, "déck 2")).toEqual({ rows: [films[0]], create: null });
+    expect(matches(films, "  Intro ")).toEqual({ rows: [], create: "Intro" });
+    expect(matches(films, "")).toEqual({ rows: [films[0], films[1]], create: null });
     expect(freeName("deck 2", ["Deck 2"])).toBe("deck 2 2");
+    expect(freeName("a".repeat(64), ["a".repeat(64)]).length).toBeLessThanOrEqual(64);
+    expect(freeName("   ", [])).toBe("Presentation");
   });
   it("resolves the kept name, its anchor, the scene in view and finally the list", () => {
     const resolve = (name: string | null, frameId: string, view: string | null) =>
@@ -50,6 +68,7 @@ describe("presentation names", () => {
     expect(resolve("Old", "z", "a").name).toBeNull();
     expect(resolve("Old", "gone", "b").frameId).toBe("b");
     expect(resolve("Old", "gone", null).name).toBe("Deck 2");
+    expect(resolveCurrent(null, boxes, () => null)).toEqual({ name: "Deck 2", frameId: "a" });
   });
   it("follows a named selection and holds on an unnamed or mixed selection", () => {
     const current = { name: null, frameId: "z" };
@@ -87,5 +106,7 @@ describe("presentation names", () => {
     keepFilm({ setItem: (k, v) => map.set(k, v) }, "one", kept);
     expect(readKeptFilm({ getItem: (k) => map.get(k) ?? null }, "one")).toEqual(kept);
     expect(readKeptFilm(null, "one")).toBeNull();
+    expect(readKeptFilm({ getItem: () => "{bad" }, "one")).toBeNull();
+    expect(readKeptFilm({ getItem: () => JSON.stringify({ name: 5 }) }, "one")).toBeNull();
   });
 });

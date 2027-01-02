@@ -65,12 +65,18 @@
   }
 </script>
 
-{#if ui?.chip}<InspectorRow label={fw.in.label}
+{#if ui?.chip}
+  {@const shown = ui.names.length > 1 ? fw.several : (ui.names[0] ?? fw.none)}
+  <InspectorRow label={fw.in.label}
     ><button
+      type="button"
       data-place="sceneFilm"
       class="membership"
+      aria-label={fw.in.aria(ui.meant.ids.length)}
+      title={shown}
       onclick={(e) => ui.openMenu("put", e.currentTarget.getBoundingClientRect())}
-      >{ui.names.length > 1 ? fw.several : (ui.names[0] ?? fw.none)}</button
+      ><span class="membership-text">{shown}</span><span class="chevron" aria-hidden="true">⌄</span
+      ></button
     ></InspectorRow
   >{/if}
 {#if scene.empty}
@@ -162,9 +168,42 @@
 
 <style>
   .membership {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
     width: 100%;
     min-height: 30px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--fg-strong);
     font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .membership-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chevron {
+    flex: none;
+    color: var(--muted);
+  }
+  .membership:hover {
+    background: var(--bg-hover);
+  }
+  .membership:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  :global(.draw-chrome.phone) .membership {
+    min-height: 44px;
   }
   @media (pointer: coarse) {
     .membership {

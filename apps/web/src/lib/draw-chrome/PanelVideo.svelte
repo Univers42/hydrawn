@@ -82,7 +82,7 @@
   });
 </script>
 
-{#if ui && ui.list.length > 1}<p>{fw.shared}</p>{/if}
+{#if ui && ui.list.length > 1}<p class="hint">{fw.shared}</p>{/if}
 
 <!-- First: not filmed as it plays, but made a picture at a time (`export/`). -->
 {#if download}
