@@ -93,32 +93,39 @@
 </div>
 
 <style>
+  /*
+    The window every dialog of the board is drawn as, written out in each of them (there is
+    no shared component: each dialog's markup is what its own tests read). A scrim with no
+    blur, which is paid for on every frame of what moves behind it; an opaque sheet with the
+    lit lip of the chrome and a window's shadow; the title; a round button that closes.
+  */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.32);
+    z-index: 100;
     display: grid;
     place-items: center;
     padding: 16px;
-    z-index: 100;
-    backdrop-filter: blur(6px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
     width: min(880px, 100%);
-    box-shadow: var(--shadow-lg);
     /* The list is longer than a phone's screen — it is longer than a laptop's, in one
        column — so the card is capped and the list scrolls inside it. Without the cap
        the card grew to more than twice the screen's height and its footer was a scroll
        away. */
     max-height: calc(100dvh - 32px);
-    display: flex;
-    flex-direction: column;
     overflow: hidden;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   /* The card is focused only so the dialog keeps the keys; a ring round the whole card
@@ -131,25 +138,28 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 16px 16px 16px 24px;
+    padding: 16px 16px 14px 24px;
     border-bottom: 1px solid var(--line);
   }
 
   .modal-header h3 {
     margin: 0 auto 0 0;
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
     letter-spacing: -0.01em;
+    color: var(--fg-strong);
     white-space: nowrap;
   }
 
   .filter {
+    box-sizing: border-box;
     width: min(200px, 40%);
     min-width: 0;
-    padding: 6px 10px;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: var(--bg);
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
     color: var(--ink);
     font-size: 13px;
   }
@@ -161,25 +171,23 @@
   .filter:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-    background: var(--surface);
   }
 
   .close-btn {
     flex: none;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: var(--bg);
-    color: var(--muted);
+    background: var(--track);
+    color: var(--ink);
   }
 
   .close-btn:hover {
     background: var(--bg-hover);
-    color: var(--ink);
   }
 
   /* Columns, not a grid: the sections are of very different lengths, and a grid's rows
@@ -187,7 +195,7 @@
   .shortcuts-grid {
     columns: 2 300px;
     column-gap: 32px;
-    padding: 20px 24px 24px;
+    padding: 18px 24px 24px;
     /* The scrolling part: the card keeps its height, the list gives way. */
     overflow-y: auto;
     min-height: 0;
@@ -202,13 +210,13 @@
     margin-bottom: 0;
   }
 
+  /* A heading in the chrome's own voice: the sentence as written. */
   .shortcut-section h4 {
-    margin: 0 0 6px;
-    font-size: 11px;
+    margin: 0 0 4px;
+    font-size: 13px;
     font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: -0.005em;
+    color: var(--fg-strong);
   }
 
   ul {
@@ -225,7 +233,7 @@
     min-height: 32px;
     padding: 4px 0;
     font-size: 13px;
-    border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+    border-bottom: 1px solid var(--line);
   }
 
   li:last-child {
@@ -263,17 +271,19 @@
     white-space: pre;
   }
 
+  /* A key, drawn as a key: a cap with an edge, and the thicker foot a key stands on. */
   .chord kbd {
     display: inline-grid;
     place-items: center;
+    box-sizing: border-box;
     min-width: 22px;
     height: 22px;
     padding: 0 6px;
-    border-radius: var(--r-sm);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-bottom-width: 2px;
-    font-family: inherit;
+    border: 1px solid var(--keycap-edge);
+    border-radius: 5px;
+    background: var(--keycap);
+    box-shadow: 0 1px 0 var(--keycap-edge);
+    font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 600;
     line-height: 1;
@@ -285,5 +295,30 @@
     text-align: center;
     font-size: 13px;
     color: var(--muted);
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    .filter {
+      height: 40px;
+    }
+  }
+
+  /* A phone: the sheet has the screen's width, and less of it is margin. */
+  :global(.draw-chrome.phone) .modal-backdrop {
+    padding: 12px;
+  }
+
+  :global(.draw-chrome.phone) .modal-header {
+    padding: 12px 12px 12px 16px;
+  }
+
+  :global(.draw-chrome.phone) .shortcuts-grid {
+    padding: 14px 16px 18px;
   }
 </style>

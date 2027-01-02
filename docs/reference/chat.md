@@ -86,8 +86,11 @@ Share dialog. The public build's Share dialog lists nobody.
 ## How a conversation is drawn
 
 The same in the panel and in the pinned box (`PanelChat.svelte`): the list of what was said,
-which rolls in itself and shows its newest line, and under it the field she writes in. All of
-it is CSS; nothing is measured as a line arrives.
+which rolls in itself and shows its newest line, and under it the field she writes in. How it
+looks is all CSS: no line is measured in order to be drawn. Where it is rolled to is still the
+script's, which measures to do it: as a line arrives it puts the list at its newest line
+(`toNewest`), unless she has rolled up to read, and rolls the panel to keep the field in sight
+(`follow`), unless she has rolled away from it.
 
 - **Hers are on the trailing side**, tinted, and **the others' on the leading side**. Neither
   takes the whole width of the list, so a side is told without reading a name.
@@ -102,10 +105,14 @@ it is CSS; nothing is measured as a line arrives.
   does not see it.
 - **The list is bounded**: 280 px in the panel, and never over two fifths of the window, so the
   field under it is not pushed out of a low panel. Pinned, it has what the box leaves it.
-- **The field is one rounded edge round the box and Send.** The box is as tall as what is
-  written in it, up to five lines, where the browser can size a field by what is in it
-  (`field-sizing`); two lines where it cannot. Send is inside the edge and beside the box,
-  never over it: every point of the box is the box's to a press (`e2e/chatLook.spec.ts`).
+- **The field is one rounded edge round the box and Send.** In the panel the box is as tall
+  as what is written in it, from one line to five, where the browser can size a field by
+  what is in it (`field-sizing`); two lines where it cannot. Five whole lines under a finger
+  too, where the box is taller round them; what is written past that rolls in the box.
+  Pinned, the box does not grow with what is written: it has one line, two or three by the
+  height of the box on the board ([below](#how-the-pinned-box-lays-itself-out)). Send is
+  inside the edge and beside the box, never over it: every point of the box is the box's to
+  a press (`e2e/chatLook.spec.ts`).
 - **What is said under the field** is grey while she only has to wait — "Connecting", "Looking
   for Bea", "Bea has left" — and in the colour of an error when something is wrong: the link
   down, somebody who cannot take private messages, a message too long.
@@ -140,7 +147,10 @@ and saves it like any embed. What is in it is the web app's: where an embed gets
 ### How the pinned box lays itself out
 
 By container queries on the box (`host-panel`, in `PanelChat.svelte` and `ChatTalks.svelte`), in the
-box's own pixels: the zoom makes all of it larger and smaller together.
+box's own pixels: the zoom makes all of it larger and smaller together. What a query counts
+is the inside of the box's 1 px edge (`draw-chrome.css` › `.embed-frame > .pinned`), so every
+size below but the first is reached by a box 2 px larger: the second line to write in comes
+in a box 282 tall, not 280.
 
 | what                         | sizes                                                                   |
 | ---------------------------- | ----------------------------------------------------------------------- |
@@ -365,8 +375,9 @@ Beside [what a private message does not protect](#what-it-does-not-protect):
   `olderBuild.test.ts`.
 - `chat/groups.test.ts` — which lines go on the one over them, and what ends a group.
 - `engine/…/tests/ci_embed.rs` — what may be a host panel's address, and that nothing else is.
-- `e2e/chat.spec.ts` (nothing kept, nothing readable on the relay), `e2e/chatFound.spec.ts` (the
-  button, the key, the preview), `e2e/chatPrivate.spec.ts`, `e2e/chatReceipts.spec.ts`,
+- `e2e/chat.spec.ts` (nothing kept, nothing readable on the relay, one name over what one person
+  says in a row), `e2e/chatFound.spec.ts` (the button, the key, the preview),
+  `e2e/chatPrivate.spec.ts`, `e2e/chatReceipts.spec.ts`,
   `e2e/chatKeys.spec.ts` (Alt+C, a window over the chat), `e2e/chatPinned.spec.ts` (the box's sizes,
   out of sight), `e2e/chatLook.spec.ts` (nothing cut off, covered or too small to press),
   `e2e/public/chat.spec.ts` (an unshared drawing connects to nothing; a shared one, as the live site

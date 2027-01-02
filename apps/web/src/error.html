@@ -11,16 +11,21 @@
          the link is here in both languages (`lib/host/errorWords.ts`), and app.html, whose
          <html> stays, says which is read. -->
     <style>
+      /* The board's own colours (`lib/board/board.css`), written out: nothing of the app
+         is here to read a token from. Paper, ink, and the green of its one filled button. */
       body {
         display: grid;
         place-content: center;
         justify-items: center;
-        gap: 12px;
+        gap: 16px;
         min-height: 80vh;
+        min-height: 80dvh;
         margin: 0;
         padding: 24px;
         font:
-          16px system-ui,
+          15px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
           sans-serif;
         text-align: center;
         color: #1e1e1e;
@@ -28,15 +33,16 @@
       }
       p {
         margin: 0;
+        max-width: 28rem;
       }
       a {
         display: inline-grid;
         place-items: center;
-        min-height: 40px;
-        padding: 0 16px;
-        border: 1px solid #e5e7eb;
-        border-radius: 8px;
-        color: inherit;
+        min-height: 44px;
+        padding: 0 22px;
+        border-radius: 999px;
+        background: #007a49;
+        color: #ffffff;
         font-size: 14px;
         font-weight: 600;
         text-decoration: none;
@@ -46,16 +52,19 @@
         display: none;
       }
       a:focus-visible {
-        outline: 2px solid currentColor;
+        outline: 2px solid #1e1e1e;
         outline-offset: 2px;
       }
       @media (prefers-color-scheme: dark) {
         body {
           color: #e8eaed;
-          background: #232329;
+          background: #151917;
         }
         a {
-          border-color: #3a3a3a;
+          background: #007e4c;
+        }
+        a:focus-visible {
+          outline-color: #e8eaed;
         }
       }
     </style>

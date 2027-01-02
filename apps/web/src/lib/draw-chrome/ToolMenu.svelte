@@ -287,6 +287,11 @@
 </div>
 
 <style>
+  /*
+    A sheet of the chrome (`draw-chrome.css` › `.draw-panel`, which gives it its ground, its
+    edge and its shadow), and a menu of the family the main menu is the head of: its
+    corners, its rows' corners, its ground under the pointer and its chosen one.
+  */
   .tool-menu {
     position: absolute;
     /* Clear of the bar it hangs from: the bar's own padding, and a little air. */
@@ -295,8 +300,9 @@
     width: 292px;
     padding: 6px;
     overflow-y: auto;
-    border-radius: 12px;
-    box-shadow: var(--shadow-md);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-radius: var(--r-lg);
   }
 
   .tool-menu.above {
@@ -316,28 +322,31 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
-    margin-top: 6px;
-    padding-top: 6px;
+    margin: 6px 4px 0;
+    padding: 6px 0 0;
     border-top: 1px solid var(--line);
   }
 
+  /* A row of two lines, a name and how: taller than a row of one, which is 32px. */
   button {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 38px;
-    padding: 1px 8px;
-    border-radius: 7px;
+    min-height: 40px;
+    padding: 2px 8px;
+    border-radius: var(--r-sm);
     color: var(--ink);
     text-align: left;
   }
 
+  /* One of a few, side by side: quiet buttons on a sunk ground. */
   .across button {
     justify-content: center;
     gap: 6px;
     min-height: 34px;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
+    background: var(--track);
     font-size: 12px;
   }
 
@@ -351,6 +360,7 @@
   }
 
   button[aria-checked="true"] {
+    color: var(--accent-text);
     background: var(--accent-subtle);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
@@ -360,8 +370,9 @@
     box-shadow: none;
   }
 
+  /* Inside: the menu scrolls, and would cut a ring off at its edge. */
   button:focus-visible {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
 
@@ -380,6 +391,10 @@
   .across .name {
     font-size: 12px;
     font-weight: 500;
+  }
+
+  .across [aria-checked="true"] .name {
+    font-weight: 600;
   }
 
   .line {

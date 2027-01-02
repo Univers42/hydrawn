@@ -86,6 +86,33 @@
     cursor: pointer;
   }
 
+  /*
+    Under a finger the line of a heading is too low to press, and a taller one would push
+    the panel apart: what answers for it is taller than it, into the room over and under
+    it that is nothing's.
+  */
+  @media (pointer: coarse) {
+    button {
+      position: relative;
+    }
+
+    button::before {
+      content: "";
+      position: absolute;
+      inset: -8px 0;
+    }
+  }
+
+  :global(.draw-chrome.phone) button {
+    position: relative;
+  }
+
+  :global(.draw-chrome.phone) button::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+
   button:hover {
     color: var(--accent-text);
   }

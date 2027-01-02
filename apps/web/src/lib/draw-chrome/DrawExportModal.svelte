@@ -159,7 +159,16 @@
   <div class="modal-card pop-in" tabindex="-1" bind:this={card}>
     <div class="modal-header">
       <h3 id="export-title">Export Drawing</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <div class="options-section">
@@ -262,29 +271,31 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(4px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    padding: 24px;
+    box-sizing: border-box;
     width: 480px;
     max-width: 92vw;
     /* Six rows and four cards are taller than a phone held upright. */
     max-height: calc(100dvh - 2rem);
     overflow: auto;
-    box-sizing: border-box;
-    box-shadow: var(--shadow-lg);
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   /* The card is focused only so the dialog keeps the keys; a ring round the whole card
@@ -297,98 +308,131 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 18px;
+    gap: 12px;
+    margin-bottom: 14px;
   }
 
   .modal-header h3 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    font-size: 16px;
-    cursor: pointer;
-    color: var(--muted);
-    padding: 6px 10px;
-    border-radius: var(--r-sm);
-    transition: background var(--transition);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
   }
 
   .close-btn:hover {
     background: var(--bg-hover);
   }
 
+  /* What the picture is made with: one list, a hairline between its rows. */
   .options-section {
-    background: var(--bg);
-    border-radius: 10px;
-    padding: 14px;
-    margin-bottom: 20px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    margin-bottom: 16px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
   }
 
   .option-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
+    min-height: 40px;
     font-size: 13px;
     font-weight: 500;
   }
 
+  .options-section > .option-row + .option-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .option-row input[type="checkbox"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--fill);
+  }
+
+  /* A choice of a few: a sunk track, and the chosen one tinted and edged in it
+     (`InspectorSegmented.svelte`). */
   .scale-chips {
     display: flex;
-    gap: 6px;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--track);
   }
 
   .scale-chip {
-    padding: 4px 12px;
+    min-width: 44px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid transparent;
     border-radius: var(--r-sm);
-    border: 1px solid var(--line);
-    background: var(--surface);
+    background: transparent;
     color: var(--ink);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: all var(--transition);
+  }
+
+  .scale-chip:hover:not(.active) {
+    background: var(--raised);
   }
 
   .scale-chip.active {
-    background: var(--fill);
-    color: #ffffff;
-    border-color: var(--fill);
+    border-color: var(--accent);
+    background: var(--accent-subtle);
+    color: var(--accent-text);
+    font-weight: 600;
   }
 
   .actions-grid {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
   }
 
+  /* What can be taken away: each a quiet row of its own, its kind on a badge. */
   .action-card {
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 12px 16px;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    cursor: pointer;
+    padding: 10px 14px 10px 10px;
+    border: none;
+    border-radius: var(--r-md);
+    background: var(--track);
+    color: var(--ink);
     text-align: left;
-    transition: all var(--transition);
+    cursor: pointer;
+  }
+
+  .action-card:hover:not(:disabled) {
+    background: var(--bg-hover);
   }
 
   .action-card:disabled {
-    opacity: 0.55;
     cursor: not-allowed;
   }
 
   .scene-options {
-    margin: -4px 4px 4px 74px;
+    margin: -2px 4px 4px 68px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -402,68 +446,92 @@
   }
 
   .scene-options .failed {
-    color: var(--danger, #e03131);
+    color: var(--danger);
   }
 
   .scene-options select {
+    box-sizing: border-box;
     min-width: 0;
     max-width: 14rem;
-    padding: 4px 8px;
-    border-radius: var(--r-sm);
+    height: 32px;
+    padding: 0 8px;
     border: 1px solid var(--line);
-    background: var(--surface);
+    border-radius: var(--r-sm);
+    background: var(--chrome);
     color: var(--ink);
     font: inherit;
     font-size: 12px;
   }
 
-  .action-card:hover:not(:disabled) {
-    border-color: var(--accent);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
-    background: var(--bg);
-  }
-
   .card-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 10px;
-    background: var(--accent-subtle);
-    color: var(--accent-text);
+    flex: none;
     display: grid;
     place-items: center;
-    font-size: 12px;
-    font-weight: 800;
-    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--glass-ring);
+    border-radius: 10px;
+    background: var(--raised);
+    color: var(--fg-strong);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
   }
 
-  .card-icon.svg-badge {
-    background: rgba(47, 158, 68, 0.14);
-    color: var(--good);
-  }
-
-  .card-icon.json-badge {
-    background: rgba(240, 140, 0, 0.14);
-    color: var(--warn);
+  /* The one filled thing of the sheet: the picture most people came for. */
+  .action-card.primary .card-icon {
+    border-color: transparent;
+    background: var(--fill);
+    color: #ffffff;
   }
 
   .card-text {
     display: flex;
     flex-direction: column;
+    min-width: 0;
   }
 
   .card-text strong {
-    font-size: 14px;
+    font-size: 13px;
+    font-weight: 600;
     color: var(--fg-strong);
   }
 
   .card-text span {
+    margin-top: 2px;
     font-size: 12px;
     color: var(--muted);
-    margin-top: 2px;
   }
 
-  .action-card.primary {
-    border-color: var(--accent);
+  @media (prefers-reduced-motion: reduce) {
+    .modal-card {
+      animation: none;
+    }
+  }
+
+  /* A finger needs more than a pointer does. */
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    .option-row {
+      min-height: 44px;
+    }
+
+    .option-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+    }
+
+    .scale-chip,
+    .scene-options select {
+      height: 40px;
+    }
+  }
+
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 20px;
   }
 </style>

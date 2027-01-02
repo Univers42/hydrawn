@@ -27,7 +27,10 @@
     | "trace"
     | "find"
     | "gallery"
-    | "phone";
+    | "phone"
+    | "template"
+    | "keyboard"
+    | "report";
 
   let { name }: { name: MenuIconName } = $props();
 
@@ -148,6 +151,42 @@
         "M12 17v.01",
       ],
     },
+    // Tabler's `template`, for "Templates…": a sheet laid out already. It had the picture of
+    // "Mermaid to diagram…", and two rows with one picture are told apart by reading both.
+    template: {
+      width: 1.5,
+      paths: [
+        "M4 4m0 1a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1z",
+        "M4 12m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z",
+        "M14 12l6 0",
+        "M14 16l6 0",
+        "M14 20l6 0",
+      ],
+    },
+    // Tabler's `keyboard`, for "Keyboard shortcuts".
+    keyboard: {
+      width: 1.5,
+      paths: [
+        "M2 6m0 2a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2z",
+        "M6 10l0 .01",
+        "M10 10l0 .01",
+        "M14 10l0 .01",
+        "M18 10l0 .01",
+        "M6 14l0 .01",
+        "M18 14l0 .01",
+        "M10 14l4 .01",
+      ],
+    },
+    // Tabler's `message-report`, for "Report an issue": it shared the question mark of the
+    // row above it.
+    report: {
+      width: 1.5,
+      paths: [
+        "M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z",
+        "M12 8v3",
+        "M12 14v.01",
+      ],
+    },
     // Tabler's `route`, for "Scenes…", the presentation path: two stops and the way between them.
     route: {
       width: 1.5,
@@ -194,9 +233,10 @@
 {/if}
 
 <style>
+  /* A rem square, unless what it stands in says otherwise: a phone's menu, for a finger. */
   svg {
-    width: 1rem;
-    height: 1rem;
+    width: var(--menu-icon, 1rem);
+    height: var(--menu-icon, 1rem);
     display: block;
     flex: 0 0 auto;
   }

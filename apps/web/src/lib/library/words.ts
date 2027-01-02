@@ -46,6 +46,9 @@ export interface LibraryWords {
   notKept: string;
   notRead: string;
   notRemoved: string;
+  /** The boards that come with the app, under her own: the group's name, and its way to all. */
+  templates: string;
+  allTemplates: (count: number) => string;
 }
 
 export const LIBRARY_WORDS_EN: LibraryWords = {
@@ -79,6 +82,8 @@ export const LIBRARY_WORDS_EN: LibraryWords = {
   notKept: "Not added to the library: this browser could not keep it.",
   notRead: "The library could not be read.",
   notRemoved: "Couldn't remove item from the library",
+  templates: "Templates",
+  allTemplates: (count) => `See all ${count}`,
 };
 
 export const LIBRARY_WORDS_FR: LibraryWords = {
@@ -117,6 +122,8 @@ export const LIBRARY_WORDS_FR: LibraryWords = {
   notKept: "Pas ajouté à la bibliothèque : ce navigateur n'a pas pu le garder.",
   notRead: "La bibliothèque n'a pas pu être lue.",
   notRemoved: "L'élément n'a pas pu être retiré de la bibliothèque.",
+  templates: "Modèles",
+  allTemplates: (count) => `Voir les ${count}`,
 };
 
 export const LIBRARY_WORDS = wordsFor(LIBRARY_WORDS_EN, LIBRARY_WORDS_FR);

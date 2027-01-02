@@ -3,9 +3,10 @@ import { expect, test } from "./fixtures.ts";
 import { openBoard, pickTool, rectangleElement, sceneElements } from "./board.ts";
 
 /**
- * An empty board's welcome: grey, hand-written hints that say where to start, and that
- * get out of the way the moment someone does. Excalidraw's welcome screen and its rule
- * (`App.tsx@1118751f:2511-2518`): an empty scene, the selection tool, no zen mode.
+ * An empty board's welcome: the app's name, the ways to start and a few quiet hints, set in
+ * the chrome's own type, that get out of the way the moment someone starts. Excalidraw's
+ * welcome screen and its rule (`App.tsx@1118751f:2511-2518`): an empty scene, the selection
+ * tool, no zen mode.
  *
  * And the project's GitHub, a small mark in a corner: there to be found, not in the way.
  */

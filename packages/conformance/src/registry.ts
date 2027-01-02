@@ -881,6 +881,7 @@ export const RULES: readonly Rule[] = [
       `${ENGINE}/ci_library.rs`,
       `${WEB}/library/session.test.ts`,
       "e2e/library.spec.ts",
+      "e2e/libraryTemplates.spec.ts",
       "e2e/public/library.spec.ts",
       `${WEB}/templates/open.test.ts`,
       "e2e/templates.spec.ts",

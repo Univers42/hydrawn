@@ -56,6 +56,18 @@ describe("the board's tokens", () => {
     expect(light).toMatch(/font-family: var\(\s*--hydrawn-font,\s*"Inter",/);
   });
 
+  // The bars are capsules and the sheets have corners of their own, none of them `--radius`:
+  // a host that asked for square corners would have had them on a dialog and on nothing else.
+  it.each([
+    ["r-sm", 8],
+    ["r-md", 12],
+    ["r-lg", 18],
+    ["r-xl", 24],
+    ["r-full", 999],
+  ] as const)("--%s is rounded no more than the host's radius", (name, ours) => {
+    expect(declared(light, name)).toBe(`min(${ours}px, var(--hydrawn-radius, ${ours}px))`);
+  });
+
   it("names no host property the contract does not list", () => {
     const named = [...css.matchAll(/--hydrawn-([a-z-]+)/g)].map((match) => match[1]);
     expect([...new Set(named)].sort()).toEqual([...HOSTED, "font", "radius"].sort());

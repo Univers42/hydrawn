@@ -411,8 +411,18 @@
   }
 
   .compact .dot.current {
+    position: relative;
     width: 1.375rem;
     border-radius: 50%;
+  }
+
+  /* On the phone's strip the drop is smaller than a finger. What answers for it is not: as
+     tall as the buttons beside it, and as wide as the room to the next drop allows — the
+     two stand 28px apart, and each answers for its half of that. */
+  .compact .dot.current::before {
+    content: "";
+    position: absolute;
+    inset: -9px -3px;
   }
 
   .dot.on {

@@ -120,7 +120,16 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mermaid-title">
     <div class="modal-header">
       <h3 id="mermaid-title">Mermaid to diagram</h3>
-      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">✕</button>
+      <button type="button" class="close-btn" onclick={onClose} aria-label="Close dialog">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+          <path
+            d="M3 3 L13 13 M13 3 L3 13"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
     <p class="description">
       Flowchart, sequence, class, entity relationship and state diagrams become shapes you can edit.
@@ -159,52 +168,66 @@
 </div>
 
 <style>
+  /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    z-index: 100;
     display: grid;
     place-items: center;
-    z-index: 100;
-    backdrop-filter: blur(3px);
+    background: var(--scrim);
   }
 
   .modal-card {
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    padding: 24px;
+    box-sizing: border-box;
     width: 960px;
     max-width: 94vw;
-    box-shadow: var(--shadow-lg);
+    padding: 20px 24px 24px;
+    border: 1px solid var(--glass-ring);
+    border-radius: var(--r-xl);
+    background: var(--chrome);
+    color: var(--ink);
+    box-shadow:
+      inset 0 1px 0 var(--glass-rim),
+      var(--shadow-lg);
   }
 
   .modal-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
   }
 
   .modal-header h3 {
     margin: 0;
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
   }
 
   .close-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     border: none;
-    background: transparent;
-    font-size: 16px;
-    cursor: pointer;
-    color: var(--muted);
-    padding: 4px 8px;
-    border-radius: var(--r-sm);
+    border-radius: 50%;
+    background: var(--track);
+    color: var(--ink);
+  }
+
+  .close-btn:hover {
+    background: var(--bg-hover);
   }
 
   .description {
     margin: 8px 0 16px;
     font-size: 13px;
+    line-height: 1.5;
     color: var(--muted);
   }
 
@@ -223,7 +246,7 @@
 
   .panel-title {
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--muted);
   }
 
@@ -231,23 +254,35 @@
   .preview {
     height: 360px;
     box-sizing: border-box;
-    border-radius: 8px;
+    border-radius: var(--r-md);
     border: 1px solid var(--line);
-    background: var(--bg);
   }
 
   textarea {
     width: 100%;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 13px;
+    line-height: 1.5;
     padding: 10px 12px;
+    background: var(--chrome);
     color: var(--ink);
     resize: none;
   }
 
+  textarea::placeholder {
+    color: var(--muted);
+  }
+
+  textarea:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* The paper the drawing will be put on, not a sheet of the chrome. */
   .preview {
     position: relative;
     overflow: hidden;
+    background: var(--surface);
   }
 
   /* A picture of the result, not a second board to draw on. */
@@ -264,11 +299,11 @@
     inset: auto 0 0 0;
     margin: 0;
     padding: 10px 12px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     white-space: pre-wrap;
     color: var(--danger);
-    background: var(--surface);
+    background: var(--chrome);
     border-top: 1px solid var(--line);
     max-height: 50%;
     overflow: auto;
@@ -282,24 +317,75 @@
     margin-top: 16px;
   }
 
+  /* The keys that do what the button does, drawn as keys. */
   .hint {
-    font-size: 12px;
+    padding: 3px 6px;
+    border: 1px solid var(--keycap-edge);
+    border-radius: 5px;
+    background: var(--keycap);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
     color: var(--muted);
   }
 
+  /* The one filled button of the sheet. */
   .btn-primary {
-    padding: 8px 16px;
+    height: 36px;
+    padding: 0 18px;
+    border: none;
+    border-radius: var(--r-full);
     background: var(--fill);
     color: #ffffff;
-    border: none;
-    border-radius: 8px;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
   }
 
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(0.94);
+  }
+
   .btn-primary:disabled {
-    opacity: 0.5;
     cursor: default;
+  }
+
+  /* A finger needs more than a pointer does, and has no keys to be told of. */
+  @media (pointer: coarse) {
+    .close-btn {
+      width: 40px;
+      height: 40px;
+    }
+
+    .btn-primary {
+      height: 44px;
+    }
+
+    .hint {
+      display: none;
+    }
+  }
+
+  /*
+    A phone: the two panels are one under the other, and shorter, and the button that puts
+    the drawing on the board stays at the foot of the sheet whatever is rolled above it.
+  */
+  :global(.draw-chrome.phone) .modal-card {
+    padding: 16px 16px 0;
+  }
+
+  :global(.draw-chrome.phone) textarea,
+  :global(.draw-chrome.phone) .preview {
+    height: min(200px, 24dvh);
+  }
+
+  :global(.draw-chrome.phone) .actions {
+    position: sticky;
+    bottom: 0;
+    margin: 14px -16px 0;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--chrome);
   }
 </style>

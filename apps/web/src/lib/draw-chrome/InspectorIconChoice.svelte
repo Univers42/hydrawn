@@ -84,4 +84,11 @@
     background: var(--accent-subtle);
     border-color: var(--accent);
   }
+
+  /* A finger's: 26px is a pointer's size, and these stand edge to edge in their track. */
+  @media (pointer: coarse) {
+    button {
+      height: 34px;
+    }
+  }
 </style>

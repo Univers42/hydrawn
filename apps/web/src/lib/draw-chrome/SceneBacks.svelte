@@ -326,9 +326,11 @@
     width: 22px;
     height: 22px;
     padding: 0;
-    border: 1px solid transparent;
+    /* On the drawing, and so on a plate of its own: a tint of the sheet is a tint of
+       whatever is drawn under it here, and the icon was lost on a dark shape. */
+    border: 1px solid var(--glass-ring);
     border-radius: var(--r-sm);
-    background: var(--track);
+    background: var(--chrome);
     color: var(--ink);
     pointer-events: auto;
   }
