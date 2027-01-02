@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liquid } from "../glass/liquid.ts";
   import { tick, type Snippet } from "svelte";
   import { MAX_TITLE_LENGTH } from "@drawnosaurus/contract";
   import MainMenuIcon from "./MainMenuIcon.svelte";
@@ -268,6 +269,7 @@
       <button
         type="button"
         class="menu-btn"
+        use:liquid={{ field: "head", id: "menu", interactive: true, spacing: 4 }}
         onclick={onToggleMenu}
         aria-label="Open main menu"
         aria-haspopup="menu"
@@ -392,6 +394,7 @@
         type="button"
         class="help-btn board-btn"
         class:on={chat.on}
+        use:liquid={{ field: "tail", id: "chat", interactive: true, spacing: 4 }}
         onmousedown={(event) => event.preventDefault()}
         onclick={chat.onPress}
         aria-label={CHAT_WORDS.button(chat.unread)}
@@ -448,6 +451,7 @@
         type="button"
         class="help-btn board-btn"
         class:on={boardOpen}
+        use:liquid={{ field: "tail", id: "board", interactive: true, spacing: 4 }}
         onclick={onOpenBoard}
         aria-label="Board panel"
         aria-pressed={boardOpen}
@@ -473,6 +477,7 @@
     <button
       type="button"
       class="help-btn"
+      use:liquid={{ field: "tail", id: "help", interactive: true, spacing: 4 }}
       onclick={onOpenShortcuts}
       aria-label="Keyboard shortcuts"
       title="Keyboard shortcuts (?)"

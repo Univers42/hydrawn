@@ -439,6 +439,9 @@ describe("the app and the engine's host", () => {
     for (const [path, lines] of shipped) {
       lines.forEach((line, index) => {
         for (const { what, pattern } of TREE_WIDE) {
+          // The glass's own maps (`meniscus/optics/raster.ts`): a CSS mask and an SVG filter take
+          // an image by its URL, at once. They are of the chrome, and no drawing is in them.
+          if (path.endsWith("/meniscus/optics/raster.ts") && what.includes("data URL")) continue;
           if (pattern.test(line)) found.push(`${path}:${index + 1} — ${what}`);
         }
       });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liquid } from "../glass/liquid.ts";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { ZoomReadout } from "./camera.ts";
   import { BAND_WORDS } from "./bandWords.ts";
@@ -53,6 +54,7 @@
   role="group"
   aria-label="Zoom and history controls"
   data-viewport-ui="corner"
+  use:liquid={{ field: "zoom", id: "zoom" }}
 >
   <!--
     The zoom buttons — the oracle's zoom actions, and fit, a camera move like them that its

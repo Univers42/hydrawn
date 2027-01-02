@@ -22,6 +22,8 @@
   import { chromeVisible } from "./zen.ts";
   import { opensMenu } from "./holdPress.ts";
   import type { KindsButton } from "./toolMenu.ts";
+  import { capsule, liquid } from "../glass/liquid.ts";
+  import GlassDrop from "./GlassDrop.svelte";
 
   let {
     active,
@@ -63,6 +65,7 @@
 
   let open = $state(false);
   let root: HTMLDivElement | undefined = $state();
+
   let trigger: HTMLButtonElement | undefined = $state();
 
   /** The bar's own width, measured and reported: the plan's middle. */
@@ -137,7 +140,9 @@
   aria-label="Drawing tools"
   data-viewport-ui="top"
   bind:this={root}
+  use:liquid={{ field: "tools", id: "tools", shape: capsule }}
 >
+  <GlassDrop bar={root} held={`${active} ${zenMode}`} field="held" />
   <button
     type="button"
     onmousedown={holdFocus}
@@ -158,6 +163,7 @@
           type="button"
           use:opensMenu={eraser.onAct}
           data-kinds={entry.tool}
+          data-tool={entry.tool}
           onmousedown={holdFocus}
           aria-label={`${entry.label} (${hotkeyLabel(entry)})`}
           aria-describedby={about}
@@ -185,6 +191,7 @@
         aria-pressed={active === entry.tool}
         title={KEY_WORDS.tip(entry.label, toolKeys(entry))}
         class:active={active === entry.tool}
+        data-tool={entry.tool}
         onclick={() => onSelect(entry.tool)}
       >
         <Icon name={entry.icon} size={18} />
@@ -204,6 +211,7 @@
       onmousedown={holdFocus}
       class="trigger"
       class:active={!!activeExtra}
+      data-tool="more"
       aria-label={activeExtra ? `More tools — ${activeExtra.label} selected` : "More tools"}
       aria-haspopup="menu"
       aria-expanded={open}
@@ -293,6 +301,12 @@
     color: #ffffff;
     background: var(--fill-sheen), var(--fill);
     box-shadow: var(--fill-shadow);
+  }
+
+  /* Where the glass is liquid the tool in hand lies on a drop of it (`GlassDrop.svelte`). */
+  :global(.draw-chrome.liquid) button.active[data-tool] {
+    background: none;
+    box-shadow: none;
   }
 
   /* The tool's key, drawn as a key: the small grey at its full strength, on a cap. */

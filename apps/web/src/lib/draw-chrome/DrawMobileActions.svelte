@@ -24,6 +24,7 @@
   import type { SelectionStyle, StylePatch } from "@osionos/draw-engine/types";
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import Icon from "./Icon.svelte";
+  import { capsule, liquid } from "../glass/liquid.ts";
   import { HISTORY_WORDS } from "./historyWords.ts";
   import type { IconName } from "./icons.ts";
   import InspectorRow from "./InspectorRow.svelte";
@@ -312,6 +313,7 @@
   role="toolbar"
   aria-label={can === null ? HISTORY_WORDS.both : "Shape actions"}
   bind:this={row}
+  use:liquid={{ field: "strip", id: "strip", shape: capsule }}
 >
   {#each plan.left as item (item)}
     {#if item === "stroke"}

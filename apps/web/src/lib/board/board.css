@@ -46,46 +46,32 @@
   --transition: 0.15s ease;
 
   /*
-    Glass: what a bar of the chrome is made of (`draw-chrome.css` › `.draw-panel`). The tint
-    is as strong as it is so that the ink of an icon is read through it over any drawing:
-    0.52 is the least for the ink. Words to read stand on no glass at all, but on `--chrome`.
+    Glass: what a bar of the chrome is made of (`docs/reference/glass.md`).
 
-    A lens, not a frosted pane: the drawing under it is softened and its colours deepened,
-    and what says "glass" on an empty board, where there is nothing to see through it, is
-    its body — light along the upper edge, a shade of the accent toward the lower one.
+    Where the glass is liquid (`glass/liquid.ts`) a bar is a shape of an optical field, and
+    the field draws its body, its light and its shadow: none of what follows is on it. These
+    are the bar where the glass is not liquid — a person who asked for less transparency or
+    more contrast, a machine that is spared the blur, a browser told "off" — and the edge
+    and shadow of every sheet. Flat on purpose: a sheet has an edge and a shadow and no
+    light painted on it, so that nothing in the chrome is embossed.
+
+    The tint is as strong as it is so that the ink of an icon is read through it over any
+    drawing: 0.52 is the least for the ink. Words to read stand on no glass at all, but on
+    `--chrome`.
   */
   --glass-clear: rgba(246, 248, 247, 0.54);
   --glass-blur: blur(14px) saturate(1.9) brightness(1.04);
-  /* The light that lies on it: laid over the tint, and over a sheet where glass is one. */
-  --glass-sheen: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.14) 40%,
-    rgba(255, 255, 255, 0) 58%,
-    rgba(0, 96, 60, 0.09) 100%
-  );
-  /* Its edge, the lit lip along its top, and what it throws: inside, the lower lip, the
-     light round its edge and its thickness; outside, its two shadows. */
+  /* No light is painted on a bar or a sheet. Kept as a layer so that a host can lay its own. */
+  --glass-sheen: none;
+  /* Its edge, the hairline of light along its top, and the shadow it throws. */
   --glass-ring: rgba(15, 18, 17, 0.1);
-  --glass-rim: rgba(255, 255, 255, 0.95);
-  --glass-shadow:
-    inset 0 -1px 0 rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.3),
-    inset 0 -10px 12px -9px rgba(0, 70, 45, 0.22), inset 0 10px 12px -9px rgba(255, 255, 255, 0.9),
-    0 1px 2px rgba(15, 18, 17, 0.1), 0 10px 26px -8px rgba(15, 18, 17, 0.26);
+  --glass-rim: rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 1px 2px rgba(15, 18, 17, 0.08), 0 8px 24px -10px rgba(15, 18, 17, 0.22);
   --glass-shadow-float: 0 2px 6px rgba(15, 18, 17, 0.05), 0 22px 48px -14px rgba(15, 18, 17, 0.26);
-  /* What is filled and stands on glass — the tool in hand, Share — is a drop of the accent:
-     lit from above, and thrown a little of its own colour. The light stops short of the
-     middle, where the white of a word is read. */
-  --fill-sheen: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.2) 0%,
-    rgba(255, 255, 255, 0.03) 36%,
-    rgba(0, 0, 0, 0) 60%,
-    rgba(0, 0, 0, 0.12) 100%
-  );
-  --fill-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(0, 0, 0, 0.22),
-    0 1px 2px rgba(0, 40, 24, 0.3), 0 6px 14px -6px rgba(0, 122, 73, 0.6);
+  /* What is filled — the tool in hand, Share — where the glass is not liquid: the accent,
+     flat, and a little of its own colour thrown under it. */
+  --fill-sheen: none;
+  --fill-shadow: 0 1px 2px rgba(0, 40, 24, 0.25), 0 6px 14px -6px rgba(0, 122, 73, 0.5);
   /* A sheet of the chrome, opaque: a panel, a menu, a dialog, the timeline. Not `--surface`,
      which is the paper too: on a dark board a sheet is a shade lighter than the paper. A
      host's surface is its sheets' as it is its paper's (`docs/reference/theme.md`). */
@@ -157,19 +143,10 @@
   /* Dark glass is dimmed as well as blurred: a white sheet under it would wash the ink out. */
   --glass-clear: rgba(38, 44, 41, 0.58);
   --glass-blur: blur(14px) saturate(1.6) brightness(0.72);
-  --glass-sheen: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.17) 0%,
-    rgba(255, 255, 255, 0.04) 40%,
-    rgba(255, 255, 255, 0) 58%,
-    rgba(0, 0, 0, 0.2) 100%
-  );
+  --glass-sheen: none;
   --glass-ring: rgba(0, 0, 0, 0.55);
-  --glass-rim: rgba(255, 255, 255, 0.28);
-  --glass-shadow:
-    inset 0 -1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.07),
-    inset 0 -10px 12px -9px rgba(0, 0, 0, 0.5), inset 0 10px 12px -9px rgba(255, 255, 255, 0.16),
-    0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -8px rgba(0, 0, 0, 0.6);
+  --glass-rim: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -10px rgba(0, 0, 0, 0.6);
   --glass-shadow-float: 0 2px 6px rgba(0, 0, 0, 0.35), 0 24px 56px -14px rgba(0, 0, 0, 0.7);
   --chrome: var(--hydrawn-surface, #262c29);
   --track: rgba(0, 0, 0, 0.24);

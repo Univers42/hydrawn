@@ -21,6 +21,8 @@
    */
   import type { DrawTool } from "@osionos/draw-engine/types";
   import Icon from "./Icon.svelte";
+  import GlassDrop from "./GlassDrop.svelte";
+  import { capsule, liquid } from "../glass/liquid.ts";
   import { ALL_TOOL_DEFS, toolDef } from "./tools.ts";
   import { opensMenu } from "./holdPress.ts";
   import type { KindsButton } from "./toolMenu.ts";
@@ -145,7 +147,18 @@
 
 <svelte:window onpointerdown={onWindowPointerDown} />
 
-<div class="mobile-bar-row" role="toolbar" aria-label="Drawing tools" bind:this={row}>
+<div
+  class="mobile-bar-row"
+  role="toolbar"
+  aria-label="Drawing tools"
+  bind:this={row}
+  use:liquid={{ field: "dock", id: "dock", shape: capsule }}
+>
+  <GlassDrop
+    bar={row}
+    held={`${active} ${plan.shown.join()} ${plan.wears.shapes} ${plan.wears.lines} ${plan.wears.more}`}
+    field="held"
+  />
   {#each plan.shown as slot (slot)}
     {#if slot === "shapes" || slot === "lines"}
       {@const family = slot === "shapes" ? "shapes" : "lines"}
@@ -154,6 +167,7 @@
         <button
           type="button"
           class="tool"
+          data-tool={family}
           class:active={active === worn}
           aria-label={family === "shapes"
             ? `Shapes (${SHAPE_FAMILY.length})`
@@ -198,6 +212,7 @@
         <button
           type="button"
           class="tool"
+          data-tool="more"
           class:active={!!plan.wears.more}
           aria-label="More tools"
           aria-haspopup="menu"
@@ -245,6 +260,7 @@
             eraser.onAct(act);
           }}
           data-kinds={entry.tool}
+          data-tool={entry.tool}
           class="tool kinds"
           class:active={active === entry.tool}
           aria-label={entry.label}
@@ -261,6 +277,7 @@
         <button
           type="button"
           class="tool"
+          data-tool={entry.tool}
           class:active={active === entry.tool}
           aria-label={entry.label}
           title={entry.label}
@@ -281,6 +298,8 @@
     gap: 4px;
     max-width: 100%;
     padding: 4px;
+    /* The drop under the tool in hand is laid out in it (`GlassDrop.svelte`). */
+    position: relative;
     /*
       A capsule, as the tool bar of a wider screen is, but a sheet and not glass: a phone
       repaints the drawing under its bars on every frame of a stroke, and a blur of what
@@ -315,6 +334,12 @@
     color: #fff;
     background: var(--fill-sheen), var(--fill);
     box-shadow: var(--fill-shadow);
+  }
+
+  /* Where the glass is liquid the tool in hand lies on a drop of it (`GlassDrop.svelte`). */
+  :global(.draw-chrome.liquid) .tool.active[data-tool] {
+    background: none;
+    box-shadow: none;
   }
 
   /* The sign that a button opens something, as on the bar of a wider screen. */
