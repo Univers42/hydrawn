@@ -6,6 +6,8 @@ measured), **INFERRED**, **IMPLEMENTATION DETAIL**, **UNKNOWN**.
 The oracle is Excalidraw at `1118751f`. Everything below cites
 `packages/excalidraw/scene/export.ts@1118751f` unless it says otherwise.
 
+Video downloads take the current presentation’s name and picture shape. Paper, frame rate and pen are shared across the drawing. The animated SVG scene picker lists scenes under their presentation names. See [Several presentations on one board](videos.md).
+
 ## The four numbers a PNG export is
 
 **VERIFIED.** A whole-scene PNG is four numbers and nothing else, and all four live in the

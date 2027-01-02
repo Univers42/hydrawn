@@ -93,3 +93,20 @@ describe("filmLengthMs", () => {
     }
   });
 });
+
+it("asks the first listed scene for its picture size", () => {
+  let first: string | undefined;
+  filmFile(
+    {
+      ...board,
+      filmSize: (shape, side, widest, ofScene) => {
+        first = ofScene;
+        return board.filmSize(shape, side, widest);
+      },
+    },
+    FLYING.slice(1),
+    PICKS,
+    "mp4",
+  );
+  expect(first).toBe("two");
+});

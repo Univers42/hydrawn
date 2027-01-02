@@ -296,3 +296,13 @@ describe("in French", () => {
     ]);
   });
 });
+
+it("offers the membership actions the board has in either language",()=>{
+ const presentation={name:null,actions:{put:()=>{},out:null,choose:null,select:null,split:()=>{}}};
+ const commands=buildCommands(paletteHost({more:{...wholeBoard(),presentation}}));
+ for(const search of ["presentation","présentation"]){
+ const ids=filterCommands(commands,search).map(c=>c.id);expect(ids).toEqual(expect.arrayContaining(["film:put","film:split"]));
+ for(const id of ["film:choose","film:out","film:select"])expect(ids).not.toContain(id);
+ }
+ expect(new Set(commands.map(c=>c.id)).size).toBe(commands.length);
+});

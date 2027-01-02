@@ -120,7 +120,7 @@
     showTemplates: boolean;
     /** "New video": a script and a shape, made into scenes by the surface. */
     showVideo?: boolean;
-    onMakeVideo?: (sentences: Sentence[], answers: VideoAnswers) => void;
+    onMakeVideo?: (sentences: Sentence[], answers: VideoAnswers, film: string | null) => void;
     showShare: boolean;
     /** "Connect your AI": the dialog, the link as it stands, and what its buttons do. */
     showAiConnect?: boolean;

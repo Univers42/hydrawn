@@ -17,6 +17,8 @@ The oracle's numbers are the oracle's (`packages/excalidraw/components/MobileToo
 `packages/excalidraw/components/App.tsx@1118751f`), and every place this port narrows
 one is written down below.
 
+The presentation chip, put-in rows, split rows and name fields are at least 44 px high under a finger. Name fields use 16 px text. Scene nudge buttons are at least 40 px square. See [Several presentations on one board](videos.md).
+
 ## Which form factor
 
 **VERIFIED** — `formFactor.ts` decides it, and its thresholds are the oracle's
@@ -290,7 +292,7 @@ Known limits:
 
 **DESIGN, ours** (`docs/reference/make-a-video.md`). Nothing of it is a second layout:
 
-- **New video…** is a row of the main menu, as on a desktop. Its dialog is one column on a
+- **New presentation…** is a row of the main menu, as on a desktop. Its dialog is one column on a
   phone — the script, the shape, how it is cut, then the scenes it makes — capped at the
   screen's height and scrolled inside it; no row runs past its side.
 - **The strip of steps** is at the top of the board tab, which on a phone and a tablet is
@@ -321,7 +323,7 @@ What a finger presses in it, under a coarse pointer, on a phone and a tablet ali
 
 | what                                                                                    | tall  |
 | --------------------------------------------------------------------------------------- | ----- |
-| New video's Make the scenes, Cancel and close; the prompter's two buttons               | 44 px |
+| New presentation's Make the scenes, Cancel and close; the prompter's two buttons               | 44 px |
 | the button that turns a scene over (seen at 32 px), 72 px of frame and up               | 44 px |
 | the steps; Download and every answer under it, the papers; Record the board, the video  | 40 px |
 | Show the back of all scenes                                                             | 40 px |

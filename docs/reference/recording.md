@@ -8,6 +8,8 @@ It is the **live** recorder: it records what the board painted, at the speed it 
 Download, which makes the video a picture at a time, is a different mechanism and the one
 to use wherever it works: `docs/reference/export.md` › "Download".
 
+A recording or exported video made from a named presentation takes its presentation name in the filename. See [Several presentations on one board](videos.md).
+
 ## Where it is
 
 The **Video** section of the panel's board tab (`PanelVideo.svelte`, inside

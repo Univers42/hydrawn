@@ -34,6 +34,8 @@ This one is for an AI that can run tools — it reads the board, draws, looks at
 drew and fixes it, without the person carrying text between the two. Both speak the same
 element skeleton (`mermaid/skeleton.ts`), so what an AI learns for one holds for the other.
 
+get_board reports scene.film on named frames. add_scenes takes film once for the call. animate_elements accepts scene.film and an empty string removes membership. Presentation names are user data. See [Several presentations on one board](videos.md).
+
 ## The ruling it stands on
 
 The public build's spec had as an anti-goal "a drawing connects to nothing until it has

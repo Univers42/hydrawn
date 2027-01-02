@@ -12,7 +12,9 @@ export interface MenuPoint {
 }
 
 /** What the right-click landed on — drives which menu sections render. */
+import { scenesMeant, type FilmName } from "./films.ts";
 export interface MenuElementInfo {
+  scenes?: { ids: string[]; films: FilmName[]; own: boolean } | null;
   /** The heads of the first line or arrow selected that is not locked. */
   linear: { start: Arrowhead; end: Arrowhead } | null;
   locked: boolean;
@@ -182,6 +184,7 @@ export function menuElementFromSelection(
   grouped: boolean,
   /** The engine's `selectionStyle()`, for the text entries; none are offered without it. */
   style?: TextMenuFacts,
+  filmOf?: (id: string) => FilmName | undefined,
 ): MenuElementInfo | null {
   if (selected.length === 0) return null;
   // A tracing picture in hand is no element to duplicate, unlock or send to the back: the
@@ -192,7 +195,11 @@ export function menuElementFromSelection(
   // the next arrow's while the row showed it picked.
   const linear = selected.find((element) => isLinearElement(element) && !element.locked);
   const only = selected.length === 1 && !locked ? selected[0] : undefined;
+  const meant = scenesMeant(selected);
   return {
+    scenes: meant.ids.length
+      ? { ...meant, films: [...new Set(meant.ids.map((id) => filmOf?.(id) ?? null))] }
+      : null,
     linear: linear
       ? {
           start: linear.startArrowhead ?? "none",

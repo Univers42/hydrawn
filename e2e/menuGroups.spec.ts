@@ -32,7 +32,7 @@ const ROWS = [
   "Mermaid to diagram…",
   "Draw with your AI…",
   "Connect your AI…",
-  "New video…",
+  "New presentation…",
   "Trace over a picture…",
   "Live collaboration…",
   "Present",

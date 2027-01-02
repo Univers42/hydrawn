@@ -959,8 +959,8 @@ test("with no scene it says how to make one, and with one there is no seam", asy
   await openBand(page, []);
   await expect(band(page)).toContainText("No scenes yet. Each frame you draw (F) becomes a scene.");
   await expect(band(page).getByRole("button", { name: "Show the whole film" })).toHaveCount(0);
-  await band(page).getByRole("button", { name: "New video…" }).click();
-  await expect(page.getByRole("dialog", { name: "New video" })).toBeVisible();
+  await band(page).getByRole("button", { name: "New presentation…" }).click();
+  await expect(page.getByRole("dialog", { name: "New presentation" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // A frame drawn with it open is a scene in it.

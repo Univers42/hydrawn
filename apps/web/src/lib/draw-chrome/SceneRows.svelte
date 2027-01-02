@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import type { DrawEngine } from "@osionos/draw-engine/engine";
   import type { EnterKind, SceneFacts, SceneTransition } from "@osionos/draw-engine/types";
   import InspectorRow from "./InspectorRow.svelte";
@@ -62,6 +65,14 @@
   }
 </script>
 
+{#if ui?.chip}<InspectorRow label={fw.in.label}
+    ><button
+      data-place="sceneFilm"
+      class="membership"
+      onclick={(e) => ui.openMenu("put", e.currentTarget.getBoundingClientRect())}
+      >{ui.names.length > 1 ? fw.several : (ui.names[0] ?? fw.none)}</button
+    ></InspectorRow
+  >{/if}
 {#if scene.empty}
   <p class="hint note" role="note">{words.empty}</p>
 {/if}
@@ -147,9 +158,19 @@
     onPick={(v) => run((e) => e.setDrawsWith(drawsWithFor(v as DrawsWithChoice)))}
   />
 </InspectorRow>
-<p class="hint">{words.pen.hint}</p>
+<p class="hint">{ui && ui.list.length > 1 ? fw.penShared : words.pen.hint}</p>
 
 <style>
+  .membership {
+    width: 100%;
+    min-height: 30px;
+    font: inherit;
+  }
+  @media (pointer: coarse) {
+    .membership {
+      min-height: 44px;
+    }
+  }
   .hold {
     height: 28px;
     width: 100%;

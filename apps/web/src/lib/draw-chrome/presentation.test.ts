@@ -10,6 +10,7 @@ import {
   slideCounterText,
   slideNotes,
   slidesFromScene,
+  slidesOfFilm,
   stepSlideIndex,
   type SlideElement,
 } from "./presentation.ts";
@@ -255,4 +256,17 @@ describe("PRESENT_MARGIN", () => {
     expect(slideMargin({ frameId: "F1", name: "One", bounds: null })).toBe(0);
     expect(slideMargin({ frameId: null, name: "Board", bounds: null })).toBe(PRESENT_MARGIN);
   });
+});
+
+it("keeps the plain board slide and scopes named frames in path order", () => {
+  expect(slidesOfFilm([], null)).toEqual(slidesFromScene([]));
+  const a = frame("a", 0, 0, 10, 10);
+  expect(slidesOfFilm([a], null)).toEqual(slidesFromScene([a]));
+  const elements = [
+    { ...a, film: "Deck", pathStep: 2 },
+    { ...a, id: "other" },
+    { ...a, id: "first", film: "Deck", pathStep: 1 },
+  ];
+  expect(slidesOfFilm(elements, "Deck").map((s) => s.frameId)).toEqual(["first", "a"]);
+  expect(slidesOfFilm(elements, "Gone")).toEqual([]);
 });

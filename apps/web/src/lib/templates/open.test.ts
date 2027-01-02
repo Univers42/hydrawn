@@ -82,6 +82,18 @@ describe("a template into this drawing", () => {
     return { it, come: () => come() };
   };
 
+  it("names the template frames in the insert", async () => {
+    const board = engine(true);
+    await addTo(
+      board,
+      { ...file, elements: [{ ...file.elements[0]!, type: "frame" }, ...file.elements] },
+      { ...how, film: "Launch" },
+    );
+    expect(board.calls[0]?.[1]).toEqual({
+      ...file,
+      elements: [{ ...file.elements[0], type: "frame", film: "Launch" }, ...file.elements],
+    });
+  });
   it("goes about the middle of the view, fitted once the panel it opens is measured", async () => {
     const board = engine(true);
     const panel = held();

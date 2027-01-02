@@ -8,6 +8,7 @@ import {
   MAX_GROUP_DEPTH,
   MAX_ID_LENGTH,
   MAX_DRAW_PLAN_LENGTH,
+  MAX_FILM_NAME_LENGTH,
   MAX_IMAGE_DATA_URL_LENGTH,
   MAX_LETTER_SPACING,
   MAX_LINE_HEIGHT,
@@ -637,6 +638,8 @@ export const drawElementSchema = z.object({
   // and undefaulted: a frame nobody placed carries none, and is presented after the placed
   // ones in the order it was made — how every frame was presented before the path existed.
   pathStep: finiteInt.min(0).max(MAX_ELEMENTS_PER_BOARD).optional(),
+  // A frame outside a named presentation carries no name.
+  film: z.string().min(1).max(MAX_FILM_NAME_LENGTH).optional(),
   // How an element comes in when its scene is played, and a frame's timing as a scene.
   // Optional and undefaulted like every field beside them: an element nobody animated
   // carries neither. Absent from this schema they would be stripped on the way in, as

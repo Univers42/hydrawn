@@ -345,3 +345,9 @@ describe("RecordingSession", () => {
     expect(store.rows).toHaveLength(1);
   });
 });
+
+it("keeps the video under its presentation name", async () => {
+  const { session, store } = setup();
+  await session.keep(new Blob(["video"]), "mp4", 1000, { title: "Launch" });
+  expect(store.rows[0]?.name).toBe("Launch-2026-12-28-0905.mp4");
+});

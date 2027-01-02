@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import { tick } from "svelte";
   import InspectorRow from "./InspectorRow.svelte";
   import InspectorSegmented from "./InspectorSegmented.svelte";
@@ -78,6 +81,8 @@
     return active ? `Stop · ${formatElapsed(recording.elapsedMs)}` : "Record the board";
   });
 </script>
+
+{#if ui && ui.list.length > 1}<p>{fw.shared}</p>{/if}
 
 <!-- First: not filmed as it plays, but made a picture at a time (`export/`). -->
 {#if download}

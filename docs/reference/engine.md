@@ -5,6 +5,8 @@
 running in the browser. This page is the list of ways that goes wrong, and it is deliberately
 a list of _mechanisms_ rather than a list of files.
 
+putScenesInFilms assigns several runs in one undo step. renameFilm writes all current members of a name. SceneBox.film supplies membership beside the per-presentation step. The optional fourth argument of filmSize is a scene id whose presentation supplies the pictures to measure. See [Several presentations on one board](videos.md).
+
 ## `engine/pkg` is generated, and its rebuild rule is mtime-based
 
 `engine/pkg/` is gitignored build output, **absent from a fresh clone**. The web build, the

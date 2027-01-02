@@ -27,7 +27,9 @@ import { shortcutLabel } from "./shortcuts.ts";
 /** An action there may be nothing to do it to: `null` leaves its command out. */
 type Maybe = (() => void) | null;
 
+import { FILMS_WORDS as fw } from "./filmsWords.ts";
 export interface PaletteMore {
+  presentation?: { name: string | null; actions: Record<keyof typeof fw.find, Maybe> };
   film: {
     playScene: Maybe;
     playVideo: Maybe;
@@ -240,6 +242,21 @@ export function moreCommands(more: PaletteMore): Command[] {
   const words = WORDS;
   return [
     ...offered(words.groups.film, [
+      ...Object.entries(more.presentation?.actions ?? {}).map(([id, run]) => ({
+        id: "film:" + id,
+        label: fw.find[id as keyof typeof fw.find],
+        keywords: [
+          "presentation",
+          "présentation",
+          "deck",
+          "film",
+          "slides",
+          "split",
+          "famille",
+          "répartir",
+        ],
+        run,
+      })),
       {
         id: "film:playScene",
         label: words.film.playScene,
@@ -248,7 +265,7 @@ export function moreCommands(more: PaletteMore): Command[] {
       },
       {
         id: "film:playVideo",
-        label: words.film.playVideo,
+        label: more.presentation?.name ? fw.play(more.presentation.name) : words.film.playVideo,
         shortcut: shortcutFor("video.playVideo"),
         run: film.playVideo,
       },
@@ -277,7 +294,11 @@ export function moreCommands(more: PaletteMore): Command[] {
       },
       { id: "film:record", label: words.film.record, run: film.record },
       { id: "film:bringIn", label: words.film.bringIn, run: film.bringIn },
-      { id: "film:download", label: words.film.download, run: film.download },
+      {
+        id: "film:download",
+        label: more.presentation?.name ? fw.download(more.presentation.name) : words.film.download,
+        run: film.download,
+      },
     ]),
     ...(more.animate ? animateCommands(more.animate) : []),
     ...placeCommands(more),

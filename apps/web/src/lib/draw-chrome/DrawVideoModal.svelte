@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  import { freeName, cleanName } from "./films.ts";
+  const ui = filmControls();
   /**
    * "New video": her script and a shape in, a scene for each sentence out
    * (`docs/reference/make-a-video.md`).
@@ -34,7 +38,7 @@
     /** The engine's estimate for a sentence of so many words, in milliseconds. */
     targetMs: (words: number) => number;
     /** Makes the scenes. The dialog closes itself afterwards. */
-    onMake: (sentences: Sentence[], answers: VideoAnswers) => void;
+    onMake: (sentences: Sentence[], answers: VideoAnswers, film: string | null) => void;
     onClose: () => void;
   } = $props();
 
@@ -68,9 +72,18 @@
     keepAnswers(storage, answers);
   }
 
+  let edited = $state<string | null>(null);
+  const nameRow = $derived(ui?.list.length && (!ui.more || ui.chip));
+  const proposed = $derived(
+    ui?.more
+      ? (ui.chip?.name ?? "")
+      : freeName(sentences[0]?.name ?? "", ui?.list.flatMap((f) => f.name ?? []) ?? []),
+  );
+  const name = $derived(cleanName(edited ?? proposed));
+  const existing = $derived(ui?.list.find((f) => f.name === name));
   function make(): void {
     if (sentences.length === 0) return;
-    onMake(sentences, answers);
+    onMake(sentences, answers, nameRow ? name : null);
     script = "";
     keepDraft(storage, "");
     onClose();
@@ -95,7 +108,9 @@
     onkeydown={onKeydown}
   >
     <div class="modal-header">
-      <h3 id="video-title">{words.title}</h3>
+      <h3 id="video-title">
+        {ui?.more && ui.chip ? fw.dialog.more(ui.chip.name ?? fw.rest) : words.title}
+      </h3>
       <button type="button" class="close-btn" onclick={onClose} aria-label={words.close}>
         <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
           <path
@@ -109,6 +124,27 @@
     </div>
     <p class="description">{words.lead}</p>
 
+    {#if nameRow && ui}<div class="membership">
+        <label
+          >{fw.dialog.name}<input
+            aria-label={fw.dialog.nameAria}
+            maxlength="64"
+            autocapitalize="off"
+            value={edited ?? proposed}
+            oninput={(e) => (edited = e.currentTarget.value)}
+          /></label
+        >
+        {#each ui.list as f (f.name)}<button onclick={() => (edited = f.name ?? "")}
+            >{f.name ?? (ui.chip ? fw.rest : fw.dialog.here(f.scenes.length))}</button
+          >{/each}
+        <p role="status">
+          {name
+            ? existing
+              ? fw.dialog.into(name, existing.scenes.length)
+              : fw.dialog.own
+            : fw.dialog.intoRest}
+        </p>
+      </div>{/if}
     <div class="panels">
       <div class="panel">
         <label class="panel-title" for="video-script">{words.script}</label>
@@ -181,6 +217,13 @@
 </div>
 
 <style>
+  .membership button {
+    min-height: 40px;
+  }
+  .membership input {
+    font-size: 16px;
+    max-width: 100%;
+  }
   /* The window every dialog of the board is drawn as (`DrawShortcutsDialog.svelte`). */
   .modal-backdrop {
     position: fixed;

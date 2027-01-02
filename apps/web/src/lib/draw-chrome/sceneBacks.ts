@@ -325,3 +325,25 @@ export function cardToTurnBack(
   if (only !== undefined) return isTurned(turned, only) ? only : null;
   return [...turned.own].filter(there).at(-1) ?? null;
 }
+
+export const ROOM_FOR_TAG = 72;
+export function tagged(
+  scenes: readonly SceneBox[],
+  buttons: ReadonlySet<string>,
+  drawnBeside: ReadonlySet<string>,
+  pointer: "mouse" | "touch",
+) {
+  return new Map(
+    scenes.flatMap((box) =>
+      box.film &&
+      !drawnBeside.has(box.id) &&
+      box.width -
+        box.nameWidth -
+        (buttons.has(box.id) ? BUTTON.size[pointer] + BUTTON.gap : 0) -
+        BUTTON.gap >=
+        ROOM_FOR_TAG
+        ? [[box.id, box.film] as const]
+        : [],
+    ),
+  );
+}

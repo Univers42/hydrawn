@@ -11,6 +11,8 @@ and a mark at the moment looked at. In the code it is the **band**; on the scree
 It is closed until it is asked for, on each visit, and a board that never opens it is the
 board it was.
 
+The name in the timeline header chooses the current presentation. Blocks, total duration and reorder all use its scenes. See [Several presentations on one board](videos.md).
+
 ## What a person does
 
 - **Opens and closes it** with the button at the end of the zoom bar, with **Alt+B**, or
@@ -145,7 +147,7 @@ the board, for its button is gone too.
 
 ## Its states
 
-- **No scene**: how to make one, and New video.
+- **No scene**: how to make one, and New presentation.
 - **One scene**: no seam.
 - **More than fit**: the film scrolls inside the band; the page never does. A drag held near
   an edge pulls the film along.

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import { onMount } from "svelte";
   import { BUILD, describeBuild } from "../build.ts";
   import { reportFromHere } from "./reportIssue.ts";
@@ -415,7 +418,9 @@
           onclick={() => pick(onOpenPresent)}
         >
           <MainMenuIcon name="play" />
-          <span class="dropdown-menu-item__text">Present</span>
+          <span class="dropdown-menu-item__text"
+            >{ui?.chip ? fw.present(ui.chip.name ?? fw.rest) : "Present"}</span
+          >
           {@render keys(shortcuts.present)}
         </button>
 

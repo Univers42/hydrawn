@@ -4,6 +4,7 @@ import {
   SCENE_SVG_WORDS,
   SCENE_SVG_WORDS_FR,
   sceneChoices,
+  sceneChoiceGroups,
   sceneFileName,
   startingScene,
 } from "./sceneSvg.ts";
@@ -65,4 +66,12 @@ it("says every word in French too", () => {
     expect(SCENE_SVG_WORDS_FR[key].trim()).not.toBe("");
     expect(SCENE_SVG_WORDS_FR[key], key).not.toBe(SCENE_SVG_WORDS[key]);
   }
+});
+
+it("numbers each presentation from one and keeps the flat plain list", () => {
+  const plain = [element("a"), element("b")];
+  expect(sceneChoiceGroups(plain)).toEqual([{ film: null, choices: sceneChoices(plain) }]);
+  expect(
+    sceneChoiceGroups([{ ...plain[0]!, film: "Deck" }, plain[1]!]).map((g) => g.choices[0]?.label),
+  ).toEqual(["1. Frame", "1. Frame"]);
 });

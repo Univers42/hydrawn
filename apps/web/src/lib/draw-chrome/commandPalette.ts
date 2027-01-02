@@ -35,6 +35,7 @@ import {
   vectorizeAction,
   type MenuElementInfo,
 } from "./menu.ts";
+import { FILMS_WORDS } from "./filmsWords.ts";
 import { moreCommands, type PaletteMore } from "./paletteMore.ts";
 import type { ShapeActions } from "./shapeActions.ts";
 import type { ThemePreference } from "./theme.ts";
@@ -792,7 +793,9 @@ export function buildCommands(host: PaletteHost): Command[] {
     },
     {
       id: "view:present",
-      label: "Present",
+      label: host.more.presentation?.name
+        ? FILMS_WORDS.present(host.more.presentation.name)
+        : "Present",
       category: "View",
       shortcut: shortcutFor("presentation.enter"),
       run: host.enterPresent,

@@ -5,6 +5,8 @@ it stands on the board, read or written on, and turned back.
 
 **No oracle.** Excalidraw has no scenes and nothing with two sides. A fresh design, 2026-12-31.
 
+A card’s number is its place within its presentation. Turn all acts on the current presentation. Cards in other presentations retain their own notes. See [Several presentations on one board](videos.md).
+
 ## What a person does
 
 | to…                                   | she…                                                                                                                                           |

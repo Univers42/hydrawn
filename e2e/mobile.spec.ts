@@ -711,7 +711,9 @@ test.describe("phone portrait 390×844", () => {
   test("the menu a long press opens prints no key, and all of it is within a finger's reach", async ({
     page,
   }) => {
-    const board = await openBoard(page, "small", { scene: [{ ...BODY, frameId: null }] });
+    const board = await openBoard(page, "small", {
+      scene: [{ ...BODY, type: "frame", film: "Draft", frameId: null }],
+    });
     await page.evaluate(() => window.__drawEngine!.zoomToFit());
     await waitForCameraLanded(page);
     const box = await shapeScreenBox(page, 0);
@@ -721,6 +723,11 @@ test.describe("phone portrait 390×844", () => {
     const menu = page.getByRole("menu", { name: "Canvas menu" });
     await expect(menu).toBeVisible();
     await expect(menu, "there is no key to press").not.toContainText(/Ctrl|Alt|Shift|⇧|⌫/);
+    for (const name of ["Put in a presentation…", "Take out of “Draft”"]) {
+      const row = menu.getByRole("menuitem", { name });
+      await expect(row).toBeVisible();
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    }
     const dock = (await page.locator(".mobile-dock").boundingBox())!;
     const lies = (await menu.boundingBox())!;
     expect(lies.y + lies.height, "it ends over the bars").toBeLessThanOrEqual(dock.y);

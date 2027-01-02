@@ -41,7 +41,9 @@ const OF_THE_BOARD: readonly PanelSectionId[] = [
 export const ofTheBoard = (place: Pick<PanelPlace, "section">): boolean =>
   OF_THE_BOARD.includes(place.section);
 
+import { FILMS_WORDS } from "./filmsWords.ts";
 export interface PlaceFacts {
+  filmRow?: boolean;
   /** The style rows, where the panel draws them: a desktop with something to style. */
   can: ShapeActions | null;
   /** The selection is in a scene and can be animated; it is a scene. */
@@ -116,6 +118,7 @@ export function panelPlaces(facts: PlaceFacts): PanelPlace[] {
   }
   if (facts.scene) {
     const words = ANIMATE_WORDS.scene;
+    if (facts.filmRow) add("scene", "sceneFilm", FILMS_WORDS.in.label, FILMS_WORDS.in.place);
     add("scene", "sceneHold", words.hold.label);
     add("scene", "sceneNext", words.next.label);
     add("scene", "sceneShows", words.shows.label);

@@ -169,7 +169,10 @@ declare global {
       zoomToWriteOn(id: string, width: number, height: number): boolean;
       setFontFamily(id: number): void;
       /** Where every scene's frame is painted now, in pixels of the canvas, in the film's order. */
+      putScenesInFilm(ids: string[], film: string | null): number;
+      renameFilm(from: string | null, to: string | null): number;
       sceneBoxes(): {
+        film?: string;
         id: string;
         name: string;
         step: number;
@@ -193,6 +196,7 @@ declare global {
 
 /** As much of an element as these specs look at. */
 export interface SceneElement {
+  film?: string;
   id: string;
   type: string;
   isDeleted?: boolean;

@@ -6,6 +6,8 @@ on the presentation (`docs/reference/presentation.md`) and recorded by the recor
 (`docs/reference/recording.md`). What a thing does once it has arrived — a cloud that
 drifts, a wing that flaps — is `docs/reference/motion.md`.
 
+Playback hides the contents of other presentations and prepares the next scene in its own presentation. A drawing shown in two must be copied or kept outside a frame. See [Several presentations on one board](videos.md).
+
 ## The one idea
 
 **A scene is a frame, and a scene's timeline is its children entering one after another in

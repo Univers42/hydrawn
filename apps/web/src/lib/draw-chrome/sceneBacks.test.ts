@@ -17,6 +17,7 @@ import {
   turnAll,
   turnOne,
   turners,
+  tagged,
   turningNow,
   turnsAsOne,
   underCards,
@@ -308,4 +309,16 @@ describe("which presses may move a scene", () => {
     const draws = ["freedraw", "autoshape", "eraser", "laser", "lasso"];
     expect([...takes, ...draws].filter(mayMoveScenes)).toEqual(takes);
   });
+});
+
+it("labels only named scenes with room beside their painted name", () => {
+  const boxes = [
+    box("wide", { film: "Draft" }),
+    box("tight", { width: 110, film: "Draft" }),
+    box("ink", { film: "Draft" }),
+    box("plain"),
+  ];
+  expect([...tagged(boxes, new Set(["tight"]), new Set(["ink"]), "touch")]).toEqual([
+    ["wide", "Draft"],
+  ]);
 });

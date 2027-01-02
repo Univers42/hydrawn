@@ -11,6 +11,18 @@ import {
 import { element } from "./factory.ts";
 
 describe("drawElementSchema", () => {
+  it("keeps the name of the presentation a frame is in", () => {
+    expect(drawElementSchema.parse({ ...element(), type: "frame", film: "Démo" }).film).toBe(
+      "Démo",
+    );
+  });
+
+  it("refuses a name longer than the engine holds", () => {
+    expect(
+      drawElementSchema.safeParse({ ...element(), type: "frame", film: "😀".repeat(33) }).success,
+    ).toBe(false);
+  });
+
   it("accepts a well-formed element", () => {
     expect(drawElementSchema.safeParse(element()).success).toBe(true);
   });

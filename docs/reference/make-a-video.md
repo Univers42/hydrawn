@@ -5,9 +5,11 @@ script. **A fresh design, 2026-12-29: no oracle** — Excalidraw has no scenes, 
 no timing. It is the way in to what `playback.md`, `presentation.md`, `recording.md` and
 `export.md` each describe a part of.
 
+On a board with scenes the Name field proposes a new presentation from the first sentence. Add scenes from a script starts with the current name. The new frames are laid below everything on the board. See [Several presentations on one board](videos.md).
+
 ## What a person does
 
-1. **Main menu › New video…** (also in the command palette, and at the foot of the board
+1. **Main menu › New presentation…** (also in the command palette, and at the foot of the board
    tab's Script section). She pastes what she is going to say and picks a shape.
 2. She gets **one scene for each sentence**, at that shape, each with its sentence written
    in it and its length worked out from its words. The board tab opens on **Script**, with
@@ -126,7 +128,7 @@ the caption go back together. One typed for a scene someone else in the room has
 they let go of it — unless they changed the sentence themselves (`video/heldNotes.ts`).
 
 **A board of frames nobody wrote a sentence for is not a script.** Its scenes are listed
-once, in the Scenes section, and this one is a line and two buttons — **New video…** and
+once, in the Scenes section, and this one is a line and two buttons — **New presentation…** and
 **Write what each scene says**, which shows a field for each scene. Once any scene has a
 sentence the fields are simply there.
 

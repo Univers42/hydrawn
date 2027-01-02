@@ -6,6 +6,8 @@ that answers for each concern. It is deliberately _not_ a second copy of
 where the code for it lives. Where the two overlap, this page wins on file names and
 `docs/collaboration.md` wins on what a person sees.
 
+Format 5 preserves a frame’s optional top-level film name. Each frame in a rename participates independently in the existing merge rule. See [Several presentations on one board](videos.md).
+
 ## The two boundaries
 
 **The engine never talks to the network; the server never runs WASM.** The only thing

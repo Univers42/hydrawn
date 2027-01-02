@@ -70,3 +70,9 @@ describe("panelPlaces", () => {
     expect(new Set(names).size).toBe(names.length);
   });
 });
+
+it("offers the presentation place once with its row", () => {
+  expect(ids({ filmRow: true }).filter((id) => id === "sceneFilm")).toHaveLength(1);
+  expect(ids()).not.toContain("sceneFilm");
+  expect(ids({ filmRow: true, scene: false })).not.toContain("sceneFilm");
+});

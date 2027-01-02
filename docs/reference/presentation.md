@@ -9,9 +9,11 @@ counter text) and the camera math it shares with the rest of the chrome, in
 Both are plain, tested functions with no engine or DOM in them; `DrawSurface.svelte`
 wires them to the board.
 
+The current presentation supplies the stops and the counter. Follow looks up a frame by id across the entire board. See [Several presentations on one board](videos.md).
+
 ## Slides: the path
 
-The board's frames, in path order (`slidesFromScene`):
+The current presentation’s frames, in path order (`slidesOfFilm`):
 
 - Frames the path editor placed come first, by the step it gave each. The step is the
   frame's own `pathStep` field (engine `scene/element.rs`, contract `element.ts`).
@@ -44,7 +46,7 @@ is the style panel, and the board's. The board tab opens from the top bar's Boar
 the main menu, the canvas menu and the palette — all under the one label, `SCENES_LABEL`
 in `menu.ts` — and from the tab itself whenever the panel is up.
 
-- It lists every frame as a numbered scene, and each frame on the board wears its number
+- It lists every frame of the current presentation as a numbered scene, and each frame on the board wears its number
   on its corner (`pathBadges`).
 - A click on a stop flies the camera there, as Present will.
 - A drag, Alt+↑/↓, or the ↑/↓ buttons move a stop. The focus stays on the stop that moved.

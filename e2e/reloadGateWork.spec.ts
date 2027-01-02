@@ -181,14 +181,14 @@ test("a show still hears its keys", async ({ page }) => {
 });
 
 test.describe("what was open over the board", () => {
-  test("New video is shut, and what she had written in it is there after the reload", async ({
+  test("New presentation is shut, and what she had written in it is there after the reload", async ({
     page,
   }) => {
     const open = async () => {
       await page.getByRole("button", { name: "Open main menu" }).click();
-      await page.getByRole("menuitem", { name: "New video…" }).click();
+      await page.getByRole("menuitem", { name: "New presentation…" }).click();
     };
-    const dialog = page.getByRole("dialog", { name: "New video" });
+    const dialog = page.getByRole("dialog", { name: "New presentation" });
     await openBoard(page);
     await open();
     await dialog.getByRole("textbox", { name: "Your script" }).fill("Un. Deux. Trois.");

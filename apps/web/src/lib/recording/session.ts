@@ -230,8 +230,13 @@ export class RecordingSession {
    * `saved`: the browser is handed the file as well, and she is told where she pressed
    * (`PanelDownload.svelte`), so the list has nothing new to bring her to.
    */
-  async keep(blob: Blob, ext: string, ms: number, { saved = false } = {}): Promise<string> {
-    const name = recordingFileName(this.deps.title(), this.deps.today(), ext);
+  async keep(
+    blob: Blob,
+    ext: string,
+    ms: number,
+    { saved = false, title }: { saved?: boolean; title?: string | undefined } = {},
+  ): Promise<string> {
+    const name = recordingFileName(title ?? this.deps.title(), this.deps.today(), ext);
     const info = { name, bytes: blob.size, ms };
     const id = this.deps.newId();
     try {

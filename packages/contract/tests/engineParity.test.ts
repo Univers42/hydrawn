@@ -25,8 +25,8 @@ const camel = (snake: string): string =>
   snake.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
 /** The keys a serialised `DrawElement` can carry, from its struct declaration. */
-function engineKeys(source: string): string[] {
-  const start = source.indexOf("pub struct DrawElement {");
+function engineKeys(source: string, struct = "DrawElement"): string[] {
+  const start = source.indexOf(`pub struct ${struct} {`);
   if (start < 0) throw new Error("no `pub struct DrawElement` in the engine's element.rs");
   const body = source.slice(start, source.indexOf("\n}\n", start));
   const keys: string[] = [];
@@ -105,4 +105,13 @@ describe("the element schema against the engine's element", () => {
       false,
     );
   });
+});
+
+it("keeps every timing field the engine writes", () => {
+  const keys = engineKeys(
+    readFileSync(new URL("./playback.rs", ENGINE_ELEMENT), "utf8"),
+    "SceneTiming",
+  );
+  expect(keys).toContain("pen");
+  expect(keys.filter((key) => !(key in drawElementSchema.shape.scene.unwrap().shape))).toEqual([]);
 });

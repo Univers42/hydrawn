@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { filmControls } from "./filmUi.ts";
+  import { FILMS_WORDS as fw } from "./filmsWords.ts";
+  const ui = filmControls();
   import { flushSync, onDestroy, onMount, tick } from "svelte";
   import { REMOTE_WORDS } from "../remote/remoteSays.ts";
   import MainMenuIcon from "./MainMenuIcon.svelte";
@@ -192,7 +195,12 @@
   }}
 >
   <button type="button" aria-label="Previous slide" title="Previous — ←" onclick={onPrev}>‹</button>
-  <span class="counter" aria-live="polite">{slideCounterText(index, count)}</span>
+  <span
+    class="counter"
+    title={ui?.chip ? fw.slide(ui.chip.name ?? fw.rest, index + 1, count) : undefined}
+    aria-label={ui?.chip ? fw.slide(ui.chip.name ?? fw.rest, index + 1, count) : undefined}
+    aria-live="polite">{slideCounterText(index, count)}</span
+  >
   <button type="button" aria-label="Next slide" title="Next — →" onclick={onNext}>›</button>
   <span class="rule" aria-hidden="true"></span>
   {#if onTogglePlay}
